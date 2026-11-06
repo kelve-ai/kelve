@@ -403,9 +403,9 @@ function Decision({ d, act, sent, example }: { d: DecisionView; act: Act; sent: 
             </span>
           </label>
         )}
-        {code && <Code d={d} />}
       </div>
       <div className="ann"><span className={`db-status ${d.status}`}>{STATUS[d.status]}</span></div>
+      {code && <Code d={d} />}
     </article>
   )
 }

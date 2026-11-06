@@ -126,7 +126,8 @@ test('a small change can be debriefed anyway, and the change shows each decision
 
   const title = unique('Retries, file by file')
   const { id } = await debriefed(title)
-  await page.goto(`/#/debrief/${id}`)
+  // Handed over, the tab you have goes to it by itself.
+  await expect(page).toHaveURL(new RegExp(`#/debrief/${id}$`))
   await page.getByRole('link', { name: 'Open the change' }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
   const files = page.getByRole('navigation', { name: 'Files' })

@@ -5,6 +5,12 @@
 // takes its place, where you were in it, and the old one closes. A browser
 // lets a tab close itself only while it's been nowhere else; one you've
 // moved around in says it's open in a newer tab instead.
+//
+// Work handed over is different: you can see it arrive on home anyway, so the
+// kelve tab you used last goes to it, and no new tab opens. A browser won't
+// bring that tab forward, so it's there when you look.
+
+import { onShow, post } from './api/client'
 
 /** The mark kelve's sign-in puts on a tab it opens to show something: `#/o/7?shown`. */
 const SHOWN = 'shown'
@@ -19,6 +25,8 @@ type Said =
   | { kind: 'here'; opened: number; to: string; from: string; hash: string; seen: number }
   /** The new tab took their place: they go. */
   | { kind: 'taken'; opened: number; of: string[] }
+  /** Work was handed over, and this tab was last in sight then: the latest shows it. */
+  | { kind: 'mine'; opened: number; from: string; seen: number }
 
 const me = Math.random().toString(36).slice(2)
 let moved = false
@@ -28,6 +36,15 @@ const movedListeners = new Set<() => void>()
 function showing(hash: string): number | null {
   const m = /^#\/o\/(\d+)(?:[/?]|$)/.exec(hash)
   return m ? Number(m[1]) : null
+}
+
+/** How long tabs take to agree which of them shows work handed over. */
+const AGREEING = 200
+
+/** Whether someone's writing something here that moving would lose. */
+function writing() {
+  const at = document.activeElement
+  return (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && at.value !== ''
 }
 
 /** Whether this tab says it's open in a newer tab. */
@@ -65,6 +82,31 @@ export function joinTabs() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) seen = Date.now()
   })
+  // How recently this tab was in use, by when it was last focused.
+  let used = document.hasFocus() ? Date.now() : 0
+  window.addEventListener('focus', () => {
+    used = Date.now()
+  })
+  let mine: { opened: number; beaten: boolean; at: number } | null = null
+  // Opened since it was handed over, it's for something else.
+  const born = Date.now()
+  onShow((opened, handed) => {
+    if (handed < born || mine?.opened === opened) return
+    const at = document.hasFocus() ? Date.now() : used
+    mine = { opened, beaten: false, at }
+    say({ kind: 'mine', opened, from: me, seen: at })
+    window.setTimeout(() => {
+      const won = mine && mine.opened === opened && !mine.beaten
+      mine = null
+      if (!won) return
+      void post('/api/tabs/showed', { opened }).catch(() => {})
+      // What they're writing here stays: it's on home for when they're done.
+      if (!writing() && showing(location.hash) !== opened) {
+        setMoved(false)
+        location.hash = `#/o/${opened}`
+      }
+    }, AGREEING)
+  })
 
   // Opened by kelve to show something: the mark comes off, leaving this
   // tab's history a single entry, so it can go in turn.
@@ -80,6 +122,10 @@ export function joinTabs() {
 
   channel.onmessage = (message: MessageEvent<Said>) => {
     const said = message.data
+    if (said.kind === 'mine') {
+      if (mine?.opened === said.opened && (said.seen > mine.at || (said.seen === mine.at && said.from > me))) mine.beaten = true
+      return
+    }
     const here = moved ? null : showing(location.hash)
     if (said.kind === 'where' && said.from !== me && said.opened === here)
       say({ kind: 'here', opened: here, to: said.from, from: me, hash: location.hash, seen: document.hidden ? seen : Date.now() })

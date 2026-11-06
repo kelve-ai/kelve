@@ -175,7 +175,10 @@ pub async fn open(
             }
         }
     }
-    let shown = show(&app, id).await?;
+    // Work handed over goes to the tab they have, as its debrief shows on
+    // home anyway; what they asked to see opens in a tab of its own.
+    let handed_over = matches!(asked.what, What::Change | What::Worktree);
+    let shown = (handed_over && app.show_in_tab(id)) || show(&app, id).await?;
     Ok(Json(Opened {
         id,
         title: open.row.title.clone(),

@@ -165,6 +165,16 @@ export function watchPage() {
  * open a seventh never loads. A tab out of sight lets its stream go, and
  * back in sight listens again, as after a drop.
  */
+/** How often a tab says it's open. */
+const TAB_HERE = 30_000
+
+let showing: ((opened: number, at: number) => void) | undefined
+
+/** What to do when work is handed over: `tabs.ts` says which tab shows it. */
+export function onShow(fn: (opened: number, at: number) => void) {
+  showing = fn
+}
+
 export function listen() {
   if (example) return () => {}
   let source: EventSource | undefined
@@ -183,6 +193,10 @@ export function listen() {
       if (event.type === 'page') {
         if (page !== undefined && page !== event.build) window.location.reload()
         page ??= event.build
+        return
+      }
+      if (event.type === 'show') {
+        showing?.(event.opened, event.at)
         return
       }
       told(event)
@@ -208,8 +222,14 @@ export function listen() {
   }
   sight()
   document.addEventListener('visibilitychange', sight)
+  // Out of sight it has no stream, so it says it's still here another way.
+  const here = window.setInterval(() => void fetch('/api/tabs/here', { method: 'POST' }).catch(() => {}), TAB_HERE)
+  const gone = () => navigator.sendBeacon('/api/tabs/gone')
+  window.addEventListener('pagehide', gone)
   return () => {
     document.removeEventListener('visibilitychange', sight)
+    window.clearInterval(here)
+    window.removeEventListener('pagehide', gone)
     source?.close()
   }
 }

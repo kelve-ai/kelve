@@ -105,6 +105,10 @@ export async function open(page: Page, what: Record<string, unknown>, opts: { wo
   const w = world()
   const agent = me(w)
   await agent.hello()
+  // A test's tabs close saying nothing, as a browser's say they've gone: this
+  // one has nothing open yet, so work handed over opens a new tab, as with none.
+  await page.request.get(await link(w))
+  await page.request.post(`${w.base}/api/tabs/gone`)
   const before = shown(w.logFile).length
   const opened = await agent.open(what)
   if (!opened.shown) await page.goto(await newLink(w.logFile, before))

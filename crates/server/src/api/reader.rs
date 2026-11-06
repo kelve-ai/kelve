@@ -77,7 +77,9 @@ pub async fn open_again(
 /// Shows the person what was opened for them, in a new browser tab, which
 /// brings their browser to the front, so they see it at once; a tab they
 /// have open on something else, perhaps another agent's work, stays where
-/// it is (Nathan, 29 October). A tab already showing the same thing gives
+/// it is (Nathan, 29 October). Work handed over doesn't come here if a tab's
+/// open: that tab goes to it (`App::show_in_tab`; Nathan, 5 November). A tab
+/// already showing the same thing gives
 /// the new one its place, where the person was in it, and closes (the web
 /// app's `tabs.ts`): no page can bring itself forward, so only a new tab
 /// is sure to be seen. It's signed in by a one-time link that goes to the

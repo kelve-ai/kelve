@@ -112,7 +112,8 @@ export function Home({ example }: { example?: boolean }) {
   const dot = thanks || home.status === 'All set' ? 'ok' : home.state === 'empty' ? 'new' : working ? 'live' : 'wait'
   const words = thanks ? 'Thanks. I can reach kelve again.' : home.say
   const asks = home.asks
-  const speaks = asks.length > 0 || home.state !== 'normal' || thanks
+  // It speaks whenever it has something to say: nothing at all when nothing's going on.
+  const speaks = asks.length > 0 || home.state !== 'normal' || thanks || !!words
   return (
     <div className="hm">
       <section className="hm-me" aria-label="Your agent">
@@ -130,7 +131,7 @@ export function Home({ example }: { example?: boolean }) {
       </section>
 
       <div className="hm-main">
-        {speaks ? (
+        {speaks && (
           <section className="hm-bubble" aria-label="From your agent" key={working ? 'working' : words}>
             <p className="hm-say" aria-live={working ? 'off' : 'polite'}>{words}</p>
             {asks.length > 0 && (
@@ -151,8 +152,6 @@ export function Home({ example }: { example?: boolean }) {
               </div>
             )}
           </section>
-        ) : (
-          words && <p className="hm-next">{words}</p>
         )}
 
         <section className="hm-tl" aria-label="What happened">

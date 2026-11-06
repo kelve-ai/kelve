@@ -40,7 +40,6 @@
   border-left: 1px solid var(--rule); border-bottom: 1px solid var(--rule); transform: rotate(45deg); border-radius: 0 0 0 5px;
 }
 @keyframes hm-pop { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
-.hm-next { margin: 0; font-size: 15.5px; line-height: 23px; color: var(--soft); text-wrap: pretty; }
 .hm-say { margin: 0; font-size: 21px; line-height: 30px; font-weight: 600; letter-spacing: -0.012em; color: var(--ink); text-wrap: pretty; }
 .hm-asks { display: flex; flex-direction: column; margin-top: 10px; }
 .hm-ask { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--well); }
@@ -111,7 +110,16 @@
 .db-idea-t b { font-weight: 650; color: var(--ink); }
 
 /* A decision's own lines. */
-.db-code { margin: 0; display: flex; flex-direction: column; }
+/* As wide as the window allows, so its lines needn't scroll: it leaves the
+   page's column for a row of its own, centred in the window. */
+.db-code {
+  --wide: min(100vw - 80px, 1400px);
+  grid-column: 1 / -1;
+  width: var(--wide);
+  margin: 0 0 0 calc((100vw - var(--wide)) / 2 - max(40px, 50vw - 480px));
+  display: flex;
+  flex-direction: column;
+}
 .db-code figcaption { font: 13px var(--mono); color: var(--quiet); }
 .db-lines.code { margin: 0; padding: 6px 0; overflow-x: auto; white-space: pre; font: var(--code-weight) 13.5px/24px var(--mono); }
 .db-line { display: grid; grid-template-columns: 44px 16px minmax(0, 1fr); align-items: center; }
@@ -249,6 +257,7 @@
   .db { padding-top: 24px; }
   .db-title, .db-writing-head h1, .db-sent-head h1 { font-size: 32px; line-height: 38px; }
   .db-showcode { margin-left: 0; }
+  .db-code { --wide: calc(100vw - 32px); margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hm-bubble, .hm-row { animation: none; }

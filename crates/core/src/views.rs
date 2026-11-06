@@ -202,6 +202,15 @@ pub enum ServerEvent {
     /// A debrief moved on: written, answered, researched, explained or sent;
     /// or a handover came in. Home and the debrief fetch again.
     Debriefs,
+    /// Work was handed over: the kelve tab the person used last goes to it,
+    /// if it was open by then. A tab opened since is for something else.
+    Show {
+        #[ts(type = "number")]
+        opened: i64,
+        /// When it was handed over, in ms since 1970.
+        #[ts(type = "number")]
+        at: i64,
+    },
 }
 
 /// A job kept for the person's agent, as the reader lists them.

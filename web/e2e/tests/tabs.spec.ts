@@ -27,6 +27,51 @@ async function newTab(page: Page, link: string) {
   return tab
 }
 
+test('work handed over goes to the kelve tab you have, with no new tab', async ({ page, context }) => {
+  await signIn(page)
+  await page.goto('/#/skills')
+  await expect(page.getByRole('link', { name: 'Skills' })).toBeVisible()
+  // A tab says it's there as it listens.
+  await page.waitForTimeout(500)
+  const agent = me(world())
+  await agent.hello()
+  const before = context.pages().length
+  const opened = await agent.open({ what: 'worktree', base: 'main', path: repo(), title: 'A piece of work', said: 'It does the thing.' })
+  await expect(page).toHaveURL(new RegExp(`#/(o/${opened.id}|debrief/|change/|handover/)`))
+  expect(context.pages()).toHaveLength(before)
+})
+
+test('a tab opened since work was handed over stays on what it opened', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/#/skills')
+  await page.waitForTimeout(500)
+  const agent = me(world())
+  await agent.hello()
+  // Nobody's looking: it waits for the tab they have.
+  await page.evaluate(() => navigator.sendBeacon('/api/tabs/here'))
+  await agent.open({ what: 'worktree', base: 'main', path: repo(), title: 'Work nobody saw', said: 'It does a third thing.' })
+  await page.waitForURL(/#\/(o|debrief|change|handover)\//)
+  const later = await page.context().newPage()
+  await later.goto(page.url().replace(/#.*/, '#/skills'))
+  await later.waitForTimeout(800)
+  await expect(later).toHaveURL(/#\/skills$/)
+  await later.close()
+})
+
+test('work handed over leaves a tab alone while you are writing in it', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/#/skills/new')
+  const box = page.getByRole('textbox').first()
+  await box.fill('Half a thought')
+  await page.waitForTimeout(500)
+  const agent = me(world())
+  await agent.hello()
+  await agent.open({ what: 'worktree', base: 'main', path: repo(), title: 'Another piece of work', said: 'It does another thing.' })
+  await page.waitForTimeout(800)
+  await expect(page).toHaveURL(/#\/skills\/new/)
+  await expect(box).toHaveValue('Half a thought')
+})
+
 const RETRIES = { what: 'folder', title: 'Retries that back off', said: 'Each retry now waits twice as long as the last.' }
 
 test('showing again what a tab shows takes its place, where you were in it, and the old tab closes', async ({ page }) => {

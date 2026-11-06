@@ -22,9 +22,16 @@ pub async fn stream(
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let stopping = app.clone();
     // First, the page's build, which a tab on another one reloads for.
-    let first = futures::stream::iter([Ok(ServerEvent::Page {
+    let first = std::iter::once(ServerEvent::Page {
         build: crate::web::build().to_string(),
-    })]);
+    })
+    // A tab coming back into sight shows what was handed over meanwhile.
+    .chain(
+        app.tab_waiting()
+            .map(|(opened, at)| ServerEvent::Show { opened, at }),
+    );
+    app.tab_here();
+    let first = futures::stream::iter(first.map(Ok));
     let events = first
         .chain(BroadcastStream::new(app.events.subscribe()))
         .filter_map(|event| async move {
@@ -36,4 +43,24 @@ pub async fn stream(
         // Ends when kelve stops, so open tabs don't hold it up.
         .take_until(async move { stopping.stopped().await });
     Sse::new(events).keep_alive(KeepAlive::new().interval(Duration::from_secs(20)))
+}
+
+/// A tab says it's open.
+pub async fn here(State(app): State<Shared>, _me: Me) {
+    app.tab_here();
+}
+
+/// A tab is closing.
+pub async fn gone(State(app): State<Shared>, _me: Me) {
+    app.tab_gone();
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ShowedIn {
+    opened: i64,
+}
+
+/// A tab has dealt with what was handed over.
+pub async fn showed(State(app): State<Shared>, _me: Me, axum::Json(said): axum::Json<ShowedIn>) {
+    app.tab_showed(said.opened);
 }
