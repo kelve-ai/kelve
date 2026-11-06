@@ -249,8 +249,16 @@ pub fn as_diff(e: &Edited) -> String {
 /// with the latest handover there, in the last week, and what the person
 /// changed in the work handed over is kept as evidence, a piece for each
 /// file. Files the agent edited itself since the handover are its own
-/// work, not the person's, and are left out. How many files were kept.
-pub async fn on_commit(app: &Shared, session: &str, cwd: &str) -> ApiResult<usize> {
+/// work, not the person's, and are left out, as is anything written since
+/// `written_from`, the command's start: an agent's script or `sed` shows in no
+/// edit, and what it commits in the same command isn't changed by then. How
+/// many files were kept.
+pub async fn on_commit(
+    app: &Shared,
+    session: &str,
+    cwd: &str,
+    written_from: Option<i64>,
+) -> ApiResult<usize> {
     let at = PathBuf::from(cwd);
     let Some(root) = tokio::task::spawn_blocking(move || kelve_engine::git::root_of(&at))
         .await
@@ -270,6 +278,20 @@ pub async fn on_commit(app: &Shared, session: &str, cwd: &str) -> ApiResult<usiz
         let mine = handovers::edited_since(&mut conn, session, h.at).await?;
         (h, handed, mine)
     };
+    // Nothing new since it was last looked at: a push of what's committed.
+    let dir = root.clone();
+    let head = tokio::task::spawn_blocking(move || kelve_engine::git::head(&dir, "HEAD"))
+        .await
+        .map_err(ApiError::internal)?
+        .map(|(id, _)| id)
+        .unwrap_or_default();
+    let compared = {
+        let mut conn = app.db.acquire().await?;
+        crate::agent_loop::after::compared_head(&mut conn, handover.id).await?
+    };
+    if head.is_empty() || head == handover.head || head == compared {
+        return Ok(0);
+    }
     let dir = root.clone();
     let committed = tokio::task::spawn_blocking(move || {
         kelve_engine::git::change_stamped(&dir, &Which::Commit("HEAD".into()), &reader::is_kelves)
@@ -290,7 +312,7 @@ pub async fn on_commit(app: &Shared, session: &str, cwd: &str) -> ApiResult<usiz
     };
     let edits: Vec<Edited> = edited_after(&handed, &committed)
         .into_iter()
-        .filter(|e| !by_agent(&e.path))
+        .filter(|e| !by_agent(&e.path) && !written_since(&root, &e.path, written_from))
         .collect();
     let mut conn = app.db.acquire().await?;
     let mut ids = Vec::with_capacity(edits.len());
@@ -313,14 +335,23 @@ pub async fn on_commit(app: &Shared, session: &str, cwd: &str) -> ApiResult<usiz
     handovers::compared(&mut conn, handover.id).await?;
     drop(conn);
     // What the person kept, and learning from what they changed.
-    let dir = root.clone();
-    let head = tokio::task::spawn_blocking(move || kelve_engine::git::head(&dir, "HEAD"))
-        .await
-        .map_err(ApiError::internal)?
-        .map(|(id, _)| id)
-        .unwrap_or_default();
     crate::agent_loop::after::compared(app, handover.id, &head, &ids).await?;
     Ok(edits.len())
+}
+
+/// Whether a file was written after `from`, in ms since 1970, so it's what the
+/// command just run wrote. In the same millisecond is before the command began.
+/// One that's gone was taken out by then too.
+pub(crate) fn written_since(root: &std::path::Path, path: &str, from: Option<i64>) -> bool {
+    let Some(from) = from else {
+        return false;
+    };
+    let Ok(modified) = std::fs::metadata(root.join(path)).and_then(|m| m.modified()) else {
+        return true;
+    };
+    modified
+        .duration_since(std::time::UNIX_EPOCH)
+        .is_ok_and(|at| i64::try_from(at.as_millis()).unwrap_or(i64::MAX) > from)
 }
 
 /// Whether two paths are one file, however each is named.

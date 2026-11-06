@@ -248,6 +248,131 @@ async fn what_the_person_changed_after_handover_is_kept_and_the_agents_own_edits
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A repository with work handed over, and what's kept as the person's edits
+/// so far, for the tests below.
+async fn handed_over() -> (std::path::PathBuf, Shared, i64) {
+    let dir = common::folder(&[
+        ("src/lib.rs", "pub fn a() {}\n"),
+        ("src/b.rs", "pub fn b() {}\n"),
+    ]);
+    git(&dir, &["init", "-q", "-b", "main"]);
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "Start"]);
+    git(&dir, &["checkout", "-q", "-b", "work"]);
+    std::fs::write(dir.join("src/lib.rs"), "pub fn a() { work(); }\n").unwrap();
+    std::fs::write(dir.join("src/b.rs"), "pub fn b() { work(); }\n").unwrap();
+    git(&dir, &["commit", "-qam", "The work"]);
+    let app = common::kelve(None).await;
+    let asked: OpenIn = serde_json::from_value(json!({
+        "what": "worktree",
+        "path": dir.display().to_string(),
+        "base": "main",
+        "title": "The work",
+        "said": "It works.",
+        "agent": "stand-in-agent",
+    }))
+    .unwrap();
+    let _ = open(State(app.clone()), Agent, Json(asked)).await.unwrap();
+    let handover = {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::handovers::latest_in(&mut conn, &dir.display().to_string(), 0)
+            .await
+            .unwrap()
+            .expect("handed over")
+            .id
+    };
+    (dir, app, handover)
+}
+
+async fn edits(app: &Shared, handover: i64) -> Vec<String> {
+    let mut conn = app.db.acquire().await.unwrap();
+    kelve_store::candidates::edits_after(&mut conn, handover)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.path)
+        .collect()
+}
+
+/// A moment in session `s`, in `dir`.
+fn seen(what: &str, dir: &Path, command: Option<&str>) -> MomentIn {
+    MomentIn {
+        what: what.into(),
+        session: "s".into(),
+        cwd: dir.display().to_string(),
+        command: command.map(str::to_string),
+        handover: command.and_then(kelve_core::hook::handing_over),
+        ..MomentIn::default()
+    }
+}
+
+/// Long enough that a file written next is later than the moment before it.
+async fn a_moment() {
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+}
+
+#[tokio::test]
+async fn what_an_agent_writes_and_commits_in_one_command_is_never_the_persons() {
+    let (dir, app, handover) = handed_over().await;
+    at(&app, seen("prompt", &dir, None)).await;
+    a_moment().await;
+    // By a script, so no edit shows, and committed with git's options first,
+    // so it doesn't say "git commit" anywhere: what happened in a real session.
+    std::fs::write(dir.join("src/lib.rs"), "pub fn a() { tidied(); }\n").unwrap();
+    git(&dir, &["commit", "-qam", "Tidy"]);
+    at(
+        &app,
+        seen(
+            "ran",
+            &dir,
+            Some("python3 tidy.py && git -c user.name=Ada commit -qam Tidy"),
+        ),
+    )
+    .await;
+    assert_eq!(edits(&app, handover).await, Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn what_the_person_changed_before_the_agent_committed_is_still_theirs() {
+    let (dir, app, handover) = handed_over().await;
+    // The person edits between turns, and the agent commits it with its own.
+    std::fs::write(dir.join("src/lib.rs"), "pub fn a() { theirs(); }\n").unwrap();
+    a_moment().await;
+    at(&app, seen("prompt", &dir, None)).await;
+    a_moment().await;
+    std::fs::write(dir.join("src/b.rs"), "pub fn b() { its_own(); }\n").unwrap();
+    git(&dir, &["commit", "-qam", "Both"]);
+    at(&app, seen("ran", &dir, Some("git commit -qam Both"))).await;
+    assert_eq!(edits(&app, handover).await, vec!["src/lib.rs".to_string()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn what_the_person_commits_in_their_own_terminal_is_theirs() {
+    let (dir, app, handover) = handed_over().await;
+    std::fs::write(dir.join("src/lib.rs"), "pub fn a() { theirs(); }\n").unwrap();
+    git(&dir, &["commit", "-qam", "Mine"]);
+    a_moment().await;
+    // Seen as the person next writes to their agent, or as the agent runs
+    // something that isn't a commit, that wrote nothing.
+    at(&app, seen("prompt", &dir, None)).await;
+    assert_eq!(edits(&app, handover).await, vec!["src/lib.rs".to_string()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_push_of_what_was_compared_keeps_nothing_twice() {
+    let (dir, app, handover) = handed_over().await;
+    std::fs::write(dir.join("src/lib.rs"), "pub fn a() { theirs(); }\n").unwrap();
+    git(&dir, &["commit", "-qam", "Mine"]);
+    a_moment().await;
+    at(&app, seen("prompt", &dir, None)).await;
+    at(&app, seen("ran", &dir, Some("git push origin work"))).await;
+    assert_eq!(edits(&app, handover).await, vec!["src/lib.rs".to_string()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test]
 async fn a_commit_with_nothing_handed_over_or_nothing_changed_keeps_nothing() {
     let dir = common::folder(&[("src/lib.rs", "pub fn a() {}\n")]);
@@ -261,7 +386,7 @@ async fn a_commit_with_nothing_handed_over_or_nothing_changed_keeps_nothing() {
     std::fs::write(dir.join("src/lib.rs"), "pub fn a() { b(); }\n").unwrap();
     git(&dir, &["commit", "-qam", "More"]);
     assert_eq!(
-        kelve_server::handover::on_commit(&app, "s", &dir_s)
+        kelve_server::handover::on_commit(&app, "s", &dir_s, None)
             .await
             .unwrap(),
         0
@@ -295,7 +420,7 @@ async fn a_commit_with_nothing_handed_over_or_nothing_changed_keeps_nothing() {
     );
     git(&dir, &["commit", "-qam", "Call c"]);
     assert_eq!(
-        kelve_server::handover::on_commit(&app, "s", &dir_s)
+        kelve_server::handover::on_commit(&app, "s", &dir_s, None)
             .await
             .unwrap(),
         0
@@ -303,7 +428,7 @@ async fn a_commit_with_nothing_handed_over_or_nothing_changed_keeps_nothing() {
     // Outside a repository: nothing to compare.
     let elsewhere = common::folder(&[("a.txt", "a\n")]);
     assert_eq!(
-        kelve_server::handover::on_commit(&app, "s", &elsewhere.display().to_string())
+        kelve_server::handover::on_commit(&app, "s", &elsewhere.display().to_string(), None)
             .await
             .unwrap(),
         0

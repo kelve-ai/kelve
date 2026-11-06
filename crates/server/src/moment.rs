@@ -128,9 +128,26 @@ pub async fn moment(
         let mut conn = app.db.acquire().await?;
         kelve_store::moments::moment_now(&mut conn, session).await?
     };
+    // What the command just run wrote is the agent's, whatever it ran to
+    // write it, committed or not: only what was written before it can be the
+    // person's. They can't be told apart if they write in the same moment.
+    let written_from = before.filter(|_| matches!(m.what.as_str(), "ran" | "failed"));
+    // A commit or push the agent made is seen for what it is, and first, or
+    // it'd be taken for one the person made in their own terminal.
+    if m.what == "ran"
+        && let Some(handover) = &m.handover
+    {
+        let at = handover.dir.as_deref().map_or_else(
+            || cwd.clone(),
+            |d| crate::handoff::at_home(d).display().to_string(),
+        );
+        if let Err(e) = crate::handover::on_commit(&app, session, &at, written_from).await {
+            tracing::warn!(error = %e.message, "couldn't compare what the agent committed with a handover");
+        }
+    }
     // The agent loop's: what was committed since the last handover here,
     // however it was, is compared with it.
-    if let Err(e) = crate::agent_loop::after::look(&app, &cwd).await {
+    if let Err(e) = crate::agent_loop::after::look(&app, &cwd, written_from).await {
         tracing::warn!(error = %e.message, "couldn't compare what was committed with a handover");
     }
     let text = match m.what.as_str() {
@@ -144,13 +161,10 @@ pub async fn moment(
             None => String::new(),
         },
         "ran" => match &m.command {
-            Some(command) => {
+            Some(_) => {
                 // What the command wrote, first: a command that writes a file
                 // and runs the tests, as agents' do, passes with it.
                 shell_writes(&app, session, read_root.as_deref(), before).await?;
-                if command.contains("git commit") {
-                    crate::handover::on_commit(&app, session, &cwd).await?;
-                }
                 String::new()
             }
             None => String::new(),

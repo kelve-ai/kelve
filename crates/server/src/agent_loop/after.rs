@@ -4,7 +4,9 @@
 //! terminal, or anywhere else, are seen lazily, the next time kelve hears
 //! from the agent or the person, by comparing what's checked out with the
 //! latest handover. What they changed is kept as evidence and learned from,
-//! and the commit is what they kept of the work, for checks.
+//! and the commit is what they kept of the work, for checks. As the agent's
+//! command ends, anything written during it is the agent's, not the person's,
+//! whatever commits it.
 
 use std::path::{Path, PathBuf};
 
@@ -22,7 +24,7 @@ const FOR: i64 = 7 * 24 * 60 * 60 * 1000;
 /// is in, the agent's or the person's, and compares them with what was
 /// handed over, once each: how many files the person changed. Cheap when
 /// nothing was committed: a look at what's checked out, and one query.
-pub async fn look(app: &Shared, dir: &str) -> ApiResult<usize> {
+pub async fn look(app: &Shared, dir: &str, written_from: Option<i64>) -> ApiResult<usize> {
     let at = PathBuf::from(dir);
     let Some(root) = tokio::task::spawn_blocking(move || kelve_engine::git::root_of(&at))
         .await
@@ -51,7 +53,15 @@ pub async fn look(app: &Shared, dir: &str) -> ApiResult<usize> {
     if head.is_empty() || head == h.head || head == compared {
         return Ok(0);
     }
-    compare(app, &h, &root, &head).await
+    compare(app, &h, &root, &head, written_from).await
+}
+
+/// The commit last compared with a handover.
+pub(crate) async fn compared_head(
+    conn: &mut kelve_store::Conn,
+    handover: i64,
+) -> ApiResult<String> {
+    Ok(store::compared_of(conn, handover).await?)
 }
 
 /// Compares what's committed now with a handover: the files the person
@@ -61,6 +71,7 @@ async fn compare(
     h: &handovers::Handover,
     root: &Path,
     head: &str,
+    written_from: Option<i64>,
 ) -> ApiResult<usize> {
     let (handed, by_agent) = {
         let mut conn = app.db.acquire().await?;
@@ -92,6 +103,7 @@ async fn compare(
             !by_agent
                 .iter()
                 .any(|(r, p)| same_file(&Path::new(r).join(p), &root.join(&e.path)))
+                && !crate::handover::written_since(root, &e.path, written_from)
         })
         .collect();
     let mut ids = Vec::with_capacity(edits.len());
