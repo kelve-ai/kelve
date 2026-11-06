@@ -154,6 +154,16 @@ export function watchPage() {
   })
 }
 
+/** How often a tab says it's open. */
+const TAB_HERE = 30_000
+
+let showing: ((opened: number, at: number) => void) | undefined
+
+/** What to do when work is handed over: `tabs.ts` says which tab shows it. */
+export function onShow(fn: (opened: number, at: number) => void) {
+  showing = fn
+}
+
 /**
  * Listens to the server's stream of changes, each a `ServerEvent` naming the
  * screen to fetch again. After the stream drops and comes back, everything
@@ -165,16 +175,6 @@ export function watchPage() {
  * open a seventh never loads. A tab out of sight lets its stream go, and
  * back in sight listens again, as after a drop.
  */
-/** How often a tab says it's open. */
-const TAB_HERE = 30_000
-
-let showing: ((opened: number, at: number) => void) | undefined
-
-/** What to do when work is handed over: `tabs.ts` says which tab shows it. */
-export function onShow(fn: (opened: number, at: number) => void) {
-  showing = fn
-}
-
 export function listen() {
   if (example) return () => {}
   let source: EventSource | undefined
