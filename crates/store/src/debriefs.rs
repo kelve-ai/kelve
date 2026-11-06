@@ -296,15 +296,110 @@ pub async fn choose(
 }
 
 /// Agree with the rest: every decision not answered yet, agreed. How many.
-pub async fn agree_with_rest(conn: &mut Conn, debrief: i64) -> Result<u64> {
+pub async fn agree_with_rest(conn: &mut Conn, debrief: i64, most: i64) -> Result<u64> {
     let done = sqlx::query(
-        "update decisions set choice = 'agree', chosen_at = ? where debrief = ? and choice is null",
+        "update decisions set choice = 'agree', chosen_at = ?
+         where debrief = ? and choice is null and number <= ?",
     )
     .bind(now())
     .bind(debrief)
+    .bind(most)
     .execute(&mut *conn)
     .await?;
     Ok(done.rows_affected())
+}
+
+/// What the person is teaching their agent from one place in a debrief.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Teaching {
+    pub key: String,
+    pub words: String,
+    pub taught: bool,
+    pub redo: bool,
+    pub target: String,
+}
+
+/// What the person is teaching from a debrief.
+pub async fn teachings(conn: &mut Conn, debrief: i64) -> Result<Vec<Teaching>> {
+    Ok(sqlx::query_as(
+        "select key, words, taught, redo, target from teachings where debrief = ?
+         order by updated_at, key",
+    )
+    .bind(debrief)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Keeps what the person is teaching from one place, as it stands now.
+pub async fn teach(conn: &mut Conn, debrief: i64, t: &Teaching) -> Result<()> {
+    sqlx::query(
+        "insert into teachings (debrief, key, words, taught, redo, target, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?)
+         on conflict (debrief, key) do update set words = excluded.words,
+           taught = excluded.taught, redo = excluded.redo, target = excluded.target,
+           updated_at = excluded.updated_at",
+    )
+    .bind(debrief)
+    .bind(&t.key)
+    .bind(&t.words)
+    .bind(t.taught)
+    .bind(t.redo)
+    .bind(&t.target)
+    .bind(now())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The candidate what's taught became, once it's placed.
+pub async fn taught_as(conn: &mut Conn, debrief: i64, key: &str, candidate: i64) -> Result<()> {
+    sqlx::query("update teachings set candidate = ? where debrief = ? and key = ?")
+        .bind(candidate)
+        .bind(debrief)
+        .bind(key)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The candidate what's taught became, if it has.
+pub async fn taught_candidate(conn: &mut Conn, debrief: i64, key: &str) -> Result<Option<i64>> {
+    Ok(
+        sqlx::query_scalar("select candidate from teachings where debrief = ? and key = ?")
+            .bind(debrief)
+            .bind(key)
+            .fetch_optional(&mut *conn)
+            .await?
+            .flatten(),
+    )
+}
+
+/// It's taught no longer: the person took it back.
+pub async fn untaught(conn: &mut Conn, debrief: i64, key: &str) -> Result<()> {
+    sqlx::query("update teachings set taught = 0, redo = 0 where debrief = ? and key = ?")
+        .bind(debrief)
+        .bind(key)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// What kelve caught and the person hasn't answered, from before this
+/// debrief in the same project, comes to it: nothing goes in a skill unless
+/// they teach it, and nothing's lost because a debrief went first.
+pub async fn adopt_caught(conn: &mut Conn, debrief: i64, root: &str) -> Result<()> {
+    sqlx::query(
+        "update candidates set debrief = ?1
+         where state = 'proposed' and relation = 'new' and (
+           debrief in (select id from debriefs where root = ?2 and state = 'sent')
+           or (debrief is null and id in (select candidate from evidence where root = ?2))
+         )",
+    )
+    .bind(debrief)
+    .bind(root)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// Research asked on a decision.
@@ -631,7 +726,9 @@ mod tests {
         assert_eq!(research(&mut conn, ids[0]).await.expect("read").len(), 1);
 
         assert_eq!(
-            agree_with_rest(&mut conn, debrief).await.expect("agreed"),
+            agree_with_rest(&mut conn, debrief, 2)
+                .await
+                .expect("agreed"),
             1
         );
         let after = decision(&mut conn, kept[1].id)

@@ -2,9 +2,10 @@
 import type { DebriefLine } from "./DebriefLine";
 import type { DecisionChoice } from "./DecisionChoice";
 import type { DecisionStatus } from "./DecisionStatus";
+import type { ItemLines } from "./ItemLines";
 import type { Origin } from "./Origin";
 import type { ResearchView } from "./ResearchView";
-import type { SkillTarget } from "./SkillTarget";
+import type { TeachingView } from "./TeachingView";
 
 /**
  * A decision in a debrief.
@@ -36,17 +37,17 @@ note: string,
  */
 question: string, research: ResearchView | null, 
 /**
- * Whether it goes into a skill when the debrief is sent, and which.
+ * Where it is in the change, each file's lines: what the viewer shows
+ * first, with the code its phrases lead to.
  */
-remember: boolean, skill: SkillTarget | null, 
+lines: Array<ItemLines>, 
 /**
- * Whether the person can say they want it this way every time: they
- * asked for it another way, their agent's research is in, or it was
- * theirs to begin with and they agreed.
+ * For a choice in how it went about the work: what the person is
+ * teaching their agent from it.
  */
-canRemember: boolean, 
+teaching: TeachingView | null, 
 /**
- * Its own lines of code, folded away until opened.
+ * Its own lines of code, as a print for what explains them.
  */
 code: Array<DebriefLine>, 
 /**

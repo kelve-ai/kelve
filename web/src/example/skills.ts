@@ -57,6 +57,7 @@ function skill(id: string, name: string, title: string, intro: string, descripti
     sections: views,
     lines: lines.length,
     mostLines: 150,
+    waiting: [],
     problems: [],
     offer: { parts: unchecked.map((p) => ({ key: p.key, heading: p.heading })), tasks: 2, runs: unchecked.length * 4, when: 'ask', left: 10, waiting: 0, held: null },
     running: null,
@@ -174,6 +175,7 @@ function item(s: SkillView): SkillItem {
     project: s.project,
     parts: parts.length,
     failed: parts.filter((p) => p.check === 'failed').length,
+    toChoose: 0,
     waiting: parts.some((p) => p.check === 'waiting') && !parts.some((p) => p.check === 'checking'),
     checking: parts.some((p) => p.check === 'checking'),
   }

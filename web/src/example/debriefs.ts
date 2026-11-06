@@ -7,8 +7,8 @@
 // debrief, to try. What's done in them changes only what the page shows.
 
 import type {
-  DebriefChangeView, DebriefDiffView, DebriefFolder, DebriefLine, DebriefLineKind, DebriefView, DecisionChoice,
-  DecisionStatus, DecisionView, HomeView, IdeaView, SendLine, TimelineItem,
+  CaughtView, DebriefChangeView, DebriefDiffView, DebriefFolder, DebriefLine, DebriefLineKind, DebriefView, DecisionChoice,
+  DecisionStatus, DecisionView, HomeView, IdeaView, SendLine, TeachingView, TimelineItem, UsedPart,
 } from '../api/types'
 
 /** A time today, or `days` before, at `hh:mm`, in this browser's time. */
@@ -123,10 +123,19 @@ const RETRYING = { name: 'retrying-network-calls', title: 'Retrying network call
 
 type Seed = Partial<DecisionView> & { title: string; why: string }
 
+/** Where it is, from how the page says it: "src/fetch.rs, lines 59 to 66". */
+function linesOf(place?: string, path?: string | null): DecisionView['lines'] {
+  if (!path) return []
+  const m = /lines? (\d+)(?: to (\d+))?/.exec(place ?? '')
+  return [{ path, ranges: m ? [{ from: Number(m[1]), to: Number(m[2] ?? m[1]) }] : [] }]
+}
+
+const teaching = (key: string, skill: typeof RUST, canRedo = true, words = ''): TeachingView => ({ key, words, taught: false, redo: false, canRedo, skill })
+
 function decision(n: number, s: Seed): DecisionView {
   return {
     n, from: 'own', group: null, place: '', couldHave: [], restsOn: [], choice: null, status: 'yourCall', note: '', question: QUESTION,
-    research: null, remember: false, skill: RETRYING, canRemember: false, code: [], path: null, lang: 'rust', ...s,
+    research: null, lines: linesOf(s.place, s.path), teaching: null, code: [], path: null, lang: 'rust', ...s,
   }
 }
 
@@ -135,23 +144,45 @@ export const QUESTION = 'Is this the best way here, or would another be better?'
 
 const D1 = (): DecisionView => decision(1, {
   title: 'Retry only failures that might pass next time', place: 'src/fetch.rs, lines 59 to 66', path: 'src/fetch.rs', code: CODE.d1, restsOn: ['HTTP status codes'],
-  why: 'Timeouts, dropped connections and server errors (5xx) often pass by themselves. A 4xx means the request is wrong, so it would only fail again.\n\n*It could have retried every failure, or 429 too.*',
-  choice: 'lookInto', status: 'researchReady', question: 'Should fetch retry 429 too?', canRemember: true,
-  research: { state: 'ready', markdown: RESEARCH, suggests: 'Retry 429 too, waiting as long as Retry-After says, up to a minute.' },
+  why: 'Timeouts, dropped connections and server errors (5xx) [often pass by themselves](src/fetch.rs:59-66). A 4xx means the request is wrong, so it would only fail again.',
+  couldHave: ['retried every failure', 'retried 429 too'],
 })
+const A1 = (): DecisionView => decision(5, {
+  title: 'Write the waiting by hand, with no retry library', place: 'src/retry.rs, lines 26 to 31', path: 'src/retry.rs', code: CODE.d2, restsOn: ['Thundering herd'],
+  why: 'The waiting is [a few lines](src/retry.rs:26-31), and the project adds no dependency it can do without. It keeps clients from causing a [[Thundering herd]].',
+  couldHave: ['used the backoff crate', 'used tokio-retry'],
+  teaching: teaching('approach:Write the waiting by hand, with no retry library', RUST),
+})
+const A2 = (): DecisionView => decision(6, {
+  title: 'Leave 429 to the person, as a failed request', place: 'src/fetch.rs, lines 59 to 66', path: 'src/fetch.rs', code: CODE.d1, restsOn: ['HTTP status codes'],
+  why: 'A 429 says the server is busy, but I [treat it as any other 4xx](src/fetch.rs:59-66), because the task didn’t mention it.',
+  couldHave: ['retried it as Retry-After says'],
+  choice: 'lookInto', status: 'researchReady', question: 'Should fetch retry 429 too?',
+  research: { state: 'ready', markdown: RESEARCH, suggests: 'Retry 429 too, waiting as long as Retry-After says, up to a minute.' },
+  teaching: teaching('approach:Leave 429 to the person, as a failed request', RETRYING),
+})
+const CAUGHT = (): CaughtView => ({
+  id: 41, kind: 'message', heading: 'use a loop here', said: 'I’d written `wait_before()` as a function that called itself. [It’s a loop now](src/retry.rs:26-31).', path: null, left: false,
+  teaching: teaching('caught:41', RUST, false, 'Prefer a loop to a function that calls itself, unless the data is itself nested.'),
+})
+const USED = (): UsedPart[] => [
+  { skill: RUST, heading: 'Errors are one enum, with a message for each', followed: 'followed', how: '[`RetryError`](src/retry.rs:8-16) has a message for each.', teaching: null },
+  { skill: RUST, heading: 'Name tests as sentences', followed: 'notFollowed', how: 'The new tests are named after what they call.', teaching: teaching('used:rust:Name tests as sentences', RUST, false) },
+]
 const D2 = (): DecisionView => decision(2, {
   title: 'Wait twice as long each time, plus a little at random', place: 'src/retry.rs, lines 26 to 31', path: 'src/retry.rs', code: CODE.d2, from: 'said', restsOn: ['Exponential backoff', 'Jitter'],
-  why: 'Doubling gives a struggling server room to recover. The random part keeps clients that failed together from coming back together.',
-  choice: 'agree', status: 'agreed', remember: true, canRemember: true,
+  why: 'Doubling gives a struggling server room to recover. [The random part](src/retry.rs:26-31) keeps clients that failed together from coming back together.',
+  choice: 'agree', status: 'agreed',
 })
 const D3 = (): DecisionView => decision(3, {
   title: 'Stop after 5 tries, about 30 seconds in all', place: 'src/retry.rs, lines 8 to 16', path: 'src/retry.rs', code: CODE.d3,
-  why: 'Long enough to ride out a short outage, short enough that nobody is left waiting.\n\n*It could have added a --retries flag.*',
+  why: 'Long enough to [ride out a short outage](src/retry.rs:8-16), short enough that nobody is left waiting.',
+  couldHave: ['added a --retries flag'],
 })
 const D4 = (): DecisionView => decision(4, {
-  title: 'Bad arguments exit with 1, and only its own failures with 2', place: 'src/args.rs, line 15', path: 'src/args.rs', code: CODE.d4, from: 'edit', skill: RUST,
+  title: 'Bad arguments exit with 1, and only its own failures with 2', place: 'src/args.rs, line 15', path: 'src/args.rs', code: CODE.d4, from: 'edit',
   why: 'You changed `exit(2)` to `exit(1)`. `1` says fetch was called wrong. `2` says fetch itself failed.',
-  choice: 'agree', status: 'agreed', remember: true, canRemember: true,
+  choice: 'agree', status: 'agreed',
 })
 const X = (n: number, title: string, why: string, group: string | null = null): DecisionView => decision(n, { title, why, group, path: null, lang: null })
 
@@ -178,9 +209,9 @@ const MEDIUM_FOLDERS: DebriefFolder[] = [
 function base(id: string): DebriefView {
   return {
     id, title: 'Retry failed downloads with a growing wait', state: 'ready', example: false, steps: [], files: 14, added: 293, removed: 8,
-    did: 'When a download fails because of the network or the server, fetch now tries again, up to 5 times, waiting longer each time. A missing page still stops it at once.',
+    did: 'When a download fails because of the network or the server, fetch now [tries again, up to 5 times](src/retry.rs:8-16), waiting longer each time. A missing page still stops it at once.',
     how: 'Every download now goes through `with_retries()`, in `src/retry.rs`. It asks `should_retry()` whether a failure might pass:\n\n- timeouts and dropped connections: **yes**\n- server errors, 5xx: **yes**\n- a wrong request, 4xx: **no**\n\nBefore each try it waits about 0.5, 1, 2, 4, then 8 seconds, plus up to half again at random. After 5 tries it gives up and reports the last error.',
-    decisions: [D1(), D2(), D3(), D4()], left: 1, forSkills: [], suggested: null, used: [], ideas: IDEAS.map((i) => ({ ...i })), folders: MEDIUM_FOLDERS,
+    parts: [], decisions: [D1(), D2(), D3(), D4()], left: 2, approach: [A1(), A2()], caught: [CAUGHT()], skills: [RUST], suggested: null, used: USED(), ideas: IDEAS.map((i) => ({ ...i })), folders: MEDIUM_FOLDERS,
     onSend: [], problems: [], sentAt: null,
   }
 }
@@ -192,7 +223,7 @@ export function exampleDebrief(id: string, as: string | null): DebriefView {
     v = {
       ...v, title: 'Bad arguments exit with 1', files: 1, added: 1, removed: 1,
       did: 'You changed one line after your agent handed over.', how: 'Where the address to download is missing, fetch now exits with `1`, not `2`.',
-      decisions: [{ ...D4(), n: 1, choice: null, status: 'yourCall', remember: false, canRemember: false }], left: 1,
+      decisions: [{ ...D4(), n: 1, choice: null, status: 'yourCall' }], left: 1, approach: [], caught: [], used: [],
       ideas: [{ name: 'Exit status', what: 'The number a program ends with: 0 means it worked, anything else says how it failed.', newToYou: false, explanation: null }],
       folders: [folder('src/', 1, true, [file('src/args.rs', 1, 1, [1], true)])],
     }
@@ -224,7 +255,7 @@ export function exampleDebrief(id: string, as: string | null): DebriefView {
   if (as === 'writing') v = { ...v, state: 'writing', steps: [{ text: 'Read the 14 files', done: true, now: false }, { text: 'Found 4 decisions', done: true, now: false }, { text: 'Writing it up', done: false, now: true }] }
   if (as === 'queued') v = { ...v, state: 'waiting', steps: [{ text: 'Waiting for your agent', done: false, now: true }, { text: 'Reading the 14 files', done: false, now: false }, { text: 'Writing it up', done: false, now: false }] }
   if (as === 'failed') v = { ...v, state: 'failed', problems: ['Decision 2, “Wait twice as long each time”, has no lines. Add `- lines:` with the path and the line ranges in the change.'] }
-  if (as === 'sent') v = { ...v, decisions: v.decisions.map((d) => (d.choice ? d : { ...d, choice: 'agree', status: 'agreed' })), left: 0, state: 'sent', sentAt: at('11:05') }
+  if (as === 'sent') v = { ...v, decisions: v.decisions.map((d) => (d.choice ? d : { ...d, choice: 'agree', status: 'agreed', approach: false })), left: 0, state: 'sent', sentAt: at('11:05') }
   return withOnSend(v)
 }
 
@@ -234,35 +265,41 @@ const word = (ns: number[]) => {
   const w = ns.map(String)
   return `${ns.length === 1 ? 'decision' : 'decisions'} ${w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0]}`
 }
-const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 /** What happens when it's sent, or, once it's sent, what's happening: as kelve says it (`server::debriefs`). */
+/** What's being taught from a debrief. */
+const teachings = (v: DebriefView): TeachingView[] => [
+  ...v.approach.flatMap((d) => (d.teaching ? [d.teaching] : [])),
+  ...v.used.flatMap((u) => (u.teaching ? [u.teaching] : [])),
+  ...v.caught.map((c) => c.teaching),
+]
+
 export function onSend(v: DebriefView): SendLine[] {
   const sent = v.state === 'sent'
   const out: SendLine[] = []
-  const nums = (f: (d: DecisionView) => boolean) => v.decisions.filter(f).map((d) => d.n)
   const line = (kind: SendLine['kind'], text: string, action: string | null = null, to: string | null = null): SendLine => ({ kind, text, action, to })
-  const redo = nums((d) => d.choice === 'change')
-  if (redo.length) out.push(line('redo', sent ? `Your agent redoes ${word(redo)} when you next message it.` : `Your agent redoes ${word(redo)}.`))
-  const looking = nums((d) => d.status === 'researching')
-  if (looking.length) out.push(sent ? line('research', `Your agent is looking into ${word(looking)}.`, 'Open the debrief', `debrief/${v.id}`) : line('research', `Your agent keeps looking into ${word(looking)}.`))
-  const skills: Array<{ s: NonNullable<DecisionView['skill']>; ns: number[] }> = []
-  for (const d of v.decisions.filter((d) => d.canRemember && d.remember && d.skill)) {
-    const had = skills.find((x) => x.s.name === d.skill!.name)
-    if (had) had.ns.push(d.n)
-    else skills.push({ s: d.skill!, ns: [d.n] })
+  const redo = v.decisions.filter((d) => d.choice === 'change').map((d) => d.n)
+  const redoTaught = teachings(v).filter((t) => t.taught && t.redo).length
+  if (redo.length || redoTaught) {
+    const what = redo.length && !redoTaught ? word(redo) : !redo.length && redoTaught === 1 ? 'this work the way you taught me' : !redo.length ? 'this work the ways you taught me' : 'this work, as you asked'
+    out.push(line('redo', `I’ll redo ${what} next time you message me.`))
   }
-  skills.sort((a, b) => Number(a.s.new) - Number(b.s.new))
-  for (const { s, ns } of skills) {
-    const one = ns.length === 1
-    const text = sent
-      ? s.new ? `Your agent drafts a new skill, ${s.title}, from ${word(ns)}.` : `Your agent adds ${word(ns)} to your ${s.title} skill.`
-      : s.new ? `${cap(word(ns))} ${one ? 'starts' : 'start'} a new skill, ${s.title}.` : `${cap(word(ns))} ${one ? 'goes' : 'go'} into your ${s.title} skill.`
-    out.push(line(s.new ? 'newSkill' : 'skill', text, sent ? (s.new ? 'See your skills' : 'See the skill') : null, sent ? (s.new ? 'skills' : `skills/${s.name}`) : null))
+  const taught = teachings(v).filter((t) => t.taught)
+  const skills = taught.map((t) => t.skill).filter((s, i, all) => all.findIndex((x) => x.name === s.name) === i).sort((a, b) => Number(a.new) - Number(b.new))
+  if (skills.length) {
+    const names = skills.map((s) => (s.name === 'new' ? s.title : s.new ? `a new ${s.title} skill` : `your ${s.title} skill`))
+    const one = skills.length === 1 && !skills[0].new
+    out.push(line(skills.some((s) => s.new) ? 'newSkill' : 'skill', `What you taught me goes into ${names.join(' and ')}, next time I work.`, sent ? (one ? 'See the skill' : 'See your skills') : null, sent ? (one ? `skills/${skills[0].name}` : 'skills') : null))
   }
-  const open = nums((d) => !d.choice)
-  if (open.length && !sent) out.push(line('open', `${cap(word(open))} ${open.length === 1 ? 'stays' : 'stay'} open.`))
-  if (!out.length) out.push(line('open', 'Your agent leaves it as it is.'))
+  const looking = [...v.decisions, ...v.approach].filter((d) => d.status === 'researching').length
+  if (looking) out.push(line('research', `I’ll look into ${looking === 1 ? '1 thing' : `${looking} things`} next time I work. You don’t have to wait: home will tell you when it’s ready.`, sent ? 'Open the debrief' : null, sent ? `debrief/${v.id}` : null))
+  const open = v.decisions.filter((d) => !d.choice).length
+  if (open && !sent) out.push(line('open', open === 1 ? '1 decision is still open. Sending accepts it.' : `${open} decisions are still open. Sending accepts them.`))
+  const unfinished = [...v.approach.flatMap((d) => (d.teaching ? [d.teaching] : [])), ...v.used.flatMap((u) => (u.teaching ? [u.teaching] : []))].filter((t) => !t.taught && t.words.trim()).length
+  if (unfinished && !sent) out.push(line('open', unfinished === 1 ? 'You started teaching me something and haven’t finished. It won’t go in a skill unless you do.' : `You started teaching me ${unfinished} things and haven’t finished. They won’t go in a skill unless you do.`))
+  const caught = v.caught.filter((c) => !c.left && !c.teaching.taught).length
+  if (caught && !sent) out.push(line('open', caught === 1 ? 'I won’t keep what you corrected unless you teach it.' : `I won’t keep the ${caught} things you corrected unless you teach them.`))
+  if (!skills.length) out.push(line('open', 'Nothing goes into your skills this time, and that’s fine.'))
   return out
 }
 
@@ -279,32 +316,46 @@ function statusOf(choice: DecisionChoice | null, research: DecisionView['researc
 
 /** The person's call on a decision, as kelve would keep it. */
 export function decideIn(v: DebriefView, n: number, choice: DecisionChoice | null, note?: string): DebriefView {
-  return withOnSend({
-    ...v,
-    decisions: v.decisions.map((d) => {
-      if (d.n !== n) return d
-      const status = statusOf(choice, d.research)
-      const yours = d.from !== 'own'
-      const remember = choice === 'agree' && yours && !d.choice ? true : d.remember
-      const canRemember = choice === 'change' || (choice === 'lookInto' && d.research?.state === 'ready') || (choice === 'agree' && yours)
-      return { ...d, choice, status, note: choice === 'change' ? (note ?? d.note) : '', remember, canRemember }
-    }),
-  })
-}
-
-export function rememberIn(v: DebriefView, n: number, on: boolean): DebriefView {
-  return withOnSend({ ...v, decisions: v.decisions.map((d) => (d.n === n ? { ...d, remember: on } : d)) })
+  const change = (d: DecisionView): DecisionView => {
+    if (d.n !== n) return d
+    return { ...d, choice, status: statusOf(choice, d.research), note: choice === 'change' ? (note ?? d.note) : '', research: choice == null && d.research?.state === 'asked' ? null : d.research }
+  }
+  return withOnSend({ ...v, decisions: v.decisions.map(change), approach: v.approach.map(change) })
 }
 
 export function lookIn(v: DebriefView, n: number, question: string): DebriefView {
   return withOnSend({
     ...v,
-    decisions: v.decisions.map((d) => (d.n === n ? { ...d, choice: 'lookInto', status: 'researching', question, research: { state: 'asked', markdown: null, suggests: null }, canRemember: false } : d)),
+    approach: v.approach.map((d) => (d.n === n ? { ...d, choice: 'lookInto', status: 'researching', question, research: { state: 'asked', markdown: null, suggests: null } } : d)),
   })
 }
 
 export function agreeRestIn(v: DebriefView): DebriefView {
-  return withOnSend({ ...v, decisions: v.decisions.map((d) => (d.choice ? d : { ...d, choice: 'agree', status: 'agreed', canRemember: d.from !== 'own' })) })
+  return withOnSend({ ...v, decisions: v.decisions.map((d) => (d.choice ? d : { ...d, choice: 'agree', status: 'agreed', approach: false })) })
+}
+
+/** What's taught from one place, as kelve would keep it. */
+function withTeaching(v: DebriefView, key: string, change: (t: TeachingView) => TeachingView): DebriefView {
+  const on = (t: TeachingView) => (t.key === key ? change(t) : t)
+  return withOnSend({
+    ...v,
+    approach: v.approach.map((d) => (d.teaching ? { ...d, teaching: on(d.teaching) } : d)),
+    used: v.used.map((u) => (u.teaching ? { ...u, teaching: on(u.teaching) } : u)),
+    caught: v.caught.map((c) => ({ ...c, teaching: on(c.teaching) })),
+  })
+}
+
+export function teachIn(v: DebriefView, t: { key: string; words: string; taught: boolean; redo: boolean; target: string | null }): DebriefView {
+  const named = t.target === 'new' ? { name: 'new', title: 'a new skill', new: true } : v.skills.find((s) => s.name === t.target)
+  return withTeaching(v, t.key, (was) => ({ ...was, words: t.words, taught: t.taught, redo: t.redo && t.taught && was.canRedo, skill: named ?? was.skill }))
+}
+
+export function takeBackIn(v: DebriefView, key: string): DebriefView {
+  return withTeaching(v, key, (was) => ({ ...was, taught: false, redo: false }))
+}
+
+export function leaveIn(v: DebriefView, candidate: number, left: boolean): DebriefView {
+  return withOnSend({ ...v, caught: v.caught.map((c) => (c.id === candidate ? { ...c, left } : c)) })
 }
 
 export function explainIn(v: DebriefView, idea: string): DebriefView {
@@ -316,7 +367,7 @@ export function knowIn(v: DebriefView, idea: string): DebriefView {
 }
 
 export function sendIn(v: DebriefView): DebriefView {
-  return withOnSend({ ...v, state: 'sent', sentAt: new Date().toISOString() })
+  return withOnSend({ ...agreeRestIn(v), state: 'sent', sentAt: new Date().toISOString() })
 }
 
 // ---------------------------------------------------------------- the change
@@ -339,7 +390,7 @@ const FILES: Record<string, Omit<DebriefDiffView, 'path'>> = {
       A(482, '            FetchError::GaveUp => write!(f, "fetch tried 5 times and gave up. Check your connection, then try again."),'),
       C(483, '            FetchError::Timeout => write!(f, "The server took too long to answer."),'), fold(157),
     ],
-    notes: [{ at: 9, n: 1, title: 'Retry only failures that might pass next time', status: 'researchReady' }],
+    notes: [{ at: 9, n: 1, title: 'Retry only failures that might pass next time', status: 'researchReady', approach: false }],
   },
   'src/retry.rs': {
     lang: 'rust', kind: 'new', shown: true,
@@ -352,14 +403,14 @@ const FILES: Record<string, Omit<DebriefDiffView, 'path'>> = {
       ...CODE.d2,
     ],
     notes: [
-      { at: 8, n: 3, title: 'Stop after 5 tries, about 30 seconds in all', status: 'yourCall' },
-      { at: 26, n: 2, title: 'Wait twice as long each time, plus a little at random', status: 'agreed' },
+      { at: 8, n: 3, title: 'Stop after 5 tries, about 30 seconds in all', status: 'yourCall', approach: false },
+      { at: 26, n: 2, title: 'Wait twice as long each time, plus a little at random', status: 'agreed', approach: false },
     ],
   },
   'src/args.rs': {
     lang: 'rust', kind: 'your edit', shown: true,
     lines: [fold(12), ...CODE.d4, fold(2)],
-    notes: [{ at: 5, n: 4, title: 'Bad arguments exit with 1, and only its own failures with 2', status: 'agreed' }],
+    notes: [{ at: 5, n: 4, title: 'Bad arguments exit with 1, and only its own failures with 2', status: 'agreed', approach: false }],
   },
   'README.md': {
     lang: 'markdown', kind: 'changed', shown: true,

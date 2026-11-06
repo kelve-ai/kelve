@@ -61,20 +61,68 @@ pub async fn decide(
     Ok(Json(debriefs::view(&app, id).await?))
 }
 
-/// Whether the person wants a decision this way every time.
+/// What the person is teaching their agent from one place in a debrief.
 #[derive(Debug, Deserialize)]
-pub struct RememberIn {
-    pub n: u32,
-    pub on: bool,
+pub struct TeachIn {
+    pub key: String,
+    pub words: String,
+    #[serde(default)]
+    pub taught: bool,
+    #[serde(default)]
+    pub redo: bool,
+    #[serde(default)]
+    pub target: Option<String>,
 }
 
-pub async fn remember(
+pub async fn teach(
     State(app): State<Shared>,
     _me: Me,
     UrlPath(id): UrlPath<i64>,
-    Json(r): Json<RememberIn>,
+    Json(t): Json<TeachIn>,
 ) -> ApiResult<Json<DebriefView>> {
-    debriefs::remember(&app, id, r.n, r.on).await?;
+    debriefs::teach(
+        &app,
+        id,
+        &t.key,
+        &t.words,
+        t.taught,
+        t.redo,
+        t.target.as_deref(),
+    )
+    .await?;
+    Ok(Json(debriefs::view(&app, id).await?))
+}
+
+/// Taking back what was taught, from a debrief that's been sent.
+#[derive(Debug, Deserialize)]
+pub struct TakeBackIn {
+    pub key: String,
+}
+
+pub async fn take_back(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Json(t): Json<TakeBackIn>,
+) -> ApiResult<Json<DebriefView>> {
+    debriefs::take_back(&app, id, &t.key).await?;
+    Ok(Json(debriefs::view(&app, id).await?))
+}
+
+/// Leaving something kelve caught, for now, or taking that back.
+#[derive(Debug, Deserialize)]
+pub struct LeaveIn {
+    pub candidate: i64,
+    pub left: bool,
+}
+
+pub async fn leave(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Json(l): Json<LeaveIn>,
+) -> ApiResult<Json<DebriefView>> {
+    debriefs::leave(&app, id, l.candidate, l.left).await?;
     Ok(Json(debriefs::view(&app, id).await?))
 }
 

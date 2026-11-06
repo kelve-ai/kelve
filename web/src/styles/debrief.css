@@ -71,72 +71,26 @@
 /* ---------------------------------------------------------------- the debrief */
 .db { max-width: 1040px; margin: 0 auto; padding: 40px 40px 120px; }
 .db-example { margin: -24px 0 16px; font-size: 15px; line-height: 22px; color: var(--quiet); }
-.db-main { display: flex; flex-direction: column; gap: 48px; }
+
 .db .row2 { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 40px; }
 .db .ann { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; font-size: 13.5px; line-height: 19px; }
-.db-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.db-col.tight { gap: 12px; }
-.db-title { margin: 0; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
-.db-h2 { margin: 0; font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em; }
-.db-h3 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; }
-.db-h2-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.db-counts, .cv-counts { font-family: var(--mono); color: var(--soft); }
+
 :is(.db, .cv) .add { color: var(--added-ink); }
 :is(.db, .cv) .del { color: var(--brown); }
 .db .quiet { color: var(--quiet); }
 :is(.db, .cv) .mono { font-family: var(--mono); font-size: inherit; }
 .db .mono.small { font-size: 13px; color: inherit; }
-.db-decisions, .db-ideas { display: flex; flex-direction: column; gap: 8px; }
-.db-group { margin: 24px 0 0; font-size: 15px; line-height: 20px; font-weight: 700; color: var(--quiet); }
-.db-decision { padding: 20px 0; scroll-margin-top: 24px; }
-.db-dtitle { margin: 0; font-size: 20px; line-height: 28px; font-weight: 650; }
-.db-choices { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.db-showcode { margin-left: auto; }
-.db-note { font-size: 16px; line-height: 24px; }
-.db-ask { display: flex; flex-direction: column; gap: 8px; }
-.db-ask label { font-size: 14px; line-height: 20px; font-weight: 600; }
+
 .db-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.db-research { display: flex; flex-direction: column; gap: 14px; padding-top: 8px; }
-.db-remember { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 22px; color: var(--ink-2); cursor: pointer; }
-.db-remember input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); flex: none; }
-.db-remember b { font-weight: 600; color: var(--ink); }
+
 .db-quiet { margin: 0; font-size: 15px; line-height: 22px; color: var(--soft); }
-.db-status { font-weight: 600; color: var(--quiet); }
-.db-status.agreed { color: var(--added-ink); }
-.db-status.redoing, .db-status.researchReady { color: var(--accent-ink); }
-.db-new { font-weight: 600; color: var(--accent-ink); }
-.db-idea { padding: 10px 0; }
-.db-idea-t { margin: 0; font-size: 17px; line-height: 27px; color: var(--ink-2); }
-.db-idea-t b { font-weight: 650; color: var(--ink); }
 
 /* A decision's own lines. */
 /* As wide as the window allows, so its lines needn't scroll: it leaves the
    page's column for a row of its own, centred in the window. */
-.db-code {
-  --wide: min(100vw - 80px, 1400px);
-  grid-column: 1 / -1;
-  width: var(--wide);
-  margin: 0 0 0 calc((100vw - var(--wide)) / 2 - max(40px, 50vw - 480px));
-  display: flex;
-  flex-direction: column;
-}
-.db-code figcaption { font: 13px var(--mono); color: var(--quiet); }
-.db-lines.code { margin: 0; padding: 6px 0; overflow-x: auto; white-space: pre; font: var(--code-weight) 13.5px/24px var(--mono); }
-.db-line { display: grid; grid-template-columns: 44px 16px minmax(0, 1fr); align-items: center; }
-.db-line .n { text-align: right; padding-right: 6px; font-size: 11.5px; color: var(--quiet); }
-.db-line .m { text-align: center; font-size: 12px; color: var(--green); }
-.db-line .t { padding: 0 16px 0 4px; white-space: pre; }
-.db-line.added { background: var(--added-tint); }
-.db-line.removed { background: var(--removed-tint); }
-.db-line.removed .t, .db-line.removed .m { color: var(--placeholder); }
-.db-line.yours { background: var(--own-edit); }
-.db-line.yours .m { color: var(--ochre); }
-.db-fold { padding: 4px 0 4px 60px; }
-.cv-fold { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 7px; background: var(--well-2); font: 12.5px var(--sans); color: var(--quiet); }
-.cv-fold b { font-weight: 500; color: var(--soft); }
 
 /* Every file, by folder. */
-.db-files { display: flex; flex-direction: column; gap: 10px; }
+
 .ft-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ft-list .ft-list { margin-left: 15px; padding-left: 7px; border-left: 1px solid var(--rule); }
 .ft-dir { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; gap: 6px; align-items: center; padding: 5px 8px; border-radius: 8px; }
@@ -152,12 +106,8 @@
 .frow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 5px 8px; border-radius: 9px; color: var(--ink); text-decoration: none; }
 .frow:hover { background: var(--well-2); text-decoration: none; }
 .frow-l { display: flex; gap: 12px; align-items: center; min-width: 0; }
-.db-yours { font-size: 13.5px; color: var(--ochre); white-space: nowrap; }
 
 /* When you send it. */
-.db-send { padding-top: 20px; border-top: 1px solid var(--rule); }
-.db-send ul { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 16.5px; line-height: 25px; color: var(--ink-2); }
-.db-send .db-acts { gap: 8px; padding-top: 6px; }
 
 /* While it's written, or when it couldn't be. */
 .db-writing { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 40px; }
@@ -186,27 +136,11 @@
 
 /* Sent. */
 .db-sent { max-width: 680px; padding-top: 56px; display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
-.db-sent-head { display: flex; flex-direction: column; gap: 10px; }
-.db-sent-head h1 { margin: 0; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; }
-.db-sent-head p { margin: 0; font-size: 18px; line-height: 28px; color: var(--ink-2); }
-.db-sent-rows { align-self: stretch; text-align: left; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
-.db-sent-rows li { display: flex; align-items: center; gap: 12px; padding: 12px 0; flex-wrap: wrap; }
-.db-sent-t { flex: 1 1 260px; font-size: 16.5px; line-height: 24px; color: var(--ink-2); }
-.db-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--quiet); }
-.db-dot.skill { background: var(--better); }
-.db-dot.new { background: var(--accent); }
 
 /* ---------------------------------------------------------------- the change */
 .cv { max-width: 1400px; margin: 0 auto; padding: 20px 40px 96px; display: flex; flex-direction: column; gap: 20px; }
 .cv-error { max-width: 1400px; margin: 40px auto; padding: 0 40px; color: var(--soft); }
-.cv-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.cv-title { display: flex; flex-direction: column; gap: 6px; }
-.cv-title .go { font-size: 14px; }
-.cv-title h1 { margin: 0; font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.02em; }
-.cv-counts { font-size: 14px; }
-.cv-body { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
-.cv-nav { flex: 0 0 290px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.cv-find { font-size: 14px; padding: 8px 11px; }
+
 .cv-file { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 8px; font-size: 14px; }
 .cv-file:hover { background: var(--well); }
 .cv-file[aria-current='true'] { background: var(--white); box-shadow: 0 0 0 1px var(--rule), 0 1px 2px rgba(var(--shadow), 0.05); }
@@ -214,29 +148,6 @@
 .cv-file-n { min-width: 0; color: var(--ink); }
 .cv-file-n.yours { color: var(--ochre); }
 .cv-file-c { font: 12px var(--mono); }
-.cv-file-view { flex: 1 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.cv-file-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
-.cv-file-name { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; min-width: 0; }
-.cv-file-name .mono { font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
-.cv-kind { font-size: 14px; color: var(--quiet); }
-.cv-kind.new { color: var(--added-ink); }
-.cv-kind.your-edit { color: var(--ochre); }
-.cv-steps { display: flex; gap: 6px; align-items: center; }
-@media (hover: none) { .cv-steps .kbd { display: none; } }
-.cv-quiet { margin: 0; color: var(--soft); font-size: 15px; }
-.cv-code { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.cv-code.wide { grid-template-columns: minmax(0, 1fr) 230px; gap: 24px; }
-.cv-lines { min-width: 0; }
-.cv-margin { position: relative; }
-.cv-note { display: flex; flex-direction: column; gap: 2px; text-decoration: none; padding: 2px 0 10px; font-size: 13.5px; line-height: 19px; }
-.cv-margin .cv-note { position: absolute; left: 0; right: 0; }
-.cv-note:hover { text-decoration: none; }
-.cv-note:hover .cv-note-t { color: var(--ink); }
-.cv-note-t { color: var(--ink-2); }
-.cv-notes-above { display: flex; flex-direction: column; gap: 4px; }
-.fv.cv-code .cm-editor .cm-gutters { color: var(--quiet); }
-.fv.cv-code .cm-editor .cm-line.cm-yours { background: var(--own-edit); }
-.fv.cv-code .cm-editor .cm-line.cm-cut { padding-top: 3px; padding-bottom: 3px; }
 
 /* ---------------------------------------------------------------- on a phone */
 @media (max-width: 900px) {
@@ -247,7 +158,7 @@
   .db .row2 > div:empty { display: none; }
   .db .ann { padding-top: 0; }
   .db-writing-char { display: none; }
-  .cv-nav { flex-basis: 100%; }
+  
 }
 @media (max-width: 640px) {
   .hm, .db, .cv { padding-left: 16px; padding-right: 16px; }
@@ -255,9 +166,9 @@
   .hm-ask { flex-wrap: wrap; }
   .hm-ask p { flex-basis: calc(100% - 48px); }
   .db { padding-top: 24px; }
-  .db-title, .db-writing-head h1, .db-sent-head h1 { font-size: 32px; line-height: 38px; }
-  .db-showcode { margin-left: 0; }
-  .db-code { --wide: calc(100vw - 32px); margin-left: 0; }
+   .db-writing-head h1{ font-size: 32px; line-height: 38px; }
+  
+  
 }
 @media (prefers-reduced-motion: reduce) {
   .hm-bubble, .hm-row { animation: none; }

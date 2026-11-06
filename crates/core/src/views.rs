@@ -535,6 +535,8 @@ pub struct SkillItem {
     pub parts: u32,
     /// How many of its parts failed their checks.
     pub failed: u32,
+    /// How many things wait for the person's say in it.
+    pub to_choose: u32,
     /// Whether its parts are being checked now.
     /// A check is asked for, and no agent has taken any of it yet.
     pub waiting: bool,
@@ -593,6 +595,23 @@ pub struct SkillView {
     pub offer: CheckOffer,
     /// Its check, while it runs.
     pub running: Option<CheckRun>,
+    /// What's waiting to go in: what contradicts a part, and what wouldn't fit.
+    pub waiting: Vec<WaitingPart>,
+}
+
+/// A part waiting for the person's say on the skills page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WaitingPart {
+    /// The candidate kelve keeps it as.
+    #[ts(type = "number")]
+    pub id: i64,
+    pub heading: String,
+    /// The part as it would go in, heading and all.
+    pub markdown: String,
+    /// The heading of the part it goes against: none when it only wouldn't fit.
+    pub against: Option<String>,
 }
 
 /// Checking a skill's new parts, before it starts: which, on how many past
@@ -818,12 +837,17 @@ pub struct DebriefView {
     /// What it did, and how it works, in markdown.
     pub did: String,
     pub how: String,
+    /// How it works, by part, when it says so: each with what it does.
+    pub parts: Vec<PartOfChange>,
     pub decisions: Vec<DecisionView>,
     /// How many decisions have no answer yet.
     pub left: u32,
-    /// What it adds to the person's skills, and a new skill if one's worth
-    /// making.
-    pub for_skills: Vec<SkillAddition>,
+    /// How it went about the work: where skills come from.
+    pub approach: Vec<DecisionView>,
+    /// What kelve caught the person correcting or changing, ready to teach.
+    pub caught: Vec<CaughtView>,
+    /// The skills what's taught can go in.
+    pub skills: Vec<SkillTarget>,
     pub suggested: Option<SuggestedItem>,
     /// What it used from the person's skills.
     pub used: Vec<UsedPart>,
@@ -875,14 +899,13 @@ pub struct DecisionView {
     /// answer.
     pub question: String,
     pub research: Option<ResearchView>,
-    /// Whether it goes into a skill when the debrief is sent, and which.
-    pub remember: bool,
-    pub skill: Option<SkillTarget>,
-    /// Whether the person can say they want it this way every time: they
-    /// asked for it another way, their agent's research is in, or it was
-    /// theirs to begin with and they agreed.
-    pub can_remember: bool,
-    /// Its own lines of code, folded away until opened.
+    /// Where it is in the change, each file's lines: what the viewer shows
+    /// first, with the code its phrases lead to.
+    pub lines: Vec<ItemLines>,
+    /// For a choice in how it went about the work: what the person is
+    /// teaching their agent from it.
+    pub teaching: Option<TeachingView>,
+    /// Its own lines of code, as a print for what explains them.
     pub code: Vec<DebriefLine>,
     /// The file its code is in, and that file's language, for colouring it.
     pub path: Option<String>,
@@ -943,15 +966,62 @@ pub enum DebriefLineKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct SkillAddition {
-    pub skill: SkillTarget,
+pub struct CaughtView {
+    /// The candidate kelve keeps it as.
+    #[ts(type = "number")]
+    pub id: i64,
+    /// `message`, for what they said while the agent worked; `edit`, for what
+    /// they changed after it handed over.
+    pub kind: String,
+    /// The rule it would make, in a few words.
     pub heading: String,
-    pub markdown: String,
-    /// The decisions it comes from, by number.
-    pub decisions: Vec<u32>,
-    /// The heading of a part it disagrees with, when it does: the person
-    /// chooses.
-    pub disagrees: Option<String>,
+    /// What shows it.
+    pub said: String,
+    /// The file it's about, when kelve knows.
+    pub path: Option<String>,
+    /// The person left it, for now.
+    pub left: bool,
+    /// What they're teaching from it: its words to begin with.
+    pub teaching: TeachingView,
+}
+
+/// What the person is teaching their agent from one place in a debrief.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TeachingView {
+    /// What it's on, to say so when it changes.
+    pub key: String,
+    /// Their words, in markdown: all they've written so far.
+    pub words: String,
+    /// They've said to teach it, when the debrief goes.
+    pub taught: bool,
+    /// And to redo this work that way too.
+    pub redo: bool,
+    /// Whether they can ask for this work to be redone that way.
+    pub can_redo: bool,
+    /// The skill it goes in.
+    pub skill: SkillTarget,
+}
+
+/// A part of a change, as How it works names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PartOfChange {
+    pub title: String,
+    /// What it does, in markdown.
+    pub how: String,
+}
+
+/// A file's lines an item in a debrief is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ItemLines {
+    pub path: String,
+    /// Each run of lines, from and to: none for the file as a whole.
+    pub ranges: Vec<crate::debrief::Range>,
 }
 
 /// A part of the person's skills the work used.
@@ -962,6 +1032,10 @@ pub struct UsedPart {
     pub skill: SkillTarget,
     pub heading: String,
     pub followed: Followed,
+    /// What shows it, in markdown.
+    pub how: String,
+    /// Where it wasn't followed: what the person is teaching from it.
+    pub teaching: Option<TeachingView>,
 }
 
 /// An idea the work rests on.
@@ -1088,6 +1162,8 @@ pub struct DiffNote {
     pub n: u32,
     pub title: String,
     pub status: DecisionStatus,
+    /// A choice in how it went about the work, not a decision to accept.
+    pub approach: bool,
 }
 
 // ---------------------------------------------------------------- home

@@ -55,6 +55,98 @@ pub enum Target {
     Like(WorkKind),
 }
 
+/// Past this many lines, what the person taught keeps its opening in the
+/// skill and goes whole in a reference: short beats complete, for what the
+/// agent reads every time, and their words are all kept.
+pub const MOST_TAUGHT_LINES: usize = 20;
+
+/// What the person wrote as a skill holds it: their words exactly, but that
+/// secrets are stripped, a heading of theirs never starts a part of its own,
+/// and a code block's label, which names their file, stays with kelve.
+pub fn taught_text(words: &str) -> String {
+    let mut out = Vec::new();
+    let mut fence: Option<&str> = None;
+    for line in words.trim().lines() {
+        let plain = line.trim_start();
+        let ticks = if plain.starts_with("```") {
+            "```"
+        } else if plain.starts_with("~~~") {
+            "~~~"
+        } else {
+            ""
+        };
+        match fence {
+            Some(open) if plain.starts_with(open) => {
+                fence = None;
+                out.push(line.to_string());
+            }
+            Some(_) => out.push(line.to_string()),
+            None if !ticks.is_empty() => {
+                fence = Some(ticks);
+                let info = plain[ticks.len()..]
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default();
+                out.push(format!("{ticks}{info}"));
+            }
+            None => {
+                let hashes = plain.chars().take_while(|c| *c == '#').count();
+                if (1..=3).contains(&hashes) && plain[hashes..].starts_with(' ') {
+                    out.push(format!("####{}", &plain[hashes..]));
+                } else {
+                    out.push(line.to_string());
+                }
+            }
+        }
+    }
+    crate::redact::redact(&out.join("\n"))
+}
+
+/// A part's body from what the person taught, and the whole of it for a
+/// reference when it's long: where that file would be, and its text.
+pub fn taught_part(words: &str, heading: &str) -> (String, Option<(String, String)>) {
+    let text = taught_text(words);
+    if text.lines().count() <= MOST_TAUGHT_LINES {
+        return (text, None);
+    }
+    let slug: String = heading
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let slug: String = slug.chars().take(50).collect();
+    let file = format!("references/{}.md", slug.trim_end_matches('-'));
+    let opening = text.split("\n\n").next().unwrap_or_default();
+    let opening =
+        if opening.trim_start().starts_with("```") || opening.lines().count() > MOST_TAUGHT_LINES {
+            ""
+        } else {
+            opening
+        };
+    let link = format!("In full: [{heading}]({file})");
+    let body = if opening.is_empty() {
+        link
+    } else {
+        format!("{opening}\n\n{link}")
+    };
+    (body, Some((file, format!("# {heading}\n\n{text}\n"))))
+}
+
+/// A new skill the person asked for, ready for its first part.
+pub fn new_skill_text(name: &str, description: &str) -> String {
+    let title = name.replace('-', " ");
+    let mut chars = title.chars();
+    let title = match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect::<String>(),
+        None => title,
+    };
+    format!("---\nname: {name}\ndescription: {description}\n---\n\n# {title}\n")
+}
+
 /// kelve's three questions, in order. Is it true only in this repository?
 /// The project's skill. Is it steps for one task that has come up in at
 /// least two separate pieces of work? That task's skill. Otherwise it's a
@@ -164,10 +256,27 @@ pub struct NewSkill {
     pub markdown: String,
 }
 
+/// What the person taught, placed: the words stay theirs, so this is only
+/// where they go and the heading a part needs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Placed {
+    /// Which of what they taught, as given.
+    pub key: String,
+    pub section: SectionKind,
+    pub after: Option<String>,
+    pub heading: String,
+    /// The heading of a part it contradicts: the person chooses.
+    pub against: Option<String>,
+    /// For a new skill: its name, and what it's for and when to use it.
+    pub name: Option<String>,
+    pub description: Option<String>,
+}
+
 /// The learn job's answer, read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Learned {
     pub additions: Vec<Addition>,
+    pub taught: Vec<Placed>,
     pub same: Vec<Same>,
     pub disagrees: Vec<Disagrees>,
     pub new_skill: Option<NewSkill>,
@@ -176,6 +285,7 @@ pub struct Learned {
 impl Learned {
     pub fn is_empty(&self) -> bool {
         self.additions.is_empty()
+            && self.taught.is_empty()
             && self.same.is_empty()
             && self.disagrees.is_empty()
             && self.new_skill.is_none()
@@ -200,6 +310,22 @@ pub fn schema() -> Value {
         "type": "object",
         "properties": {
             "additions": { "type": "array", "items": part },
+            "taught": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "key": { "type": "string" },
+                        "section": { "type": "string", "enum": ["howYouLikeIt", "steps", "watchOutFor"] },
+                        "after": { "type": "string" },
+                        "heading": { "type": "string" },
+                        "against": { "type": "string" },
+                        "name": { "type": "string" },
+                        "description": { "type": "string" },
+                    },
+                    "required": ["key", "section", "heading"],
+                },
+            },
             "same": {
                 "type": "array",
                 "items": {
@@ -377,6 +503,38 @@ pub fn read(value: &Value, given: &[Given<'_>]) -> Result<Learned, Vec<String>> 
             heading,
             body,
             evidence: text(a, "evidence"),
+        });
+    }
+    for (n, t) in list("taught", &mut problems).iter().enumerate() {
+        let what = format!("Taught {}", n + 1);
+        let (key, heading) = (text(t, "key"), text(t, "heading"));
+        if key.is_empty() {
+            problems.push(format!("{what} has no key: give it exactly as given."));
+        }
+        let Some(sec) = section(t["section"].as_str().unwrap_or_default()) else {
+            problems.push(format!(
+                "{what}'s section must be howYouLikeIt, steps or watchOutFor."
+            ));
+            continue;
+        };
+        // Their words are the body, and kelve writes them: only the heading is the agent's.
+        problems.extend(part_problem(&what, &heading, "Their words."));
+        let name = Some(text(t, "name")).filter(|s| !s.is_empty());
+        let description = Some(text(t, "description")).filter(|s| !s.is_empty());
+        if let Some(name) = &name {
+            problems.extend(skills::name_problem(name));
+        }
+        if let Some(description) = &description {
+            problems.extend(skills::description_problem(description));
+        }
+        learned.taught.push(Placed {
+            key,
+            section: sec,
+            after: Some(text(t, "after")).filter(|s| !s.is_empty()),
+            heading,
+            against: Some(text(t, "against")).filter(|s| !s.is_empty()),
+            name,
+            description,
         });
     }
     for (n, s) in list("same", &mut problems).iter().enumerate() {

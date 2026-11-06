@@ -20,7 +20,7 @@ import { isSkillsRoute, SkillsScreens, type SkillsRoute } from './Skills'
 import { Debrief } from './Debrief'
 import { Home } from './Home'
 
-// The change view brings CodeMirror and its grammars: fetched only when it's opened.
+// Work handed over: fetched only when it's opened.
 const Change = lazy(() => import('./Change').then((m) => ({ default: m.Change })))
 
 /** What each settings section is called. */
@@ -49,10 +49,10 @@ function stubOf(route: Exclude<Route, SkillsRoute>): { name: string; line: strin
     case 'home':
       return { name: 'Home', line: 'Your agent, what it needs from you, and what happened lately, a day at a time.' }
     case 'debrief':
-      return { name: 'Debrief', line: 'What your agent did, how it works and every decision it made. Agree, ask for it another way, or have your agent look into it.', what: `Debrief ${route.id}` }
+      return { name: 'Debrief', line: 'What your agent did, and how it went about it. Accept it or change it, and teach it something for next time.', what: `Debrief ${route.id}` }
     case 'change':
     case 'handover':
-      return { name: 'The change', line: 'Every file your agent changed, with each decision beside the lines it holds.', what: `Change ${route.id}` }
+      return { name: 'The change', line: 'What your agent changed, file by file.', what: `Change ${route.id}` }
     case 'agent':
       return { name: 'Your agent', line: 'It keeps what you know as skills, and gets better with each piece of work. What it knows, and how well it fits you.' }
     case 'address':
@@ -127,7 +127,7 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
         ) : route.screen === 'home' ? (
           <Home example={example} />
         ) : route.screen === 'debrief' ? (
-          <Debrief key={`${route.id}${location.hash.split('?')[1] ?? ''}`} id={route.id} example={example} />
+          <Debrief key={`${route.id}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} id={route.id} example={example} />
         ) : route.screen === 'change' || route.screen === 'handover' ? (
           <Suspense fallback={<Loading />}>
             <Change key={`${route.screen}:${route.id}`} id={route.id} example={example} handover={route.screen === 'handover'} />

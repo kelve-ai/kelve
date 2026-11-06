@@ -278,6 +278,20 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             alt: None,
         });
     }
+    // What they taught that goes against a part: theirs to choose.
+    for (name, id) in kelve_store::candidates::against_waiting(&mut conn).await? {
+        asks.push(HomeAsk {
+            id: format!("against:{id}"),
+            kind: HomeAskKind::Check,
+            text: format!(
+                "Something you taught goes against your {name} skill. Which should I keep?"
+            ),
+            action: Some("Choose".into()),
+            to: Some(format!("skills/{name}")),
+            main: false,
+            alt: None,
+        });
+    }
     asks.truncate(MOST_ASKS);
     if !asks.iter().any(|a| a.main)
         && let Some(first) = asks.first_mut()

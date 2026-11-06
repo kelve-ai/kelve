@@ -9,8 +9,8 @@ import { ApiError, post } from '../api/client'
 import type { SkillSaved, SkillView } from '../api/types'
 import { Wait } from './SkillsWait'
 import { hrefOf } from '../routes'
-import { Btn, Kbd, Toast } from '../ui/kit'
-import { Markdown } from '../ui/markdown'
+import { Toast } from '../ui/kit'
+import { Writer } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 
 /** A new skill, to write over. */
@@ -27,11 +27,13 @@ description: What it’s for. Use when …
 A sentence or two on why.
 `
 
-/** The text without its front matter: what the preview shows. */
-function body(text: string): string {
-  const m = text.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/)
-  return m ? text.slice(m[0].length) : text
+/** A skill's front matter: its lines, and how far it goes in the text. */
+function frontOf(text: string): { lines: string[]; length: number } | null {
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)
+  return m ? { lines: m[1].split(/\r?\n/), length: m[0].length } : null
 }
+
+const withFront = (text: string, lines: string[]) => `---\n${lines.join('\n')}\n---\n${text.slice(frontOf(text)?.length ?? 0)}`
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -53,6 +55,7 @@ export function SkillEdit({ name, example }: { name?: string; example?: boolean 
   const back = hrefOf(name ? `skills/${skill.data?.id ?? name}` : 'skills', example)
   const dirty = text !== (saved ?? initial)
 
+  const front = frontOf(text)
   const save = async () => {
     try {
       const r = await post<SkillSaved>(name ? `/api/skills/${encodeURIComponent(name)}` : '/api/skills', { markdown: text })
@@ -68,7 +71,6 @@ export function SkillEdit({ name, example }: { name?: string; example?: boolean 
       setProblems([e instanceof ApiError ? e.message : 'Something went wrong. Try again in a moment.'])
     }
   }
-  const status = dirty ? 'Not saved yet' : saved != null ? 'Saved' : ''
   const toast =
     done && (
       <Toast
@@ -83,61 +85,50 @@ export function SkillEdit({ name, example }: { name?: string; example?: boolean 
     )
 
   return (
-    <div className="sk-edit">
+    <div
+      className="sk-edit sk-edit-doc"
+      onKeyDownCapture={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault()
+          void save()
+        }
+      }}
+    >
       <div className="sk-edit-top">
-        <div>
-          <a className="go sk-back" href={back}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-            {name ? title : 'Skills'}
-          </a>
-          <h1>{name ? `Editing ${title}` : title}</h1>
-        </div>
-        <div className="sk-acts">
-          <span role="status" className={`sk-status${dirty ? ' dirty' : ''}`}>{status}</span>
-          <Btn kind="quiet" href={back}>Cancel</Btn>
-          <Btn kind="primary" onClick={() => void save()}>
-            Save <Kbd>{isMac ? '⌘S' : 'Ctrl S'}</Kbd>
-          </Btn>
-        </div>
+        <a className="pa" href={back}>← {name ? title : 'Skills'}</a>
+        {dirty && <span className="ed-go"><button type="button" className="pa strong" onClick={() => void save()}>Save</button><span className="sc">{isMac ? 'Cmd+S' : 'Ctrl+S'}</span></span>}
+        {!dirty && saved != null && <span role="status" className="sk-status">Saved</span>}
       </div>
+      <h1 className="sr-only">{name ? `Editing ${title}` : title}</h1>
       {problems.length > 0 && (
-        <div className="sk-problems" role="alert">
-          <p>Not saved. Change this first:</p>
-          <ul>
-            {problems.map((p) => <li key={p}>{p}</li>)}
-          </ul>
+        <p className="sk-edit-said" role="alert">{problems.join(' ')}</p>
+      )}
+      {front && (
+        <div className="sk-fm">
+          {front.lines.map((line, i) => {
+            const at = line.indexOf(':')
+            const key = at > 0 ? line.slice(0, at) : ''
+            return key ? (
+              <label key={key}>
+                {key}:
+                <input
+                  value={line.slice(at + 1).trim()}
+                  spellCheck={false}
+                  onChange={(e) => setDraft(withFront(text, front.lines.map((l, j) => (j === i ? `${key}: ${e.target.value}` : l))))}
+                />
+              </label>
+            ) : null
+          })}
         </div>
       )}
-      <div className="sk-split">
-        <div className="sk-pane">
-          <div className="sk-plabel">
-            <label htmlFor="skill-md">Markdown</label>
-            <span id="skill-rule" className="sk-rule">Each <code>###</code> heading is one part. kelve checks each part.</span>
-          </div>
-          <textarea
-            id="skill-md"
-            className="sk-src-ed"
-            spellCheck={false}
-            aria-describedby="skill-rule"
-            value={text}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-                e.preventDefault()
-                void save()
-              }
-            }}
-          />
-        </div>
-        <div className="sk-pane">
-          <span className="sk-plabel">Preview</span>
-          <div className="sk-prev" role="region" aria-label="Preview">
-            <Markdown text={body(text)} />
-          </div>
-        </div>
-      </div>
+      <Writer
+        value={front ? initial.slice(frontOf(initial)?.length ?? 0).replace(/^\n+/, '') : initial}
+        placeholder="Write the skill."
+        label={name ? `Editing ${title}` : title}
+        autoFocus={!name}
+        onChange={(t) => setDraft(front ? `${text.slice(0, front.length)}\n${t}` : t)}
+        onCommit={() => void save()}
+      />
       {toast}
     </div>
   )

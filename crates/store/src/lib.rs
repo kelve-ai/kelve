@@ -200,7 +200,7 @@ async fn copy_aside(pool: &Pool, path: &Path) -> Result<()> {
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 30] = [
+const EVERYTHING: [&str; 31] = [
     "skill_edits",
     "skills_given",
     "hosted_runs",
@@ -208,6 +208,7 @@ const EVERYTHING: [&str; 30] = [
     "checks",
     "past_tasks",
     "evidence",
+    "teachings",
     "candidates",
     "explanations",
     "research",

@@ -55,7 +55,7 @@ title: ${title}
 
 ## What it did
 
-When a request fails, it now waits before trying again, twice as long each time.
+When a request fails, it now [waits before trying again](src/retry.rs:1-4), twice as long each time.
 
 ## How it works
 
@@ -73,9 +73,18 @@ Doubling gives a struggling server room to recover.
 ### Start from 200 milliseconds
 - from: its own call
 - lines: src/retry.rs 3
-- could have: start from a second
+- could have: started from a second
 
 Short enough that a blip is barely noticed.
+
+## How it went about it
+
+### Write the waiting by hand, with no retry crate
+- lines: src/retry.rs 1-4
+- could have: used the backoff crate
+- rests on: Exponential backoff
+
+It's [a few lines](src/retry.rs:1-4), and it adds no dependency. It's [[Exponential backoff]], in its simplest form.
 
 ## What it rests on
 

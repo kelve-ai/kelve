@@ -1,0 +1,68 @@
+/* What the person writes (ui/Writer.tsx): no box and no ring, in any state.
+   The caret is the only sign of focus, and the words sit in the document's
+   column. */
+
+.wr .cm-editor { height: auto; background: none; color: var(--ink); font: 400 18px/30px var(--sans); }
+.wr .cm-editor.cm-focused { outline: none; }
+.wr .cm-scroller { overflow: visible; font: inherit; }
+.wr .cm-content { padding: 0; caret-color: var(--ink); isolation: isolate; }
+.wr .cm-content:focus-visible { outline: none; }
+.wr .cm-line { padding: 0; }
+.wr .cm-editor .cm-placeholder { color: var(--quiet); }
+/* Room while it's empty; it fits the text once there is some. */
+.wr:has(.cm-placeholder) .cm-content { min-height: calc(var(--wr-lines, 1) * 30px); }
+
+/* The grammars' colours are for code. In words, a [bracket] is just a bracket. */
+:where(.wr .cm-line:not(.wr-code, .wr-fence)) span[class] { color: inherit; }
+
+/* Marks, on the line the caret is on. */
+.wr .wr-mk { color: var(--placeholder); font-weight: 400; font-style: normal; }
+.wr .wr-strong { font-weight: 650; }
+.wr .wr-em { font-style: italic; }
+.wr .wr-link, .wr .wr-link span { color: var(--ink); text-decoration: underline; text-decoration-color: var(--under); text-underline-offset: 4px; }
+.wr .wr-ic { padding: 1px 5px; border-radius: 5px; background: var(--well); font-family: var(--mono); font-size: 0.86em; line-height: 1; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+.wr .wr-h1, .wr .wr-h2, .wr .wr-h3 { padding-top: 6px; font-weight: 650; letter-spacing: -0.012em; }
+.wr .wr-h1 { font-size: 28px; line-height: 38px; }
+.wr .wr-h2 { font-size: 22px; line-height: 32px; }
+.wr .wr-h3 { font-size: 19px; line-height: 30px; }
+
+/* A list's mark is real text, widened to its column, so nothing moves when
+   it gives way to a dot. */
+.wr .wr-li { padding-left: calc(var(--wr-d, 1) * 22px); text-indent: -22px; }
+.wr .wr-li-more { padding-left: calc(var(--wr-d, 1) * 22px); }
+.wr .wr-lm { color: var(--quiet); font-weight: 400; word-spacing: 10px; }
+.wr .wr-lm.wr-number { font-variant-numeric: tabular-nums; word-spacing: 3px; }
+.wr .wr-lm.wr-stand { position: relative; color: transparent; }
+.wr .wr-lm.wr-stand::before { content: ''; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2px; border-radius: 50%; background: var(--quiet); }
+
+.wr .wr-quote { position: relative; padding-left: 20px; text-indent: -14px; color: var(--soft); }
+.wr .wr-quote::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--rule); }
+.wr .wr-qm { color: var(--placeholder); }
+.wr .wr-qm.wr-stand { color: transparent; }
+
+/* A code block: one soft-filled block, drawn behind its lines. Its fence lines
+   keep their height whether they show or not, so nothing below moves as the
+   caret comes in. */
+.wr .wr-code, .wr .wr-fence { position: relative; padding: 0 14px; font-family: var(--mono); font-weight: var(--code-weight); text-indent: 0; }
+.wr .wr-code { background: var(--lit); color: var(--code); font-size: 14px; line-height: 23px; }
+.wr .wr-fence, .wr .wr-fence span { color: var(--quiet); }
+.wr .wr-fence { font-size: 12.5px; line-height: 16px; }
+.wr .wr-open { padding-top: 6px; }
+.wr .wr-open.wr-labelled { padding-top: 12px; line-height: 20px; }
+.wr .wr-close { padding-bottom: 6px; }
+.wr .wr-end { padding-bottom: 12px; background: none; }
+/* CodeMirror's hold beside hidden text would stretch a line this short. */
+.wr .wr-fence .cm-widgetBuffer { height: 0; vertical-align: top; }
+.wr .wr-open::before, .wr .wr-close::before, .wr .wr-end::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--lit); }
+.wr .wr-open::before { top: 6px; border-radius: 9px 9px 0 0; }
+.wr .wr-close::before { bottom: 6px; border-radius: 0 0 9px 9px; }
+.wr .wr-end::before { bottom: 6px; border-radius: 0 0 9px 9px; }
+.wr .wr-open.wr-close::before { top: 6px; bottom: 6px; border-radius: 9px; }
+
+/* The / menu: quiet, as the page's own menus are. */
+.wr .cm-editor .cm-tooltip.cm-tooltip-autocomplete { margin-left: -9px; padding: 5px; border: 0; border-radius: 11px; background: var(--white); box-shadow: 0 0 0 1px rgba(var(--shadow), 0.06), 0 12px 30px -12px rgba(var(--shadow), 0.35); }
+.wr .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul { display: flex; flex-direction: column; gap: 1px; min-width: 200px; max-height: none; font-family: var(--sans); }
+.wr .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 6px 10px; border-radius: 7px; color: var(--ink); font-size: 14.5px; line-height: 20px; }
+.wr .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected], .wr .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li:hover { background: var(--well); color: var(--ink); }
+.wr .cm-editor .cm-completionMatchedText { text-decoration: none; }

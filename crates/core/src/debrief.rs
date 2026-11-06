@@ -114,6 +114,9 @@ pub struct Decision {
     pub rests_on: Vec<String>,
     /// On a large change, the part of the change it belongs to.
     pub part: Option<String>,
+    /// For a choice in how it went about the work: the skill it would go in,
+    /// by name, if the person teaches their agent something here.
+    pub skill: Option<String>,
     /// Why, in markdown.
     pub why: String,
     /// The line its heading is on, from 1.
@@ -158,6 +161,8 @@ pub struct Used {
     /// The part, by its heading.
     pub part: String,
     pub followed: Followed,
+    /// What shows it, in markdown: '' when the debrief doesn't say.
+    pub how: String,
 }
 
 /// An idea the work rests on.
@@ -177,17 +182,28 @@ pub struct Debrief {
     /// How it works, in markdown.
     pub how: String,
     pub decisions: Vec<Decision>,
+    /// How it went about the work: the choices a skill can come from, such
+    /// as why this library or data structure. `from` is always its own call.
+    pub approach: Vec<Decision>,
     pub used: Vec<Used>,
     pub rests_on: Vec<Idea>,
+}
+
+impl Debrief {
+    /// Its decisions, then how it went about the work: numbered in this order.
+    pub fn items(&self) -> impl Iterator<Item = &Decision> {
+        self.decisions.iter().chain(&self.approach)
+    }
 }
 
 /// The sections a debrief has, in order.
 const DID: &str = "What it did";
 const HOW: &str = "How it works";
 const DECISIONS: &str = "Decisions";
+const APPROACH: &str = "How it went about it";
 const USED: &str = "What it used from your skills";
 const RESTS_ON: &str = "What it rests on";
-const SECTIONS: [&str; 5] = [DID, HOW, DECISIONS, USED, RESTS_ON];
+const SECTIONS: [&str; 6] = [DID, HOW, DECISIONS, APPROACH, USED, RESTS_ON];
 
 /// A section's heading, as kelve compares them.
 fn plain(heading: &str) -> String {
@@ -205,6 +221,13 @@ static IDEA: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\s{0,3}[-*+]\s+(?:\*\*([^*]+?)[:.]?\*\*[:.]?|([^:*][^:]*?):)\s*(.*)$"));
 static ITEM: LazyLock<Regex> = LazyLock::new(|| re(r"^\s{0,3}(?:[-*+]|\d+[.)])\s+(.*)$"));
 static WEB_LINK: LazyLock<Regex> = LazyLock::new(|| re(r"\[([^\]]+)\]\((https?://[^)\s]+)\)"));
+/// A phrase that leads to its code: `[the rows it draws](src/list.rs:80-99)`.
+static CODE_LINK: LazyLock<Regex> = LazyLock::new(|| re(r"\[[^\[\]]+\]\(([^()\s]+)\)"));
+/// An idea named in the prose, that opens its explanation: `[[windowing]]`.
+static TERM: LazyLock<Regex> = LazyLock::new(|| re(r"\[\[([^\[\]\n]+)\]\]"));
+/// A step of How it works that names its part: `1. **The tree:** …`.
+static STEP: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^\s{0,3}\d+[.)]\s+\*\*([^*]+?)[:.]?\*\*[:.]?\s*(.*)$"));
 
 /// A debrief's lines in one file, read from `src/fetch.rs 59-66, 70`: a
 /// path, then its runs of lines. `src/fetch.rs:59-66` reads too.
@@ -260,6 +283,53 @@ fn range(text: &str) -> Option<Range> {
     Some(Range { from, to })
 }
 
+/// Where a phrase's code is, from its link's target, `src/list.rs:80-99`.
+pub fn code_link(target: &str) -> Option<Lines> {
+    if target.contains("://") {
+        return None;
+    }
+    lines_in(target).filter(|l| !l.ranges.is_empty())
+}
+
+/// The code the phrases in some markdown lead to.
+pub fn code_links(text: &str) -> Vec<Lines> {
+    CODE_LINK
+        .captures_iter(text)
+        .filter_map(|c| code_link(c.get(1)?.as_str()))
+        .collect()
+}
+
+/// The ideas named in some markdown with `[[…]]`.
+pub fn terms(text: &str) -> Vec<String> {
+    TERM.captures_iter(text)
+        .filter_map(|c| Some(c.get(1)?.as_str().trim().to_string()))
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+/// How it works, as its parts, each with what it says: none for a small
+/// change, which says it in a sentence, or steps that don't name a part.
+pub fn parts_of(how: &str) -> Vec<(String, String)> {
+    let mut parts: Vec<(String, String)> = Vec::new();
+    for line in how.lines() {
+        if let Some(c) = STEP.captures(line) {
+            let (title, said) = (
+                c.get(1).map_or("", |m| m.as_str()),
+                c.get(2).map_or("", |m| m.as_str()),
+            );
+            parts.push((title.trim().to_string(), said.trim().to_string()));
+        } else if let Some((_, said)) = parts.last_mut() {
+            if !line.trim().is_empty() {
+                said.push(' ');
+                said.push_str(line.trim());
+            }
+        } else if !line.trim().is_empty() {
+            return Vec::new();
+        }
+    }
+    parts
+}
+
 /// A list's items, from a field's value: split on semicolons, or commas.
 fn list(value: &str, by: char) -> Vec<String> {
     value
@@ -276,6 +346,8 @@ struct Draft {
     fields: Vec<(String, String, usize)>,
     why: Vec<String>,
     in_fields: bool,
+    /// Under How it went about it, not Decisions.
+    approach: bool,
 }
 
 /// Reads a debrief and checks it against the change it's about: its
@@ -321,7 +393,9 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
 
     let body = &text[front.len..];
     let offset = front.lines;
-    problems.extend(md::problems(body, offset + 1));
+    problems.extend(md::problems_but(body, offset + 1, |t| {
+        code_link(t).is_some()
+    }));
 
     let mut section: Option<&'static str> = None;
     let mut seen: HashSet<&'static str> = HashSet::new();
@@ -362,13 +436,14 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
                 }
                 continue;
             }
-            Some((3, words)) if section == Some(DECISIONS) => {
+            Some((3, words)) if section == Some(DECISIONS) || section == Some(APPROACH) => {
                 drafts.push(Draft {
                     title: words.to_string(),
                     line: n,
                     fields: Vec::new(),
                     why: Vec::new(),
                     in_fields: true,
+                    approach: section == Some(APPROACH),
                 });
                 continue;
             }
@@ -386,31 +461,33 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
             }
             Some(DID) => did.push(line.text),
             Some(HOW) => how.push(line.text),
-            Some(DECISIONS) => match drafts.last_mut() {
-                None => {
-                    if !line.text.trim().is_empty() {
-                        problems.push(format!(
-                            "Line {n}, under Decisions, isn't in a decision. Start each decision with a `###` heading: what it chose, as a sentence."
+            Some(s @ (DECISIONS | APPROACH)) => {
+                match drafts.last_mut().filter(|d| d.approach == (s == APPROACH)) {
+                    None => {
+                        if !line.text.trim().is_empty() {
+                            problems.push(format!(
+                            "Line {n}, under {s}, isn't in a choice of its own. Start each one with a `###` heading: what it chose, as a sentence."
                         ));
+                        }
+                    }
+                    Some(d) => {
+                        let blank = line.text.trim().is_empty();
+                        if d.in_fields && !line.code {
+                            if let Some(c) = FIELD.captures(line.text) {
+                                let key = c.get(1).map_or("", |m| m.as_str()).trim().to_lowercase();
+                                let value = c.get(2).map_or("", |m| m.as_str()).trim().to_string();
+                                d.fields.push((key, value, n));
+                                continue;
+                            }
+                            if blank && d.fields.is_empty() {
+                                continue;
+                            }
+                            d.in_fields = false;
+                        }
+                        d.why.push(line.text.to_string());
                     }
                 }
-                Some(d) => {
-                    let blank = line.text.trim().is_empty();
-                    if d.in_fields && !line.code {
-                        if let Some(c) = FIELD.captures(line.text) {
-                            let key = c.get(1).map_or("", |m| m.as_str()).trim().to_lowercase();
-                            let value = c.get(2).map_or("", |m| m.as_str()).trim().to_string();
-                            d.fields.push((key, value, n));
-                            continue;
-                        }
-                        if blank && d.fields.is_empty() {
-                            continue;
-                        }
-                        d.in_fields = false;
-                    }
-                    d.why.push(line.text.to_string());
-                }
-            },
+            }
             Some(USED) => {
                 if line.text.trim().is_empty() {
                     continue;
@@ -451,11 +528,36 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
     }
 
     let mut decisions = Vec::new();
-    for (i, d) in drafts.into_iter().enumerate() {
-        let name = format!("Decision {}, “{}”,", i + 1, crate::text::clip(&d.title, 50));
-        match decision(d, &name, change) {
-            Ok(decision) => decisions.push(decision),
+    let mut approach = Vec::new();
+    for d in drafts {
+        let into = if d.approach {
+            &mut approach
+        } else {
+            &mut decisions
+        };
+        let name = format!(
+            "{} {}, “{}”,",
+            if d.approach { "Choice" } else { "Decision" },
+            into.len() + 1,
+            crate::text::clip(&d.title, 50)
+        );
+        let as_approach = d.approach;
+        match decision(d, &name, change, as_approach) {
+            Ok(decision) => into.push(decision),
             Err(found) => problems.extend(found),
+        }
+    }
+    if let Some(change) = change {
+        for found in code_links(body) {
+            if !change
+                .iter()
+                .any(|c| c.path.trim_start_matches("./") == found.path)
+            {
+                problems.push(format!(
+                    "A phrase leads to {}, which this change didn't touch. Link only to files it changed, or leave the link out.",
+                    found.path
+                ));
+            }
         }
     }
 
@@ -465,6 +567,7 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
             did,
             how,
             decisions,
+            approach,
             used,
             rests_on: ideas,
         })
@@ -479,7 +582,12 @@ fn joined(lines: &[&str]) -> String {
 }
 
 /// A decision's fields, read and checked.
-fn decision(d: Draft, name: &str, change: Option<&[Changed]>) -> Result<Decision, Vec<String>> {
+fn decision(
+    d: Draft,
+    name: &str,
+    change: Option<&[Changed]>,
+    approach: bool,
+) -> Result<Decision, Vec<String>> {
     let mut problems = Vec::new();
     if d.title.trim().is_empty() {
         problems.push(format!(
@@ -488,7 +596,8 @@ fn decision(d: Draft, name: &str, change: Option<&[Changed]>) -> Result<Decision
         ));
     }
     let mut keys: HashSet<String> = HashSet::new();
-    let mut from = None;
+    let mut from = approach.then_some(Origin::Own);
+    let mut skill = None;
     let mut lines = Vec::new();
     let mut could_have = Vec::new();
     let mut rests_on = Vec::new();
@@ -521,12 +630,13 @@ fn decision(d: Draft, name: &str, change: Option<&[Changed]>) -> Result<Decision
             "could have" => could_have = list(value, ';'),
             "rests on" => rests_on = list(value, ','),
             "part" => part = Some(value.clone()).filter(|v| !v.is_empty()),
+            "skill" => skill = Some(value.trim().trim_matches('`').to_string()).filter(|v| !v.is_empty()),
             other => problems.push(format!(
-                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on and part."
+                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part and skill."
             )),
         }
     }
-    if from.is_none() && !keys.contains("from") {
+    if !approach && from.is_none() && !keys.contains("from") {
         problems.push(format!(
             "{name} doesn't say where it came from. Add `- from:` with its own call, what you said or your edit."
         ));
@@ -555,6 +665,7 @@ fn decision(d: Draft, name: &str, change: Option<&[Changed]>) -> Result<Decision
             could_have,
             rests_on,
             part,
+            skill,
             why,
             line: d.line,
         }),
@@ -607,18 +718,20 @@ fn show(r: Range) -> String {
 /// A line of "What it used from your skills": `- rust: Errors are one enum: followed`.
 fn used_item(line: &str) -> Option<Used> {
     let item = ITEM.captures(line)?.get(1)?.as_str().trim();
-    let item = item.replace("**", "");
     let (skill, rest) = item.split_once(':')?;
-    let (part, followed) = rest.rsplit_once(':')?;
-    let skill = skill.trim().trim_matches('`').to_string();
-    let part = part.trim().to_string();
+    // `skill: part: followed`, then, when it says, `: what shows it`.
+    let pieces: Vec<&str> = rest.split(':').collect();
+    let at = (1..pieces.len()).find(|i| Followed::of(pieces[*i]).is_some())?;
+    let skill = skill.replace("**", "").trim().trim_matches('`').to_string();
+    let part = pieces[..at].join(":").replace("**", "").trim().to_string();
     if skill.is_empty() || part.is_empty() {
         return None;
     }
     Some(Used {
         skill,
         part,
-        followed: Followed::of(followed)?,
+        followed: Followed::of(pieces[at])?,
+        how: pieces[at + 1..].join(":").trim().to_string(),
     })
 }
 
@@ -950,12 +1063,14 @@ themselves. A 4xx means the request itself is wrong.
                 Used {
                     skill: "rust".into(),
                     part: "Errors are one enum, with a message for each".into(),
-                    followed: Followed::Followed
+                    followed: Followed::Followed,
+                    how: String::new(),
                 },
                 Used {
                     skill: "rust".into(),
                     part: "Fix clippy warnings, never quiet them".into(),
-                    followed: Followed::DidntApply
+                    followed: Followed::DidntApply,
+                    how: String::new(),
                 },
             ]
         );
@@ -1055,7 +1170,7 @@ themselves. A 4xx means the request itself is wrong.
         );
         assert!(problems(&no_why)[0].contains("doesn't say why"));
         let stray = DEBRIEF.replace("## Decisions\n", "## Decisions\n\nSome words first.\n");
-        assert!(problems(&stray)[0].contains("isn't in a decision"));
+        assert!(problems(&stray)[0].contains("isn't in a choice of its own"));
     }
 
     #[test]

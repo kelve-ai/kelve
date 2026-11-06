@@ -20,7 +20,7 @@ use kelve_core::views::{
     HomeState, SendKind, TimelineKind,
 };
 use kelve_server::api::agent::{OpenIn, open};
-use kelve_server::api::debriefs::{self as api, DecideIn, IdeaIn, LookIn, PathIn, RememberIn};
+use kelve_server::api::debriefs::{self as api, DecideIn, IdeaIn, LookIn, PathIn, TeachIn};
 use kelve_server::auth::{Agent, Me};
 use kelve_server::state::Shared;
 use serde_json::json;
@@ -96,6 +96,14 @@ Doubling gives a struggling server room to recover.
 - lines: src/fetch.rs 1
 
 So a failure that won't pass fails at once.
+
+## How it went about it
+
+### Write the wait by hand
+- lines: src/retry.rs 7-9
+- could have: the backoff crate
+
+No new dependency, for a [few lines](src/retry.rs:7-9) of [[exponential backoff]].
 
 ## What it rests on
 
@@ -300,7 +308,11 @@ async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
     assert_eq!(d.lang.as_deref(), Some("rust"));
     assert_eq!(d.code.len(), 5);
     assert!(d.code.iter().all(|l| l.kind == DebriefLineKind::Added));
-    let skill = d.skill.as_ref().unwrap();
+    assert!(d.teaching.is_none(), "a decision teaches nothing");
+    let a = &v.approach[0];
+    assert_eq!(a.title, "Write the wait by hand");
+    assert_eq!(a.n, 4, "numbered after the decisions");
+    let skill = &a.teaching.as_ref().unwrap().skill;
     assert_eq!((skill.title.as_str(), skill.new), ("Rust", true));
     assert_eq!(v.ideas.len(), 2);
     assert!(v.ideas.iter().all(|i| i.new_to_you));
@@ -308,7 +320,10 @@ async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
     assert_eq!(v.folders[0].name, "src/");
     assert_eq!(v.folders[0].files[0].path, "src/fetch.rs");
     assert_eq!(v.folders[0].files[1].decisions, [1, 2]);
-    assert_eq!(v.on_send[0].text, "Decisions 1, 2 and 3 stay open.");
+    assert_eq!(
+        v.on_send[0].text,
+        "3 decisions are still open. Sending accepts them."
+    );
 
     // The change view: every file, whole, each decision beside its lines.
     let c = api::change(State(app.clone()), Me, UrlPath(id))
@@ -345,7 +360,7 @@ async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
     assert_eq!(r.kind, "new");
     assert_eq!(
         r.notes.iter().map(|n| (n.n, n.at)).collect::<Vec<_>>(),
-        [(1, 1), (2, 7)]
+        [(1, 1), (2, 7), (4, 7)]
     );
     assert!(
         api::diff(
@@ -367,7 +382,7 @@ async fn the_person_answers_each_decision_and_sends_it() {
     let (dir, h) = handed_over(&app).await;
     let id = written(&app, h, &dir).await;
 
-    // Agreeing with what came from them keeps it for every time.
+    // Accepting it is all a decision asks: it makes no skill.
     decide(&app, id, 2, Some(DecisionChoice::Agree), None).await;
     let v = api::one(State(app.clone()), Me, UrlPath(id))
         .await
@@ -375,19 +390,7 @@ async fn the_person_answers_each_decision_and_sends_it() {
         .0;
     let d = &v.decisions[1];
     assert_eq!(d.status, DecisionStatus::Agreed);
-    assert!(d.can_remember && d.remember);
     assert_eq!(v.left, 2);
-    // And they can say not.
-    let v = api::remember(
-        State(app.clone()),
-        Me,
-        UrlPath(id),
-        Json(RememberIn { n: 2, on: false }),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert!(!v.decisions[1].remember);
 
     // Change it: a job for their agent, kept as they send it.
     decide(
@@ -487,16 +490,60 @@ async fn the_person_answers_each_decision_and_sends_it() {
     let kinds: Vec<String> = jobs(&app).await.into_iter().map(|(k, _)| k).collect();
     assert_eq!(kinds, ["v2.research", "v2.explain"]);
 
+    // Decisions can't be taught from, nor choices accepted.
+    assert!(
+        api::decide(
+            State(app.clone()),
+            Me,
+            UrlPath(id),
+            Json(DecideIn {
+                n: 4,
+                choice: Some(DecisionChoice::Agree),
+                note: None
+            }),
+        )
+        .await
+        .is_err(),
+        "a choice isn't there to accept"
+    );
+
+    // A draft keeps itself, and goes nowhere until it's taught.
+    let key = "approach:Write the wait by hand".to_string();
+    let teach = |words: &str, taught: bool| {
+        api::teach(
+            State(app.clone()),
+            Me,
+            UrlPath(id),
+            Json(TeachIn {
+                key: key.clone(),
+                words: words.to_string(),
+                taught,
+                redo: false,
+                target: None,
+            }),
+        )
+    };
+    let v = teach("Prefer a crate when", false).await.unwrap().0;
+    assert_eq!(
+        v.approach[0].teaching.as_ref().unwrap().words,
+        "Prefer a crate when"
+    );
+    assert!(
+        v.on_send
+            .iter()
+            .any(|l| l.text.starts_with("You started teaching me"))
+    );
+    assert!(
+        teach(" ", true).await.is_err(),
+        "there's nothing to teach yet"
+    );
+    let v = teach("Prefer a crate when it's small.", true)
+        .await
+        .unwrap()
+        .0;
+    assert!(v.approach[0].teaching.as_ref().unwrap().taught);
+
     // What happens when it's sent.
-    let v = api::remember(
-        State(app.clone()),
-        Me,
-        UrlPath(id),
-        Json(RememberIn { n: 1, on: true }),
-    )
-    .await
-    .unwrap()
-    .0;
     let lines: Vec<(SendKind, &str)> = v
         .on_send
         .iter()
@@ -505,12 +552,18 @@ async fn the_person_answers_each_decision_and_sends_it() {
     assert_eq!(
         lines,
         [
-            (SendKind::Redo, "Your agent redoes decision 1."),
+            (
+                SendKind::Redo,
+                "I’ll redo decision 1 next time you message me."
+            ),
+            (
+                SendKind::NewSkill,
+                "What you taught me goes into a new Rust skill, next time I work."
+            ),
             (
                 SendKind::Research,
-                "Your agent keeps looking into decision 3."
+                "I’ll look into 1 thing next time I work. You don’t have to wait: home will tell you when it’s ready."
             ),
-            (SendKind::NewSkill, "Decision 1 starts a new skill, Rust."),
         ]
     );
 
@@ -531,11 +584,8 @@ async fn the_person_answers_each_decision_and_sends_it() {
         .0;
     assert_eq!(v.state, DebriefState::Sent);
     assert!(v.sent_at.is_some());
-    assert_eq!(
-        v.on_send[0].text,
-        "Your agent redoes decision 1 when you next message it."
-    );
-    assert_eq!(v.on_send[1].action.as_deref(), Some("Open the debrief"));
+    assert_eq!(v.on_send[1].action.as_deref(), Some("See your skills"));
+    assert_eq!(v.on_send[2].action.as_deref(), Some("Open the debrief"));
     let keys: Vec<String> = jobs(&app).await.into_iter().map(|(_, k)| k).collect();
     assert!(keys.contains(&format!("v2.learn:debrief:{id}")), "{keys:?}");
 

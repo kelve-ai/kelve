@@ -279,6 +279,11 @@ fn web(target: &str) -> bool {
 /// links, no quotes or rules. Each problem is a sentence that says what to
 /// change, by line number counted from `first`.
 pub fn problems(text: &str, first: usize) -> Vec<String> {
+    problems_but(text, first, |_| false)
+}
+
+/// The same, but for links to what `also` takes as well as the web's.
+pub fn problems_but(text: &str, first: usize, also: impl Fn(&str) -> bool) -> Vec<String> {
     let mut out = Vec::new();
     for line in lines(text) {
         if line.code {
@@ -299,7 +304,7 @@ pub fn problems(text: &str, first: usize) -> Vec<String> {
         }
         for c in LINK.captures_iter(&plain) {
             let target = c.get(1).map_or("", |m| m.as_str());
-            if !web(target) {
+            if !web(target) && !also(target) {
                 out.push(format!(
                     "Line {n} links to {}. Link only to sources on the web, with https://, or leave the link out.",
                     if target.is_empty() { "nothing".to_string() } else { quoted(target) }

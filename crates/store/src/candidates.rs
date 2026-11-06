@@ -94,6 +94,28 @@ pub async fn of_debrief(conn: &mut Conn, debrief: i64) -> Result<Vec<Candidate>>
     .await?)
 }
 
+/// What goes against a part and waits for the person's say: its skill's name,
+/// and the candidate.
+pub async fn against_waiting(conn: &mut Conn) -> Result<Vec<(String, i64)>> {
+    Ok(sqlx::query_as(
+        "select s.name, c.id from candidates c join skills s on s.id = c.skill
+         where c.relation = 'disagrees' and c.state = 'proposed' and c.debrief is null
+         order by c.id",
+    )
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// A candidate in the person's own words, kept with its heading.
+pub async fn reword(conn: &mut Conn, id: i64, body: &str) -> Result<()> {
+    sqlx::query("update candidates set body = ? where id = ?")
+        .bind(body)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// What's proposed for a skill, not yet decided.
 pub async fn for_skill(conn: &mut Conn, skill: i64) -> Result<Vec<Candidate>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(

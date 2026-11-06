@@ -86,7 +86,9 @@ pub fn router() -> Router<Shared> {
         .route("/home/later", post(debriefs::later))
         .route("/debriefs/{id}", get(debriefs::one))
         .route("/debriefs/{id}/decide", post(debriefs::decide))
-        .route("/debriefs/{id}/remember", post(debriefs::remember))
+        .route("/debriefs/{id}/teach", post(debriefs::teach))
+        .route("/debriefs/{id}/leave", post(debriefs::leave))
+        .route("/debriefs/{id}/take-back", post(debriefs::take_back))
         .route("/debriefs/{id}/agree-rest", post(debriefs::agree_rest))
         .route("/debriefs/{id}/look", post(debriefs::look_into))
         .route("/debriefs/{id}/explain", post(debriefs::explain))
@@ -104,6 +106,7 @@ pub fn router() -> Router<Shared> {
         .route("/skills/{id}", get(skills::one).post(skills::save))
         .route("/skills/{id}/part", post(skills::part))
         .route("/skills/{id}/undo", post(skills::undo))
+        .route("/skills/{id}/waiting", post(skills::waiting))
         .route("/skills/{id}/check", post(skills::check))
         .route("/skills/{id}/check/stop", post(skills::stop))
         .route(

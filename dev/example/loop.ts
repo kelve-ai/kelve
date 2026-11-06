@@ -128,7 +128,19 @@ export function debrief(job: LoopJob) {
   const blocks = decisions.map((d) =>
     [`### ${d.title}`, `- from: ${d.from}`, `- lines: ${linesOf(runs, d.path)}`, `- could have: ${d.could}`, `- rests on: ${d.restsOn}`, '', d.why].join('\n'),
   )
-  const used = skillsGiven(job.material.skills).map((s) => `- ${s.name}: ${s.heading}: followed`)
+  const used = skillsGiven(job.material.skills).map((s) => `- ${s.name}: ${s.heading}: followed: it does what the part says.`)
+  // How it went about it: the first decision's approach, in a line a person could argue with.
+  const first = decisions[0]
+  const approach = first
+    ? [
+        `### Write ${first.path} by hand, with no new dependency`,
+        `- lines: ${linesOf(runs, first.path)}`,
+        '- could have: pulled in a library for it',
+        `- rests on: ${first.restsOn}`,
+        '',
+        `It's [a small amount of code](${linesOf(runs, first.path)?.replace(' ', ':') ?? `${first.path}:1`}), and the project adds no dependency it can do without. A library would bring its own ideas with it.`,
+      ].join('\n')
+    : ''
   const ideas = [...new Set(decisions.flatMap((d) => d.restsOn.split(', ')))].map(
     (i) => `- **${i}:** ${IDEAS[i] ?? 'what the change is built around.'}`,
   )
@@ -149,6 +161,7 @@ export function debrief(job: LoopJob) {
     '## Decisions',
     '',
     blocks.join('\n\n'),
+    ...(approach ? ['', '## How it went about it', '', approach] : []),
     ...(used.length ? ['', '## What it used from your skills', '', used.join('\n')] : []),
     '',
     '## What it rests on',
@@ -211,19 +224,27 @@ function firstSentence(text: string) {
 /** Parts for the person's skills, from what they showed they know: one, in the first skill given. */
 export function learn(job: LoopJob) {
   const skills = (job.material.skills ?? []) as Array<{ name: string; markdown: string }>
+  // What they taught stays in their words: only a heading and a place are asked for.
+  const taught = (job.material.taught ?? []) as Array<{ key: string; words: string; skill: string }>
+  if (taught.length) {
+    return {
+      additions: [], same: [], disagrees: [],
+      taught: taught.map((t) => ({
+        key: t.key,
+        section: 'howYouLikeIt',
+        heading: firstSentence(unfenced(t.words).split('\n')[0]).replace(/[*`]/g, '').replace(/\.$/, '').slice(0, 100) || 'What you taught',
+        ...(t.skill === 'a new skill' ? { name: 'what-you-taught', description: 'What the person taught their agent. Use when this kind of work comes up.' } : {}),
+      })),
+    }
+  }
   const skill = skills[0]
   const none = { additions: [], same: [], disagrees: [] }
   if (!skill) return none
-  // As a good agent writes them: the decision's own reason, or the
-  // person's own words, never a sentence that would fit any part.
-  const keptText = unfenced(job.material.kept)
-  const kept = /^### (.+)$/m.exec(keptText)?.[1]
-  const why = kept ? firstSentence(keptText.split('\n').slice(1).find((l) => l.trim() && !l.startsWith('They ')) ?? '') : ''
+  // As a good agent writes them: the person's own words, never a sentence
+  // that would fit any part.
   const said = /They said: (.+)/.exec(unfenced(job.material.said))?.[1]
   const saidAs = said ? firstSentence(said).replace(/\.$/, '') : ''
-  const [heading, body, evidence] = kept
-    ? [kept, why || `So it's done this way without being asked.`, `They sent “${kept}” to be done every time.`]
-    : said
+  const [heading, body, evidence] = said
       ? [saidAs.charAt(0).toUpperCase() + saidAs.slice(1), 'They said so while the agent worked, after it had done it another way.', said.slice(0, 200)]
       : job.material.edit
         ? ['Keep limits as the person set them', 'They changed a limit the agent chose, after it handed over: theirs is the one that holds.', 'Their edit after the handover.']
@@ -233,7 +254,7 @@ export function learn(job: LoopJob) {
   if (has) return { ...none, same: [{ skill: skill.name, part: heading, evidence }] }
   return {
     ...none,
-    additions: [{ skill: skill.name, section: kept ? 'howYouLikeIt' : 'watchOutFor', heading: heading.slice(0, 120), body, evidence }],
+    additions: [{ skill: skill.name, section: 'watchOutFor', heading: heading.slice(0, 120), body, evidence }],
   }
 }
 

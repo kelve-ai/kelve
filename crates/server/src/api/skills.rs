@@ -12,10 +12,12 @@ use kelve_core::views::{
     CheckProgress, CheckRun, FitsCloseness, FitsPick, FitsPicked, FitsView, FitsYou, PartCheck,
     PartEvidence, PartFailed, PartSource, ServerEvent, SkillChanged, SkillItem, SkillPartView,
     SkillSaved, SkillSectionView, SkillView, SkillsView, SuggestedItem, SuggestedSkill,
+    WaitingPart,
 };
 use kelve_store::{candidates, checking, checks, skills as kept};
 use serde::Deserialize;
 
+use crate::agent_loop::files;
 use crate::auth::Me;
 use crate::error::{ApiError, ApiResult};
 use crate::skill_checks;
@@ -119,6 +121,11 @@ async fn item(app: &Shared, skill: &kept::Skill) -> ApiResult<SkillItem> {
         project: project_of(&skill.root),
         parts: parts.len() as u32,
         failed: parts.iter().filter(|p| p.state == "failed").count() as u32,
+        to_choose: candidates::for_skill(&mut conn, skill.id)
+            .await?
+            .iter()
+            .filter(|c| c.debrief.is_none() && (c.relation == "disagrees" || c.relation == "new"))
+            .count() as u32,
         waiting: asked && !done_now,
         checking: asked && done_now,
     })
@@ -229,20 +236,25 @@ async fn sections_of(
                 }
                 _ => None,
             };
-            let evidence = match row {
-                Some(r) => candidates::evidence_for_part(&mut conn, r.id)
-                    .await?
-                    .into_iter()
-                    .rev()
-                    .map(|e| PartEvidence {
+            let mut evidence = Vec::new();
+            if let Some(r) = row {
+                let found = candidates::evidence_for_part(&mut conn, r.id).await?;
+                for e in found.into_iter().rev() {
+                    // A decision leads back to the debrief it's in.
+                    let debrief = match e.decision {
+                        Some(d) => kelve_store::debriefs::decision(&mut conn, d)
+                            .await?
+                            .map(|d| d.debrief.to_string()),
+                        None => None,
+                    };
+                    evidence.push(PartEvidence {
                         source: source_of(&e.kind),
                         text: e.text,
                         at: kelve_core::Timestamp(kelve_store::at(e.at)),
-                        debrief: None,
-                    })
-                    .collect(),
-                None => Vec::new(),
-            };
+                        debrief,
+                    });
+                }
+            }
             parts.push(SkillPartView {
                 key: PartKey::new(&name, &p.heading).to_string(),
                 heading: p.heading.clone(),
@@ -283,8 +295,71 @@ async fn view(app: &Shared, skill: &kept::Skill) -> ApiResult<SkillView> {
         problems: core_skills::check(&text),
         offer: skill_checks::offer(app, skill).await?,
         running: skill_checks::running(app, skill.id).await?,
+        waiting: waiting_of(app, skill.id).await?,
         markdown: text,
     })
+}
+
+/// What waits for the person's say in a skill: what goes against a part, and
+/// what wouldn't fit. What's only caught waits in a debrief, not here.
+async fn waiting_of(app: &Shared, skill: i64) -> ApiResult<Vec<WaitingPart>> {
+    let mut conn = app.db.acquire().await?;
+    let mut out = Vec::new();
+    for c in candidates::for_skill(&mut conn, skill).await? {
+        let against = match c.part {
+            Some(part) => kept::part(&mut conn, part).await?.map(|p| p.heading),
+            None => None,
+        };
+        if c.debrief.is_some() || (c.relation == "disagrees") != against.is_some() {
+            continue;
+        }
+        out.push(WaitingPart {
+            id: c.id,
+            heading: c.heading,
+            markdown: c.body,
+            against,
+        });
+    }
+    Ok(out)
+}
+
+/// The person's say on what's waiting in a skill.
+#[derive(Debug, Deserialize)]
+pub struct WaitingIn {
+    pub candidate: i64,
+    /// `use` to write it in, in place of what it goes against; `keep` to
+    /// leave the skill as it is.
+    pub act: String,
+}
+
+pub async fn waiting(
+    State(app): State<Shared>,
+    _me: Me,
+    Path(id): Path<String>,
+    Json(input): Json<WaitingIn>,
+) -> ApiResult<Json<SkillView>> {
+    let skill = find(&app, &id).await?;
+    if !waiting_of(&app, skill.id)
+        .await?
+        .iter()
+        .any(|w| w.id == input.candidate)
+    {
+        return Err(ApiError::not_found(
+            "That isn't waiting any more. Reload the page.",
+        ));
+    }
+    match input.act.as_str() {
+        "use" => {
+            files::apply(&app, input.candidate).await?;
+        }
+        "keep" => {
+            let mut conn = app.db.acquire().await?;
+            candidates::decide(&mut conn, input.candidate, "dismissed", None).await?;
+        }
+        _ => return Err(ApiError::bad_request("Say use or keep.")),
+    }
+    app.publish(ServerEvent::Skills);
+    Ok(Json(view(&app, &skill).await?))
 }
 
 /// One skill, rendered and as its `SKILL.md`, with what each part's checks

@@ -8,4 +8,8 @@ export type DiffNote = {
 /**
  * The line it's beside, as a place in the file's lines, from 1.
  */
-at: number, n: number, title: string, status: DecisionStatus, };
+at: number, n: number, title: string, status: DecisionStatus, 
+/**
+ * A choice in how it went about the work, not a decision to accept.
+ */
+approach: boolean, };

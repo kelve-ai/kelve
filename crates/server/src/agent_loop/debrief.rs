@@ -649,8 +649,7 @@ async fn keep(
         || lines > LARGE_LINES
         || read.decisions.iter().any(|x| x.part.is_some());
     let decisions: Vec<(String, String, String, String)> = read
-        .decisions
-        .iter()
+        .items()
         .map(|x| {
             let origin = match x.from {
                 debrief::Origin::Own => "own",
@@ -700,6 +699,7 @@ async fn keep(
         })
         .collect();
     debriefs::keep_decisions(&mut conn, d.id, &new).await?;
+    debriefs::adopt_caught(&mut conn, d.id, &d.root).await?;
     drop(conn);
     app.publish(kelve_core::views::ServerEvent::Debriefs);
     app.publish(kelve_core::views::ServerEvent::Asks);

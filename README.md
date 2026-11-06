@@ -29,23 +29,23 @@ Everyone has the same models. What you know that the model doesn't is what makes
 
 ## A debrief of every piece of work.
 
-When your agent hands its work over, kelve asks it for a debrief, while it still remembers why: what it did, how it works, and every decision that matters, each with where it came from, what else it could have done, and its own lines. Agree, ask for it another way, or have your agent look into it. Ask it to explain an idea the work rests on, in the work's own terms.
+When your agent hands its work over, kelve asks it for a debrief, while it still remembers why. It has two jobs. **What I did:** accept or change each decision. A change redoes this work, and that's all. **How I went about it:** why this library, data structure or migration. Have your agent look into a choice, click a term to have it explained in the work's own terms, and teach your agent what to do next time.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/debrief-dark.png">
-  <img src=".github/assets/debrief-light.png" width="880" alt="A debrief in kelve: what the agent did, how it works in numbered steps, and each decision it made, with Agree, Do it differently and Look into it.">
+  <img src=".github/assets/debrief-light.png" width="880" alt="A debrief in kelve: what the agent did, then What I did, with each decision to accept or change, and How I went about it, with each choice to look into or teach, and the code on the facing side.">
 </picture>
 
-Every file of the change is a click away, with each decision beside the lines it holds, and anything you changed after it was handed over marked as yours.
+The code sits beside it, at three distances: these lines, the whole file, or all files. Phrases in the prose lead to their lines, each decision sits beside the lines it holds, and anything you changed after it was handed over is marked as yours.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/change-dark.png">
-  <img src=".github/assets/change-light.png" width="880" alt="The change file by file: its files down the side, the file whole with what changed, and each decision in the margin beside its first line.">
+  <img src=".github/assets/change-light.png" width="880" alt="The debrief at full width: its files down the side, the file whole with what changed, and each decision beside its first line.">
 </picture>
 
 ## Skills from what you correct.
 
-kelve learns from what you tell your agent while it works, from what you change in its work after it hands over, and from the decisions you send from a debrief to be done that way every time. Each becomes a part of a skill: how you like it, how you do something, or what a project needs. They're standard `SKILL.md` files, yours alone, and you can edit them as you like.
+kelve catches what you tell your agent while it works, and what you change in its work after it hands over, and brings them to your next debrief, to teach or leave. What you teach goes into a skill as you wrote it, and nothing else does: how you like it, how you do something, or what a project needs. They're standard `SKILL.md` files, yours alone, and you can edit them as you like.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/skills-dark.png">

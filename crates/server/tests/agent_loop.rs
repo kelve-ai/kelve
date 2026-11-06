@@ -189,6 +189,14 @@ A call that fails because the network dropped now tries again, up to 5 times.
 
 Five tries cover a minute of waiting, which most outages are shorter than.
 
+## How it went about it
+
+### Write the waiting by hand
+- lines: {lines}
+- could have: the backoff crate
+
+A few lines, and no new dependency.
+
 ## What it rests on
 
 - **Exponential backoff:** waiting longer after each failure.
@@ -265,7 +273,7 @@ async fn work_worth_a_debrief_is_debriefed_at_once_and_a_wrong_one_goes_back_onc
         ("ready", "Retry failed calls")
     );
     assert_eq!(d.size, "small");
-    assert_eq!(decisions.len(), 1);
+    assert_eq!(decisions.len(), 2, "its decision, and how it went about it");
     assert_eq!(decisions[0].origin, "own");
     assert!(decisions[0].lines.contains("\"path\":\"src/retry.rs\""));
     let task = task.expect("a past task");
@@ -563,23 +571,36 @@ async fn what_the_person_changes_and_sends_goes_into_their_skills_and_can_be_und
         );
     }
 
-    // The person sends the debrief, wanting its decision every time: what
-    // they agreed goes into their skills, in place.
+    // The person teaches their agent from what kelve caught, and from how it
+    // went about the work, and sends the debrief: both go into their skills,
+    // the second in their own words.
+    let taught = kelve_store::debriefs::Teaching {
+        key: "approach:Write the waiting by hand".into(),
+        words: "Keep retries in **one place**.\n\n```rust src/retry.rs, line 1\nretry();\n```"
+            .into(),
+        taught: true,
+        redo: false,
+        target: String::new(),
+    };
     {
         let mut conn = app.db.acquire().await.unwrap();
-        let decision = kelve_store::debriefs::decisions(&mut conn, id)
-            .await
-            .unwrap()[0]
-            .id;
-        kelve_store::debriefs::choose(&mut conn, decision, "agree", None, None)
-            .await
-            .unwrap();
-        sqlx::query("update decisions set every_time = 1 where id = ?")
-            .bind(decision)
-            .execute(&mut *conn)
-            .await
-            .unwrap();
         kelve_store::agent_loop::show_in(&mut conn, proposed[0].id, id)
+            .await
+            .unwrap();
+        kelve_store::debriefs::teach(
+            &mut conn,
+            id,
+            &kelve_store::debriefs::Teaching {
+                key: format!("caught:{}", proposed[0].id),
+                words: "Stop after 3.".into(),
+                taught: true,
+                redo: false,
+                target: String::new(),
+            },
+        )
+        .await
+        .unwrap();
+        kelve_store::debriefs::teach(&mut conn, id, &taught)
             .await
             .unwrap();
         assert!(kelve_store::debriefs::sent(&mut conn, id).await.unwrap());
@@ -589,21 +610,27 @@ async fn what_the_person_changes_and_sends_goes_into_their_skills_and_can_be_und
         .unwrap();
     let given = work(&app, |job| {
         assert_eq!(job.kind, "learn");
+        let words = job.material["taught"][0]["words"].as_str().unwrap();
+        assert!(words.contains("Keep retries in **one place**."), "{words}");
         assert!(
-            job.material["kept"]
-                .as_str()
-                .unwrap()
-                .contains("Give up after 5 tries")
+            !words.contains("src/retry.rs"),
+            "a code block's label stays with kelve: {words}"
         );
-        learned(job, "Retry only while a call might pass")
+        json!({
+            "taught": [{
+                "key": job.material["taught"][0]["key"],
+                "section": "howYouLikeIt",
+                "heading": "Retry only while a call might pass",
+            }],
+        })
     })
     .await;
     assert_eq!(given.len(), 1);
     let rust = std::fs::read_to_string(app.config.skills_dir.join("rust/SKILL.md")).unwrap();
     assert!(rust.contains("### Give up after 3 tries"), "{rust}");
     assert!(
-        rust.contains("### Retry only while a call might pass"),
-        "{rust}"
+        rust.contains("### Retry only while a call might pass\nKeep retries in **one place**."),
+        "their words, as they wrote them: {rust}"
     );
     assert!(kelve_core::skills::check(&rust).is_empty(), "{rust}");
     let (parts, edits) = {

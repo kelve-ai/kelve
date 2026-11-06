@@ -16,6 +16,7 @@ import { hrefOf, type Route } from '../routes'
 import { Character } from '../ui/Character'
 import { Btn, Dialog, Segmented, Toast } from '../ui/kit'
 import { Markdown } from '../ui/markdown'
+import { Writer } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 import { START_NOW } from '../agentList'
 import { Fits } from './Fits'
@@ -102,7 +103,7 @@ function Empty({ example }: { example?: boolean }) {
     <div className="sk-empty">
       <Character size={120} move="idle" />
       <h1>No skills yet</h1>
-      <p>Tick “Do this every time” in a debrief, and it becomes a skill.</p>
+      <p>Teach your agent something in a debrief, and it goes into a skill.</p>
       <div className="sk-acts">
         <Btn kind="primary" size="large" href={hrefOf('', example)}>Read your first debrief</Btn>
         <Btn kind="quiet" size="large" href={hrefOf('skills/new', example)}>Write one yourself</Btn>
@@ -142,6 +143,8 @@ function Side({ list, current, example }: { list: SkillsView; current: string; e
                   <span className="sk-meta sk-busy"><i className="sk-dot sk-dot-spin" aria-hidden="true" />Checking</span>
                 ) : s.waiting ? (
                   <span className="sk-meta">Waiting</span>
+                ) : s.toChoose > 0 ? (
+                  <span className="sk-meta red">{s.toChoose} to choose</span>
                 ) : s.failed > 0 ? (
                   <span className="sk-meta red">{s.failed} failed</span>
                 ) : null}
@@ -249,20 +252,28 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
       const undo = what === 'keep' ? () => post(`${at}/part`, { key: part.key, act: 'unkeep' }).then(() => skill.reload()) : undoOf(c)
       return { text: c.said, undo }
     })
+  const settle = (candidate: number, what: 'use' | 'keep') =>
+    run(async () => {
+      await post<SkillView>(`${at}/waiting`, { candidate, act: what })
+      return { text: what === 'use' ? 'It’s in the skill.' : 'The skill stays as it was.' }
+    })
   const stop = () => run(async () => ({ text: (await post<SkillChanged>(`${at}/check/stop`)).said }))
 
   const note = (part: SkillPartView) => (
     <div className="sk-note">
       <PartState check={part.check} />
       {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
+      {part.evidence.find((e) => e.debrief) && (
+        <a className="sk-taught" href={hrefOf(`debrief/${part.evidence.find((e) => e.debrief)?.debrief}`, example)}>You taught this</a>
+      )}
       {part.check === 'notChecked' && !editing && offered(part) && (
-        <button type="button" className="go" onClick={() => setConfirm(true)}>Check it</button>
+        <button type="button" className="pa" onClick={() => setConfirm(true)}>Check it</button>
       )}
       {((part.check === 'noDifference' && !part.kept) || part.check === 'failed') && (
-        <button type="button" className="go" onClick={() => void act(part, 'remove')}>Remove</button>
+        <button type="button" className="pa" onClick={() => void act(part, 'remove')}>Remove</button>
       )}
       {part.check === 'noDifference' && !part.kept && (
-        <button type="button" className="go quiet" onClick={() => void act(part, 'keep')}>Keep it anyway</button>
+        <button type="button" className="pa" onClick={() => void act(part, 'keep')}>Keep it anyway</button>
       )}
     </div>
   )
@@ -283,7 +294,7 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
                 { value: 'md', label: 'Markdown' },
               ]}
             />
-            <Btn size="small" href={hrefOf(`skills/${s.id}/edit`, example)}>Edit</Btn>
+            <a className="pa" href={hrefOf(`skills/${s.id}/edit`, example)}>Edit</a>
           </div>
           {s.offer.held && (
             <p className="sk-held" role="note">
@@ -303,6 +314,19 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
         </div>
       )}
 
+      {s.waiting.filter((w) => !w.against).map((w) => (
+        <div key={w.id} className="sk-row sk-against">
+          <div>
+            <p>This wouldn’t fit: the skill is at its limit. Take out a part, then add it.</p>
+            <Markdown text={w.markdown} />
+            <div className="pacts">
+              <button type="button" className="pa strong" onClick={() => void settle(w.id, 'use')}>Add it</button>
+              <button type="button" className="pa" onClick={() => void settle(w.id, 'keep')}>Leave it out</button>
+            </div>
+          </div>
+          <div />
+        </div>
+      ))}
       {view === 'doc' ? (
         <div className="sk-body">
           {chunks(s.markdown, parts).map((c, i) => {
@@ -318,14 +342,18 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
               return (
                 <div key={part.key} className="sk-row sk-part">
                   <div className="sk-own">
-                    <label>
-                      Your wording
-                      <textarea className="sk-ed" rows={4} value={editing.draft} onChange={(e) => setEditing({ key: part.key, draft: e.target.value })} autoFocus />
-                    </label>
-                    <div className="sk-acts">
-                      <Btn kind="primary" size="small" onClick={() => void act(part, 'own', editing.draft)}>Save</Btn>
-                      <Btn kind="quiet" size="small" onClick={() => setEditing(null)}>Cancel</Btn>
-                    </div>
+                    <Writer
+                      value={part.markdown}
+                      placeholder="What should your agent do?"
+                      label={`Your wording: ${part.heading}`}
+                      autoFocus
+                      onChange={(draft) => setEditing({ key: part.key, draft })}
+                      onCommit={() => editing.draft !== part.markdown && void act(part, 'own', editing.draft)}
+                      onLeave={() => setEditing(null)}
+                    />
+                    {editing.draft !== part.markdown && (
+                      <div className="ed-row"><button type="button" className="pa strong" onMouseDown={(e) => { e.preventDefault(); void act(part, 'own', editing.draft) }}>Save</button><span className="sc">Cmd+Enter</span></div>
+                    )}
                   </div>
                   {note(part)}
                 </div>
@@ -333,14 +361,33 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
             return (
               <div key={part.key} className="sk-row sk-part">
                 <div className="sk-part-l">
-                  <Markdown text={part.markdown} />
+                  <div
+                    className="sk-part-words"
+                    onClick={(e) => {
+                      const sel = window.getSelection()
+                      if ((sel && !sel.isCollapsed) || (e.target instanceof Element && e.target.closest('a, button'))) return
+                      setEditing({ key: part.key, draft: part.markdown })
+                    }}
+                  >
+                    <Markdown text={part.markdown} />
+                  </div>
+                  {s.waiting.filter((w) => w.against === part.heading).map((w) => (
+                    <div key={w.id} className="sk-against">
+                      <p>You taught something that goes against this:</p>
+                      <Markdown text={w.markdown.replace(/^###[^\n]*\n/, '')} />
+                      <div className="pacts">
+                        <button type="button" className="pa strong" onClick={() => void settle(w.id, 'use')}>Use what you taught</button>
+                        <button type="button" className="pa" onClick={() => void settle(w.id, 'keep')}>Keep this</button>
+                      </div>
+                    </div>
+                  ))}
                   {part.check === 'failed' && part.failed && (
                     <div className="sk-fix">
                       <Markdown text={part.failed.what} size="small" />
                       <Markdown text={part.failed.wording} />
                       <div className="sk-acts">
-                        <Btn kind="primary" size="small" onClick={() => void act(part, 'wording')}>Use this wording</Btn>
-                        <Btn kind="quiet" size="small" onClick={() => setEditing({ key: part.key, draft: part.markdown })}>Write my own</Btn>
+                        <button type="button" className="pa strong" onClick={() => void act(part, 'wording')}>Use this wording</button>
+                        <button type="button" className="pa" onClick={() => setEditing({ key: part.key, draft: part.markdown })}>Write my own</button>
                       </div>
                     </div>
                   )}
@@ -561,8 +608,8 @@ function Suggested({ id, example }: { id: string; example?: boolean }) {
           <p className="sk-intro">{d.why ? `${d.why} ` : ''}Nothing changes until you choose.</p>
           <div className="sk-acts">
             <Btn kind="primary" onClick={() => void decide('create')}>Create the skill</Btn>
-            {d.closeTo && <Btn onClick={() => void decide('add')}>Add to {d.closeTo.title} instead</Btn>}
-            <Btn kind="quiet" onClick={() => void decide('not_now')}>Not now</Btn>
+            {d.closeTo && <button type="button" className="pa" onClick={() => void decide('add')}>Add to {d.closeTo.title} instead</button>}
+            <button type="button" className="pa" onClick={() => void decide('not_now')}>Not now</button>
           </div>
           {error && <p className="sk-error" role="alert">{error}</p>}
           {problems.length > 0 && (

@@ -32,6 +32,10 @@ project: string | null, parts: number,
  */
 failed: number, 
 /**
+ * How many things wait for the person's say in it.
+ */
+toChoose: number, 
+/**
  * Whether its parts are being checked now.
  * A check is asked for, and no agent has taken any of it yet.
  */

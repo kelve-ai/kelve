@@ -1,13 +1,14 @@
 //! Learning from the person (docs/skills.md, "kelve catches what you know"):
-//! a correction they made while their agent worked, their edits to work it
-//! handed over, and the decisions they sent from a debrief to be done that
-//! way every time, each become a `learn` job. The answer becomes candidates,
-//! each placed in a skill by kelve's three questions (`core::learn::target`):
-//! a project's skill, a task's, or the skill for the kind of work it was
-//! caught in. What the person sent from a debrief is agreed, and is written
-//! into the skill at once (`files::apply`); the rest waits in their next
-//! debrief, under For your skills. A new skill is only ever suggested, and
-//! never when one they have is close: then it adds to that one.
+//! a correction they made while their agent worked and their edits to work
+//! it handed over each become a `learn` job, and so does what they taught in
+//! a debrief they sent. The answer becomes candidates, each placed in a skill
+//! by kelve's three questions (`core::learn::target`): a project's skill, a
+//! task's, or the skill for the kind of work it was caught in. What they
+//! caught waits in their next debrief, to teach or leave. What they taught
+//! is theirs: it's written into the skill at once (`files::apply`), in their
+//! words, and the job gives it only a heading and a place. A new skill is
+//! otherwise only ever suggested, and never when one they have is close: then
+//! it adds to that one.
 
 use chrono::Utc;
 use kelve_core::fence::{fence, fence_with};
@@ -304,7 +305,7 @@ struct Signs {
     chosen: Vec<(String, String)>,
     /// What the work was, in words, to find skills close to it.
     about: String,
-    /// The decisions sent, for a debrief.
+    /// A decision of the debrief, to lead back to it.
     decisions: Vec<i64>,
 }
 
@@ -365,69 +366,67 @@ async fn signs(app: &Shared, from: &From) -> ApiResult<Option<Signs>> {
             let Some(d) = debriefs::get(&mut conn, *id).await? else {
                 return Ok(None);
             };
-            let every: Vec<debriefs::Decision> = debriefs::decisions(&mut conn, *id)
-                .await?
-                .into_iter()
-                .filter(|x| x.every_time)
-                .collect();
-            if every.is_empty() {
+            drop(conn);
+            let view = crate::debriefs::view(app, *id).await?;
+            let mut conn = app.db.acquire().await?;
+            // What they taught, but for what kelve caught: that has its
+            // heading and place already.
+            let mut taught = Vec::new();
+            let mut paths: Vec<String> = Vec::new();
+            for it in &view.approach {
+                if let Some(t) = it.teaching.as_ref().filter(|t| t.taught) {
+                    taught.push((t, it.title.clone()));
+                    paths.extend(it.lines.iter().map(|l| l.path.clone()));
+                }
+            }
+            for u in &view.used {
+                if let Some(t) = u.teaching.as_ref().filter(|t| t.taught) {
+                    taught.push((t, u.heading.clone()));
+                }
+            }
+            if taught.is_empty() {
                 return Ok(None);
             }
-            let handed = match d.handover {
-                Some(h) => handovers::files(&mut conn, h).await?,
-                None => Vec::new(),
-            };
-            let read = d.markdown.as_deref().and_then(|m| {
-                kelve_core::debrief::read(m, &super::debrief::changed_of(&handed)).ok()
-            });
-            let mut chosen = Vec::new();
-            let mut kept_text = Vec::new();
-            // The files the decisions sent are about, not the whole change:
-            // a choice in Rust code is a Rust default, even in a change that
-            // touched the docs too.
-            let mut decided: Vec<String> = Vec::new();
-            for x in &every {
-                if let Some(s) = x.skill
-                    && let Some(s) = kept::get(&mut conn, s).await?
-                {
-                    chosen.push((s.root.clone(), s.name.clone()));
-                }
-                let written = read.as_ref().and_then(|r| {
-                    r.decisions
-                        .get(usize::try_from(x.number - 1).unwrap_or(usize::MAX))
-                });
-                if let Some(w) = written {
-                    decided.extend(w.lines.iter().map(|l| l.path.clone()));
-                }
-                let why = written.map(|w| w.why.clone()).unwrap_or_default();
-                let call = match x.choice.as_deref() {
-                    Some("change") => format!(
-                        "They want it another way: {}",
-                        x.note.as_deref().unwrap_or_default()
-                    ),
-                    _ => "They agreed, and want it this way every time.".into(),
-                };
-                kept_text.push(format!("### {}\n{why}\n\n{call}", x.title));
-            }
-            let paths: Vec<&str> = if decided.is_empty() {
-                handed.iter().map(|f| f.path.as_str()).collect()
-            } else {
-                decided.iter().map(String::as_str).collect()
-            };
+            let on_disk = files::all(app, Some(&d.root));
+            let chosen = taught
+                .iter()
+                .filter_map(|(t, _)| on_disk.iter().find(|s| s.name == t.skill.name))
+                .map(|s| (s.root.clone(), s.name.clone()))
+                .collect();
+            let shown: Vec<Value> = taught
+                .iter()
+                .map(|(t, on)| {
+                    json!({
+                        "key": t.key,
+                        "on": on,
+                        "skill": if t.skill.name == crate::debriefs::NEW_SKILL { "a new skill" } else { t.skill.name.as_str() },
+                        "words": fence("taught", &learn::taught_text(&t.words)),
+                    })
+                })
+                .collect();
+            let about = taught
+                .iter()
+                .map(|(t, _)| t.words.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let first = debriefs::decisions(&mut conn, *id)
+                .await?
+                .first()
+                .map(|x| x.id);
             Some(Signs {
                 evidence: Vec::new(),
                 latest: 0,
                 shown: json!({
-                    "from": "Decisions in a debrief the person sent to their agent, wanting each done this way every time.",
+                    "from": "What the person taught you in a debrief, in their own words.",
                     "work": d.title,
-                    "kept": fence("kept", &kept_text.join("\n\n")),
+                    "taught": shown,
                 }),
                 root: d.root.clone(),
                 session: d.session.clone(),
-                kinds: kinds_of(paths),
+                kinds: kinds_of(paths.iter().map(String::as_str)),
                 chosen,
-                about: format!("{} {}", d.title, kept_text.join(" ")),
-                decisions: every.iter().map(|x| x.id).collect(),
+                about: format!("{} {about}", d.title),
+                decisions: first.into_iter().collect(),
             })
         }
     })
@@ -532,21 +531,28 @@ pub async fn job(app: &Shared, job: &jobs::Job) -> pipeline::Result<Then> {
     Ok(Then::Done)
 }
 
-/// Candidates proposed in a debrief the person sent, and not turned down:
-/// agreed, so written into their skills.
+/// What the person taught from what kelve caught, in a debrief they sent:
+/// written into their skills. What they didn't teach goes nowhere.
 async fn agreed_in(app: &Shared, debrief: i64) {
-    let found = match app.db.acquire().await {
-        Ok(mut conn) => candidates::of_debrief(&mut conn, debrief)
-            .await
-            .unwrap_or_default(),
-        Err(_) => return,
+    let Ok(mut conn) = app.db.acquire().await else {
+        return;
     };
-    for c in found
-        .into_iter()
-        .filter(|c| c.state == "proposed" && c.relation == "new")
-    {
+    let found = candidates::of_debrief(&mut conn, debrief)
+        .await
+        .unwrap_or_default();
+    let teachings = debriefs::teachings(&mut conn, debrief)
+        .await
+        .unwrap_or_default();
+    drop(conn);
+    for c in found.into_iter().filter(|c| {
+        c.state == "proposed"
+            && c.relation == "new"
+            && teachings
+                .iter()
+                .any(|t| t.taught && t.key == format!("caught:{}", c.id))
+    }) {
         if let Err(e) = files::apply(app, c.id).await {
-            tracing::info!(error = %e.message, "a part agreed in a debrief wasn't added");
+            tracing::info!(error = %e.message, "a part the person taught wasn't added");
         }
     }
 }
@@ -586,6 +592,11 @@ async fn keep(
         return Ok(());
     };
     let agreed = matches!(from, From::Debrief(_));
+    if let From::Debrief(id) = from {
+        for placed in &learned.taught {
+            place_taught(app, *id, signs, placed, &ev_of(from, signs, &raw)).await?;
+        }
+    }
     // Where something waiting for the person shows: the debrief not yet
     // sent in this repository, when there is one.
     let show_in = if agreed {
@@ -679,6 +690,114 @@ async fn keep(
     }
     app.publish(kelve_core::views::ServerEvent::Debriefs);
     app.publish(kelve_core::views::ServerEvent::Asks);
+    Ok(())
+}
+
+fn ev_of<'a>(from: &From, signs: &'a Signs, raw: &'a [Evidence]) -> Ev<'a> {
+    Ev {
+        kind: from.word(),
+        signs,
+        raw,
+    }
+}
+
+/// What the person taught goes into its skill, in their words: only the
+/// heading and the place are the agent's. One that contradicts a part waits
+/// on the skills page, where they choose; one that won't fit waits there too.
+async fn place_taught(
+    app: &Shared,
+    debrief: i64,
+    signs: &Signs,
+    placed: &learn::Placed,
+    ev: &Ev<'_>,
+) -> ApiResult<()> {
+    let view = crate::debriefs::view(app, debrief).await?;
+    let found = view
+        .approach
+        .iter()
+        .filter_map(|d| d.teaching.as_ref())
+        .chain(view.used.iter().filter_map(|u| u.teaching.as_ref()))
+        .find(|t| t.key == placed.key && t.taught);
+    let Some(t) = found else {
+        return Ok(());
+    };
+    let (body, reference) = learn::taught_part(&t.words, &placed.heading);
+    let on_disk = files::all(app, Some(&signs.root));
+    // The skill: a new one is made now, as they asked for it.
+    let (root, name, skill) = if t.skill.name == crate::debriefs::NEW_SKILL {
+        let name = placed
+            .name
+            .clone()
+            .unwrap_or_else(|| "what-you-taught".to_string());
+        let description = placed.description.clone().unwrap_or_else(|| {
+            format!(
+                "What the person taught: {}. Use when this comes up.",
+                placed.heading
+            )
+        });
+        if !on_disk.iter().any(|s| s.name == name) {
+            let text = learn::new_skill_text(&name, &description);
+            crate::skills_home::write(&files::dir_for(app, ""), &name, &text).map_err(|e| {
+                tracing::warn!(error = %e, "couldn't write a skill");
+                crate::error::ApiError::internal(format!("couldn't write the {name} skill"))
+            })?;
+        }
+        let id = files::sync(app, "", &name).await?;
+        (String::new(), name, id)
+    } else if let Some(s) = on_disk.iter().find(|s| s.name == t.skill.name) {
+        let id = files::sync(app, &s.root, &s.name).await?;
+        (s.root.clone(), s.name.clone(), id)
+    } else {
+        (String::new(), t.skill.name.clone(), None)
+    };
+    if let Some((file, text)) = &reference {
+        let path = files::dir_for(app, &root).join(&name).join(file);
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, text));
+        if let Err(e) = written {
+            tracing::warn!(error = %e, "couldn't write a skill's reference");
+        }
+    }
+    let against = match (skill, &placed.against) {
+        (Some(id), Some(part)) => files::part_id(app, id, part).await?,
+        _ => None,
+    };
+    let id = add_candidate(
+        app,
+        &NewCandidate {
+            skill,
+            work: if skill.is_none() { &t.skill.name } else { "" },
+            section: if against.is_some() {
+                ""
+            } else {
+                section_kept(placed.section)
+            },
+            heading: &placed.heading,
+            body: &part_markdown(&placed.heading, &body),
+            part: against,
+            relation: if against.is_some() {
+                "disagrees"
+            } else {
+                "new"
+            },
+            debrief: None,
+        },
+        placed.after.as_deref(),
+        ev,
+        "You taught this.",
+    )
+    .await?;
+    {
+        let mut conn = app.db.acquire().await?;
+        debriefs::taught_as(&mut conn, debrief, &placed.key, id).await?;
+    }
+    if against.is_none()
+        && let Err(e) = files::apply(app, id).await
+    {
+        tracing::info!(error = %e.message, "a part the person taught wasn't added");
+    }
     Ok(())
 }
 

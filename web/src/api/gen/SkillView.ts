@@ -3,6 +3,7 @@ import type { CheckOffer } from "./CheckOffer";
 import type { CheckRun } from "./CheckRun";
 import type { SkillKind } from "./SkillKind";
 import type { SkillSectionView } from "./SkillSectionView";
+import type { WaitingPart } from "./WaitingPart";
 import type { WorkKind } from "./WorkKind";
 
 /**
@@ -37,4 +38,8 @@ offer: CheckOffer,
 /**
  * Its check, while it runs.
  */
-running: CheckRun | null, };
+running: CheckRun | null, 
+/**
+ * What's waiting to go in: what contradicts a part, and what wouldn't fit.
+ */
+waiting: Array<WaitingPart>, };

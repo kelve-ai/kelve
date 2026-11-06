@@ -1,0 +1,344 @@
+/* A debrief as one document with its code on the facing page (boards
+   DebriefTeach and its states), on the app's tokens so dark follows. Nothing
+   in the flow is a box: an action is plain text, what the person writes is
+   large and in the column, and their agent's words are ordinary text with a
+   small character hanging in the margin. The viewer is one pane at three
+   distances: these lines, the whole file, or all files. */
+
+.dt {
+  display: grid; grid-template-columns: minmax(540px, 760px) minmax(0, 1fr); align-items: start;
+
+.rd{box-sizing:border-box;min-width:0;padding:32px 60px 80px clamp(24px,6.6vw,96px)}
+.read-in{display:flex;flex-direction:column}
+.rd h1{margin:0;font-size:38px;line-height:44px;font-weight:700;letter-spacing:-.03em}
+.sum{margin:18px 0 0;font-size:18px;line-height:29px;color:var(--text)}
+.arrive{margin-top:18px}
+.job{margin-top:56px;display:flex;flex-direction:column}
+.job-h{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px;padding-bottom:6px}
+.job-h h2{margin:0;font-size:30px;line-height:36px;font-weight:700;letter-spacing:-.025em;width:100%}
+.job-h p{margin:0;flex:1 1 100%;font-size:16.5px;line-height:25px;color:var(--ink-2)}
+.job-h .pa{font-size:16px;line-height:25px;width:100%}
+/* What I did */
+.pt{position:relative;display:flex;flex-direction:column;gap:4px;padding:24px 0 6px;scroll-margin-top:24vh}
+.pt h3{margin:0;font-size:15px;line-height:22px;font-weight:700;color:var(--ink)}
+.pt p{margin:0;font-size:15.5px;line-height:24px;color:var(--ink-2)}
+.pt>.pip{top:31px}
+.rolled{display:flex;align-items:baseline;gap:6px 18px;flex-wrap:wrap;padding:18px 0 8px;font-size:16px;line-height:24px;color:var(--text)}
+/* How I went about it */
+.skills{position:relative;display:flex;flex-direction:column;gap:12px;padding:26px 0;scroll-margin-top:24vh}
+.skills h3{margin:0;font-size:21px;line-height:28px;font-weight:650;letter-spacing:-.012em}
+.skills>.pip{top:37px}
+.us{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;font-size:15.5px;line-height:24px;color:var(--text)}
+.us .w{font-size:14px;font-weight:600}
+.us .w.ok{color:var(--added-ink)}
+.us .w.no{color:var(--ochre)}
+.us p{margin:0}
+.us .of{color:var(--soft)}
+.us .ofr{grid-column:2}
+.us .more{grid-column:1 / -1;display:flex;flex-direction:column;gap:10px;padding-top:4px}
+.us .more>p{margin-left:108px}
+.us .more>.pacts{margin-left:108px;font-size:15.5px;line-height:24px}
+/* When you send this */
+.fin{margin-top:40px;padding-top:32px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:12px}
+.fin h2{margin:0;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-.02em}
+.fin-t{font-size:16.5px}
+.fin .btns{display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center;padding-top:12px}
+/* The code, on the facing page */
+.vw{position:sticky;top:0;height:100vh;min-width:0;display:flex;flex-direction:column;background:var(--raised);border-left:1px solid var(--rule);box-sizing:border-box}
+.vw-h{display:flex;flex-direction:column;gap:6px;padding:10px 20px 10px;box-sizing:border-box;border-bottom:1px solid var(--rule);flex:none}
+.vw-z{display:flex;align-items:center;gap:8px;min-height:34px}
+.vw-z .seg button{font-size:13px;padding:4px 10px}
+.grow{flex:1}
+.vw-c{display:flex;align-items:center;gap:8px;min-height:30px}
+.back{all:unset;cursor:pointer;flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;line-height:20px;font-weight:600;color:var(--accent-ink)}
+.back:hover{color:var(--accent-ink-2)}
+.path{font-family:var(--mono);font-size:13px;font-weight:500}
+.vw-t .ct{font-family:var(--mono);font-size:12px;font-weight:450;margin-left:6px}
+.vw-b{flex:1;min-height:0;display:flex}
+.vw-t{flex:1;min-width:0;font-size:14px;line-height:20px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vw-t .n{color:var(--quiet);font-weight:500}
+.vw-s{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:24px}
+.rail{flex:0 0 290px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:14px 12px 24px clamp(12px,3vw,40px);border-right:1px solid var(--rule)}
+.vw-f{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 20px;border-top:1px solid var(--rule);flex:none;flex-wrap:wrap}
+.vw-f .stp{display:flex;gap:4px}
+.hunk{padding:14px 0 6px}
+.hunk-h{display:flex;align-items:baseline;gap:10px;padding:0 20px 8px;flex-wrap:wrap}
+.hunk-h .p{font-family:var(--mono);font-size:12.5px;line-height:18px;color:var(--ink-2);overflow-wrap:anywhere;min-width:0}
+.hunk-h .whole{margin-left:auto;padding:2px 8px;font-size:13px}
+.hunk-h .wd{font-size:13px;color:var(--quiet)}
+.ln{display:grid;grid-template-columns:48px 16px minmax(0,1fr);font-family:var(--mono);font-size:13px;line-height:21px;font-weight:450;scroll-margin:64px;transition:opacity .12s ease,background .12s ease}
+.ln .num{text-align:right;padding-right:6px;font-size:11.5px;color:var(--line-n);user-select:none}
+.ln .mk{text-align:center;font-size:12px;user-select:none}
+.ln .tx{white-space:pre-wrap;overflow-wrap:anywhere;padding-right:20px;min-width:0}
+.ln.add{background:rgba(63,143,79,.07)}
+.ln.add .mk{color:var(--green)}
+.ln.del{background:rgba(176,88,63,.06)}
+.ln.del .mk{color:var(--brown)}
+.ln.linked .num{color:var(--soft)}
+.ln.linked{cursor:pointer}
+.ln.you{background:rgba(242,182,50,.20)}
+.ln.you .mk{color:var(--ochre)}
+.ln.hot{background:rgba(var(--accent-rgb),.11)}
+.ln.hot .num{color:var(--accent-ink);font-weight:600}
+.hunks.spot .ln:not(.hot){opacity:.5}
+.foldr{padding:5px 0 5px 64px}
+.ov{padding:18px 20px;display:flex;flex-direction:column;gap:28px}
+.ov h3{margin:0 0 8px;font-size:15px;line-height:22px;font-weight:700}
+.fnd{font-size:13.5px;line-height:20px;color:var(--quiet);padding:0 8px 6px}
+.nt{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:7px 20px 7px 64px;background:var(--well);font-size:13.5px;line-height:20px}
+.nt.cur{background:var(--accent-tint)}
+.nt-t{all:unset;cursor:pointer;flex:1;min-width:0;display:inline-flex;gap:8px;align-items:baseline;font-weight:600;color:var(--ink)}
+.nt-t:hover{color:var(--accent-ink)}
+.nt-t .pixel{width:7px;height:7px;border-radius:2px;background:var(--accent);flex:none;transform:translateY(-1px)}
+.nt-w{color:var(--soft)}
+.nt .tb{padding:2px 8px;font-size:13px}
+.vw-add{flex:none;padding:8px 20px;border-top:1px solid var(--rule);display:flex;justify-content:flex-end}
+.noshow{margin:0;padding:24px 20px;font-size:15px;line-height:23px;color:var(--soft)}
+.hand{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:18px clamp(20px,3vw,40px) 16px;border-bottom:1px solid var(--rule)}
+.hand-t{display:flex;flex-direction:column;gap:4px;margin-right:auto}
+.hand h1{margin:0;font-size:26px;line-height:32px;font-weight:700;letter-spacing:-.02em}
+.add-i{color:var(--added-ink)}
+.del-i{color:var(--brown)}
+.idea{display:flex;gap:12px;align-items:baseline;justify-content:space-between;padding:6px 0;font-size:14.5px;line-height:21px;color:var(--ink-2)}
+.idea b{font-weight:600;color:var(--ink)}
+#thread{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:3;overflow:visible}
+#thread path{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:round}
+#thread circle{fill:var(--accent)}
+.only-phone{display:none}
+.srci:not(:last-child)::after{content:", "}
+/* Full width: the same viewer over the page, with the files beside it and your place kept behind it */
+.vw.full{position:fixed;inset:0;height:auto;z-index:8;background:var(--page);border:0}
+.vw.full .vw-h,.vw.full .vw-f{padding-left:clamp(20px,3vw,40px);padding-right:clamp(20px,3vw,40px)}
+.vw.full .ln{font-size:13.5px;line-height:23px}
+&.handover{display:block}
+&.handover .rd{display:none}
+.vw.handover{position:static;height:calc(100vh - 60px);min-height:520px;border:0;background:var(--page)}
+/* At phone width, the same pane folds into a strip along the bottom, and rises over the page */
+@media (max-width: 999px){
+  .rd{padding:20px 16px 110px}
+  .rd h1{font-size:28px;line-height:34px;letter-spacing:-.025em}
+  .sum{font-size:17px;line-height:27px;margin-top:12px}
+  .job{margin-top:40px}
+  .job-h h2{font-size:25px;line-height:30px}
+  .job-h p{font-size:16px;flex-basis:100%}
+  .dc-h{display:contents}
+  .dc .choices{order:5;margin-top:4px}
+  .us{grid-template-columns:minmax(0,1fr)}
+  .us .ofr{grid-column:1}
+  .us .more{grid-column:1}
+  .us .more>p,.us .more>.pacts{margin-left:0}
+  .vw{position:fixed;left:0;right:0;top:auto;bottom:0;height:52px;z-index:6;border-left:0;border-top:1px solid var(--key-edge);transition:height .22s cubic-bezier(.2,.8,.2,1)}
+  .vw[data-open="true"]{height:54vh}
+  .vw.full{top:0;height:100vh;z-index:8}
+  .vw.full .dock{display:none}
+  .vw-h{display:contents}
+  .vw-c{display:none}
+  .vw-z{order:3;flex:none;padding:6px 14px;border-top:1px solid var(--rule)}
+  .vw-b{order:2}
+  .vw-add{order:4;padding:6px 14px}
+  .vw-f{order:5}
+  .rail{display:none}
+  .vw.handover{position:fixed;top:0;height:100vh;z-index:8}
+  .hand{padding:14px 16px}
+  .vw[data-open="false"] .vw-z,.vw[data-open="false"] .vw-b,.vw[data-open="false"] .vw-add{display:none}
+  .nt{padding:7px 14px 7px 47px}
+  .ov{padding:14px}
+  .only-phone{display:inline-flex}
+  .only-wide{display:none !important}
+  .dock{all:unset;flex:none;min-width:0;padding:6px 14px;box-sizing:border-box;width:100%;height:52px;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13.5px;line-height:18px;min-height:40px}
+  .dock .p{font-family:var(--mono);font-size:12.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .dock .l{color:var(--quiet);white-space:nowrap}
+  .dock svg{flex:none;color:var(--quiet);transition:transform .2s ease}
+  .vw-t{display:none}
+  &:has(.wr .cm-focused) .vw{display:none}
+  .vw-s{padding-bottom:10px}
+  .vw-f{display:none}
+  .vw.full .vw-f{display:flex;padding:8px 14px}
+  .hunk{padding-top:10px}
+  .hunk-h{padding:0 14px 6px}
+  .ln{grid-template-columns:34px 13px minmax(0,1fr);font-size:12.5px;line-height:19px}
+  .ln .num{font-size:10.5px;padding-right:3px}
+  .ln .tx{padding-right:12px}
+  .foldr{padding-left:47px}
+  .vw.full .ln{font-size:12.5px;line-height:19px}
+  .vw.full .vw-f,.vw.full .vw-z{padding-left:14px;padding-right:14px}
+  #thread{display:none}
+}
+@media (prefers-reduced-motion: reduce){.ln,.vw{transition:none;animation:none}}
+
+.fold{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:7px;background:var(--well);font:12.5px var(--sans);color:var(--quiet);cursor:pointer}
+.fold b{font-weight:500;color:var(--soft)}
+.fold:hover b{color:var(--ink)}
+.fold:focus-visible b{color:var(--ink);text-decoration:underline}
+.ic{font-family:var(--mono);font-size:.86em;background:var(--well);padding:1px 5px;border-radius:5px;color:var(--code)}
+.bd{font-weight:650;color:var(--ink)}
+/* A phrase tied to its lines. It reads as words until you reach for it. */
+.rf{color:inherit;text-decoration:underline dotted var(--dim) 1.5px;text-underline-offset:3.5px;border-radius:4px;cursor:pointer;transition:background .12s ease,color .12s ease}
+.rf-c{font-family:var(--mono);font-size:.86em;background:var(--well);padding:1px 5px;color:var(--code)}
+.rf:hover,.rf:focus-visible,.rf.hot{color:var(--accent-ink);background:rgba(var(--accent-rgb),.1);text-decoration-color:var(--accent);text-decoration-style:solid;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.quiet{color:var(--soft)}
+/* A term: the word itself opens its explanation. */
+.tm{color:inherit;text-decoration:underline solid var(--key-edge-2) 1px;text-underline-offset:4px;cursor:pointer}
+.tm:hover,.tm:focus-visible,.tm.open{color:var(--ink);text-decoration-color:var(--ink)}
+/* An action in the document: plain text in the body's type. Calm until you reach for it. */
+.pa{all:unset;cursor:pointer;font-weight:500;color:var(--soft);text-decoration:none;text-underline-offset:3px}
+.pa.strong{color:var(--ink)}
+.pa:hover,.pa:focus-visible{color:var(--ink);text-decoration:underline}
+.pacts{display:flex;gap:6px 22px;flex-wrap:wrap;align-items:baseline}
+/* One approach item */
+.ap{position:relative;display:flex;flex-direction:column;gap:14px;padding:26px 0;scroll-margin-top:24vh}
+.ap h3{margin:0;font-size:21px;line-height:28px;font-weight:650;letter-spacing:-.012em}
+.ap p{margin:0;font-size:16.5px;line-height:27px;color:var(--text)}
+.ap p.quiet{color:var(--soft)}
+.ap .pacts{font-size:16.5px;line-height:27px}
+.pip{display:none;position:absolute;right:-34px;width:7px;height:7px;border-radius:2px;background:var(--accent)}
+.cur>.pip{display:block}
+.pip::after{content:'';position:absolute;left:7px;top:3px;width:26px;height:1px;background:var(--accent)}
+.ap>.pip{top:37px}
+.dc{position:relative;display:flex;flex-direction:column;gap:6px;padding:14px 0;scroll-margin-top:24vh}
+.dc h4{margin:0;font-size:16.5px;line-height:24px;font-weight:600;letter-spacing:-.006em;min-width:0}
+.dc h4 .n{color:var(--quiet);font-weight:500}
+.cur>h4 .n{color:var(--accent-ink)}
+.dc>.pip{top:23px}
+.dc p{margin:0;font-size:15.5px;line-height:24px;color:var(--text)}
+.dc p.quiet{color:var(--soft)}
+.dc .pacts{font-size:15.5px;line-height:24px;padding-top:2px}
+.dc .writing{padding-top:8px}
+/* Accepted: it goes quiet. */
+.dn{position:relative;display:flex;gap:14px;align-items:baseline;padding:5px 0;font-size:15px;line-height:22px;color:var(--quiet);scroll-margin-top:24vh}
+.dn .n{color:inherit}
+.dn .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.undo{opacity:0;font-size:14px}
+.dn:hover .undo,.undo:focus-visible{opacity:1}
+@media (hover: none){.undo{opacity:1}}
+/* Your agent: the same column and the same text, with the small character hanging in the margin outside it. */
+.ag{position:relative}
+.ag-who{position:absolute;left:-44px;top:-3px;line-height:0}
+.ag-t{display:flex;flex-direction:column;gap:12px;min-width:0;font-size:16.5px;line-height:27px;color:var(--text)}
+.ag-t p{margin:0;font-size:inherit;line-height:inherit;color:inherit}
+.ag-t p.bd{color:var(--ink);font-weight:650}
+.ag-t .q{font-weight:650;color:var(--ink)}
+.ag-t .src{font-size:14px;line-height:21px;color:var(--quiet)}
+.ag-t .pacts{font-size:inherit;line-height:inherit}
+.say-cmd{font-family:var(--mono);font-size:.86em;background:var(--well);padding:2px 6px;border-radius:5px;color:var(--ink);white-space:nowrap}
+/* Options */
+.opts{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
+.opts th{text-align:left;font-size:13px;font-weight:600;color:var(--quiet);padding:0 10px 6px 0}
+.opts td{vertical-align:top;padding:9px 10px 9px 0;border-top:1px solid var(--rule);color:var(--text)}
+.opts td:first-child{font-weight:600;color:var(--ink);width:29%}
+.opts .pick td:first-child{color:var(--accent-ink)}
+.opts .mine{display:block;font-weight:500;font-size:12.5px;color:var(--accent-ink)}
+.opts .ic,.opts .rf-c{font-size:.92em}
+/* Your words. No box and no ring: you click, a caret appears, you write. Just larger and darker than the page. */
+.writing{display:flex;flex-direction:column;gap:12px}
+.slash{position:absolute;left:0;z-index:2;min-width:260px;background:var(--white);border-radius:11px;padding:5px;box-shadow:0 0 0 1px rgba(var(--shadow),.06),0 12px 30px -12px rgba(var(--shadow),.35);display:flex;flex-direction:column;gap:1px}
+.sl{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;padding:6px 10px;border-radius:7px;font-size:14.5px;line-height:20px;color:var(--ink)}
+.sl b{font-weight:500}
+.sl span{font-size:12.5px;line-height:17px;color:var(--quiet)}
+.sl.on,.sl:hover,.sl:focus-visible{background:var(--well)}
+.tb{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:7px;font-size:13.5px;line-height:18px;font-weight:500;color:var(--soft)}
+.tb:hover{background:var(--well);color:var(--ink)}
+/* The one quiet line under what you've written */
+.ed-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 24px;font-size:16px;line-height:25px}
+.ed-go{display:inline-flex;align-items:baseline;gap:10px}
+.sc{font-size:13px;line-height:18px;color:var(--quiet)}
+.ed-hint{color:var(--soft)}
+.goes{color:var(--quiet);font-size:15px}
+.goes-m{position:relative;display:inline-block}
+.goes-n{all:unset;cursor:pointer;color:var(--ink-2);text-decoration:underline dotted var(--dim) 1.5px;text-underline-offset:3px}
+.goes-n:hover,.goes-n:focus-visible{color:var(--ink);text-decoration-style:solid;text-decoration-color:var(--ink)}
+.menu{top:26px;left:-10px;min-width:170px}
+/* What you wrote, reading back */
+.wds{display:flex;flex-direction:column;gap:12px;font-size:18px;line-height:30px;color:var(--ink);cursor:text}
+.w-p{margin:0}
+.wds .w-p,.wds li{font-size:18px;line-height:30px;color:var(--ink)}
+.w-h{margin:4px 0 0;font-size:22px;line-height:30px;font-weight:650;letter-spacing:-.012em}
+.w-li{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+/* The room stays, so what's below doesn't jump, but the action follows the words. */
+.writing:has(.wr){min-height:237px}
+.dc .writing:has(.wr){min-height:165px}
+.writing:has(.ed-row) .wr{min-height:30px}
+.ap p.wnote,.dc p.wnote{font-size:14.5px;line-height:21px;color:var(--quiet)}
+.writing .ag{margin-top:6px}
+@media (prefers-reduced-motion: reduce){.rf{transition:none}}
+@media (hover: none){.sc{display:none}}
+@media (max-width: 999px){
+  .pip{display:none !important}
+  .ap h3{font-size:19px;line-height:26px}
+  .ap p,.ap .pacts,.ag-t{font-size:16px;line-height:25px}
+  /* No margin to hang in: the character sits just above the first line. */
+  .ag{padding-top:38px}
+  .ag-who{left:0;top:0}
+  .writing:has(.wr),.dc .writing:has(.wr){min-height:calc(46vh + 37px)}
+  .writing:has(.ed-row) .wr,.dc .writing:has(.ed-row) .wr{min-height:30px}
+  .sc{display:none}
+  .opts,.opts tbody,.opts tr,.opts td{display:block;width:auto !important}
+  .opts thead{display:none}
+  .opts tr{padding:9px 0;border-top:1px solid var(--rule)}
+  .opts td{border:0;padding:1px 0}
+  .opts td:nth-child(3){color:var(--soft)}
+}
+
+}
+
+/* A label on a code block in what you wrote, and code in the column. */
+.cb { background: var(--well-2); border-radius: 9px; padding: 8px 14px 10px; overflow-x: auto; }
+.cb-l { font-family: var(--mono); font-size: 12.5px; line-height: 20px; color: var(--quiet); }
+.cb pre { margin: 0; background: none; border: 0; padding: 0; font-family: var(--mono); font-size: 14px; line-height: 23px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pcol p { margin: 0; }
+.pcol { display: flex; flex-direction: column; gap: 12px; }
+.pcol p code, .pcol li code, .pt code, .ag-t p code { font-family: var(--mono); font-size: .86em; background: var(--well); padding: 1px 5px; border-radius: 5px; color: var(--code); }
+.pcol ul, .pcol ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.rail .field, .ov .field { width: 100%; box-sizing: border-box; font-size: 14px; padding: 7px 11px; margin-bottom: 8px; }
+.fnd { font-size: 13.5px; line-height: 20px; color: var(--quiet); padding: 0 8px 6px; }
+.hand .pa { font-size: 16px; }
+.ln .tx { font-family: var(--mono); }
+.ln .tx.code { margin: 0; font: inherit; font-family: var(--mono); }
+.rf { background: none; border: 0; padding: 0; font: inherit; }
+button.tm { all: unset; cursor: pointer; }
+.ag-who .character, .ag-who canvas { display: block; }
+.say-line { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+
+/* An action anywhere in a document: plain text, calm until you reach for it. */
+.pa { all: unset; cursor: pointer; font-weight: 500; color: var(--soft); text-underline-offset: 3px; }
+.pa.strong { color: var(--ink); }
+.pa:hover, .pa:focus-visible { color: var(--ink); text-decoration: underline; }
+.pacts { display: flex; gap: 6px 22px; flex-wrap: wrap; align-items: baseline; }
+.db-sent2 .hm-ask-t { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.db-sk { display: flex; flex-direction: column; gap: 14px; }
+.db-sk-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.db-sk-h h2 { margin: 0; font-size: 21px; line-height: 28px; font-weight: 650; letter-spacing: -.012em; }
+.db-sk-r { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 14px; font-size: 16px; line-height: 26px; color: var(--text); }
+.db-sk-r p { margin: 0; }
+.db-sk-w { font-size: 14px; font-weight: 600; color: var(--quiet); }
+.db-sk-w.works { color: var(--added-ink); }
+.db-sk-w.new { color: var(--accent-ink); }
+.db-sent-check, .db-sent-all { margin: 0; font-size: 16px; line-height: 26px; color: var(--text); }
+.db-sent-all { padding-top: 16px; border-top: 1px solid var(--rule); }
+.db-sent-acts { display: flex; gap: 8px 20px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 640px) { .db-sk-r { grid-template-columns: minmax(0, 1fr); } }
+
+/* The skills page, written the same way. */
+.sc { font-size: 13px; line-height: 18px; color: var(--quiet); }
+.ed-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; font-size: 16px; line-height: 25px; }
+.ed-go { display: inline-flex; align-items: baseline; gap: 10px; }
+.sk-taught { font-size: 13.5px; line-height: 19px; color: var(--soft); text-decoration: underline dotted var(--dim) 1.5px; text-underline-offset: 3px; }
+.sk-taught:hover { color: var(--ink); }
+.sk-part-words { cursor: text; }
+.sk-against { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
+.sk-against > p, .sk-against > div > p { margin: 0; color: var(--soft); font-size: 15.5px; line-height: 24px; }
+.sk-against .md { font-size: 18px; line-height: 30px; color: var(--ink); }
+.sk-note .pa { font-size: 13.5px; line-height: 19px; }
+.sk-edit-doc { max-width: 760px; margin: 0 auto; }
+.sk-edit-doc .sk-edit-top { position: sticky; top: 0; z-index: 2; background: var(--page); align-items: baseline; padding: 8px 0; }
+.sk-edit-said { margin: 0; color: var(--text); font-size: 16px; line-height: 25px; }
+@media (hover: none) { .sc { display: none; } }
+
+@media (max-width: 999px) { .dt { display: block; } }
+.sk-fm { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+.sk-fm label { display: flex; gap: 8px; align-items: baseline; font-family: var(--mono); font-size: 13px; line-height: 22px; color: var(--quiet); }
+.sk-fm input { all: unset; flex: 1; min-width: 0; color: var(--soft); }
+.sk-fm input:focus { color: var(--ink); }
+
+/* A part's words can start in lower case, after its name in the file. */
+.part-how p:first-child::first-letter { text-transform: uppercase; }

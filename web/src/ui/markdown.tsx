@@ -3,7 +3,7 @@
 // never fetched. The reader's text files (reader/Prose.tsx) and the pages
 // written as markdown, the debrief and skills (`Markdown`), both draw it so.
 
-import { Fragment, type ReactNode, useMemo } from 'react'
+import { createContext, Fragment, type ReactNode, useContext, useMemo } from 'react'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
@@ -13,12 +13,42 @@ import { colours, highlight } from './highlight'
 /** Only links people expect to follow leave the page. */
 const safeHref = (url: string) => (/^(https?:|mailto:)/i.test(url) ? url : undefined)
 
+/**
+ * Whether a link leads out: `marked` also takes a debrief's own marks, a phrase
+ * that leads to its code, `[these rows](src/list.rs:80-99)`, and an idea that
+ * opens its explanation, `[[windowing]]`, drawn as `Marking` says.
+ */
+export type Links = boolean | 'marked'
+
+/** What the page does with a debrief's marks. */
+export type Marking = {
+  phrase: (target: string, words: ReactNode) => ReactNode
+  term: (name: string) => ReactNode
+}
+
+export const MarkingContext = createContext<Marking | null>(null)
+
+function Phrase({ target, children }: { target: string; children: ReactNode }) {
+  const m = useContext(MarkingContext)
+  return <>{m ? m.phrase(target, children) : children}</>
+}
+
+function Term({ name }: { name: string }) {
+  const m = useContext(MarkingContext)
+  return <>{m ? m.term(name) : name}</>
+}
+
+const TERM = /\[\[([^[\]\n]+)\]\]/g
+
 /** A node's inline parts; `links` lets a link lead out, or else it's only its words, in red. */
-export function inline(nodes: RootContent[], key: string, links = true): ReactNode[] {
+export function inline(nodes: RootContent[], key: string, links: Links = true): ReactNode[] {
   return nodes.map((node, i) => {
     const k = `${key}.${i}`
     switch (node.type) {
       case 'text':
+        if (links === 'marked' && node.value.includes('[[')) {
+          return <Fragment key={k}>{node.value.split(TERM).map((piece, j) => (j % 2 ? <Term key={j} name={piece} /> : piece))}</Fragment>
+        }
         return <Fragment key={k}>{node.value}</Fragment>
       case 'inlineCode':
         return <code key={k}>{node.value}</code>
@@ -32,6 +62,7 @@ export function inline(nodes: RootContent[], key: string, links = true): ReactNo
         return <br key={k} />
       case 'link': {
         const href = links ? safeHref(node.url) : undefined
+        if (links === 'marked' && !href) return <Phrase key={k} target={node.url}>{inline(node.children, k, links)}</Phrase>
         if (href) return <a key={k} href={href} target="_blank" rel="noreferrer noopener">{inline(node.children, k, links)}</a>
         return <span key={k} className={links ? undefined : 'md-a'}>{inline(node.children, k, links)}</span>
       }
@@ -50,7 +81,7 @@ export function inline(nodes: RootContent[], key: string, links = true): ReactNo
 }
 
 /** One block: a heading is a level down, as the page has its own title. */
-export function block(node: RootContent, key: string, links = true): ReactNode {
+export function block(node: RootContent, key: string, links: Links = true): ReactNode {
   switch (node.type) {
     case 'heading': {
       const H = `h${Math.min(node.depth + 1, 6)}` as 'h2'
@@ -109,6 +140,12 @@ export function block(node: RootContent, key: string, links = true): ReactNode {
   }
 }
 
+/** Markdown as plain blocks in a column, with none of the page's rows. */
+export function Prose({ text, links = false, className }: { text: string; links?: Links; className?: string }) {
+  const blocks = useMemo(() => parse(text), [text])
+  return <div className={`pcol${className ? ` ${className}` : ''}`}>{blocks.map((n, i) => block(n, String(i), links))}</div>
+}
+
 /** Markdown's top-level blocks, with the lines each came from. */
 export function parse(text: string): RootContent[] {
   return fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }).children.filter(
@@ -144,7 +181,7 @@ export function Markdown({ text, size = 'base', margin, links = false, label }: 
   text: string
   size?: 'small' | 'base' | 'large'
   margin?: (block: MdBlock) => ReactNode
-  links?: boolean
+  links?: Links
   /** What it is, for screen readers: "The debrief". */
   label?: string
 }) {
