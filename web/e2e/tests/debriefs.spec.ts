@@ -385,6 +385,27 @@ test('the first letter you type doesn’t move the page, even in a small window'
   expect(await where()).toEqual(before)
 })
 
+test('opening, the title stays in view, and the first question sits where it falls, with room to write below', async ({ page }) => {
+  await signIn(page)
+  for (const height of [900, 640]) {
+    await page.setViewportSize({ width: 1440, height })
+    await page.goto('/?example#/example/debrief/1')
+    await page.reload()
+    await expect(page_(page)).toBeFocused()
+    await page.waitForTimeout(600)
+    const at = await page.evaluate(() => ({
+      title: document.querySelector('.sum-h')!.getBoundingClientRect().top,
+      ask: document.querySelector('.st.now .st-ask')!.getBoundingClientRect().top,
+      scrolled: scrollY,
+    }))
+    // In a window of a laptop's height nothing moves; in a short one, only
+    // as much as leaves room to write, and the title still shows.
+    if (height === 900) expect(at.scrolled).toBe(0)
+    expect(at.title).toBeGreaterThanOrEqual(0)
+    expect(at.ask).toBeLessThanOrEqual(height - 300 + 1)
+  }
+})
+
 test('going on, one link is live, the page holds still, and the code comes level with it, whole', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/debrief/1')

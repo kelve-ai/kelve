@@ -419,6 +419,8 @@ const STOP = 'stop'
 const EASE = 10
 /** Where the question sits, as a share of the window: high up, with the page to write on below it. */
 const HOLD_AT = 0.34
+/** What the first question leaves below it, at most: room for the page to write on, and the foot. */
+const LEAVE_BELOW = 300
 const lineOf = (words: string) => (words.split('\n').find((l) => l.trim()) ?? '').trim().replace(/^#{1,6}\s+/, '').replace(/^>\s?/, '').replace(/^([-*+]|\d+\.)\s+/, '').replace(/[*`]/g, '')
 const calmMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -509,6 +511,9 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   const unheld = place === END && !editing
   const firstRef = useRef(unheld)
   firstRef.current = unheld
+  // The first question sits no higher than it falls, so the summary's title stays in view.
+  const openingRef = useRef(false)
+  openingRef.current = !unheld && current === order[0]
   const step = byId.get(current)
 
   const [page, setPage] = useState<Page>(firstPage)
@@ -541,8 +546,22 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   const place_y = useRef<number | null>(null)
   const speed = useRef(0)
   const opening = useRef(true)
+  /** Opening, it's simply where it's held: the next frame starts there. */
+  const snap = useRef(false)
   const kick = useRef<() => void>(() => {})
   const holdY = useCallback(() => (window.innerWidth < 1000 ? 96 : Math.round(window.innerHeight * HOLD_AT)), [])
+  /**
+   * Where the question is held, given where it falls with nothing above it
+   * moved: the ending stays where it falls; the first question no higher,
+   * so the title stays in view, and no lower than leaves the page to write
+   * on in sight; any other at its height.
+   */
+  const heldAt = useCallback((falls: number) => {
+    if (firstRef.current) return falls
+    const top = holdY()
+    if (!openingRef.current) return top
+    return Math.min(Math.max(falls, top), Math.max(top, window.innerHeight - LEAVE_BELOW))
+  }, [holdY])
   // The page is as long as it needs to be: enough above and below for what you're on to sit at its height.
   const fit = useCallback(() => {
     const inner = document.querySelector<HTMLElement>('.dt .read-in')
@@ -553,20 +572,20 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     // The foot is as wide as the words, whatever the code's width or a scrollbar leaves them.
     main.closest<HTMLElement>('.dt')?.style.setProperty('--read', `${main.getBoundingClientRect().width}px`)
     const wide = window.innerWidth >= 1000
-    const top = holdY()
     const box = el.getBoundingClientRect()
     const all = inner.getBoundingClientRect()
     const pad = parseFloat(inner.style.paddingTop) || 0
     const above = box.top - all.top - pad
     // Where the column starts, whatever's scrolled.
     const start = all.top + window.scrollY
-    const want = wide && !firstRef.current ? Math.max(0, top - start - above) : 0
+    const top = heldAt(start + above)
+    const want = wide ? Math.max(0, top - start - above) : 0
     if (!glide.current && Math.abs(want - pad) >= 0.5) inner.style.paddingTop = `${want}px`
     // Never less than clears what's fixed at the foot.
-    main.style.paddingBottom = `${Math.max(wide ? 112 : 200, window.innerHeight - (firstRef.current ? start + above : top) - (all.bottom - box.top))}px`
+    main.style.paddingBottom = `${Math.max(wide ? 112 : 200, window.innerHeight - top - (all.bottom - box.top))}px`
     const past = [...document.querySelectorAll<HTMLElement>('.st.past')].filter((x) => x.getBoundingClientRect().top < box.top)
     past.forEach((x, i) => x.style.setProperty('--age', String(past.length - 1 - i)))
-  }, [holdY])
+  }, [heldAt])
   const arrive = useCallback((target: string) => {
     document.querySelector('.dt')?.classList.add('going')
     place_y.current = null
@@ -587,7 +606,12 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     const pad = parseFloat(inner.style.paddingTop) || 0
     const above = top - inner.getBoundingClientRect().top - pad
     const start = inner.getBoundingClientRect().top + window.scrollY
-    const fixed = firstRef.current ? start + above : holdY()
+    const fixed = heldAt(start + above)
+    if (snap.current) {
+      snap.current = false
+      place_y.current = fixed
+      speed.current = 0
+    }
     const s = Math.min(dt, 32) / 1000
     speed.current += (-EASE * EASE * (place_y.current - fixed) - 2 * EASE * speed.current) * s
     place_y.current = calmMotion() ? fixed : place_y.current + speed.current * s
@@ -603,7 +627,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       return false
     }
     return true
-  }, [fit, holdY])
+  }, [fit, heldAt])
   // Scrolling by hand takes over, until the next thing you do.
   useEffect(() => {
     const take = () => {
@@ -639,7 +663,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     // Opening, it's simply there: only going on moves.
     if (!opening.current) return
     opening.current = false
-    place_y.current = holdY()
+    snap.current = true
     // As it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current])
