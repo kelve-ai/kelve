@@ -233,7 +233,7 @@ export function Code({ doc, line, scroller }: {
       })),
     })
     view.current = v
-    if (knows(doc.lang) && !grammar(doc.lang)) {
+    if (knows(doc.lang)) {
       void loadGrammar(doc.lang).then((g) => {
         if (g && view.current === v) v.dispatch({ effects: language.reconfigure(g) })
       })

@@ -164,25 +164,16 @@ const Line = memo(function Line({ r, path, hover, pin }: {
   pin: (h: Hot) => void
 }) {
   const linked = r.linked
-  const pinIt = linked ? () => pin(linked) : undefined
   return (
     <div
       className={`ln ${CLASS[r.kind] ?? ''}${linked ? ' linked' : ''}${r.hot ? ' hot' : ''}`}
       data-f={path}
       data-n={r.n ?? undefined}
-      // A line a phrase leads to goes to its phrase: by a click, or Enter on it.
-      role={linked ? 'button' : undefined}
-      tabIndex={linked ? 0 : undefined}
       onMouseEnter={linked ? () => hover(linked) : undefined}
       onMouseLeave={linked ? () => hover(null) : undefined}
-      onClick={pinIt ? () => {
+      onClick={linked ? () => {
         const sel = window.getSelection()
-        if (!sel || sel.isCollapsed) pinIt()
-      } : undefined}
-      onKeyDown={pinIt ? (e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return
-        e.preventDefault()
-        pinIt()
+        if (!sel || sel.isCollapsed) pin(linked)
       } : undefined}
     >
       <span className="num">{r.n ?? ''}</span>

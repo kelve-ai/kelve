@@ -553,7 +553,9 @@ export default forwardRef<WriterHandle, WriterProps>(function WriterEditor(props
     )
     const v = new EditorView({ state, parent: host.current! })
     view.current = v
-    if (latest.current.autoFocus) v.focus()
+    // Fetched after the page, it takes the focus only if nothing else has it since.
+    const at = document.activeElement
+    if (latest.current.autoFocus && (!at || at === document.body)) v.focus()
     return () => {
       view.current = null
       v.destroy()

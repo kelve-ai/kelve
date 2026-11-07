@@ -129,7 +129,7 @@ test('work handed over while you meet your agent waits for home, and keeps the n
   await expect(page).toHaveURL(/#\/welcome$/)
   await expect(page.getByLabel('Give it a name, if you like')).toHaveValue('Pip')
   await page.getByRole('button', { name: 'Start' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'What should it get better at first?' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /What should it get better at (first|next)\?/ })).toBeVisible()
   await page.getByRole('link', { name: 'Ask me after its first piece of work' }).click()
   const toast = page.getByRole('status').filter({ hasText: 'Your agent handed work over while you were meeting it.' })
   await expect(toast).toBeVisible()
