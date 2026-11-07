@@ -76,6 +76,10 @@ const webPort = ports.web
 const kelveBin = join(repo, 'target/debug/kelve')
 const standInBin = join(repo, 'target/debug/kelve-graph-stand-in')
 const graphDir = resolve(repo, process.env.KELVE_GRAPH_DIR ?? '../kelve-graph')
+/** The benchmark's open method beside it: the example bank, the profiles and the stand-in. */
+const benchDir = resolve(repo, process.env.KELVE_BENCH_DIR ?? '../kelve-bench')
+/** A bank's folder: the example banks are kelve-bench's, the private ones kelve-graph's. */
+const bankFolder = (bank: string) => (existsSync(join(benchDir, 'banks', bank)) ? join(benchDir, 'banks', bank) : join(graphDir, 'bench/banks', bank))
 const graphBin = join(graphDir, 'target/debug/kelve-graph')
 const siteDir = resolve(repo, process.env.KELVE_SITE_DIR ?? '../kelve-site')
 const ledger = join(home, 'ledger')
@@ -288,12 +292,12 @@ function graphCommand(args: string[], extra: Record<string, string>, log: string
 function plan(mode: Mode, ci: boolean) {
   const bank = mode === 'real' ? 'rust-1' : 'dev-rust-0'
   const profile = mode === 'real' ? 'claude-code-sonnet-5-5.toml' : 'standin.toml'
-  const bankDir = join(graphDir, 'bench/banks', bank)
+  const bankDir = bankFolder(bank)
   const toml = (file: string, key: string) => Number(new RegExp(`^${key}\\s*=\\s*([\\d.]+)`, 'm').exec(readFileSync(file, 'utf8'))?.[1] ?? 0)
   const live = readdirSync(join(bankDir, 'tasks')).filter((t) => /^state\s*=\s*"live"/m.test(readFileSync(join(bankDir, 'tasks', t, 'task.toml'), 'utf8'))).length
   const stdRuns = ci ? 4 : toml(join(bankDir, 'bank.toml'), 'std_runs')
   const skillsMax = ci ? 2 : toml(join(bankDir, 'bank.toml'), 'skills_max')
-  const perRun = toml(join(graphDir, 'bench/profiles', profile), 'cost_hint_usd')
+  const perRun = toml(join(benchDir, 'profiles', profile), 'cost_hint_usd')
   return { bank, bankDir, profile, live, stdRuns, skillsMax, perRun }
 }
 
@@ -452,7 +456,7 @@ async function up() {
     // The bank, and the agent's profile, as kelve.ai offers them.
     const profiles = join(home, 'profiles')
     mkdirSync(profiles, { recursive: true })
-    cpSync(join(graphDir, 'bench/profiles', p.profile), join(profiles, p.profile))
+    cpSync(join(benchDir, 'profiles', p.profile), join(profiles, p.profile))
     if (!graphCommand(['profiles', profiles], bench, 'graph-setup.log') || !graphCommand(['bank', 'load', p.bankDir], bench, 'graph-setup.log')) {
       say('kelve-graph couldn’t keep the bank or the profile: see .sandbox/graph-setup.log')
       process.exit(1)
@@ -1235,8 +1239,8 @@ switch (command) {
       graphBin,
       [
         'bench', 'calibrate',
-        join(graphDir, `bench/banks/${value('--bank') ?? 'rust-2'}`),
-        join(graphDir, 'bench/profiles/claude-code-sonnet-5-5.toml'),
+        bankFolder(value('--bank') ?? 'rust-2'),
+        join(benchDir, 'profiles/claude-code-sonnet-5-5.toml'),
         value('--skills') ?? join(graphDir, 'bench/skills/expert'),
         '--runs', value('--runs') ?? '4',
         '--skill-runs', value('--skill-runs') ?? '2',
@@ -1276,7 +1280,7 @@ switch (command) {
     const one = `kelve-dev-one-${process.pid}-forwarder`
     const done = spawnSync(
       graphBin,
-      ['bench', 'trial', join(graphDir, `bench/banks/${named('--bank') ?? 'rust-1'}`), task, join(graphDir, `bench/profiles/${named('--profile') ?? 'claude-code-sonnet-5-5'}.toml`), ...skills],
+      ['bench', 'trial', bankFolder(named('--bank') ?? 'rust-1'), task, join(benchDir, `profiles/${named('--profile') ?? 'claude-code-sonnet-5-5'}.toml`), ...skills],
       {
         cwd: graphDir,
         stdio: 'inherit',

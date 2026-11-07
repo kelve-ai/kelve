@@ -24,7 +24,7 @@ kelve does nothing on its own. It needs work handed over, the person's coding ag
 
 - Rust (stable) and [Bun](https://bun.sh).
 - Docker, for kelve.ai's Postgres and its runs, and for the screenshot tests.
-- kelve-graph, the hosted service, checked out beside this repo as `../kelve-graph` (or set `KELVE_GRAPH_DIR`). Without it, `up` says so and runs the stand-in for kelve.ai instead (`kelve-graph-stand-in`), which fakes sign-in, runs and pages in memory.
+- kelve-graph, the hosted service, checked out beside this repo as `../kelve-graph` (or set `KELVE_GRAPH_DIR`), with kelve-bench, the benchmark's open method, beside both as `../kelve-bench` (or set `KELVE_BENCH_DIR`). Without it, `up` says so and runs the stand-in for kelve.ai instead (`kelve-graph-stand-in`), which fakes sign-in, runs and pages in memory.
 - kelve-site, if you want kelve.ai's site too, as `../kelve-site` (or `KELVE_SITE_DIR`), with its packages installed (`bun install` there). It's run if it's there.
 - For the browser tests, Chromium and WebKit, once: `cd web && bunx playwright install chromium webkit`.
 
@@ -64,7 +64,7 @@ You give your own API key or token for your own runs in the app, as anyone would
 
 `bun dev/kelve.ts trial [task] [--skills <folder>]`, with `up --real` going, runs one real trial of a `rust-1` task, in its container and through the gateway, and prints what it used and each hidden check. Nothing is kept. Use it to try the agent, its image or a skill for the price of one trial.
 
-**Three batches a bank, and a writing bank.** For each bank and profile the runner keeps three batches of standard runs: calibration, which sorts each task's checks into blind spots a standard agent has (what a score counts), scoring, which every score is measured against, and placebo, the standard agent with a placebo skill (`kelve-graph/bench/skills/placebo`), whose gain says what having a skill at all is worth. Under `--ci` each is as small as the plan's standard runs. `dev-writing-0`, one release-notes task on the text image (`kelve-bench-text:1`, built by `bench/build.sh`), exercises the check kinds for work that isn't code: `constraint`, `outcome`, `source`, a `test` that's a command, and `judge`. The stand-in's modes now include `leak`, `grader`, `regress` and `cold-hook` (its profile has no hook), each a check that the screen, the guard, the headline and the delivery check hold. The sandbox's door sends `/b/…`, a bank's public page, to kelve-graph as it does `/@…` and `/s/…`.
+**Three batches a bank, and a writing bank.** For each bank and profile the runner keeps three batches of standard runs: calibration, which sorts each task's checks into blind spots a standard agent has (what a score counts), scoring, which every score is measured against, and placebo, the standard agent with a placebo skill (`kelve-bench/skills/placebo`), whose gain says what having a skill at all is worth. Under `--ci` each is as small as the plan's standard runs. `dev-writing-0`, one release-notes task on the text image (`kelve-bench-text:1`, built by `bench/build.sh`), exercises the check kinds for work that isn't code: `constraint`, `outcome`, `source`, a `test` that's a command, and `judge`. The stand-in's modes now include `leak`, `grader`, `regress` and `cold-hook` (its profile has no hook), each a check that the screen, the guard, the headline and the delivery check hold. The sandbox's door sends `/b/…`, a bank's public page, to kelve-graph as it does `/@…` and `/s/…`.
 
 ### What to try first
 
