@@ -1,12 +1,10 @@
 //! What the person's own agent calls, through `kelve mcp` or the command line,
-//! with this computer's secret: open something for the person, take kelve's
-//! jobs and hand in their answers, and see what's kept for it. And what the
-//! reader asks about the agent, as the person.
+//! with this computer's secret: hand its work over to the person, take
+//! kelve's jobs and hand in their answers, and see what's kept for it. And
+//! what the web app asks about the agent, as the person.
 //!
 //! The agent never reads what kelve keeps beyond a job's material: not their
 //! skills' evidence, not the hosted service's key.
-
-use std::path::{Path, PathBuf};
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, State};
@@ -21,19 +19,28 @@ use crate::error::{ApiError, ApiResult};
 use crate::reader;
 use crate::state::Shared;
 
-/// What to open, as the agent understands the person's ask.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// What the agent hands over: work, for its debrief. kelve opens nothing
+/// else, no folder and no file (Nathan, 7 November).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum What {
     /// A change: what isn't committed, a branch against a base, or one
     /// commit.
     Change,
     /// A worktree: everything since it left its base, committed or not.
     Worktree,
-    Folder,
-    /// Some files, in the folder they're in.
-    Files,
-    File,
+    /// Anything else the agent names, a folder or a file: refused, with
+    /// what to do instead.
+    Other,
+}
+
+impl<'de> Deserialize<'de> for What {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<What, D::Error> {
+        Ok(match String::deserialize(d)?.as_str() {
+            "change" => What::Change,
+            "worktree" => What::Worktree,
+            _ => What::Other,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -43,8 +50,6 @@ pub struct OpenIn {
     /// Where, from the root: the folder the agent works in, when it says
     /// nothing else.
     pub path: Option<String>,
-    #[serde(default)]
-    pub paths: Vec<String>,
     /// The branch a change or a worktree is read against.
     pub base: Option<String>,
     /// One commit, for a change.
@@ -64,8 +69,8 @@ pub struct OpenIn {
     pub caller: Caller,
 }
 
-/// What opening came to, for the agent: what's open, and whether the
-/// person sees it.
+/// What handing work over came to, for the agent: its number, and whether
+/// the person sees it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Opened {
@@ -84,7 +89,8 @@ const TITLE: usize = 80;
 /// The longest line an agent may say about the work.
 const SAID: usize = 200;
 
-/// Opens something for the person, as their agent asks.
+/// Shows the person work their agent hands over, and asks for its debrief
+/// when one is due.
 pub async fn open(
     State(app): State<Shared>,
     _agent: Agent,
@@ -92,15 +98,12 @@ pub async fn open(
 ) -> ApiResult<Json<Opened>> {
     agent::hello(&app, &asked.caller).await?;
     let path = asked.path.as_deref().map(str::trim).unwrap_or_default();
-    let (path, change, only) = match asked.what {
-        What::Change => {
-            let words = match (&asked.commit, &asked.base) {
-                (Some(c), _) if !c.trim().is_empty() => format!("commit {}", c.trim()),
-                (_, Some(b)) if !b.trim().is_empty() => format!("against {}", b.trim()),
-                _ => "uncommitted".to_string(),
-            };
-            (path.to_string(), Some(words), None)
-        }
+    let change = match asked.what {
+        What::Change => match (&asked.commit, &asked.base) {
+            (Some(c), _) if !c.trim().is_empty() => format!("commit {}", c.trim()),
+            (_, Some(b)) if !b.trim().is_empty() => format!("against {}", b.trim()),
+            _ => "uncommitted".to_string(),
+        },
         What::Worktree => {
             let base = asked
                 .base
@@ -108,13 +111,12 @@ pub async fn open(
                 .map(str::trim)
                 .filter(|b| !b.is_empty())
                 .unwrap_or("main");
-            (path.to_string(), Some(format!("since {base}")), None)
+            format!("since {base}")
         }
-        What::Folder | What::File => (path.to_string(), None, None),
-        What::Files => {
-            let (root, rels) = files_in_folder(&asked.paths)?;
-            let (root, rels) = in_known_folder(&app, root, rels).await?;
-            (root.display().to_string(), None, Some(rels))
+        What::Other => {
+            return Err(ApiError::bad_request(
+                "kelve shows only work you hand over, for its debrief: open with what: worktree and the branch it'll merge into as base. It doesn't open folders or files.",
+            ));
         }
     };
     if path.is_empty() {
@@ -124,12 +126,10 @@ pub async fn open(
     }
     // What the person committed since the last handover there is compared
     // with it first, so it's learned from before more is handed over.
-    if change.is_some()
-        && let Err(e) = crate::agent_loop::after::look(&app, &path, None).await
-    {
+    if let Err(e) = crate::agent_loop::after::look(&app, path, None).await {
         tracing::warn!(error = %e.message, "couldn't compare what was committed with a handover");
     }
-    let id = open_at(&app, &path, change.as_deref()).await?;
+    let id = open_at(&app, path, &change).await?;
     let plain = |text: &str, most: usize| -> String {
         text.chars()
             .filter(|c| !c.is_control())
@@ -141,44 +141,31 @@ pub async fn open(
     let (title, said) = (plain(&asked.title, TITLE), plain(&asked.said, SAID));
     {
         let mut conn = app.db.acquire().await?;
-        kelve_store::reader::opened_by(
-            &mut conn,
-            id,
-            &asked.caller.agent,
-            &title,
-            &said,
-            only.as_ref()
-                .map(|o| serde_json::to_string(o).unwrap_or_default())
-                .as_deref(),
-        )
-        .await?;
+        kelve_store::reader::opened_by(&mut conn, id, &asked.caller.agent, &title, &said).await?;
     }
     let open = reader::opened(&app, id).await?;
-    // Work shown as a change or a worktree is handed over: kept as it is
-    // now, to compare with what's committed later.
+    // Work handed over is kept as it is now, to compare with what's
+    // committed later.
     let mut debrief = None;
-    if matches!(asked.what, What::Change | What::Worktree) {
-        match crate::handover::record(&app, &open, &asked.caller.agent, &title, &said).await {
-            Ok(Some(handover)) => {
-                match crate::agent_loop::debrief::on_handover(&app, &open, handover, asked.debrief)
-                    .await
-                {
-                    Ok(handed) => debrief = Some(handed),
-                    Err(e) => {
-                        tracing::warn!(error = %e.message, "couldn't ask for a debrief of what was handed over")
-                    }
+    match crate::handover::record(&app, &open, &asked.caller.agent, &title, &said).await {
+        Ok(Some(handover)) => {
+            match crate::agent_loop::debrief::on_handover(&app, &open, handover, asked.debrief)
+                .await
+            {
+                Ok(handed) => debrief = Some(handed),
+                Err(e) => {
+                    tracing::warn!(error = %e.message, "couldn't ask for a debrief of what was handed over")
                 }
             }
-            Ok(None) => {}
-            Err(e) => {
-                tracing::warn!(error = %e.message, "couldn't keep what the agent handed over")
-            }
+        }
+        Ok(None) => {}
+        Err(e) => {
+            tracing::warn!(error = %e.message, "couldn't keep what the agent handed over")
         }
     }
     // Work handed over goes to the tab they have, as its debrief shows on
-    // home anyway; what they asked to see opens in a tab of its own.
-    let handed_over = matches!(asked.what, What::Change | What::Worktree);
-    let shown = (handed_over && app.show_in_tab(id)) || show(&app, id).await?;
+    // home anyway; with none, it opens in a tab of its own.
+    let shown = app.show_in_tab(id) || show(&app, id).await?;
     Ok(Json(Opened {
         id,
         title: open.row.title.clone(),
@@ -211,86 +198,6 @@ pub async fn first(
 ) -> ApiResult<Json<FirstOut>> {
     let text = crate::earlier::offer(&app, &asked.path).await?;
     Ok(Json(FirstOut { text }))
-}
-
-/// Some files, as the folder they're all in and their paths from it.
-fn files_in_folder(paths: &[String]) -> ApiResult<(PathBuf, Vec<String>)> {
-    let paths: Vec<PathBuf> = paths
-        .iter()
-        .map(|p| reader::unshown(p.trim()))
-        .map(|p| std::fs::canonicalize(&p).unwrap_or(p))
-        .collect();
-    let Some(first) = paths.first() else {
-        return Err(ApiError::bad_request("Say which files, from the root."));
-    };
-    if paths.iter().any(|p| !p.is_absolute() || !p.is_file()) {
-        return Err(ApiError::bad_request(
-            "Give each file's whole path, from the root, and only files that are there.",
-        ));
-    }
-    let mut root = first.parent().map(Path::to_path_buf).unwrap_or_default();
-    while !paths.iter().all(|p| p.starts_with(&root)) {
-        root = root
-            .parent()
-            .map(Path::to_path_buf)
-            .ok_or_else(|| ApiError::bad_request("Those files share no folder."))?;
-    }
-    // In a repository, they're opened in it.
-    let root = kelve_engine::git::root_of(&root).unwrap_or(root);
-    let rels = paths
-        .iter()
-        .filter_map(|p| p.strip_prefix(&root).ok())
-        .map(|p| {
-            p.components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-                .join("/")
-        })
-        .collect();
-    Ok((root, rels))
-}
-
-/// Files outside a repository, in the folder kelve knows them in, opened
-/// or worked in by the agent, when it holds them: the same folder whichever of them are shown,
-/// so showing them again is the same thing in kelve, brought up to date.
-async fn in_known_folder(
-    app: &Shared,
-    root: PathBuf,
-    rels: Vec<String>,
-) -> ApiResult<(PathBuf, Vec<String>)> {
-    if kelve_engine::git::root_of(&root).is_some() {
-        return Ok((root, rels));
-    }
-    let at = root.display().to_string();
-    let known = {
-        let mut conn = app.db.acquire().await?;
-        match kelve_store::reader::root_of(&mut conn, &at).await? {
-            Some(known) => Some(known),
-            None => kelve_store::moments::touched_root_of(&mut conn, &at).await?,
-        }
-    };
-    let Some(known) = known.map(PathBuf::from) else {
-        return Ok((root, rels));
-    };
-    let Ok(under) = root.strip_prefix(&known) else {
-        return Ok((root, rels));
-    };
-    let under: Vec<String> = under
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    let rels = rels
-        .into_iter()
-        .map(|r| {
-            under
-                .iter()
-                .cloned()
-                .chain([r])
-                .collect::<Vec<_>>()
-                .join("/")
-        })
-        .collect();
-    Ok((known, rels))
 }
 
 /// Says the agent is here: what settings show as connected.
@@ -504,27 +411,4 @@ pub async fn hook_changed(State(app): State<Shared>, _agent: Agent) -> Json<serd
     crate::agent_loop::links::sync_setting(&app).await;
     app.publish(kelve_core::views::ServerEvent::Settings);
     Json(serde_json::json!({}))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn some_files_open_in_the_folder_they_share() {
-        let root =
-            std::env::temp_dir().join(format!("kelve-files-{}", uuid::Uuid::now_v7().simple()));
-        std::fs::create_dir_all(root.join("notes")).unwrap_or_default();
-        let a = root.join("notes/heat-pump.md");
-        let b = root.join("notes/loft.md");
-        std::fs::write(&a, "# Heat pump\n").unwrap_or_default();
-        std::fs::write(&b, "# Loft\n").unwrap_or_default();
-        let (folder, rels) = files_in_folder(&[a.display().to_string(), b.display().to_string()])
-            .unwrap_or_else(|e| panic!("{e:?}"));
-        assert!(folder.ends_with("notes"));
-        assert_eq!(rels, ["heat-pump.md", "loft.md"]);
-        assert!(files_in_folder(&[]).is_err());
-        assert!(files_in_folder(&["relative.md".into()]).is_err());
-        std::fs::remove_dir_all(&root).ok();
-    }
 }

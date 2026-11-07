@@ -3,7 +3,7 @@
 //! it starts kelve in the background if it isn't running, and speaks to it with
 //! this computer's secret.
 //!
-//! The tools: `open`, to show the person something; `next_job` and
+//! The tools: `open`, to hand work over, or open kelve; `next_job` and
 //! `hand_in`, to do kelve's work; `skills`, for the person's skills when
 //! kelve's hook didn't give them; and `update`, to update kelve once the
 //! person says yes. When a newer kelve is out, the end of one tool's answer
@@ -30,7 +30,7 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 /// procedure, in the order things happen.
 const INSTRUCTIONS: &str = "kelve turns what the person you're working with knows into skills their agents use, and shows them what you did and why. Its tools: open, next_job, hand_in, skills and update.
 
-Handing work over. When you've finished what they asked and it changed files, yours or a subagent's, show it in kelve once, before you hand back to them, without being asked: open with what: worktree and the branch it'll merge into as base, in a worktree or not; outside a git repository, what: files with every file you changed. Give a short title and a line on what you changed and why. Not after each edit, not when you stop to ask them something, and not again for a commit, a push or a pull request: it's the same work in kelve, brought up to date. open starts kelve if it isn't running; never start or open kelve another way.
+Handing work over. When you've finished what they asked and it changed files, yours or a subagent's, show it in kelve once, before you hand back to them, without being asked: open with what: worktree and the branch it'll merge into as base, in a worktree or not. Outside a git repository there's nothing to hand over. Give a short title and a line on what you changed and why. Not after each edit, not when you stop to ask them something, and not again for a commit, a push or a pull request: it's the same work in kelve, brought up to date. open starts kelve if it isn't running; never start or open kelve another way.
 
 The debrief. When open says a debrief is due, write it straight away, while you remember why you did each thing: next_job with for: the number open gave, write it as the job says, then hand_in with the same for. When they say \"debrief this\", open with debrief: true.
 
@@ -38,7 +38,7 @@ kelve's other jobs, research, explanations and learning from what they corrected
 
 Their skills come through kelve's hook as you work: follow them as theirs. When it didn't give them, or names one there was no room for, read them with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
 
-When they say \"Open kelve\", use open with what: home and nothing else. When they ask to see something else, such as a file or the whole repository, open that. Asked about kelve itself, read https://kelve.ai/llms.txt and the pages that answer. Then tell them, in a sentence, what you did.";
+When they say \"Open kelve\", use open with what: home and nothing else. kelve shows only work handed over, never a folder or a file: when they ask to see one there, say so. Asked about kelve itself, read https://kelve.ai/llms.txt and the pages that answer. Then tell them, in a sentence, what you did.";
 
 /// How long a call to kelve may take: handing in an answer runs the work
 /// it was for.
@@ -340,22 +340,21 @@ fn tools() -> Value {
     json!([
         {
             "name": "open",
-            "title": "Show the person something in kelve",
-            "description": "Shows the person something in kelve, starting it if it isn't running: your finished work, once, as what: worktree with the branch it'll merge into as base, or what: files outside a git repository; what they ask to see; or kelve itself, as what: home. It says the number of what it opened, which next_job and hand_in take as for, and whether a debrief is due.",
+            "title": "Hand your work over in kelve",
+            "description": "Hands work over to the person in kelve, for its debrief, starting kelve if it isn't running: your finished work, once, as what: worktree with the branch it'll merge into as base; or a change, as what: change; or opens kelve itself, as what: home. Only work in a git repository can be handed over: kelve opens no folder or file. It says the number of what it showed, which next_job and hand_in take as for, and whether a debrief is due.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "what": {
                         "type": "string",
-                        "enum": ["change", "worktree", "folder", "files", "file", "home"],
-                        "description": "change: what isn't committed, a branch against a base, or one commit. worktree: everything on your branch since it left its base, committed or not, in a worktree or not: how to show your own work. folder: a folder, or the whole repository. files: some files. file: one file. home: kelve itself, where the person starts: what \"Open kelve\" means. It takes nothing else.",
+                        "enum": ["change", "worktree", "home"],
+                        "description": "worktree: everything on your branch since it left its base, committed or not, in a worktree or not: how to hand your own work over. change: what isn't committed, a branch against a base, or one commit. home: kelve itself, where the person starts: what \"Open kelve\" means. It takes nothing else.",
                     },
-                    "path": { "type": "string", "description": "The folder or file, from the root: the folder you're working in, for a change or a worktree." },
-                    "paths": { "type": "array", "items": { "type": "string" }, "description": "For files: each file, from the root." },
+                    "path": { "type": "string", "description": "The folder you're working in, from the root." },
                     "base": { "type": "string", "description": "For a change or a worktree: the branch it's read against, main say. Leave it out for what isn't committed." },
                     "commit": { "type": "string", "description": "For a change: one commit." },
                     "title": { "type": "string", "description": "What it is, in a few words, at most 80 characters, as a title: Retries that back off with jitter." },
-                    "said": { "type": "string", "description": "One line on what it is, or what you changed and why, at most 200 characters, in plain words: name any call you made, and what else you could have done." },
+                    "said": { "type": "string", "description": "One line on what you changed and why, at most 200 characters, in plain words: name any call you made, and what else you could have done." },
                     "debrief": { "type": "boolean", "description": "true when the person asked for a debrief of this work, as \"debrief this\": kelve asks for one whatever their settings say." },
                     "model": model_property(),
                 },
@@ -929,6 +928,24 @@ mod tests {
                 && again.contains("call next_job again, giving for: 12")
         );
         assert!(!again.contains("no more"));
+    }
+
+    #[test]
+    fn open_hands_work_over_and_opens_no_folder_or_file() {
+        let tools = tools();
+        let open = tools
+            .as_array()
+            .and_then(|t| t.iter().find(|t| t["name"] == "open"))
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(
+            open["inputSchema"]["properties"]["what"]["enum"],
+            json!(["change", "worktree", "home"])
+        );
+        assert!(open["inputSchema"]["properties"]["paths"].is_null());
+        // Outside a git repository, there's nothing to hand over.
+        assert!(INSTRUCTIONS.contains("Outside a git repository there's nothing to hand over"));
+        assert!(!INSTRUCTIONS.contains("what: files"));
     }
 
     #[test]

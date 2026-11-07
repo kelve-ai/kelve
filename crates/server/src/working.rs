@@ -1,15 +1,12 @@
-//! Whether your agent is working, for home and the line at the top of the
-//! reader: from what its hook saw (`moment`), a session at a time: it works
+//! Whether your agent is working, for home: from what its hook saw (`moment`), a session at a time: it works
 //! from the person's prompt, or a tool it used, until its turn ends or it
 //! hands work over. For an agent whose hook can't say when a turn ends, or
 //! that has none, kelve knows only whether it was heard from lately, or
 //! holds a job it took.
 
 use chrono::Utc;
-use kelve_core::views::AgentNow;
 
 use crate::error::ApiResult;
-use crate::state::Shared;
 
 /// How long an agent counts as working after it was last heard from, when
 /// its hook can't say when its turn ends, or it has none.
@@ -95,16 +92,5 @@ pub async fn now(conn: &mut kelve_store::Conn) -> ApiResult<Working> {
         since,
         until,
         by: latest.filter(|_| working).map(|a| a.name),
-    })
-}
-
-/// Whether your agent is working, as the web app shows it.
-pub async fn view(app: &Shared) -> ApiResult<AgentNow> {
-    let mut conn = app.db.acquire().await?;
-    let w = now(&mut conn).await?;
-    Ok(AgentNow {
-        working: w.working,
-        working_until: w.until,
-        by: w.by,
     })
 }

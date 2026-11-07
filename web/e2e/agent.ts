@@ -23,7 +23,7 @@ export function answer(job: Job): unknown {
 export type Agent = {
   /** Says hello, as `kelve mcp` does when the agent starts it. */
   hello: () => Promise<void>
-  /** Asks kelve to open something, as the `open` tool does: what it says back. */
+  /** Hands work over, as the `open` tool does: what kelve says back. */
   open: (what: Record<string, unknown>) => Promise<{ id: number; title: string; shown: boolean; debrief?: { debrief: number | null; due: boolean; reason: string; again: boolean } }>
   /**
    * Does kelve's work until there's none left: the jobs it was given. With

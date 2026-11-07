@@ -1,16 +1,16 @@
-//! What's open on the server: its files and changes, read from git. The
-//! routes are `api::reader`.
+//! Work handed over, on the server: the change, read from git. The route
+//! is `api::reader`.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use kelve_core::views::{OpenKind, Opened};
+use kelve_core::views::Opened;
 use kelve_engine::git::{Change, Stamp, Which};
 
 use crate::error::{ApiError, ApiResult};
 use crate::state::Shared;
 
-/// Something opened, and the folder it's in.
+/// A change handed over, and the folder it's in.
 #[derive(Debug, Clone)]
 pub struct Open {
     pub row: kelve_store::reader::Opened,
@@ -18,37 +18,18 @@ pub struct Open {
 }
 
 impl Open {
-    pub fn kind(&self) -> OpenKind {
-        match self.row.kind.as_str() {
-            "file" => OpenKind::File,
-            "change" => OpenKind::Change,
-            _ => OpenKind::Folder,
-        }
-    }
-
     pub fn view(&self) -> Opened {
         Opened {
             id: self.row.id,
-            kind: self.kind(),
             root: shown(&self.root),
-            path: (!self.row.path.is_empty()).then(|| self.row.path.clone()),
             change: (!self.row.change.is_empty()).then(|| self.row.change.clone()),
             title: self.row.title.clone(),
             opened_at: kelve_core::Timestamp(kelve_store::at(self.row.opened_at)),
             said: self.row.said.clone(),
             agent: (!self.row.agent.is_empty()).then(|| self.row.agent.clone()),
-            only: self.only(),
             debrief: None,
             handover: None,
         }
-    }
-
-    /// When only some files of the folder were opened: which.
-    pub fn only(&self) -> Option<Vec<String>> {
-        self.row
-            .only
-            .as_deref()
-            .and_then(|o| serde_json::from_str(o).ok())
     }
 
     /// Which change it is, if it's one.
@@ -101,12 +82,16 @@ pub fn which(words: &str) -> Option<Which> {
         .map(|rev| Which::Commit(rev.trim().to_string()))
 }
 
-/// Something opened, by its id.
+/// Work handed over, by its id.
 pub async fn opened(app: &Shared, id: i64) -> ApiResult<Open> {
     let mut conn = app.db.acquire().await?;
     let row = kelve_store::reader::get(&mut conn, id)
         .await?
-        .ok_or_else(|| ApiError::not_found("That isn't open in kelve any more. Open it again."))?;
+        .ok_or_else(|| {
+            ApiError::not_found(
+                "kelve doesn't have that work any more. Ask your agent to hand it over again.",
+            )
+        })?;
     let root = PathBuf::from(&row.root);
     if !root.is_dir() {
         return Err(ApiError::not_found(format!(

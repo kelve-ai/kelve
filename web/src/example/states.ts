@@ -3,7 +3,7 @@
 // with how it looked.
 
 export type State = {
-  /** A name for its screenshots: `reader-entry`. */
+  /** A name for its screenshots: `debrief-small`. */
   name: string
   /** What it shows, in a few words. */
   title: string
@@ -21,14 +21,7 @@ export type State = {
 }
 
 export function states(): State[] {
-  // A file of the example's change, as code.
-  const file = (path: string) => `f=${encodeURIComponent(path)}`
   return [
-    { name: 'reader-change', title: 'A change, open on what changed in a code file', path: `#/example?${file('src/retry.rs')}`, phone: true },
-    { name: 'reader-change-opened', title: 'What changed, with lines as before opened in place', path: `#/example?${file('src/retry.rs')}`, clicks: ['12 lines'] },
-    { name: 'reader-text', title: 'Text read as text', path: `#/example?${file('docs/retries.md')}` },
-    { name: 'reader-every-file', title: 'Every file, beside the change', path: `#/example?${file('src/retry.rs')}&w=all` },
-    { name: 'reader-files', title: 'The files, in folders', path: `#/example?${file('src/retry.rs')}&t=files` },
     { name: 'moved', title: 'A tab whose thing kelve showed again in a newer one', path: '#/example/moved' },
     // kelve's screens under its header (Shell).
     { name: 'home', title: 'Home: your agent and how far it’s come, the one thing to do next, and what happened lately', path: '#/example/home', phone: true },

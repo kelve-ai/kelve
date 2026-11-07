@@ -37,10 +37,10 @@ function signedOut() {
 
 /**
  * The example: answers recorded from the
- * sandbox, by the address each was asked for, so the reader runs with no
- * server. Read only: nothing it does is kept.
+ * sandbox, by the address each was asked for, so the app's screens run
+ * with no server. Read only: nothing it does is kept.
  */
-export type Fixture = { opened: number; answers: Record<string, unknown> }
+export type Fixture = { answers: Record<string, unknown> }
 
 let example: Fixture | null = null
 

@@ -1,11 +1,11 @@
 // The app: the top of every page, and the screen for the address.
 //   #/, and the rest   kelve's screens under its header (routes.ts)
-//   #/o/<id>           what your agent opened: its debrief, the change, or the reader
+//   #/o/<id>           work your agent handed over: its debrief, or the change file by file
 //   #/example          the app's own example, answered with no server
 //   #/states           every state of every screen, in development only
 
 import { lazy, Suspense, useEffect, useState } from 'react'
-import type { Me, Settings } from './api/types'
+import type { Me, Opened, Settings } from './api/types'
 import { isSignedOut, listen, onSignedOut } from './api/client'
 import { SignedOut } from './screens/SignedOut'
 import { Moved } from './screens/Moved'
@@ -18,8 +18,6 @@ import { useLoad } from './useLoad'
 import { Loading } from './Loader'
 import { Toast } from './ui/kit'
 
-// The reader brings CodeMirror and its grammars: fetched only when something's open.
-const Reader = lazy(() => import('./reader/Reader').then((m) => ({ default: m.Reader })))
 const Example = lazy(() => import('./screens/Example').then((m) => ({ default: m.Example })))
 const States = lazy(() => import('./screens/States').then((m) => ({ default: m.States })))
 
@@ -114,7 +112,7 @@ function Shell() {
   const [screen, a] = parts
   const route = routeOf(parts)
   const settings = useLoad<Settings>('/api/settings', ['settings'])
-  // Every page but the reader opens at its top, not where the last one was.
+  // Every page opens at its top, not where the last one was.
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [screen, a])
@@ -129,12 +127,7 @@ function Shell() {
     if (moved) location.replace(moved)
   }, [moved])
   const [handed, seen] = useHandedWhileMeeting(route?.screen === 'welcome', route?.screen === 'home')
-  if (screen === 'o' && Number(a) > 0)
-    return (
-      <Suspense fallback={<Loading />}>
-        <Reader key={a} id={Number(a)} />
-      </Suspense>
-    )
+  if (screen === 'o' && Number(a) > 0) return <HandedOver key={a} id={Number(a)} />
   // Someone new meets their agent first: home, until they have.
   if (route?.screen === 'home' && !settings.data) return <Loading />
   if (route) {
@@ -154,6 +147,36 @@ function Shell() {
       <main className="app-main narrow">
         <h1 className="h1" style={{ marginTop: 120 }}>There’s no page here.</h1>
         <p className="p soft" style={{ marginTop: 14 }}><a className="link" href="#/">Go back</a></p>
+      </main>
+    </div>
+  )
+}
+
+/** Where work handed over shows: its debrief, or the change file by file while it has none. */
+function handedOverAt(opened: Opened): string | null {
+  if (opened.debrief != null) return `#/debrief/${opened.debrief}`
+  if (opened.handover != null) return `#/handover/${opened.handover}`
+  return null
+}
+
+/**
+ * Work your agent handed over, by its number, as kelve's links name it: it
+ * goes to its debrief, or to the change file by file. A folder or a file
+ * kelve opened before it showed only work handed over leads nowhere.
+ */
+function HandedOver({ id }: { id: number }) {
+  const opened = useLoad<Opened>(`/api/opened/${id}`, ['opened', 'debriefs'])
+  const to = opened.data ? handedOverAt(opened.data) : null
+  useEffect(() => {
+    if (to) location.replace(to)
+  }, [to])
+  if (!opened.data || to) return <Loading error={opened.error} />
+  return (
+    <div className="app">
+      <Header here={null} />
+      <main className="app-main narrow">
+        <h1 className="h1" style={{ marginTop: 120 }}>kelve doesn’t show this any more.</h1>
+        <p className="p soft" style={{ marginTop: 14 }}>It shows the work your agent hands over, for its debrief. <a className="link" href="#/">Go home</a></p>
       </main>
     </div>
   )

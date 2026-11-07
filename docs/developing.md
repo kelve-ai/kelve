@@ -94,7 +94,7 @@ Do the job as its instructions say, write the answer in the shape it gives, and 
 bun dev/kelve.ts call hand_in @answer.json
 ```
 
-Each answer taken comes back with the next job. `open` says the number of what it opened; give it as `for` (`call next_job '{"for":1}'`) to take only that one's jobs, as an agent in one of several tabs does. `bun dev/kelve.ts tools` lists the tools as an agent sees them, and `call skills` reads the sandbox's skills as the agent would. Or give your own coding agent the sandbox's tools: `bun dev/kelve.ts mcp` prints the line that adds them, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
+Each answer taken comes back with the next job. `open` says the number of what it handed over; give it as `for` (`call next_job '{"for":1}'`) to take only that one's jobs, as an agent in one of several tabs does. `bun dev/kelve.ts tools` lists the tools as an agent sees them, and `call skills` reads the sandbox's skills as the agent would. Or give your own coding agent the sandbox's tools: `bun dev/kelve.ts mcp` prints the line that adds them, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
 
 - **The hook.** Be the agent's hook, one of Claude Code's events at a time: a message, a file read, a turn's end.
 
@@ -150,13 +150,13 @@ cd web && bun run build && bun run pictures
 
 ## How fast it is
 
-Opening a change should feel instant. To see how long kelve takes over what the app asks for, on a change as large as you like:
+Work handed over should open at once. To see how long kelve takes over what the app asks for, on a change as large as you like:
 
 ```bash
 cargo build --release -p kelve && KELVE_BIN=target/release/kelve bun dev/speed.ts --change="against HEAD~25"
 ```
 
-It starts a kelve of its own, with a fresh store, opens the change, and times each file's diff the first time and again, the change itself, and the side views. `--dir` times another repository, and `--files` how many of its files (30). Nothing is done by an agent: the times are kelve's own. Measure a release build, as people run: a debug build is many times slower.
+It starts a kelve of its own, with a fresh store, is handed the change, and times each file's diff the first time and again, the change itself, and settings. `--dir` times another repository, and `--files` how many of its files (30). Nothing is done by an agent: the times are kelve's own. Measure a release build, as people run: a debug build is many times slower.
 
 ## Using kelve from source
 
@@ -169,7 +169,7 @@ cd web && bun install && bun run build && cd .. && cargo install --path crates/c
 then `kelve stop`, so the next `kelve open` starts the new one. It uses kelve.ai (`https://graph.kelve.ai`) for verified scores and your page, as a release does. To use another hosted service, such as one you run yourself, stop kelve and start it with that service's address:
 
 ```bash
-kelve stop && KELVE_GRAPH_URL=https://graph.example.com kelve open .
+kelve stop && KELVE_GRAPH_URL=https://graph.example.com kelve open
 ```
 
 Each address has its own store in kelve's data folder, so its own sign-in: sign in once on each, and going back to one finds it as it was.

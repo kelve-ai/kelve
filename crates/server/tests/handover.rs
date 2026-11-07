@@ -437,3 +437,84 @@ async fn a_commit_with_nothing_handed_over_or_nothing_changed_keeps_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&elsewhere);
 }
+
+#[tokio::test]
+async fn a_worktree_reads_as_one_change_since_its_base_committed_or_not() {
+    let dir = common::folder(&[("src/ledger.rs", "pub fn reserve() {}\n")]);
+    git(&dir, &["init", "-q", "-b", "main"]);
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "first"]);
+    git(&dir, &["checkout", "-q", "-b", "agent/retries"]);
+    std::fs::write(dir.join("src/retry.rs"), "pub fn wait() {}\n").unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "retry: wait between tries"]);
+    std::fs::write(
+        dir.join("src/ledger.rs"),
+        "pub fn reserve() {}\npub fn settle() {}\n",
+    )
+    .unwrap();
+    git(&dir, &["commit", "-q", "-am", "ledger: settle after"]);
+    std::fs::write(dir.join("src/timeout.rs"), "pub fn timeout() {}\n").unwrap();
+    // kelve's own folder, beside the work, isn't part of the change.
+    std::fs::create_dir_all(dir.join(".kelve/skills/rust")).unwrap();
+    std::fs::write(dir.join(".kelve/skills/rust/SKILL.md"), "# Rust\n").unwrap();
+    let app = common::kelve(None).await;
+    let id = kelve_server::api::reader::open_at(&app, &dir.display().to_string(), "since main")
+        .await
+        .unwrap();
+    let open = kelve_server::reader::opened(&app, id).await.unwrap();
+    let paths = || {
+        let mut p: Vec<String> = kelve_server::reader::change(&open)
+            .unwrap()
+            .files
+            .iter()
+            .map(|f| f.path.clone())
+            .collect();
+        p.sort();
+        p
+    };
+
+    // Everything since it left its base, committed or not, as one change.
+    assert_eq!(paths(), ["src/ledger.rs", "src/retry.rs", "src/timeout.rs"]);
+    // Read once, it's used again only while it holds: an edit, a file
+    // added and a commit each show at once.
+    let timeout = || {
+        kelve_server::reader::change(&open)
+            .unwrap()
+            .files
+            .iter()
+            .find(|f| f.path == "src/timeout.rs")
+            .and_then(|f| f.after.clone())
+    };
+    assert_eq!(timeout().as_deref(), Some("pub fn timeout() {}\n"));
+    std::fs::write(
+        dir.join("src/timeout.rs"),
+        "pub fn timeout() {}\npub fn each() {}\n",
+    )
+    .unwrap();
+    assert!(timeout().is_some_and(|t| t.contains("pub fn each()")));
+    std::fs::write(dir.join("src/jitter.rs"), "pub fn jitter() {}\n").unwrap();
+    assert_eq!(paths().len(), 4);
+    git(&dir, &["add", "."]);
+    git(
+        &dir,
+        &["commit", "-q", "-m", "retry: a timeout on each try"],
+    );
+    git(&dir, &["rm", "-q", "src/jitter.rs"]);
+    git(&dir, &["commit", "-q", "-m", "retry: no jitter yet"]);
+    assert_eq!(paths().len(), 3);
+    // Outside a git repository there's no work to hand over.
+    let elsewhere = common::folder(&[("notes/plan.md", "# Plan\n")]);
+    let refused =
+        kelve_server::api::reader::open_at(&app, &elsewhere.display().to_string(), "uncommitted")
+            .await
+            .unwrap_err();
+    assert!(
+        refused.message.contains("no work to hand over"),
+        "{}",
+        refused.message
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&elsewhere);
+}

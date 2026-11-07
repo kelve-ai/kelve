@@ -209,7 +209,7 @@ async fn work_done_is_shown_once_and_the_same_thing_is_brought_up_to_date() {
 }
 
 #[tokio::test]
-async fn work_outside_a_repository_is_shown_as_its_files_one_thing_each_time() {
+async fn work_outside_a_repository_has_nothing_to_hand_over() {
     use axum::Json;
     use axum::extract::State;
     use kelve_server::api::agent::{OpenIn, open};
@@ -230,44 +230,22 @@ async fn work_outside_a_repository_is_shown_as_its_files_one_thing_each_time() {
             .unwrap();
     }
 
-    // Its turn ends: it's told to show the files it changed, not a branch.
-    let said = done(&app, "t").await.unwrap();
-    assert!(said.contains("what: files"), "{said}");
-    assert!(!said.contains("what: worktree"), "{said}");
+    // Its turn ends: it isn't told to show anything.
+    assert_eq!(done(&app, "t").await.unwrap(), "");
 
-    // Shown once, then again with more: the same thing in kelve, in the
-    // folder kelve knows, though the files first shown are all in src.
-    let show = |paths: Vec<String>| {
-        let app = app.clone();
-        async move {
-            let asked: OpenIn = serde_json::from_value(json!({
-                "what": "files",
-                "paths": paths,
-                "title": "Retries",
-                "agent": "stand-in-agent",
-            }))
-            .unwrap();
-            open(State(app), Agent, Json(asked)).await.unwrap().0.id
-        }
-    };
-    let first = show(vec![dir.join("src/retry.py").display().to_string()]).await;
-    let again = show(vec![
-        dir.join("src/retry.py").display().to_string(),
-        dir.join("notes/plan.md").display().to_string(),
-    ])
-    .await;
-    assert_eq!(first, again, "the same thing, brought up to date");
+    // Asked to, kelve shows neither its files nor the folder.
+    for asked in [
+        json!({ "what": "files", "paths": [dir.join("src/retry.py").display().to_string()], "agent": "stand-in-agent" }),
+        json!({ "what": "worktree", "path": dir_s, "agent": "stand-in-agent" }),
+    ] {
+        let asked: OpenIn = serde_json::from_value(asked).unwrap();
+        assert!(open(State(app.clone()), Agent, Json(asked)).await.is_err());
+    }
     let opened = {
         let mut conn = app.db.acquire().await.unwrap();
         kelve_store::reader::lately(&mut conn, 5).await.unwrap()
     };
-    assert_eq!(opened.len(), 1);
-    assert_eq!(opened[0].root, dir_s);
-    assert_eq!(
-        done(&app, "t").await.unwrap(),
-        "",
-        "shown since its last edit"
-    );
+    assert!(opened.is_empty());
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -301,9 +279,9 @@ async fn what_another_agent_writes_around_a_worktree_isnt_this_ones_work() {
     let (main_s, wt_s) = (main.display().to_string(), wt.display().to_string());
     let app = common::kelve(None).await;
     {
-        // The person opened the whole project in kelve.
+        // Work was handed over from the whole project.
         let mut conn = app.db.acquire().await.unwrap();
-        kelve_store::reader::open(&mut conn, "folder", &main_s, "", "", "main")
+        kelve_store::reader::open(&mut conn, "change", &main_s, "", "uncommitted", "main")
             .await
             .unwrap();
     }

@@ -121,66 +121,10 @@ pub fn read(root: &Path, rel: &str) -> Result<Text, ReadError> {
     })
 }
 
-/// The most of an image kelve shows: larger ones are left as they are.
-pub const IMAGE_MAX_BYTES: u64 = 20_000_000;
-
-/// The kind of image a file is, by its name, if it's one a browser draws.
-pub fn image_kind(rel: &str) -> Option<&'static str> {
-    let ext = rel.rsplit_once('.')?.1.to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "bmp" => "image/bmp",
-        "ico" => "image/x-icon",
-        "svg" => "image/svg+xml",
-        _ => return None,
-    })
-}
-
-/// An image under the folder the person opened, as it is, to show them:
-/// the same folder and the same files kelve keeps away from as for text.
-/// Only for the person's own browser; nothing in it goes anywhere else.
-pub fn image(root: &Path, rel: &str) -> Result<(Vec<u8>, &'static str), ReadError> {
-    if let Some(skip) = by_name(rel) {
-        return Err(ReadError::Skipped(skip));
-    }
-    let kind = image_kind(rel).ok_or(ReadError::Skipped(Skip::Binary))?;
-    let path = inside(root, rel)?;
-    let meta = std::fs::metadata(&path).map_err(|e| ReadError::Io(e.kind().to_string()))?;
-    if !meta.is_file() {
-        return Err(ReadError::Missing);
-    }
-    if meta.len() > IMAGE_MAX_BYTES {
-        return Err(ReadError::Skipped(Skip::TooLarge));
-    }
-    let bytes = std::fs::read(&path).map_err(|e| ReadError::Io(e.kind().to_string()))?;
-    Ok((bytes, kind))
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used, clippy::unwrap_used)]
     use super::*;
-
-    #[test]
-    fn images_are_known_by_name_and_read_only_inside_the_folder() {
-        assert_eq!(image_kind("logo.PNG"), Some("image/png"));
-        assert_eq!(image_kind("icon.svg"), Some("image/svg+xml"));
-        assert_eq!(image_kind("main.rs"), None);
-        let dir = std::env::temp_dir().join(format!("kelve-image-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("a.png"), b"\x89PNG").unwrap();
-        assert_eq!(
-            image(&dir, "a.png").unwrap(),
-            (b"\x89PNG".to_vec(), "image/png")
-        );
-        assert_eq!(image(&dir, "../a.png"), Err(ReadError::Outside));
-        assert_eq!(image(&dir, "a.rs"), Err(ReadError::Skipped(Skip::Binary)));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
 
     #[test]
     fn only_plain_text_is_read() {

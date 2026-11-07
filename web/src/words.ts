@@ -1,8 +1,7 @@
 // Numbers and times as people say them: "two", "about three minutes",
 // "this morning". Rough times only, never clock times.
 
-import { useEffect, useState } from 'react'
-import type { AgentKind, Timestamp } from './api/types'
+import type { Timestamp } from './api/types'
 
 const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 
@@ -44,20 +43,6 @@ export function dayMonth(at: Timestamp): string {
   return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 }
 
-/** Below this width, the page is a phone's: one column, figures stacked. */
-const NARROW = '(max-width: 760px)'
-
-export function useNarrow() {
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches)
-  useEffect(() => {
-    const m = window.matchMedia(NARROW)
-    const on = () => setNarrow(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [])
-  return narrow
-}
-
 /** Dollars, to the cent: "$0.84". */
 export const dollars = (v: number) => `$${v.toFixed(2)}`
 
@@ -83,15 +68,4 @@ export function agentName(name: string | null | undefined): string {
   if (known) return known
   const words = name.replace(/[-_]+/g, ' ').trim()
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'your agent'
-}
-
-/** The agent the person chose in settings, as people say it. */
-export function agentKindName(kind: AgentKind | null | undefined): string {
-  switch (kind) {
-    case 'claudeCode': return 'Claude Code'
-    case 'codex': return 'Codex'
-    case 'cursor': return 'Cursor'
-    case 'gemini': return 'Gemini CLI'
-    default: return 'your agent'
-  }
 }

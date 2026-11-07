@@ -1,6 +1,6 @@
-//! `kelve open` and `kelve diff` ask kelve to open something, starting it
-//! in the background first when it isn't running, and kelve opens the
-//! browser on it, signed in, with a one-time link. `kelve serve` runs kelve
+//! `kelve open` asks kelve to open itself, starting it in the background
+//! first when it isn't running, and kelve opens the browser on it, signed
+//! in, with a one-time link. `kelve serve` runs kelve
 //! in this terminal instead; `kelve stop` stops it, wherever it runs.
 //! There's no account: the person at this computer signs in. The secret
 //! lets the command line ask for a link, never have one.
@@ -166,29 +166,13 @@ pub async fn open() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `kelve open <path>`: asks kelve to open a folder or a file. kelve opens
-/// the browser on it itself; the command line learns only whether it did.
-pub async fn open_path(path: &std::path::Path) -> anyhow::Result<()> {
-    let path = std::fs::canonicalize(path)
-        .with_context(|| format!("There's nothing at {}.", path.display()))?;
-    ask_to_open(&path, None).await
-}
-
-/// `kelve diff [what]`: asks kelve to open a change in the repository this
-/// folder is in.
-pub async fn diff(what: Option<&str>) -> anyhow::Result<()> {
-    let here = std::env::current_dir().context("kelve couldn't tell which folder this is.")?;
-    let change = match what.map(str::trim) {
-        None | Some("") => "uncommitted".to_string(),
-        Some(w) if w.starts_with("http://") || w.starts_with("https://") => {
-            anyhow::bail!(
-                "kelve can't open a pull request by its address yet. Check its branch out, then run `kelve diff main`."
-            )
-        }
-        Some(w) if looks_like_a_commit(w) => format!("commit {w}"),
-        Some(w) => format!("against {w}"),
-    };
-    ask_to_open(&here, Some(&change)).await
+/// `kelve open <path>` and `kelve diff`, which opened a folder, a file or
+/// a change before kelve showed only work handed over: refused, with what
+/// to do instead.
+pub fn only_handed_over() -> anyhow::Result<()> {
+    anyhow::bail!(
+        "kelve doesn't open folders, files or changes any more: it shows the work your agent hands over, for its debrief. Run `kelve open` for kelve itself."
+    )
 }
 
 /// `kelve stop`: stops kelve, wherever it was started.
@@ -216,37 +200,12 @@ pub async fn stop() -> anyhow::Result<()> {
     )
 }
 
-/// Whether a name is a commit's: 7 to 40 hex digits. A branch named that
-/// way is read as the commit.
-fn looks_like_a_commit(w: &str) -> bool {
-    (7..=40).contains(&w.len()) && w.chars().all(|c| c.is_ascii_hexdigit())
-}
-
-async fn ask_to_open(path: &std::path::Path, change: Option<&str>) -> anyhow::Result<()> {
-    started().await?;
-    let kelve = Kelve::new(Duration::from_secs(20))?;
-    let body = serde_json::json!({ "path": path.display().to_string(), "change": change });
-    let answer = kelve.send(kelve.post("/api/open").json(&body)).await?;
-    let opened = answer["browser"]
-        .as_bool()
-        .context("kelve didn't say whether it opened. Check it's running with `kelve status`.")?;
-    style::head(if change.is_some() { "diff" } else { "open" });
-    if opened {
-        style::line("kelve opened it in your browser.");
-    } else {
-        style::line(
-            "kelve couldn't open a browser. Run `kelve serve` in a terminal instead: it shows a link there.",
-        );
-    }
-    Ok(())
-}
-
-/// What opening came to, for the agent: "kelve is showing the person
-/// ledger."
+/// What handing work over came to, for the agent: "kelve is showing the
+/// person Retries."
 pub(crate) fn opened_line(o: &serde_json::Value) -> String {
     format!(
         "kelve is showing the person {}.",
-        o["title"].as_str().unwrap_or("what you opened")
+        o["title"].as_str().unwrap_or("your work")
     )
 }
 
@@ -278,23 +237,12 @@ mod tests {
     #[test]
     fn the_agent_is_told_what_kelve_shows() {
         assert_eq!(
-            opened_line(&serde_json::json!({ "title": "ledger" })),
-            "kelve is showing the person ledger."
+            opened_line(&serde_json::json!({ "title": "Retries" })),
+            "kelve is showing the person Retries."
         );
         assert_eq!(
             opened_line(&serde_json::json!({})),
-            "kelve is showing the person what you opened."
+            "kelve is showing the person your work."
         );
-    }
-
-    #[test]
-    fn commits_are_told_from_branches() {
-        assert!(looks_like_a_commit("3f2a9c1"));
-        assert!(looks_like_a_commit(
-            "3f2a9c1e0b4d5a6f7e8d9c0b1a2f3e4d5c6b7a8f"
-        ));
-        assert!(!looks_like_a_commit("main"));
-        assert!(!looks_like_a_commit("abc"));
-        assert!(!looks_like_a_commit("first-version"));
     }
 }

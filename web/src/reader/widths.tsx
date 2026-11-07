@@ -1,13 +1,11 @@
-// How wide the panes beside the work are: the side panel, and a debrief's
-// code. Drag the code's left edge, or the side panel's right edge, to change
-// it; what you set is kept in this browser, for every pane of its kind.
+// How wide a debrief's code is. Drag its left edge to change it; what you
+// set is kept in this browser.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-export type PaneKind = 'side' | 'code'
+export type PaneKind = 'code'
 
 const DEFAULTS: Record<PaneKind, number> = {
-  side: 340,
   // A debrief's code: until it's set, it takes what the reading leaves.
   code: 0,
 }
@@ -19,16 +17,10 @@ const LEAST = 340
 /** What a pane always leaves for the work. */
 const LEAVES = 420
 
-/** The least the work needs beside the side panel. */
-export const WORK_LEAST = 480
-/** The side panel's narrowest and widest. */
-export const SIDE_LEAST = 200
-export const SIDE_MOST = 520
-
 function kept(): Record<PaneKind, number> {
   try {
     const k = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<PaneKind, number>>
-    return { ...DEFAULTS, ...Object.fromEntries(Object.entries(k).filter(([, v]) => typeof v === 'number')) }
+    return { ...DEFAULTS, ...Object.fromEntries(Object.entries(k).filter(([key, v]) => key in DEFAULTS && typeof v === 'number')) }
   } catch {
     return { ...DEFAULTS }
   }
@@ -45,7 +37,6 @@ const PHONE = 1000
 function fitting(w: Record<PaneKind, number>, windowWidth: number): Record<PaneKind, number> {
   return {
     ...w,
-    side: fitSide(w.side),
     code: windowWidth < PHONE || !w.code ? 0 : Math.max(LEAST, Math.min(w.code, windowWidth - LEAVES)),
   }
 }
@@ -67,7 +58,7 @@ export function usePaneWidths(): [Record<PaneKind, number>, (kind: PaneKind, wid
 }
 
 /** The window's width, as it changes. */
-export function useWindowWidth() {
+function useWindowWidth() {
   const [width, setWidth] = useState(() => window.innerWidth)
   useEffect(() => {
     const on = () => setWidth(window.innerWidth)
@@ -77,23 +68,19 @@ export function useWindowWidth() {
   return width
 }
 
-const fitPane = (w: number) => Math.max(LEAST, Math.min(w, window.innerWidth - LEAVES))
-const fitSide = (w: number) => Math.max(SIDE_LEAST, Math.min(w, SIDE_MOST, window.innerWidth - WORK_LEAST))
+const fit = (w: number) => Math.max(LEAST, Math.min(w, window.innerWidth - LEAVES))
 
-/** A pane's left edge, or the side panel's right edge (`right`), to drag wider or narrower; arrow keys move it too. */
-export function Grip({ width, set, label, right }: { width: number; set: (width: number) => void; label: string; right?: boolean }) {
+/** A pane's left edge, to drag wider or narrower; arrow keys move it too. */
+export function Grip({ width, set, label }: { width: number; set: (width: number) => void; label: string }) {
   const from = useRef<{ x: number; width: number } | null>(null)
-  const fit = right ? fitSide : fitPane
-  // Dragging away from what it's beside widens it: right for the side panel, left for a pane.
-  const way = right ? 1 : -1
   return (
     <div
-      className={`pane-grip${right ? ' right' : ''}`}
+      className="pane-grip"
       role="separator"
       aria-orientation="vertical"
       aria-label={label}
       aria-valuenow={width}
-      aria-valuemin={right ? SIDE_LEAST : LEAST}
+      aria-valuemin={LEAST}
       tabIndex={0}
       onPointerDown={(e) => {
         e.preventDefault()
@@ -102,15 +89,16 @@ export function Grip({ width, set, label, right }: { width: number; set: (width:
         document.body.classList.add('resizing')
       }}
       onPointerMove={(e) => {
-        if (from.current) set(fit(from.current.width + way * (e.clientX - from.current.x)))
+        // Dragging left, away from what it's beside, widens it.
+        if (from.current) set(fit(from.current.width - (e.clientX - from.current.x)))
       }}
       onPointerUp={() => {
         from.current = null
         document.body.classList.remove('resizing')
       }}
       onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft') set(fit(width - way * 24))
-        else if (e.key === 'ArrowRight') set(fit(width + way * 24))
+        if (e.key === 'ArrowLeft') set(fit(width + 24))
+        else if (e.key === 'ArrowRight') set(fit(width - 24))
         else return
         e.preventDefault()
       }}

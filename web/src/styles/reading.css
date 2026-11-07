@@ -317,6 +317,12 @@ button.tm { all: unset; cursor: pointer; }
 
 /* A part's words can start in lower case, after its name in the file. */
 
+/* The code's left edge, to drag it wider or narrower (Grip). */
+.pane-grip { position: absolute; z-index: 6; left: -5px; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
+.pane-grip::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: transparent; transition: background 0.15s; }
+.pane-grip:hover::after, .pane-grip:focus-visible::after, .resizing .pane-grip::after { width: 2px; left: 3.5px; background: var(--edge); }
+.pane-grip:focus-visible { outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
 /* A long file's rows, in runs the browser can skip while they're off screen. */
 .run { content-visibility: auto; contain-intrinsic-size: auto 2100px; }
 /* Adding lines to what you're teaching, right beside them. */

@@ -1,9 +1,9 @@
-// Every screen, and what your agent opens, scanned with axe for what keeps
-// people out: missing names, poor contrast, broken roles.
+// Every screen scanned with axe for what keeps people out: missing names,
+// poor contrast, broken roles.
 
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
-import { me, open, openFile, repo, signIn } from '../world'
+import { me, signIn } from '../world'
 
 async function scan(page: Page, include?: string) {
   const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -39,13 +39,5 @@ test('kelve’s screens under its header, and every control they’re built from
   }
   await page.goto('/?dialog#/example/kit?as=dialog')
   await expect(page.getByRole('dialog', { name: 'Send to your agent?' })).toBeVisible()
-  await scan(page)
-})
-
-test('a folder your agent opened, and a file in it', async ({ page }) => {
-  await open(page, { what: 'folder', path: repo() })
-  await expect(page.getByRole('complementary', { name: 'What’s open' })).toBeVisible()
-  await scan(page)
-  await openFile(page, 'src/retry.rs')
   await scan(page)
 })
