@@ -387,6 +387,10 @@ button.tm { all: unset; cursor: pointer; }
 .dt.flow .st-p { margin: 0 0 8px; font-size: 16px; line-height: 26px; color: var(--text); }
 .dt.flow .st-p p { margin: 0 0 8px; font-size: inherit; line-height: inherit; color: inherit; }
 .dt.flow .st-p.quiet { color: var(--soft); }
+.dt.flow .st-from { margin: 0 0 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--quiet); }
+/* Your agent's draft on a correction: greyed, and never on the page until you take it. */
+.dt.flow .st-draft { margin-top: 14px; color: var(--soft); }
+.dt.flow .st-draft .nb-ans-acts { opacity: 1; }
 .dt.flow .st-go { display: flex; gap: 6px 26px; flex-wrap: wrap; margin-top: 18px; font-size: 18px; }
 .dt.flow .st-ask { margin-top: 22px; }
 .dt.flow .st-ask .ag-who { transform: scale(.72); transform-origin: right top; }

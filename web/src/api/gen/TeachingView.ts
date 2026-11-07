@@ -20,4 +20,10 @@ taught: boolean,
 /**
  * The skill it goes in.
  */
-skill: SkillTarget, };
+skill: SkillTarget, 
+/**
+ * What the agent would do, in its words, as a draft to start from:
+ * shown as the agent's, never as the person's words, and taught only
+ * once they've made it their own.
+ */
+draft: string, };

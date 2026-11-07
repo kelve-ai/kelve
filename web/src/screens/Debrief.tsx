@@ -1114,8 +1114,9 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     const written = text.split('\n').filter((l) => !s.a || !/^\s*\?/.test(l)).join('\n').trim()
     const words = chosen || written
     const t = s.t
-    // What your agent suggested becomes yours once you've changed it.
-    if (s.a?.questions.some((q) => words && q.suggests?.toLowerCase().includes(words.replace(/\.$/, '').toLowerCase()))) {
+    // What your agent suggested, or drafted, becomes yours once you've changed it.
+    const own = words.replace(/\.$/, '').toLowerCase()
+    if (s.a?.questions.some((q) => words && q.suggests?.toLowerCase().includes(own)) || (words && t?.draft && t.draft.replace(/\.$/, '').toLowerCase() === own)) {
       setBlocked('Change it to your own words to teach it.')
       return false
     }
@@ -1231,6 +1232,16 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     void act.send().catch(() => {}).finally(() => setSending(false))
   }
   const [sending, setSending] = useState(false)
+
+  /** Your agent's draft, put on the page to start from: yours to change before it's taught. */
+  const startFrom = (words: string) => {
+    const view = noteHandle.current?.view()
+    if (!view || !words) return
+    const end = view.state.doc.length
+    const lead = end ? '\n\n' : ''
+    view.dispatch({ changes: { from: end, insert: lead + words }, selection: { anchor: end + lead.length + words.length }, scrollIntoView: true, userEvent: 'input' })
+    view.focus()
+  }
 
   // ---- an idea named in what you're on is asked about in your notes, and explained there.
   askIdeaRef.current = (name) => {
@@ -1364,6 +1375,15 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
         }}
       />
       {blocked && <p className="nb-hint" role="alert">{blocked}</p>}
+      {step.kind === 'caught' && step.t?.draft && !step.t.taught && (
+        <div className="nb-found st-draft">
+          <p className="nb-from">What I’d do</p>
+          <Prose text={step.t.draft} />
+          <div className="nb-ans-acts">
+            <button type="button" className="nb-q-a" onClick={() => startFrom(step.t?.draft ?? '')}>Start from what I’d do</button>
+          </div>
+        </div>
+      )}
       <div className="only-touch">
         <button type="button" onClick={() => noteHandle.current?.view()?.dispatch({ changes: { from: 0, to: noteHandle.current?.value().length ?? 0, insert: '' } })}>{step.kind === 'caught' ? 'Only here' : 'No view'}</button>
         <button type="button" onClick={done}>Done</button>
@@ -1442,6 +1462,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
               <section key={x} className={`st ${now ? 'now' : 'past'}`} data-item={x}>
                 <button type="button" className="colline" tabIndex={now ? -1 : 0} onClick={() => open(x)}><b>{s.title.replaceAll('`', '')}</b><span className="cs">{saidOf(s)}</span></button>
                 <div className="fullw"><div className="fullin">
+                  {s.c?.from != null && <p className="st-from">From your last piece of work{s.c.from ? `: ${s.c.from}` : ''}</p>}
                   <h3 className="st-t"><TitleWords text={s.title} /></h3>
                   {s.why && <div className="st-p">{said(x, s.why)}</div>}
                   {s.could && <p className="st-p quiet">{s.could}</p>}
