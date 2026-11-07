@@ -289,6 +289,41 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
 }
 
 #[tokio::test]
+async fn home_is_all_set_while_jobs_wait_for_the_agent_and_waits_when_it_waits_on_you() {
+    let app = common::kelve(None).await;
+    let (dir, h) = handed_over(&app).await;
+    // The debrief waits for the agent to write it: the person can tell it to
+    // start, but nothing waits on them.
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::debriefs::for_handover(&mut conn, h, &dir.display().to_string(), "")
+            .await
+            .unwrap();
+        // The agent's call to kelve was minutes ago, so it isn't working.
+        sqlx::query("update agents set last_seen_at = last_seen_at - 3 * 60 * 1000")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    assert_eq!(home.state, HomeState::Normal);
+    assert_eq!(
+        home.next.as_ref().map(|n| n.kind),
+        Some(HomeAskKind::Jobs),
+        "{home:?}"
+    );
+    assert_eq!(home.status, "All set");
+    // Written: now it waits on the person.
+    written(&app, h, &dir).await;
+    let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    assert_eq!(
+        home.next.as_ref().map(|n| n.kind),
+        Some(HomeAskKind::Debrief)
+    );
+    assert_eq!(home.status, "Waiting for you");
+}
+
+#[tokio::test]
 async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
     let app = common::kelve(None).await;
     let (dir, h) = handed_over(&app).await;

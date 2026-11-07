@@ -174,6 +174,13 @@ impl Agent {
         }
     }
 
+    /// Whether its hook tells kelve when a turn ends (`end`): then a session
+    /// is working from the person's prompt until it hands back, and kelve
+    /// needn't guess from how lately it was heard from.
+    pub fn says_when_turns_end(self) -> bool {
+        self.events().iter().any(|(event, _)| *event == "Stop")
+    }
+
     /// The events kelve's hook runs on, each with the tools it's for, if
     /// only some.
     fn events(self) -> Vec<(&'static str, Option<&'static str>)> {

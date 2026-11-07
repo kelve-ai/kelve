@@ -131,6 +131,8 @@ kelve never starts your agent. It works through what your agent already has: kel
 
 **Home** shows your agent, small, with its status and, beside it, how far what it's getting better at first has come: "4 parts taught, 2 held. One more and you can test me." Under that is the one thing to do next, written as what you'd do, with a line on what it is and what it costs: ↵ does it, and `x` puts it off until something new comes. With nothing to do, there's no next line. Then what happened, a day at a time. The next thing is the first of these there is: putting kelve's hook back, a debrief your agent didn't finish, a debrief to go through, what checks found when a part changed nothing, two versions of past work to pick between, something taught that goes against a part, new parts to check when checks wait for your yes, the next step for what it's getting better at first, and the jobs waiting for your agent.
 
+Its status is true to what its hook saw, session by session: **Working** from your message, or a tool it used, until its turn ends or it hands work over, and with several sessions, while any works; **Waiting for you** only when something waits on you, a debrief to go through, a check or a run to confirm, a question put to you; otherwise **All set**. An agent whose hook can't say when a turn ends, or that has none, counts as working for two minutes after kelve last heard from it, or while it holds a job it took.
+
 #### The format: plain markdown
 
 Your agent writes the debrief as one markdown file, because markdown is what agents write best. kelve renders it, and adds the page you write on. Nothing in the file is markup that runs: no HTML, no images, and no links except to sources and to lines in the change.

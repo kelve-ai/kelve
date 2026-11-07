@@ -76,7 +76,7 @@ export function exampleHome(as: string | null): HomeView {
   if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null }
   if (as === 'next')
     return {
-      ...base, status: 'Waiting for you',
+      ...base, status: 'All set',
       next: { id: 'jobs:1', kind: 'jobs', title: 'Tell me to do kelve’s jobs', sub: 'Next time I work, I’ll look into your question. To start now, tell me: Do kelve’s jobs.', to: null, alt: 'Later' },
     }
   if (as === 'working')
