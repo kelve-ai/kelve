@@ -464,6 +464,10 @@ async function up() {
     if (mode === 'real') {
       // rust-1 is still being built: live here, in the sandbox's own database alone.
       composed('exec', '-T', 'postgres', 'psql', '-q', '-U', 'graph', '-c', "update bench_banks set state = 'live', live_from = now() where version = 'rust-1'")
+    } else {
+      // Stand-in mode runs the example bank: a database kept from a real run
+      // has rust-1 live, which kelve.ai would offer in its place.
+      composed('exec', '-T', 'postgres', 'psql', '-q', '-U', 'graph', '-c', "update bench_banks set state = 'building' where version = 'rust-1' and state = 'live'")
     }
     let upstream = 'https://api.anthropic.com'
     if (mode === 'stand-in') {
@@ -965,12 +969,13 @@ async function story() {
   say(`  Your skills: ${all.map((s) => s.name).join(', ') || 'none yet'}.`)
 
   const withParts = await Promise.all(all.map((s) => me.get<Skill>(`/api/skills/${encodeURIComponent(s.id)}`)))
-  const part = withParts.flatMap((s) => s.sections.flatMap((x) => x.parts.map((p) => ({ skill: s, p })))).find(() => true)
+  // A part not checked yet: a sandbox kept from before may have checked the rest.
+  const part = withParts.flatMap((s) => s.sections.flatMap((x) => x.parts.map((p) => ({ skill: s, p })))).find(({ p }) => p.check === 'notChecked')
   if (part) {
     step(`You check a part, “${part.p.heading}”: your agent redoes past work with it and without.`)
     await me.post(`/api/skills/${encodeURIComponent(part.skill.id)}/check`, { keys: [part.p.key] })
     say(`  ${jobs(await work(live))}.`)
-  } else say('', 'No part to check yet: see .sandbox/kelve.log.')
+  } else say('', 'Every part is checked already, from an earlier run, so none is checked again.')
 
   step('You ask your agent to draw a party hat for its look.')
   await me.post('/api/character/draw', { asked: 'a party hat' })
