@@ -50,6 +50,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run build
+      # The script every page loads first stays light: what a page uses is
+      # fetched as it's used.
+      - run: bun run size
 
   # kelve on Windows and macOS: it builds, and its tests pass.
   platforms:

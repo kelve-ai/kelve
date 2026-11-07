@@ -9,7 +9,7 @@ import { get } from '../api/client'
 import type { DebriefChangeView, DebriefDiffView, DebriefFile, DiffNote, IdeaView, ItemLines } from '../api/types'
 import { exampleDiff } from '../example/debriefs'
 import { FileTree, inOrder, tree } from '../ui/FileTree'
-import { colours, highlight } from '../ui/highlight'
+import { highlight, useColours } from '../ui/highlight'
 import { Key, keyOf } from '../ui/keys'
 import { useLoad } from '../useLoad'
 
@@ -208,14 +208,16 @@ export function FileRows({ from, local, path, ranges, hot, refs, head, note, onH
   if (loaded.data) diffs.set(url, loaded.data)
   const file = local ? exampleDiff(path) : (loaded.data ?? diffs.get(url))
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
+  // Its colours, once its language's grammar is in: plain until then.
+  const coloured = useColours(file?.lang)
   const lit = useMemo(() => {
     const out = new Map<number, string>()
-    if (!file?.lang || !colours(file.lang)) return out
+    if (!file?.lang || !coloured) return out
     const at = file.lines.flatMap((l, i) => (l.kind === 'fold' || l.kind === 'removed' ? [] : [i]))
     const html = highlight(at.map((i) => file.lines[i].text), file.lang)
-    at.forEach((i, k) => out.set(i, html[k]))
+    if (html) at.forEach((i, k) => out.set(i, html[k]))
     return out
-  }, [file])
+  }, [file, coloured])
   const rows = useMemo(() => (file?.shown ? rowsOf(file, ranges, hot, refs, opened, lit) : []), [file, ranges, hot, refs, opened, lit])
   // The same two all the time, so a line needn't draw again for them.
   const handlers = useRef({ onHover, onPin })

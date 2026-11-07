@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "size": "bun size.ts",
     "e2e": "playwright test",
     "notices": "bun notices.ts",
     "looks": "docker run --rm --ipc=host -v \"$PWD/..\":/work -w /work/web -e CI mcr.microsoft.com/playwright:v1.64.1-noble node node_modules/@playwright/test/cli.js test -c playwright.looks.config.ts",
