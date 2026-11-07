@@ -201,13 +201,15 @@ pub fn history(dir: &Path, rel: &str, most: usize) -> Result<Vec<Commit>, GitErr
 /// The most files `written_since` walks: past it, what's further on in
 /// the walk isn't looked at.
 pub const WRITTEN_WALK: usize = 20_000;
+/// The longest it walks: an agent's hook waits on it, a fraction of a second.
+pub const WRITTEN_WITHIN: std::time::Duration = std::time::Duration::from_millis(150);
 
 /// Files written in a folder since a moment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Written {
     /// Absolute paths, in path order.
     pub files: Vec<PathBuf>,
-    /// Whether the walk stopped at `WRITTEN_WALK` before the end.
+    /// Whether the walk stopped at `WRITTEN_WALK` or `WRITTEN_WITHIN` before the end.
     pub more: bool,
 }
 
@@ -217,7 +219,8 @@ pub struct Written {
 /// that isn't one, every file written since. Ignored files are left out, as
 /// kelve's walk leaves them, and files kelve won't read by their name
 /// (lockfiles, vendored or generated ones, secrets). Only files written
-/// since are read, and the walk stops at `WRITTEN_WALK`, so it stays fast.
+/// since are read, and the walk stops at `WRITTEN_WALK` files or
+/// `WRITTEN_WITHIN`, so it stays fast: it runs while the agent's hook waits.
 pub fn written_since(dir: &Path, since: i64) -> Result<Written, GitError> {
     let repo = open(dir).ok();
     // Where `dir` is in the repository, as its trees name things.
@@ -238,7 +241,7 @@ pub fn written_since(dir: &Path, since: i64) -> Result<Written, GitError> {
         .and_then(|(r, _)| r.head_commit().ok())
         .and_then(|c| c.tree().ok());
     // `dir` itself, so paths come back as the caller named it.
-    let walked = crate::walk::walk_at_most(dir, WRITTEN_WALK).map_err(read_err)?;
+    let walked = crate::walk::walk_within(dir, WRITTEN_WALK, WRITTEN_WITHIN).map_err(read_err)?;
     let mut out = Written {
         files: Vec::new(),
         more: walked.more,

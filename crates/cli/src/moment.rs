@@ -24,6 +24,10 @@ use crate::client::Kelve;
 
 /// How long the hook waits for kelve.
 const WAIT: Duration = Duration::from_millis(200);
+/// How long it waits at a session's first moment: kelve has the most to say
+/// then, the skills the session starts with, and a skill it says once a
+/// session is lost if the hook gives up first.
+const FIRST_WAIT: Duration = Duration::from_millis(500);
 /// How long it waits as a turn ends: the agent is done, so what kelve has
 /// for it then isn't lost. And as the agent opens something in kelve, which
 /// is busy then keeping what was handed over: it's kept for its session.
@@ -65,6 +69,8 @@ pub async fn run(
     }
     let wait = if matches!(m.what.as_str(), "end" | "opened") {
         END_WAIT
+    } else if first_moment(&m.session) {
+        FIRST_WAIT
     } else {
         WAIT
     };
@@ -103,6 +109,29 @@ pub async fn run(
     Ok(())
 }
 
+/// A session's id as a file's name: its letters, digits and dashes, 64 at most.
+fn session_name(session: &str) -> String {
+    session
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(64)
+        .collect()
+}
+
+/// Whether this is the session's first moment the hook has seen: each
+/// session leaves an empty file in the temporary folder as it's first seen.
+fn first_moment(session: &str) -> bool {
+    let name = session_name(session);
+    if name.is_empty() {
+        return false;
+    }
+    let seen = std::env::temp_dir().join(format!("kelve-moment-seen-{name}"));
+    if seen.exists() {
+        return false;
+    }
+    std::fs::write(&seen, b"").is_ok()
+}
+
 /// Where a benchmark run's hook keeps the skills it has handed over in a
 /// session: `KELVE_BENCH_GIVEN`, or a file in the temporary folder, named for
 /// the session.
@@ -110,12 +139,7 @@ fn given_file(session: &str) -> PathBuf {
     if let Some(file) = std::env::var_os("KELVE_BENCH_GIVEN") {
         return PathBuf::from(file);
     }
-    let session: String = session
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
-        .take(64)
-        .collect();
-    std::env::temp_dir().join(format!("kelve-bench-given-{session}.json"))
+    std::env::temp_dir().join(format!("kelve-bench-given-{}.json", session_name(session)))
 }
 
 /// What a benchmark run's hook says, from the skills in `folder`, one
@@ -159,6 +183,16 @@ mod tests {
         assert_eq!((agent, on.as_str()), (Agent::Claude, "PostToolUseFailure"));
         let (agent, on) = which(Some("cursor"), Some("postToolUse"), &json!({}));
         assert_eq!((agent, on.as_str()), (Agent::Cursor, "postToolUse"));
+    }
+
+    #[test]
+    fn a_sessions_first_moment_is_the_first_only() {
+        let session = format!("first-moment-test-{}", std::process::id());
+        assert!(first_moment(&session));
+        assert!(!first_moment(&session));
+        assert!(!first_moment(""), "no session, no first");
+        let _ =
+            std::fs::remove_file(std::env::temp_dir().join(format!("kelve-moment-seen-{session}")));
     }
 
     #[test]
