@@ -30,6 +30,9 @@ pub struct App {
     /// The secret kelve shares with its command line.
     pub secret: String,
     settings: RwLock<Arc<Settings>>,
+    /// Settings change one at a time (`update_settings`): a change read,
+    /// made and written beside another would lose it.
+    changing_settings: tokio::sync::Mutex<()>,
     pub events: broadcast::Sender<ServerEvent>,
     /// Wakes the pipeline: a job was added.
     pub wake: Notify,
@@ -113,6 +116,7 @@ impl App {
             hosted: crate::hosted::Hosted::default(),
             secret,
             settings: RwLock::new(Arc::new(settings)),
+            changing_settings: tokio::sync::Mutex::new(()),
             events,
             wake: Notify::new(),
             stopping: watch::Sender::new(false),
@@ -137,7 +141,8 @@ impl App {
         self.settings.read().map(|s| s.clone()).unwrap_or_default()
     }
 
-    /// Saves the person's settings.
+    /// Saves the person's settings, whole. For a change to some of them,
+    /// `update_settings`, which reads and writes under one lock.
     pub async fn save_settings(&self, settings: Settings) -> ApiResult<()> {
         let value = serde_json::to_value(&settings).map_err(ApiError::internal)?;
         let mut conn = self.db.acquire().await?;
@@ -146,6 +151,21 @@ impl App {
             *s = Arc::new(settings);
         }
         Ok(())
+    }
+
+    /// Changes the person's settings: `change` is given them as they are
+    /// now and changes what it's about, and they're saved. One change at a
+    /// time, so two made together both hold. The settings as they are
+    /// after; a change that says what's wrong saves nothing.
+    pub async fn update_settings(
+        &self,
+        change: impl FnOnce(&mut Settings) -> ApiResult<()>,
+    ) -> ApiResult<Arc<Settings>> {
+        let _one = self.changing_settings.lock().await;
+        let mut settings = (*self.settings()).clone();
+        change(&mut settings)?;
+        self.save_settings(settings).await?;
+        Ok(self.settings())
     }
 
     /// Reads the settings again, after something outside the settings page

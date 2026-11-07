@@ -430,20 +430,24 @@ pub fn kind_of(path: &str) -> Option<WorkKind> {
         })
 }
 
-/// The one kind a set of kinds comes to: theirs when there's one, and
-/// `Everywhere` when there's more than one, or none.
+/// The one kind a set of kinds comes to: the kind most of them are, as most
+/// of a session's files are the work and a few are its settings or docs;
+/// the first when two are even; and `Everywhere` only when none is known.
 pub fn one_kind(kinds: &[WorkKind]) -> WorkKind {
-    let mut found: Vec<WorkKind> = kinds
-        .iter()
-        .copied()
-        .filter(|k| *k != WorkKind::Everywhere)
-        .collect();
-    found.sort();
-    found.dedup();
-    match found.as_slice() {
-        [one] => *one,
-        _ => WorkKind::Everywhere,
+    let mut counted: Vec<(WorkKind, usize)> = Vec::new();
+    for k in kinds.iter().filter(|k| **k != WorkKind::Everywhere) {
+        match counted.iter_mut().find(|(c, _)| c == k) {
+            Some((_, n)) => *n += 1,
+            None => counted.push((*k, 1)),
+        }
     }
+    let mut best: Option<(WorkKind, usize)> = None;
+    for (k, n) in counted {
+        if best.is_none_or(|(_, most)| n > most) {
+            best = Some((k, n));
+        }
+    }
+    best.map_or(WorkKind::Everywhere, |(k, _)| k)
 }
 
 #[cfg(test)]
@@ -527,7 +531,7 @@ mod tests {
     }
 
     #[test]
-    fn more_than_one_kind_is_everywhere() {
+    fn the_kind_most_files_are_wins_and_none_known_is_everywhere() {
         assert_eq!(one_kind(&[WorkKind::Rust]), WorkKind::Rust);
         assert_eq!(one_kind(&[WorkKind::Rust, WorkKind::Rust]), WorkKind::Rust);
         assert_eq!(
@@ -535,10 +539,16 @@ mod tests {
             WorkKind::Rust
         );
         assert_eq!(
+            one_kind(&[WorkKind::Config, WorkKind::Rust, WorkKind::Rust]),
+            WorkKind::Rust
+        );
+        assert_eq!(
             one_kind(&[WorkKind::Rust, WorkKind::Docs]),
-            WorkKind::Everywhere
+            WorkKind::Rust,
+            "even: the first touched"
         );
         assert_eq!(one_kind(&[]), WorkKind::Everywhere);
+        assert_eq!(one_kind(&[WorkKind::Everywhere]), WorkKind::Everywhere);
     }
 
     #[test]

@@ -4,6 +4,8 @@
 //! and the skill drafted for a kind of work when the person has none yet.
 //! Every problem is a sentence the agent can act on.
 
+pub mod gate;
+
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -26,20 +28,52 @@ pub const MOST_ADDITIONS: usize = 8;
 /// a skill of their own.
 pub const TWICE: usize = 2;
 
-static CORRECTS: LazyLock<Regex> = LazyLock::new(|| {
+/// Words that open a correction: at the start of the message, they say no
+/// to what was just done.
+static OPENS: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?ix)
-        ^\s*(?:no|nope|not\s+like\s+that|wrong|stop|undo|revert|actually|wait|hmm|instead|rather)\b
-        | \b(?:don'?t|do\s+not|never|always|should(?:n'?t)?|shouldn't|instead\s+of|rather\s+than|prefer|we\s+use|use\s+\S+\s+(?:here|instead)|that'?s\s+(?:not|wrong)|isn'?t\s+(?:how|what)|put\s+it\s+back|change\s+it\s+to|why\s+did\s+you|too\s+(?:long|short|big|small|many|much|clever|complicated))\b
+        ^\s*(?:no|nope|not\s+(?:like\s+)?that|wrong|stop|undo|revert|actually|wait|hmm|instead|rather|don'?t|do\s+not|never|we\s+use|i\s+said)\b
+        ")
+});
+
+/// Words that say a rule, wherever they fall: a correction when the message
+/// also points at what was just done, and otherwise a request ("Always
+/// show the date").
+static RULES: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?ix)
+        \b(?:don'?t|do\s+not|never|always|should(?:n'?t)?|prefer|we\s+use|instead\s+of|rather\s+than|use\s+\S+\s+(?:here|instead))\b
+        ")
+});
+
+/// Words that point at what the agent just did and say it was wrong, wherever
+/// they fall: a correction on their own.
+static WRONG: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?ix)
+        \b(?:why\s+did\s+you|put\s+it\s+back|change\s+(?:it|that|this)\s+to|that'?s\s+(?:not|wrong)|isn'?t\s+(?:how|what)|too\s+(?:long|short|big|small|many|much|clever|complicated)|not\s+like\s+that|i\s+said)\b
+        ")
+});
+
+/// Words that point at what the agent just did, wherever they fall: with a
+/// rule said too, a correction.
+static POINTS: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?ix)
+        \b(?:no|not\s+(?:like\s+)?(?:that|this)|instead|again|you\s+(?:did|added|used|put|made|wrote|changed|removed|deleted|left))\b
+        | ,\s*not\b
         ")
 });
 
 /// Whether a message the person sent their agent while it worked corrects
-/// it ("use a loop here", "that should exit 1"), rather than asking for
-/// something new. A first guess, read from its words alone: the learn job
-/// decides whether there's anything to keep, and none is a good answer.
+/// it ("no, use a loop here", "that should exit 1, not 2"), rather than
+/// asking for something new ("Always show the date"). A first guess, read
+/// from its words alone: it opens with a no, says what was just done was
+/// wrong, or says a rule while pointing at what was just done. The learn
+/// job decides whether there's anything to keep, and none is a good answer.
 pub fn corrects(text: &str) -> bool {
     let t = text.trim().replace('’', "'");
-    !t.is_empty() && t.chars().count() <= MOST_CORRECTION && CORRECTS.is_match(&t)
+    if t.is_empty() || t.chars().count() > MOST_CORRECTION {
+        return false;
+    }
+    OPENS.is_match(&t) || WRONG.is_match(&t) || (RULES.is_match(&t) && POINTS.is_match(&t))
 }
 
 /// Where something new goes among the person's skills.
@@ -51,7 +85,8 @@ pub enum Target {
     /// work: the "how you do something" skill for it, by its name.
     Do(String),
     /// A default: the "how you like it" skill for the kind of work it was
-    /// caught in, or Everywhere when it was caught in more than one.
+    /// caught in, the kind most of the files touched are, or Everywhere
+    /// when no kind is known.
     Like(WorkKind),
 }
 
@@ -482,7 +517,11 @@ pub fn read(value: &Value, given: &[Given<'_>]) -> Result<Learned, Vec<String>> 
             ));
             continue;
         };
-        problems.extend(part_problem(&what, &heading, &body));
+        let evidence = text(a, "evidence");
+        problems.extend(
+            part_problem(&what, &heading, &body)
+                .or_else(|| gate::part_problem(&what, &heading, &body, &evidence)),
+        );
         if skill.part(&heading).is_some() {
             problems.push(format!(
                 "{what}: {name} already has a part “{heading}”. Say so under same, or under disagrees if it says otherwise."
@@ -502,7 +541,7 @@ pub fn read(value: &Value, given: &[Given<'_>]) -> Result<Learned, Vec<String>> 
             after,
             heading,
             body,
-            evidence: text(a, "evidence"),
+            evidence,
         });
     }
     for (n, t) in list("taught", &mut problems).iter().enumerate() {
@@ -518,7 +557,10 @@ pub fn read(value: &Value, given: &[Given<'_>]) -> Result<Learned, Vec<String>> 
             continue;
         };
         // Their words are the body, and kelve writes them: only the heading is the agent's.
-        problems.extend(part_problem(&what, &heading, "Their words."));
+        problems.extend(
+            part_problem(&what, &heading, "Their words.")
+                .or_else(|| gate::heading_problem(&what, &heading)),
+        );
         let name = Some(text(t, "name")).filter(|s| !s.is_empty());
         let description = Some(text(t, "description")).filter(|s| !s.is_empty());
         if let Some(name) = &name {
@@ -566,13 +608,17 @@ pub fn read(value: &Value, given: &[Given<'_>]) -> Result<Learned, Vec<String>> 
                 "{what}: {name} has no part “{part}”. Give its heading exactly as written."
             ));
         }
-        problems.extend(part_problem(&what, &heading, &body));
+        let evidence = text(d, "evidence");
+        problems.extend(
+            part_problem(&what, &heading, &body)
+                .or_else(|| gate::part_problem(&what, &heading, &body, &evidence)),
+        );
         learned.disagrees.push(Disagrees {
             skill: name,
             part,
             heading,
             body,
-            evidence: text(d, "evidence"),
+            evidence,
         });
     }
     match &value["newSkill"] {
@@ -647,12 +693,32 @@ Every way a function can fail is a variant.
 
     #[test]
     fn corrections_are_told_from_requests() {
-        assert!(corrects("no, use a loop here"));
-        assert!(corrects("That should exit 1, not 2"));
-        assert!(corrects("don't add #[allow], fix the warning"));
-        assert!(corrects("We use thiserror for errors"));
-        assert!(!corrects("Add retries to the fetch command"));
-        assert!(!corrects("Thanks, looks good"));
+        for said in [
+            "no, use a loop here",
+            "That should exit 1, not 2",
+            "don't add #[allow], fix the warning",
+            "We use thiserror for errors",
+            "Not that: the breaker opens after five failures",
+            "You should use a loop here instead",
+            "Why did you add a config setting for that?",
+            "That's not how we name tests",
+            "Too clever. Write it out.",
+            "I said thiserror",
+            "Always show the date, not the time",
+        ] {
+            assert!(corrects(said), "{said}");
+        }
+        // A rule said with nothing pointed at is a request.
+        for asked in [
+            "Add retries to the fetch command",
+            "Thanks, looks good",
+            "Always show the date",
+            "Please always run the tests before you hand over",
+            "You should add a test for the empty case too",
+            "We should prefer small commits in this repo",
+        ] {
+            assert!(!corrects(asked), "{asked}");
+        }
         assert!(!corrects(&"no ".repeat(400)));
     }
 
@@ -670,10 +736,13 @@ Every way a function can fail is a variant.
             Target::Like(Rust)
         );
         assert_eq!(target(false, None, &[Rust, Rust]), Target::Like(Rust));
+        // A correction caught in Rust files goes to Rust, though the session
+        // touched its settings too; Everywhere only when no kind is known.
         assert_eq!(
-            target(false, None, &[Rust, TypeScript]),
-            Target::Like(Everywhere)
+            target(false, None, &[Rust, Config, Rust]),
+            Target::Like(Rust)
         );
+        assert_eq!(target(false, None, &[]), Target::Like(Everywhere));
     }
 
     #[test]

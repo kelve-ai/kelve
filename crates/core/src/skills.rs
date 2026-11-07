@@ -152,6 +152,27 @@ pub fn normalise(heading: &str) -> String {
         .to_lowercase()
 }
 
+/// A part's words as a short hash: the one hash kelve keeps of a part, and
+/// what its checks hold for. It's of the words normalised, so only a change
+/// to them moves it: line endings made `\n`, each line's trailing spaces
+/// and the blank lines dropped, the whole trimmed. A hand that reflows the
+/// blank lines, or a tool that writes `\r\n`, changes no part. Twenty hex
+/// characters: a length no earlier kelve wrote, so one of another length
+/// is an older kelve's, not a change.
+pub fn part_hash(markdown: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let words = markdown
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .lines()
+        .map(str::trim_end)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let digest = Sha256::digest(words.trim().as_bytes());
+    digest.iter().take(10).map(|b| format!("{b:02x}")).collect()
+}
+
 /// One piece of a skill's text. Every byte of the text is in exactly one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Piece {
@@ -896,6 +917,26 @@ Change the code itself. Never add #[allow] to make a warning go away.
         ] {
             assert_eq!(Skill::parse(text).write(), text, "{text:?}");
         }
+    }
+
+    #[test]
+    fn a_parts_hash_moves_only_when_its_words_do() {
+        let part =
+            "### Errors are one enum\nEvery way it can fail is a variant.\n\nSo callers match.";
+        let same = [
+            "### Errors are one enum\r\nEvery way it can fail is a variant.\r\n\r\nSo callers match.\r\n",
+            "\n### Errors are one enum  \nEvery way it can fail is a variant.\nSo callers match.\n\n",
+            "### Errors are one enum\n\n\nEvery way it can fail is a variant.\n\n\n\nSo callers match.",
+        ];
+        for text in same {
+            assert_eq!(part_hash(text), part_hash(part), "{text:?}");
+        }
+        assert_ne!(
+            part_hash(part),
+            part_hash("### Errors are one enum\nEvery way it can fail is a variant.")
+        );
+        assert_ne!(part_hash(part), part_hash("### Errors are one struct"));
+        assert_eq!(part_hash(part).len(), 20);
     }
 
     #[test]

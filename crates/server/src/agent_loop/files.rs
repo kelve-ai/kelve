@@ -1,18 +1,27 @@
 //! The person's skill files as the agent loop changes them: finding them,
-//! keeping the store in step with one (its parts, by heading), writing an
-//! agreed part into its place, and undoing that. The files are the source of
-//! truth: an edit changes only the part it's about, and the person's own
-//! edits are never changed back.
+//! writing an agreed part into its place, and undoing that. The files are
+//! the source of truth: an edit changes only the part it's about, and the
+//! person's own edits are never changed back. The store is kept in step
+//! through `skills_sync`, the one way from a file to the store, so a part
+//! written here and one reread from the skills page are the same part.
+//! kelve changes one skill at a time (`WRITING`): two of its jobs that add
+//! to the same skill at once would each write the file without the other's
+//! part.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use kelve_core::skills::{self, Place, SectionKind, Skill, SkillKind, WorkKind};
+use kelve_core::skills::{self, Place, Skill, SkillKind, WorkKind};
 use kelve_store::agent_loop::{self as store, NewEdit};
 use kelve_store::{candidates, skills as kept};
 
 use crate::error::{ApiError, ApiResult};
 use crate::skills_home;
+use crate::skills_sync::{self, dir_of, kind_of, section_of};
 use crate::state::Shared;
+
+/// kelve writes one skill at a time: each change reads the file, puts a
+/// part in and writes it back, and two at once would lose one's part.
+static WRITING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// A skill on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,38 +50,9 @@ impl OnDisk {
     }
 }
 
-/// The folder a skill's folder is in: the person's own, or a project's.
-pub fn dir_for(app: &Shared, root: &str) -> PathBuf {
-    if root.is_empty() {
-        app.config.skills_dir.clone()
-    } else {
-        skills_home::project_dir(Path::new(root))
-    }
-}
-
-/// A skill's kind, from where it is and its name: a project's, the "how you
-/// like it" skill for a kind of work, or how to do something.
-pub fn kind_of(root: &str, name: &str) -> SkillKind {
-    if !root.is_empty() {
-        SkillKind::Project
-    } else if WorkKind::of(name).is_some_and(|k| k.name() == name) {
-        SkillKind::Like
-    } else {
-        SkillKind::Do
-    }
-}
-
-fn kind_word(kind: SkillKind) -> &'static str {
-    match kind {
-        SkillKind::Like => "like",
-        SkillKind::Do => "do",
-        SkillKind::Project => "project",
-    }
-}
-
 /// One skill, when it's on disk.
 pub fn one(app: &Shared, root: &str, name: &str) -> Option<OnDisk> {
-    let dir = dir_for(app, root);
+    let dir = dir_of(app, root);
     let text = skills_home::read(&dir, name).ok().flatten()?;
     Some(OnDisk {
         root: root.to_string(),
@@ -84,7 +64,7 @@ pub fn one(app: &Shared, root: &str, name: &str) -> Option<OnDisk> {
 
 /// Every skill in a folder, read.
 fn all_in(app: &Shared, root: &str) -> Vec<OnDisk> {
-    let dir = dir_for(app, root);
+    let dir = dir_of(app, root);
     let found = match skills_home::list(&dir) {
         Ok(found) => found,
         Err(e) => {
@@ -107,82 +87,13 @@ pub fn all(app: &Shared, project: Option<&str>) -> Vec<OnDisk> {
     out
 }
 
-/// The section word the store keeps a part under.
-fn section_word(title: Option<&str>) -> &'static str {
-    match title.and_then(SectionKind::of) {
-        Some(SectionKind::HowYouLikeIt) => "like",
-        Some(SectionKind::Steps) => "steps",
-        Some(SectionKind::WatchOutFor) => "watch",
-        None => "",
-    }
-}
-
-/// The section a candidate's word names.
-pub fn section_of(word: &str) -> SectionKind {
-    match word {
-        "steps" => SectionKind::Steps,
-        "watch" => SectionKind::WatchOutFor,
-        _ => SectionKind::HowYouLikeIt,
-    }
-}
-
-/// The store's word for a section.
-pub fn section_kept(kind: SectionKind) -> &'static str {
-    match kind {
-        SectionKind::HowYouLikeIt => "like",
-        SectionKind::Steps => "steps",
-        SectionKind::WatchOutFor => "watch",
-    }
-}
-
 /// Keeps the store in step with a skill's file: the skill, and its parts as
 /// they read now. Its id, or none when the file isn't there.
 pub async fn sync(app: &Shared, root: &str, name: &str) -> ApiResult<Option<i64>> {
     let Some(disk) = one(app, root, name) else {
         return Ok(None);
     };
-    let skill = Skill::parse(&disk.text);
-    let parts = skill.parts();
-    let hashes: Vec<String> = parts
-        .iter()
-        .map(|p| kelve_core::text::hash(&p.markdown))
-        .collect();
-    let mut conn = app.db.acquire().await?;
-    let had = kept::by_name(&mut conn, root, name).await?;
-    let kind = had
-        .as_ref()
-        .map(|s| s.kind.clone())
-        .unwrap_or_else(|| kind_word(disk.kind()).to_string());
-    let work = had.as_ref().map(|s| s.work.clone()).unwrap_or_else(|| {
-        if kind == "like" {
-            name.to_string()
-        } else {
-            String::new()
-        }
-    });
-    let id = kept::add(
-        &mut conn,
-        &kept::NewSkill {
-            name,
-            kind: &kind,
-            work: &work,
-            root,
-            suggested: None,
-        },
-    )
-    .await?;
-    let seen: Vec<kept::SeenPart<'_>> = parts
-        .iter()
-        .zip(&hashes)
-        .map(|(p, h)| kept::SeenPart {
-            key: &p.key,
-            heading: &p.heading,
-            section: section_word(p.section.as_deref()),
-            body_hash: h,
-        })
-        .collect();
-    kept::seen(&mut conn, id, &seen).await?;
-    Ok(Some(id))
+    Ok(Some(skills_sync::keep(app, root, name, &disk.text).await?))
 }
 
 /// A part's id in a skill kept, by its heading.
@@ -242,6 +153,7 @@ async fn target(app: &Shared, c: &candidates::Candidate) -> ApiResult<(String, S
 /// says changes nothing in the file: the part gets the evidence. A skill
 /// that would grow past its limit isn't changed, and the person is told.
 pub async fn apply(app: &Shared, candidate: i64) -> ApiResult<Option<i64>> {
+    let _one = WRITING.lock().await;
     let c = {
         let mut conn = app.db.acquire().await?;
         candidates::get(&mut conn, candidate)
@@ -315,7 +227,7 @@ pub async fn apply(app: &Shared, candidate: i64) -> ApiResult<Option<i64>> {
             skills::MOST_LINES
         )));
     }
-    let dir = dir_for(app, &root);
+    let dir = dir_of(app, &root);
     skills_home::write(&dir, &name, &after).map_err(|e| {
         tracing::warn!(error = %e, "couldn't write a skill");
         ApiError::internal(format!("couldn't write the {name} skill"))
@@ -366,6 +278,7 @@ pub async fn apply(app: &Shared, candidate: i64) -> ApiResult<Option<i64>> {
 /// else changed it since; else only that part taken out, or put back as
 /// it was, so the person's own edits stay.
 pub async fn undo(app: &Shared, edit: i64) -> ApiResult<()> {
+    let _one = WRITING.lock().await;
     let e = {
         let mut conn = app.db.acquire().await?;
         store::edit(&mut conn, edit)
@@ -394,7 +307,7 @@ pub async fn undo(app: &Shared, edit: i64) -> ApiResult<()> {
         }
         None => None,
     };
-    let dir = dir_for(app, &e.root);
+    let dir = dir_of(app, &e.root);
     match text {
         // A skill this made, with nothing else in it now, goes with it.
         Some(text) if e.before.is_empty() && (text.is_empty() || is_draft(&text)) => {

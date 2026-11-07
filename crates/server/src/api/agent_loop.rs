@@ -5,12 +5,12 @@
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
-use kelve_core::skills::SkillKind;
 use serde::{Deserialize, Serialize};
 
 use crate::agent_loop::{self, files};
 use crate::auth::{Agent, Me};
 use crate::error::{ApiError, ApiResult};
+use crate::skills_sync::kind_word;
 use crate::state::Shared;
 
 #[derive(Debug, Deserialize)]
@@ -36,14 +36,6 @@ pub struct SkillFor {
     /// The whole skill, when one was asked for by name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub markdown: Option<String>,
-}
-
-fn kind_word(kind: SkillKind) -> &'static str {
-    match kind {
-        SkillKind::Like => "like",
-        SkillKind::Do => "do",
-        SkillKind::Project => "project",
-    }
 }
 
 /// The person's skills, and the project's the agent works in: each by name,

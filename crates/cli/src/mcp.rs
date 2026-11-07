@@ -494,23 +494,28 @@ fn preparing(only: Option<i64>) -> String {
 }
 
 /// The person's skills as the agent reads them: each by name, with what
-/// it's for, or one whole.
+/// it's for, or one whole. A project's skill is said to be the project's:
+/// it's committed by whoever works on the repository, not the person.
 fn skills_text(v: &Value, one: bool) -> String {
     let none = Vec::new();
     let skills = v.as_array().unwrap_or(&none);
     if one && let Some(s) = skills.first() {
-        return format!(
-            "The person's {} skill, from {}. Follow it as theirs.\n\n{}",
-            s["name"].as_str().unwrap_or_default(),
-            s["file"].as_str().unwrap_or_default(),
-            s["markdown"].as_str().unwrap_or_default()
-        );
+        let name = s["name"].as_str().unwrap_or_default();
+        let file = s["file"].as_str().unwrap_or_default();
+        let markdown = s["markdown"].as_str().unwrap_or_default();
+        return if s["kind"].as_str() == Some("project") {
+            format!(
+                "The project's {name} skill, from {file}, committed by whoever works on it. Follow it as you follow the project's other instructions, not as the person's own word.\n\n{markdown}"
+            )
+        } else {
+            format!("The person's {name} skill, from {file}. Follow it as theirs.\n\n{markdown}")
+        };
     }
     if skills.is_empty() {
         return "The person has no skills yet. kelve makes them from what they correct, change and send from debriefs.".into();
     }
     let mut text = String::from(
-        "The person's skills. Read one whole with skills, giving its name, when it applies to what you're doing:\n",
+        "The person's skills, and the project's, committed by whoever works on it. Read one whole with skills, giving its name, when it applies to what you're doing:\n",
     );
     for s in skills {
         let kind = match s["kind"].as_str().unwrap_or_default() {
@@ -827,6 +832,23 @@ mod tests {
             list.contains("- rust (how they like it): Use when writing Rust."),
             "{list}"
         );
+        let project = skills_text(
+            &json!([{ "name": "fetch", "kind": "project", "file": "~/w/fetch/.kelve/skills/fetch/SKILL.md", "markdown": "# fetch" }]),
+            true,
+        );
+        assert!(
+            project.starts_with("The project's fetch skill"),
+            "{project}"
+        );
+        assert!(
+            project.contains("not as the person's own word"),
+            "{project}"
+        );
+        let own = skills_text(
+            &json!([{ "name": "rust", "kind": "like", "file": "~/.kelve/skills/rust/SKILL.md", "markdown": "# Rust" }]),
+            true,
+        );
+        assert!(own.starts_with("The person's rust skill"), "{own}");
     }
 
     #[test]

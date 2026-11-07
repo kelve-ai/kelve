@@ -218,7 +218,7 @@ export function learn(job: LoopJob) {
       taught: taught.map((t) => ({
         key: t.key,
         section: 'howYouLikeIt',
-        heading: firstSentence(unfenced(t.words).split('\n')[0]).replace(/[*`]/g, '').replace(/\.$/, '').slice(0, 100) || 'What you taught',
+        heading: firstSentence(unfenced(t.words).split('\n')[0]).replace(/[*`]/g, '').replace(/\.$/, '').slice(0, 90) || 'What you taught',
         ...(t.skill === 'a new skill' ? { name: 'what-you-taught', description: 'What the person taught their agent. Use when this kind of work comes up.' } : {}),
       })),
     }
@@ -226,12 +226,13 @@ export function learn(job: LoopJob) {
   const skill = skills[0]
   const none = { additions: [], same: [], disagrees: [] }
   if (!skill) return none
-  // As a good agent writes them: the person's own words, never a sentence
-  // that would fit any part.
+  // As a good agent writes them, and as kelve holds them to be: the heading
+  // is the rule, drawn from the person's words with their "No," taken off;
+  // the body says why; the evidence is what they said.
   const said = /They said: (.+)/.exec(unfenced(job.material.said))?.[1]
-  const saidAs = said ? firstSentence(said).replace(/\.$/, '') : ''
+  const rule = said ? firstSentence(said).replace(/^(?:no|nope|not that|wait|actually|hmm)[,:.]?\s+/i, '').replace(/\.$/, '') : ''
   const [heading, body, evidence] = said
-      ? [saidAs.charAt(0).toUpperCase() + saidAs.slice(1), 'They said so while the agent worked, after it had done it another way.', said.slice(0, 200)]
+      ? [rule.charAt(0).toUpperCase() + rule.slice(1), 'The agent had done it another way, and this is the way that holds for them: a default of theirs, not the model’s.', said.slice(0, 200)]
       : job.material.edit
         ? ['Keep limits as the person set them', 'They changed a limit the agent chose, after it handed over: theirs is the one that holds.', 'Their edit after the handover.']
         : ['', '', '']
@@ -240,7 +241,7 @@ export function learn(job: LoopJob) {
   if (has) return { ...none, same: [{ skill: skill.name, part: heading, evidence }] }
   return {
     ...none,
-    additions: [{ skill: skill.name, section: 'watchOutFor', heading: heading.slice(0, 120), body, evidence }],
+    additions: [{ skill: skill.name, section: 'watchOutFor', heading: heading.slice(0, 90), body, evidence }],
   }
 }
 
