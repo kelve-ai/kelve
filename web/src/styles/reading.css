@@ -435,6 +435,8 @@ button.tm { all: unset; cursor: pointer; }
 .dt.flow .foot .done[data-m="empty"] .dw-empty, .dt.flow .foot .done[data-m="only"] .dw-only, .dt.flow .foot .done[data-m="text"] .dw-text, .dt.flow .foot .done[data-m="ask"] .dw-ask, .dt.flow .foot .done[data-m="sel"] .dw-sel, .dt.flow .foot .done[data-m="edit"] .dw-edit { display: inline; }
 .dt.flow .foot .done[data-m="sel"] { color: var(--accent-ink); }
 .dt.flow .foot kbd, .dt.flow .st-go kbd, .dt.flow .fin2 kbd { all: unset; margin-left: 6px; font: 500 11px/1 var(--mono); color: var(--quiet); opacity: .8; }
+/* On the page's own buttons, the key reads against the page: dark enough on its own. */
+.dt.flow .st-go kbd { color: var(--soft); opacity: 1; }
 .dt.flow .fin2 > .pa { display: block; margin-top: 18px; }
 .dt.flow .send { display: block; width: fit-content; }
 .dt.flow .only-touch { display: none; }

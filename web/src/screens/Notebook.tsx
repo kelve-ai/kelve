@@ -278,6 +278,9 @@ export function NotePage({ a, title, value, placeholder, acts, handle, autoFocus
   }
   const leaving = useRef(onLeave)
   leaving.current = onLeave
+  // What's known as the editor arrives: it's fetched after the page, so what
+  // was dispatched before it existed is given again.
+  const knownNow = useRef<Known>({ asks: [], taught: [], canTeach: false })
   const extensions = useMemo(() => [
     // Esc always does what it says, unless it's closing a menu you can see.
     keymap.of([{
@@ -297,6 +300,10 @@ export function NotePage({ a, title, value, placeholder, acts, handle, autoFocus
       start: (w) => calls.current.start(w),
       selected: () => {},
     }) : [],
+    a ? ViewPlugin.define((view) => {
+      void Promise.resolve().then(() => view.dispatch({ effects: know.of(knownNow.current) }))
+      return {}
+    }) : [],
     // One editor for one choice: it's made again for the next.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [])
@@ -314,7 +321,8 @@ export function NotePage({ a, title, value, placeholder, acts, handle, autoFocus
     })),
   ], [a?.questions, ideas])
   useEffect(() => {
-    if (a) viewOf()?.dispatch({ effects: know.of({ asks: known, taught, canTeach: true }) })
+    knownNow.current = { asks: known, taught, canTeach: true }
+    if (a) viewOf()?.dispatch({ effects: know.of(knownNow.current) })
     // What's known changes as answers come; the editor is the same one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [known, taught])
