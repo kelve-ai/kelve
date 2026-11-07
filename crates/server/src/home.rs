@@ -403,14 +403,77 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         ));
     }
 
+    // While the first debrief is written, the example fills the wait.
+    let seen_example = app.settings().hints.iter().any(|h| h == SEEN_EXAMPLE);
+    let first_writing = matches!(debriefs.as_slice(), [d] if d.state == "writing")
+        && kelve_store::debriefs::latest(&mut conn, 2).await?.len() == 1;
+    if first_writing && !seen_example {
+        nexts.push(make(
+            "example".into(),
+            HomeAskKind::Debrief,
+            "While I write, try the example".into(),
+            "A debrief I wrote of an example project, to see how it goes. Yours is here in about a minute.".into(),
+            Some("debrief/example".into()),
+            "Not now",
+        ));
+    }
+
     let name = crate::your_agent::shown_name(app);
     let new_here = !ever && !working && nexts.is_empty();
-    if new_here && !app.settings().hints.iter().any(|h| h == SEEN_EXAMPLE) {
+    // Before the first debrief: work the agent did before kelve, to debrief
+    // now rather than at its next handover. What it was asked to offer, while
+    // that waits for an answer; then the latest, from here.
+    let mut earlier = Vec::new();
+    let mut looked = false;
+    if new_here {
+        let found = crate::earlier::found(app, &mut conn).await?;
+        looked = app.settings().first_folder.is_some();
+        let asked = app
+            .settings()
+            .offered
+            .clone()
+            .filter(|o| now - o.at < crate::earlier::ASKED_MS)
+            .filter(|o| found.iter().any(|f| f.key() == o.key));
+        if let Some(o) = asked {
+            nexts.push(make(
+                format!("offer:{}", o.key),
+                HomeAskKind::Earlier,
+                "Say yes where you talk to me".into(),
+                format!(
+                    "I asked if I should debrief “{}”, the latest work in {}. Say yes there, or here.",
+                    o.title, o.project
+                ),
+                None,
+                "Not now",
+            ));
+        }
+        if let Some(f) = found.first() {
+            nexts.push(make(
+                format!("earlier:{}", f.key()),
+                HomeAskKind::Earlier,
+                format!("Debrief the latest work in {}", f.project),
+                format!(
+                    "“{}”, {}. I write it up in about a minute, then you teach me from the choices in it.",
+                    f.title,
+                    crate::earlier::when_said(app, f.at)
+                ),
+                None,
+                "Not now",
+            ));
+        }
+        earlier = found.iter().map(crate::earlier::view).collect();
+    }
+    if new_here && !seen_example {
         nexts.push(make(
             "example".into(),
             HomeAskKind::Debrief,
             "Try the example".into(),
-            "Give me something to do, as you usually would, and I’ll show you what I did here. Or see what that looks like first.".into(),
+            if looked && earlier.is_empty() {
+                "There’s no recent work of mine to look back on yet. Give me something to do, as you usually would, and you’ll debrief it here. Or see what that looks like first."
+            } else {
+                "Give me something to do, as you usually would, and I’ll show you what I did here. Or see what that looks like first."
+            }
+            .into(),
             Some("debrief/example".into()),
             "Not now",
         ));
@@ -593,6 +656,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         held_line,
         first_skill: first,
         meter,
+        earlier,
     })
 }
 

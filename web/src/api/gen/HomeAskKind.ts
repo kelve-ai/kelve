@@ -3,4 +3,4 @@
 /**
  * What the next thing to do on home is about: what doing it does.
  */
-export type HomeAskKind = "debrief" | "check" | "fits" | "hook" | "stalled" | "first" | "jobs";
+export type HomeAskKind = "debrief" | "check" | "fits" | "hook" | "stalled" | "first" | "jobs" | "earlier";

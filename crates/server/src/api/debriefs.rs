@@ -31,6 +31,21 @@ pub async fn later(
     Ok(Json(crate::home::view(&app).await?))
 }
 
+/// A debrief of the agent's earlier work, asked for from home.
+#[derive(Debug, Deserialize)]
+pub struct EarlierIn {
+    pub key: String,
+}
+
+pub async fn earlier(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(asked): Json<EarlierIn>,
+) -> ApiResult<Json<Asked>> {
+    let id = crate::earlier::ask(&app, &asked.key).await?;
+    Ok(Json(Asked { id: id.to_string() }))
+}
+
 pub async fn one(
     State(app): State<Shared>,
     _me: Me,

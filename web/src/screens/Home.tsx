@@ -4,8 +4,8 @@
 // then what happened, a day at a time, each line with its pixel icon. With
 // nothing to do, there's no next line, and the timeline moves up.
 
-import { useEffect, useState } from 'react'
-import type { HomeNext, HomeView, TimelineAct, TimelineItem } from '../api/types'
+import { type ReactNode, useEffect, useState } from 'react'
+import type { EarlierWork, HomeNext, HomeView, TimelineAct, TimelineItem } from '../api/types'
 import { changed, post } from '../api/client'
 import { exampleHome } from '../example/debriefs'
 import { hrefOf } from '../routes'
@@ -65,6 +65,14 @@ export function Home({ example }: { example?: boolean }) {
   }
   const next = fixed && home.next?.kind === 'hook' ? null : home.next
 
+  /** A debrief of the agent's earlier work, asked for here: its page says
+   *  when the agent will write it. */
+  const askEarlier = async (key: string) => {
+    if (example) return say('In your own kelve, your agent writes this up.')
+    const { id } = await post<{ id: string }>('/api/home/earlier', { key })
+    location.hash = hrefOf(`debrief/${id}`)
+  }
+
   /** Does the next thing, where kelve does it; in the example, only on the page. */
   const run = async (n: HomeNext) => {
     setBusy(n.id)
@@ -79,6 +87,8 @@ export function Home({ example }: { example?: boolean }) {
         if (!example) await post(`/api/debriefs/${id}/again`)
         else setMock((m) => m && { ...m, next: null })
         say('I’ll write it up next time I work.')
+      } else if (n.kind === 'earlier') {
+        await askEarlier(n.id.replace(/^(offer|earlier):/, ''))
       } else if (n.kind === 'jobs') {
         await navigator.clipboard.writeText(DO_JOBS).catch(() => {})
         say(`Copied “${DO_JOBS}”. Send it to your agent.`)
@@ -150,7 +160,13 @@ export function Home({ example }: { example?: boolean }) {
           )}
         </section>
 
-        {next && <Next next={next} example={example} busy={busy === next.id} run={run} putOff={putOff} seen={seen} />}
+        {next && (
+          <Next next={next} example={example} busy={busy === next.id} run={run} putOff={putOff} seen={seen}>
+            {next.kind === 'earlier' && home.earlier.length > 1 && (
+              <Earlier work={home.earlier} shown={next.id.replace(/^(offer|earlier):/, '')} ask={(key) => askEarlier(key).catch((e: Error) => say(e.message))} />
+            )}
+          </Next>
+        )}
       </div>
 
       <section className="hm-tl" aria-label="What happened">
@@ -187,13 +203,14 @@ export function Home({ example }: { example?: boolean }) {
 }
 
 /** The one thing to do next, written as what you'd do: ↵ does it, x puts it off. */
-function Next({ next, example, busy, run, putOff, seen }: {
+function Next({ next, example, busy, run, putOff, seen, children }: {
   next: HomeNext
   example?: boolean
   busy: boolean
   run: (n: HomeNext) => Promise<void>
   putOff: (n: HomeNext) => Promise<void>
   seen: (n: HomeNext) => void
+  children?: ReactNode
 }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -225,9 +242,42 @@ function Next({ next, example, busy, run, putOff, seen }: {
         ? <a className="hm-nx" href={hrefOf(next.to, example)} onClick={() => seen(next)}>{title}</a>
         : <button type="button" className="hm-nx" disabled={busy} onClick={() => void run(next)}>{title}</button>}
       <p className="hm-nx-s">{next.sub}</p>
+      {children}
       <button type="button" className="hm-nx-alt" disabled={busy} onClick={() => void putOff(next)}>{next.alt}<Key k="x" /></button>
     </section>
   )
+}
+
+/** The agent's other earlier work, to pick one to debrief instead: one
+ *  line offers it, and the list opens under it. */
+function Earlier({ work, shown, ask }: { work: EarlierWork[]; shown: string; ask: (key: string) => Promise<unknown> }) {
+  const [open, setOpen] = useState(false)
+  const others = work.filter((w) => w.key !== shown)
+  if (!open)
+    return (
+      <p className="hm-also">
+        Or <button type="button" onClick={() => setOpen(true)}>pick something else</button>.
+      </p>
+    )
+  return (
+    <ul className="hm-pk" aria-label="Earlier work">
+      {others.map((w) => (
+        <li key={w.key}>
+          <button type="button" className="hm-pk-r" onClick={() => void ask(w.key)}>
+            <span><b>{w.title}</b><small>{w.sub}, in {w.project}</small></span>
+            <time dateTime={w.at}>{day(w.at)}</time>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A day as the list says it: "Today", or "Thu 5 Nov". */
+function day(at: string): string {
+  const d = new Date(at)
+  if (d.toDateString() === new Date().toDateString()) return 'Today'
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 /** How far along the four steps a first skill is. */

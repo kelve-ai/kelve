@@ -55,6 +55,15 @@
 .hm-nx-alt:hover, .hm-nx-alt:focus-visible { color: var(--ink); }
 .hm-nx-alt:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .hm-nx-alt kbd { font-size: 12.5px; }
+.hm-also { margin: 12px 0 0; font-size: 15.5px; line-height: 25px; color: var(--soft); }
+.hm-also button { all: unset; cursor: pointer; font-weight: 600; color: var(--accent-ink); }
+.hm-also button:hover, .hm-also button:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.hm-pk { list-style: none; margin: 18px 0 4px; padding: 0; max-width: 700px; display: flex; flex-direction: column; }
+.hm-pk-r { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; width: calc(100% + 24px); margin: 0 -12px; padding: 9px 12px; border-radius: 10px; }
+.hm-pk-r:hover, .hm-pk-r:focus-visible { background: var(--fill, rgba(var(--accent-rgb), 0.06)); }
+.hm-pk-r b { display: block; font-size: 17px; line-height: 25px; font-weight: 600; color: var(--ink); }
+.hm-pk-r small { display: block; font-size: 14px; line-height: 21px; color: var(--soft); }
+.hm-pk-r time { font-size: 13.5px; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .hm-tl { display: flex; flex-direction: column; }
 .hm-grp { display: flex; flex-direction: column; margin-bottom: 22px; }
 .hm-day { margin: 0; padding: 0 0 6px 50px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--quiet); }

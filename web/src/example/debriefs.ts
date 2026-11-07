@@ -8,7 +8,7 @@
 
 import type {
   CaughtView, DebriefChangeView, DebriefDiffView, DebriefFolder, DebriefLine, DebriefLineKind, DebriefView,
-  DecisionView, HomeNext, HomeView, IdeaView, SendLine, TaughtPart, TeachingView, TimelineItem, UsedPart,
+  DecisionView, EarlierWork, HomeNext, HomeView, IdeaView, SendLine, TaughtPart, TeachingView, TimelineItem, UsedPart,
 } from '../api/types'
 import { EXAMPLE_FIRST } from './agent'
 
@@ -49,8 +49,15 @@ const DEBRIEF_NEXT: HomeNext = { id: 'debrief:1', kind: 'debrief', title: 'Debri
 const METER = '6 parts taught, 3 held. You can test me now.'
 
 /** Home, as the example draws it: `as` picks a state. */
+/** The agent's earlier work, before a first debrief. */
+const EARLIER: EarlierWork[] = [
+  { key: 'against main\n/home/sam/fetch', title: 'Retry failed downloads with a growing wait', sub: 'The retry branch, 6 files', project: 'fetch', at: at('16:40', 1) },
+  { key: 'uncommitted\n/home/sam/notes-site', title: 'What isn’t committed yet', sub: 'Not committed yet, 2 files', project: 'notes-site', at: at('10:20') },
+  { key: 'commit 3f2a9c1\n/home/sam/notes-site', title: 'Move the build to Vite', sub: 'A commit, 11 files', project: 'notes-site', at: at('14:05', 3) },
+]
+
 export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, moving: 'idle', next: { ...DEBRIEF_NEXT }, days: DAYS, heldLine: 'Followed 4 things you taught it this week.', firstSkill: EXAMPLE_FIRST, meter: METER }
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, moving: 'idle', next: { ...DEBRIEF_NEXT }, days: DAYS, heldLine: 'Followed 4 things you taught it this week.', firstSkill: EXAMPLE_FIRST, meter: METER, earlier: [] }
   if (as === 'first-pick')
     return {
       ...base,
@@ -72,6 +79,21 @@ export function exampleHome(as: string | null): HomeView {
     return {
       ...base, firstSkill: null, meter: null, state: 'empty', status: 'New here', moving: 'wave', days: [],
       next: { id: 'example', kind: 'debrief', title: 'Try the example', sub: 'Give me something to do, as you usually would, and I’ll show you what I did here. Or see what that looks like first.', to: 'debrief/1', alt: 'Not now' },
+    }
+  if (as === 'offer' || as === 'earlier') {
+    const offer = as === 'offer'
+    return {
+      ...base, firstSkill: null, meter: null, heldLine: null, state: 'empty', status: 'New here', moving: 'wave', days: [], earlier: EARLIER,
+      next: offer
+        ? { id: `offer:${EARLIER[0].key}`, kind: 'earlier', title: 'Say yes where you talk to me', sub: 'I asked if I should debrief “Retry failed downloads with a growing wait”, the latest work in fetch. Say yes there, or here.', to: null, alt: 'Not now' }
+        : { id: `earlier:${EARLIER[0].key}`, kind: 'earlier', title: 'Debrief the latest work in fetch', sub: '“Retry failed downloads with a growing wait”, yesterday. I write it up in about a minute, then you teach me from the choices in it.', to: null, alt: 'Not now' },
+    }
+  }
+  if (as === 'first-writing')
+    return {
+      ...base, firstSkill: null, meter: null, heldLine: null, state: 'working', status: 'Working', moving: 'work', workingSince: new Date(Date.now() - 48_000).toISOString(),
+      days: [{ label: 'Today', items: [item('debrief:1', 'debrief', 'Writing up Retry failed downloads with a growing wait', at('11:08'), 'open', 'debrief/1')] }],
+      next: { id: 'example', kind: 'debrief', title: 'While I write, try the example', sub: 'A debrief I wrote of an example project, to see how it goes. Yours is here in about a minute.', to: 'debrief/1', alt: 'Not now' },
     }
   if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null }
   if (as === 'next')

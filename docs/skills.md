@@ -61,6 +61,8 @@ Wanting the work changed isn't part of a debrief. You tell your agent, and that 
 
 On a long debrief there's a fair place to stop: past what your first skill is about, or after the three that matter most. **Go on**, or **Leave them**: nothing is taught from them, and the work doesn't change. When there's nothing to go through, the debrief says so, with **Ask what else I chose** (`w`).
 
+**The first one comes straight away.** The first time you say "Open kelve", kelve looks for your agent's latest work where it is, read from git without running anything: what isn't committed yet, the branch checked out, or one of the last few commits, big enough to have choices in it. Your agent asks, in a sentence, whether to debrief it now; say yes, and it writes it up in about a minute, saying it wrote it afterwards, from the code, and where it can't tell why. While it waits for your answer, home says so, and lists the rest of that work to pick from instead; after, home suggests the latest itself. While the agent writes it, home offers the example. With nothing found, home offers the example, as it does for anyone new.
+
 It works for any work kelve reads as text: code, docs, config, copy. Images, spreadsheets and other files kelve can't read as text are listed, but not shown, for now.
 
 #### The page you write on

@@ -9,7 +9,8 @@
 import { expect, test } from '@playwright/test'
 import { debriefed, explained, handOver, researched } from '../debriefs'
 import { startKelve } from '../stack'
-import { signIn, world } from '../world'
+import { agent } from '../agent'
+import { ledger, secret, signIn, world } from '../world'
 
 /** A title no other test, or run, has. */
 const unique = (title: string) => `${title} ${Date.now().toString(36)}`
@@ -598,6 +599,42 @@ test('home offers the example until you’ve opened it', async ({ page, browserN
     await page.reload()
     await expect(page.getByRole('region', { name: 'Your agent' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Try the example' })).toHaveCount(0)
+  } finally {
+    fresh.stop()
+  }
+})
+
+test('the first debrief is of work the agent did before kelve, straight away', async ({ page, browserName }) => {
+  const port = Number(process.env.E2E_EARLIER_PORT ?? 4687) + (browserName === 'webkit' ? 2 : 0)
+  const fresh = await startKelve(port, world().graph, { log: `e2e/.earlier-${browserName}.log` })
+  try {
+    // The example project, its change the last commit: work the agent did
+    // before kelve. "Open kelve", from there: kelve has it offer to debrief it.
+    const root = ledger()
+    const res = await fetch(`${fresh.base}/api/agent/first`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${secret(fresh)}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ path: root }),
+    })
+    const { text } = (await res.json()) as { text: string }
+    expect(text).toContain('“Calls to the bank that are safe to retry”')
+    expect(text).toContain('debrief: true')
+    await signIn(page, fresh)
+    await page.goto(`${fresh.base}/#/`)
+    // Home says what was asked, and the rest is a line away.
+    const next = page.getByRole('region', { name: 'Next' })
+    await expect(next.getByRole('button', { name: /Say yes where you talk to me/ })).toBeVisible()
+    await expect(next.getByText('the latest work in ledger')).toBeVisible()
+    await next.getByRole('button', { name: 'pick something else' }).click()
+    await expect(next.getByRole('list', { name: 'Earlier work' }).getByRole('button', { name: /A ledger that never charges twice/ })).toBeVisible()
+    // Yes, here: the debrief waits for the agent, which writes it as its next job.
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/#\/debrief\/\d+/)
+    await agent(fresh.base, secret(fresh)).work()
+    await expect(page.getByRole('heading', { level: 1, name: 'Calls to the bank that are safe to retry' })).toBeVisible()
+    // Home has nothing earlier to offer now.
+    await page.goto(`${fresh.base}/#/`)
+    await expect(page.getByRole('button', { name: /Say yes where you talk to me/ })).toHaveCount(0)
   } finally {
     fresh.stop()
   }

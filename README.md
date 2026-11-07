@@ -90,7 +90,7 @@ Start it again if it needs to, and ask it:
 Open kelve.
 ```
 
-Your first debrief comes when it next hands over work. To have one for any work, ask it:
+The first time, it offers to debrief the latest work it did there, so your first debrief is straight away. After that, one comes as it hands over work. To have one for any work, ask it:
 
 ```
 Debrief this in kelve.

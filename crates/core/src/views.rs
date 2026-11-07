@@ -1250,6 +1250,9 @@ pub struct HomeView {
     /// How far it's come, in a line beside it: "4 parts taught, 2 held. One
     /// more and you can test me."
     pub meter: Option<String>,
+    /// Before the first debrief: the agent's earlier work, latest first, to
+    /// pick one to debrief from home.
+    pub earlier: Vec<EarlierWork>,
 }
 
 /// What the next thing to do on home is about: what doing it does.
@@ -1269,6 +1272,25 @@ pub enum HomeAskKind {
     First,
     /// Jobs wait for the agent: the person can tell it to start.
     Jobs,
+    /// Work the agent did before kelve, for a first debrief.
+    Earlier,
+}
+
+/// Work the person's agent did before kelve, that a first debrief could be
+/// of: what isn't committed, a branch or a commit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct EarlierWork {
+    /// What it is, to ask for its debrief.
+    pub key: String,
+    /// "Retry failed downloads with a growing wait".
+    pub title: String,
+    /// "The retry branch, 6 files".
+    pub sub: String,
+    /// The project, by its folder's name: "fetch".
+    pub project: String,
+    pub at: Timestamp,
 }
 
 /// The one thing to do next on home, written as what the person would do,

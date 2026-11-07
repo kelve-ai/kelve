@@ -554,12 +554,19 @@ fn opened_text(o: &Value) -> String {
     text
 }
 
-/// What the agent is told of opening kelve at home: whether a browser opened.
-fn home_text(answer: &Value) -> String {
-    if answer["opened"].as_bool().unwrap_or(false) {
-        "kelve is open in the person's browser, at home. Tell them, in a sentence, that it's there, and that their first debrief comes when you next hand over work.".into()
+/// What the agent is told of opening kelve at home: whether a browser
+/// opened, and, the first time, kelve's offer of a debrief of its earlier
+/// work for it to make (`server::earlier`).
+fn home_text(answer: &Value, first: &str) -> String {
+    let shown = if answer["opened"].as_bool().unwrap_or(false) {
+        "kelve is open in the person's browser, at home. Tell them, in a sentence, that it's there"
     } else {
-        "kelve couldn't open a browser, so it showed a link where it runs. Tell them, in a sentence, to run `kelve open` in a terminal.".into()
+        "kelve couldn't open a browser, so it showed a link where it runs. Tell them, in a sentence, to run `kelve open` in a terminal"
+    };
+    if first.is_empty() {
+        format!("{shown}, and that their first debrief comes when you next hand over work.")
+    } else {
+        format!("{shown}. {first}")
     }
 }
 
@@ -649,7 +656,20 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
     match params["name"].as_str().unwrap_or_default() {
         "open" if args["what"] == "home" => {
             match kelve.send(kelve.post("/api/signin-link")).await {
-                Ok(a) => said(home_text(&a), false),
+                Ok(a) => {
+                    // The first time: an offer of a debrief of earlier work here.
+                    let first = kelve
+                        .send(
+                            kelve
+                                .post("/api/agent/first")
+                                .json(&json!({ "path": here })),
+                        )
+                        .await
+                        .ok()
+                        .and_then(|f| f["text"].as_str().map(str::to_string))
+                        .unwrap_or_default();
+                    said(home_text(&a, &first), false)
+                }
                 Err(e) => said(format!("{e:#}"), true),
             }
         }
@@ -924,14 +944,26 @@ mod tests {
                 .as_array()
                 .is_some_and(|e| e.contains(&json!("home")))
         );
-        let text = home_text(&json!({ "opened": true }));
+        let text = home_text(&json!({ "opened": true }), "");
         assert!(text.contains("at home"), "{text}");
+        assert!(text.contains("next hand over work"), "{text}");
+        // The first time, kelve's offer follows, and nothing else is said of
+        // the first debrief.
+        let offer = home_text(
+            &json!({ "opened": true }),
+            "Ask them whether to debrief it.",
+        );
+        assert!(
+            offer.ends_with("Ask them whether to debrief it."),
+            "{offer}"
+        );
+        assert!(!offer.contains("next hand over work"), "{offer}");
         // Nothing for kelve's hook to read back: no work was handed over.
         assert_eq!(
             kelve_core::hook::opened_in(&json!([{ "type": "text", "text": text }])),
             None
         );
-        assert!(home_text(&json!({ "opened": false })).contains("`kelve open`"));
+        assert!(home_text(&json!({ "opened": false }), "").contains("`kelve open`"));
     }
 
     #[test]

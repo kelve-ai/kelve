@@ -111,6 +111,16 @@ pub async fn touched_root_of(conn: &mut Conn, dir: &str) -> Result<Option<String
     .await?)
 }
 
+/// The folders the agent's hook saw it work in, the latest first.
+pub async fn roots_lately(conn: &mut Conn, most: i64) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "select root from touched group by root order by max(at) desc, root limit ?",
+    )
+    .bind(most)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// When the agent last edited a file in a session, and in which folder.
 pub async fn last_edit(conn: &mut Conn, session: &str) -> Result<Option<(String, i64)>> {
     Ok(sqlx::query_as(

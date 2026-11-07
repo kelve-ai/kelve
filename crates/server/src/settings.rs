@@ -54,6 +54,11 @@ pub struct Settings {
     /// Until when the person has put off picking what their agent gets
     /// better at first (ms): a week from "Not now".
     pub first_later: i64,
+    /// The folder the person's agent first opened kelve from: where its
+    /// earlier work is looked for, for a first debrief (`earlier`).
+    pub first_folder: Option<String>,
+    /// What kelve asked the agent to offer a first debrief of, then.
+    pub offered: Option<crate::earlier::Offered>,
 }
 
 impl Default for Settings {
@@ -78,6 +83,8 @@ impl Default for Settings {
             put_off: Vec::new(),
             checks_told: 0,
             first_later: 0,
+            first_folder: None,
+            offered: None,
         }
     }
 }

@@ -187,6 +187,32 @@ pub async fn open(
     }))
 }
 
+/// Where the agent opened kelve from, as the person said "Open kelve".
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstIn {
+    /// The folder it works in.
+    #[serde(default)]
+    pub path: String,
+}
+
+/// What kelve has for the agent as the person opens kelve: on the first
+/// time, an offer to make of a debrief of its earlier work (`earlier`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstOut {
+    pub text: String,
+}
+
+pub async fn first(
+    State(app): State<Shared>,
+    _agent: Agent,
+    Json(asked): Json<FirstIn>,
+) -> ApiResult<Json<FirstOut>> {
+    let text = crate::earlier::offer(&app, &asked.path).await?;
+    Ok(Json(FirstOut { text }))
+}
+
 /// Some files, as the folder they're all in and their paths from it.
 fn files_in_folder(paths: &[String]) -> ApiResult<(PathBuf, Vec<String>)> {
     let paths: Vec<PathBuf> = paths

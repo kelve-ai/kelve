@@ -12,6 +12,7 @@ pub mod config;
 pub mod counts;
 pub mod crypto;
 pub mod debriefs;
+pub mod earlier;
 pub mod error;
 pub mod handoff;
 pub mod handover;

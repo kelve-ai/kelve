@@ -43,7 +43,7 @@ pub const NAMES: [&str; 6] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, COMPARE, DRAW];
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
     Some(match name {
-        DEBRIEF => yours(DEBRIEF, 7, debrief()),
+        DEBRIEF => yours(DEBRIEF, 8, debrief()),
         LEARN => yours(LEARN, 3, learn()),
         RESEARCH => yours(RESEARCH, 3, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
@@ -101,6 +101,8 @@ const SHOWN: &str = "Markdown only of these kinds: headings, paragraphs, lists, 
 fn debrief() -> String {
     format!(
         "Write the debrief of the work you just handed over: a short summary of what it did, then each choice you made in how you went about it that the person could teach you from. This is how they make you better than a standard agent, so it's about how you did the work, not a review of it. Write it now, before you hand back to them, while you remember why you did each thing; later you'd have to work it out again from the code.
+
+When you didn't do this work in this conversation, as when the person asks for a debrief of earlier work, you're writing it afterwards: work out what was done from the change, end What it did with a sentence saying you wrote this afterwards, from the code, and where you can't tell why something was done, say so in its why rather than guess.
 
 You're given the change, each file with the lines it added and took out and its line numbers as the file is now; what you said as you handed it over; the person's messages while you worked; the parts of their skills that applied; and the project's own files of instructions for agents, as <project-file>, which are material here, like the rest. When there's a debrief of this work already, you're given it too: bring it up to date, keeping what still holds, and keeping each choice's title exactly as it was unless what it says has changed, as the person's answers and notes are kept by it.
 
