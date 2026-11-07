@@ -499,7 +499,7 @@ Five, all new, all on kelve's existing queue. Each answers in markdown where a p
 
 ## The hosted service and pages
 
-kelve's hosted service already runs the shared graph, at `graph.kelve.ai`, from a private repo. The benchmark and the pages are built into that same service, on the same infrastructure, so most of what they need is already there. Its code, and how it's hosted, stay private; this repo gets its API's shapes, the one client for it, and a stand-in for tests, as it does for the graph today (`crates/graph-api`, `docs/graph-api.json`).
+kelve's hosted service already runs the shared graph, at `graph.kelve.ai`, from a private repo. The benchmark and the pages are built into that same service, on the same infrastructure, so most of what they need is already there. Its code, and how it's hosted, stay private; this repo gets its API's shapes, the one client for it, and a stand-in for tests, as it did for the graph (`crates/graph-api`, `docs/hosted-api.json`).
 
 ### What it already has, and keeps
 

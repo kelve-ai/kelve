@@ -74,17 +74,31 @@ pub fn language(path: &str) -> Option<&'static str> {
     if lower == "dockerfile" || lower.starts_with("dockerfile.") || lower.ends_with(".dockerfile") {
         return Some("dockerfile");
     }
-    if lower == "makefile" || lower == ".bashrc" || lower == ".zshrc" || lower == ".profile" {
-        return Some("bash");
+    // Files known by their whole name, with no extension or one that says
+    // nothing of their language.
+    match lower.as_str() {
+        "makefile" | "gnumakefile" | "justfile" | ".bashrc" | ".bash_profile" | ".zshrc"
+        | ".zprofile" | ".profile" | ".envrc" | ".gitignore" | ".dockerignore" | ".npmignore"
+        | ".prettierignore" | ".eslintignore" | ".gitattributes" | ".gitkeep" | "codeowners"
+        | "procfile" => return Some("bash"),
+        "cargo.lock" | "poetry.lock" | "uv.lock" | ".env" | ".editorconfig" | ".gitmodules"
+        | ".gitconfig" | ".npmrc" | ".yarnrc" | ".flake8" | ".pylintrc" | "pipfile"
+        | "setup.cfg" => return Some("ini"),
+        "bun.lock" | "flake.lock" | "composer.lock" | "pipfile.lock" | ".firebaserc"
+        | ".babelrc" | ".eslintrc" | ".prettierrc" | ".swcrc" => return Some("json"),
+        "yarn.lock" | ".clang-format" => return Some("yaml"),
+        "gemfile" | "rakefile" | "podfile" | "vagrantfile" | "brewfile" | "fastfile"
+        | "guardfile" | "gemfile.lock" => return Some("ruby"),
+        "go.mod" | "go.work" => return Some("go"),
+        "cmakelists.txt" => return Some("cmake"),
+        "jenkinsfile" => return Some("groovy"),
+        "build" | "build.bazel" | "workspace" | "workspace.bazel" | "tiltfile" => {
+            return Some("python");
+        }
+        _ => {}
     }
-    if lower == "cargo.lock" || lower == ".env" || lower.starts_with(".env.") {
+    if lower.starts_with(".env.") {
         return Some("ini");
-    }
-    if lower == "cmakelists.txt" {
-        return Some("cmake");
-    }
-    if lower == "jenkinsfile" {
-        return Some("groovy");
     }
     let ext = lower.rsplit_once('.').map(|(_, e)| e)?;
     Some(match ext {
@@ -93,21 +107,28 @@ pub fn language(path: &str) -> Option<&'static str> {
         "js" | "jsx" | "mjs" | "cjs" => "javascript",
         "py" | "pyi" => "python",
         "go" => "go",
-        "rb" => "ruby",
+        "rb" | "rake" | "gemspec" | "ru" | "podspec" => "ruby",
         "java" => "java",
         "kt" | "kts" => "kotlin",
         "swift" => "swift",
         "c" | "h" => "c",
-        "cc" | "cpp" | "cxx" | "hpp" | "hh" => "cpp",
-        "cs" => "csharp",
-        "sh" | "bash" | "zsh" => "bash",
-        "sql" => "sql",
-        "json" | "jsonc" => "json",
+        "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" | "ino" => "cpp",
+        "cs" | "csx" => "csharp",
+        "sh" | "bash" | "zsh" | "fish" | "ksh" | "mk" | "mak" | "envrc" | "gitignore"
+        | "dockerignore" => "bash",
+        "sql" | "psql" | "pgsql" => "sql",
+        "json" | "jsonc" | "json5" | "jsonl" | "ndjson" | "geojson" | "webmanifest" | "har"
+        | "ipynb" | "babelrc" | "code-workspace" | "tsbuildinfo" => "json",
         "yaml" | "yml" => "yaml",
-        "toml" | "ini" | "cfg" | "conf" => "ini",
-        "css" | "scss" => "css",
-        "html" | "htm" | "xml" | "svg" | "vue" => "xml",
-        "md" | "mdx" => "markdown",
+        "toml" | "ini" | "cfg" | "conf" | "cnf" | "editorconfig" | "service" | "desktop"
+        | "lock" => "ini",
+        "css" | "scss" | "sass" | "less" | "pcss" | "postcss" => "css",
+        "html" | "htm" | "xhtml" | "xml" | "svg" | "vue" | "svelte" | "astro" | "plist"
+        | "xaml" | "csproj" | "fsproj" | "vbproj" | "props" | "targets" | "xsd" | "xsl"
+        | "xslt" | "wsdl" | "storyboard" | "xib" | "resx" | "rss" | "atom" | "njk" | "hbs"
+        | "handlebars" | "mustache" | "ejs" | "erb" | "liquid" | "jinja" | "j2" | "twig" => "xml",
+        "md" | "mdx" | "markdown" | "mdc" => "markdown",
+        "bzl" | "star" => "python",
         "diff" | "patch" => "diff",
         "tf" | "tfvars" => "terraform",
         "hcl" => "hcl",
@@ -180,6 +201,22 @@ mod tests {
         assert_eq!(language("packer/build.pkr.hcl"), Some("hcl"));
         assert_eq!(language("src/index.php"), Some("php"));
         assert_eq!(language("CMakeLists.txt"), Some("cmake"));
+        // The files every project has, by their whole name.
+        assert_eq!(language(".gitignore"), Some("bash"));
+        assert_eq!(language("web/.dockerignore"), Some("bash"));
+        assert_eq!(language("Gemfile"), Some("ruby"));
+        assert_eq!(language("go.mod"), Some("go"));
+        assert_eq!(language("bun.lock"), Some("json"));
+        assert_eq!(language("yarn.lock"), Some("yaml"));
+        assert_eq!(language(".editorconfig"), Some("ini"));
+        assert_eq!(language(".env.local"), Some("ini"));
+        // And the ones a web project has.
+        assert_eq!(language("src/pages/index.astro"), Some("xml"));
+        assert_eq!(language("src/App.svelte"), Some("xml"));
+        assert_eq!(language("public/site.webmanifest"), Some("json"));
+        assert_eq!(language("src/styles.less"), Some("css"));
+        assert_eq!(language("config.fish"), Some("bash"));
+        assert_eq!(language("tools/defs.bzl"), Some("python"));
         for found in [
             "rust",
             "dockerfile",

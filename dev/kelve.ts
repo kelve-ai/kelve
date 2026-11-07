@@ -38,6 +38,8 @@
 //   bun dev/kelve.ts newcomer        be someone new: ask a Claude Code of their own to install kelve
 //                                    from the installer served here, and see what it set up
 //        --agent                     Claude Code installs it, unattended, and what it set up is checked
+//        --check                     the weekly check (web/e2e/newcomer), against the release served here:
+//                                    a stand-in agent installs it, signs in and gets its first debrief
 //
 // KELVE_DEV_PORT moves kelve (4698); kelve.ai is on the port below it and the
 // web app on the port above, with the rest around them (`ports`).
@@ -673,7 +675,9 @@ async function down() {
  * touched. That Claude Code stays logged in between runs (.newcomer-claude);
  * kelve's connection and hook in it start again each time. With --agent,
  * Claude Code installs it here, unattended, and what it set up is checked.
- * Ports 4690 to 4692.
+ * With --check, the weekly check of the newcomer's path runs against the
+ * release served here, with a stand-in agent and no model. Ports 4690 to
+ * 4692, and 4680 and 4681 for the check.
  */
 async function newcomer() {
   const them = join(home, 'newcomer')
@@ -706,6 +710,20 @@ async function newcomer() {
     if (!file.startsWith(release) || !existsSync(file)) return res.writeHead(404).end()
     res.writeHead(200).end(readFileSync(file))
   }).listen(4692, '127.0.0.1')
+  if (flag('--check')) {
+    // The weekly check (.github/workflows/newcomer.yml), against this
+    // release, served here, rather than GitHub's latest.
+    say('', 'Checking the newcomer’s path, from the release served here…', '')
+    const checked = await new Promise<number | null>((ok) =>
+      spawn('bun', ['run', 'newcomer'], {
+        cwd: join(repo, 'web'),
+        stdio: 'inherit',
+        env: { ...process.env, NEWCOMER_INSTALLER: process.env.NEWCOMER_INSTALLER ?? `${site}/install.sh`, KELVE_RELEASES: site },
+      }).on('exit', ok),
+    )
+    releases.close()
+    process.exit(checked ?? 1)
+  }
   const theirGraph = 'http://127.0.0.1:4691'
   const graph = start(standInBin, ['--port', '4691'], 'newcomer-graph.log')
   await waitFor(`${theirGraph}/`, 'The stand-in hosted service')

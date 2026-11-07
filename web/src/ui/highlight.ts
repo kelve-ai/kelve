@@ -131,16 +131,24 @@ export function load(lang: string): Promise<void> {
  */
 export function useColours(lang: string | null | undefined): boolean {
   const [, bump] = useState(0)
+  const now = colours(lang) && ready(lang)
   useEffect(() => {
-    if (!colours(lang) || ready(lang)) return
+    if (!colours(lang)) return
     const on = () => bump((n) => n + 1)
+    // In by now, but not when this was drawn: it came before this could
+    // listen, so draw it again, coloured.
+    if (ready(lang)) {
+      if (!now) on()
+      return
+    }
     listeners.add(on)
     void load(lang)
     return () => {
       listeners.delete(on)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang])
-  return colours(lang) && ready(lang)
+  return now
 }
 
 /**

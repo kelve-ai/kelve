@@ -279,6 +279,15 @@ test('a change’s files sit inside their folders, and [ and ] step down them', 
   await expect(files.getByRole('button', { name: /fetch\.rs/ })).toHaveCount(0)
 })
 
+test('every line of a file is coloured, the lines it took out as well as those it kept', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/debrief/1?wide=1&file=README.md')
+  const code = page.getByRole('complementary', { name: 'The code' })
+  await expect(code.locator('.ln.ctx .hljs-section')).toHaveText('## Options')
+  await expect(code.locator('.ln.del .tx.code')).toHaveText('fetch gives up on the first failure.')
+  await expect(code.locator('.ln .tx:not(.code)')).toHaveCount(0)
+})
+
 test('what you corrected comes first: teach it as it stands, or say only here', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/debrief/1')
