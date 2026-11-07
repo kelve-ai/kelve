@@ -33,10 +33,10 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all --all-features --locked
       # New type files count too, so this asks git status rather than git diff.
-      - name: The web app's types and characters, and the graph's API document, match the code
+      - name: The web app's types and characters, and the hosted service's API document, match the code
         run: |
-          git status --porcelain web/src/api/gen web/src/ui/gen docs/graph-api.json
-          test -z "$(git status --porcelain web/src/api/gen web/src/ui/gen docs/graph-api.json)"
+          git status --porcelain web/src/api/gen web/src/ui/gen docs/hosted-api.json
+          test -z "$(git status --porcelain web/src/api/gen web/src/ui/gen docs/hosted-api.json)"
       # kelve and the stand-in hosted service, built by the tests, for the
       # end-to-end job, so the workspace is built once.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -107,7 +107,7 @@ jobs:
   # kelve as people use it, in a browser, against the kelve the Rust job
   # built from this checkout (a debug build reads web/dist from the checkout,
   # so the web app is built here), with a stand-in for the person's agent,
-  # the stand-in shared graph, and a fresh store: web/e2e.
+  # the stand-in hosted service, and a fresh store: web/e2e.
   e2e:
     name: End to end
     runs-on: ubuntu-latest

@@ -3,7 +3,7 @@
 //   small:  beside a line of words
 //   medium: a whole screen loading
 // `still` is the square at rest, for a page that's waiting rather than
-// loading. An entry being written shows its steps instead (Knowledge.tsx).
+// loading.
 
 export function Loader({ size = 'medium', label = 'Loading', still = false }: { size?: 'medium' | 'small'; label?: string; still?: boolean }) {
   return <span className={`ld-sq ${size}${still ? ' still' : ''}`} role={still ? 'img' : 'status'} aria-label={label} />
