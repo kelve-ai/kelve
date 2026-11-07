@@ -118,8 +118,14 @@
   .md-m { margin-top: 6px; }
 }
 @media (max-width: 640px) {
-  .hd { padding: 12px 16px; }
-  .hd-l { gap: 8px 16px; }
+  /* One row on a phone: Docs are a line in Settings, About, and Settings is its gear. */
+  .hd { padding: 12px 16px; gap: 8px 12px; }
+  .hd-l { gap: 8px 8px; }
+  .hd-nav { gap: 2px; font-size: 14px; }
+  .hd-nav a { padding: 6px 7px; }
+  .hd-docs { display: none; }
+  .hd-set { padding: 7px; }
+  .hd-set span { display: none; }
   .app-main { padding: 24px 16px 72px; }
   .stub h1 { font-size: 34px; line-height: 40px; }
   .sets-nav { flex: 1 1 100%; }

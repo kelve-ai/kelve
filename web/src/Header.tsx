@@ -53,8 +53,8 @@ export function Header({ here, example, bare, actions }: {
         ) : (
           <>
             <a className="hd-docs" href="https://kelve.ai/docs/" target="_blank" rel="noopener">Docs</a>
-            <a className="hd-set" href={hrefOf('settings/agent', example)} aria-current={here === 'settings' ? 'page' : undefined}>
-            {GEAR}Settings
+            <a className="hd-set" href={hrefOf('settings/agent', example)} aria-label="Settings" aria-current={here === 'settings' ? 'page' : undefined}>
+              {GEAR}<span>Settings</span>
             </a>
           </>
         )}

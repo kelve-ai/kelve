@@ -3,7 +3,7 @@
 // edge, or the side panel's right edge, to change it; what you set is kept
 // in this browser, for every pane of its kind.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 export type PaneKind = 'entry' | 'back' | 'side' | 'code'
 
@@ -41,8 +41,26 @@ function kept(): Record<PaneKind, number> {
   }
 }
 
+/** Narrower than this, the code goes under the reading rather than beside it (Debrief.tsx). */
+const PHONE = 1000
+
+/**
+ * What's kept, as it fits the window it's shown in: a code width set on a
+ * wide screen never squeezes the reading on a narrower one, and on a phone
+ * there's none, so the page lays the code out as a phone's.
+ */
+function fitting(w: Record<PaneKind, number>, windowWidth: number): Record<PaneKind, number> {
+  return {
+    ...w,
+    side: fitSide(w.side),
+    code: windowWidth < PHONE || !w.code ? 0 : Math.max(LEAST, Math.min(w.code, windowWidth - LEAVES)),
+  }
+}
+
 export function usePaneWidths(): [Record<PaneKind, number>, (kind: PaneKind, width: number) => void] {
-  const [widths, setWidths] = useState(kept)
+  const [set_, setWidths] = useState(kept)
+  const windowWidth = useWindowWidth()
+  const widths = useMemo(() => fitting(set_, windowWidth), [set_, windowWidth])
   const set = useCallback((kind: PaneKind, width: number) => {
     setWidths((w) => ({ ...w, [kind]: Math.round(width) }))
     try {

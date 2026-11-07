@@ -164,16 +164,25 @@ const Line = memo(function Line({ r, path, hover, pin }: {
   pin: (h: Hot) => void
 }) {
   const linked = r.linked
+  const pinIt = linked ? () => pin(linked) : undefined
   return (
     <div
       className={`ln ${CLASS[r.kind] ?? ''}${linked ? ' linked' : ''}${r.hot ? ' hot' : ''}`}
       data-f={path}
       data-n={r.n ?? undefined}
+      // A line a phrase leads to goes to its phrase: by a click, or Enter on it.
+      role={linked ? 'button' : undefined}
+      tabIndex={linked ? 0 : undefined}
       onMouseEnter={linked ? () => hover(linked) : undefined}
       onMouseLeave={linked ? () => hover(null) : undefined}
-      onClick={linked ? () => {
+      onClick={pinIt ? () => {
         const sel = window.getSelection()
-        if (!sel || sel.isCollapsed) pin(linked)
+        if (!sel || sel.isCollapsed) pinIt()
+      } : undefined}
+      onKeyDown={pinIt ? (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        pinIt()
       } : undefined}
     >
       <span className="num">{r.n ?? ''}</span>
@@ -413,7 +422,11 @@ export function Viewer({
     return () => window.removeEventListener('keydown', on)
   }, [])
 
-  const tree_ = (
+  // Handed over with nothing in it: said, with nothing to find.
+  const nothing = !!change && change.files === 0
+  const tree_ = nothing ? (
+    <p className="fnd">Nothing has changed.</p>
+  ) : (
     <>
       <label className="sr-only" htmlFor="v-find">Find a file</label>
       <input id="v-find" ref={findRef} className="field" placeholder="Find a file" aria-keyshortcuts="/" value={find} onChange={(e) => setFind(e.target.value)} />
@@ -462,7 +475,7 @@ export function Viewer({
           )}
           <span className="vw-t">
             {shown === 'file' && <><span className="path">{file}</span> {meta && <span className="ct"><span className="add-i">{plus(meta.added)}</span> <span className="del-i">{minus(meta.removed)}</span></span>}</>}
-            {shown === 'tree' && change && <>{counted(change.files)} <span className="ct"><span className="add-i">{plus(change.added)}</span> <span className="del-i">{minus(change.removed)}</span></span></>}
+            {shown === 'tree' && change && !nothing && <>{counted(change.files)} <span className="ct"><span className="add-i">{plus(change.added)}</span> <span className="del-i">{minus(change.removed)}</span></span></>}
           </span>
           {back && shown === 'file' && <button type="button" className="vb back" title={back.label} aria-keyshortcuts="b" onClick={back.go}>← {back.label}<Key k="b" /></button>}
           {!handover && <button type="button" className="vb" aria-keyshortcuts="f" onClick={() => onFull(!full)}>{full ? 'Back to reading' : 'Full width'}<Key k="f" /></button>}

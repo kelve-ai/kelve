@@ -16,6 +16,7 @@ import { met } from './screens/agent/looks'
 import { Header } from './Header'
 import { useLoad } from './useLoad'
 import { Loading } from './Loader'
+import { Toast } from './ui/kit'
 
 // The reader brings CodeMirror and its grammars: fetched only when something's open.
 const Reader = lazy(() => import('./reader/Reader').then((m) => ({ default: m.Reader })))
@@ -80,6 +81,27 @@ function Kelve() {
   return <Shell />
 }
 
+/**
+ * Work your agent handed over while you were meeting it: the tab stays on
+ * that (tabs.ts), and home says so once you're there, with the way to it.
+ */
+function useHandedWhileMeeting(meeting: boolean, atHome: boolean): [string | null, () => void] {
+  const [later, setLater] = useState<string | null>(null)
+  useEffect(() => {
+    if (!meeting) return
+    const on = (e: Event) => setLater((e as CustomEvent<string>).detail)
+    window.addEventListener('kelve-more-work', on)
+    return () => window.removeEventListener('kelve-more-work', on)
+  }, [meeting])
+  // Said on home; leaving home is having seen it.
+  const shown = !!later && atHome
+  useEffect(() => {
+    if (!shown) return
+    return () => setLater(null)
+  }, [shown])
+  return [shown ? later : null, () => setLater(null)]
+}
+
 /** Where an address kelve no longer has leads now: settings, and home for the start page. */
 function movedTo(screen: string, part?: string): string | null {
   if (screen === 'you') return `#/settings/${part === 'reading' || part === 'marks' ? 'reading' : 'agent'}`
@@ -106,6 +128,7 @@ function Shell() {
   useEffect(() => {
     if (moved) location.replace(moved)
   }, [moved])
+  const [handed, seen] = useHandedWhileMeeting(route?.screen === 'welcome', route?.screen === 'home')
   if (screen === 'o' && Number(a) > 0)
     return (
       <Suspense fallback={<Loading />}>
@@ -114,7 +137,16 @@ function Shell() {
     )
   // Someone new meets their agent first: home, until they have.
   if (route?.screen === 'home' && !settings.data) return <Loading />
-  if (route) return <Screen route={route} />
+  if (route) {
+    return (
+      <>
+        <Screen route={route} />
+        {handed && (
+          <Toast action={{ label: 'See it', run: () => { seen(); location.hash = handed } }}>Your agent handed work over while you were meeting it.</Toast>
+        )}
+      </>
+    )
+  }
   if (moved) return <Loading />
   return (
     <div className="app">
