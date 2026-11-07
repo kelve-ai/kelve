@@ -525,6 +525,78 @@ async fn signing_out_forgets_the_key_and_a_refused_sign_in_says_what_to_do() {
     assert_eq!(stopped["waiting"], false);
 }
 
+impl Kelve {
+    /// Signs in, and keeps what a run needs for the account: an API key, a
+    /// subscription's token, and a run made with them.
+    async fn signed_in_with_keys(&self) {
+        self.sign_in().await;
+        for (kind, key) in [("apiKey", "sk-test-1"), ("subscription", "sk-test-sub")] {
+            let kept = json!({ "provider": "anthropic", "kind": kind, "key": key });
+            self.json("POST", "/api/hosted/keys", Some(kept)).await;
+        }
+        let mut conn = self.app.db.acquire().await.unwrap();
+        let run = kelve_store::hosted::Run {
+            id: "run1".into(),
+            kind: "rust".into(),
+            kind_name: "Rust".into(),
+            agent: "claude-code".into(),
+            agent_name: "Claude Code".into(),
+            model: "claude-sonnet-5-6".into(),
+            model_name: "Sonnet 5.6".into(),
+            provider: "anthropic".into(),
+            provider_name: "Anthropic".into(),
+            state: "finished".into(),
+            score: None,
+            score_view: None,
+            at: 0,
+        };
+        kelve_store::hosted::add(&mut conn, &run).await.unwrap();
+        drop(conn);
+        let account = self.json("GET", "/api/hosted", None).await;
+        assert_eq!(account["keys"].as_array().unwrap().len(), 2);
+    }
+
+    /// Whether nothing kept for the account is left: its key, the person's
+    /// keys and tokens for runs, and the runs.
+    async fn forgot_the_account(&self) {
+        for name in [
+            "keys.hosted",
+            "keys.provider.anthropic",
+            "keys.subscription.anthropic",
+        ] {
+            assert_eq!(self.sealed(name).await, None, "{name} is forgotten");
+        }
+        let mut conn = self.app.db.acquire().await.unwrap();
+        assert_eq!(
+            kelve_store::hosted::get(&mut conn, "run1").await.unwrap(),
+            None
+        );
+        drop(conn);
+        let account = self.json("GET", "/api/hosted", None).await;
+        assert_eq!(account["keys"], json!([]));
+    }
+}
+
+#[tokio::test]
+async fn signing_out_forgets_the_keys_kept_for_runs() {
+    let k = Kelve::new().await;
+    k.signed_in_with_keys().await;
+    let out = k.json("POST", "/api/hosted/signout", None).await;
+    assert_eq!(out["signedIn"], false);
+    assert_eq!(out["keys"], json!([]));
+    k.forgot_the_account().await;
+}
+
+#[tokio::test]
+async fn deleting_the_account_forgets_the_keys_kept_for_runs() {
+    let k = Kelve::new().await;
+    k.signed_in_with_keys().await;
+    let gone = k.json("POST", "/api/hosted/account/delete", None).await;
+    assert_eq!(gone["signedIn"], false);
+    assert_eq!(gone["keys"], json!([]));
+    k.forgot_the_account().await;
+}
+
 #[tokio::test]
 async fn without_kelve_ai_there_is_nothing_to_sign_in_to() {
     let graph = StandIn::start().await.unwrap();

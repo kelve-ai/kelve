@@ -533,7 +533,6 @@ pub async fn job(app: &Shared, job: &jobs::Job) -> pipeline::Result<Then> {
                 From::Edit(_) => "Learning from what the person changed".into(),
                 From::Debrief(_) => "Adding what the person sent to their skills".into(),
             },
-            idea: None,
             opened: None,
             material,
             schema: schema(),

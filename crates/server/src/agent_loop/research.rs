@@ -189,7 +189,6 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
                 "Looking into “{}”",
                 kelve_core::text::clip(&decision.title, 80)
             ),
-            idea: None,
             opened,
             material,
             schema: schema(),

@@ -22,7 +22,6 @@ export type State = {
 
 export function states(): State[] {
   return [
-    { name: 'moved', title: 'A tab whose thing kelve showed again in a newer one', path: '#/example/moved' },
     // kelve's screens under its header (Shell).
     { name: 'home', title: 'Home: your agent and how far it’s come, the one thing to do next, and what happened lately', path: '#/example/home', phone: true },
     { name: 'home-clear', title: 'Home: nothing to do, so no next line', path: '#/example/home?as=clear', phone: true },

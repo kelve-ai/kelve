@@ -474,7 +474,7 @@ kelve's rules (`AGENTS.md`) change in four places. They need deciding and writin
 | Showing work as it's finished (handoff) | **Keep, changed** | Opens the debrief, and now records what was handed over, to compare with what you commit |
 | Notes: with the work, just for you, and for the agent | **Drop** | They don't fit the app. To change the work, you tell your agent |
 | Reading changes from git, reading files with secrets masked, fencing | **Keep** | The material for every job |
-| `marks.md` | **Keep, changed** | Kept by kelve, never asked for: "I know this" adds to it, and it says which ideas are new to you, when research explains them. Taken to be `working` until told more |
+| `marks.md` | **Keep, changed** | Kept by kelve, never asked for: a plain list of the ideas you know, which "I know this" adds to. It says which ideas are new to you, when research explains them. Levels, areas and the rest of v1's shape are gone; of an older file, only `never` is read |
 | `kelve marks`, the `marks` and `set_marks` tools, the What kelve marks page | **Drop** | Nothing asks how much to mark any more. Settings still lists the ideas you know, to take one back |
 | The store, SQLite | **Keep, changed** | New tables for candidates, lines, tests and scores |
 | Reading jobs, the way in, reading plainly | **Drop** | The debrief needs none of it |

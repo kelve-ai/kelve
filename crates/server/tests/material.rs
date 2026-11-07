@@ -264,7 +264,7 @@ async fn each_jobs_material_uses_only_the_tags_its_instructions_name_and_a_debri
     let job = agent::next(&app, &only(again.id)).await.unwrap().unwrap();
     let found = tags_in(&job.material);
     assert_eq!(found, named(DEBRIEF), "{found:?}");
-    agent::put_aside(&app, job.job).await.unwrap();
+    common::put_aside(&app, job.job).await;
 
     // Research and an explanation: their tags, and no others.
     let decision = {
@@ -296,7 +296,7 @@ async fn each_jobs_material_uses_only_the_tags_its_instructions_name_and_a_debri
                 agent::hand_in(&app, &common::caller(), job.job, json!({ "explanation": "Exponential backoff waits longer after each failure, so a busy server gets room to recover before the next try." })).await.unwrap();
             }
             _ => {
-                agent::put_aside(&app, job.job).await.unwrap();
+                common::put_aside(&app, job.job).await;
                 continue;
             }
         }

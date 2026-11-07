@@ -213,7 +213,7 @@ pub enum ServerEvent {
     },
 }
 
-/// A job kept for the person's agent, as the reader lists them.
+/// A job kept for the person's agent, as `kelve kept` lists them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -224,8 +224,6 @@ pub struct Kept {
     pub kind: String,
     /// What it's for: "Debriefing kelve since main".
     pub about: String,
-    /// The idea it's for, by key, when it's for one.
-    pub idea: Option<String>,
     /// Whether the agent has it now.
     pub taken: bool,
 }

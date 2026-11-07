@@ -28,13 +28,8 @@ pub use kelve_core::instructions::{DEBRIEF, EXPLAIN, LEARN, RESEARCH};
 pub enum Priority {
     /// What the person is looking at.
     Now = 0,
-    /// What they kept for their agent: an idea they opened with no entry.
-    Kept = 1,
     /// The rest of what they opened.
     Rest = 2,
-    /// What no one asked for yet, after every file is read: tracing below
-    /// an idea someone opened. Opening one of those ideas moves it up.
-    Later = 3,
 }
 
 /// A job for the agent.
@@ -45,7 +40,6 @@ pub struct Ask {
     /// What it's for, in a few words, for the person and the agent:
     /// "Reading anthropic.rs".
     pub about: String,
-    pub idea: Option<String>,
     pub opened: Option<i64>,
     /// What the agent is given. Anything from the person's files or the
     /// web in it is fenced.
@@ -116,8 +110,8 @@ pub async fn ask(
             agent: kept.agent.clone(),
         }));
     }
-    // Asked again while it's kept, or taken off the list by the person,
-    // where it stays: nothing new to tell the reader.
+    // Asked again while it's kept, or taken off the list, where it stays:
+    // nothing new to tell the reader.
     let new = kept
         .as_ref()
         .is_none_or(|k| k.state == "dropped" && k.taken_off_at.is_none());
@@ -127,7 +121,6 @@ pub async fn ask(
             key: key.to_string(),
             kind: ask.kind.to_string(),
             about: kelve_core::text::clip(&ask.about, 120),
-            idea: ask.idea,
             opened: ask.opened,
             material: ask.material.to_string(),
             schema: ask.schema.to_string(),
@@ -260,7 +253,7 @@ pub async fn next(app: &Shared, caller: &Caller) -> ApiResult<Option<Job>> {
 }
 
 /// The next job, as `next` gives it; after the job `after`, the next for
-/// the same file or the same idea first, so one agent takes it straight on.
+/// the same file first, so one agent takes it straight on.
 pub async fn next_after(
     app: &Shared,
     caller: &Caller,
@@ -445,25 +438,4 @@ fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), 
         kelve_core::instructions::DRAW => crate::your_agent::shape(value),
         _ => Ok(()),
     }
-}
-
-/// Takes a job off the list: the person doesn't want it done. Asked for
-/// again, it stays off, until they keep it for the agent again.
-pub async fn put_aside(app: &Shared, job: i64) -> ApiResult<()> {
-    let mut conn = app.db.acquire().await?;
-    if !asks::drop(&mut conn, job).await? {
-        return Err(ApiError::not_found(
-            "That isn't waiting for your agent any more.",
-        ));
-    }
-    drop(conn);
-    app.publish(ServerEvent::Asks);
-    Ok(())
-}
-
-/// Moves what the person is looking at up the agent's list.
-pub async fn hurry(app: &Shared, idea: Option<&str>, opened: Option<i64>) -> ApiResult<()> {
-    let mut conn = app.db.acquire().await?;
-    asks::hurry(&mut conn, idea, opened).await?;
-    Ok(())
 }
