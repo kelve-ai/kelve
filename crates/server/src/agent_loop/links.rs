@@ -243,9 +243,13 @@ pub async fn sync_setting(app: &Shared) {
     if app.settings().skills_folder == on {
         return;
     }
-    let mut s = (*app.settings()).clone();
-    s.skills_folder = on;
-    if let Err(e) = app.save_settings(s).await {
+    let kept = app
+        .update_settings(|s| {
+            s.skills_folder = on;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = kept {
         tracing::warn!(error = %e.message, "couldn't keep whether skills are linked");
     }
 }

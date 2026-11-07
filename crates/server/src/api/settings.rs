@@ -78,9 +78,8 @@ pub async fn post(
     if let Some(on) = change.hook {
         set_hook(&app, on)?;
     }
-    let mut settings = (*app.settings()).clone();
-    settings.apply(change).map_err(ApiError::bad_request)?;
-    app.save_settings(settings).await?;
+    app.update_settings(|s| s.apply(change).map_err(ApiError::bad_request))
+        .await?;
     app.publish(ServerEvent::Settings);
     Ok(Json(view(&app)))
 }
