@@ -20,6 +20,7 @@ import { useLoad } from '../useLoad'
 import { START_NOW } from '../agentNow'
 import { Fits } from './Fits'
 import { SkillEdit } from './SkillEdit'
+import { PART_WORDS } from '../ui/partWords'
 
 export type SkillsRoute = Extract<Route, { screen: 'skills' | 'skill' | 'skill-edit' | 'skill-new' | 'skill-suggested' | 'fits' }>
 
@@ -155,23 +156,12 @@ function Side({ list, current, example }: { list: SkillsView; current: string; e
   )
 }
 
-/** What each state of a part is called. */
-const LABEL: Record<PartCheck, string> = {
-  notChecked: 'Not checked yet',
-  waiting: 'Waiting for your agent',
-  checking: 'Checking now',
-  works: 'Works',
-  noDifference: 'Makes no difference',
-  failed: 'Failed',
-  held: 'Held in your work',
-}
-
 /** A part's state: a dot, and its word. */
 export function PartState({ check, hide }: { check: PartCheck; hide?: boolean }) {
   return (
     <span className={`sk-st ${check}`}>
       <i className={`sk-dot${check === 'checking' ? ' sk-dot-spin' : ''}`} aria-hidden="true" />
-      <span className={hide ? 'sk-stw' : undefined}>{LABEL[check]}</span>
+      <span className={hide ? 'sk-stw' : undefined}>{PART_WORDS[check]}</span>
     </span>
   )
 }

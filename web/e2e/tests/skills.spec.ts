@@ -115,7 +115,7 @@ test('a skill shows rendered and as its SKILL.md, is edited, and a part taken ou
   // Checked, and it made no difference: taken out, and back with Undo.
   sql(`update parts set state = 'no_difference', note = 'The same on both past tasks, with or without it' where key = 'never unwrap outside tests' and skill = (select id from skills where name = ${q(name)})`)
   await page.reload()
-  await expect(note(page, 'Never unwrap outside tests')).toContainText('Makes no difference')
+  await expect(note(page, 'Never unwrap outside tests')).toContainText('Changed nothing')
   await note(page, 'Never unwrap outside tests').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Removed from Style.' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Never unwrap outside tests' })).toHaveCount(0)

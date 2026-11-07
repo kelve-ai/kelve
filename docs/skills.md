@@ -385,7 +385,8 @@ A part of a skill earns its place by changing what your agent does. A **skill ch
 | Asked for, and no agent has taken it | Waiting for your agent, and how to start it, or that no agent is connected | Tell your agent, connect one, or stop it |
 | An agent is doing it | Checking now, with how many past tasks are redone | Wait, or stop it |
 | It changes what your agent does | Works | Nothing: it stays |
-| Your agent does it anyway | Makes no difference | Remove it, or keep it anyway |
+| Your agent followed it in two pieces of real work, as debriefs said | Held | Nothing: it counts without a redo |
+| Your agent does it anyway | Changed nothing | Remove it, or keep it anyway |
 | Your agent still got it wrong, with the part | Failed, with what happened and a clearer wording from your agent | Use that wording, write your own, or remove it |
 
 Checks cost runs of your agent, so kelve batches them, says roughly what a check will use before it starts, and runs them only when you agree: at the end of the debrief that taught them, on home, or on the skills page. What checks find comes back to you where you are: on home, as the next thing to do when a part changed nothing, with the meter beside your agent moving; on the skills page, beside each part; and through kelve's hook, once, so your agent tells you in a line before its next piece of work.

@@ -472,13 +472,14 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             ),
             _ => (
                 TimelineKind::Check,
+                // The part's state, in the one word every page uses for it.
                 format!(
-                    "Checked {}: {}",
+                    "Checked “{}”: {}",
                     e.heading,
                     match e.verdict.as_str() {
-                        "works" => "it makes a difference",
-                        "no_difference" => "your agent does it anyway",
-                        _ => "your agent still gets it wrong",
+                        "works" => "Works",
+                        "no_difference" => "Changed nothing",
+                        _ => "Failed",
                     }
                 ),
             ),

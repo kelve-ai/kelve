@@ -77,6 +77,8 @@
 .ya-row .mono { font-family: var(--mono); font-size: 15.5px; }
 .ya-row .chev { color: var(--placeholder); transition: transform 0.12s ease, color 0.12s ease; }
 .ya-row:hover .chev { color: var(--ink); transform: translateX(2px); }
+.ya-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 4px; padding: 0; list-style: none; font-size: 13.5px; line-height: 20px; color: var(--quiet); }
+.ya-key li { display: flex; align-items: center; gap: 7px; }
 .psqs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 220px; }
 .psq { display: block; width: 13px; height: 13px; border-radius: 3px; }
 .psq.works { background: var(--better); }

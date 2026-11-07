@@ -18,6 +18,7 @@ import { START_NOW } from '../agentNow'
 import { Grip, usePaneWidths } from '../reader/widths'
 import { firstText, ideaQuestion, NotePage, type NotebookActs } from './Notebook'
 import { Key, keyOf } from '../ui/keys'
+import { PART_WORDS } from '../ui/partWords'
 import { filesInOrder, keepDiffs, type Hot, hotKey, linesOf, type ViewItem, Viewer, type Zoom } from './Viewer'
 
 const params = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
@@ -403,14 +404,7 @@ function EndSkill({ skill, title, mine, example }: { skill: string; title: strin
   )
 }
 
-const CHECK: Record<string, string> = {
-  works: 'Works',
-  noDifference: 'Changed nothing',
-  notChecked: 'Not checked yet',
-  failed: 'Didn’t work',
-  checking: 'Checking',
-  waiting: 'Waiting for your agent',
-}
+const CHECK: Record<string, string> = PART_WORDS
 
 // ---------------------------------------------------------------- ready
 

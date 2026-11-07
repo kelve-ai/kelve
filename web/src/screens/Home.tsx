@@ -244,9 +244,10 @@ function Next({ next, example, busy, run, putOff, seen }: {
 
 /** How far along the four steps a first skill is. */
 export function PathBars({ done }: { done: number }) {
+  const word = (i: number) => (i < done ? 'Done' : i === done ? 'Now' : 'To come')
   return (
-    <span className="bars" aria-hidden="true">
-      {[0, 1, 2, 3].map((i) => <i key={i} className={i < done ? 'on' : i === done ? 'now' : ''} />)}
+    <span className="bars" role="img" aria-label={`${done} of 4 steps done`}>
+      {[0, 1, 2, 3].map((i) => <i key={i} className={i < done ? 'on' : i === done ? 'now' : ''} title={`Step ${i + 1}: ${word(i)}`} />)}
     </span>
   )
 }
