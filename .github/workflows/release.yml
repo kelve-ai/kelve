@@ -98,6 +98,23 @@ jobs:
           sha256sum kelve-* > SHA256SUMS
           gh release upload "$GITHUB_REF_NAME" SHA256SUMS --repo "$GITHUB_REPOSITORY"
       - run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+      # kelve.ai builds from the release just published, so its installer
+      # and example are this kelve within minutes (kelve-site/DEPLOY.md). A
+      # workflow's own token can't send another repository an event, so this
+      # takes a token kept as KELVE_SITE_DEPLOY; without one, the site
+      # deploys on its next push, or by hand, and the release is no less
+      # published.
+      - name: Deploy kelve.ai
+        env:
+          GH_TOKEN: ${{ secrets.KELVE_SITE_DEPLOY }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No KELVE_SITE_DEPLOY secret: kelve.ai deploys on its next push, or by hand."
+            exit 0
+          fi
+          gh api repos/kelve-ai/kelve-site/dispatches \
+            -f event_type=kelve-released \
+            -f "client_payload[ref]=$GITHUB_REF_NAME"
 
   # Installed as people install it, from the release just published: the
   # scripts in this tag, the builds from GitHub. Installing needs the
