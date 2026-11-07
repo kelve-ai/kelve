@@ -108,4 +108,11 @@ pub fn router() -> Router<Shared> {
         .route("/fits", get(skills::fits))
         .route("/fits/start", post(skills::fits_start))
         .route("/fits/{id}/pick", post(skills::fits_pick))
+        // An address under /api that isn't one of these is an error, never
+        // the web app's page.
+        .fallback(no_such)
+}
+
+async fn no_such() -> crate::error::ApiError {
+    crate::error::ApiError::not_found("kelve has no such address.")
 }
