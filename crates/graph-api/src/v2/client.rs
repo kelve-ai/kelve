@@ -44,12 +44,7 @@ impl From<one::Error> for Error {
         match e {
             one::Error::Unreachable => Error::Unreachable,
             one::Error::Busy { after } => Error::Busy { after },
-            one::Error::Enough(limit) => Error::Limited {
-                said: limit.to_string(),
-                after: limit.after,
-            },
             one::Error::Limited { said, after } => Error::Limited { said, after },
-            one::Error::ReadsUsed { after } => Error::Busy { after: Some(after) },
             one::Error::SignIn => Error::SignIn,
             one::Error::Refused { status, said } => Error::Refused { status, said },
             one::Error::Unreadable => Error::Unreadable,
@@ -93,7 +88,7 @@ impl Client {
         &self,
         build: impl Fn() -> reqwest::RequestBuilder,
     ) -> Result<Option<T>> {
-        Ok(self.one.send_as(build, false).await?)
+        Ok(self.one.send_as(build).await?)
     }
 
     /// Where to send the person's browser to sign in: on to GitHub, or

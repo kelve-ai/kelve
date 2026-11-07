@@ -9,7 +9,7 @@ Thanks for wanting to help. kelve is small on purpose: every change should make 
 
 ## Running it
 
-You need Rust (stable) and [Bun](https://bun.sh); for the browser tests, Playwright's Chromium and WebKit, and for the screenshot tests, Docker. [Developing kelve](docs/developing.md) says how to run it from source beside a kelve you use, with a stand-in shared graph and a stand-in agent that cost nothing.
+You need Rust (stable) and [Bun](https://bun.sh); for the browser tests, Playwright's Chromium and WebKit, and for the screenshot tests, Docker. [Developing kelve](docs/developing.md) says how to run it from source beside a kelve you use, with a stand-in hosted service and a stand-in agent that cost nothing.
 
 ## Checks
 
@@ -25,7 +25,7 @@ cd web && bun run e2e
 cd web && bun run looks
 ```
 
-`cargo test` writes the web app's types (`web/src/api/gen`) and the hosted service's API documents (`docs/hosted-api.json`, `docs/graph-api.json`) from the Rust: commit them with the change. After a change meant to show, take the screenshots again with `bun run looks --update-snapshots`, look at each that changed, and commit them. After changing a dependency, run `bun run notices` in `web/` and commit `THIRD_PARTY_NOTICES.md`.
+`cargo test` writes the web app's types (`web/src/api/gen`) and the hosted service's API document (`docs/hosted-api.json`) from the Rust: commit them with the change. After a change meant to show, take the screenshots again with `bun run looks --update-snapshots`, look at each that changed, and commit them. After changing a dependency, run `bun run notices` in `web/` and commit `THIRD_PARTY_NOTICES.md`.
 
 ## Pull requests
 

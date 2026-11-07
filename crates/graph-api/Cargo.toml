@@ -10,7 +10,7 @@ repository.workspace = true
 [features]
 # A graph that lives in memory, speaking the same API, for tests.
 stand-in = ["dep:axum"]
-# The API's OpenAPI document (`openapi::document`).
+# The API's OpenAPI document (`v2::openapi::document`).
 openapi = ["dep:utoipa", "kelve-core/openapi"]
 
 [dependencies]
@@ -24,8 +24,6 @@ tokio = { workspace = true }
 getrandom = { workspace = true }
 sha2 = { workspace = true }
 base64 = { workspace = true }
-voprf = { workspace = true }
-rand_core = { workspace = true }
 axum = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
 
