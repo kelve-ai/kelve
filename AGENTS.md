@@ -68,7 +68,7 @@ crates/server   The local service: the jobs it keeps for the person's agent (age
                 in, and the web app, on one port.
 crates/cli      The `kelve` command: open and diff (starting kelve in the background), serve,
                 status, stop, update; setup and hook, to set it up; and for the person's agent,
-                mcp (kelve's tools over MCP), job, kept, moment (what the hook runs) and worktree.
+                mcp (kelve's tools over MCP), job, kept and moment (what the hook runs).
 web/            The web app: home, debriefs, skills, your agent and settings. web/e2e tests it in
                 a browser.
 dev/            One command for developing kelve (bun dev/kelve.ts), and the example project its
