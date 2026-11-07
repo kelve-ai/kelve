@@ -182,11 +182,12 @@ pub async fn on_file(app: &Shared, session: &str, cwd: &str, file: &str) -> ApiR
 static TOLD: LazyLock<Mutex<HashMap<String, i64>>> = LazyLock::new(Default::default);
 
 /// As the agent's turn ends: a line when kelve's jobs of the loop wait for
-/// it that it hasn't been told of, so it does them before going quiet.
+/// it that it hasn't been told of, so it does them before going quiet. Only
+/// the jobs for its own work, or its repositories: never another project's.
 pub async fn waiting(app: &Shared, session: &str) -> ApiResult<String> {
     let n = {
         let mut conn = app.db.acquire().await?;
-        store::waiting_jobs(&mut conn).await?
+        store::waiting_jobs_for(&mut conn, session).await?
     };
     let Ok(mut told) = TOLD.lock() else {
         return Ok(String::new());

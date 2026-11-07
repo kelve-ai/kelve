@@ -4,6 +4,8 @@
 //! session through the hook, changes kelve made to skill files, and the
 //! past task each piece of work becomes.
 
+use sqlx::Connection;
+
 use crate::candidates::Evidence;
 use crate::checks::{self, NewTask, PastTask};
 use crate::{Conn, Result, now};
@@ -25,6 +27,21 @@ pub async fn set_due(conn: &mut Conn, handover: i64, due: bool, why: &str) -> Re
 /// new. Bringing it up to date sets it waiting again, with its tries
 /// forgotten.
 pub async fn debrief_for_work(
+    conn: &mut Conn,
+    handover: i64,
+    root: &str,
+    branch: &str,
+    session: &str,
+) -> Result<(i64, bool)> {
+    // Finding the open debrief and making one are one step, so two handovers
+    // of the same work at once can't each make their own.
+    let mut tx = conn.begin_with("begin immediate").await?;
+    let found = debrief_for_work_in(&mut tx, handover, root, branch, session).await?;
+    tx.commit().await?;
+    Ok(found)
+}
+
+async fn debrief_for_work_in(
     conn: &mut Conn,
     handover: i64,
     root: &str,
@@ -425,13 +442,22 @@ pub async fn kept_at(conn: &mut Conn, handover: i64, kept: &str) -> Result<u64> 
     Ok(done.rows_affected())
 }
 
-/// The jobs of the agent loop waiting for the agent: debriefs, research,
-/// explanations and learning.
-pub async fn waiting_jobs(conn: &mut Conn) -> Result<i64> {
+/// The jobs of the agent loop waiting for a session's agent: debriefs,
+/// research, explanations and learning, for what it handed over or anything
+/// in the repositories it works in, and for nothing opened in particular.
+/// Never another project's: an agent isn't held for a debrief that isn't its
+/// to write.
+pub async fn waiting_jobs_for(conn: &mut Conn, session: &str) -> Result<i64> {
     Ok(sqlx::query_scalar(
-        "select count(*) from asks where state = 'waiting'
-           and kind in ('debrief', 'learn', 'research', 'explain')",
+        "select count(*) from asks a where a.state = 'waiting'
+           and a.kind in ('debrief', 'learn', 'research', 'explain')
+           and (a.opened is null
+                or a.opened in (select opened from handovers where session = ?1 and opened is not null)
+                or a.opened in (select o.id from opened o where o.root in
+                      (select root from handovers where session = ?1
+                       union select root from touched where session = ?1)))",
     )
+    .bind(session)
     .fetch_one(&mut *conn)
     .await?)
 }
@@ -563,6 +589,68 @@ mod tests {
         )
         .await
         .expect("handed over")
+    }
+
+    #[tokio::test]
+    async fn a_session_is_told_of_the_jobs_waiting_for_its_own_work_and_its_repositories() {
+        let pool = memory().await.expect("a store");
+        let mut conn = pool.acquire().await.expect("a connection");
+        let mine = crate::reader::open(&mut conn, "change", "/w", "", "since main", "w")
+            .await
+            .expect("opened");
+        let theirs = crate::reader::open(&mut conn, "change", "/elsewhere", "", "since main", "e")
+            .await
+            .expect("opened");
+        let ask = |key: &str, opened: Option<i64>| crate::asks::New {
+            key: key.into(),
+            kind: "debrief".into(),
+            about: key.into(),
+            material: "{}".into(),
+            schema: "{}".into(),
+            resume_kind: "debrief".into(),
+            resume_payload: "{}".into(),
+            priority: 0,
+            opened,
+            idea: None,
+            resume_key: None,
+            follows: None,
+        };
+        for (key, opened) in [
+            ("mine", Some(mine)),
+            ("theirs", Some(theirs)),
+            ("anyone's", None),
+        ] {
+            crate::asks::add(&mut conn, &ask(key, opened))
+                .await
+                .expect("asked");
+        }
+        // Nothing of its own yet: only what's for nothing in particular.
+        assert_eq!(waiting_jobs_for(&mut conn, "s").await.expect("counted"), 1);
+        handovers::add(
+            &mut conn,
+            &NewHandover {
+                opened: Some(mine),
+                root: "/w",
+                session: "s",
+                change: "since main",
+                ..Default::default()
+            },
+            &[],
+        )
+        .await
+        .expect("handed over");
+        assert_eq!(waiting_jobs_for(&mut conn, "s").await.expect("counted"), 2);
+        // Another session working in the other repository is told of its jobs.
+        crate::moments::touch(&mut conn, "t", "/elsewhere", "a.rs", true)
+            .await
+            .expect("touched");
+        assert_eq!(waiting_jobs_for(&mut conn, "t").await.expect("counted"), 2);
+        assert_eq!(
+            waiting_jobs_for(&mut conn, "nobody")
+                .await
+                .expect("counted"),
+            1
+        );
     }
 
     #[tokio::test]

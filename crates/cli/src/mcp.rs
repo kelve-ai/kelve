@@ -4,13 +4,18 @@
 //! this computer's secret.
 //!
 //! The tools: `open`, to show the person something; `next_job` and
-//! `hand_in`, to do kelve's work; `kept`, to see what's waiting; `skills`, for
-//! the person's skills when kelve's hook didn't give them; and `update`, to
-//! update kelve once the person says yes. When a newer kelve is out, the
-//! end of one tool's answer says so, once for each version.
+//! `hand_in`, to do kelve's work; `skills`, for the person's skills when
+//! kelve's hook didn't give them; and `update`, to update kelve once the
+//! person says yes. When a newer kelve is out, the end of one tool's answer
+//! says so, once for each version, asked about once an hour. When kelve
+//! itself was updated since these tools started, they start the new binary
+//! in their place at the next call, so the session goes on with the new
+//! kelve; where that can't be done, they say so once.
 
+use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use serde_json::{Value, json};
@@ -21,22 +26,52 @@ use crate::client::Kelve;
 /// The versions of MCP this speaks, newest first.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-/// What the agent is told of kelve when it connects.
-const INSTRUCTIONS: &str = "kelve turns what the person you're working with knows into skills their agents use, and shows them what you did and why. Use kelve's tools to hand over your work when you've finished it, and to do the jobs kelve keeps for you. When you've finished what they asked, and it changed files they'd want to see, yours or a subagent's, hand it over in kelve, once, before you hand back to them, without being asked: open, with what: worktree and the branch it'll merge into as base, in a worktree or not; or, in a folder that isn't in a git repository, what: files, with every file you've changed. Give it a short title, and a line on what you changed and why that names any call you made. Hand over once, at the end of your turn: not after each edit, and not when you stop to ask them something. open starts kelve if it isn't running, and shows work in the kelve tab they have open, or else a new browser tab: never start or open kelve another way as well, such as `kelve serve`, `kelve open` or `kelve diff`. It's the same work in kelve each time, brought up to date, so hand it over again only when it has changed since: committing it, pushing it or opening a pull request changes nothing in it. When they ask to see something else, such as a folder, a file or the whole repository, open that. When they say \"Open kelve\", or ask to see kelve itself, use open with what: home and nothing else: it opens kelve at home, and the first time they'll meet it there. When open says a debrief is due, write it straight away, before you hand back to them, while you remember why you did each thing: take the job with next_job, giving for the number open gave, write it as the job says, and hand it in with hand_in, giving for too. When they ask for a debrief, as \"debrief this\", hand the work over with debrief: true. kelve's other jobs wait until you've finished what you're doing: looking into a decision, explaining an idea, and adding what the person showed they want to their skills. When kelve's hook says jobs are waiting, or they say \"Do kelve's jobs\", or ask you to do what's waiting in kelve, take them with next_job, do each as it says, and hand each in with hand_in, until there are none: for one thing, with its number, give that number as for; with none, leave for out. When kelve says it's still preparing the next part, call next_job again with the same for. The person's skills come to you through kelve's hook as you work: follow them as theirs. When the hook didn't give them, or names one there was no room for, read them with skills. What kelve keeps in the project's `.kelve/`, the project's skills, goes with the work: commit it with what you changed, and never add it to `.gitignore`. When they ask about kelve itself, such as what it does, how to set it up or what it keeps, read https://kelve.ai/llms.txt, which lists every page of kelve's docs as Markdown, then the pages that answer it, and answer from them. Then tell them, in a sentence, what you did.";
+/// What the agent is told of kelve when it connects: what kelve is, and one
+/// procedure, in the order things happen.
+const INSTRUCTIONS: &str = "kelve turns what the person you're working with knows into skills their agents use, and shows them what you did and why. Its tools: open, next_job, hand_in, skills and update.
+
+Handing work over. When you've finished what they asked and it changed files, yours or a subagent's, show it in kelve once, before you hand back to them, without being asked: open with what: worktree and the branch it'll merge into as base, in a worktree or not; outside a git repository, what: files with every file you changed. Give a short title and a line on what you changed and why. Not after each edit, not when you stop to ask them something, and not again for a commit, a push or a pull request: it's the same work in kelve, brought up to date. open starts kelve if it isn't running; never start or open kelve another way.
+
+The debrief. When open says a debrief is due, write it straight away, while you remember why you did each thing: next_job with for: the number open gave, write it as the job says, then hand_in with the same for. When they say \"debrief this\", open with debrief: true.
+
+kelve's other jobs, research, explanations and learning from what they corrected, wait until you've finished. When kelve's hook says jobs are waiting, or they ask you to do kelve's jobs: next_job, do it as it says, hand_in, until there are none; with for when they give a number. When kelve says it's still preparing the next part, call next_job again.
+
+Their skills come through kelve's hook as you work: follow them as theirs. When it didn't give them, or names one there was no room for, read them with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
+
+When they say \"Open kelve\", use open with what: home and nothing else. When they ask to see something else, such as a file or the whole repository, open that. Asked about kelve itself, read https://kelve.ai/llms.txt and the pages that answer. Then tell them, in a sentence, what you did.";
 
 /// How long a call to kelve may take: handing in an answer runs the work
 /// it was for.
 const WAIT: Duration = Duration::from_secs(120);
+
+/// The agent's name, passed to the new binary as these tools start it in
+/// their place, so it needn't be told again; and the call that was read
+/// before starting it, for the new binary to answer first.
+const AGENT_VAR: &str = "KELVE_MCP_AGENT";
+const PENDING_VAR: &str = "KELVE_MCP_PENDING";
 
 /// Runs kelve's tools on standard input and output until the agent closes
 /// them.
 pub async fn serve() -> anyhow::Result<()> {
     crate::open::started().await?;
     let kelve = Kelve::new(WAIT)?;
+    let started = Started::now();
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut out = tokio::io::stdout();
-    let mut agent = "agent".to_string();
-    while let Some(line) = lines.next_line().await? {
+    let mut agent = std::env::var(AGENT_VAR).unwrap_or_else(|_| "agent".to_string());
+    // Started in an older kelve's place: the call it read is answered first.
+    let mut pending = std::env::var(PENDING_VAR).ok();
+    if pending.is_some() {
+        hello(&kelve, &agent).await;
+    }
+    loop {
+        let line = match pending.take() {
+            Some(line) => line,
+            None => match lines.next_line().await? {
+                Some(line) => line,
+                None => break,
+            },
+        };
         if line.trim().is_empty() {
             continue;
         }
@@ -53,6 +88,16 @@ pub async fn serve() -> anyhow::Result<()> {
                 Ok(result)
             }
             "tools/call" => {
+                // kelve was updated since these tools started: the new binary
+                // takes their place, with this call, so the session goes on
+                // with the new kelve. Where it can't, they say so once.
+                if cfg!(unix)
+                    && started.replaced()
+                    && lines.get_ref().buffer().is_empty()
+                    && let Err(e) = restart(&started.exe, &agent, &line)
+                {
+                    tracing::info!(error = %e, "kelve's tools couldn't start the new kelve in their place");
+                }
                 // kelve may have stopped since the agent started these tools:
                 // started again, it's told who's calling, and the call goes on.
                 if !crate::client::running(&kelve.url).await {
@@ -93,11 +138,78 @@ pub async fn serve() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The binary these tools started from, and when it was last written: a
+/// later time means kelve was updated since.
+struct Started {
+    exe: PathBuf,
+    modified: Option<SystemTime>,
+}
+
+impl Started {
+    fn now() -> Started {
+        let exe = std::env::current_exe().unwrap_or_default();
+        let modified = std::fs::metadata(&exe).and_then(|m| m.modified()).ok();
+        Started { exe, modified }
+    }
+
+    /// Whether the binary at the path these tools started from has been
+    /// written since: an update put a new kelve there.
+    fn replaced(&self) -> bool {
+        let Some(then) = self.modified else {
+            return false;
+        };
+        std::fs::metadata(&self.exe)
+            .and_then(|m| m.modified())
+            .is_ok_and(|now| now != then)
+    }
+}
+
+/// Starts the kelve at `exe` in this process's place, with the same
+/// arguments, the agent's name and the call just read, so the agent's
+/// session goes on with the new kelve. Returns only when it couldn't.
+#[cfg(unix)]
+fn restart(exe: &std::path::Path, agent: &str, pending: &str) -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    let mut command = std::process::Command::new(exe);
+    command
+        .args(std::env::args_os().skip(1))
+        .env(AGENT_VAR, agent)
+        .env(PENDING_VAR, pending);
+    Err(command.exec())
+}
+
+/// On Windows a running binary can't be replaced in place: the person
+/// reconnects, as `with_news` says once.
+#[cfg(not(unix))]
+fn restart(_exe: &std::path::Path, _agent: &str, _pending: &str) -> std::io::Result<()> {
+    Err(std::io::Error::other("not on this platform"))
+}
+
+/// How often kelve is asked whether a newer one is out, from a tool call.
+const NEWS_EVERY: Duration = Duration::from_secs(60 * 60);
+
+/// When kelve was last asked about updates from here.
+static NEWS_ASKED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Whether it's time to ask kelve about updates again: at most once an
+/// hour, so a tool call costs one call to kelve, not three.
+fn news_due() -> bool {
+    let Ok(mut asked) = NEWS_ASKED.lock() else {
+        return false;
+    };
+    if asked.is_some_and(|at| at.elapsed() < NEWS_EVERY) {
+        return false;
+    }
+    *asked = Some(Instant::now());
+    true
+}
+
 /// A tool's answer, with the line saying a newer kelve is out at its end,
 /// the first time kelve gives it for that version, and the one saying these
-/// tools are an older kelve's. Not on `update`'s own.
+/// tools are an older kelve's. Not on `update`'s own, and asked about once
+/// an hour.
 async fn with_news(kelve: &Kelve, params: &Value, mut answer: Value) -> Value {
-    if params["name"] == "update" {
+    if params["name"] == "update" || !news_due() {
         return answer;
     }
     let told = kelve
@@ -229,7 +341,7 @@ fn tools() -> Value {
         {
             "name": "open",
             "title": "Show the person something in kelve",
-            "description": "Hands your work over to the person in kelve, in the kelve tab they have open, or opens what they asked to see in a new browser tab, starting kelve if it isn't running. Use it once you've finished what they asked and it changed files they'd want to see, committed or not, without being asked, as what: worktree with the branch it'll merge into as base, or what: files with every file you've changed outside a git repository, and again only when that work has changed since; and when they ask to see something in kelve, once each time. When they say \"Open kelve\", use what: home, and nothing else. Never start or open kelve another way as well. When it says a debrief is due, write it at once: take the job with next_job, giving for the number it gave.",
+            "description": "Shows the person something in kelve, starting it if it isn't running: your finished work, once, as what: worktree with the branch it'll merge into as base, or what: files outside a git repository; what they ask to see; or kelve itself, as what: home. It says the number of what it opened, which next_job and hand_in take as for, and whether a debrief is due.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -253,7 +365,7 @@ fn tools() -> Value {
         {
             "name": "next_job",
             "title": "Take kelve's next job",
-            "description": "Takes the next of kelve's jobs: writing the debrief of work you handed over, looking into a decision in it, explaining an idea it rests on, or turning what the person corrected, changed or sent into parts of their skills. Do it as its instructions say, then hand in the answer with hand_in, in exactly the shape it gives. Says so when there's no more, and when kelve is still preparing the next part, to call it again.",
+            "description": "Takes the next of kelve's jobs: the debrief of work you handed over, research on a choice in it, an explanation of an idea it rests on, or learning from what the person corrected, changed or sent. Do it as it says, then hand_in. Says when there's no more, and when kelve is still preparing the next part.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -267,7 +379,7 @@ fn tools() -> Value {
         {
             "name": "hand_in",
             "title": "Hand in a job's answer",
-            "description": "Hands in your answer to one of kelve's jobs. kelve checks its shape at once: one not in the shape asked for comes back with why, to hand in again, fixed. When it's taken, the next job comes with it.",
+            "description": "Hands in your answer to a job, in the shape it gave. kelve checks it at once: one that fails comes back with what to fix, to hand in again. Taken, the next job comes with it.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -283,15 +395,9 @@ fn tools() -> Value {
             "_meta": job_size(),
         },
         {
-            "name": "kept",
-            "title": "See what's kept for you",
-            "description": "Lists kelve's work waiting for you, the most wanted first, as the person sees it.",
-            "inputSchema": { "type": "object", "properties": {} },
-        },
-        {
             "name": "skills",
             "title": "Read the person's skills",
-            "description": "The person's skills, their own and the project's you're working in: with no name, each by name, with what it's for and when to use it; with a name, that skill whole. kelve's hook gives them to you as you work: read them here when it didn't, or when it names one there was no room for. Follow them as theirs.",
+            "description": "The person's skills, their own and the project's: with no name, each by name with what it's for; with a name, that skill whole. For when kelve's hook didn't give them, or names one there was no room for. Follow them as theirs.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -626,18 +732,6 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                 Err(e) => said(format!("{e:#}"), true),
             }
         }
-        "kept" => match kelve.send(kelve.get("/api/agent/kept")).await {
-            Ok(Value::Array(kept)) if kept.is_empty() => said("Nothing's kept for you.", false),
-            Ok(Value::Array(kept)) => said(
-                kept.iter()
-                    .map(|k| format!("- {}", k["about"].as_str().unwrap_or_default()))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                false,
-            ),
-            Ok(_) => said("Nothing's kept for you.", false),
-            Err(e) => said(format!("{e:#}"), true),
-        },
         "skills" => {
             let name = args["name"]
                 .as_str()
@@ -678,6 +772,48 @@ mod tests {
             None,
             "kelve going back isn't news"
         );
+        // One procedure, said once, in about 300 words with room to breathe.
+        let words = INSTRUCTIONS.split_whitespace().count();
+        assert!((250..=360).contains(&words), "{words} words");
+        assert!(
+            INSTRUCTIONS.lines().count() >= 5,
+            "paragraphs, not one block"
+        );
+        assert_eq!(INSTRUCTIONS.matches("next_job with for").count(), 1);
+    }
+
+    #[test]
+    fn a_replaced_binary_is_noticed_and_updates_are_asked_about_hourly() {
+        let dir = std::env::temp_dir().join(format!("kelve-mcp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("kelve");
+        std::fs::write(&exe, b"one").unwrap();
+        let started = Started {
+            exe: exe.clone(),
+            modified: std::fs::metadata(&exe).and_then(|m| m.modified()).ok(),
+        };
+        assert!(!started.replaced());
+        // Written over, as an update does, later.
+        let later = SystemTime::now() + Duration::from_secs(5);
+        std::fs::write(&exe, b"two").unwrap();
+        std::fs::File::open(&exe)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        assert!(started.replaced());
+        // Gone: not replaced, nothing to start.
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!started.replaced());
+        assert!(
+            !Started {
+                exe,
+                modified: None
+            }
+            .replaced()
+        );
+
+        assert!(news_due(), "the first call asks");
+        assert!(!news_due(), "the next within the hour doesn't");
     }
 
     #[test]
@@ -702,10 +838,7 @@ mod tests {
         let none = Vec::new();
         let listed = tools.as_array().unwrap_or(&none);
         let names: Vec<&str> = listed.iter().filter_map(|t| t["name"].as_str()).collect();
-        assert_eq!(
-            names,
-            ["open", "next_job", "hand_in", "kept", "skills", "update"]
-        );
+        assert_eq!(names, ["open", "next_job", "hand_in", "skills", "update"]);
         for t in listed {
             assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
             assert!(!t["description"].as_str().unwrap_or_default().is_empty());

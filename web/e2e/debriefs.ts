@@ -74,7 +74,7 @@ It's [[Exponential backoff]], in its simplest form.
 - could have: started from a second
 - ask: How soon should something try again?
 
-[Short enough](src/retry.rs:3) that a blip is barely noticed.
+[Short enough](src/retry.rs:3) that a blip is barely noticed, and long enough that a busy server isn't asked again at once.
 
 ## What it rests on
 
