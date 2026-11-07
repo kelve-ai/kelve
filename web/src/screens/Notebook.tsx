@@ -259,8 +259,15 @@ export function NotePage({ a, title, value, placeholder, acts, handle, autoFocus
     }
     if (!q.idea && a) void acts.forget(a.n, q.id).catch(() => {})
   }
-  calls.current.explain = (idea) => void acts.explain(idea).catch(() => {})
-  calls.current.know = (idea) => void acts.know(idea).catch(() => {})
+  // Asked from an answer, the page has focus again: ⌘↵ goes on from there.
+  calls.current.explain = (idea) => {
+    void acts.explain(idea).catch(() => {})
+    viewOf()?.focus()
+  }
+  calls.current.know = (idea) => {
+    void acts.know(idea).catch(() => {})
+    viewOf()?.focus()
+  }
   calls.current.start = (words) => {
     const v = viewOf()
     if (!v) return

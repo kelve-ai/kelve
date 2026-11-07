@@ -362,9 +362,17 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
                 <div className="sk-part-l">
                   <div
                     className="sk-part-words"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Edit ${part.heading}`}
                     onClick={(e) => {
                       const sel = window.getSelection()
                       if ((sel && !sel.isCollapsed) || (e.target instanceof Element && e.target.closest('a, button'))) return
+                      setEditing({ key: part.key, draft: part.markdown })
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+                      e.preventDefault()
                       setEditing({ key: part.key, draft: part.markdown })
                     }}
                   >

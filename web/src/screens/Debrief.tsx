@@ -5,7 +5,7 @@
 // the page holds still around what you're on. It's where skills come from, so it
 // reads as a document you write in, never a review to get through.
 
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CaughtView, DebriefChangeView, DebriefView, DecisionView, DiffNote, IdeaView, ItemLines, SkillTarget, SkillView, TaughtPart, TeachingView } from '../api/types'
 import { post, postLeaving } from '../api/client'
 import { checkIn, forgetIn, notesIn, exampleChange, exampleDebrief, explainIn, knowIn, leaveIn, lookIn, sendIn, takeBackIn, teachIn } from '../example/debriefs'
@@ -1051,6 +1051,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   const opened = useRef('')
   const saving = useRef(new Map<string, number>())
   const draftSaving = useRef(0)
+  const draftSave = useRef<(() => void) | null>(null)
   const saveNow = useCallback(async (title: string, leaving = false) => {
     const timer = saving.current.get(title)
     if (timer === undefined) return
@@ -1067,14 +1068,24 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       const t = s.t
       if (!t || t.taught) return
       clearTimeout(draftSaving.current)
-      draftSaving.current = window.setTimeout(() => void act.teach({ key: t.key, words: text, taught: false, target: t.skill.name }).catch(() => {}), 600)
+      const save = () => {
+        draftSave.current = null
+        void act.teach({ key: t.key, words: text, taught: false, target: t.skill.name }).catch(() => {})
+      }
+      draftSave.current = save
+      draftSaving.current = window.setTimeout(save, 600)
       return
     }
     clearTimeout(saving.current.get(s.title))
     saving.current.set(s.title, window.setTimeout(() => void saveNow(s.title), 500))
   }
   useEffect(() => {
-    const all = () => [...saving.current.keys()].forEach((title) => void saveNow(title, true))
+    const all = () => {
+      [...saving.current.keys()].forEach((title) => void saveNow(title, true))
+      // What's being written on a correction goes too, however soon the page is left.
+      clearTimeout(draftSaving.current)
+      draftSave.current?.()
+    }
     const hidden = () => {
       if (document.hidden) all()
     }
@@ -1140,10 +1151,14 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       const asks = s.a ? text.split('\n').filter((l) => /^\s*\?/.test(l)) : []
       setSayings((was) => ({ ...was, [s.id]: words ? lineOf(words) : asks.length ? asks[asks.length - 1].trim() : s.kind === 'caught' ? 'Only here' : 'No view' }))
     }
+    // Taken in, it's settled: a draft save after it would undo it.
+    clearTimeout(draftSaving.current)
+    draftSave.current = null
     return true
   }
   const moveOn = () => {
     clearTimeout(draftSaving.current)
+    draftSave.current = null
     const n = Math.min(order.length - 1, at + 1)
     setAt(n)
     setPassed(n)
@@ -1184,6 +1199,17 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     setEditing(sid)
     set({ zoom: 'lines', drawer: false })
   }
+  /** A row on the ending opens what it's about: by click, or by Enter or Space from the keyboard. */
+  const rowTo = (sid: string) => ({
+    role: 'button' as const,
+    tabIndex: 0,
+    onClick: () => open(sid),
+    onKeyDown: (e: KeyEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      open(sid)
+    },
+  })
   const endHere = () => {
     if (editing) {
       const was = byId.get(editing)
@@ -1277,9 +1303,16 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   // ---- a key for everything: a letter alone, or with Option while writing.
   const flowKeys = useRef<(e: KeyboardEvent) => void>(() => {})
   flowKeys.current = (e) => {
-    if (e.metaKey || e.ctrlKey || e.defaultPrevented) return
+    if (e.defaultPrevented) return
     const typing = e.target instanceof Element && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
-    if ((e.code === 'Minus' || e.code === 'Equal') && (!typing || e.altKey) && !page.full && window.innerWidth >= 1000) {
+    // ⌘↵ goes on from anywhere on the page, as it does from the page you write on.
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.altKey) {
+      if (typing || !step || (place === END && !editing) || page.full) return
+      e.preventDefault()
+      return done()
+    }
+    if (e.metaKey || e.ctrlKey) return
+    if ((e.code === 'Minus' || e.code === 'Equal') && !typing && !page.full && window.innerWidth >= 1000) {
       e.preventDefault()
       return setWidth('code', Math.max(340, Math.min(codeWidth + (e.code === 'Minus' ? -40 : 40), window.innerWidth - 420)))
     }
@@ -1320,13 +1353,21 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     if (!el || !view) return
     const text = view.state.doc.toString()
     const sel = view.state.selection.main
-    const has = text.split('\n').some((l) => l.trim() && (currentKind.current !== 'choice' || !/^\s*\?/.test(l)))
-    el.dataset.m = editingRef.current ? 'edit' : !sel.empty ? 'sel' : !text.trim() ? (currentKind.current === 'caught' ? 'only' : 'empty') : has ? 'text' : 'ask'
+    const lines = text.split('\n')
+    const has = lines.some((l) => l.trim() && (currentKind.current !== 'choice' || !/^\s*\?/.test(l)))
+    // A question already asked, or an idea being explained, is placed: what's left to do is go on.
+    const asking = currentKind.current === 'choice' && lines.some((l) => {
+      const m = /^\s*\?\s*(\S.*)$/.exec(l)
+      return m && !knownRef.current.has(m[1].trim().replace(/\s+/g, ' ').toLowerCase())
+    })
+    el.dataset.m = editingRef.current ? 'edit' : !sel.empty ? 'sel' : !text.trim() ? (currentKind.current === 'caught' ? 'only' : 'empty') : has ? 'text' : asking ? 'ask' : 'empty'
   }, [])
   const editingRef = useRef(editing)
   editingRef.current = editing
   const currentKind = useRef(step?.kind)
   currentKind.current = step?.kind
+  const knownRef = useRef(new Set<string>())
+  knownRef.current = new Set([...(step?.a?.questions ?? []).map((q) => q.question), ...v.ideas.map((i) => ideaQuestion(i.name))].map((q) => q.trim().replace(/\s+/g, ' ').toLowerCase()))
   useLayoutEffect(() => {
     opened.current = step ? startOf(step) : ''
     setBlocked('')
@@ -1465,9 +1506,15 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
                   {s.c?.from != null && <p className="st-from">From your last piece of work{s.c.from ? `: ${s.c.from}` : ''}</p>}
                   <h3 className="st-t"><TitleWords text={s.title} /></h3>
                   {s.why && <div className="st-p">{said(x, s.why)}</div>}
-                  {s.could && <p className="st-p quiet">{s.could}</p>}
+                  {s.could && <div className="st-p quiet">{said(x, s.could)}</div>}
                   {explanation(x)}
                   <div className="st-ask"><Agent move="idle"><p className="ask-q">{s.ask}</p></Agent></div>
+                  {now && s.kind === 'caught' && !sent && (
+                    <div className="st-go st-either">
+                      <button type="button" className="pa" onClick={onlyHere}>Only here<Key k="o" /></button>
+                      <button type="button" className="pa strong" onClick={() => noteHandle.current?.focus()}>Every time<Key k="Enter" /></button>
+                    </div>
+                  )}
                   {now && writer}
                 </div></div>
               </section>
@@ -1485,26 +1532,26 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
                 <>
                   <h2 className="sm-t">{sent ? 'Sent to your agent' : taught.length ? 'What you taught me' : 'Nothing taught this time'}</h2>
                   {steps.filter((s) => s.t?.taught).map((s) => (
-                    <div key={s.id} className="endr" onClick={() => open(s.id)}>
+                    <div key={s.id} className="endr" {...rowTo(s.id)}>
                       <Words text={s.t?.words ?? ''} />
                       <span>In {s.t?.skill.name === 'new' ? 'a new skill' : `${s.t?.skill.new ? 'a new' : 'your'} ${s.t?.skill.title} skill`}.</span>
                     </div>
                   ))}
                   {asks.map(({ s, q }) => (
-                    <div key={q.id} className="endr quietly" onClick={() => open(s.id)}>
+                    <div key={q.id} className="endr quietly" {...rowTo(s.id)}>
                       <p className="y">? {q.question}</p>
                       <span>{q.markdown ? 'I looked into this.' : 'I’ll answer next time I work.'}</span>
                     </div>
                   ))}
                   {noView.map((s) => (
-                    <div key={s.id} className="endr quietly" onClick={() => open(s.id)}>
+                    <div key={s.id} className="endr quietly" {...rowTo(s.id)}>
                       <p className="y">{s.title.replaceAll('`', '')}</p>
                       <span>{s.kind === 'caught' ? 'Only here, so I don’t carry it on.' : 'No view, so I carry on as I am.'}</span>
                     </div>
                   ))}
-                  {notReached > 0 && <p className="fi">You didn’t get to {notReached === 1 ? '1 more' : `${notReached} more`}. Nothing is taught from {notReached === 1 ? 'it' : 'them'}, and the work doesn’t change.</p>}
+                  {notReached > 0 && <p className="fi">You didn’t get to {notReached === 1 ? 'the last one' : `${notReached} more`}. Nothing is taught from {notReached === 1 ? 'it' : 'them'}, and the work doesn’t change.</p>}
                   {taught.length > 0 && !sent && <p className="fi">That’s {taught.length === 1 ? 'one thing' : `${taught.length} things`} a standard agent was never told.</p>}
-                  {v.onSend.filter((o) => !o.text.startsWith('Nothing goes into')).map((o) => (
+                  {v.onSend.filter((o) => !o.text.startsWith('Nothing goes into') && !(sent && (o.kind === 'skill' || o.kind === 'newSkill') && v.became.some((p) => p.placed))).map((o) => (
                     <p key={o.text} className="fi">{o.text}{sent && o.action && o.to && o.to !== `debrief/${v.id}` && <> <a className="pa" href={hrefOf(o.to, example)}>{o.action}</a></>}</p>
                   ))}
                 </>
