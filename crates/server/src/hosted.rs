@@ -567,6 +567,11 @@ fn walk(dir: &Path, at: &str, files: &mut Vec<tar::File>) -> std::io::Result<()>
 }
 
 /// What goes, file by file, as the app lists it.
+/// A digest of the skills as they'd go (`core::hosted::digest`).
+pub fn digest_of(files: &[tar::File]) -> String {
+    kelve_core::hosted::digest(files.iter().map(|f| (f.path.as_str(), f.bytes.as_slice())))
+}
+
 pub fn listed(files: &[tar::File]) -> Vec<SkillFileView> {
     files
         .iter()

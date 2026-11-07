@@ -53,7 +53,7 @@ export function RunSetup({ example }: { example?: boolean }) {
   const start = (credential?: CredentialKind) => {
     if (!chosenKind || !chosenAgent || !chosenModel) return
     setBusy(true)
-    send<EstimateView>('/api/hosted/runs', { kind: chosenKind.kind, agent: chosenAgent.agent, model: chosenModel.model, credential }).then(
+    send<EstimateView>('/api/hosted/runs', { kind: chosenKind.kind, agent: chosenAgent.agent, model: chosenModel.model, credential, digest: o?.digest ?? '' }).then(
       (e) => {
         setEstimate(e)
         setSaid(undefined)
@@ -124,7 +124,7 @@ export function RunSetup({ example }: { example?: boolean }) {
               </div>
             )}
             <p>
-              kelve sends all your skills, and kelve.ai deletes them after the run.{' '}
+              Start the run sends all your skills to kelve.ai, for an estimate you confirm before anything runs. kelve.ai deletes them after the run, or when you drop the estimate.{' '}
               <button type="button" className="hs-lkb" aria-expanded={files} onClick={() => setFiles(!files)}>{files ? 'Hide what goes' : 'See exactly what goes'}</button>
             </p>
             {files && (

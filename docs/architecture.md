@@ -79,7 +79,7 @@ Each part can be checked on the person's own past work (`server::skill_checks`):
 
 Signing in is for one thing only: the person's account on kelve's hosted service, for verified runs and their page (`server::hosted`, `api/hosted.rs`). kelve listens on a port of its own for one sign-in, and opens the person's browser at kelve.ai with a PKCE challenge (RFC 8252). kelve.ai sends them to GitHub or Google and back, then to kelve with a one-time code, which kelve exchanges, with the verifier only it holds, for a key of its own, sealed like every key it keeps.
 
-A verified run sends the person's skills, with secrets and paths stripped and every file shown to them first, with the kind of work, agent and model they chose, after an estimate in their money they confirm. It's paid with their own provider's key, sealed in the store and sent with that run alone. The page shows their agent's character and name, and the scores they choose to publish; taking it down is one click.
+A verified run sends the person's skills, with secrets and paths stripped and every file shown to them first, with the kind of work, agent and model they chose, for an estimate in their money they confirm before anything runs. The skills leave at the estimate, so the offer that lists the files gives a digest of them, and the estimate is refused without it, or once a skill has changed since: what goes is what was shown. It's paid with their own provider's key, sealed in the store and sent with that run alone. The page shows their agent's character and name, and the scores they choose to publish; taking it down is one click.
 
 ## What's open
 
