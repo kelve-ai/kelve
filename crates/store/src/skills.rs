@@ -176,8 +176,11 @@ const PART: &str = "select id, skill, key, heading, section, body_hash, state, c
      wording, kept, seen_at, removed_at, tried from parts";
 
 /// The parts of a skill as its file reads now: each kept, by its key, with
-/// its id; one whose text changed is to be checked again, and one no
-/// longer in the file is kept as removed, with what its checks found.
+/// its id; one whose words changed is to be checked again, and one no
+/// longer in the file is kept as removed, with what its checks found. The
+/// hash is of the words alone (`core::skills::part_hash`), so whitespace
+/// moving changes nothing here; and one of another length was written by
+/// an older kelve, which hashed differently, so it isn't a change either.
 pub async fn seen(conn: &mut Conn, skill: i64, parts: &[SeenPart<'_>]) -> Result<Vec<i64>> {
     let at = now();
     let mut ids = Vec::with_capacity(parts.len());
@@ -189,8 +192,11 @@ pub async fn seen(conn: &mut Conn, skill: i64, parts: &[SeenPart<'_>]) -> Result
                heading = excluded.heading, section = excluded.section,
                seen_at = excluded.seen_at, removed_at = null,
                state = case when parts.body_hash != excluded.body_hash and parts.state != 'running'
+                            and length(parts.body_hash) = length(excluded.body_hash)
                             then 'unchecked' else parts.state end,
-               kept = case when parts.body_hash != excluded.body_hash then 0 else parts.kept end,
+               kept = case when parts.body_hash != excluded.body_hash
+                           and length(parts.body_hash) = length(excluded.body_hash)
+                           then 0 else parts.kept end,
                body_hash = excluded.body_hash
              returning id",
         )
@@ -453,5 +459,51 @@ mod tests {
 
         forget(&mut conn, skill).await.expect("forgotten");
         assert!(part(&mut conn, ids[0]).await.expect("read").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_hash_of_another_length_is_an_older_kelves_and_changes_nothing() {
+        let pool = memory().await.expect("a store");
+        let mut conn = pool.acquire().await.expect("a connection");
+        let skill = add(
+            &mut conn,
+            &NewSkill {
+                name: "rust",
+                kind: "like",
+                work: "rust",
+                ..NewSkill::default()
+            },
+        )
+        .await
+        .expect("kept");
+        // Hashed by an older kelve, sixteen characters, and checked.
+        let ids = seen(&mut conn, skill, &[seen_part("exit 1", "0123456789abcdef")])
+            .await
+            .expect("seen");
+        checked(&mut conn, ids[0], "works", Some("Changed 3 of 4."), None)
+            .await
+            .expect("checked");
+        keep_anyway(&mut conn, ids[0]).await.expect("kept");
+        // Hashed by this one: the words aren't known to have changed.
+        seen(
+            &mut conn,
+            skill,
+            &[seen_part("exit 1", "0123456789abcdef0123")],
+        )
+        .await
+        .expect("seen");
+        let p = part(&mut conn, ids[0]).await.expect("read").expect("there");
+        assert_eq!((p.state.as_str(), p.kept), ("works", true));
+        assert_eq!(p.body_hash, "0123456789abcdef0123");
+        // The same length and different: the words changed.
+        seen(
+            &mut conn,
+            skill,
+            &[seen_part("exit 1", "fedcba9876543210fedc")],
+        )
+        .await
+        .expect("seen");
+        let p = part(&mut conn, ids[0]).await.expect("read").expect("there");
+        assert_eq!((p.state.as_str(), p.kept), ("unchecked", false));
     }
 }

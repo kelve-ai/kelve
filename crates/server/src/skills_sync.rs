@@ -1,21 +1,23 @@
 //! The person's skills, read from disk into the store (docs/skills.md): their
 //! own, in `config.skills_dir`, and each known project's, in its
 //! `.kelve/skills/`. The files are the source of truth. kelve rereads them as
-//! it starts and whenever the skills pages are looked at, and keeps only what
-//! isn't in them: what kind each skill is, and what each part's checks found.
-//! A part whose words changed, by hand or not, isn't checked any more
-//! (`store::skills::seen`); a part taken out is kept as removed, with what
-//! its checks found, so putting it back brings them back. Nothing here ever
-//! writes a skill: a skill edited by hand is reread, never changed back.
-//! When checks run by themselves, new and changed parts are checked once
-//! they're read (`skill_checks::auto`).
+//! it starts, whenever the skills pages are looked at, and after each change
+//! it makes itself (`agent_loop::files`), and keeps only what isn't in them:
+//! what kind each skill is, and what each part's checks found. Every path
+//! from a file to the store comes through `keep`, so a part is hashed one
+//! way (`core::skills::part_hash`): a part whose words changed, by hand or
+//! not, isn't checked any more (`store::skills::seen`), and one whose
+//! whitespace alone changed keeps its checks; a part taken out is kept as
+//! removed, with what its checks found, so putting it back brings them back.
+//! Nothing here ever writes a skill: a skill edited by hand is reread, never
+//! changed back. When checks run by themselves, new and changed parts are
+//! checked once they're read (`skill_checks::auto`).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use kelve_core::skills::{SectionKind, Skill, WorkKind};
+use kelve_core::skills::{SectionKind, Skill, SkillKind, WorkKind, part_hash};
 use kelve_store::skills::{self as kept, NewSkill, SeenPart};
-use sha2::{Digest, Sha256};
 
 use crate::pipeline;
 use crate::skills_home;
@@ -31,34 +33,48 @@ pub fn dir_of(app: &Shared, root: &str) -> PathBuf {
     }
 }
 
-/// A part's text, as a short hash: one that changes is checked again.
-pub fn hash(markdown: &str) -> String {
-    Sha256::digest(markdown.trim().as_bytes())[..12]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// The section a part is under, as the store has it.
 pub fn section_name(kind: Option<SectionKind>) -> &'static str {
+    kind.map_or("", section_kept)
+}
+
+/// The store's word for a section.
+pub fn section_kept(kind: SectionKind) -> &'static str {
     match kind {
-        Some(SectionKind::HowYouLikeIt) => "like",
-        Some(SectionKind::Steps) => "steps",
-        Some(SectionKind::WatchOutFor) => "watch",
-        None => "",
+        SectionKind::HowYouLikeIt => "like",
+        SectionKind::Steps => "steps",
+        SectionKind::WatchOutFor => "watch",
     }
 }
 
-/// What kind a skill kelve hasn't seen before is: a project's, or one of the
+/// The section a store's word names.
+pub fn section_of(word: &str) -> SectionKind {
+    match word {
+        "steps" => SectionKind::Steps,
+        "watch" => SectionKind::WatchOutFor,
+        _ => SectionKind::HowYouLikeIt,
+    }
+}
+
+/// A skill's kind, from where it is and its name: a project's, one of the
 /// person's own named for a kind of work ("how you like it"), or else a
 /// procedure ("how you do something").
-fn kind_of(root: &str, name: &str) -> (&'static str, &'static str) {
+pub fn kind_of(root: &str, name: &str) -> SkillKind {
     if !root.is_empty() {
-        return ("project", "");
+        SkillKind::Project
+    } else if WorkKind::of(name).is_some_and(|k| k.name() == name) {
+        SkillKind::Like
+    } else {
+        SkillKind::Do
     }
-    match WorkKind::of(name) {
-        Some(work) => ("like", work.name()),
-        None => ("do", ""),
+}
+
+/// The store's word for a kind.
+pub fn kind_word(kind: SkillKind) -> &'static str {
+    match kind {
+        SkillKind::Like => "like",
+        SkillKind::Do => "do",
+        SkillKind::Project => "project",
     }
 }
 
@@ -139,15 +155,16 @@ pub async fn sync_skill(app: &Shared, root: &str, name: &str) -> pipeline::Resul
 }
 
 /// Keeps a skill as its file reads: its kind as kelve knows it, and each
-/// part by its heading. Its id.
-async fn keep(app: &Shared, root: &str, name: &str, text: &str) -> pipeline::Result<i64> {
+/// part by its heading, hashed the one way. Its id.
+pub async fn keep(app: &Shared, root: &str, name: &str, text: &str) -> pipeline::Result<i64> {
     let mut conn = app.db.acquire().await?;
     let known = kept::by_name(&mut conn, root, name).await?;
     let (kind, work) = match &known {
         Some(k) if k.state == "made" => (k.kind.clone(), k.work.clone()),
         _ => {
-            let (k, w) = kind_of(root, name);
-            (k.to_string(), w.to_string())
+            let kind = kind_of(root, name);
+            let work = if kind == SkillKind::Like { name } else { "" };
+            (kind_word(kind).to_string(), work.to_string())
         }
     };
     let id = match &known {
@@ -177,7 +194,7 @@ async fn keep(app: &Shared, root: &str, name: &str, text: &str) -> pipeline::Res
                     p.key.clone(),
                     p.heading.clone(),
                     section_name(s.kind),
-                    hash(&p.markdown),
+                    part_hash(&p.markdown),
                 )
             })
         })

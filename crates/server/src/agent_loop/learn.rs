@@ -20,10 +20,11 @@ use kelve_store::{agent_loop as store, debriefs, handovers, jobs, skills as kept
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::files::{self, part_markdown, section_kept};
+use super::files::{self, part_markdown};
 use crate::agent::{self, Ask, Priority, Resume};
 use crate::error::ApiResult;
 use crate::pipeline::{self, Then};
+use crate::skills_sync::{dir_of, section_kept};
 use crate::state::Shared;
 use crate::v2jobs;
 
@@ -737,7 +738,7 @@ async fn place_taught(
         });
         if !on_disk.iter().any(|s| s.name == name) {
             let text = learn::new_skill_text(&name, &description);
-            crate::skills_home::write(&files::dir_for(app, ""), &name, &text).map_err(|e| {
+            crate::skills_home::write(&dir_of(app, ""), &name, &text).map_err(|e| {
                 tracing::warn!(error = %e, "couldn't write a skill");
                 crate::error::ApiError::internal(format!("couldn't write the {name} skill"))
             })?;
@@ -751,7 +752,7 @@ async fn place_taught(
         (String::new(), t.skill.name.clone(), None)
     };
     if let Some((file, text)) = &reference {
-        let path = files::dir_for(app, &root).join(&name).join(file);
+        let path = dir_of(app, &root).join(&name).join(file);
         let written = path
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
