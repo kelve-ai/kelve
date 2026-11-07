@@ -15,14 +15,6 @@ export function and(items: string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 }
 
-/** What kind of thing was opened, as a word: "Change", "Folder", "File". */
-export const OPENED: Record<string, string> = { change: 'Change', folder: 'Folder', file: 'File' }
-
-/** A node's name as people write it: "control plane", and "volume (audio)" for one that shares its name. */
-export const name = (n: string) => {
-  const [words, sense] = n.split('--')
-  return sense ? `${words.replace(/-/g, ' ')} (${sense.replace(/-/g, ' ')})` : words.replace(/-/g, ' ')
-}
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -66,9 +58,6 @@ export function useNarrow() {
   return narrow
 }
 
-/** Whether to keep still: the system asks for less motion. */
-export const stillPlease = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
 /** Dollars, to the cent: "$0.84". */
 export const dollars = (v: number) => `$${v.toFixed(2)}`
 
@@ -94,18 +83,6 @@ export function agentName(name: string | null | undefined): string {
   if (known) return known
   const words = name.replace(/[-_]+/g, ' ').trim()
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'your agent'
-}
-
-/** How long ago, in a few words: "20 seconds ago", "6 minutes ago", "2 hours ago". */
-export function ago(at: Timestamp, now = new Date()): string {
-  const s = Math.max(0, Math.round((now.getTime() - new Date(at).getTime()) / 1000))
-  if (s < 10) return 'just now'
-  if (s < 60) return `${s} seconds ago`
-  const m = Math.round(s / 60)
-  if (m < 60) return m === 1 ? 'a minute ago' : `${m} minutes ago`
-  const h = Math.round(m / 60)
-  if (h < 24) return h === 1 ? 'an hour ago' : `${h} hours ago`
-  return roughly(at, now)
 }
 
 /** The agent the person chose in settings, as people say it. */

@@ -19,17 +19,6 @@ pub async fn set_due(conn: &mut Conn, handover: i64, due: bool, why: &str) -> Re
     Ok(())
 }
 
-/// Whether a debrief was due for a handover, and why: none till kelve
-/// decided.
-pub async fn due_of(conn: &mut Conn, handover: i64) -> Result<Option<(bool, String)>> {
-    let row: Option<(Option<bool>, String)> =
-        sqlx::query_as("select due, due_why from handovers where id = ?")
-            .bind(handover)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row.and_then(|(due, why)| due.map(|d| (d, why))))
-}
-
 /// The debrief of a piece of work, brought up to the latest handover: the
 /// one not yet sent for the same repository and branch, in the same
 /// session when both know theirs, or a new one. Its id, and whether it's
@@ -269,16 +258,6 @@ pub async fn given(conn: &mut Conn, session: &str, skill: &str) -> Result<bool> 
     .bind(skill)
     .fetch_one(&mut *conn)
     .await?)
-}
-
-/// Whether a session has had any skill, or any line from kelve about them.
-pub async fn given_any(conn: &mut Conn, session: &str) -> Result<bool> {
-    Ok(
-        sqlx::query_scalar("select exists(select 1 from skills_given where session = ?)")
-            .bind(session)
-            .fetch_one(&mut *conn)
-            .await?,
-    )
 }
 
 /// Forgets what sessions were given before a time: they've ended.

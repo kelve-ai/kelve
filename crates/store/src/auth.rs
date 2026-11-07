@@ -63,17 +63,6 @@ pub async fn session(conn: &mut Conn, hash: &[u8]) -> Result<bool> {
     Ok(seen.rows_affected() == 1)
 }
 
-/// Whether a browser was signed in and seen since a time: a tab may be
-/// open, and coming back.
-pub async fn seen_since(conn: &mut Conn, since: DateTime<Utc>) -> Result<bool> {
-    let seen: Option<i64> =
-        sqlx::query_scalar("select 1 from browser_sessions where last_seen_at >= ? limit 1")
-            .bind(ms(since))
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(seen.is_some())
-}
-
 pub async fn end_session(conn: &mut Conn, hash: &[u8]) -> Result<()> {
     sqlx::query("delete from browser_sessions where hash = ?")
         .bind(hash)

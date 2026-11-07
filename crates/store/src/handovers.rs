@@ -157,16 +157,6 @@ pub async fn latest_in(conn: &mut Conn, root: &str, since: i64) -> Result<Option
     .await?)
 }
 
-/// The latest handover of a session.
-pub async fn latest_of(conn: &mut Conn, session: &str) -> Result<Option<Handover>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{HANDOVER} where session = ? order by at desc, id desc limit 1"
-    )))
-    .bind(session)
-    .fetch_optional(&mut *conn)
-    .await?)
-}
-
 /// The hook saw the agent open something in kelve, in its session: the
 /// handovers made as it opened it, not yet of a session, are that
 /// session's.
@@ -353,13 +343,6 @@ mod tests {
             of_session(&mut conn, opened, "s2").await.expect("set"),
             0,
             "a handover's session stays"
-        );
-        assert_eq!(
-            latest_of(&mut conn, "s1")
-                .await
-                .expect("read")
-                .map(|h| h.id),
-            Some(id)
         );
         assert_eq!(
             latest_in(&mut conn, "/w", 0)

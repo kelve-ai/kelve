@@ -1,9 +1,9 @@
 //! What the person changed after their agent handed over, however they
-//! committed it: the agent's own commits are seen by its hook as they're
-//! made (`handover::on_commit`); commits the person makes in their own
-//! terminal, or anywhere else, are seen lazily, the next time kelve hears
-//! from the agent or the person, by comparing what's checked out with the
-//! latest handover. What they changed is kept as evidence and learned from,
+//! committed it: the agent's own commits as its hook sees them made
+//! (`handover::on_commit`), and commits the person makes in their own
+//! terminal, or anywhere else, seen lazily, the next time kelve hears
+//! from the agent or the person, all by comparing what's checked out with
+//! the latest handover. What they changed is kept as evidence and learned from,
 //! and the commit is what they kept of the work, for checks. As the agent's
 //! command ends, anything written during it is the agent's, not the person's,
 //! whatever commits it.
@@ -54,14 +54,6 @@ pub async fn look(app: &Shared, dir: &str, written_from: Option<i64>) -> ApiResu
         return Ok(0);
     }
     compare(app, &h, &root, &head, written_from).await
-}
-
-/// The commit last compared with a handover.
-pub(crate) async fn compared_head(
-    conn: &mut kelve_store::Conn,
-    handover: i64,
-) -> ApiResult<String> {
-    Ok(store::compared_of(conn, handover).await?)
 }
 
 /// Compares what's committed now with a handover: the files the person

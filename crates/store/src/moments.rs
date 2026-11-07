@@ -77,25 +77,6 @@ pub async fn last_edit(conn: &mut Conn, session: &str) -> Result<Option<(String,
     .await?)
 }
 
-/// The files the agent touched in a session, in the folder it touched last,
-/// oldest first; and the one it edited last.
-pub async fn touched(
-    conn: &mut Conn,
-    session: &str,
-) -> Result<(String, Vec<String>, Option<String>)> {
-    let rows: Vec<(String, String, i64)> =
-        sqlx::query_as("select root, path, edited from touched where session = ? order by at")
-            .bind(session)
-            .fetch_all(&mut *conn)
-            .await?;
-    let Some(root) = rows.last().map(|r| r.0.clone()) else {
-        return Ok((String::new(), Vec::new(), None));
-    };
-    let here: Vec<&(String, String, i64)> = rows.iter().filter(|r| r.0 == root).collect();
-    let edited = here.iter().rev().find(|r| r.2 == 1).map(|r| r.1.clone());
-    Ok((root, here.iter().map(|r| r.1.clone()).collect(), edited))
-}
-
 /// Keeps what kelve has for an agent until it next calls its model.
 pub async fn hold_for(conn: &mut Conn, session: &str, text: &str) -> Result<()> {
     sqlx::query("insert into held_for_agent (session, text, at) values (?, ?, ?)")
