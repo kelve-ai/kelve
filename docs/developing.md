@@ -119,6 +119,8 @@ To try kelve's onboarding as someone new meets it: they ask their agent to insta
 
 `--agent` has that Claude Code install kelve unattended, then checks what it set up: kelve installed, connected, and its hook.
 
+`--check` runs the weekly check of the whole path (`web/e2e/newcomer`, `.github/workflows/newcomer.yml`) against the release served here, with no model and no keys: the installer installs kelve into a fresh home and runs `kelve setup` with no terminal; Claude Code's own command makes the connection; a stand-in agent starts kelve through it, hands the example's change over and writes its debrief; and a browser signs in with that kelve's own link and sees the debrief arrive. It needs `claude` on the `PATH`, logged in or not, and ports 4680 and 4681. Each week it runs against GitHub's latest release instead, with the installer kelve.ai serves, and its summary says which step broke. `NEWCOMER_INSTALLER` downloads the installer from elsewhere, such as `https://kelve.ai/install.sh`.
+
 ## The example
 
 `dev/example/` is one small project, used everywhere: by the sandbox, the end-to-end tests and the app's own example.
