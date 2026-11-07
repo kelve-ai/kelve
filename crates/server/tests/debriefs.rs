@@ -70,7 +70,7 @@ title: Retry failed downloads
 
 ## What it did
 
-When a download fails, fetch [tries again](src/retry.rs:1-5), up to 5 times.
+When a download fails because the network dropped, fetch [tries again](src/retry.rs:1-5), up to 5 times.
 
 ## How it works
 
@@ -106,7 +106,7 @@ So a failure that won't pass [fails at once](src/fetch.rs:1).
 - could have: the backoff crate
 - ask: When is a crate worth it, rather than a few lines by hand?
 
-No new dependency, for a [few lines](src/retry.rs:7-9) of [[exponential backoff]].
+No new dependency, for a [few lines](src/retry.rs:7-9) of [[exponential backoff]], which the project can write and read for itself.
 
 ## What it rests on
 

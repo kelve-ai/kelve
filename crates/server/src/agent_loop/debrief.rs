@@ -205,8 +205,9 @@ fn schema() -> Value {
 }
 
 /// Whether the agent's debrief is sound: read against the change as it was
-/// handed over, kept with the job.
-pub fn shape(material: &Value, value: &Value) -> Result<(), String> {
+/// handed over, kept with the job, and what else it was given with it.
+/// `tries` is how many answers to this job came back already.
+pub fn shape(material: &Value, value: &Value, tries: i64) -> Result<(), String> {
     let text = value["debrief"].as_str().unwrap_or_default();
     if text.trim().is_empty() {
         return Err(
@@ -221,7 +222,15 @@ pub fn shape(material: &Value, value: &Value) -> Result<(), String> {
     }
     let changed: Vec<Changed> =
         serde_json::from_value(material["changed"].clone()).unwrap_or_default();
-    debrief::read(text, &changed)
+    let skills: Option<Vec<String>> =
+        serde_json::from_value(material["given"]["skills"].clone()).ok();
+    let given = debrief::Given {
+        skills: skills.as_deref(),
+        asked_how: material["askedHow"].as_bool().unwrap_or(false),
+        lines: u32::try_from(material["given"]["lines"].as_i64().unwrap_or(0)).unwrap_or(u32::MAX),
+        sent_back: tries > 0,
+    };
+    debrief::read_given(text, &changed, &given)
         .map(|_| ())
         .map_err(|problems| {
             format!(
@@ -478,14 +487,16 @@ fn project_file(root: &Path, rel: &str) -> Option<String> {
 }
 
 /// The person's skills that applied to the work: Everywhere, the skill for
-/// each kind of work its files are, and the project's, whole.
-pub fn skills_for(app: &Shared, root: &str, paths: &[&str]) -> String {
+/// each kind of work its files are, and the project's, whole; and their
+/// names, which a choice's `skill:` is checked against.
+pub fn skills_for(app: &Shared, root: &str, paths: &[&str]) -> (String, Vec<String>) {
     let kinds: Vec<&str> = paths
         .iter()
         .filter_map(|p| kind_of(p))
         .map(|k| k.name())
         .collect();
     let mut out = String::new();
+    let mut names = Vec::new();
     for s in files::all(app, Some(root)) {
         let applies =
             !s.root.is_empty() || s.name == "everywhere" || kinds.contains(&s.name.as_str());
@@ -498,8 +509,9 @@ pub fn skills_for(app: &Shared, root: &str, paths: &[&str]) -> String {
             &kelve_core::text::clip(&kelve_core::redact::redact(&s.text), SKILL),
         ));
         out.push('\n');
+        names.push(s.name.clone());
     }
-    out
+    (out, names)
 }
 
 /// The job's material: the change as it was handed over, what was said,
@@ -522,6 +534,7 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
     let (added, removed): (i64, i64) = handed
         .iter()
         .fold((0, 0), |(a, r), f| (a + f.added, r + f.removed));
+    let (skills, skill_names) = skills_for(app, &h.root, &paths);
     Ok(json!({
         "work": {
             "title": h.title,
@@ -533,13 +546,14 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
         "youSaid": (!h.said.is_empty()).then(|| fence("said", &h.said)),
         "change": fence_with("change", &[("shown", &h.change)], &change_text(&handed, CHANGE)),
         "said": (!said.is_empty()).then(|| fence("said", &said)),
-        "skills": Some(skills_for(app, &h.root, &paths)).filter(|s| !s.is_empty()),
+        "skills": Some(skills).filter(|s| !s.is_empty()),
         "instructions": (!instructions.is_empty()).then(|| instructions.join("\n")),
         "debrief": d.markdown.clone().filter(|_| d.state != "sent").map(|m| fence("debrief", &m)),
         "firstSkill": app.settings().first_skill.as_deref().and_then(kelve_core::skills::work::WorkKind::of).map(|w| w.label()),
         "askedHow": d.asked_how,
         // kelve's own, to check the answer: never given to the agent.
         "changed": changed_of(&handed),
+        "given": { "skills": skill_names, "lines": added + removed },
     }))
 }
 
@@ -761,8 +775,38 @@ mod tests {
         let material =
             json!({ "changed": [{ "path": "src/a.rs", "ranges": [{ "from": 2, "to": 3 }] }] });
         let text = |lines: &str| json!({ "debrief": format!("---\nkelve: debrief/1\ntitle: New calls\n---\n\n## What it did\n\nIt [calls new](src/a.rs:2-3).\n\n## How it works\n\n`a()` calls `new()`.\n\n## Decisions\n\n### Call new, not old\n- from: its own call\n- lines: {lines}\n- could have: kept old\n- rests on: Refactoring\n\n[Old](src/a.rs:2-3) is going.\n\n## What it rests on\n\n- **Refactoring:** changing code without changing what it does.\n") });
-        assert_eq!(shape(&material, &text("src/a.rs 2-3")), Ok(()));
-        let wrong = shape(&material, &text("src/a.rs 40-41")).unwrap_err();
+        assert_eq!(shape(&material, &text("src/a.rs 2-3"), 0), Ok(()));
+        let wrong = shape(&material, &text("src/a.rs 40-41"), 0).unwrap_err();
         assert!(wrong.starts_with("Fix the debrief"), "{wrong}");
+    }
+
+    #[test]
+    fn a_debrief_is_checked_against_what_came_with_the_job() {
+        let material = json!({
+            "changed": [{ "path": "src/a.rs", "ranges": [{ "from": 1, "to": 40 }] }],
+            "given": { "skills": ["rust"], "lines": 40 },
+            "askedHow": false,
+        });
+        let summary = "---\nkelve: debrief/1\ntitle: New calls\n---\n\n## What it did\n\nEvery call now [goes through new](src/a.rs:2-3), so the old path is never taken again.\n";
+        // A real change with no choice goes back once, then passes as it is.
+        let first = shape(&material, &json!({ "debrief": summary }), 0).unwrap_err();
+        assert!(first.contains("there's no choice"), "{first}");
+        assert_eq!(shape(&material, &json!({ "debrief": summary }), 1), Ok(()));
+        let choice = format!(
+            "{summary}\n## How it went about it\n\n### Call new, not old\n- lines: src/a.rs 2-3\n- could have: kept old\n- skill: python\n- ask: When is a rewrite worth it, rather than a patch?\n\n[Old](src/a.rs:2-3) is going, and every caller that stayed on it would have to move later, one at a time.\n"
+        );
+        let wrong = shape(&material, &json!({ "debrief": choice }), 0).unwrap_err();
+        assert!(
+            wrong.contains("isn't one of the skills given: rust"),
+            "{wrong}"
+        );
+        assert_eq!(
+            shape(
+                &material,
+                &json!({ "debrief": choice.replace("skill: python", "skill: rust") }),
+                0
+            ),
+            Ok(())
+        );
     }
 }

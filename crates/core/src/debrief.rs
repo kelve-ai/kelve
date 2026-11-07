@@ -32,6 +32,48 @@ pub const MOST_OPTIONS: usize = 6;
 /// The most words in an explanation, outside code: about 200, with room
 /// for a sentence over.
 pub const MOST_EXPLAIN_WORDS: usize = 230;
+/// The most choices under How it went about it: the person goes through
+/// them one at a time.
+pub const MOST_CHOICES: usize = 8;
+/// What it did: at most three sentences, and this many words.
+pub const MOST_DID_SENTENCES: usize = 3;
+pub const LEAST_DID_WORDS: usize = 12;
+pub const MOST_DID_WORDS: usize = 70;
+/// A choice's why, in words.
+pub const LEAST_WHY_WORDS: usize = 15;
+pub const MOST_WHY_WORDS: usize = 90;
+/// The longest heading of a choice, in characters.
+pub const MOST_HEADING: usize = 90;
+/// The fewest words in a choice's question.
+pub const LEAST_ASK_WORDS: usize = 4;
+/// Phrases that fit any work, so say nothing about this one: refused in
+/// What it did, a why, research and an explanation.
+pub const GENERIC: [&str; 8] = [
+    "handles the logic",
+    "improves robustness",
+    "for better maintainability",
+    "as needed",
+    "various",
+    "ensures correctness",
+    "follows best practices",
+    "improves readability",
+];
+
+/// What the agent was given with the debrief job, beyond the change, that
+/// its debrief is checked against as it's handed in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Given<'a> {
+    /// The skills it was given, by name: a choice's `skill:` names one of
+    /// them. None, and `skill:` isn't checked.
+    pub skills: Option<&'a [String]>,
+    /// The person said it made choices here worth teaching.
+    pub asked_how: bool,
+    /// The lines the change added and took out, in all.
+    pub lines: u32,
+    /// A debrief of this was sent back already: a change over `due::LINES`
+    /// is asked for a choice once.
+    pub sent_back: bool,
+}
 
 /// Where a decision came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -231,6 +273,13 @@ static TERM: LazyLock<Regex> = LazyLock::new(|| re(r"\[\[([^\[\]\n]+)\]\]"));
 /// A step of How it works that names its part: `1. **The tree:** …`.
 static STEP: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\s{0,3}\d+[.)]\s+\*\*([^*]+?)[:.]?\*\*[:.]?\s*(.*)$"));
+/// A code span, which isn't prose.
+static CODE_SPAN: LazyLock<Regex> = LazyLock::new(|| re(r"`[^`\n]*`"));
+/// A link's target, after its phrase.
+static LINK_TARGET: LazyLock<Regex> = LazyLock::new(|| re(r"\]\([^)\s]*\)"));
+/// Where a sentence ends: a full stop, question or exclamation mark, then a
+/// space or the end.
+static SENTENCE_END: LazyLock<Regex> = LazyLock::new(|| re(r#"[.!?]["”')]?(?:\s|$)"#));
 
 /// A debrief's lines in one file, read from `src/fetch.rs 59-66, 70`: a
 /// path, then its runs of lines. `src/fetch.rs:59-66` reads too.
@@ -357,16 +406,55 @@ struct Draft {
 /// files, with the lines each added or changed. The debrief, when it
 /// passes; else every problem, as sentences the agent can act on.
 pub fn read(text: &str, change: &[Changed]) -> Result<Debrief, Vec<String>> {
-    read_against(text, Some(change))
+    read_against(text, Some(change), &Given::default())
+}
+
+/// The same, checked too against what the agent was given with the job:
+/// its skills, whether the person asked how, and the change's size.
+pub fn read_given(
+    text: &str,
+    change: &[Changed],
+    given: &Given<'_>,
+) -> Result<Debrief, Vec<String>> {
+    read_against(text, Some(change), given)
 }
 
 /// Reads a debrief kelve kept: it passed its checks as it was handed in, so
 /// its lines aren't checked again, as the work may have moved on since.
 pub fn read_kept(text: &str) -> Result<Debrief, Vec<String>> {
-    read_against(text, None)
+    read_against(text, None, &Given::default())
 }
 
-fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<String>> {
+/// A text's prose, as its words are counted and read for phrases: without
+/// code spans, the targets of links and the marks of bold and italics.
+fn prose(text: &str) -> String {
+    let no_code = CODE_SPAN.replace_all(text, " ");
+    let no_targets = LINK_TARGET.replace_all(&no_code, "]");
+    no_targets.replace(['*', '_', '[', ']'], "").to_lowercase()
+}
+
+/// How many sentences some prose has.
+fn sentences(text: &str) -> usize {
+    SENTENCE_END.find_iter(&prose(text)).count()
+}
+
+/// The first phrase in some prose that fits any work, if there is one.
+fn generic_in(text: &str) -> Option<&'static str> {
+    let prose = prose(text);
+    GENERIC.into_iter().find(|g| {
+        prose.match_indices(g).any(|(at, _)| {
+            let before = prose[..at].chars().next_back();
+            let after = prose[at + g.len()..].chars().next();
+            !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+        })
+    })
+}
+
+fn read_against(
+    text: &str,
+    change: Option<&[Changed]>,
+    given: &Given<'_>,
+) -> Result<Debrief, Vec<String>> {
     let mut problems = Vec::new();
     let Some(front) = md::front_matter(text) else {
         return Err(vec![format!(
@@ -533,6 +621,48 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
             "“{DID}” has no phrase that leads to its code. Make the words about particular lines a link to them: `[the rows it draws](src/list.rs:80-99)`."
         ));
     }
+    // What it did says what's different now, at a glance: checked as it's
+    // handed in, not as it's read back.
+    if change.is_some() && !did.is_empty() {
+        let words = md::words(&did);
+        let said = sentences(&did);
+        if said > MOST_DID_SENTENCES {
+            problems.push(format!(
+                "“{DID}” has {said} sentences, and the most is {MOST_DID_SENTENCES}. Say what's different now, for someone who uses it, in at most three."
+            ));
+        } else if words < LEAST_DID_WORDS && given.lines > crate::due::LINES {
+            // Small work can be said in a few words.
+            problems.push(format!(
+                "“{DID}” has {words} words, and the fewest is {LEAST_DID_WORDS}. Say what's different now, for someone who uses it, in a sentence or two."
+            ));
+        } else if words > MOST_DID_WORDS {
+            problems.push(format!(
+                "“{DID}” has {words} words, and the most is {MOST_DID_WORDS}. Cut whatever the reader wouldn't miss."
+            ));
+        }
+        if let Some(phrase) = generic_in(&did) {
+            problems.push(format!(
+                "“{DID}” says “{phrase}”, which fits any work. Say what this work does."
+            ));
+        }
+    }
+    let choices = drafts.iter().filter(|d| d.approach).count();
+    if change.is_some() {
+        if choices > MOST_CHOICES {
+            problems.push(format!(
+                "There are {choices} choices under “{APPROACH}”, and the most is {MOST_CHOICES}. Keep the ones the person could teach you most from, in order."
+            ));
+        } else if choices == 0
+            && given.lines > crate::due::LINES
+            && !given.asked_how
+            && !given.sent_back
+        {
+            problems.push(format!(
+                "The change is {} lines, and there's no choice under “{APPROACH}”. Add at least one call you made in how you did the work that someone who knows the field would have a view on, with its question. If you honestly made none, hand it in again as it is.",
+                given.lines
+            ));
+        }
+    }
     let mut decisions = Vec::new();
     let mut approach = Vec::new();
     for d in drafts {
@@ -548,7 +678,7 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
             crate::text::clip(&d.title, 50)
         );
         let as_approach = d.approach;
-        match decision(d, &name, change, as_approach) {
+        match decision(d, &name, change, as_approach, given) {
             Ok(decision) => into.push(decision),
             Err(found) => problems.extend(found),
         }
@@ -608,12 +738,18 @@ fn decision(
     name: &str,
     change: Option<&[Changed]>,
     approach: bool,
+    given: &Given<'_>,
 ) -> Result<Decision, Vec<String>> {
     let mut problems = Vec::new();
     if d.title.trim().is_empty() {
         problems.push(format!(
             "The decision on line {} has no heading. Say what it chose, as a sentence.",
             d.line
+        ));
+    } else if change.is_some() && d.title.chars().count() > MOST_HEADING {
+        problems.push(format!(
+            "{name} has a heading of {} characters, and the most is {MOST_HEADING}. Say what it chose in one short sentence.",
+            d.title.chars().count()
         ));
     }
     let mut keys: HashSet<String> = HashSet::new();
@@ -673,10 +809,39 @@ fn decision(
         for l in &lines {
             problems.extend(in_change(l, name, change));
         }
-        if approach && ask.is_none() {
-            problems.push(format!(
-                "{name} doesn't ask anything. Add `- ask:` with the one question only the person can answer here."
-            ));
+        if approach {
+            match &ask {
+                None => problems.push(format!(
+                    "{name} doesn't ask anything. Add `- ask:` with the one question only the person can answer here."
+                )),
+                Some(a) if !is_question(a) => problems.push(format!(
+                    "{name} asks “{a}”, which isn't a question. Make `ask` the one question only the person can answer here: at least {LEAST_ASK_WORDS} words, ending with a question mark."
+                )),
+                Some(_) => {}
+            }
+            if could_have.is_empty() {
+                problems.push(format!(
+                    "{name} doesn't say what else it could have done. Add `- could have:` with the other ways, each as it follows “I could have”, separated by semicolons."
+                ));
+            } else if could_have.iter().any(|c| plain(c) == plain(&d.title)) {
+                problems.push(format!(
+                    "{name} gives what it chose as `could have`. Say the other ways it could have gone."
+                ));
+            }
+        }
+        if let (Some(s), Some(skills)) = (&skill, given.skills) {
+            if !skills.iter().any(|k| k.eq_ignore_ascii_case(s)) {
+                if skills.is_empty() {
+                    problems.push(format!(
+                        "{name} says `skill: {s}`, and no skills came with this job. Leave `skill` out."
+                    ));
+                } else {
+                    problems.push(format!(
+                        "{name} says `skill: {s}`, which isn't one of the skills given: {}. Name one of them, or leave `skill` out.",
+                        skills.join(", ")
+                    ));
+                }
+            }
         }
     }
     let why = d.why.join("\n").trim_matches('\n').trim_end().to_string();
@@ -684,10 +849,27 @@ fn decision(
         problems.push(format!(
             "{name} doesn't say why. Add a sentence or two after its fields."
         ));
-    } else if change.is_some() && code_links(&why).is_empty() {
-        problems.push(format!(
-            "{name} has no phrase that leads to its code. Make the words about particular lines a link to them: `[the rows it draws](src/list.rs:80-99)`."
-        ));
+    } else if change.is_some() {
+        if code_links(&why).is_empty() {
+            problems.push(format!(
+                "{name} has no phrase that leads to its code. Make the words about particular lines a link to them: `[the rows it draws](src/list.rs:80-99)`."
+            ));
+        }
+        let words = md::words(&why);
+        if approach && words < LEAST_WHY_WORDS {
+            problems.push(format!(
+                "{name} says why in {words} words, and the fewest is {LEAST_WHY_WORDS}. Say the point first, then the cost or what's uncertain, in plain words someone new to it can follow."
+            ));
+        } else if words > MOST_WHY_WORDS {
+            problems.push(format!(
+                "{name} says why in {words} words, and the most is {MOST_WHY_WORDS}. Keep a paragraph to one idea, and cut whatever the reader wouldn't miss."
+            ));
+        }
+        if let Some(phrase) = generic_in(&why) {
+            problems.push(format!(
+                "{name} says “{phrase}”, which fits any work. Say why this way, here."
+            ));
+        }
     }
     match (problems.is_empty(), from) {
         (true, Some(from)) => Ok(Decision {
@@ -704,6 +886,13 @@ fn decision(
         }),
         _ => Err(problems),
     }
+}
+
+/// Whether a choice's `ask` is a question: it ends with a question mark and
+/// has a few words. "None" and "n/a" aren't.
+fn is_question(ask: &str) -> bool {
+    let ask = ask.trim();
+    ask.ends_with('?') && md::words(ask) >= LEAST_ASK_WORDS
 }
 
 /// What's wrong with a decision's lines, against the change.
@@ -937,6 +1126,11 @@ pub fn research(text: &str) -> Result<Research, Vec<String>> {
             md::words(text)
         ));
     }
+    if let Some(phrase) = generic_in(text) {
+        problems.push(format!(
+            "Research says “{phrase}”, which fits any work. Say what you found about this decision."
+        ));
+    }
     match (problems.is_empty(), suggests) {
         (true, Some(suggests)) => Ok(Research {
             answer: answer.trim().to_string(),
@@ -968,6 +1162,11 @@ pub fn explanation(text: &str) -> Result<String, Vec<String>> {
                 line.number
             ));
         }
+    }
+    if let Some(phrase) = generic_in(text) {
+        problems.push(format!(
+            "The explanation says “{phrase}”, which fits any work. Say what the idea is, and how this change uses it."
+        ));
     }
     if problems.is_empty() {
         Ok(text.trim().to_string())
@@ -1212,7 +1411,7 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
             path: "a.rs".into(),
             ranges: vec![Range::new(1, 9)],
         }];
-        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- ask: When is a crate worth it?\n\n[A few lines](a.rs:1-2).\n";
+        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- could have: used a crate\n- ask: When is a crate worth it?\n\n[A few lines](a.rs:1-2) do the whole job here, and the project adds no dependency it can do without.\n";
         let d = read(text, &change).expect("a summary and a choice are enough");
         assert!(d.how.is_empty() && d.decisions.is_empty());
         assert_eq!(
@@ -1223,6 +1422,221 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
         assert!(read(&silent, &change).unwrap_err()[0].contains("doesn't ask anything"));
         // What was kept reads as it is, from before this was asked.
         assert!(read_kept(&silent).is_ok());
+    }
+
+    /// A debrief with one choice in how it went about it, whose fields and
+    /// why the content checks read.
+    const CHOICE: &str = "---\nkelve: debrief/1\ntitle: Retry failed downloads\n---\n\n## What it did\n\nWhen a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.\n\n## How it went about it\n\n### Write the waiting by hand, with no retry library\n- lines: a.rs 1-2\n- could have: used the backoff crate; used tokio-retry\n- skill: rust\n- ask: When is a crate worth it, rather than a few lines by hand?\n\n**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without. A crate would bring its own ideas with it.\n";
+
+    fn choice_change() -> Vec<Changed> {
+        vec![Changed {
+            path: "a.rs".into(),
+            ranges: vec![Range::new(1, 9)],
+        }]
+    }
+
+    fn given_problems(text: &str, given: &Given<'_>) -> Vec<String> {
+        read_given(text, &choice_change(), given).unwrap_err()
+    }
+
+    #[test]
+    fn a_choice_says_what_else_it_could_have_done_and_asks_a_real_question() {
+        let rust = ["rust".to_string()];
+        let given = Given {
+            skills: Some(&rust),
+            lines: 40,
+            ..Given::default()
+        };
+        assert!(read_given(CHOICE, &choice_change(), &given).is_ok());
+        let none = CHOICE.replace(
+            "- could have: used the backoff crate; used tokio-retry\n",
+            "",
+        );
+        assert!(
+            given_problems(&none, &given)[0].contains("doesn't say what else it could have done")
+        );
+        let same = CHOICE.replace(
+            "- could have: used the backoff crate; used tokio-retry",
+            "- could have: Write the waiting by hand, with no retry library",
+        );
+        assert!(given_problems(&same, &given)[0].contains("gives what it chose as `could have`"));
+        for not_one in ["none", "n/a", "Why?", "Whether to use a crate."] {
+            let text = CHOICE.replace(
+                "- ask: When is a crate worth it, rather than a few lines by hand?",
+                &format!("- ask: {not_one}"),
+            );
+            let found = given_problems(&text, &given);
+            assert!(
+                found[0].contains("isn't a question"),
+                "{not_one}: {found:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_choices_skill_is_one_of_those_given() {
+        let rust = ["rust".to_string(), "everywhere".to_string()];
+        let given = Given {
+            skills: Some(&rust),
+            ..Given::default()
+        };
+        assert!(read_given(CHOICE, &choice_change(), &given).is_ok());
+        let other = CHOICE.replace("- skill: rust", "- skill: python");
+        let found = given_problems(&other, &given);
+        assert!(
+            found[0]
+                .contains("`skill: python`, which isn't one of the skills given: rust, everywhere"),
+            "{found:?}"
+        );
+        let none: [String; 0] = [];
+        let found = given_problems(
+            CHOICE,
+            &Given {
+                skills: Some(&none),
+                ..Given::default()
+            },
+        );
+        assert!(
+            found[0].contains("no skills came with this job"),
+            "{found:?}"
+        );
+        // Not given, not checked: as a kept debrief is read.
+        assert!(read(&other, &choice_change()).is_ok());
+    }
+
+    #[test]
+    fn what_it_did_and_why_are_short_and_about_this_work() {
+        let given = Given {
+            lines: 40,
+            ..Given::default()
+        };
+        let long_did = CHOICE.replace(
+            "waiting longer each time.",
+            "waiting longer each time. It logs each try. It gives up after a minute. It says so.",
+        );
+        assert!(
+            given_problems(&long_did, &given)[0].contains("has 4 sentences, and the most is 3")
+        );
+        let short_did = CHOICE.replace(
+            "When a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.",
+            "Fetch [retries](a.rs:1-2).",
+        );
+        assert!(
+            given_problems(&short_did, &given)[0].contains("has 2 words, and the fewest is 12")
+        );
+        // Small work can be said in a few words.
+        assert!(read_given(&short_did, &choice_change(), &Given::default()).is_ok());
+        let wordy = CHOICE.replace("waiting longer each time.", &"and so on ".repeat(30));
+        assert!(given_problems(&wordy, &given)[0].contains("and the most is 70"));
+        let generic = CHOICE.replace("waiting longer each time.", "which improves robustness.");
+        assert!(
+            given_problems(&generic, &given)[0]
+                .contains("says “improves robustness”, which fits any work")
+        );
+        let short_why = CHOICE.replace(
+            " A crate would bring its own ideas with it.",
+            "",
+        )
+        .replace("**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without.", "[A few lines](a.rs:1-2), no dependency.");
+        assert!(
+            given_problems(&short_why, &given)[0]
+                .contains("says why in 5 words, and the fewest is 15")
+        );
+        let long_why = CHOICE.replace(
+            "A crate would bring its own ideas with it.",
+            &"More words here. ".repeat(40),
+        );
+        assert!(given_problems(&long_why, &given)[0].contains("and the most is 90"));
+        let generic_why = CHOICE.replace(
+            "A crate would bring its own ideas with it.",
+            "It handles the logic as needed.",
+        );
+        assert!(
+            given_problems(&generic_why, &given)[0]
+                .contains("says “handles the logic”, which fits any work")
+        );
+        // "Various" is only the word, not part of another.
+        let variously = CHOICE.replace(
+            "A crate would bring its own ideas with it.",
+            "A crate reads variously.",
+        );
+        assert!(read_given(&variously, &choice_change(), &given).is_ok());
+        let long_heading = CHOICE.replace(
+            "### Write the waiting by hand, with no retry library",
+            &format!("### {}", "Long heading ".repeat(10)),
+        );
+        assert!(
+            given_problems(&long_heading, &given)[0]
+                .contains("and the most is 90. Say what it chose")
+        );
+    }
+
+    #[test]
+    fn choices_are_few_and_a_real_change_has_at_least_one_once() {
+        let given = Given {
+            lines: 40,
+            ..Given::default()
+        };
+        let no_choice = "---\nkelve: debrief/1\ntitle: Retry failed downloads\n---\n\n## What it did\n\nWhen a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.\n";
+        let found = given_problems(no_choice, &given);
+        assert!(
+            found[0].contains("The change is 40 lines, and there's no choice"),
+            "{found:?}"
+        );
+        assert!(found[0].contains("hand it in again as it is"));
+        // Asked once: sent back already, or small, or the person asked how.
+        for fine in [
+            Given {
+                sent_back: true,
+                ..given.clone()
+            },
+            Given {
+                asked_how: true,
+                ..given.clone()
+            },
+            Given {
+                lines: 10,
+                ..given.clone()
+            },
+        ] {
+            assert!(
+                read_given(no_choice, &choice_change(), &fine).is_ok(),
+                "{fine:?}"
+            );
+        }
+        let choice = CHOICE.split("## How it went about it\n").nth(1).unwrap();
+        let mut many = CHOICE.to_string();
+        for n in 0..8 {
+            many.push_str(&choice.replace(
+                "### Write the waiting by hand",
+                &format!("### Choice {n} by hand"),
+            ));
+        }
+        let found = given_problems(&many, &given);
+        assert!(
+            found[0].contains("There are 9 choices") && found[0].contains("the most is 8"),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn research_and_explanations_say_something_about_this_work() {
+        let generic = RESEARCH.replace("It means the server is busy", "It improves robustness");
+        assert!(
+            research(&generic)
+                .unwrap_err()
+                .iter()
+                .any(|p| p.contains("“improves robustness”, which fits any work"))
+        );
+        let found = explanation("This ensures correctness, as needed.").unwrap_err();
+        assert!(
+            found[0].contains("“as needed”, which fits any work"),
+            "{found:?}"
+        );
+        assert_eq!(
+            sentences("One. Two? Three! `a. b.` [x](y.rs:1-2). 4.5 is not"),
+            4
+        );
     }
 
     #[test]

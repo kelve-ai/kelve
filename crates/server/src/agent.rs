@@ -358,7 +358,12 @@ async fn busy(app: &Shared, only: Option<i64>) -> ApiResult<bool> {
 /// What of a job's material kelve keeps for reading its answer, and never
 /// gives the agent, by kind: what a debrief's change was, and what a
 /// learning job was given and its evidence.
-const KELVES: [(&str, &str); 3] = [(DEBRIEF, "changed"), (LEARN, "given"), (LEARN, "evidence")];
+const KELVES: [(&str, &str); 4] = [
+    (DEBRIEF, "changed"),
+    (DEBRIEF, "given"),
+    (LEARN, "given"),
+    (LEARN, "evidence"),
+];
 
 /// A job's material as the agent is given it: without what's kelve's own.
 fn given(kind: &str, mut material: Value) -> Value {
@@ -392,7 +397,7 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
             ApiError::conflict("That job isn't open any more. Take the next one with next_job.")
         })?;
     let material: Value = serde_json::from_str(&row.material).unwrap_or(Value::Null);
-    let shaped = shape(&row.kind, &material, &value);
+    let shaped = shape(&row.kind, &material, &value, row.tries);
     if let Err(why) = shaped {
         let put_aside = asks::wrong(&mut conn, row.id, &why).await?;
         tracing::info!(kind = %row.kind, put_aside, "an agent's answer wasn't in the shape asked for");
@@ -427,12 +432,12 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
 
 /// Whether an answer is in the shape its kind of job asks for: why not,
 /// in a sentence the agent can act on.
-fn shape(kind: &str, material: &Value, value: &Value) -> Result<(), String> {
+fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), String> {
     if !value.is_object() {
         return Err("The answer must be one JSON object, in the shape the job gives.".into());
     }
     match kind {
-        DEBRIEF => crate::agent_loop::debrief::shape(material, value),
+        DEBRIEF => crate::agent_loop::debrief::shape(material, value, tries),
         RESEARCH => crate::agent_loop::research::shape(value),
         EXPLAIN => crate::agent_loop::explain::shape(value),
         LEARN => crate::agent_loop::learn::shape(material, value),

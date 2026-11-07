@@ -117,7 +117,7 @@ export function debrief(job: LoopJob) {
   const title = (work.title || 'The work handed over').slice(0, 100)
   const did = ledger.length
     ? 'Calls to the bank that fail because the network dropped, or the bank was busy, now try again, waiting longer and by a random amount each time. While the bank is down, calls stop for a while. Every charge carries a key, so a retry can never charge twice.'
-    : `${title}, as asked, across ${work.files ?? runs.size} files.`
+    : `${title}, as asked: the change is across ${work.files ?? runs.size} files, and each does only what was asked of it.`
   const blocks = decisions.map((d) =>
     [`### ${d.title}`, `- lines: ${linesOf(runs, d.path)}`, `- could have: ${d.could}`, `- rests on: ${d.restsOn}`, '- ask: When would you go another way here?', '', `${d.why} See [the lines](${linesOf(runs, d.path)?.replace(' ', ':')}).`].join('\n'),
   )
