@@ -829,18 +829,18 @@ fn decision(
                 ));
             }
         }
-        if let (Some(s), Some(skills)) = (&skill, given.skills) {
-            if !skills.iter().any(|k| k.eq_ignore_ascii_case(s)) {
-                if skills.is_empty() {
-                    problems.push(format!(
-                        "{name} says `skill: {s}`, and no skills came with this job. Leave `skill` out."
-                    ));
-                } else {
-                    problems.push(format!(
-                        "{name} says `skill: {s}`, which isn't one of the skills given: {}. Name one of them, or leave `skill` out.",
-                        skills.join(", ")
-                    ));
-                }
+        if let (Some(s), Some(skills)) = (&skill, given.skills)
+            && !skills.iter().any(|k| k.eq_ignore_ascii_case(s))
+        {
+            if skills.is_empty() {
+                problems.push(format!(
+                    "{name} says `skill: {s}`, and no skills came with this job. Leave `skill` out."
+                ));
+            } else {
+                problems.push(format!(
+                    "{name} says `skill: {s}`, which isn't one of the skills given: {}. Name one of them, or leave `skill` out.",
+                    skills.join(", ")
+                ));
             }
         }
     }

@@ -91,10 +91,12 @@ pub async fn serve() -> anyhow::Result<()> {
                 // kelve was updated since these tools started: the new binary
                 // takes their place, with this call, so the session goes on
                 // with the new kelve. Where it can't, they say so once.
-                if cfg!(unix) && started.replaced() && lines.get_ref().buffer().is_empty() {
-                    if let Err(e) = restart(&started.exe, &agent, &line) {
-                        tracing::info!(error = %e, "kelve's tools couldn't start the new kelve in their place");
-                    }
+                if cfg!(unix)
+                    && started.replaced()
+                    && lines.get_ref().buffer().is_empty()
+                    && let Err(e) = restart(&started.exe, &agent, &line)
+                {
+                    tracing::info!(error = %e, "kelve's tools couldn't start the new kelve in their place");
                 }
                 // kelve may have stopped since the agent started these tools:
                 // started again, it's told who's calling, and the call goes on.
