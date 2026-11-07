@@ -240,6 +240,18 @@ pub async fn unused(conn: &mut Conn, since: i64) -> Result<Vec<Evidence>> {
     .await?)
 }
 
+/// Lets go of evidence from before a time that no part or candidate rests
+/// on: it holds what the person said and changed, kept as long as their
+/// messages are.
+pub async fn sweep_evidence(conn: &mut Conn, before: i64) -> Result<u64> {
+    let done =
+        sqlx::query("delete from evidence where part is null and candidate is null and at < ?")
+            .bind(before)
+            .execute(&mut *conn)
+            .await?;
+    Ok(done.rows_affected())
+}
+
 /// The evidence a candidate came from now rests behind it.
 pub async fn behind(conn: &mut Conn, evidence: &[i64], candidate: i64) -> Result<()> {
     for id in evidence {

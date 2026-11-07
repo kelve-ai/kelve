@@ -4,6 +4,8 @@
 //! session through the hook, changes kelve made to skill files, and the
 //! past task each piece of work becomes.
 
+use sqlx::Connection;
+
 use crate::candidates::Evidence;
 use crate::checks::{self, NewTask, PastTask};
 use crate::{Conn, Result, now};
@@ -36,6 +38,21 @@ pub async fn due_of(conn: &mut Conn, handover: i64) -> Result<Option<(bool, Stri
 /// new. Bringing it up to date sets it waiting again, with its tries
 /// forgotten.
 pub async fn debrief_for_work(
+    conn: &mut Conn,
+    handover: i64,
+    root: &str,
+    branch: &str,
+    session: &str,
+) -> Result<(i64, bool)> {
+    // Finding the open debrief and making one are one step, so two handovers
+    // of the same work at once can't each make their own.
+    let mut tx = conn.begin_with("begin immediate").await?;
+    let found = debrief_for_work_in(&mut tx, handover, root, branch, session).await?;
+    tx.commit().await?;
+    Ok(found)
+}
+
+async fn debrief_for_work_in(
     conn: &mut Conn,
     handover: i64,
     root: &str,

@@ -3,6 +3,8 @@
 //! later (`server::handover`). And what the person said to the agent as it
 //! worked, as its hook saw each message, kept a week.
 
+use sqlx::Connection;
+
 use crate::{Conn, Result, now};
 
 /// A handover, as kept.
@@ -64,8 +66,15 @@ pub struct HandedFile {
 const HANDOVER: &str = "select id, opened, root, branch, base, change, head, uncommitted, agent,
      session, title, said, files, added, removed, cut, at, compared_at from handovers";
 
-/// Keeps a handover and its files: its id.
+/// Keeps a handover and its files, all or none: its id.
 pub async fn add(conn: &mut Conn, h: &NewHandover<'_>, files: &[HandedFile]) -> Result<i64> {
+    let mut tx = conn.begin_with("begin immediate").await?;
+    let id = add_in(&mut tx, h, files).await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+async fn add_in(conn: &mut Conn, h: &NewHandover<'_>, files: &[HandedFile]) -> Result<i64> {
     let added: i64 = files.iter().map(|f| f.added).sum();
     let removed: i64 = files.iter().map(|f| f.removed).sum();
     let id: i64 = sqlx::query_scalar(
@@ -204,6 +213,25 @@ pub async fn compared(conn: &mut Conn, id: i64) -> Result<()> {
         .execute(&mut *conn)
         .await?;
     Ok(())
+}
+
+/// Lets go of the text and the hunks of the files of handovers from before
+/// a time, once their debrief is sent, or there is none: what a debrief
+/// shows of its change, and what the person's later commits are compared
+/// with, are both done with by then. The handover itself stays, with what a
+/// debrief or a past task says of it. How many files were emptied.
+pub async fn sweep_texts(conn: &mut Conn, before: i64) -> Result<u64> {
+    let done = sqlx::query(
+        "update handover_files set text = null, hunks = '[]'
+          where (text is not null or hunks != '[]')
+            and handover in (select h.id from handovers h where h.at < ?
+                               and not exists (select 1 from debriefs d
+                                                where d.handover = h.id and d.state != 'sent'))",
+    )
+    .bind(before)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
 }
 
 /// Lets go of handovers from before a time, and their files, but those a
@@ -400,8 +428,65 @@ mod tests {
                 .is_some()
         );
 
-        assert_eq!(sweep(&mut conn, now() + 1000).await.expect("swept"), 1);
-        assert!(files(&mut conn, id).await.expect("read").is_empty());
+        // A past task is of it: the handover stays, and after a month only
+        // its files' text and hunks go.
+        crate::checks::add_task(
+            &mut conn,
+            &crate::checks::NewTask {
+                request: "Add retries",
+                root: "/w",
+                start: "a1b2c3",
+                handover: Some(id),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("kept");
+        assert_eq!(sweep(&mut conn, now() + 1000).await.expect("swept"), 0);
+        assert_eq!(
+            sweep_texts(&mut conn, h.at).await.expect("swept"),
+            0,
+            "not yet a month"
+        );
+        // The lockfile had neither to lose.
+        assert_eq!(
+            sweep_texts(&mut conn, now() + 1000).await.expect("swept"),
+            1
+        );
+        let kept = files(&mut conn, id).await.expect("read");
+        assert_eq!(kept.len(), 2, "the files are still listed");
+        assert!(kept.iter().all(|f| f.text.is_none() && f.hunks == "[]"));
+        assert_eq!(
+            sweep_texts(&mut conn, now() + 1000).await.expect("swept"),
+            0,
+            "once"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_open_debriefs_handover_keeps_its_text() {
+        let pool = memory().await.expect("a store");
+        let mut conn = pool.acquire().await.expect("a connection");
+        let id = add(
+            &mut conn,
+            &NewHandover {
+                root: "/w",
+                branch: "retry",
+                change: "since main",
+                ..NewHandover::default()
+            },
+            &[file("src/retry.rs", Some("fn retry() {}\n"))],
+        )
+        .await
+        .expect("kept");
+        crate::agent_loop::debrief_for_work(&mut conn, id, "/w", "retry", "")
+            .await
+            .expect("a debrief");
+        assert_eq!(
+            sweep_texts(&mut conn, now() + 1000).await.expect("swept"),
+            0
+        );
+        assert_eq!(sweep(&mut conn, now() + 1000).await.expect("swept"), 0);
     }
 
     #[tokio::test]

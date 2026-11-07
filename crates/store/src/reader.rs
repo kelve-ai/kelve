@@ -109,7 +109,9 @@ pub async fn lately(conn: &mut Conn, limit: i64) -> Result<Vec<Opened>> {
 /// folders told apart however the system writes them.
 pub async fn root_of(conn: &mut Conn, dir: &str) -> Result<Option<String>> {
     Ok(sqlx::query_scalar(
-        "select root from opened where root = ?1 or replace(?1, ?2, '/') like replace(root, ?2, '/') || '/%' order by length(root) desc limit 1",
+        "select root from opened where root = ?1
+            or replace(?1, ?2, '/') like replace(replace(replace(replace(root, ?2, '/'), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '/%' escape '\\'
+          order by length(root) desc limit 1",
     )
     .bind(dir)
     .bind(std::path::MAIN_SEPARATOR_STR)
@@ -143,6 +145,26 @@ mod tests {
         );
         let beside = format!("{root_s}-two");
         assert_eq!(root_of(&mut conn, &beside).await.expect("found"), None);
+        // A folder's name is never a pattern: `my_app` isn't `myxapp`.
+        let underscored = std::env::temp_dir().join("my_app");
+        let underscored_s = underscored.display().to_string();
+        open(&mut conn, "folder", &underscored_s, "", "", "my_app")
+            .await
+            .expect("opened");
+        let other = std::env::temp_dir().join("myxapp").join("src");
+        assert_eq!(
+            root_of(&mut conn, &other.display().to_string())
+                .await
+                .expect("found"),
+            None
+        );
+        assert_eq!(
+            root_of(&mut conn, &underscored.join("src").display().to_string())
+                .await
+                .expect("found")
+                .as_deref(),
+            Some(underscored_s.as_str())
+        );
     }
 
     #[tokio::test]

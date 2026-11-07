@@ -58,7 +58,9 @@ pub async fn touch(
 /// is it, with folders told apart however the system writes them.
 pub async fn touched_root_of(conn: &mut Conn, dir: &str) -> Result<Option<String>> {
     Ok(sqlx::query_scalar(
-        "select root from touched where root = ?1 or replace(?1, ?2, '/') like replace(root, ?2, '/') || '/%' order by length(root) desc limit 1",
+        "select root from touched where root = ?1
+            or replace(?1, ?2, '/') like replace(replace(replace(replace(root, ?2, '/'), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '/%' escape '\\'
+          order by length(root) desc limit 1",
     )
     .bind(dir)
     .bind(std::path::MAIN_SEPARATOR_STR)
