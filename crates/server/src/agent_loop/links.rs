@@ -74,9 +74,31 @@ fn symlink(to: &Path, at: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(to, at)
 }
 
+/// A symbolic link needs Developer Mode on Windows; without it, a directory
+/// junction, which any account may make and which Windows and the agents
+/// follow the same way.
 #[cfg(windows)]
 fn symlink(to: &Path, at: &Path) -> io::Result<()> {
-    std::os::windows::fs::symlink_dir(to, at)
+    match std::os::windows::fs::symlink_dir(to, at) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(1314) => {
+            // ERROR_PRIVILEGE_NOT_HELD: a junction instead, made as `mklink /J` makes one.
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(at)
+                .arg(to)
+                .output()?;
+            if made.status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::other(format!(
+                    "couldn't make a link or a junction: {}",
+                    String::from_utf8_lossy(&made.stderr).trim()
+                )))
+            }
+        }
+        Err(e) => Err(e),
+    }
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -86,16 +108,16 @@ fn symlink(_: &Path, _: &Path) -> io::Result<()> {
 
 /// Puts a link to each of the person's skills in an agent's folder, takes
 /// out its links to skills that are gone, and leaves everything else as it
-/// was. How many it links, and the names it couldn't, because the agent
+/// was. The names it links, and the names it couldn't, because the agent
 /// has a skill of its own by that name.
-fn in_step(skills: &Path, to: &Path) -> io::Result<(usize, Vec<String>)> {
+fn in_step(skills: &Path, to: &Path) -> io::Result<(Vec<String>, Vec<String>)> {
     std::fs::create_dir_all(to)?;
     let mut clashes = Vec::new();
-    let mut count = 0;
+    let mut linked = Vec::new();
     for found in skills_home::list(skills)? {
         let at = to.join(&found.name);
         if ours(&at, skills) {
-            count += 1;
+            linked.push(found.name);
             continue;
         }
         if at.symlink_metadata().is_ok() {
@@ -103,7 +125,7 @@ fn in_step(skills: &Path, to: &Path) -> io::Result<(usize, Vec<String>)> {
             continue;
         }
         symlink(&found.dir, &at)?;
-        count += 1;
+        linked.push(found.name);
     }
     for entry in std::fs::read_dir(to)? {
         let path = entry?.path();
@@ -111,7 +133,7 @@ fn in_step(skills: &Path, to: &Path) -> io::Result<(usize, Vec<String>)> {
             remove_link(&path)?;
         }
     }
-    Ok((count, clashes))
+    Ok((linked, clashes))
 }
 
 #[cfg(windows)]
@@ -140,16 +162,19 @@ pub fn link(agent: Agent, home: &Path, claude: &Path, skills: &Path) -> Result<S
         )
     };
     std::fs::create_dir_all(skills).map_err(cant)?;
-    let (count, clashes) = in_step(skills, &to).map_err(cant)?;
+    let (names, clashes) = in_step(skills, &to).map_err(cant)?;
     let mut agents = linked(skills);
     if !agents.contains(&agent) {
         agents.push(agent);
     }
     set_linked(skills, &agents).map_err(cant)?;
+    // Each by name, so what was linked where is plain, even to someone
+    // reading what their agent ran.
     let mut said = format!(
-        "Your skills are in {}’s skills folder, {}: {count} now, and each new one as kelve makes it.",
+        "Your skills are in {}’s skills folder, {}: {} now, and each new one as kelve makes it.",
         agent.shown(),
-        crate::reader::shown(&to)
+        crate::reader::shown(&to),
+        named(&names)
     );
     if !clashes.is_empty() {
         said.push_str(&format!(
@@ -158,6 +183,26 @@ pub fn link(agent: Agent, home: &Path, claude: &Path, skills: &Path) -> Result<S
         ));
     }
     Ok(said)
+}
+
+/// Skills by name, as a sentence counts them: "rust", "rust and docs", "rust,
+/// docs and 3 more"; "none" with none.
+fn named(names: &[String]) -> String {
+    const SHOWN: usize = 6;
+    match names {
+        [] => "none".into(),
+        [one] => one.clone(),
+        _ if names.len() <= SHOWN => format!(
+            "{} and {}",
+            names[..names.len() - 1].join(", "),
+            names[names.len() - 1]
+        ),
+        _ => format!(
+            "{} and {} more",
+            names[..SHOWN].join(", "),
+            names.len() - SHOWN
+        ),
+    }
 }
 
 /// Takes kelve's links out of an agent's skills folder, and stops keeping
@@ -268,6 +313,24 @@ pub fn keep_in_step(app: &Shared) {
     }
 }
 
+#[cfg(test)]
+mod names {
+    use super::named;
+
+    #[test]
+    fn skills_are_named_as_a_sentence_counts_them() {
+        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(named(&names(&[])), "none");
+        assert_eq!(named(&names(&["rust"])), "rust");
+        assert_eq!(named(&names(&["rust", "docs"])), "rust and docs");
+        assert_eq!(named(&names(&["a", "b", "c"])), "a, b and c");
+        assert_eq!(
+            named(&names(&["a", "b", "c", "d", "e", "f", "g", "h"])),
+            "a, b, c, d, e, f and 2 more"
+        );
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -282,7 +345,8 @@ mod tests {
         std::fs::create_dir_all(claude.join("skills/docs")).unwrap();
         skills_home::write(&skills, "docs", "---\nname: docs\n---\n").unwrap();
         let said = link(Agent::Claude, &home, &claude, &skills).unwrap();
-        assert!(said.contains("1 now"), "{said}");
+        // What was linked, by name, and where.
+        assert!(said.contains("claude/skills: rust now"), "{said}");
         assert!(said.contains("called docs"), "{said}");
         assert!(claude.join("skills/rust/SKILL.md").is_file());
         assert_eq!(linked(&skills), vec![Agent::Claude]);

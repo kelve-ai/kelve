@@ -374,6 +374,14 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     };
 
+    // Run by their agent, or with the installer piped in, there's no one to
+    // ask: asking to install kelve was the yes, and it says so, and exactly
+    // what it did.
+    if !person {
+        style::line(
+            "No terminal to ask in, so kelve takes installing it as yes to its hook and to linking your skills, and says what it did.",
+        );
+    }
     // The hook: asked of the person; added for the agent they asked to
     // install kelve, which is their yes.
     let hook = !person
