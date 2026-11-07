@@ -1074,7 +1074,6 @@ THE SOFTWARE.
 - axum 0.8.9, MIT: <https://github.com/tokio-rs/axum>
 - axum-core 0.5.6, MIT: <https://github.com/tokio-rs/axum>
 - axum-macros 0.5.1, MIT: <https://github.com/tokio-rs/axum>
-- base16ct 0.2.0, Apache-2.0 OR MIT: <https://github.com/RustCrypto/formats/tree/master/base16ct>
 - base64 0.22.1, MIT OR Apache-2.0: <https://github.com/marshallpierce/rust-base64>
 - base64 0.23.1, MIT OR Apache-2.0: <https://github.com/marshallpierce/rust-base64>
 - bitflags 1.3.2, MIT/Apache-2.0: <https://github.com/bitflags/bitflags>
@@ -1104,7 +1103,6 @@ THE SOFTWARE.
 - compression-codecs 0.4.45, MIT OR Apache-2.0: <https://github.com/Nullus157/async-compression>
 - compression-core 0.4.33, MIT OR Apache-2.0: <https://github.com/Nullus157/async-compression>
 - const-oid 0.10.2, Apache-2.0 OR MIT: <https://github.com/RustCrypto/formats>
-- const-oid 0.9.6, Apache-2.0 OR MIT: <https://github.com/RustCrypto/formats/tree/master/const-oid>
 - convert_case 0.10.0, MIT: <https://github.com/rutrum/convert-case>
 - core_detect 1.0.0, MIT/Apache-2.0: <https://github.com/thomcc/core_detect>
 - core-foundation 0.10.1, MIT OR Apache-2.0: <https://github.com/servo/core-foundation-rs>
@@ -1121,20 +1119,15 @@ THE SOFTWARE.
 - crossbeam-utils 0.8.23, MIT OR Apache-2.0: <https://github.com/crossbeam-rs/crossbeam>
 - crossterm 0.29.0, MIT: <https://github.com/crossterm-rs/crossterm>
 - crossterm_winapi 0.9.1, MIT: <https://github.com/crossterm-rs/crossterm-winapi>
-- crypto-bigint 0.5.5, Apache-2.0 OR MIT: <https://github.com/RustCrypto/crypto-bigint>
 - crypto-common 0.1.6, MIT OR Apache-2.0: <https://github.com/RustCrypto/traits>
 - crypto-common 0.2.2, MIT OR Apache-2.0: <https://github.com/RustCrypto/traits>
 - ctutils 0.4.2, Apache-2.0 OR MIT: <https://github.com/RustCrypto/utils>
-- curve25519-dalek 4.1.3, BSD-3-Clause: <https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek>
-- curve25519-dalek-derive 0.1.1, MIT/Apache-2.0: <https://github.com/dalek-cryptography/curve25519-dalek>
 - defmt 0.3.100, MIT OR Apache-2.0: <https://github.com/knurling-rs/defmt>
 - defmt 1.1.1, MIT OR Apache-2.0: <https://github.com/knurling-rs/defmt>
 - defmt-macros 1.1.1, MIT OR Apache-2.0: <https://github.com/knurling-rs/defmt>
 - defmt-parser 1.0.0, MIT OR Apache-2.0: <https://github.com/knurling-rs/defmt>
-- der 0.7.10, Apache-2.0 OR MIT: <https://github.com/RustCrypto/formats/tree/master/der>
 - derive_more 2.1.1, MIT: <https://github.com/JelteF/derive_more>
 - derive_more-impl 2.1.1, MIT: <https://github.com/JelteF/derive_more>
-- derive-where 1.7.0, MIT OR Apache-2.0: <https://github.com/ModProg/derive-where>
 - digest 0.10.7, MIT OR Apache-2.0: <https://github.com/RustCrypto/traits>
 - digest 0.11.3, MIT OR Apache-2.0: <https://github.com/RustCrypto/traits>
 - displaydoc 0.2.7, MIT OR Apache-2.0: <https://github.com/yaahc/displaydoc>
@@ -1142,7 +1135,6 @@ THE SOFTWARE.
 - dotenvy 0.15.7, MIT: <https://github.com/allan2/dotenvy>
 - dunce 1.0.5, CC0-1.0 OR MIT-0 OR Apache-2.0: <https://gitlab.com/kornelski/dunce>
 - either 1.18.0, MIT OR Apache-2.0: <https://github.com/rayon-rs/either>
-- elliptic-curve 0.13.8, Apache-2.0 OR MIT: <https://github.com/RustCrypto/traits/tree/master/elliptic-curve>
 - encoding_rs 0.8.41, (Apache-2.0 OR MIT) AND BSD-3-Clause: <https://github.com/hsivonen/encoding_rs>
 - equivalent 1.0.2, Apache-2.0 OR MIT: <https://github.com/indexmap-rs/equivalent>
 - errno 0.3.14, MIT OR Apache-2.0: <https://github.com/lambda-fairy/rust-errno>
@@ -1150,8 +1142,6 @@ THE SOFTWARE.
 - event-listener 5.4.2, Apache-2.0 OR MIT: <https://github.com/smol-rs/event-listener>
 - faster-hex 0.10.1, MIT: <https://github.com/NervosFoundation/faster-hex>
 - fastrand 2.5.0, Apache-2.0 OR MIT: <https://github.com/smol-rs/fastrand>
-- ff 0.13.1, MIT/Apache-2.0: <https://github.com/zkcrypto/ff>
-- fiat-crypto 0.2.9, MIT OR Apache-2.0 OR BSD-1-Clause: <https://github.com/mit-plv/fiat-crypto>
 - filedescriptor 0.8.3, MIT: <https://github.com/wezterm/wezterm>
 - filetime 0.2.29, MIT/Apache-2.0: <https://github.com/alexcrichton/filetime>
 - find-msvc-tools 0.1.14, MIT OR Apache-2.0: <https://github.com/rust-lang/cc-rs>
@@ -1220,7 +1210,6 @@ THE SOFTWARE.
 - gix-worktree-stream 0.39.0, MIT OR Apache-2.0: <https://github.com/GitoxideLabs/gitoxide>
 - gix-zlib 0.4.0, MIT OR Apache-2.0: <https://github.com/GitoxideLabs/gitoxide>
 - globset 0.4.20, Unlicense OR MIT: <https://github.com/BurntSushi/ripgrep/tree/master/crates/globset>
-- group 0.13.0, MIT/Apache-2.0: <https://github.com/zkcrypto/group>
 - hash32 0.3.1, MIT OR Apache-2.0: <https://github.com/japaric/hash32>
 - hashbrown 0.16.1, MIT OR Apache-2.0: <https://github.com/rust-lang/hashbrown>
 - hashbrown 0.17.1, MIT OR Apache-2.0: <https://github.com/rust-lang/hashbrown>
@@ -1315,7 +1304,6 @@ THE SOFTWARE.
 - r-efi 6.0.0, MIT OR Apache-2.0 OR LGPL-2.1-or-later: <https://github.com/r-efi/r-efi>
 - rand 0.10.3, MIT OR Apache-2.0: <https://github.com/rust-random/rand>
 - rand_core 0.10.1, MIT OR Apache-2.0: <https://github.com/rust-random/rand_core>
-- rand_core 0.6.4, MIT OR Apache-2.0: <https://github.com/rust-random/rand>
 - rand_pcg 0.10.2, MIT OR Apache-2.0: <https://github.com/rust-random/rngs>
 - redox_syscall 0.5.18, MIT: <https://gitlab.redox-os.org/redox-os/syscall>
 - regex 1.13.1, MIT OR Apache-2.0: <https://github.com/rust-lang/regex>
@@ -1340,7 +1328,6 @@ THE SOFTWARE.
 - same-file 1.0.6, Unlicense/MIT: <https://github.com/BurntSushi/same-file>
 - schannel 0.1.29, MIT: <https://github.com/steffengy/schannel-rs>
 - scopeguard 1.2.0, MIT OR Apache-2.0: <https://github.com/bluss/scopeguard>
-- sec1 0.7.3, Apache-2.0 OR MIT: <https://github.com/RustCrypto/formats/tree/master/sec1>
 - security-framework 3.7.0, MIT OR Apache-2.0: <https://github.com/kornelski/rust-security-framework>
 - security-framework-sys 2.17.0, MIT OR Apache-2.0: <https://github.com/kornelski/rust-security-framework>
 - semver 1.0.28, MIT OR Apache-2.0: <https://github.com/dtolnay/semver>
@@ -1430,7 +1417,6 @@ THE SOFTWARE.
 - valuable 0.1.1, MIT: <https://github.com/tokio-rs/valuable>
 - vcpkg 0.2.15, MIT/Apache-2.0: <https://github.com/mcgoo/vcpkg-rs>
 - version_check 0.9.5, MIT/Apache-2.0: <https://github.com/SergioBenitez/version_check>
-- voprf 0.5.0, MIT: <https://github.com/facebook/voprf/>
 - walkdir 2.5.0, Unlicense/MIT: <https://github.com/BurntSushi/walkdir>
 - want 0.3.1, MIT: <https://github.com/seanmonstar/want>
 - wasi 0.11.1+wasi-snapshot-preview1, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: <https://github.com/bytecodealliance/wasi>
@@ -1481,7 +1467,7 @@ These ship no license file of their own, and are under the standard text of the 
 
 ### Their license texts
 
-#### The Apache License 2.0, for adler2 2.0.1 (LICENSE-APACHE), aead 0.6.1 (LICENSE-APACHE), allocator-api2 0.2.21 (LICENSE-APACHE), anstream 1.0.0 (LICENSE-APACHE), anstyle 1.0.14 (LICENSE-APACHE), anstyle-parse 1.0.0 (LICENSE-APACHE), anstyle-query 1.1.5 (LICENSE-APACHE), anstyle-wincon 3.0.11 (LICENSE-APACHE), anyhow 1.0.104 (LICENSE-APACHE), arc-swap 1.9.2 (LICENSE-APACHE), async-compression 0.4.50 (LICENSE-APACHE), atomic-waker 1.1.2 (LICENSE-APACHE), autocfg 1.5.1 (LICENSE-APACHE), aws-lc-rs 1.18.1 (LICENSE), base16ct 0.2.0 (LICENSE-APACHE), base64 0.22.1 (LICENSE-APACHE), base64 0.23.1 (LICENSE-APACHE), bitflags 1.3.2 (LICENSE-APACHE), bitflags 2.13.2 (LICENSE-APACHE), block-buffer 0.10.4 (LICENSE-APACHE), block-buffer 0.12.1 (LICENSE-APACHE), bstr 1.13.1 (LICENSE-APACHE), bumpalo 3.20.3 (LICENSE-APACHE), cc 1.5.1 (LICENSE-APACHE), cfg-if 1.0.5 (LICENSE-APACHE), chacha20 0.10.2 (LICENSE-APACHE), chacha20poly1305 0.11.0 (LICENSE-APACHE), chrono 0.4.45 (LICENSE.txt), cipher 0.5.2 (LICENSE-APACHE), clap 4.6.7 (LICENSE-APACHE), clap_builder 4.6.7 (LICENSE-APACHE), clap_derive 4.6.7 (LICENSE-APACHE), clap_lex 1.1.1 (LICENSE-APACHE), cmake 0.1.58 (LICENSE-APACHE), cmov 0.5.4 (LICENSE-APACHE), colorchoice 1.0.5 (LICENSE-APACHE), compression-codecs 0.4.45 (LICENSE-APACHE), compression-core 0.4.33 (LICENSE-APACHE), const-oid 0.10.2 (LICENSE-APACHE), const-oid 0.9.6 (LICENSE-APACHE), core_detect 1.0.0 (LICENSE-APACHE), core-foundation 0.10.1 (LICENSE-APACHE), core-foundation-sys 0.8.7 (LICENSE-APACHE), cpufeatures 0.2.17 (LICENSE-APACHE), cpufeatures 0.3.1 (LICENSE-APACHE), crc32fast 1.5.2 (LICENSE-APACHE), crossbeam-channel 0.5.17 (LICENSE-APACHE), crossbeam-deque 0.8.8 (LICENSE-APACHE), crossbeam-epoch 0.9.21 (LICENSE-APACHE), crossbeam-queue 0.3.14 (LICENSE-APACHE), crossbeam-utils 0.8.23 (LICENSE-APACHE), crypto-bigint 0.5.5 (LICENSE-APACHE), crypto-common 0.1.6 (LICENSE-APACHE), crypto-common 0.2.2 (LICENSE-APACHE), ctutils 0.4.2 (LICENSE-APACHE), curve25519-dalek-derive 0.1.1 (LICENSE-APACHE), defmt 1.1.1 (LICENSE-APACHE), defmt-macros 1.1.1 (LICENSE-APACHE), der 0.7.10 (LICENSE-APACHE), derive-where 1.7.0 (LICENSE-APACHE), digest 0.10.7 (LICENSE-APACHE), digest 0.11.3 (LICENSE-APACHE), displaydoc 0.2.7 (LICENSE-APACHE), document-features 0.2.12 (LICENSE-APACHE), either 1.18.0 (LICENSE-APACHE), elliptic-curve 0.13.8 (LICENSE-APACHE), encoding_rs 0.8.41 (LICENSE-APACHE), equivalent 1.0.2 (LICENSE-APACHE), errno 0.3.14 (LICENSE-APACHE), etcetera 0.11.0 (LICENSE-APACHE), event-listener 5.4.2 (LICENSE-APACHE), fastrand 2.5.0 (LICENSE-APACHE), ff 0.13.1 (LICENSE-APACHE), filetime 0.2.29 (LICENSE-APACHE), find-msvc-tools 0.1.14 (LICENSE-APACHE), flate2 1.1.10 (LICENSE-APACHE), flume 0.12.0 (LICENSE-APACHE), fnv 1.0.7 (LICENSE-APACHE), form_urlencoded 1.2.2 (LICENSE-APACHE), futures 0.3.34 (LICENSE-APACHE), futures-channel 0.3.34 (LICENSE-APACHE), futures-core 0.3.34 (LICENSE-APACHE), futures-executor 0.3.34 (LICENSE-APACHE), futures-intrusive 0.5.0 (LICENSE-APACHE), futures-io 0.3.34 (LICENSE-APACHE), futures-macro 0.3.34 (LICENSE-APACHE), futures-sink 0.3.34 (LICENSE-APACHE), futures-task 0.3.34 (LICENSE-APACHE), futures-util 0.3.34 (LICENSE-APACHE), getrandom 0.2.17 (LICENSE-APACHE), getrandom 0.4.3 (LICENSE-APACHE), gix 0.90.0 (LICENSE-APACHE), gix-actor 0.44.1 (LICENSE-APACHE), gix-attributes 0.37.1 (LICENSE-APACHE), gix-bitmap 0.6.1 (LICENSE-APACHE), gix-chunk 0.10.1 (LICENSE-APACHE), gix-command 0.12.1 (LICENSE-APACHE), gix-commitgraph 0.42.0 (LICENSE-APACHE), gix-config 0.62.2 (LICENSE-APACHE), gix-config-value 0.21.1 (LICENSE-APACHE), gix-date 0.18.1 (LICENSE-APACHE), gix-diff 0.70.0 (LICENSE-APACHE), gix-discover 0.57.1 (LICENSE-APACHE), gix-error 0.5.2 (LICENSE-APACHE), gix-filter 0.36.1 (LICENSE-APACHE), gix-fs 0.24.1 (LICENSE-APACHE), gix-glob 0.29.1 (LICENSE-APACHE), gix-hash 0.28.1 (LICENSE-APACHE), gix-hashtable 0.18.0 (LICENSE-APACHE), gix-index 0.58.0 (LICENSE-APACHE), gix-lock 26.0.0 (LICENSE-APACHE), gix-macros 0.2.0 (LICENSE-APACHE), gix-note 0.3.1 (LICENSE-APACHE), gix-object 0.66.1 (LICENSE-APACHE), gix-odb 0.87.0 (LICENSE-APACHE), gix-pack 0.77.0 (LICENSE-APACHE), gix-packetline 0.24.1 (LICENSE-APACHE), gix-parallel 0.50.1 (LICENSE-APACHE), gix-path 0.14.1 (LICENSE-APACHE), gix-protocol 0.68.0 (LICENSE-APACHE), gix-quote 0.10.1 (LICENSE-APACHE), gix-ref 0.69.1 (LICENSE-APACHE), gix-refspec 0.47.1 (LICENSE-APACHE), gix-revision 0.52.0 (LICENSE-APACHE), gix-revwalk 0.38.0 (LICENSE-APACHE), gix-sec 0.16.1 (LICENSE-APACHE), gix-shallow 0.15.1 (LICENSE-APACHE), gix-tempfile 26.0.0 (LICENSE-APACHE), gix-trace 0.3.1 (LICENSE-APACHE), gix-transport 0.62.0 (LICENSE-APACHE), gix-traverse 0.64.0 (LICENSE-APACHE), gix-url 0.40.1 (LICENSE-APACHE), gix-utils 0.5.2 (LICENSE-APACHE), gix-validate 0.13.1 (LICENSE-APACHE), gix-worktree-stream 0.39.0 (LICENSE-APACHE), gix-zlib 0.4.0 (LICENSE-APACHE), group 0.13.0 (LICENSE-APACHE), hash32 0.3.1 (LICENSE-APACHE), hashbrown 0.16.1 (LICENSE-APACHE), hashbrown 0.17.1 (LICENSE-APACHE), hashlink 0.11.1 (LICENSE-APACHE), heapless 0.8.0 (LICENSE-APACHE), heck 0.5.0 (LICENSE-APACHE), hex 0.4.3 (LICENSE-APACHE), hkdf 0.13.0 (LICENSE-APACHE), hmac 0.13.0 (LICENSE-APACHE), http 1.5.0 (LICENSE-APACHE), httparse 1.10.1 (LICENSE-APACHE), httpdate 1.0.3 (LICENSE-APACHE), hybrid-array 0.4.15 (LICENSE-APACHE), hyper-rustls 0.27.10 (LICENSE-APACHE), iana-time-zone 0.1.65 (LICENSE-APACHE), iana-time-zone-haiku 0.1.2 (LICENSE-APACHE), idna 1.1.0 (LICENSE-APACHE), idna_adapter 1.2.2 (LICENSE-APACHE), indexmap 2.14.2 (LICENSE-APACHE), inout 0.2.5 (LICENSE-APACHE), ipnet 2.12.2 (LICENSE-APACHE), is_terminal_polyfill 1.70.2 (LICENSE-APACHE), itoa 1.0.18 (LICENSE-APACHE), jni-sys 0.4.1 (LICENSE-APACHE), jobserver 0.1.35 (LICENSE-APACHE), js-sys 0.3.106 (LICENSE-APACHE), lazy_static 1.5.1 (LICENSE-APACHE), libc 0.2.189 (LICENSE-APACHE), linux-raw-sys 0.12.1 (LICENSE-APACHE), linux-raw-sys 0.12.1 (LICENSE-Apache-2.0_WITH_LLVM-exception), litrs 1.0.1 (LICENSE-APACHE), lock_api 0.4.14 (LICENSE-APACHE), log 0.4.34 (LICENSE-APACHE), lru-slab 0.1.3 (LICENSE-APACHE), md-5 0.11.0 (LICENSE-APACHE), memmap2 0.9.11 (LICENSE-APACHE), mime 0.3.17 (LICENSE-APACHE), miniz_oxide 0.9.1 (LICENSE-APACHE.md), multiversion 0.8.0 (LICENSE-APACHE), multiversion_no_op 1.0.0 (LICENSE-APACHE), multiversion-macros 0.8.0 (LICENSE-APACHE), num-traits 0.2.19 (LICENSE-APACHE), once_cell 1.21.4 (LICENSE-APACHE), once_cell_polyfill 1.70.2 (LICENSE-APACHE), openssl-probe 0.2.1 (LICENSE-APACHE), parking 2.2.1 (LICENSE-APACHE), parking_lot 0.12.5 (LICENSE-APACHE), parking_lot_core 0.9.12 (LICENSE-APACHE), percent-encoding 2.3.2 (LICENSE-APACHE), pin-project-lite 0.2.17 (LICENSE-APACHE), pkg-config 0.3.34 (LICENSE-APACHE), poly1305 0.9.1 (LICENSE-APACHE), portable-atomic 1.15.0 (LICENSE-APACHE), portable-atomic-util 0.2.8 (LICENSE-APACHE), proc-macro2 1.0.107 (LICENSE-APACHE), quinn 0.11.12 (LICENSE-APACHE), quinn-proto 0.11.19 (LICENSE-APACHE), quinn-udp 0.5.16 (LICENSE-APACHE), quote 1.0.47 (LICENSE-APACHE), rand 0.10.3 (LICENSE-APACHE), rand_core 0.10.1 (LICENSE-APACHE), rand_core 0.6.4 (LICENSE-APACHE), rand_pcg 0.10.2 (LICENSE-APACHE), regex 1.13.1 (LICENSE-APACHE), regex-automata 0.4.18 (LICENSE-APACHE), regex-syntax 0.8.11 (LICENSE-APACHE), reqwest 0.13.5 (LICENSE-APACHE), rustc_version 0.4.1 (LICENSE-APACHE), rustc-hash 2.1.3 (LICENSE-APACHE), rustix 1.1.5 (LICENSE-APACHE), rustix 1.1.5 (LICENSE-Apache-2.0_WITH_LLVM-exception), rustls 0.23.46 (LICENSE-APACHE), rustls-native-certs 0.8.4 (LICENSE-APACHE), rustls-pki-types 1.15.1 (LICENSE-APACHE), rustls-platform-verifier 0.7.1 (LICENSE-APACHE), rustversion 1.0.23 (LICENSE-APACHE), ryu 1.0.23 (LICENSE-APACHE), scopeguard 1.2.0 (LICENSE-APACHE), sec1 0.7.3 (LICENSE-APACHE), security-framework 3.7.0 (LICENSE-APACHE), security-framework-sys 2.17.0 (LICENSE-APACHE), semver 1.0.28 (LICENSE-APACHE), serde 1.0.229 (LICENSE-APACHE), serde_core 1.0.229 (LICENSE-APACHE), serde_derive 1.0.229 (LICENSE-APACHE), serde_json 1.0.154 (LICENSE-APACHE), serde_path_to_error 0.1.20 (LICENSE-APACHE), serde_urlencoded 0.7.1 (LICENSE-APACHE), sha1 0.11.0 (LICENSE-APACHE), sha1dc 0.1.5 (LICENSE-APACHE), sha2 0.10.9 (LICENSE-APACHE), sha2 0.11.1 (LICENSE-APACHE), signal-hook 0.3.18 (LICENSE-APACHE), signal-hook-mio 0.2.5 (LICENSE-APACHE), signal-hook-registry 1.4.8 (LICENSE-APACHE), simd_cesu8 1.2.0 (LICENSE-APACHE), simdutf8 0.1.5 (LICENSE-Apache), similar 3.2.1 (LICENSE), smallvec 1.16.2 (LICENSE-APACHE), socket2 0.6.5 (LICENSE-APACHE), sqlx 0.9.0 (LICENSE-APACHE), stable_deref_trait 1.2.1 (LICENSE-APACHE), stringprep 0.1.5 (LICENSE-APACHE), syn 2.0.119 (LICENSE-APACHE), syn 3.0.6 (LICENSE-APACHE), sync_wrapper 1.0.2 (LICENSE), tar 0.4.46 (LICENSE-APACHE), target-features 0.1.6 (LICENSE-APACHE), tempfile 3.27.0 (LICENSE-APACHE), thiserror 1.0.69 (LICENSE-APACHE), thiserror 2.0.21 (LICENSE-APACHE), thiserror-impl 1.0.69 (LICENSE-APACHE), thiserror-impl 2.0.21 (LICENSE-APACHE), thread_local 1.1.10 (LICENSE-APACHE), tinyvec 1.13.3 (LICENSE-APACHE.md), tokio-rustls 0.26.6 (LICENSE-APACHE), typed-path 0.13.0 (LICENSE-APACHE), typenum 1.20.1 (LICENSE-APACHE), unicase 2.9.0 (LICENSE-APACHE), unicode-bidi 0.3.18 (LICENSE-APACHE), unicode-bom 2.0.3 (LICENSE), unicode-ident 1.0.26 (LICENSE-APACHE), unicode-normalization 0.1.25 (LICENSE-APACHE), unicode-properties 0.1.4 (LICENSE-APACHE), unicode-segmentation 1.13.3 (LICENSE-APACHE), universal-hash 0.6.1 (LICENSE-APACHE), url 2.5.8 (LICENSE-APACHE), utf8_iter 1.0.4 (LICENSE-APACHE), utf8parse 0.2.2 (LICENSE-APACHE), uuid 1.29.0 (LICENSE-APACHE), vcpkg 0.2.15 (LICENSE-APACHE), version_check 0.9.5 (LICENSE-APACHE), voprf 0.5.0 (LICENSE-APACHE), wasi 0.11.1+wasi-snapshot-preview1 (LICENSE-APACHE), wasi 0.11.1+wasi-snapshot-preview1 (LICENSE-Apache-2.0_WITH_LLVM-exception), wasm-bindgen 0.2.129 (LICENSE-APACHE), wasm-bindgen-futures 0.4.79 (LICENSE-APACHE), wasm-bindgen-macro 0.2.129 (LICENSE-APACHE), wasm-bindgen-macro-support 0.2.129 (LICENSE-APACHE), wasm-bindgen-shared 0.2.129 (LICENSE-APACHE), web-sys 0.3.106 (LICENSE-APACHE), web-time 1.1.0 (LICENSE-APACHE), whoami 2.1.3 (LICENSE_APACHE), winapi 0.3.9 (LICENSE-APACHE), windows_aarch64_gnullvm 0.52.6 (license-apache-2.0), windows_aarch64_msvc 0.52.6 (license-apache-2.0), windows_i686_gnu 0.52.6 (license-apache-2.0), windows_i686_gnullvm 0.52.6 (license-apache-2.0), windows_i686_msvc 0.52.6 (license-apache-2.0), windows_x86_64_gnu 0.52.6 (license-apache-2.0), windows_x86_64_gnullvm 0.52.6 (license-apache-2.0), windows_x86_64_msvc 0.52.6 (license-apache-2.0), windows-core 0.62.2 (license-apache-2.0), windows-implement 0.60.2 (license-apache-2.0), windows-interface 0.59.3 (license-apache-2.0), windows-link 0.2.1 (license-apache-2.0), windows-result 0.4.1 (license-apache-2.0), windows-strings 0.5.1 (license-apache-2.0), windows-sys 0.52.0 (license-apache-2.0), windows-sys 0.61.2 (license-apache-2.0), windows-targets 0.52.6 (license-apache-2.0), zeroize 1.9.0 (LICENSE-APACHE)
+#### The Apache License 2.0, for adler2 2.0.1 (LICENSE-APACHE), aead 0.6.1 (LICENSE-APACHE), allocator-api2 0.2.21 (LICENSE-APACHE), anstream 1.0.0 (LICENSE-APACHE), anstyle 1.0.14 (LICENSE-APACHE), anstyle-parse 1.0.0 (LICENSE-APACHE), anstyle-query 1.1.5 (LICENSE-APACHE), anstyle-wincon 3.0.11 (LICENSE-APACHE), anyhow 1.0.104 (LICENSE-APACHE), arc-swap 1.9.2 (LICENSE-APACHE), async-compression 0.4.50 (LICENSE-APACHE), atomic-waker 1.1.2 (LICENSE-APACHE), autocfg 1.5.1 (LICENSE-APACHE), aws-lc-rs 1.18.1 (LICENSE), base64 0.22.1 (LICENSE-APACHE), base64 0.23.1 (LICENSE-APACHE), bitflags 1.3.2 (LICENSE-APACHE), bitflags 2.13.2 (LICENSE-APACHE), block-buffer 0.10.4 (LICENSE-APACHE), block-buffer 0.12.1 (LICENSE-APACHE), bstr 1.13.1 (LICENSE-APACHE), bumpalo 3.20.3 (LICENSE-APACHE), cc 1.5.1 (LICENSE-APACHE), cfg-if 1.0.5 (LICENSE-APACHE), chacha20 0.10.2 (LICENSE-APACHE), chacha20poly1305 0.11.0 (LICENSE-APACHE), chrono 0.4.45 (LICENSE.txt), cipher 0.5.2 (LICENSE-APACHE), clap 4.6.7 (LICENSE-APACHE), clap_builder 4.6.7 (LICENSE-APACHE), clap_derive 4.6.7 (LICENSE-APACHE), clap_lex 1.1.1 (LICENSE-APACHE), cmake 0.1.58 (LICENSE-APACHE), cmov 0.5.4 (LICENSE-APACHE), colorchoice 1.0.5 (LICENSE-APACHE), compression-codecs 0.4.45 (LICENSE-APACHE), compression-core 0.4.33 (LICENSE-APACHE), const-oid 0.10.2 (LICENSE-APACHE), core_detect 1.0.0 (LICENSE-APACHE), core-foundation 0.10.1 (LICENSE-APACHE), core-foundation-sys 0.8.7 (LICENSE-APACHE), cpufeatures 0.2.17 (LICENSE-APACHE), cpufeatures 0.3.1 (LICENSE-APACHE), crc32fast 1.5.2 (LICENSE-APACHE), crossbeam-channel 0.5.17 (LICENSE-APACHE), crossbeam-deque 0.8.8 (LICENSE-APACHE), crossbeam-epoch 0.9.21 (LICENSE-APACHE), crossbeam-queue 0.3.14 (LICENSE-APACHE), crossbeam-utils 0.8.23 (LICENSE-APACHE), crypto-common 0.1.6 (LICENSE-APACHE), crypto-common 0.2.2 (LICENSE-APACHE), ctutils 0.4.2 (LICENSE-APACHE), defmt 1.1.1 (LICENSE-APACHE), defmt-macros 1.1.1 (LICENSE-APACHE), digest 0.10.7 (LICENSE-APACHE), digest 0.11.3 (LICENSE-APACHE), displaydoc 0.2.7 (LICENSE-APACHE), document-features 0.2.12 (LICENSE-APACHE), either 1.18.0 (LICENSE-APACHE), encoding_rs 0.8.41 (LICENSE-APACHE), equivalent 1.0.2 (LICENSE-APACHE), errno 0.3.14 (LICENSE-APACHE), etcetera 0.11.0 (LICENSE-APACHE), event-listener 5.4.2 (LICENSE-APACHE), fastrand 2.5.0 (LICENSE-APACHE), filetime 0.2.29 (LICENSE-APACHE), find-msvc-tools 0.1.14 (LICENSE-APACHE), flate2 1.1.10 (LICENSE-APACHE), flume 0.12.0 (LICENSE-APACHE), fnv 1.0.7 (LICENSE-APACHE), form_urlencoded 1.2.2 (LICENSE-APACHE), futures 0.3.34 (LICENSE-APACHE), futures-channel 0.3.34 (LICENSE-APACHE), futures-core 0.3.34 (LICENSE-APACHE), futures-executor 0.3.34 (LICENSE-APACHE), futures-intrusive 0.5.0 (LICENSE-APACHE), futures-io 0.3.34 (LICENSE-APACHE), futures-macro 0.3.34 (LICENSE-APACHE), futures-sink 0.3.34 (LICENSE-APACHE), futures-task 0.3.34 (LICENSE-APACHE), futures-util 0.3.34 (LICENSE-APACHE), getrandom 0.2.17 (LICENSE-APACHE), getrandom 0.4.3 (LICENSE-APACHE), gix 0.90.0 (LICENSE-APACHE), gix-actor 0.44.1 (LICENSE-APACHE), gix-attributes 0.37.1 (LICENSE-APACHE), gix-bitmap 0.6.1 (LICENSE-APACHE), gix-chunk 0.10.1 (LICENSE-APACHE), gix-command 0.12.1 (LICENSE-APACHE), gix-commitgraph 0.42.0 (LICENSE-APACHE), gix-config 0.62.2 (LICENSE-APACHE), gix-config-value 0.21.1 (LICENSE-APACHE), gix-date 0.18.1 (LICENSE-APACHE), gix-diff 0.70.0 (LICENSE-APACHE), gix-discover 0.57.1 (LICENSE-APACHE), gix-error 0.5.2 (LICENSE-APACHE), gix-filter 0.36.1 (LICENSE-APACHE), gix-fs 0.24.1 (LICENSE-APACHE), gix-glob 0.29.1 (LICENSE-APACHE), gix-hash 0.28.1 (LICENSE-APACHE), gix-hashtable 0.18.0 (LICENSE-APACHE), gix-index 0.58.0 (LICENSE-APACHE), gix-lock 26.0.0 (LICENSE-APACHE), gix-macros 0.2.0 (LICENSE-APACHE), gix-note 0.3.1 (LICENSE-APACHE), gix-object 0.66.1 (LICENSE-APACHE), gix-odb 0.87.0 (LICENSE-APACHE), gix-pack 0.77.0 (LICENSE-APACHE), gix-packetline 0.24.1 (LICENSE-APACHE), gix-parallel 0.50.1 (LICENSE-APACHE), gix-path 0.14.1 (LICENSE-APACHE), gix-protocol 0.68.0 (LICENSE-APACHE), gix-quote 0.10.1 (LICENSE-APACHE), gix-ref 0.69.1 (LICENSE-APACHE), gix-refspec 0.47.1 (LICENSE-APACHE), gix-revision 0.52.0 (LICENSE-APACHE), gix-revwalk 0.38.0 (LICENSE-APACHE), gix-sec 0.16.1 (LICENSE-APACHE), gix-shallow 0.15.1 (LICENSE-APACHE), gix-tempfile 26.0.0 (LICENSE-APACHE), gix-trace 0.3.1 (LICENSE-APACHE), gix-transport 0.62.0 (LICENSE-APACHE), gix-traverse 0.64.0 (LICENSE-APACHE), gix-url 0.40.1 (LICENSE-APACHE), gix-utils 0.5.2 (LICENSE-APACHE), gix-validate 0.13.1 (LICENSE-APACHE), gix-worktree-stream 0.39.0 (LICENSE-APACHE), gix-zlib 0.4.0 (LICENSE-APACHE), hash32 0.3.1 (LICENSE-APACHE), hashbrown 0.16.1 (LICENSE-APACHE), hashbrown 0.17.1 (LICENSE-APACHE), hashlink 0.11.1 (LICENSE-APACHE), heapless 0.8.0 (LICENSE-APACHE), heck 0.5.0 (LICENSE-APACHE), hex 0.4.3 (LICENSE-APACHE), hkdf 0.13.0 (LICENSE-APACHE), hmac 0.13.0 (LICENSE-APACHE), http 1.5.0 (LICENSE-APACHE), httparse 1.10.1 (LICENSE-APACHE), httpdate 1.0.3 (LICENSE-APACHE), hybrid-array 0.4.15 (LICENSE-APACHE), hyper-rustls 0.27.10 (LICENSE-APACHE), iana-time-zone 0.1.65 (LICENSE-APACHE), iana-time-zone-haiku 0.1.2 (LICENSE-APACHE), idna 1.1.0 (LICENSE-APACHE), idna_adapter 1.2.2 (LICENSE-APACHE), indexmap 2.14.2 (LICENSE-APACHE), inout 0.2.5 (LICENSE-APACHE), ipnet 2.12.2 (LICENSE-APACHE), is_terminal_polyfill 1.70.2 (LICENSE-APACHE), itoa 1.0.18 (LICENSE-APACHE), jni-sys 0.4.1 (LICENSE-APACHE), jobserver 0.1.35 (LICENSE-APACHE), js-sys 0.3.106 (LICENSE-APACHE), lazy_static 1.5.1 (LICENSE-APACHE), libc 0.2.189 (LICENSE-APACHE), linux-raw-sys 0.12.1 (LICENSE-APACHE), linux-raw-sys 0.12.1 (LICENSE-Apache-2.0_WITH_LLVM-exception), litrs 1.0.1 (LICENSE-APACHE), lock_api 0.4.14 (LICENSE-APACHE), log 0.4.34 (LICENSE-APACHE), lru-slab 0.1.3 (LICENSE-APACHE), md-5 0.11.0 (LICENSE-APACHE), memmap2 0.9.11 (LICENSE-APACHE), mime 0.3.17 (LICENSE-APACHE), miniz_oxide 0.9.1 (LICENSE-APACHE.md), multiversion 0.8.0 (LICENSE-APACHE), multiversion_no_op 1.0.0 (LICENSE-APACHE), multiversion-macros 0.8.0 (LICENSE-APACHE), num-traits 0.2.19 (LICENSE-APACHE), once_cell 1.21.4 (LICENSE-APACHE), once_cell_polyfill 1.70.2 (LICENSE-APACHE), openssl-probe 0.2.1 (LICENSE-APACHE), parking 2.2.1 (LICENSE-APACHE), parking_lot 0.12.5 (LICENSE-APACHE), parking_lot_core 0.9.12 (LICENSE-APACHE), percent-encoding 2.3.2 (LICENSE-APACHE), pin-project-lite 0.2.17 (LICENSE-APACHE), pkg-config 0.3.34 (LICENSE-APACHE), poly1305 0.9.1 (LICENSE-APACHE), portable-atomic 1.15.0 (LICENSE-APACHE), portable-atomic-util 0.2.8 (LICENSE-APACHE), proc-macro2 1.0.107 (LICENSE-APACHE), quinn 0.11.12 (LICENSE-APACHE), quinn-proto 0.11.19 (LICENSE-APACHE), quinn-udp 0.5.16 (LICENSE-APACHE), quote 1.0.47 (LICENSE-APACHE), rand 0.10.3 (LICENSE-APACHE), rand_core 0.10.1 (LICENSE-APACHE), rand_pcg 0.10.2 (LICENSE-APACHE), regex 1.13.1 (LICENSE-APACHE), regex-automata 0.4.18 (LICENSE-APACHE), regex-syntax 0.8.11 (LICENSE-APACHE), reqwest 0.13.5 (LICENSE-APACHE), rustc_version 0.4.1 (LICENSE-APACHE), rustc-hash 2.1.3 (LICENSE-APACHE), rustix 1.1.5 (LICENSE-APACHE), rustix 1.1.5 (LICENSE-Apache-2.0_WITH_LLVM-exception), rustls 0.23.46 (LICENSE-APACHE), rustls-native-certs 0.8.4 (LICENSE-APACHE), rustls-pki-types 1.15.1 (LICENSE-APACHE), rustls-platform-verifier 0.7.1 (LICENSE-APACHE), rustversion 1.0.23 (LICENSE-APACHE), ryu 1.0.23 (LICENSE-APACHE), scopeguard 1.2.0 (LICENSE-APACHE), security-framework 3.7.0 (LICENSE-APACHE), security-framework-sys 2.17.0 (LICENSE-APACHE), semver 1.0.28 (LICENSE-APACHE), serde 1.0.229 (LICENSE-APACHE), serde_core 1.0.229 (LICENSE-APACHE), serde_derive 1.0.229 (LICENSE-APACHE), serde_json 1.0.154 (LICENSE-APACHE), serde_path_to_error 0.1.20 (LICENSE-APACHE), serde_urlencoded 0.7.1 (LICENSE-APACHE), sha1 0.11.0 (LICENSE-APACHE), sha1dc 0.1.5 (LICENSE-APACHE), sha2 0.10.9 (LICENSE-APACHE), sha2 0.11.1 (LICENSE-APACHE), signal-hook 0.3.18 (LICENSE-APACHE), signal-hook-mio 0.2.5 (LICENSE-APACHE), signal-hook-registry 1.4.8 (LICENSE-APACHE), simd_cesu8 1.2.0 (LICENSE-APACHE), simdutf8 0.1.5 (LICENSE-Apache), similar 3.2.1 (LICENSE), smallvec 1.16.2 (LICENSE-APACHE), socket2 0.6.5 (LICENSE-APACHE), sqlx 0.9.0 (LICENSE-APACHE), stable_deref_trait 1.2.1 (LICENSE-APACHE), stringprep 0.1.5 (LICENSE-APACHE), syn 2.0.119 (LICENSE-APACHE), syn 3.0.6 (LICENSE-APACHE), sync_wrapper 1.0.2 (LICENSE), tar 0.4.46 (LICENSE-APACHE), target-features 0.1.6 (LICENSE-APACHE), tempfile 3.27.0 (LICENSE-APACHE), thiserror 1.0.69 (LICENSE-APACHE), thiserror 2.0.21 (LICENSE-APACHE), thiserror-impl 1.0.69 (LICENSE-APACHE), thiserror-impl 2.0.21 (LICENSE-APACHE), thread_local 1.1.10 (LICENSE-APACHE), tinyvec 1.13.3 (LICENSE-APACHE.md), tokio-rustls 0.26.6 (LICENSE-APACHE), typed-path 0.13.0 (LICENSE-APACHE), typenum 1.20.1 (LICENSE-APACHE), unicase 2.9.0 (LICENSE-APACHE), unicode-bidi 0.3.18 (LICENSE-APACHE), unicode-bom 2.0.3 (LICENSE), unicode-ident 1.0.26 (LICENSE-APACHE), unicode-normalization 0.1.25 (LICENSE-APACHE), unicode-properties 0.1.4 (LICENSE-APACHE), unicode-segmentation 1.13.3 (LICENSE-APACHE), universal-hash 0.6.1 (LICENSE-APACHE), url 2.5.8 (LICENSE-APACHE), utf8_iter 1.0.4 (LICENSE-APACHE), utf8parse 0.2.2 (LICENSE-APACHE), uuid 1.29.0 (LICENSE-APACHE), vcpkg 0.2.15 (LICENSE-APACHE), version_check 0.9.5 (LICENSE-APACHE), wasi 0.11.1+wasi-snapshot-preview1 (LICENSE-APACHE), wasi 0.11.1+wasi-snapshot-preview1 (LICENSE-Apache-2.0_WITH_LLVM-exception), wasm-bindgen 0.2.129 (LICENSE-APACHE), wasm-bindgen-futures 0.4.79 (LICENSE-APACHE), wasm-bindgen-macro 0.2.129 (LICENSE-APACHE), wasm-bindgen-macro-support 0.2.129 (LICENSE-APACHE), wasm-bindgen-shared 0.2.129 (LICENSE-APACHE), web-sys 0.3.106 (LICENSE-APACHE), web-time 1.1.0 (LICENSE-APACHE), whoami 2.1.3 (LICENSE_APACHE), winapi 0.3.9 (LICENSE-APACHE), windows_aarch64_gnullvm 0.52.6 (license-apache-2.0), windows_aarch64_msvc 0.52.6 (license-apache-2.0), windows_i686_gnu 0.52.6 (license-apache-2.0), windows_i686_gnullvm 0.52.6 (license-apache-2.0), windows_i686_msvc 0.52.6 (license-apache-2.0), windows_x86_64_gnu 0.52.6 (license-apache-2.0), windows_x86_64_gnullvm 0.52.6 (license-apache-2.0), windows_x86_64_msvc 0.52.6 (license-apache-2.0), windows-core 0.62.2 (license-apache-2.0), windows-implement 0.60.2 (license-apache-2.0), windows-interface 0.59.3 (license-apache-2.0), windows-link 0.2.1 (license-apache-2.0), windows-result 0.4.1 (license-apache-2.0), windows-strings 0.5.1 (license-apache-2.0), windows-sys 0.52.0 (license-apache-2.0), windows-sys 0.61.2 (license-apache-2.0), windows-targets 0.52.6 (license-apache-2.0), zeroize 1.9.0 (LICENSE-APACHE)
 
 Their copies of it carry these notices:
 
@@ -1759,7 +1745,7 @@ AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-#### adler2 2.0.1 (LICENSE-MIT), allocator-api2 0.2.21 (LICENSE-MIT), anyhow 1.0.104 (LICENSE-MIT), atomic-waker 1.1.2 (LICENSE-MIT), curve25519-dalek-derive 0.1.1 (LICENSE-MIT), displaydoc 0.2.7 (LICENSE-MIT), etcetera 0.11.0 (LICENSE-MIT), event-listener 5.4.2 (LICENSE-MIT), fastrand 2.5.0 (LICENSE-MIT), flume 0.12.0 (LICENSE-MIT), group 0.13.0 (LICENSE-MIT), itoa 1.0.18 (LICENSE-MIT), lazy_static 1.5.1 (LICENSE-MIT), linux-raw-sys 0.12.1 (LICENSE-MIT), once_cell 1.21.4 (LICENSE-MIT), parking 2.2.1 (LICENSE-MIT), pin-project-lite 0.2.17 (LICENSE-MIT), portable-atomic 1.15.0 (LICENSE-MIT), portable-atomic-util 0.2.8 (LICENSE-MIT), proc-macro2 1.0.107 (LICENSE-MIT), quote 1.0.47 (LICENSE-MIT), rustc-hash 2.1.3 (LICENSE-MIT), rustix 1.1.5 (LICENSE-MIT), rustversion 1.0.23 (LICENSE-MIT), semver 1.0.28 (LICENSE-MIT), serde 1.0.229 (LICENSE-MIT), serde_core 1.0.229 (LICENSE-MIT), serde_derive 1.0.229 (LICENSE-MIT), serde_json 1.0.154 (LICENSE-MIT), serde_path_to_error 0.1.20 (LICENSE-MIT), simd_cesu8 1.2.0 (LICENSE-MIT), syn 2.0.119 (LICENSE-MIT), syn 3.0.6 (LICENSE-MIT), thiserror 1.0.69 (LICENSE-MIT), thiserror 2.0.21 (LICENSE-MIT), thiserror-impl 1.0.69 (LICENSE-MIT), thiserror-impl 2.0.21 (LICENSE-MIT), typed-path 0.13.0 (LICENSE-MIT), unicode-ident 1.0.26 (LICENSE-MIT), voprf 0.5.0 (LICENSE-MIT), wasi 0.11.1+wasi-snapshot-preview1 (LICENSE-MIT), zmij 1.0.23 (LICENSE-MIT)
+#### adler2 2.0.1 (LICENSE-MIT), allocator-api2 0.2.21 (LICENSE-MIT), anyhow 1.0.104 (LICENSE-MIT), atomic-waker 1.1.2 (LICENSE-MIT), displaydoc 0.2.7 (LICENSE-MIT), etcetera 0.11.0 (LICENSE-MIT), event-listener 5.4.2 (LICENSE-MIT), fastrand 2.5.0 (LICENSE-MIT), flume 0.12.0 (LICENSE-MIT), itoa 1.0.18 (LICENSE-MIT), lazy_static 1.5.1 (LICENSE-MIT), linux-raw-sys 0.12.1 (LICENSE-MIT), once_cell 1.21.4 (LICENSE-MIT), parking 2.2.1 (LICENSE-MIT), pin-project-lite 0.2.17 (LICENSE-MIT), portable-atomic 1.15.0 (LICENSE-MIT), portable-atomic-util 0.2.8 (LICENSE-MIT), proc-macro2 1.0.107 (LICENSE-MIT), quote 1.0.47 (LICENSE-MIT), rustc-hash 2.1.3 (LICENSE-MIT), rustix 1.1.5 (LICENSE-MIT), rustversion 1.0.23 (LICENSE-MIT), semver 1.0.28 (LICENSE-MIT), serde 1.0.229 (LICENSE-MIT), serde_core 1.0.229 (LICENSE-MIT), serde_derive 1.0.229 (LICENSE-MIT), serde_json 1.0.154 (LICENSE-MIT), serde_path_to_error 0.1.20 (LICENSE-MIT), simd_cesu8 1.2.0 (LICENSE-MIT), syn 2.0.119 (LICENSE-MIT), syn 3.0.6 (LICENSE-MIT), thiserror 1.0.69 (LICENSE-MIT), thiserror 2.0.21 (LICENSE-MIT), thiserror-impl 1.0.69 (LICENSE-MIT), thiserror-impl 2.0.21 (LICENSE-MIT), typed-path 0.13.0 (LICENSE-MIT), unicode-ident 1.0.26 (LICENSE-MIT), wasi 0.11.1+wasi-snapshot-preview1 (LICENSE-MIT), zmij 1.0.23 (LICENSE-MIT)
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -2505,37 +2491,6 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-#### base16ct 0.2.0 (LICENSE-MIT)
-
-```text
-Copyright (c) 2014 Steve "Sc00bz" Thomas (steve at tobtu dot com)
-Copyright (c) 2022 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
 #### base64 0.22.1 (LICENSE-MIT)
 
 ```text
@@ -2996,36 +2951,6 @@ THE SOFTWARE.
 
 ```text
 Copyright (c) 2020-2026 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
-#### const-oid 0.9.6 (LICENSE-MIT)
-
-```text
-Copyright (c) 2020-2022 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -4082,36 +4007,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-#### crypto-bigint 0.5.5 (LICENSE-MIT)
-
-```text
-Copyright (c) 2021 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
 #### crypto-common 0.1.6 (LICENSE-MIT)
 
 ```text
@@ -4202,110 +4097,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-#### curve25519-dalek 4.1.3 (LICENSE)
-
-```text
-Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
-Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-1. Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright
-notice, this list of conditions and the following disclaimer in the
-documentation and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
-IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
-TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
-TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. 
-
-========================================================================
-
-Portions of curve25519-dalek were originally derived from Adam Langley's
-Go ed25519 implementation, found at <https://github.com/agl/ed25519/>,
-under the following licence:
-
-========================================================================
-
-Copyright (c) 2012 The Go Authors. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-   * Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-   * Redistributions in binary form must reproduce the above
-copyright notice, this list of conditions and the following disclaimer
-in the documentation and/or other materials provided with the
-distribution.
-   * Neither the name of Google Inc. nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
-IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
-TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
-OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
 #### defmt 1.1.1 (LICENSE-MIT), defmt-macros 1.1.1 (LICENSE-MIT)
 
 ```text
 Copyright (c) Ferrous Systems
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
-#### der 0.7.10 (LICENSE-MIT)
-
-```text
-Copyright (c) 2020-2023 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -4338,32 +4133,6 @@ DEALINGS IN THE SOFTWARE.
 The MIT License (MIT)
 
 Copyright (c) 2016 Jelte Fennema
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-#### derive-where 1.7.0 (LICENSE-MIT)
-
-```text
-MIT License
-
-Copyright (c) 2021 Roland Fredenhagen
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -4651,36 +4420,6 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-#### elliptic-curve 0.13.8 (LICENSE-MIT)
-
-```text
-Copyright (c) 2020-2022 RustCrypto Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
 #### encoding_rs 0.8.41 (COPYRIGHT)
 
 ```text
@@ -4830,118 +4569,6 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 
 Copyright (c) 2018 Nervos Foundation
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-#### ff 0.13.1 (LICENSE-MIT)
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2017 Sean Bowe
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
-#### fiat-crypto 0.2.9 (COPYRIGHT)
-
-```text
-SPDX-License-Identifier: MIT OR Apache-2.0 OR BSD-1-Clause
-
-Fiat Cryptography is licensed under the MIT License <LICENSE-MIT> or
-<http://opensource.org/licenses/MIT>, the Apache License, Version 2.0
-<LICENSE-APACHE> or <http://www.apache.org/licenses/LICENSE-2.0>, or
-the BSD 1-Clause License <LICENSE-BSD-1> or
-<https://spdx.org/licenses/BSD-1-Clause.html>, at your option.
-```
-
-#### fiat-crypto 0.2.9 (LICENSE-APACHE)
-
-```text
-The Apache License, Version 2.0 (Apache-2.0)
-
-Copyright 2015-2020 the fiat-crypto authors (see the AUTHORS file)
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-```
-
-#### fiat-crypto 0.2.9 (LICENSE-BSD-1)
-
-```text
-The BSD 1-Clause License (BSD-1-Clause)
-
-Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file)
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-    1. Redistributions of source code must retain the above copyright
-       notice, this list of conditions and the following disclaimer.
-
-THIS SOFTWARE IS PROVIDED BY the fiat-crypto authors "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
-THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
-PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL Berkeley Software Design,
-Inc. BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-#### fiat-crypto 0.2.9 (LICENSE-MIT)
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file).
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -5325,25 +4952,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-```
-
-#### group 0.13.0 (COPYRIGHT)
-
-```text
-Copyrights in the "group" library are retained by their contributors. No
-copyright assignment is required to contribute to the "group" library.
-
-The "group" library is licensed under either of
-
- * Apache License, Version 2.0, (see ./LICENSE-APACHE or http://www.apache.org/licenses/LICENSE-2.0)
- * MIT license (see ./LICENSE-MIT or http://opensource.org/licenses/MIT)
-
-at your option.
-
-Unless you explicitly state otherwise, any contribution intentionally
-submitted for inclusion in the work by you, as defined in the Apache-2.0
-license, shall be dual licensed as above, without any additional terms or
-conditions.
 ```
 
 #### hash32 0.3.1 (LICENSE-MIT)
@@ -6702,7 +6310,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-#### rand 0.10.3 (COPYRIGHT), rand_core 0.6.4 (COPYRIGHT), rand_pcg 0.10.2 (COPYRIGHT)
+#### rand 0.10.3 (COPYRIGHT), rand_pcg 0.10.2 (COPYRIGHT)
 
 ```text
 Copyrights in the Rand project are retained by their contributors. No
@@ -6719,7 +6327,7 @@ The Rand project includes code from the Rust project
 published under these same licenses.
 ```
 
-#### rand 0.10.3 (LICENSE-MIT), rand_core 0.6.4 (LICENSE-MIT)
+#### rand 0.10.3 (LICENSE-MIT)
 
 ```text
 Copyright 2018 Developers of the Rand project
@@ -7408,36 +7016,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ```text
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
-#### sec1 0.7.3 (LICENSE-MIT)
-
-```text
-Copyright (c) 2021-2022 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

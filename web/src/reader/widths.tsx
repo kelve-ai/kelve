@@ -1,19 +1,12 @@
-// How wide the panes beside the work are, each as wide as what's in it
-// reads best at: an entry, the one before it; and the side panel. Drag a pane's left
-// edge, or the side panel's right edge, to change it; what you set is kept
-// in this browser, for every pane of its kind.
+// How wide the panes beside the work are: the side panel, and a debrief's
+// code. Drag the code's left edge, or the side panel's right edge, to change
+// it; what you set is kept in this browser, for every pane of its kind.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-export type PaneKind = 'entry' | 'back' | 'side' | 'code'
+export type PaneKind = 'side' | 'code'
 
-// Each fits beside the side panel and the work on a laptop of 1440: an
-// entry, the side panel and the least the work needs come to 1420.
 const DEFAULTS: Record<PaneKind, number> = {
-  // Prose at about 70 characters a line, with room for diagrams and code.
-  entry: 600,
-  // Glanced at, not read.
-  back: 440,
   side: 340,
   // A debrief's code: until it's set, it takes what the reading leaves.
   code: 0,

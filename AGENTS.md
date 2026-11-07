@@ -27,7 +27,7 @@ cd web && bun run looks                           # how every screen looks, in P
 
 - Warnings fail CI. Fix them; don't `allow` them unless the code is right and the lint is wrong, with a comment saying why.
 - kelve keeps its local state in SQLite. Tests make their own store, in memory or in a temporary folder, so they always run and never touch anyone's kelve.
-- `cargo test` also writes the web app's TypeScript types to `web/src/api/gen` from the Rust types in `crates/core`. Commit those files with the Rust change. Never edit them by hand; CI fails if they're out of date. A new API type also needs a line in `web/src/api/types.ts`. It writes the hosted service's OpenAPI documents, `docs/hosted-api.json` and, for version 1, `docs/graph-api.json`, from `crates/graph-api` too, and what kelve draws for each kind of character, with the CSS that moves them, to `web/src/ui/gen` (the web app draws characters itself, and `e2e/tests/character.spec.ts` holds it to those): commit them with the change.
+- `cargo test` also writes the web app's TypeScript types to `web/src/api/gen` from the Rust types in `crates/core`. Commit those files with the Rust change. Never edit them by hand; CI fails if they're out of date. A new API type also needs a line in `web/src/api/types.ts`. It writes the hosted service's OpenAPI document, `docs/hosted-api.json`, from `crates/graph-api` too, and what kelve draws for each kind of character, with the CSS that moves them, to `web/src/ui/gen` (the web app draws characters itself, and `e2e/tests/character.spec.ts` holds it to those): commit them with the change.
 - The end-to-end tests (`web/e2e`) start their own kelve, with a fresh store in a temporary folder, beside the stand-in hosted service; the person's agent is a stand-in too (`web/e2e/agent.ts`), calling kelve as `kelve mcp` does. When one fails, `web/e2e/.server.log` has kelve's log, `web/e2e/.graph.log` the hosted service's, and `web/test-results` the browser's trace.
 - `bun run looks` compares a screenshot of every state in the states gallery (`web/src/example/states.ts`) with the one committed. After a change meant to show, run it with `--update-snapshots`, look at each image that changed, and commit them with the change.
 - After adding, removing or updating a dependency, Rust's or the web app's, run `bun run notices` in `web/`, and commit `THIRD_PARTY_NOTICES.md` with the change.
@@ -48,17 +48,15 @@ crates/core     Everything pure: skills, their parts and kinds of work (skills.r
                 agent's character (character.rs), the hook for each agent (hook.rs), what the
                 person knows already (spec.rs, from marks.md), what's sent to the hosted
                 service (hosted.rs), secret stripping, fencing material, what agents are told for
-                each job (instructions.rs), updating, and the API's shapes (views.rs). No IO. The
-                shared graph's entries, ideas, relations, lessons and terms stay here only for the
-                hosted service's version 1, until it retires it: kelve never uses them.
+                each job (instructions.rs), updating, and the API's shapes (views.rs). No IO.
 crates/store    The local store: SQLite, its schema (migrations/), and every query.
 crates/engine   Reading what the agent hands over, without running anything: walking a folder as
                 git does, reading text with its secrets masked, and changes from git's own files
                 (gitoxide).
 crates/graph-api The hosted service's open API: version 2 (v2/: signing in, the account and its
                 page, scores, verified runs), the one client for it, which alone retries, and a
-                stand-in for tests (the `stand-in` feature). Version 1, the shared graph's, stays
-                for the hosted service; kelve sends it only the weekly count.
+                stand-in for tests (the `stand-in` feature). Of version 1, the shared graph's,
+                only the weekly count is left: the hosted service keeps the rest.
 crates/server   The local service: the jobs it keeps for the person's agent (agent.rs) and its
                 list (list.rs), the agent loop (agent_loop/: debriefs, research, explanations,
                 learning, and skills to the agent), what was handed over (handover.rs), debriefs
