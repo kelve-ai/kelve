@@ -18,25 +18,21 @@ function Shot({ state, theme, phone, heard }: { state: State; theme: 'light' | '
   const src = `/${state.path}${state.path.includes('?') ? '&' : '?'}theme=${theme}`
   useEffect(() => {
     const f = frame.current
-    if (!f || (!state.clicks?.length && !state.points && !state.hovers)) return
+    if (!f || (!state.clicks?.length && !state.hovers)) return
     // Once it's drawn: what the state clicks, by the words it shows; and
-    // the row it points at, drawn as pointed at.
+    // what it points at, drawn as pointed at.
     const click = () => {
       window.setTimeout(() => {
         for (const words of state.clicks ?? []) {
           const found = [...(f.contentDocument?.querySelectorAll<HTMLElement>('summary, button, label') ?? [])].find((el) => el.textContent?.trim() === words)
           found?.click()
         }
-        if (state.points) {
-          const row = [...(f.contentDocument?.querySelectorAll<HTMLElement>('.lrow') ?? [])].find((el) => el.textContent?.includes(state.points ?? ''))
-          row?.classList.add('pointed')
-        }
         if (state.hovers) f.contentDocument?.querySelector(state.hovers)?.classList.add('pointed')
       }, 1000)
     }
     f.addEventListener('load', click)
     return () => f.removeEventListener('load', click)
-  }, [state.clicks, state.points, state.hovers, src])
+  }, [state.clicks, state.hovers, src])
   useEffect(() => {
     const f = frame.current
     if (!f || !heard) return

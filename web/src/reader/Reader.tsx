@@ -1,24 +1,23 @@
 // What your agent opened in kelve (#/o/<id>). Work it handed over, a change or
 // a worktree, opens as its debrief, or file by file while there's no debrief
 // (screens/Change.tsx). Anything else opens here, plainly: one bar, the title
-// and your agent's line; the side panel, with the files; and the file. Your
-// agent's list opens beside the work. The address holds what it shows:
-// #/o/<id>?f=<file>&l=<line>&w=all&k=list
+// and whether your agent is working; the side panel, with the files; and the
+// file. The address holds what it shows: #/o/<id>?f=<file>&l=<line>&w=all
 
 import { Component, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
-import type { ChangeView, FolderView, ListItem, Opened, Settings } from '../api/types'
-import { OpenContext, useAgentList } from '../agentList'
+import type { AgentNow, ChangeView, FolderView, Opened, Settings } from '../api/types'
+import { useAgentNow } from '../agentNow'
 import { Loader, Loading } from '../Loader'
 import { Top } from '../Top'
 import { useHeld, useLoad } from '../useLoad'
-import { agentKindName, useNarrow } from '../words'
+import { agentKindName, agentName as nameOf, useNarrow } from '../words'
 import { post } from '../api/client'
 import { fetchFile, fileAhead, FileView, fileIn } from './FileView'
 import { type SideFile, Side } from './Side'
-import { AgentLine, ListPane } from './ListPane'
+import { State } from '../ui/ui'
 import { Grip, usePaneWidths, useWindowWidth, WORK_LEAST } from './widths'
 
-type At = { f: string | null; l?: number; w: 'some' | 'all'; k: 'list' | null }
+type At = { f: string | null; l?: number; w: 'some' | 'all' }
 
 /** The address, read. */
 function read(): At {
@@ -28,7 +27,6 @@ function read(): At {
     f: q.get('f'),
     l: l > 0 ? l : undefined,
     w: q.get('w') === 'all' ? 'all' : 'some',
-    k: q.get('k') === 'list' ? 'list' : null,
   }
 }
 
@@ -48,7 +46,6 @@ function useAt(base: string): [At, (next: Partial<At>, replace?: boolean) => voi
       if (all.f) q.set('f', all.f)
       if (all.f && all.l) q.set('l', String(all.l))
       if (all.w === 'all') q.set('w', 'all')
-      if (all.k) q.set('k', all.k)
       const hash = `${base}${q.size ? `?${q}` : ''}`
       if (replace) {
         history.replaceState(null, '', hash)
@@ -112,7 +109,7 @@ function Desk({ opened, example }: { opened: Opened; example?: boolean }) {
   const folder = useLoad<FolderView>(isChange ? null : `/api/opened/${opened.id}/folder`, ['opened'])
   const list = useLoad<FolderView>(isChange && at.w === 'all' ? `/api/opened/${opened.id}/folder?list=true` : null, ['opened'])
   const settings = useLoad<Settings>('/api/settings', ['settings'])
-  const agentList = useAgentList()
+  const agentNow = useAgentNow()
   const [sideOpen, setSideOpen] = useState(false)
   const [widths, setWidth] = usePaneWidths()
   const windowWidth = useWindowWidth()
@@ -145,24 +142,13 @@ function Desk({ opened, example }: { opened: Opened; example?: boolean }) {
   const ahead = useCallback((f: string) => fileAhead(opened.id, f, changed.has(f)), [opened.id, changed])
   const agentName = agentKindName(settings.data?.agent)
 
-  // Something on the agent's list: here, or in what else it's for.
-  const openItem = useCallback(
-    (item: ListItem) => {
-      if (item.opened != null && item.opened !== opened.id && !example) {
-        location.hash = `#/o/${item.opened}`
-        return
-      }
-      go({ k: null })
-    },
-    [go, opened.id, example],
-  )
   // What the tab shows is what's open: going to something opened before
   // opens it again.
   useEffect(() => {
     if (!example) void post(`/api/opened/${opened.id}/again`).catch(() => {})
   }, [opened.id, example])
 
-  // Escape closes what's open beside the work; with nothing, it goes home.
+  // Escape goes home.
   // Never when something else has it: a field, an editor, a key with others held.
   const home = example ? '#/example/home' : '#/'
   useEffect(() => {
@@ -170,18 +156,16 @@ function Desk({ opened, example }: { opened: Opened; example?: boolean }) {
       if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       const t = e.target as HTMLElement
       if (t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')) return
-      if (at.k) go({ k: null })
-      else location.hash = home
+      location.hash = home
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [at.k, go, home])
+  }, [home])
 
   const title = opened.title
   const loaded = isChange ? change : folder
-  const page = !!at.k
-  // The list takes its width, and whether the side panel still fits beside the work.
-  const showSide = narrow ? sideOpen : windowWidth >= widths.side + WORK_LEAST + (page ? widths.list : 0)
+  // Whether the side panel still fits beside the work.
+  const showSide = narrow ? sideOpen : windowWidth >= widths.side + WORK_LEAST
   // Going to another file, this one stays until it's in, for a moment, rather than blinking.
   const workId = loaded.error ? 'error' : path ? `f:${path}:${inChange}` : 'none'
   const work = loaded.error ? (
@@ -197,61 +181,61 @@ function Desk({ opened, example }: { opened: Opened; example?: boolean }) {
     path && !loaded.error ? fileIn(opened.id, path, inChange) : true,
     () => (path ? fetchFile(opened.id, path, inChange) : Promise.resolve()),
   )
-  // What's open in this tab, for what to say to your agent: this, by its number.
-  const forThis = useMemo(() => ({ id: opened.id, title }), [opened.id, title])
-  // The list, beside the work.
-  const pageView = at.k === 'list' ? (
-    <section className="pane page" style={narrow ? undefined : { width: widths.list }} aria-label={`${agentName}’s list`}>
-      {!narrow && <Grip width={widths.list} set={(w) => setWidth('list', w)} label="The width of the list" />}
-      <div className="pane-in">
-        <ListPane list={agentList.data} agent={agentName} onOpen={openItem} close={() => go({ k: null })} />
-      </div>
-    </section>
-  ) : null
   return (
-    <OpenContext.Provider value={forThis}>
-      <div className={`reader${page ? ' with-panes' : ''}`}>
-        <Top
-          home={home}
-          esc
-          settings={example ? '#/example/settings/agent' : '#/settings'}
-          right={<AgentLine list={agentList.data} agent={agentName} open={at.k === 'list'} onClick={() => go({ k: at.k === 'list' ? null : 'list' })} />}
-        >
-          {narrow && !page && (
-            <button type="button" className="side-key" aria-expanded={sideOpen} onClick={() => setSideOpen((o) => !o)}>Files</button>
-          )}
-          {/* The project, unless the title already says it. */}
-          {project(opened.root).toLowerCase() !== title.toLowerCase() && <span className="proj" title={opened.root}>{project(opened.root)}</span>}
-          <nav className="path" aria-label="Where you are">
-            <h1 className="title" title={title}><b>{title}</b></h1>
-          </nav>
-        </Top>
-        <div className="frame">
-          <main className="work" aria-label={title}>
-            <div className="view">
-              {showSide && (
-                <Side
-                  width={narrow ? undefined : widths.side}
-                  grip={narrow ? undefined : <Grip right width={widths.side} set={(w) => setWidth('side', w)} label="The width of the side" />}
-                  files={sideFiles}
-                  loading={!loaded.data && !loaded.error}
-                  which={at.w}
-                  setWhich={(w) => go({ w }, true)}
-                  change={isChange}
-                  here={path ?? undefined}
-                  look={ahead}
-                  go={(f) => {
-                    setSideOpen(false)
-                    go({ f, l: undefined })
-                  }}
-                />
-              )}
-              {held}
-            </div>
-          </main>
-          {pageView}
-        </div>
+    <div className="reader">
+      <Top
+        home={home}
+        esc
+        settings={example ? '#/example/settings/agent' : '#/settings'}
+        right={<AgentLine now={agentNow.data} agent={agentName} />}
+      >
+        {narrow && (
+          <button type="button" className="side-key" aria-expanded={sideOpen} onClick={() => setSideOpen((o) => !o)}>Files</button>
+        )}
+        {/* The project, unless the title already says it. */}
+        {project(opened.root).toLowerCase() !== title.toLowerCase() && <span className="proj" title={opened.root}>{project(opened.root)}</span>}
+        <nav className="path" aria-label="Where you are">
+          <h1 className="title" title={title}><b>{title}</b></h1>
+        </nav>
+      </Top>
+      <div className="frame">
+        <main className="work" aria-label={title}>
+          <div className="view">
+            {showSide && (
+              <Side
+                width={narrow ? undefined : widths.side}
+                grip={narrow ? undefined : <Grip right width={widths.side} set={(w) => setWidth('side', w)} label="The width of the side" />}
+                files={sideFiles}
+                loading={!loaded.data && !loaded.error}
+                which={at.w}
+                setWhich={(w) => go({ w }, true)}
+                change={isChange}
+                here={path ?? undefined}
+                look={ahead}
+                go={(f) => {
+                  setSideOpen(false)
+                  go({ f, l: undefined })
+                }}
+              />
+            )}
+            {held}
+          </div>
+        </main>
       </div>
-    </OpenContext.Provider>
+    </div>
+  )
+}
+
+/** Your agent at the top of the reader: kelve's square, and its name, the one working named while one is. */
+function AgentLine({ now, agent: chosen }: { now: AgentNow | undefined; agent: string }) {
+  const working = !!now?.working
+  const agent = working && now?.by ? nameOf(now.by) : chosen
+  // Said whole, since a phone shows only the square.
+  const said = working ? `${agent} is working` : `${agent} is waiting`
+  return (
+    <span className={`agent-line${working ? '' : ' idle'}`} role="status" aria-label={said} title={said}>
+      <State state={working ? 'now' : 'queued'} />
+      {' '}<span className="an">{agent}</span>
+    </span>
   )
 }

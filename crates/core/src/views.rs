@@ -220,7 +220,7 @@ pub enum ServerEvent {
 pub struct Kept {
     #[ts(type = "number")]
     pub id: i64,
-    /// `redo`, `debrief`, `learn`, `research`, `explain`, `compare` or `draw`.
+    /// `debrief`, `learn`, `research`, `explain`, `compare` or `draw`.
     pub kind: String,
     /// What it's for: "Debriefing kelve since main".
     pub about: String,
@@ -230,12 +230,11 @@ pub struct Kept {
     pub taken: bool,
 }
 
-/// Your agent's list: what it's doing now, what's next for what you have
-/// open, what you asked for in other things, and what's ready for you.
+/// Whether your agent is working, for the line at the top of the reader.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct AgentList {
+pub struct AgentNow {
     /// Whether the agent is working: it called kelve in the last two
     /// minutes, or holds a job it took in the last ten.
     pub working: bool,
@@ -243,43 +242,10 @@ pub struct AgentList {
     /// reader asks again then, to say whether it's stopped.
     #[ts(type = "number | null")]
     pub working_until: Option<i64>,
-    /// The agent working, as it names itself, while one is: the list is
-    /// every agent's, and the one doing it is named.
+    /// The agent working, as it names itself, while one is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub by: Option<String>,
-    /// What you have open: the thing opened last.
-    #[ts(type = "number | null")]
-    pub open: Option<i64>,
-    pub now: Vec<ListItem>,
-    pub next: Vec<ListItem>,
-    /// What you asked for in something other than what's open: still done,
-    /// after what's open's.
-    pub elsewhere: Vec<ListItem>,
-    pub ready: Vec<ListItem>,
-}
-
-/// One thing on your agent's list.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct ListItem {
-    /// Steady while it's on the list: `redo:…`.
-    pub key: String,
-    /// `redo`.
-    pub kind: String,
-    /// What it's about: the decision to redo.
-    pub title: String,
-    /// A line under it: where the decision is, what the agent did.
-    pub sub: Option<String>,
-    /// What was opened it's for.
-    #[ts(type = "number | null")]
-    pub opened: Option<i64>,
-    /// The title of what it was asked for in, when that isn't what's open.
-    pub asked_in: Option<String>,
-    /// The jobs it is, to move it up the list.
-    #[ts(type = "number[]")]
-    pub asks: Vec<i64>,
 }
 
 /// The agent that last did kelve's work, as settings show it.

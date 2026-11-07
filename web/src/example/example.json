@@ -384,15 +384,10 @@
     "debrief": null
    }
   ],
-  "/api/list": {
+  "/api/working": {
    "working": true,
    "workingUntil": 1793902721143,
-   "by": "claude-code",
-   "open": 1,
-   "now": [],
-   "next": [],
-   "elsewhere": [],
-   "ready": []
+   "by": "claude-code"
   },
   "/api/problems": [],
   "/api/opened/1/diff?path=Cargo.toml": {

@@ -24,7 +24,6 @@ for (const s of states()) {
       // Waited for in the page: the font set itself can't come back.
       await page.evaluate(async () => { await document.fonts.ready })
       for (const words of s.clicks ?? []) await page.getByText(words, { exact: true }).first().click()
-      if (s.points) await page.locator('.lrow').filter({ hasText: s.points }).first().hover()
       if (s.hovers) await page.locator(s.hovers).first().hover()
       await page.waitForTimeout(400)
       await expect(page).toHaveScreenshot(`${s.name}-${theme}${info.project.name === 'phone' ? '-phone' : ''}.png`)

@@ -18,7 +18,7 @@ import { Btn, Dialog, Segmented, Toast } from '../ui/kit'
 import { Markdown } from '../ui/markdown'
 import { Writer } from '../ui/Writer'
 import { useLoad } from '../useLoad'
-import { START_NOW } from '../agentList'
+import { START_NOW } from '../agentNow'
 import { Fits } from './Fits'
 import { SkillEdit } from './SkillEdit'
 

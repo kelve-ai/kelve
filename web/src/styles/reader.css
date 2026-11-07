@@ -39,7 +39,6 @@
 /* ---------------------------------------------------------------- the frame */
 .frame { flex: 1; min-height: 0; display: flex; }
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.with-panes .work { min-width: 380px; }
 
 /* ---------------------------------------------------------------- in the bar (H-5 to H-7) */
 /* The title. */
@@ -148,8 +147,7 @@
 .ptx th, .ptx td { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
 .ptx th { font-weight: 500; color: var(--ink); }
 
-/* ---------------------------------------------------------------- a pane beside the work: your agent's list */
-.pane { position: relative; flex: none; width: 600px; max-width: calc(100vw - 420px); min-height: 0; border-left: 1px solid var(--rule); background: var(--page); }
+/* ---------------------------------------------------------------- a pane's edge */
 /* A pane's left edge, to drag it wider or narrower. */
 .pane-grip { position: absolute; z-index: 6; left: -5px; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
 .pane-grip::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: transparent; transition: background 0.15s; }
@@ -159,17 +157,9 @@
 .side { position: relative; }
 .pane-grip.right { left: auto; right: -5px; }
 body.resizing { cursor: col-resize; user-select: none; }
-.pane-in { height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 
 .fv-code { position: relative; }
 .pv { position: relative; }
-/* Not a screen of its own: none of `.page`'s room at the bottom (app.css), which left a band under the list. */
-.pane.page { width: 600px; padding-bottom: 0; }
-.np-close { all: unset; cursor: pointer; display: inline-flex; padding: 6px; border-radius: 6px; color: var(--quiet); }
-.np-close:hover { background: var(--well); color: var(--ink); }
-@media (max-width: 760px) {
-  .pane.page { width: 100%; max-width: none; }
-}
 
 /* ---------------------------------------------------------------- a phone */
 @media (max-width: 760px) {
@@ -179,16 +169,13 @@ body.resizing { cursor: col-resize; user-select: none; }
      the title. Settings and the theme are a page away. */
   .reader .topbar { flex-wrap: wrap; height: auto; row-gap: 0; padding-top: 10px; padding-bottom: 6px; }
   .reader .topbar .path { order: 10; flex: 1 0 100%; min-height: 30px; margin-left: -6px; }
-  .reader .settings-key, .reader .theme-switch, .agent-line .an, .agent-line em { display: none; }
-  .topbar .agent-line .short { display: inline; }
+  .reader .settings-key, .reader .theme-switch, .agent-line .an { display: none; }
   .topbar .path .title { font-size: 14px; }
   .view { margin-top: 4px; }
   .side { position: absolute; z-index: 10; left: 0; top: 0; bottom: 0; width: min(320px, 86vw); padding-top: 10px; background: var(--page); box-shadow: 0 0 0 1px var(--rule), 12px 0 40px rgba(var(--shadow), 0.12); }
   .fv-in { padding: 0 12px 120px 0; }
   .fv-name { padding-left: 16px; }
   .fv-image { margin-left: 16px; padding: 12px; }
-  .with-panes .work { display: none; }
-  .pane, .pane.page { width: 100%; max-width: none; border-left: 0; }
   .prow { grid-template-columns: 30px minmax(0, 1fr); }
   .pg .padd { left: 0; }
 }

@@ -854,9 +854,9 @@ function person(cookie: string) {
  * through `kelve mcp` and kelve's hook as Claude Code runs them, makes the
  * ledger's change while they talk to it, and hands it over; kelve asks it
  * for the debrief, and it writes it. Then the person, through the app's own
- * calls, accepts one decision, changes one, has how it went about it looked
- * into, an idea explained, and teaches it something, and sends it; the agent
- * answers each, and places what they taught in their skills.
+ * calls, has one of its choices looked into, an idea explained, and teaches
+ * it something, and sends it; the agent answers each, and places what they
+ * taught in their skills.
  * They check a part, which the agent does by redoing past work with and
  * without it, and ask it to draw a hat. Jobs go through the calls `kelve
  * mcp`'s next_job and hand_in make, since the example's agent reads their
@@ -921,7 +921,7 @@ async function story() {
   const done = await work(live)
   say(`  Your agent looked into it and explained it: ${jobs(done)}.`)
   if (how?.teaching) {
-    await me.post(`/api/debriefs/${id}/teach`, { key: how.teaching.key, words: 'Keep the code that talks to a bank in **one place**, so one change covers every retry.', taught: true, redo: false, target: null })
+    await me.post(`/api/debriefs/${id}/teach`, { key: how.teaching.key, words: 'Keep the code that talks to a bank in **one place**, so one change covers every retry.', taught: true, target: null })
     say(`  Taught your agent, from “${how.title}”.`)
   }
   await me.post(`/api/debriefs/${id}/reach`, { reached: d.approach.length })
@@ -1018,7 +1018,7 @@ async function recordExample() {
     await keep(`/api/opened/${id}/folder?list=true`)
     await keep('/api/counts')
     await keep('/api/opened')
-    await keep('/api/list')
+    await keep('/api/working')
     answers['/api/problems'] = []
     for (const f of ch.files) await keep(`/api/opened/${id}/diff?path=${encodeURIComponent(f.path)}`)
     // Every file, so any of them opens: what the change left as it was opens whole.

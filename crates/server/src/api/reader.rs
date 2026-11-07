@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use kelve_core::views::{
-    AgentList, ChangeView, ChangedFile, DiffLine, DiffView, FileItem, FileView, FolderView, OpenIn,
+    AgentNow, ChangeView, ChangedFile, DiffLine, DiffView, FileItem, FileView, FolderView, OpenIn,
     OpenKind, Opened, ServerEvent,
 };
 use kelve_engine::git::{LineKind, Status};
@@ -335,41 +335,9 @@ pub async fn change(
     }))
 }
 
-/// Your agent's list: what it's doing, what's next, what's ready.
-pub async fn list(State(app): State<Shared>, _me: Me) -> ApiResult<Json<AgentList>> {
-    Ok(Json(crate::list::view(&app).await?))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct First {
-    asks: Vec<i64>,
-}
-
-/// Moves something on your agent's list to the front.
-pub async fn list_first(
-    State(app): State<Shared>,
-    _me: Me,
-    Json(first): Json<First>,
-) -> ApiResult<Json<AgentList>> {
-    crate::list::first(&app, &first.asks).await?;
-    Ok(Json(crate::list::view(&app).await?))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Off {
-    /// The jobs a row of the list stands for.
-    #[serde(default)]
-    asks: Vec<i64>,
-}
-
-/// Takes something off your agent's list: it isn't done.
-pub async fn list_off(
-    State(app): State<Shared>,
-    _me: Me,
-    Json(off): Json<Off>,
-) -> ApiResult<Json<AgentList>> {
-    crate::list::take_off(&app, &off.asks).await?;
-    Ok(Json(crate::list::view(&app).await?))
+/// Whether your agent is working.
+pub async fn working(State(app): State<Shared>, _me: Me) -> ApiResult<Json<AgentNow>> {
+    Ok(Json(crate::working::view(&app).await?))
 }
 
 /// One file of a change, whole, with what it took out where it was.

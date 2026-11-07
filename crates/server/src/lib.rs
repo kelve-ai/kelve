@@ -18,7 +18,6 @@ pub mod handover;
 pub mod home;
 pub mod hooks;
 pub mod hosted;
-pub mod list;
 pub mod moment;
 pub mod pipeline;
 pub mod problems;
@@ -32,6 +31,7 @@ pub mod state;
 pub mod updates;
 pub mod v2jobs;
 pub mod web;
+pub mod working;
 pub mod your_agent;
 
 use std::future::IntoFuture;

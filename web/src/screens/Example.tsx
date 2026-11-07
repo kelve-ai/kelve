@@ -3,9 +3,7 @@
 // it. #/example is the reader, on a change an agent made to a small payments
 // service, with its own address after it; #/example/moved a tab whose thing
 // was shown again in a newer one. `theme=light` or `theme=dark` after the
-// address draws it that way; `as=paused` draws things opened before paused,
-// `as=paused-just` one paused a moment ago, and `as=next` several things next
-// on your agent's list, your agent not working. `as=update` draws a newer
+// address draws it that way; `as=update` draws a newer
 // kelve out, in settings. kelve's screens under its header have their
 // addresses after #/example/ too (routes.ts), home as #/example/home, and
 // #/example/kit shows every control; `as=dialog` opens its dialog, and
@@ -13,7 +11,7 @@
 
 import { useEffect, useState } from 'react'
 import { answerFromExample, type Fixture } from '../api/client'
-import type { AgentList, ListItem, Settings, UpdateView } from '../api/types'
+import type { Settings, UpdateView } from '../api/types'
 import { hostedAnswers } from '../example/hosted'
 import { skillsExample } from '../example/skills'
 import { Loading } from '../Loader'
@@ -50,20 +48,7 @@ export function Example() {
       // Code drawn as the example's settings say, as the app draws it from yours.
       const drawn = fixture.answers['/api/settings'] as Settings | undefined
       if (drawn) Object.assign(document.documentElement.dataset, { code: drawn.codeSize, text: drawn.textSize, highlighting: drawn.highlighting })
-      // The change is what's open: nothing else was asked for.
-      const list = fixture.answers['/api/list'] as AgentList
-      list.open ??= fixture.opened
-      list.elsewhere ??= []
       const as = new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')
-      // Several things next, your agent not working: decisions to redo.
-      if (as === 'next') {
-        const redo = (n: number, title: string, sub: string, ask: number): ListItem => ({ key: `redo:1:${n}`, kind: 'redo', title, sub, opened: fixture.opened, askedIn: null, asks: [ask] })
-        list.working = false
-        list.next = [
-          redo(1, 'Say what a retry costs the bank', 'On src/retry.rs 12–28', 16),
-          redo(2, 'Name the backoff after what it waits for', 'On src/retry.rs 30–34', 17),
-        ]
-      }
       // kelve.ai: Sam signed in, with a page and scores on it.
       Object.assign(fixture.answers, hostedAnswers(as))
       // kelve is up to date; with `as=update`, a newer one is out.

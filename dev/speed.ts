@@ -164,7 +164,7 @@ try {
   rows.push('')
   const side: Record<string, string> = {
     'every file': `/api/opened/${id}/folder?list=true`,
-    "the agent's list": '/api/list',
+    'whether your agent is working': '/api/working',
     'the ideas you know': '/api/known',
     settings: '/api/settings',
   }

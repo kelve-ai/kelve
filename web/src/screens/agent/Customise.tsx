@@ -5,7 +5,7 @@
 // until Save.
 
 import { useEffect, useMemo, useState } from 'react'
-import { START_NOW } from '../../agentList'
+import { START_NOW } from '../../agentNow'
 import { changed, post } from '../../api/client'
 import type { AgentLook, CharacterMove, CharacterView, DrawingView, PartSlot } from '../../api/types'
 import { EXAMPLE_DRAWINGS } from '../../example/agent'

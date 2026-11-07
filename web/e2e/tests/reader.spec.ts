@@ -44,13 +44,9 @@ test('kelve’s name leads home, and Escape goes there once nothing else has it'
   expect(page.url()).toBe(here)
   await filter.fill('')
   await filter.blur()
-  // Your agent's list beside the work: Escape closes it first.
-  await page.getByRole('button', { name: /^Claude Code .*: its list,/ }).click()
-  const list = page.getByRole('region', { name: 'Claude Code’s list' })
-  await expect(list).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(list).toHaveCount(0)
-  // With nothing open beside the work, Escape goes home.
+  // Your agent's line says whether it's working, and leads nowhere.
+  await expect(page.getByRole('status').filter({ hasText: 'Claude Code' })).toBeVisible()
+  // Escape goes home.
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)
 })

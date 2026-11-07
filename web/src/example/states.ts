@@ -16,7 +16,6 @@ export type State = {
   /** What's clicked, by the words it shows, once it's drawn: a fold, opened. */
   clicks?: string[]
   /** What's pointed at, by the words it shows: a row of a list, showing what you can do with it. */
-  points?: string
   /** What's pointed at, by its selector: kelve's name, showing where it leads. */
   hovers?: string
 }
@@ -30,9 +29,6 @@ export function states(): State[] {
     { name: 'reader-text', title: 'Text read as text', path: `#/example?${file('docs/retries.md')}` },
     { name: 'reader-every-file', title: 'Every file, beside the change', path: `#/example?${file('src/retry.rs')}&w=all` },
     { name: 'reader-files', title: 'The files, in folders', path: `#/example?${file('src/retry.rs')}&t=files` },
-    { name: 'reader-list', title: 'Your agent’s list, beside the work', path: `#/example?${file('src/retry.rs')}&k=list` },
-    { name: 'reader-list-idle', title: 'Your agent’s list, nothing taking it: what to say to it, at the top', path: `#/example?${file('src/retry.rs')}&k=list&as=next`, phone: true },
-    { name: 'reader-list-take-off', title: 'Your agent’s list, a row pointed at: Do next and Take off', path: `#/example?${file('src/retry.rs')}&k=list&as=next`, points: 'Name the backoff' },
     { name: 'moved', title: 'A tab whose thing kelve showed again in a newer one', path: '#/example/moved' },
     // kelve's screens under its header (Shell).
     { name: 'home', title: 'Home: your agent, what needs you, and what happened lately', path: '#/example/home', phone: true },

@@ -363,7 +363,7 @@ pub fn due(files: &[File], handover: &Handover, when: DebriefsWhen) -> Due {
         && !written.is_empty()
     {
         return Due::yes(format!(
-            "Your agent said it {}, so it made a call you may want a say in.",
+            "Your agent said it {}, so there's a choice you could teach it from.",
             match word.to_lowercase().as_str() {
                 "decided" | "decide to" | "chose" | "chosen" | "choosing" | "opted" | "picked" => {
                     "decided something"
@@ -799,7 +799,7 @@ mod tests {
         assert!(got.due);
         assert_eq!(
             got.reason,
-            "Your agent said it decided something, so it made a call you may want a say in."
+            "Your agent said it decided something, so there's a choice you could teach it from."
         );
         let weighed = Handover {
             said: "Used a loop rather than recursion.".into(),

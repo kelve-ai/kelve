@@ -55,9 +55,7 @@
 .sq.small { width: 6px; height: 6px; border-radius: 1px; }
 .sq.big { width: 11px; height: 11px; border-radius: 2px; }
 
-/* A list (boards Q-2, L-1 to L-9): one line each, kelve's square saying
-   where each stands, small headings with counts, and what you can do
-   showing on the row you point at. */
+/* kelve's square, saying where something stands. */
 .lsq { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 2.5px; box-shadow: inset 0 0 0 1.5px var(--dim); }
 /* Your agent's work is a dial, in ink: never red, which only ever means new. */
 .lsq.now, .lsq.queued, .lsq.done { border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -65,25 +63,3 @@
 .lsq.done { background: var(--ink); }
 .lsq.ready { box-shadow: none; background: var(--ink); }
 .lsq.dash { width: 9px; height: 1.5px; border-radius: 0; box-shadow: none; background: var(--mute); }
-.lgroup { display: flex; align-items: baseline; gap: 8px; margin: 20px 0 4px; padding: 0 8px; font-size: 12.5px; color: var(--quiet); }
-.lgroup b { font-weight: 500; color: var(--soft); }
-.lrow {
-  all: unset; box-sizing: border-box; cursor: pointer; position: relative; width: 100%;
-  display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 12px; align-items: center;
-  min-height: 36px; padding: 7px 8px; border-radius: 8px; font-size: 14px; line-height: 20px; color: var(--ink);
-}
-.lrow:hover, .lrow.on { background: var(--well); }
-.lrow:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.lrow > .lsq { justify-self: center; }
-.lrow .lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lrow .lt.wrap { white-space: normal; }
-.lrow .lt i { font-style: normal; color: var(--quiet); margin-right: 7px; }
-.lrow .lt code, .lrow small code { font-family: var(--mono); font-size: 0.9em; font-weight: 500; }
-.lrow small { grid-column: 2 / 4; display: block; margin-top: 1px; font-size: 12.5px; line-height: 18px; color: var(--quiet); }
-.lrow .lm { font-size: 12.5px; color: var(--quiet); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.lrow .lact { display: none; }
-.lrow:hover .lact, .lrow:focus-within .lact, .lrow.pointed .lact { display: inline-flex; }
-.lrow:hover .lact + .lm, .lrow:focus-within .lact + .lm, .lrow.pointed .lact + .lm { display: none; }
-.lrow.pointed { background: var(--well); }
-.lrow.top { align-items: start; }
-.lrow.top > .lsq { margin-top: 6px; }
