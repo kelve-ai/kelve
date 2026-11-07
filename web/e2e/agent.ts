@@ -31,7 +31,7 @@ export type Agent = {
    * `holding`, it goes on from a job it stopped at.
    */
   work: (opts?: { until?: string; holding?: Job }) => Promise<Job[]>
-  /** What's kept for it, as the `kept` tool reads it. */
+  /** What's kept for it, as `kelve kept` reads it. */
   kept: () => Promise<Array<{ id: number; kind: string; about: string }>>
 }
 
