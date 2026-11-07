@@ -208,7 +208,6 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
         Ask {
             kind: kelve_core::instructions::EXPLAIN,
             about: format!("Explaining {}", kelve_core::text::clip(&e.idea, 80)),
-            idea: None,
             opened,
             material,
             schema: schema(),

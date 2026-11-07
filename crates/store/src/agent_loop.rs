@@ -611,7 +611,6 @@ mod tests {
             resume_payload: "{}".into(),
             priority: 0,
             opened,
-            idea: None,
             resume_key: None,
             follows: None,
         };

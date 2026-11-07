@@ -200,19 +200,10 @@ pub fn by_name(rel: &str) -> Option<Skip> {
     None
 }
 
-/// Walks a folder. Unreadable entries are left out, not a failure.
-pub fn walk(root: &Path) -> Result<Walked, Error> {
-    walk_at_most(root, MAX_FILES)
-}
-
-/// Walks a folder, stopping at `most` files.
-pub fn walk_at_most(root: &Path, most: usize) -> Result<Walked, Error> {
-    walk_into(root, most, None, None)
-}
-
 /// Walks a folder, stopping at `most` files or once `within` has passed,
 /// whichever comes first: for what's looked for while an agent waits. Past
-/// either, `more` says the rest wasn't seen.
+/// either, `more` says the rest wasn't seen. Unreadable entries are left
+/// out, not a failure.
 pub fn walk_within(root: &Path, most: usize, within: Duration) -> Result<Walked, Error> {
     walk_into(root, most, Some(Instant::now() + within), None)
 }
@@ -322,7 +313,7 @@ mod tests {
             (".env", "KEY=value\n"),
             (".git/HEAD", "ref: refs/heads/main\n"),
         ]);
-        let walked = walk(&root).expect("walked");
+        let walked = walk_within(&root, MAX_FILES, Duration::from_secs(60)).expect("walked");
         let rels: Vec<&str> = walked.files.iter().map(|f| f.rel.as_str()).collect();
         assert_eq!(rels, [".env", ".gitignore", ".kelveignore", "src/main.rs"]);
         assert_eq!(walked.files[0].skip, Some(Skip::Secret));
@@ -348,7 +339,7 @@ mod tests {
         let root = crate::tests::folder(&[("a.rs", "fn a() {}\n")]);
         let outside = crate::tests::folder(&[("secret.rs", "fn s() {}\n")]);
         std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
-        let walked = walk(&root).expect("walked");
+        let walked = walk_within(&root, MAX_FILES, Duration::from_secs(60)).expect("walked");
         let rels: Vec<&str> = walked.files.iter().map(|f| f.rel.as_str()).collect();
         assert_eq!(rels, ["a.rs"]);
         std::fs::remove_dir_all(&root).unwrap();

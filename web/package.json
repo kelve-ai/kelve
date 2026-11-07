@@ -35,8 +35,7 @@
     "mdast-util-gfm": "3.1.0",
     "micromark-extension-gfm": "3.0.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-resizable-panels": "^4.15.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
