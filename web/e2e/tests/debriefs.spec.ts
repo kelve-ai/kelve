@@ -288,6 +288,20 @@ test('every line of a file is coloured, the lines it took out as well as those i
   await expect(code.locator('.ln .tx:not(.code)')).toHaveCount(0)
 })
 
+test('the lines a link leads to keep their own colours, with a bar beside them, and the rest steps back', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/debrief/1')
+  const code = page.getByRole('complementary', { name: 'The code' })
+  await page.waitForTimeout(800)
+  await page.locator('[data-item="top"] a.rf').hover()
+  const hot = code.locator('.ln.hot.add').first()
+  await expect(hot).toBeVisible()
+  // Added, so still tinted green, not the accent; the accent is the bar.
+  await expect(hot).toHaveCSS('background-color', 'rgba(63, 143, 79, 0.07)')
+  await expect(hot).toHaveCSS('box-shadow', /inset/)
+  await expect(code.locator('.ln:not(.hot)').first()).toHaveCSS('opacity', '0.38')
+})
+
 test('what you corrected comes first: teach it as it stands, or say only here', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/debrief/1')
