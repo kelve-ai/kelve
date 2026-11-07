@@ -1,8 +1,8 @@
 //! The web app's API, under `/api` (docs/architecture.md). Every route
 //! checks who's asking first: the person, signed in on this browser (`Me`),
 //! or kelve's own command line on this computer (`Agent`), which `kelve
-//! mcp` speaks for the person's coding agent. It can ask kelve to open
-//! something and learn whether the person sees it, take kelve's jobs and
+//! mcp` speaks for the person's coding agent. It can hand work over and
+//! learn whether the person sees it, take kelve's jobs and
 //! hand in their answers, see what's kept for it, and read the person's
 //! skills. It never reads what kelve keeps beyond a job's material.
 
@@ -69,17 +69,8 @@ pub fn router() -> Router<Shared> {
         .route("/agent/skills", get(agent_loop::skills))
         .route("/skills/edits/{id}/undo", post(agent_loop::undo))
         .route("/kept", get(agent::kept_for_me))
-        .route("/working", get(reader::working))
         .route("/kept/{id}", delete(agent::put_aside))
-        .route("/open", post(reader::open))
-        .route("/opened", get(reader::lately))
         .route("/opened/{id}", get(reader::one))
-        .route("/opened/{id}/again", post(reader::open_again))
-        .route("/opened/{id}/folder", get(reader::folder))
-        .route("/opened/{id}/file", get(reader::file))
-        .route("/opened/{id}/image", get(reader::image))
-        .route("/opened/{id}/change", get(reader::change))
-        .route("/opened/{id}/diff", get(reader::diff))
         .route("/home", get(debriefs::home))
         .route("/home/later", post(debriefs::later))
         .route("/home/earlier", post(debriefs::earlier))

@@ -125,9 +125,9 @@ impl FromRequestParts<Shared> for Me {
     }
 }
 
-/// kelve's own command line, on this computer: `kelve open`, `kelve diff`.
-/// It can ask kelve to open something, and learn whether it could; it never
-/// reads what kelve keeps.
+/// kelve's own command line, on this computer: `kelve open`, and `kelve
+/// mcp` for the person's agent. It can ask kelve to open itself, or hand
+/// work over, and learn whether it could; it never reads what kelve keeps.
 #[derive(Debug, Clone, Copy)]
 pub struct Agent;
 

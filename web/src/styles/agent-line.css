@@ -1,7 +1,0 @@
-/* Your agent at the top of the reader: kelve's square and its name, quieter
-   while it waits. */
-.agent-line {
-  position: relative; flex: none; box-sizing: border-box; display: inline-flex; align-items: center; gap: 9px;
-  height: 30px; padding: 0 10px; font-size: 13.5px; font-weight: 500; color: var(--ink);
-}
-.agent-line.idle { color: var(--soft); }

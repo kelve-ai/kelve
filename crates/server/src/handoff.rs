@@ -42,10 +42,6 @@ pub fn at_home(path: &str) -> PathBuf {
 /// it is now.
 const SHOW: &str = "with kelve's open tool, once, and a line on what you changed and why: what: worktree, with the branch it'll merge into as base, whether you're in a worktree or not and whether it's committed or not. It's the same thing in kelve each time you show it, brought up to date.";
 
-/// The same, for work in a folder that isn't in a git repository: its
-/// files as they are now, since there's nothing to show them against.
-const SHOW_FILES: &str = "with kelve's open tool, once, and a line on what you changed and why: what: files, with every file you've changed in this work, since the folder isn't in a git repository. It's the same thing in kelve each time you show it, brought up to date.";
-
 /// What kelve says after the agent handed work over: to show it in kelve,
 /// when kelve hasn't shown its commit, the branch named or else the one
 /// checked out, since it was made, nor anything there since `session` last
@@ -90,9 +86,11 @@ pub async fn after(app: &Shared, session: &str, handover: &Handover) -> ApiResul
 }
 
 /// What kelve says as the agent's turn ends, or, for an agent that can't say
-/// so, as the person writes again: when it edited files and nothing has been
-/// opened in kelve in that folder since, to show the work if it's done and
-/// the person would want to see it, once for its last edit; else nothing.
+/// so, as the person writes again: when it edited files in a git repository
+/// and nothing has been opened in kelve in that folder since, to show the
+/// work if it's done and the person would want to see it, once for its last
+/// edit; else nothing. Outside a git repository there's no work to hand
+/// over.
 pub async fn done(app: &Shared, session: &str) -> ApiResult<String> {
     let edit = {
         let mut conn = app.db.acquire().await?;
@@ -104,6 +102,14 @@ pub async fn done(app: &Shared, session: &str) -> ApiResult<String> {
     if opened_since(app, &root, edited).await? {
         return Ok(String::new());
     }
+    let at = PathBuf::from(&root);
+    let in_git = matches!(
+        tokio::task::spawn_blocking(move || kelve_engine::git::root_of(&at)).await,
+        Ok(Some(_))
+    );
+    if !in_git {
+        return Ok(String::new());
+    }
     if TOLD_DONE
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -112,13 +118,8 @@ pub async fn done(app: &Shared, session: &str) -> ApiResult<String> {
     {
         return Ok(String::new());
     }
-    let at = PathBuf::from(&root);
-    let show = match tokio::task::spawn_blocking(move || kelve_engine::git::root_of(&at)).await {
-        Ok(Some(_)) => SHOW,
-        _ => SHOW_FILES,
-    };
     Ok(format!(
-        "You've changed files and haven't shown them in kelve since. If you've finished what you were doing and the person would want to see it, show them it in kelve now, {show} If you haven't finished, or it isn't worth showing, carry on."
+        "You've changed files and haven't shown them in kelve since. If you've finished what you were doing and the person would want to see it, show them it in kelve now, {SHOW} If you haven't finished, or it isn't worth showing, carry on."
     ))
 }
 

@@ -1,5 +1,4 @@
-//! The `kelve` command: open a folder, a file or a change in kelve, and run
-//! kelve itself.
+//! The `kelve` command: open kelve, and run it.
 
 mod client;
 mod config;
@@ -43,25 +42,20 @@ enum Command {
         #[arg(long, hide = true)]
         background: bool,
     },
-    /// Open a folder or a file in kelve
+    /// Open kelve in your browser
     ///
-    /// kelve opens in your browser on it, starting first if it isn't
-    /// running. With no path, it opens kelve itself. Either way, with a new
-    /// link that signs you in, once.
+    /// kelve opens in your browser, starting first if it isn't running,
+    /// with a new link that signs you in, once.
     #[command(verbatim_doc_comment)]
     Open {
-        /// A folder or a file: `.` for this folder.
+        /// What kelve opened before it showed only work handed over: refused.
+        #[arg(hide = true)]
         path: Option<std::path::PathBuf>,
     },
-    /// Open a change in kelve: what isn't committed, a branch, or a commit
-    ///
-    ///   kelve diff          what you haven't committed yet
-    ///   kelve diff main     this branch, against where it left main
-    ///   kelve diff 3f2a9c1  one commit
-    #[command(verbatim_doc_comment)]
+    /// What opened a change before kelve showed only work handed over: refused.
+    #[command(hide = true)]
     Diff {
-        /// A branch to compare against, or a commit. Nothing for what you
-        /// haven't committed.
+        #[arg(hide = true)]
         what: Option<String>,
     },
     /// kelve's tools for your coding agent, over MCP
@@ -209,8 +203,7 @@ async fn main() -> std::process::ExitCode {
     let outcome = match cli.command {
         Command::Serve { background } => open::serve(background).await,
         Command::Open { path: None } => open::open().await,
-        Command::Open { path: Some(path) } => open::open_path(&path).await,
-        Command::Diff { what } => open::diff(what.as_deref()).await,
+        Command::Open { path: Some(_) } | Command::Diff { .. } => open::only_handed_over(),
         Command::Mcp => mcp::serve().await,
         Command::Job {
             done: None,

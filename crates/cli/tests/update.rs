@@ -7,7 +7,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::sync::Arc;
 
@@ -170,13 +170,6 @@ fn said(out: &Output) -> String {
     )
 }
 
-fn folder(at: &Path) -> String {
-    let folder = at.join("project");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("README.md"), "# A project\n").unwrap();
-    folder.display().to_string()
-}
-
 #[test]
 fn kelve_update_installs_the_newest_and_restarts_kelve_on_it() {
     let built = std::fs::read(env!("CARGO_BIN_EXE_kelve")).unwrap();
@@ -186,8 +179,7 @@ fn kelve_update_installs_the_newest_and_restarts_kelve_on_it() {
     let mut build = packed(&new);
     let sums = sums_for(&build);
     let place = Place::new("restart", releases(std::mem::take(&mut build), sums));
-    let project = folder(&place.dir);
-    let opened = place.kelve(&["open", &project]);
+    let opened = place.kelve(&["open"]);
     assert!(opened.status.success(), "{}", said(&opened));
 
     // The kelve running is the one built; the new one is the same with a

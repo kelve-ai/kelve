@@ -1,7 +1,7 @@
 // Markdown drawn with kelve's own elements, from remark's parser's tree.
 // Nothing in it is markup: HTML shows as its text, and images as their words,
-// never fetched. The reader's text files (reader/Prose.tsx) and the pages
-// written as markdown, the debrief and skills (`Markdown`), both draw it so.
+// never fetched. The pages written as markdown, the debrief and skills
+// (`Markdown`), draw it so.
 
 import { createContext, Fragment, type ReactNode, useContext, useMemo } from 'react'
 import { fromMarkdown } from 'mdast-util-from-markdown'

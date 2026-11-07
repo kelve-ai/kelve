@@ -16,7 +16,7 @@
 //   agent/score/<id>            a verified score
 //   settings/<section>          settings: agent, account, checks, reading, privacy, about
 //   welcome                     meeting your agent, the first time
-// What your agent opened (#/o/<id>) is App's own: it leads to one of these, or the reader.
+// Work your agent handed over (#/o/<id>) is App's own: it leads to its debrief or handover.
 
 export const SECTIONS = ['agent', 'account', 'checks', 'reading', 'privacy', 'about'] as const
 export type Section = (typeof SECTIONS)[number]

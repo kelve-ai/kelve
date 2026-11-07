@@ -1,9 +1,11 @@
 //! kelve's local service, end to end through its router, on a store of its
-//! own: signing a browser in the way `kelve open` does, what the command
-//! line's secret may and mayn't do, settings, and the weekly counts.
+//! own: signing a browser in the way `kelve open` does, work handed over
+//! landing a browser on it, what the command line's secret may and mayn't
+//! do, settings, kelve's hook, the stream, and the weekly counts.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -332,5 +334,208 @@ async fn do_not_track_keeps_counts_from_going_whatever_was_chosen() {
     assert_eq!(settings["countsOff"], "DO_NOT_TRACK", "the line says so");
     assert_eq!(kelve_server::counts::send_due(&k.app).await.unwrap(), None);
     assert!(graph.counts().is_empty());
+    k.app.stop();
+}
+
+fn folder(files: &[(&str, &str)]) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!("kelve-local-{}", uuid::Uuid::now_v7().simple()));
+    for (rel, text) in files {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::canonicalize(root).unwrap()
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let ok = std::process::Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .env("GIT_AUTHOR_NAME", "Test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.com")
+        .env("GIT_COMMITTER_NAME", "Test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.com")
+        .output()
+        .expect("git runs");
+    assert!(
+        ok.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+}
+
+#[tokio::test]
+async fn work_handed_over_lands_the_browser_on_it_and_tells_the_agent_nothing_more() {
+    let mut k = Kelve::new().await;
+    let root = folder(&[("src/ledger.rs", "pub fn reserve() {}\n")]);
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-q", "-m", "first"]);
+    git(&root, &["checkout", "-q", "-b", "settle"]);
+    std::fs::write(
+        root.join("src/ledger.rs"),
+        "pub fn reserve() {}\npub fn settle() {}\n",
+    )
+    .unwrap();
+    let hand_over = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent" });
+    let (status, bytes, _) = k
+        .call("POST", "/api/agent/open", Some(hand_over), true)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let said: Value = serde_json::from_slice(&bytes).unwrap();
+    let id = said["id"].as_i64().unwrap();
+    assert_eq!(said["shown"], false, "no browser here, and no tab open");
+    assert!(said.get("url").is_none(), "the link never comes back");
+    let link = k.links.lock().unwrap().last().cloned().expect("a link");
+    let path = link.trim_start_matches("http://localhost:4600").to_string();
+    let (status, _, cookie) = k.call("GET", &path, None, false).await;
+    assert!(status.is_redirection());
+    k.cookie = Some(cookie.expect("a session cookie"));
+    // The command line can't read what was handed over.
+    let agent = Kelve {
+        cookie: None,
+        app: k.app.clone(),
+        router: k.router.clone(),
+        links: k.links.clone(),
+    };
+    let (status, _, _) = agent
+        .call("GET", &format!("/api/opened/{id}"), None, true)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // The person reads where it is: its handover, for the web app to go to.
+    let opened = k.json("GET", &format!("/api/opened/{id}"), None).await;
+    assert_eq!(opened["title"], "Settle after reserving");
+    assert!(opened["handover"].is_i64(), "{opened}");
+    // Counted, as a number only.
+    let shown = k.json("GET", "/api/counts", None).await;
+    let text = shown["thisWeek"].as_str().unwrap();
+    let week: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(week["counts"]["opened.change"], 1, "{text}");
+    for private in ["ledger", "Settle", root.to_str().unwrap()] {
+        assert!(!text.contains(private), "{private} never goes in a count");
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+    k.app.stop();
+}
+
+#[tokio::test]
+async fn kelve_opens_no_folder_or_file_and_says_what_to_do_instead() {
+    let k = Kelve::new().await;
+    let root = folder(&[("notes/plan.md", "# Plan\n")]);
+    for what in [
+        json!({ "what": "folder", "path": root.display().to_string(), "agent": "stand-in-agent" }),
+        json!({ "what": "file", "path": root.join("notes/plan.md").display().to_string(), "agent": "stand-in-agent" }),
+        json!({ "what": "files", "paths": [root.join("notes/plan.md").display().to_string()], "agent": "stand-in-agent" }),
+    ] {
+        let (status, bytes, _) = k.call("POST", "/api/agent/open", Some(what), true).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let said = String::from_utf8_lossy(&bytes);
+        assert!(said.contains("It doesn't open folders or files."), "{said}");
+        assert!(said.contains("what: worktree"), "{said}");
+    }
+    // Work outside a git repository: nothing to hand over.
+    let (status, bytes, _) = k
+        .call(
+            "POST",
+            "/api/agent/open",
+            Some(json!({ "what": "worktree", "path": root.display().to_string(), "agent": "stand-in-agent" })),
+            true,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        String::from_utf8_lossy(&bytes).contains("no work to hand over"),
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    // Nor does the person's command line open them: there's no way to.
+    let (status, _, _) = k
+        .call(
+            "POST",
+            "/api/open",
+            Some(json!({ "path": root.display().to_string() })),
+            true,
+        )
+        .await;
+    assert!(!status.is_success());
+    std::fs::remove_dir_all(&root).unwrap();
+    k.app.stop();
+}
+
+#[tokio::test]
+async fn the_hook_goes_into_claude_codes_settings_only_when_asked_and_comes_out_alone() {
+    let mut k = Kelve::new().await;
+    k.sign_in().await;
+    let file = k.app.config.claude_dir.join("settings.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{ "model": "opus" }"#).unwrap();
+    let before = k.json("GET", "/api/settings", None).await;
+    assert_eq!(before["hook"], false);
+    let after = k
+        .json("POST", "/api/settings", Some(json!({ "hook": true })))
+        .await;
+    assert_eq!(after["hook"], true);
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("kelve moment")
+            && text.contains("PostToolUseFailure")
+            && text.contains("opus")
+    );
+    assert_eq!(after["hooksElsewhere"], json!([]));
+    // Switched to another agent: its own hook, and Claude Code's said.
+    let codex = k
+        .json("POST", "/api/settings", Some(json!({ "agent": "codex" })))
+        .await;
+    assert_eq!(codex["hook"], false, "{codex}");
+    assert_eq!(codex["hooksElsewhere"], json!(["Claude Code"]));
+    k.json(
+        "POST",
+        "/api/settings",
+        Some(json!({ "agent": "claudeCode" })),
+    )
+    .await;
+    let after = k
+        .json("POST", "/api/settings", Some(json!({ "hook": false })))
+        .await;
+    assert_eq!(after["hook"], false);
+    let left: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(left, json!({ "model": "opus" }));
+    k.app.stop();
+}
+
+#[tokio::test]
+async fn the_stream_says_the_page_first_so_a_tab_on_another_build_reloads() {
+    let mut k = Kelve::new().await;
+    k.sign_in().await;
+    let request = Request::builder()
+        .uri("/api/stream")
+        .header(header::HOST, "localhost:4600")
+        .header("sec-fetch-site", "same-origin")
+        .header(header::ACCEPT_ENCODING, "gzip, br")
+        .header(header::COOKIE, k.cookie.clone().unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let response = k.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    // Never compressed, whatever the browser takes: each event goes as it's sent.
+    assert!(
+        response.headers().get(header::CONTENT_ENCODING).is_none(),
+        "the stream isn't compressed"
+    );
+    let mut body = response.into_body();
+    let frame = body.frame().await.unwrap().unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    let said: Value = serde_json::from_str(text.trim().trim_start_matches("data:").trim()).unwrap();
+    // The page's build, which a tab on another one reloads for.
+    assert_eq!(said["type"], "page", "{said}");
+    assert_eq!(said["build"], kelve_server::web::build(), "{said}");
     k.app.stop();
 }

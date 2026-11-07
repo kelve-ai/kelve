@@ -996,9 +996,9 @@ function pastTask(request: string, start: string, kept: string) {
 
 /**
  * The app's own example: a fresh sandbox, the example's agent hands its
- * change over and does every job, and every answer the reader asks kelve
- * for is recorded, by its address, into the web app, so the states gallery
- * runs with no server. Paths on this computer are written as the person
+ * change over and does every job, and the answers kelve's header and
+ * settings ask kelve for are recorded, by their address, into the web app,
+ * so the states gallery runs with no server. Paths on this computer are written as the person
  * would see them in their own projects. kelve's other screens draw their
  * states from the example's own (web/src/example).
  */
@@ -1024,28 +1024,16 @@ async function recordExample() {
     const c = change()
     await agentCall('/api/agent/open', { ...caller, what: 'change', path: ledger, commit: git(ledger, 'rev-parse', 'HEAD'), said: c.said, title: c.title })
     await work(false)
-    const [open] = await asMe<Array<{ id: number }>>('/api/opened')
-    const id = open.id
     const answers: Record<string, unknown> = {}
     const keep = async (path: string) => (answers[path] = await asMe(path))
     await keep('/api/me')
     const settings = (await keep('/api/settings')) as { hints: string[] }
     settings.hints = ['met']
-    await keep(`/api/opened/${id}`)
-    const ch = (await keep(`/api/opened/${id}/change`)) as { files: Array<{ path: string }> }
-    await keep(`/api/opened/${id}/folder?list=true`)
     await keep('/api/counts')
-    await keep('/api/opened')
-    await keep('/api/working')
     answers['/api/problems'] = []
-    for (const f of ch.files) await keep(`/api/opened/${id}/diff?path=${encodeURIComponent(f.path)}`)
-    // Every file, so any of them opens: what the change left as it was opens whole.
-    const all = (answers[`/api/opened/${id}/folder?list=true`] as { files: Array<{ path: string }> }).files.map((f) => f.path)
-    const changed = new Set(ch.files.map((f) => f.path))
-    for (const path of all) if (!changed.has(path)) await keep(`/api/opened/${id}/file?path=${encodeURIComponent(path)}`)
     // Which agents this computer has isn't the example's to say.
     ;(answers['/api/me'] as { found: string[] }).found = []
-    let text = JSON.stringify({ opened: id, answers }, null, 1)
+    let text = JSON.stringify({ answers }, null, 1)
     // Where things are on this computer, as they'd be in anyone's: as paths,
     // and as kelve shows them, from ~.
     const shown = (p: string) => (process.env.HOME && p.startsWith(process.env.HOME) ? `~${p.slice(process.env.HOME.length)}` : p)

@@ -184,7 +184,7 @@ pub struct HostedSignIn {
 #[ts(export)]
 pub enum ServerEvent {
     Settings,
-    /// Something was opened.
+    /// Work was handed over.
     Opened,
     /// What's waiting for the person's agent changed.
     Asks,
@@ -230,24 +230,6 @@ pub struct Kept {
     pub taken: bool,
 }
 
-/// Whether your agent is working, for the line at the top of the reader.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct AgentNow {
-    /// Whether the agent is working: it called kelve in the last two
-    /// minutes, or holds a job it took in the last ten.
-    pub working: bool,
-    /// Until when it counts as working, in milliseconds since 1970: the
-    /// reader asks again then, to say whether it's stopped.
-    #[ts(type = "number | null")]
-    pub working_until: Option<i64>,
-    /// The agent working, as it names itself, while one is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub by: Option<String>,
-}
-
 /// The agent that last did kelve's work, as settings show it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -260,45 +242,29 @@ pub struct AgentSeen {
     pub last_seen_at: crate::Timestamp,
 }
 
-// ---------------------------------------------------------------- what's open
+// ---------------------------------------------------------------- work handed over
 
-/// What kind of thing is open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub enum OpenKind {
-    Folder,
-    File,
-    Change,
-}
-
-/// Something opened in kelve: a folder, a file, or a change in a repo.
+/// Work handed over in kelve: a change in a repo.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Opened {
     #[ts(type = "number")]
     pub id: i64,
-    pub kind: OpenKind,
     /// The folder it's in, as the person would write it: `~/projects/kelve`.
     pub root: String,
-    /// For a file, its path in the folder.
-    pub path: Option<String>,
-    /// For a change, which: `uncommitted`, `against main`, `commit 3f2a9c1`.
+    /// Which change: `uncommitted`, `against main`, `since main`, `commit 3f2a9c1`.
     pub change: Option<String>,
-    /// What it is, in a few words: "kelve", "ledger.rs", "Uncommitted changes".
+    /// What it is, in a few words: "Retries that back off", "Uncommitted changes".
     pub title: String,
     pub opened_at: crate::Timestamp,
     /// The agent's own line about the work, when an agent opened it.
     #[serde(default)]
     pub said: String,
-    /// The agent that opened it, when one did.
+    /// The agent that handed it over, when one did.
     #[serde(default)]
     pub agent: Option<String>,
-    /// When only some files of the folder were opened: which.
-    #[serde(default)]
-    pub only: Option<Vec<String>>,
-    /// For a change, the latest handover kept for it, if there is one.
+    /// The latest handover kept for it, if there is one.
     #[serde(default)]
     #[ts(type = "number | null")]
     pub handover: Option<i64>,
@@ -306,103 +272,6 @@ pub struct Opened {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub debrief: Option<i64>,
-}
-
-/// What to open.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct OpenIn {
-    /// A folder or a file, absolute.
-    pub path: String,
-    /// To open a change in the repo the path is in: `uncommitted`, a branch
-    /// to compare against, or a commit.
-    pub change: Option<String>,
-}
-
-/// A file in what's open.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FileItem {
-    pub path: String,
-    /// Why kelve doesn't read it, in a sentence, when it doesn't.
-    pub skip: Option<String>,
-}
-
-/// A folder: its files.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FolderView {
-    pub opened: Opened,
-    pub files: Vec<FileItem>,
-    /// More files than kelve lists.
-    pub more: bool,
-}
-
-/// A file, read.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FileView {
-    pub path: String,
-    pub lang: Option<String>,
-    /// Its text, secrets masked; none when it isn't read.
-    pub text: Option<String>,
-    pub skip: Option<String>,
-}
-
-/// One line of a change.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct DiffLine {
-    /// `added`, `removed` or `context`.
-    pub kind: String,
-    pub old: Option<u32>,
-    pub new: Option<u32>,
-    pub text: String,
-}
-
-/// A file a change touched.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct ChangedFile {
-    pub path: String,
-    /// `added`, `modified` or `deleted`.
-    pub status: String,
-    pub added: u32,
-    pub removed: u32,
-    pub skip: Option<String>,
-    /// Where it was, when the change moved it: what's changed is against
-    /// the file it was.
-    #[serde(default)]
-    pub moved_from: Option<String>,
-}
-
-/// A change: its files.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct ChangeView {
-    pub opened: Opened,
-    pub title: String,
-    pub files: Vec<ChangedFile>,
-    pub more: bool,
-}
-
-/// One file of a change, whole: every line it has after the change, and
-/// those it took out, where they were.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct DiffView {
-    pub path: String,
-    pub lang: Option<String>,
-    pub lines: Vec<DiffLine>,
-    pub skip: Option<String>,
 }
 
 /// A report of something that went wrong, kept for the person and sent

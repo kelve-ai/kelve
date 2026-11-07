@@ -1,8 +1,7 @@
-// The reader's top: kelve's square and its name, the way home, which says so
-// when pointed at, then what's open: its project and title. Settings sit at
-// the right, then light or dark.
+// What the top of every page has (Header.tsx): light or dark, and a line
+// while kelve isn't answering.
 
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { onTheme, setTheme, shownTheme } from './theme'
 import { useUnanswered } from './useLoad'
 
@@ -21,32 +20,5 @@ export function ThemeSwitch() {
     <button type="button" className="theme-switch" onClick={() => setTheme(next)} aria-label={`Switch to the ${next} theme`} title={`Switch to the ${next} theme`}>
       <i aria-hidden="true" />
     </button>
-  )
-}
-
-export function Top({ children, right, home = '#/', settings = '#/settings', esc }: {
-  /** Where kelve's name leads. */
-  home?: string
-  /** Escape goes there too, with nothing open beside the work: the reader's. */
-  esc?: boolean
-  /** Where settings are: the example's own, in the example. */
-  settings?: string | null
-  children?: ReactNode
-  /** Before settings, at the right. */
-  right?: ReactNode
-}) {
-  return (
-    <header className="topbar">
-      <a className="logo" href={home} aria-label="kelve: home" aria-describedby="logo-tip">
-        <i aria-hidden="true" />kelve
-        <span className="logo-tip" id="logo-tip" role="tooltip">{esc ? 'Home, or Esc' : 'Home'}</span>
-      </a>
-      {children}
-      <span className="sp" />
-      {right}
-      {settings && <a className="settings-key" href={settings}>Settings</a>}
-      <ThemeSwitch />
-      <Unanswered />
-    </header>
   )
 }

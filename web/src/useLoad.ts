@@ -102,28 +102,6 @@ function fetchKept(path: string, look?: string): Going {
   return g
 }
 
-/** Whether what `path` shows is kept, so it can show at once. */
-export const isKept = (path: string) => kept.has(path)
-
-/**
- * Fetches what the person just opened, unless it's kept: settles once
- * there's something to show. With `look`, it's only looked at.
- */
-export function fetchNow(path: string, look?: string): Promise<unknown> {
-  if (kept.has(path)) return Promise.resolve()
-  return (going.get(path) ?? fetchKept(path, look)).done.catch(() => {})
-}
-
-/**
- * Fetches what's likely opened next, so it shows at once, unless it's kept
- * or on its way. `look` is the same address asking only to look: nothing
- * is started for it, and opening it asks again.
- */
-export function fetchAhead(path: string, look?: string) {
-  if (kept.has(path) || going.has(path)) return
-  fetchKept(path, look).done.catch(() => {})
-}
-
 /**
  * GETs `path`, and again whenever one of `screens` changes, unless `about`
  * says what the server changed isn't what this shows. What it showed stays
@@ -219,39 +197,4 @@ export function useLoad<T>(path: string | null, screens: Screen[], about?: (even
   // A different path is a different thing: what it fetched before, if anything, not the last one's.
   if (state.path !== path) return { data: path ? (kept.get(path)?.data as T | undefined) : undefined, reload }
   return { data: state.data, error: state.error, fresh: state.fresh, reload }
-}
-
-/** How long what's shown stays while what's next loads, before it goes. */
-const HOLD = 150
-
-/**
- * What a view shows, held while the next thing it's to show loads: what it
- * showed stays, rather than a blank or a loader, until the next is in or a
- * moment has passed. `id` says what it shows; `ready`, whether what's next
- * is in already; `load` fetches it.
- */
-export function useHeld<T>(id: string, view: T, ready: boolean, load: () => Promise<unknown>): T {
-  const shown = useRef<{ id: string; view: T } | null>(null)
-  const [released, release] = useState<string | null>(null)
-  const holding = !!shown.current && shown.current.id !== id && !ready && released !== id
-  const loadRef = useRef(load)
-  loadRef.current = load
-  useEffect(() => {
-    if (!holding) return
-    let done = false
-    const go = () => {
-      if (done) return
-      done = true
-      release(id)
-    }
-    void loadRef.current().then(go, go)
-    const t = window.setTimeout(go, HOLD)
-    return () => {
-      done = true
-      window.clearTimeout(t)
-    }
-  }, [holding, id])
-  if (holding && shown.current) return shown.current.view
-  shown.current = { id, view }
-  return view
 }

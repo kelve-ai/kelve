@@ -35,7 +35,7 @@ for (const p of pictures) {
       await page.clock.setFixedTime(now)
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
       await page.goto(`/${s.path}${s.path.includes('?') ? '&' : '?'}theme=${theme}`)
-      await expect(page.locator('main, .reader').first()).toBeVisible()
+      await expect(page.locator('main').first()).toBeVisible()
       await page.evaluate(async () => { await document.fonts.ready })
       if (!p.folded) for (const words of s.clicks ?? []) await page.getByText(words, { exact: true }).first().click()
       await page.waitForTimeout(400)

@@ -366,7 +366,7 @@ pub async fn ask(app: &Shared, key: &str) -> ApiResult<i64> {
         .ok_or_else(|| {
             ApiError::not_found("That work has changed since. Pick it again from home.")
         })?;
-    let id = crate::api::reader::open_at(app, &dir.display().to_string(), Some(change)).await?;
+    let id = crate::api::reader::open_at(app, &dir.display().to_string(), change).await?;
     let open = crate::reader::opened(app, id).await?;
     let handover = crate::handover::record(app, &open, "", &f.title, "")
         .await?

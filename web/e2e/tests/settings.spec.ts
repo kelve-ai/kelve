@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { open, repo, signIn, world } from '../world'
+import { signIn, world } from '../world'
 
 test('a browser that isn’t signed in is told how to open kelve', async ({ page }) => {
   await page.goto('/')
@@ -33,7 +33,7 @@ test('reading: the ideas you know, with nothing to fill in', async ({ page }) =>
 })
 
 test('the hook goes into Claude Code’s settings only when you turn it on', async ({ page }) => {
-  await open(page, { what: 'folder', path: repo() })
+  await signIn(page)
   const file = join(world().claudeDir, 'settings.json')
   const set = (on: boolean) => page.evaluate((on) => fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hook: on }) }).then((r) => r.json()), on)
   expect((await set(true)).hook).toBe(true)

@@ -1,12 +1,12 @@
 // The world the end-to-end tests run in, as the stack seeded it; signing a
 // browser in the way `kelve open` does; and the person's agent, standing
-// in, opening things in kelve and doing its work.
+// in, handing work over in kelve and doing its work.
 
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { agent, type Agent } from './agent'
 import { makeLedger } from '../../dev/example/make'
 
@@ -96,10 +96,10 @@ async function met(page: Page, base: string): Promise<boolean> {
 }
 
 /**
- * The agent opens something, as its `open` tool does, and does kelve's
- * work on it, unless `work: false`. Each opening is a new tab: with no
- * browser to open it in, kelve shows its link where it runs, and the
- * browser follows it to what was opened.
+ * The agent hands work over, as its `open` tool does, and does kelve's
+ * work on it, unless `work: false`. With no tab open, it's a new tab: with
+ * no browser to open it in, kelve shows its link where it runs, and the
+ * browser follows it to what was handed over.
  */
 export async function open(page: Page, what: Record<string, unknown>, opts: { work?: boolean } = {}) {
   const w = world()
@@ -116,14 +116,6 @@ export async function open(page: Page, what: Record<string, unknown>, opts: { wo
   await met(page, w.base)
   if (opts.work !== false) await agent.work()
   return opened
-}
-
-/** Opens a file from the side panel's tree, opening the folders on its way. */
-export async function openFile(page: Page, path: string) {
-  const side = page.getByRole('complementary', { name: 'What’s open' })
-  const name = path.split('/').pop()!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await side.getByRole('treeitem', { name: new RegExp(`^${name}\\b`) }).first().click()
-  await expect(page.locator('.fv-name')).toContainText(path)
 }
 
 const LEDGER = `use sqlx::PgPool;

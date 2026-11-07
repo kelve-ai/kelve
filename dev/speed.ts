@@ -1,13 +1,13 @@
-// How fast the reader's calls are: a kelve of its own, with a fresh store
-// in a temporary folder, beside the stand-in hosted service, opens a change
-// and times what the reader asks for as you read it. Each file's diff cold
-// (the first time it's asked for) and warm (again, with nothing changed),
-// the change's own calls, and the side views. Nothing is done by an agent:
-// the times are kelve's own.
+// How fast work handed over reads: a kelve of its own, with a fresh store
+// in a temporary folder, beside the stand-in hosted service, is handed a
+// change and times what the page shows it file by file asks for as you read
+// it (#/handover/<id>). Each file cold (the first time it's asked for) and
+// warm (again, with nothing changed), and the change's own calls. Nothing
+// is done by an agent: the times are kelve's own.
 //
 //   bun dev/speed.ts                       this repository, against HEAD~25
 //        --dir=<folder>                    another repository
-//        --change="against <rev>"          against a branch or commit, as `kelve diff` takes it
+//        --change="against <rev>"          against a branch or commit
 //        --change="since <rev>"            everything since <rev>, uncommitted work too
 //        --change="commit <rev>"           one commit
 //        --files=<n>                       how many of its files to time (30)
@@ -97,7 +97,7 @@ async function signIn(): Promise<string> {
 
 let cookie = ''
 
-/** One call as the reader makes it: how long it took, in milliseconds. */
+/** One call as the page makes it: how long it took, in milliseconds. */
 async function time(path: string): Promise<number> {
   const from = performance.now()
   const res = await fetch(`${base}${path}`, { headers: { cookie } })
@@ -136,26 +136,28 @@ try {
   await asAgent('/api/agent/hello', caller)
   const [kind, rev] = words.split(/\s+/, 2)
   const what = kind === 'since' ? { what: 'worktree', base: rev } : kind === 'commit' ? { what: 'change', commit: rev } : kind === 'against' ? { what: 'change', base: rev } : { what: 'change' }
-  await asAgent('/api/agent/open', { ...what, path: dir, title: 'Speed', said: 'Timing the reader.', ...caller })
+  const opened = await asAgent<{ id: number }>('/api/agent/open', { ...what, path: dir, title: 'Speed', said: 'Timing what was handed over.', ...caller })
   cookie = await signIn()
-  // The store is fresh: what was just opened is all there is.
-  const [{ id }] = (await (await fetch(`${base}/api/opened`, { headers: { cookie } })).json()) as Array<{ id: number }>
+  // Where the page goes for it: the handover kept for it.
+  const { handover } = (await (await fetch(`${base}/api/opened/${opened.id}`, { headers: { cookie } })).json()) as { handover: number | null }
+  if (handover == null) throw new Error('kelve kept no handover for that change')
+  const from = `/api/handovers/${handover}`
 
-  const changeCold = await time(`/api/opened/${id}/change`)
-  const change = (await (await fetch(`${base}/api/opened/${id}/change`, { headers: { cookie } })).json()) as { files: Array<{ path: string; skip?: string | null; status: string }> }
-  const files = change.files.filter((f) => !f.skip && f.status !== 'deleted').slice(0, most)
-  rows.push(`${dir}, ${words}: ${change.files.length} files, ${files.length} timed`, '')
+  const changeCold = await time(`${from}/change`)
+  const change = (await (await fetch(`${base}${from}/change`, { headers: { cookie } })).json()) as { files: number; folders: Array<{ files: Array<{ path: string; shown: boolean }> }> }
+  const files = change.folders.flatMap((f) => f.files).filter((f) => f.shown).slice(0, most)
+  rows.push(`${dir}, ${words}: ${change.files} files, ${files.length} timed`, '')
   say('change, first', [changeCold])
   const again = []
-  for (let i = 0; i < 5; i++) again.push(await time(`/api/opened/${id}/change`))
+  for (let i = 0; i < 5; i++) again.push(await time(`${from}/change`))
   say('change, again', again)
 
   const cold: number[] = []
   const warm: number[] = []
   for (const f of files) {
     const q = `path=${encodeURIComponent(f.path)}`
-    cold.push(await time(`/api/opened/${id}/diff?${q}`))
-    warm.push(await time(`/api/opened/${id}/diff?${q}`))
+    cold.push(await time(`${from}/diff?${q}`))
+    warm.push(await time(`${from}/diff?${q}`))
   }
   rows.push('')
   say('a file: diff, first', cold)
@@ -163,8 +165,6 @@ try {
 
   rows.push('')
   const side: Record<string, string> = {
-    'every file': `/api/opened/${id}/folder?list=true`,
-    'whether your agent is working': '/api/working',
     'the ideas you know': '/api/known',
     settings: '/api/settings',
   }

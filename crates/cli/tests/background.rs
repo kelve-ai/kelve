@@ -84,7 +84,7 @@ fn kelve_open_starts_kelve_by_itself_and_kelve_stop_stops_it() {
     let status = place.kelve(&["status"]);
     assert!(said(&status).contains("isn't running"), "{}", said(&status));
 
-    let opened = place.kelve(&["open", project]);
+    let opened = place.kelve(&["open"]);
     assert!(opened.status.success(), "{}", said(&opened));
     let status = place.kelve(&["status"]);
     assert!(said(&status).contains("is running"), "{}", said(&status));
@@ -94,8 +94,18 @@ fn kelve_open_starts_kelve_by_itself_and_kelve_stop_stops_it() {
     );
 
     // Running already, it's used, not started again.
-    let again = place.kelve(&["open", project]);
+    let again = place.kelve(&["open"]);
     assert!(again.status.success(), "{}", said(&again));
+    // A folder, a file or a change isn't opened: it says what to do instead.
+    for asked in [&["open", project][..], &["diff"][..], &["diff", "main"][..]] {
+        let refused = place.kelve(asked);
+        assert!(!refused.status.success(), "{}", said(&refused));
+        assert!(
+            said(&refused).contains("Run `kelve open` for kelve itself."),
+            "{}",
+            said(&refused)
+        );
+    }
 
     let stopped = place.kelve(&["stop"]);
     assert!(

@@ -1,7 +1,6 @@
 // Files as they sit in their folders, as an editor's explorer shows them:
 // each folder inside its parent, one name a row, folders first. A debrief and
-// its change view list files this way, and the reader's side builds its own
-// rows from the same tree.
+// work handed over list files this way.
 
 import { type ReactNode, useEffect, useState } from 'react'
 

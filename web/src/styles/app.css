@@ -167,9 +167,8 @@
 ::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
 html, body { margin: 0; }
-/* The page's scrollbar keeps its room whether a screen is long enough to need it or not, so nothing moves between screens. The reader never scrolls the page, so it has none to keep. */
+/* The page's scrollbar keeps its room whether a screen is long enough to need it or not, so nothing moves between screens. */
 html { scrollbar-gutter: stable; }
-html:has(.reader) { scrollbar-gutter: auto; }
 body {
   background: var(--page);
   color: var(--ink);

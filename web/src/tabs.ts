@@ -32,7 +32,7 @@ const me = Math.random().toString(36).slice(2)
 let moved = false
 const movedListeners = new Set<() => void>()
 
-/** What a tab shows, by the reader's address: `#/o/7?f=…` is 7. */
+/** What a tab shows, by kelve's address for it: `#/o/7` is 7. */
 function showing(hash: string): number | null {
   const m = /^#\/o\/(\d+)(?:[/?]|$)/.exec(hash)
   return m ? Number(m[1]) : null

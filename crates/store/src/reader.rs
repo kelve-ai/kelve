@@ -1,4 +1,6 @@
-//! What's been opened in kelve: by whom, with what they said of it.
+//! Work handed over in kelve, as changes: by whom, with what they said of
+//! it. Folders and files opened before kelve stopped opening them stay as
+//! they were, and lead nowhere.
 
 use crate::{Conn, Result, now};
 
@@ -16,8 +18,6 @@ pub struct Opened {
     pub said: String,
     /// The agent that opened it, or '' for the person.
     pub agent: String,
-    /// When only some files of a folder were opened: which, as JSON.
-    pub only: Option<String>,
 }
 
 /// Opens something, or brings it to the top when it's open already: its id.
@@ -47,38 +47,21 @@ pub async fn open(
     .await?)
 }
 
-/// Opens again something opened before, by its id, bringing it to the top.
-/// Whether it moved: not when it's already the latest, or isn't there.
-pub async fn again(conn: &mut Conn, id: i64) -> Result<bool> {
-    let done = sqlx::query(
-        "update opened set opened_at = max(?2, coalesce((select max(opened_at) from opened), 0) + 1)
-          where id = ?1
-            and exists (select 1 from opened o where o.id != ?1 and o.opened_at >= opened.opened_at)",
-    )
-    .bind(id)
-    .bind(now())
-    .execute(&mut *conn)
-    .await?;
-    Ok(done.rows_affected() > 0)
-}
-
-/// Says who opened something, what they said of it, and which files.
+/// Says who opened something, and what they said of it.
 pub async fn opened_by(
     conn: &mut Conn,
     id: i64,
     agent: &str,
     title: &str,
     said: &str,
-    only: Option<&str>,
 ) -> Result<()> {
     sqlx::query(
-        "update opened set agent = ?, title = case when ? = '' then title else ? end, said = ?, only = ? where id = ?",
+        "update opened set agent = ?, title = case when ? = '' then title else ? end, said = ? where id = ?",
     )
     .bind(agent)
     .bind(title)
     .bind(title)
     .bind(said)
-    .bind(only)
     .bind(id)
         .execute(&mut *conn)
         .await?;
@@ -87,7 +70,7 @@ pub async fn opened_by(
 
 pub async fn get(conn: &mut Conn, id: i64) -> Result<Option<Opened>> {
     Ok(sqlx::query_as(
-        "select id, kind, root, path, change, title, opened_at, said, agent, only from opened where id = ?",
+        "select id, kind, root, path, change, title, opened_at, said, agent from opened where id = ?",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
@@ -97,7 +80,7 @@ pub async fn get(conn: &mut Conn, id: i64) -> Result<Option<Opened>> {
 /// What was opened lately, latest first.
 pub async fn lately(conn: &mut Conn, limit: i64) -> Result<Vec<Opened>> {
     Ok(sqlx::query_as(
-        "select id, kind, root, path, change, title, opened_at, said, agent, only from opened
+        "select id, kind, root, path, change, title, opened_at, said, agent from opened
           order by opened_at desc, id desc limit ?",
     )
     .bind(limit)
@@ -131,7 +114,7 @@ mod tests {
         let mut conn = pool.acquire().await.expect("a connection");
         let root = std::env::temp_dir().join("dice");
         let root_s = root.display().to_string();
-        open(&mut conn, "folder", &root_s, "", "", "dice")
+        open(&mut conn, "change", &root_s, "", "uncommitted", "dice")
             .await
             .expect("opened");
         let inside = root.join("src").display().to_string();
@@ -148,9 +131,16 @@ mod tests {
         // A folder's name is never a pattern: `my_app` isn't `myxapp`.
         let underscored = std::env::temp_dir().join("my_app");
         let underscored_s = underscored.display().to_string();
-        open(&mut conn, "folder", &underscored_s, "", "", "my_app")
-            .await
-            .expect("opened");
+        open(
+            &mut conn,
+            "change",
+            &underscored_s,
+            "",
+            "uncommitted",
+            "my_app",
+        )
+        .await
+        .expect("opened");
         let other = std::env::temp_dir().join("myxapp").join("src");
         assert_eq!(
             root_of(&mut conn, &other.display().to_string())
@@ -171,7 +161,7 @@ mod tests {
     async fn opening_again_brings_it_to_the_top() {
         let pool = memory().await.expect("a store");
         let mut conn = pool.acquire().await.expect("a connection");
-        let a = open(&mut conn, "folder", "/p/kelve", "", "", "kelve")
+        let a = open(&mut conn, "change", "/p/kelve", "", "since main", "Retries")
             .await
             .expect("opened");
         let b = open(
@@ -185,17 +175,12 @@ mod tests {
         .await
         .expect("opened");
         assert_ne!(a, b);
-        let again = open(&mut conn, "folder", "/p/kelve", "", "", "kelve")
+        let again = open(&mut conn, "change", "/p/kelve", "", "since main", "Retries")
             .await
             .expect("again");
         assert_eq!(again, a);
         let list = lately(&mut conn, 10).await.expect("listed");
         assert_eq!(list[0].id, a, "the latest first");
-        assert!(again_moves(&mut conn, b).await, "an older one moves up");
-        assert!(!again_moves(&mut conn, b).await, "the latest doesn't");
-    }
-
-    async fn again_moves(conn: &mut Conn, id: i64) -> bool {
-        again(conn, id).await.expect("again")
+        assert_eq!(list[1].id, b);
     }
 }

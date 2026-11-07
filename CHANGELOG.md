@@ -4,6 +4,7 @@ What changes in each release of kelve, for the people who run it. Versions follo
 
 ## Unreleased
 
+- **kelve shows only the work your agent hands over, for its debrief.** It no longer opens a folder, a file or some files, and `kelve open <path>` and `kelve diff` say so and what to do instead; `kelve open` alone still opens kelve. Your agent hands its work over as before, as its branch since its base or as a change, and outside a git repository it isn't asked to, since there's nothing to hand over. A link to something opened before leads to its debrief, or says kelve doesn't show it any more.
 - **Pages load light.** The script every page loaded carried an editor and the grammars of 57 languages, 599 KB gzipped; home, skills and settings now load 233 KB, and the editor and each grammar come the first time something's written or code in that language is shown. kelve's answers and the app go gzipped too.
 - **When kelve stops answering, the page says so.** A page that already showed something kept showing it and said nothing when a fetch failed; now one quiet line under the top says kelve isn't answering, or what it said, until it answers again. A burst of changes fetches a page once, not once a change.
 - **Work handed over waits while you meet your agent.** A handover that came while you were on the first screen moved you to it and lost the name you'd typed. Now you finish meeting your agent, and home says what came, with the way to it.
