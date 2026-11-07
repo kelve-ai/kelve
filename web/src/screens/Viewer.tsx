@@ -213,9 +213,20 @@ export function FileRows({ from, local, path, ranges, hot, refs, head, note, onH
   const lit = useMemo(() => {
     const out = new Map<number, string>()
     if (!file?.lang || !coloured) return out
-    const at = file.lines.flatMap((l, i) => (l.kind === 'fold' || l.kind === 'removed' ? [] : [i]))
-    const html = highlight(at.map((i) => file.lines[i].text), file.lang)
-    if (html) at.forEach((i, k) => out.set(i, html[k]))
+    // Each side highlighted as a whole, so a comment or string that spans
+    // lines stays coloured: the file as it is now for the lines it kept and
+    // added, and as it was for the lines it took out.
+    const lang = file.lang
+    const side = (lines: number[], set: (i: number) => boolean) => {
+      const html = highlight(lines.map((i) => file.lines[i].text), lang)
+      if (html) lines.forEach((i, k) => set(i) && out.set(i, html[k]))
+    }
+    const kinds = file.lines.map((l) => l.kind)
+    const all = kinds.map((_, i) => i)
+    side(all.filter((i) => kinds[i] !== 'fold' && kinds[i] !== 'removed'), () => true)
+    if (kinds.includes('removed')) {
+      side(all.filter((i) => kinds[i] === 'context' || kinds[i] === 'removed'), (i) => kinds[i] === 'removed')
+    }
     return out
   }, [file, coloured])
   const rows = useMemo(() => (file?.shown ? rowsOf(file, ranges, hot, refs, opened, lit) : []), [file, ranges, hot, refs, opened, lit])
