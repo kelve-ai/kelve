@@ -40,6 +40,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::{HeaderValue, header};
 use axum::routing::get;
+use tower_http::compression::CompressionLayer;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
@@ -64,6 +65,10 @@ pub fn router(app: Shared) -> Router {
         .route("/signin", get(auth::sign_in))
         .route("/healthz", get(|| async { "ok" }))
         .fallback(web::serve)
+        // Gzipped for a browser that takes it: the web app's scripts and
+        // kelve's answers alike. Not the event stream, which its default
+        // leaves alone, so each event reaches the page as it's sent.
+        .layer(CompressionLayer::new())
         .layer(RequestBodyLimitLayer::new(BODY_LIMIT))
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),

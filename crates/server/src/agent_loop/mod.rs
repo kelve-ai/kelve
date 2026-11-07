@@ -116,12 +116,35 @@ pub async fn wrong(app: &Shared, row: &asks::Ask, why: &str, put_aside: bool) {
     app.publish(kelve_core::views::ServerEvent::Asks);
 }
 
-/// The repository a folder is in, as kelve names roots, or the folder.
+/// How long a folder's repository is remembered: a moment's worth of tool
+/// calls asks for it again and again, and repositories don't move.
+const REPO_REMEMBERED: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The repositories folders were lately found in, by folder.
+static REPOS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>,
+> = std::sync::LazyLock::new(Default::default);
+
+/// The repository a folder is in, as kelve names roots, or the folder:
+/// looked up once in a while, and remembered between.
 pub(crate) async fn repo_of(dir: &str) -> String {
+    if let Ok(repos) = REPOS.lock()
+        && let Some((root, at)) = repos.get(dir)
+        && at.elapsed() < REPO_REMEMBERED
+    {
+        return root.clone();
+    }
     let at = std::path::PathBuf::from(dir);
-    tokio::task::spawn_blocking(move || kelve_engine::git::root_of(&at))
+    let root = tokio::task::spawn_blocking(move || kelve_engine::git::root_of(&at))
         .await
         .ok()
         .flatten()
-        .map_or_else(|| dir.to_string(), |r| r.display().to_string())
+        .map_or_else(|| dir.to_string(), |r| r.display().to_string());
+    if let Ok(mut repos) = REPOS.lock() {
+        if repos.len() >= 256 {
+            repos.clear();
+        }
+        repos.insert(dir.to_string(), (root.clone(), std::time::Instant::now()));
+    }
+    root
 }

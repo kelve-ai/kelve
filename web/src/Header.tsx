@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react'
 import { hrefOf } from './routes'
-import { ThemeSwitch } from './Top'
+import { ThemeSwitch, Unanswered } from './Top'
 
 const PLACES = [
   { place: 'home', label: 'Home', path: '' },
@@ -53,13 +53,14 @@ export function Header({ here, example, bare, actions }: {
         ) : (
           <>
             <a className="hd-docs" href="https://kelve.ai/docs/" target="_blank" rel="noopener">Docs</a>
-            <a className="hd-set" href={hrefOf('settings/agent', example)} aria-current={here === 'settings' ? 'page' : undefined}>
-            {GEAR}Settings
+            <a className="hd-set" href={hrefOf('settings/agent', example)} aria-label="Settings" aria-current={here === 'settings' ? 'page' : undefined}>
+              {GEAR}<span>Settings</span>
             </a>
           </>
         )}
         {!actions && <ThemeSwitch />}
       </div>
+      <Unanswered />
     </header>
   )
 }

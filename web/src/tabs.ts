@@ -41,10 +41,14 @@ function showing(hash: string): number | null {
 /** How long tabs take to agree which of them shows work handed over. */
 const AGREEING = 200
 
-/** Whether someone's writing something here that moving would lose. */
+/** Whether someone's in the middle of something here that moving would lose. */
 function writing() {
   const at = document.activeElement
   if ((at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && at.value !== '') return true
+  // Writing in the page itself (ui/Writer.tsx), with words in it.
+  if (at instanceof HTMLElement && at.isContentEditable && at.textContent?.trim()) return true
+  // Meeting your agent, the first time: it stays, and home says what came once they're there (App.tsx).
+  if (location.hash.startsWith('#/welcome')) return true
   // Reading a debrief is being in the middle of something: it stays, and says more has come.
   return !!document.querySelector('.dt:not(.handover) .rd')
 }

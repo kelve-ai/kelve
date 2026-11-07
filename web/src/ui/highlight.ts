@@ -1,64 +1,12 @@
 // Colours for code an entry quotes, in the language kelve says it's in
-// (core's `code::LANGUAGES`). Only these languages are bundled; HCL,
-// Terraform's language, is kelve's own, as highlight.js has none. Highlight.js
-// escapes what it's given, so its output holds only its own spans.
+// (core's `code::LANGUAGES`). Only these languages are known; HCL,
+// Terraform's language, is kelve's own, as highlight.js has none. Each
+// language, and highlight.js itself, is fetched the first time code in it is
+// shown, so the pages that show no code never carry them: until it's in, the
+// code reads plain. Highlight.js escapes what it's given, so its output holds
+// only its own spans.
 
-import hljs from 'highlight.js/lib/core'
-import bash from 'highlight.js/lib/languages/bash'
-import c from 'highlight.js/lib/languages/c'
-import clojure from 'highlight.js/lib/languages/clojure'
-import cmake from 'highlight.js/lib/languages/cmake'
-import coffeescript from 'highlight.js/lib/languages/coffeescript'
-import cpp from 'highlight.js/lib/languages/cpp'
-import crystal from 'highlight.js/lib/languages/crystal'
-import csharp from 'highlight.js/lib/languages/csharp'
-import css from 'highlight.js/lib/languages/css'
-import d from 'highlight.js/lib/languages/d'
-import dart from 'highlight.js/lib/languages/dart'
-import diff from 'highlight.js/lib/languages/diff'
-import dockerfile from 'highlight.js/lib/languages/dockerfile'
-import elm from 'highlight.js/lib/languages/elm'
-import erlang from 'highlight.js/lib/languages/erlang'
-import fortran from 'highlight.js/lib/languages/fortran'
-import fsharp from 'highlight.js/lib/languages/fsharp'
-import gherkin from 'highlight.js/lib/languages/gherkin'
-import go from 'highlight.js/lib/languages/go'
-import groovy from 'highlight.js/lib/languages/groovy'
-import haskell from 'highlight.js/lib/languages/haskell'
-import ini from 'highlight.js/lib/languages/ini'
-import java from 'highlight.js/lib/languages/java'
-import javascript from 'highlight.js/lib/languages/javascript'
-import json from 'highlight.js/lib/languages/json'
-import julia from 'highlight.js/lib/languages/julia'
-import kotlin from 'highlight.js/lib/languages/kotlin'
-import lisp from 'highlight.js/lib/languages/lisp'
-import livescript from 'highlight.js/lib/languages/livescript'
-import lua from 'highlight.js/lib/languages/lua'
-import markdown from 'highlight.js/lib/languages/markdown'
-import objectivec from 'highlight.js/lib/languages/objectivec'
-import ocaml from 'highlight.js/lib/languages/ocaml'
-import pascal from 'highlight.js/lib/languages/delphi'
-import perl from 'highlight.js/lib/languages/perl'
-import php from 'highlight.js/lib/languages/php'
-import powershell from 'highlight.js/lib/languages/powershell'
-import properties from 'highlight.js/lib/languages/properties'
-import protobuf from 'highlight.js/lib/languages/protobuf'
-import python from 'highlight.js/lib/languages/python'
-import r from 'highlight.js/lib/languages/r'
-import ruby from 'highlight.js/lib/languages/ruby'
-import rust from 'highlight.js/lib/languages/rust'
-import scala from 'highlight.js/lib/languages/scala'
-import scheme from 'highlight.js/lib/languages/scheme'
-import sql from 'highlight.js/lib/languages/sql'
-import stylus from 'highlight.js/lib/languages/stylus'
-import swift from 'highlight.js/lib/languages/swift'
-import tcl from 'highlight.js/lib/languages/tcl'
-import typescript from 'highlight.js/lib/languages/typescript'
-import vbnet from 'highlight.js/lib/languages/vbnet'
-import verilog from 'highlight.js/lib/languages/verilog'
-import vhdl from 'highlight.js/lib/languages/vhdl'
-import xml from 'highlight.js/lib/languages/xml'
-import yaml from 'highlight.js/lib/languages/yaml'
+import { useEffect, useState } from 'react'
 import type { HLJSApi, Language, LanguageFn } from 'highlight.js'
 
 /** HCL, Terraform's language: comments, strings with their `${…}` parts, heredocs, a block's type and an attribute's name. */
@@ -82,22 +30,127 @@ function hcl(hljs: HLJSApi): Language {
   }
 }
 
-const languages: Record<string, LanguageFn> = {
-  bash, c, clojure, cmake, coffeescript, cpp, crystal, csharp, css, d, dart, diff, dockerfile, elm, erlang, fortran, fsharp, gherkin, go, groovy, haskell, ini, java, javascript, json, julia, kotlin, lisp, livescript, lua, markdown, objectivec, ocaml, pascal, perl, php, powershell, properties, protobuf, python, r, ruby, rust, scala, scheme, sql, stylus, swift, tcl, typescript, vbnet, verilog, vhdl, xml, yaml,
-  terraform: hcl,
-  hcl,
+type Loader = () => Promise<{ default: LanguageFn }>
+const own = (fn: LanguageFn): Loader => () => Promise.resolve({ default: fn })
+
+/** Each language kelve colours, and where its grammar comes from. */
+const LANGUAGES: Record<string, Loader> = {
+  bash: () => import('highlight.js/lib/languages/bash'),
+  c: () => import('highlight.js/lib/languages/c'),
+  clojure: () => import('highlight.js/lib/languages/clojure'),
+  cmake: () => import('highlight.js/lib/languages/cmake'),
+  coffeescript: () => import('highlight.js/lib/languages/coffeescript'),
+  cpp: () => import('highlight.js/lib/languages/cpp'),
+  crystal: () => import('highlight.js/lib/languages/crystal'),
+  csharp: () => import('highlight.js/lib/languages/csharp'),
+  css: () => import('highlight.js/lib/languages/css'),
+  d: () => import('highlight.js/lib/languages/d'),
+  dart: () => import('highlight.js/lib/languages/dart'),
+  diff: () => import('highlight.js/lib/languages/diff'),
+  dockerfile: () => import('highlight.js/lib/languages/dockerfile'),
+  elm: () => import('highlight.js/lib/languages/elm'),
+  erlang: () => import('highlight.js/lib/languages/erlang'),
+  fortran: () => import('highlight.js/lib/languages/fortran'),
+  fsharp: () => import('highlight.js/lib/languages/fsharp'),
+  gherkin: () => import('highlight.js/lib/languages/gherkin'),
+  go: () => import('highlight.js/lib/languages/go'),
+  groovy: () => import('highlight.js/lib/languages/groovy'),
+  haskell: () => import('highlight.js/lib/languages/haskell'),
+  ini: () => import('highlight.js/lib/languages/ini'),
+  java: () => import('highlight.js/lib/languages/java'),
+  javascript: () => import('highlight.js/lib/languages/javascript'),
+  json: () => import('highlight.js/lib/languages/json'),
+  julia: () => import('highlight.js/lib/languages/julia'),
+  kotlin: () => import('highlight.js/lib/languages/kotlin'),
+  lisp: () => import('highlight.js/lib/languages/lisp'),
+  livescript: () => import('highlight.js/lib/languages/livescript'),
+  lua: () => import('highlight.js/lib/languages/lua'),
+  markdown: () => import('highlight.js/lib/languages/markdown'),
+  objectivec: () => import('highlight.js/lib/languages/objectivec'),
+  ocaml: () => import('highlight.js/lib/languages/ocaml'),
+  pascal: () => import('highlight.js/lib/languages/delphi'),
+  perl: () => import('highlight.js/lib/languages/perl'),
+  php: () => import('highlight.js/lib/languages/php'),
+  powershell: () => import('highlight.js/lib/languages/powershell'),
+  properties: () => import('highlight.js/lib/languages/properties'),
+  protobuf: () => import('highlight.js/lib/languages/protobuf'),
+  python: () => import('highlight.js/lib/languages/python'),
+  r: () => import('highlight.js/lib/languages/r'),
+  ruby: () => import('highlight.js/lib/languages/ruby'),
+  rust: () => import('highlight.js/lib/languages/rust'),
+  scala: () => import('highlight.js/lib/languages/scala'),
+  scheme: () => import('highlight.js/lib/languages/scheme'),
+  sql: () => import('highlight.js/lib/languages/sql'),
+  stylus: () => import('highlight.js/lib/languages/stylus'),
+  swift: () => import('highlight.js/lib/languages/swift'),
+  tcl: () => import('highlight.js/lib/languages/tcl'),
+  typescript: () => import('highlight.js/lib/languages/typescript'),
+  vbnet: () => import('highlight.js/lib/languages/vbnet'),
+  verilog: () => import('highlight.js/lib/languages/verilog'),
+  vhdl: () => import('highlight.js/lib/languages/vhdl'),
+  xml: () => import('highlight.js/lib/languages/xml'),
+  yaml: () => import('highlight.js/lib/languages/yaml'),
+  terraform: own(hcl),
+  hcl: own(hcl),
 }
-for (const [name, language] of Object.entries(languages)) hljs.registerLanguage(name, language)
+
+/** Highlight.js, once the first language is in. */
+let hljs: HLJSApi | null = null
+const loading = new Map<string, Promise<void>>()
+const listeners = new Set<() => void>()
 
 /** Whether kelve colours this language. */
-export const colours = (lang: string | null | undefined): lang is string => !!lang && !!hljs.getLanguage(lang)
+export const colours = (lang: string | null | undefined): lang is string => !!lang && Object.hasOwn(LANGUAGES, lang)
+
+/** Whether a language's grammar is in, so `highlight` can colour it now. */
+export const ready = (lang: string) => !!hljs?.getLanguage(lang)
+
+/** Fetches a language's grammar, once; settles when it's in, or if it can't be. */
+export function load(lang: string): Promise<void> {
+  if (!colours(lang) || ready(lang)) return Promise.resolve()
+  let going = loading.get(lang)
+  if (!going) {
+    going = Promise.all([import('highlight.js/lib/core'), LANGUAGES[lang]()]).then(
+      ([core, grammar]) => {
+        hljs ??= core.default
+        hljs.registerLanguage(lang, grammar.default)
+        listeners.forEach((fn) => fn())
+      },
+      () => {
+        // Left plain: a page that can't fetch a grammar still reads.
+      },
+    )
+    loading.set(lang, going)
+  }
+  return going
+}
+
+/**
+ * Whether code in a language can be coloured now: fetches its grammar if
+ * it isn't in, and says so once it is, so what's shown colours then.
+ */
+export function useColours(lang: string | null | undefined): boolean {
+  const [, bump] = useState(0)
+  useEffect(() => {
+    if (!colours(lang) || ready(lang)) return
+    const on = () => bump((n) => n + 1)
+    listeners.add(on)
+    void load(lang)
+    return () => {
+      listeners.delete(on)
+    }
+  }, [lang])
+  return colours(lang) && ready(lang)
+}
 
 /**
  * Each line coloured as HTML, the lines highlighted together so a comment or
  * string that spans lines stays coloured across them. Spans open at a line's
- * end are closed there and opened again on the next.
+ * end are closed there and opened again on the next. Nothing until the
+ * language is in (`useColours`).
  */
-export function highlight(lines: string[], lang: string): string[] {
+export function highlight(lines: string[], lang: string): string[] | null {
+  if (!hljs || !ready(lang)) return null
   const html = hljs.highlight(lines.join('\n'), { language: lang, ignoreIllegals: true }).value
   const out: string[] = []
   let open: string[] = []

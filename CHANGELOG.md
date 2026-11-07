@@ -4,6 +4,13 @@ What changes in each release of kelve, for the people who run it. Versions follo
 
 ## Unreleased
 
+- **Pages load light.** The script every page loaded carried an editor and the grammars of 57 languages, 599 KB gzipped; home, skills and settings now load 233 KB, and the editor and each grammar come the first time something's written or code in that language is shown. kelve's answers and the app go gzipped too.
+- **When kelve stops answering, the page says so.** A page that already showed something kept showing it and said nothing when a fetch failed; now one quiet line under the top says kelve isn't answering, or what it said, until it answers again. A burst of changes fetches a page once, not once a change.
+- **Work handed over waits while you meet your agent.** A handover that came while you were on the first screen moved you to it and lost the name you'd typed. Now you finish meeting your agent, and home says what came, with the way to it.
+- **The example starts at home, and a phone's header is one row.** `#/example` on its own showed nothing; it's the example's home. On a phone, Docs are a line in Settings, About, and Settings is its gear, so the top of the page is one row.
+- **Your skills reach your agent at the start of a session on a busy computer.** kelve's hook waited 200 ms for the skills a session starts with, and what it missed it never said again; the first moment of a session now waits 500 ms.
+- **`kelve setup` run by your agent says what it did.** With no terminal to ask in, it says it took installing kelve as yes to its hook and to linking your skills, and names each skill linked and where. On Windows without Developer Mode, it links with a directory junction.
+
 ## 0.1.12, 3 November 2026
 
 - **Your agent commits what kelve keeps in your project.** `.kelve/` holds what's been read, so no one on the project reads a file twice, and the notes left with the work. Nothing told your agent, so it might leave it out of a commit or add it to `.gitignore`. Now kelve's instructions tell it to commit `.kelve/` with the work, and never ignore it. Whether what's read is kept there is still yours to choose, in settings.

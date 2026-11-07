@@ -1,8 +1,9 @@
 // The app's own example, answered from what the sandbox recorded, with no
 // server: the states gallery and the screenshot tests draw every screen from
-// it. #/example is the reader, on a change an agent made to a small payments
-// service, with its own address after it; #/example/moved a tab whose thing
-// was shown again in a newer one. `theme=light` or `theme=dark` after the
+// it. #/example alone is the example's home; with a file after it,
+// #/example?f=…, it's the reader, on a change an agent made to a small
+// payments service; #/example/moved a tab whose thing was shown again in a
+// newer one. `theme=light` or `theme=dark` after the
 // address draws it that way; `as=update` draws a newer
 // kelve out, in settings. kelve's screens under its header have their
 // addresses after #/example/ too (routes.ts), home as #/example/home, and
@@ -16,7 +17,7 @@ import { hostedAnswers } from '../example/hosted'
 import { skillsExample } from '../example/skills'
 import { Loading } from '../Loader'
 import { Reader } from '../reader/Reader'
-import { routeOf } from '../routes'
+import { hrefOf, routeOf } from '../routes'
 import { Kit } from './Kit'
 import { Screen } from './Screen'
 import { Moved } from './Moved'
@@ -40,6 +41,11 @@ export function Example() {
     return () => window.removeEventListener('hashchange', on)
   }, [])
   const screen = screenOf(hash)
+  // Nothing after it, not even a file: home, where the example starts.
+  const bare = screen === '' && !hash.includes('?')
+  useEffect(() => {
+    if (bare) location.replace(hrefOf('', true))
+  }, [bare])
   useEffect(() => {
     const theme = new URLSearchParams(location.hash.split('?')[1] ?? '').get('theme')
     if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
@@ -67,7 +73,7 @@ export function Example() {
   const route = OWN.includes(screen) ? null : routeOf(hash.split('?')[0].replace(/^#\//, '').split('/').slice(1).map((p) => decodeURIComponent(p)))
   if (route) return f ? <Screen route={route} example /> : <Loading />
   if (screen === 'kit') return <Kit />
-  if (!f) return <Loading />
+  if (!f || bare) return <Loading />
   if (screen === 'moved') return <Moved />
   return <Reader id={f.opened} example />
 }

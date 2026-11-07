@@ -77,18 +77,20 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
               <a className="lk" href={hrefOf('', example)}>← Back to home</a>
               <h1>{change.title}</h1>
             </div>
-            <div className="ag"><div className="say-line"><span>It was small, so I didn’t write a debrief.</span></div></div>
-            <button
-              type="button"
-              className="pa strong"
-              disabled={asking}
-              onClick={() => {
-                setAsking(true)
-                void post<{ id: string }>(`${from}/debrief`).then((d) => { location.hash = hrefOf(`debrief/${d.id}`, example) }).finally(() => setAsking(false))
-              }}
-            >
-              Debrief it
-            </button>
+            <div className="ag"><div className="say-line"><span>{change.files === 0 ? 'Nothing has changed, so there’s nothing to debrief.' : 'It was small, so I didn’t write a debrief.'}</span></div></div>
+            {change.files > 0 && (
+              <button
+                type="button"
+                className="pa strong"
+                disabled={asking}
+                onClick={() => {
+                  setAsking(true)
+                  void post<{ id: string }>(`${from}/debrief`).then((d) => { location.hash = hrefOf(`debrief/${d.id}`, example) }).finally(() => setAsking(false))
+                }}
+              >
+                Debrief it
+              </button>
+            )}
           </div>
         }
         onZoom={() => {}}

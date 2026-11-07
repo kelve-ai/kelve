@@ -5,6 +5,7 @@
 //! listed but never read.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use ignore::WalkBuilder;
 use serde::Serialize;
@@ -206,20 +207,28 @@ pub fn walk(root: &Path) -> Result<Walked, Error> {
 
 /// Walks a folder, stopping at `most` files.
 pub fn walk_at_most(root: &Path, most: usize) -> Result<Walked, Error> {
-    walk_into(root, most, None)
+    walk_into(root, most, None, None)
+}
+
+/// Walks a folder, stopping at `most` files or once `within` has passed,
+/// whichever comes first: for what's looked for while an agent waits. Past
+/// either, `more` says the rest wasn't seen.
+pub fn walk_within(root: &Path, most: usize, within: Duration) -> Result<Walked, Error> {
+    walk_into(root, most, Some(Instant::now() + within), None)
 }
 
 /// Walks a folder, and lists the folders it went into, by path from it,
 /// "" for itself: where a file added would be.
 pub(crate) fn walk_with_folders(root: &Path) -> Result<(Walked, Vec<String>), Error> {
     let mut folders = Vec::new();
-    let walked = walk_into(root, MAX_FILES, Some(&mut folders))?;
+    let walked = walk_into(root, MAX_FILES, None, Some(&mut folders))?;
     Ok((walked, folders))
 }
 
 fn walk_into(
     root: &Path,
     most: usize,
+    until: Option<Instant>,
     mut folders: Option<&mut Vec<String>>,
 ) -> Result<Walked, Error> {
     if !root.is_dir() {
@@ -260,7 +269,7 @@ fn walk_into(
         }
         let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
         let skip = by_name(&rel).or((bytes > MAX_BYTES).then_some(Skip::TooLarge));
-        if walked.files.len() == most {
+        if walked.files.len() == most || until.is_some_and(|t| Instant::now() >= t) {
             walked.more = true;
             break;
         }
@@ -317,6 +326,18 @@ mod tests {
         let rels: Vec<&str> = walked.files.iter().map(|f| f.rel.as_str()).collect();
         assert_eq!(rels, [".env", ".gitignore", ".kelveignore", "src/main.rs"]);
         assert_eq!(walked.files[0].skip, Some(Skip::Secret));
+        assert!(!walked.more);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_walk_with_no_time_left_says_the_rest_wasnt_seen() {
+        let root = crate::tests::folder(&[("a.rs", "fn a() {}\n"), ("b.rs", "fn b() {}\n")]);
+        let walked = walk_within(&root, MAX_FILES, Duration::ZERO).expect("walked");
+        assert!(walked.files.is_empty());
+        assert!(walked.more);
+        let walked = walk_within(&root, MAX_FILES, Duration::from_secs(60)).expect("walked");
+        assert_eq!(walked.files.len(), 2);
         assert!(!walked.more);
         std::fs::remove_dir_all(&root).unwrap();
     }

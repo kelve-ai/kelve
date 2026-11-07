@@ -155,6 +155,34 @@ async fn a_browser_signs_in_once_and_the_secret_only_asks_for_links() {
 }
 
 #[tokio::test]
+async fn answers_are_gzipped_for_a_browser_that_takes_them() {
+    let mut k = Kelve::new().await;
+    k.sign_in().await;
+    let request = Request::builder()
+        .uri("/api/settings")
+        .header(header::HOST, "localhost:4600")
+        .header("sec-fetch-site", "same-origin")
+        .header(header::ACCEPT_ENCODING, "gzip")
+        .header(header::COOKIE, k.cookie.clone().unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let response = k.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(header::CONTENT_ENCODING)
+            .and_then(|v| v.to_str().ok()),
+        Some("gzip")
+    );
+    // The same answer, plain, for one that doesn't.
+    let (status, bytes, _) = k.call("GET", "/api/settings", None, false).await;
+    assert_eq!(status, StatusCode::OK);
+    let settings: Value = serde_json::from_slice(&bytes).expect("JSON");
+    assert!(settings.is_object());
+}
+
+#[tokio::test]
 async fn settings_change_and_deleting_everything_puts_them_back() {
     let mut k = Kelve::new().await;
     k.sign_in().await;

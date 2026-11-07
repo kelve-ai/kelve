@@ -5,7 +5,9 @@
 .reader { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 
 /* ---------------------------------------------------------------- the top bar */
-.topbar { flex: none; height: 54px; display: flex; align-items: center; gap: 14px; padding: 0 28px; min-width: 0; }
+.topbar { position: relative; flex: none; height: 54px; display: flex; align-items: center; gap: 14px; padding: 0 28px; min-width: 0; }
+/* While kelve isn't answering: one quiet line under the top, over the work (Top.tsx). */
+.topbar .unanswered { position: absolute; left: 28px; right: 28px; top: 54px; z-index: 5; margin: 0; font-size: 13.5px; line-height: 18px; color: var(--quiet); }
 .topbar .logo { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15.5px; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
 .topbar .logo i { display: block; width: 9px; height: 9px; border-radius: 1.5px; background: var(--red); }
 /* The way home, said when it's pointed at: a soft background, and a small dark tip under it, as a hint is drawn. */

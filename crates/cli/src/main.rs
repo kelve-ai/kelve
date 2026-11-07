@@ -143,23 +143,6 @@ enum Command {
         #[command(subcommand)]
         what: HookCommand,
     },
-    /// Show what an agent has done in its worktree so far
-    ///
-    /// For an agent working in a worktree: run it there.
-    ///
-    ///   kelve worktree --base main --said "Retries back off with jitter."
-    #[command(verbatim_doc_comment)]
-    Worktree {
-        /// The branch the worktree left.
-        #[arg(long, default_value = "main")]
-        base: String,
-        /// What you've done, in a line.
-        #[arg(long, default_value = "")]
-        said: String,
-        /// The agent, as it names itself.
-        #[arg(long, default_value = "agent")]
-        agent: String,
-    },
     /// Update kelve to its newest version
     ///
     /// Downloads the newest release for this computer, checks it against
@@ -254,7 +237,6 @@ async fn main() -> std::process::ExitCode {
         Command::Moment { agent, on, bench } => {
             moment::run(agent.as_deref(), on.as_deref(), bench.as_deref()).await
         }
-        Command::Worktree { base, said, agent } => open::worktree(&base, &said, &agent).await,
         Command::Update => update::update().await,
         Command::Status => status::status().await,
         Command::Stop => open::stop().await,

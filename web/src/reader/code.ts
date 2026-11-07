@@ -1,83 +1,95 @@
-// Code as kelve shows it, through CodeMirror: its languages; quiet
-// highlighting, where only strings, constants, comments and definitions have
-// colours; and a change's lines, with what's as before folded away.
+// Code as kelve shows it, through CodeMirror: its languages, each fetched
+// the first time it's shown; quiet highlighting, where only strings,
+// constants, comments and definitions have colours; and a change's lines,
+// with what's as before folded away.
 
 import { type EditorState, type Extension, RangeSetBuilder, StateEffect, StateField, type Text } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, GutterMarker, gutter, WidgetType } from '@codemirror/view'
-import { ensureSyntaxTree, HighlightStyle, StreamLanguage, type StreamParser, syntaxHighlighting } from '@codemirror/language'
+import { ensureSyntaxTree, HighlightStyle, LanguageDescription, LanguageSupport, StreamLanguage, type StreamParser, syntaxHighlighting } from '@codemirror/language'
 import { tags as t } from '@lezer/highlight'
-import { rust } from '@codemirror/lang-rust'
-import { javascript } from '@codemirror/lang-javascript'
-import { python } from '@codemirror/lang-python'
-import { go } from '@codemirror/lang-go'
-import { markdown } from '@codemirror/lang-markdown'
-import { php } from '@codemirror/lang-php'
-import { c, cpp, csharp, dart, java, kotlin, objectiveC, scala } from '@codemirror/legacy-modes/mode/clike'
-import { clojure } from '@codemirror/legacy-modes/mode/clojure'
-import { cmake } from '@codemirror/legacy-modes/mode/cmake'
-import { coffeeScript } from '@codemirror/legacy-modes/mode/coffeescript'
-import { commonLisp } from '@codemirror/legacy-modes/mode/commonlisp'
-import { crystal } from '@codemirror/legacy-modes/mode/crystal'
-import { css } from '@codemirror/legacy-modes/mode/css'
-import { d } from '@codemirror/legacy-modes/mode/d'
-import { diff } from '@codemirror/legacy-modes/mode/diff'
-import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile'
-import { elm } from '@codemirror/legacy-modes/mode/elm'
-import { erlang } from '@codemirror/legacy-modes/mode/erlang'
-import { fortran } from '@codemirror/legacy-modes/mode/fortran'
-import { gherkin } from '@codemirror/legacy-modes/mode/gherkin'
-import { groovy } from '@codemirror/legacy-modes/mode/groovy'
-import { haskell } from '@codemirror/legacy-modes/mode/haskell'
-import { json } from '@codemirror/legacy-modes/mode/javascript'
-import { julia } from '@codemirror/legacy-modes/mode/julia'
-import { liveScript } from '@codemirror/legacy-modes/mode/livescript'
-import { lua } from '@codemirror/legacy-modes/mode/lua'
-import { fSharp, oCaml } from '@codemirror/legacy-modes/mode/mllike'
-import { pascal } from '@codemirror/legacy-modes/mode/pascal'
-import { perl } from '@codemirror/legacy-modes/mode/perl'
-import { powerShell } from '@codemirror/legacy-modes/mode/powershell'
-import { properties } from '@codemirror/legacy-modes/mode/properties'
-import { protobuf } from '@codemirror/legacy-modes/mode/protobuf'
-import { r } from '@codemirror/legacy-modes/mode/r'
-import { ruby } from '@codemirror/legacy-modes/mode/ruby'
-import { scheme } from '@codemirror/legacy-modes/mode/scheme'
-import { shell } from '@codemirror/legacy-modes/mode/shell'
-import { standardSQL } from '@codemirror/legacy-modes/mode/sql'
-import { stylus } from '@codemirror/legacy-modes/mode/stylus'
-import { swift } from '@codemirror/legacy-modes/mode/swift'
-import { tcl } from '@codemirror/legacy-modes/mode/tcl'
-import { toml } from '@codemirror/legacy-modes/mode/toml'
-import { vb } from '@codemirror/legacy-modes/mode/vb'
-import { verilog } from '@codemirror/legacy-modes/mode/verilog'
-import { vhdl } from '@codemirror/legacy-modes/mode/vhdl'
-import { xml } from '@codemirror/legacy-modes/mode/xml'
-import { yaml } from '@codemirror/legacy-modes/mode/yaml'
 import { hcl } from './hcl'
 
-/** The languages kelve names with a simpler grammar, read line by line. */
-const SIMPLER: Record<string, StreamParser<unknown>> = {
-  ruby, java, kotlin, swift, c, cpp, csharp, css, json, yaml, xml, diff,
-  scala, dart, lua, perl, haskell, erlang, clojure, r, julia, groovy, protobuf, cmake,
-  elm, crystal, d, fortran, tcl, verilog, vhdl, pascal, scheme, stylus, gherkin, properties,
-  bash: shell,
-  sql: standardSQL,
-  ini: toml,
-  dockerfile: dockerFile,
-  objectivec: objectiveC,
-  powershell: powerShell,
-  fsharp: fSharp,
-  ocaml: oCaml,
-  vbnet: vb,
-  lisp: commonLisp,
-  coffeescript: coffeeScript,
-  livescript: liveScript,
-  terraform: hcl as StreamParser<unknown>,
-  hcl: hcl as StreamParser<unknown>,
+/** A grammar, as CodeMirror has it: a language's own, or a simpler one read line by line. */
+export type Grammar = LanguageSupport | StreamLanguage<unknown>
+
+type Load = () => Promise<Grammar>
+/** A simpler grammar, from `@codemirror/legacy-modes`. */
+const simpler = (parser: () => Promise<StreamParser<unknown>>): Load => () => parser().then((p) => StreamLanguage.define(p))
+
+/**
+ * The grammar for each language kelve names (`core::code::language`), and
+ * where it comes from: each is fetched the first time code in it is shown,
+ * so the pages that show no code never carry them.
+ */
+const GRAMMARS: Record<string, Load> = {
+  rust: () => import('@codemirror/lang-rust').then((m) => m.rust()),
+  typescript: () => import('@codemirror/lang-javascript').then((m) => m.javascript({ typescript: true, jsx: true })),
+  javascript: () => import('@codemirror/lang-javascript').then((m) => m.javascript({ jsx: true })),
+  python: () => import('@codemirror/lang-python').then((m) => m.python()),
+  go: () => import('@codemirror/lang-go').then((m) => m.go()),
+  markdown: () => import('@codemirror/lang-markdown').then((m) => m.markdown()),
+  php: () => import('@codemirror/lang-php').then((m) => m.php()),
+  c: simpler(() => import('@codemirror/legacy-modes/mode/clike').then((m) => m.c)),
+  cpp: simpler(() => import('@codemirror/legacy-modes/mode/clike').then((m) => m.cpp)),
+  csharp: simpler(() => import('@codemirror/legacy-modes/mode/clike').then((m) => m.csharp)),
+  dart: simpler(() => import('@codemirror/legacy-modes/mode/clike').then((m) => m.dart)),
+  java: simpler(() => import('@codemirror/legacy-modes/mode/clike').then((m) => m.java)),
+  kotlin: simpler(() => import('@codemirror/legacy-modes/mode/clike').then((m) => m.kotlin)),
+  objectivec: simpler(() => import('@codemirror/legacy-modes/mode/clike').then((m) => m.objectiveC)),
+  scala: simpler(() => import('@codemirror/legacy-modes/mode/clike').then((m) => m.scala)),
+  clojure: simpler(() => import('@codemirror/legacy-modes/mode/clojure').then((m) => m.clojure)),
+  cmake: simpler(() => import('@codemirror/legacy-modes/mode/cmake').then((m) => m.cmake)),
+  coffeescript: simpler(() => import('@codemirror/legacy-modes/mode/coffeescript').then((m) => m.coffeeScript)),
+  lisp: simpler(() => import('@codemirror/legacy-modes/mode/commonlisp').then((m) => m.commonLisp)),
+  crystal: simpler(() => import('@codemirror/legacy-modes/mode/crystal').then((m) => m.crystal)),
+  css: simpler(() => import('@codemirror/legacy-modes/mode/css').then((m) => m.css)),
+  d: simpler(() => import('@codemirror/legacy-modes/mode/d').then((m) => m.d)),
+  diff: simpler(() => import('@codemirror/legacy-modes/mode/diff').then((m) => m.diff)),
+  dockerfile: simpler(() => import('@codemirror/legacy-modes/mode/dockerfile').then((m) => m.dockerFile)),
+  elm: simpler(() => import('@codemirror/legacy-modes/mode/elm').then((m) => m.elm)),
+  erlang: simpler(() => import('@codemirror/legacy-modes/mode/erlang').then((m) => m.erlang)),
+  fortran: simpler(() => import('@codemirror/legacy-modes/mode/fortran').then((m) => m.fortran)),
+  gherkin: simpler(() => import('@codemirror/legacy-modes/mode/gherkin').then((m) => m.gherkin)),
+  groovy: simpler(() => import('@codemirror/legacy-modes/mode/groovy').then((m) => m.groovy)),
+  haskell: simpler(() => import('@codemirror/legacy-modes/mode/haskell').then((m) => m.haskell)),
+  json: simpler(() => import('@codemirror/legacy-modes/mode/javascript').then((m) => m.json)),
+  julia: simpler(() => import('@codemirror/legacy-modes/mode/julia').then((m) => m.julia)),
+  livescript: simpler(() => import('@codemirror/legacy-modes/mode/livescript').then((m) => m.liveScript)),
+  lua: simpler(() => import('@codemirror/legacy-modes/mode/lua').then((m) => m.lua)),
+  fsharp: simpler(() => import('@codemirror/legacy-modes/mode/mllike').then((m) => m.fSharp)),
+  ocaml: simpler(() => import('@codemirror/legacy-modes/mode/mllike').then((m) => m.oCaml)),
+  pascal: simpler(() => import('@codemirror/legacy-modes/mode/pascal').then((m) => m.pascal)),
+  perl: simpler(() => import('@codemirror/legacy-modes/mode/perl').then((m) => m.perl)),
+  powershell: simpler(() => import('@codemirror/legacy-modes/mode/powershell').then((m) => m.powerShell)),
+  properties: simpler(() => import('@codemirror/legacy-modes/mode/properties').then((m) => m.properties)),
+  protobuf: simpler(() => import('@codemirror/legacy-modes/mode/protobuf').then((m) => m.protobuf)),
+  r: simpler(() => import('@codemirror/legacy-modes/mode/r').then((m) => m.r)),
+  ruby: simpler(() => import('@codemirror/legacy-modes/mode/ruby').then((m) => m.ruby)),
+  scheme: simpler(() => import('@codemirror/legacy-modes/mode/scheme').then((m) => m.scheme)),
+  bash: simpler(() => import('@codemirror/legacy-modes/mode/shell').then((m) => m.shell)),
+  sql: simpler(() => import('@codemirror/legacy-modes/mode/sql').then((m) => m.standardSQL)),
+  stylus: simpler(() => import('@codemirror/legacy-modes/mode/stylus').then((m) => m.stylus)),
+  swift: simpler(() => import('@codemirror/legacy-modes/mode/swift').then((m) => m.swift)),
+  tcl: simpler(() => import('@codemirror/legacy-modes/mode/tcl').then((m) => m.tcl)),
+  ini: simpler(() => import('@codemirror/legacy-modes/mode/toml').then((m) => m.toml)),
+  vbnet: simpler(() => import('@codemirror/legacy-modes/mode/vb').then((m) => m.vb)),
+  verilog: simpler(() => import('@codemirror/legacy-modes/mode/verilog').then((m) => m.verilog)),
+  vhdl: simpler(() => import('@codemirror/legacy-modes/mode/vhdl').then((m) => m.vhdl)),
+  xml: simpler(() => import('@codemirror/legacy-modes/mode/xml').then((m) => m.xml)),
+  yaml: simpler(() => import('@codemirror/legacy-modes/mode/yaml').then((m) => m.yaml)),
+  // HCL, Terraform's language, is kelve's own, and always in.
+  terraform: simpler(() => Promise.resolve(hcl as StreamParser<unknown>)),
+  hcl: simpler(() => Promise.resolve(hcl as StreamParser<unknown>)),
 }
 
-const defined = new Map<string, StreamLanguage<unknown>>()
+/** The grammars in, by language, and those on their way. */
+const defined = new Map<string, Grammar>()
+const loading = new Map<string, Promise<Grammar | null>>()
+const described = new Map<string, LanguageDescription>()
 
-/** The grammar for a language kelve names (`core::code::language`). */
+/** Whether kelve has a grammar for this language. */
+export const knows = (lang: string | null | undefined): lang is string => !!lang && Object.hasOwn(GRAMMARS, lang)
+
 /** A state with its code parsed, as far as a few milliseconds go, so it's
  * coloured from the first paint rather than a moment after. */
 export function parsed(state: EditorState): EditorState {
@@ -85,23 +97,52 @@ export function parsed(state: EditorState): EditorState {
   return state
 }
 
+/**
+ * The grammar for a language kelve names, while it's in: nothing before
+ * that, or for a language it doesn't know. `loadGrammar` fetches it.
+ */
 export function grammar(lang: string | null | undefined): Extension {
-  switch (lang) {
-    case 'rust': return rust()
-    case 'typescript': return javascript({ typescript: true, jsx: true })
-    case 'javascript': return javascript({ jsx: true })
-    case 'python': return python()
-    case 'go': return go()
-    case 'markdown': return markdown()
-    case 'php': return php()
-    default: {
-      const simpler = lang ? SIMPLER[lang] : undefined
-      if (!simpler || !lang) return []
-      let language = defined.get(lang)
-      if (!language) defined.set(lang, (language = StreamLanguage.define(simpler)))
-      return language
-    }
+  return (lang && defined.get(lang)) || []
+}
+
+/** Fetches a language's grammar, once: it, or none for a language kelve doesn't know or couldn't fetch. */
+export function loadGrammar(lang: string | null | undefined): Promise<Grammar | null> {
+  if (!knows(lang)) return Promise.resolve(null)
+  const had = defined.get(lang)
+  if (had) return Promise.resolve(had)
+  let going = loading.get(lang)
+  if (!going) {
+    going = GRAMMARS[lang]().then(
+      (g) => {
+        defined.set(lang, g)
+        return g
+      },
+      () => null,
+    )
+    loading.set(lang, going)
   }
+  return going
+}
+
+/**
+ * A language as a markdown grammar asks for one, for the code in a fence:
+ * fetched as the fence is parsed. One for each language, so it's fetched once.
+ */
+export function describe(lang: string): LanguageDescription | null {
+  if (!knows(lang)) return null
+  let d = described.get(lang)
+  if (!d) {
+    d = LanguageDescription.of({
+      name: lang,
+      load: async () => {
+        const g = await loadGrammar(lang)
+        if (!g) throw new Error(`kelve couldn’t fetch the grammar for ${lang}.`)
+        return g instanceof LanguageSupport ? g : new LanguageSupport(g)
+      },
+    })
+    described.set(lang, d)
+  }
+  return d
 }
 
 /**

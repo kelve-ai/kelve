@@ -231,21 +231,6 @@ pub async fn later(conn: &mut Conn, id: i64, run_at: DateTime<Utc>) -> Result<()
     Ok(())
 }
 
-/// Brings the waiting jobs of a kind whose keys start with `prefix`
-/// forward to now: work that was waiting on something just done.
-pub async fn due_now(conn: &mut Conn, kind: &str, prefix: &str) -> Result<()> {
-    sqlx::query(
-        "update jobs set run_at = ?1
-         where kind = ?2 and locked_at is null and substr(key, 1, length(?3)) = ?3",
-    )
-    .bind(ms(Utc::now()))
-    .bind(kind)
-    .bind(prefix)
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
-
 /// Brings the waiting job under one key forward to now, if there is one:
 /// work that was waiting on something just done, and only that.
 pub async fn due_now_at(conn: &mut Conn, key: &str) -> Result<()> {
@@ -255,21 +240,6 @@ pub async fn due_now_at(conn: &mut Conn, key: &str) -> Result<()> {
         .execute(&mut *conn)
         .await?;
     Ok(())
-}
-
-/// Brings the jobs put off until exactly `until` (work that waited on the
-/// day's spending, until the start of tomorrow) forward to now: how many.
-/// Each checks the day's spending again as it runs.
-pub async fn sooner(conn: &mut Conn, until: DateTime<Utc>) -> Result<u64> {
-    let done = sqlx::query(
-        "update jobs set run_at = ?1 where locked_at is null and run_at = ?2 and attempts < ?3",
-    )
-    .bind(now())
-    .bind(ms(until))
-    .bind(MAX_ATTEMPTS)
-    .execute(&mut *conn)
-    .await?;
-    Ok(done.rows_affected())
 }
 
 /// When the next job is due, for a worker deciding how long to sleep.
@@ -340,17 +310,6 @@ pub async fn release_all(conn: &mut Conn) -> Result<()> {
     Ok(())
 }
 
-/// The keys of the jobs still to run, or running, that start with `prefix`.
-pub async fn due_like(conn: &mut Conn, prefix: &str) -> Result<Vec<String>> {
-    Ok(sqlx::query_scalar(
-        "select key from jobs where substr(key, 1, length(?1)) = ?1 and attempts < ?2",
-    )
-    .bind(prefix)
-    .bind(MAX_ATTEMPTS)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
 /// When the job under a key runs next: now or before for one that's due or
 /// running, `None` when there's none or it gave up.
 pub async fn due(conn: &mut Conn, key: &str) -> Result<Option<DateTime<Utc>>> {
@@ -373,17 +332,6 @@ pub async fn payload(conn: &mut Conn, key: &str) -> Result<Option<serde_json::Va
         .fetch_optional(&mut *conn)
         .await?;
     Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
-}
-
-/// What went wrong when the job under a key last ran, if it failed.
-pub async fn last_error(conn: &mut Conn, key: &str) -> Result<Option<String>> {
-    Ok(
-        sqlx::query_scalar::<_, Option<String>>("select last_error from jobs where key = ?")
-            .bind(key)
-            .fetch_optional(&mut *conn)
-            .await?
-            .flatten(),
-    )
 }
 
 /// Whether the job under a key failed when it last ran, and waits to try
@@ -648,29 +596,6 @@ mod tests {
             .expect("read");
         assert_eq!(attempts, 0);
         sweep(&mut conn).await.expect("swept");
-    }
-
-    #[tokio::test]
-    async fn work_waiting_for_tomorrow_comes_forward_and_nothing_else() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let tomorrow = crate::at(ms(Utc::now() + chrono::Duration::hours(5)));
-        let next_week = Utc::now() + chrono::Duration::days(7);
-        let json = serde_json::json!({});
-        add(&mut conn, "test", Some("waiting"), &json, tomorrow)
-            .await
-            .expect("added");
-        add(&mut conn, "test", Some("next week"), &json, next_week)
-            .await
-            .expect("added");
-        assert_eq!(sooner(&mut conn, tomorrow).await.expect("brought"), 1);
-        let now = due(&mut conn, "waiting").await.expect("read").expect("due");
-        assert!(now <= Utc::now());
-        let later = due(&mut conn, "next week")
-            .await
-            .expect("read")
-            .expect("due");
-        assert!(later > Utc::now() + chrono::Duration::days(6));
     }
 
     #[tokio::test]

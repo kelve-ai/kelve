@@ -11,6 +11,9 @@
 .wr .cm-editor .cm-placeholder { color: var(--quiet); }
 /* Room while it's empty; it fits the text once there is some. */
 .wr:has(.cm-placeholder) .cm-content { min-height: calc(var(--wr-lines, 1) * 30px); }
+/* The place to write, while the editor is fetched: the words as they'll sit. */
+.wr-coming { min-height: calc(var(--wr-lines, 1) * 30px); color: var(--ink); font: 400 18px/30px var(--sans); white-space: pre-wrap; }
+.wr-coming .cm-placeholder { color: var(--quiet); }
 
 /* The grammars' colours are for code. In words, a [bracket] is just a bracket. */
 :where(.wr .cm-line:not(.wr-code, .wr-fence)) span[class] { color: inherit; }

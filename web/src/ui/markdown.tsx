@@ -8,7 +8,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import type { Parents, RootContent } from 'mdast'
-import { colours, highlight } from './highlight'
+import { highlight, useColours } from './highlight'
 
 /** Only links people expect to follow leave the page. */
 const safeHref = (url: string) => (/^(https?:|mailto:)/i.test(url) ? url : undefined)
@@ -39,6 +39,18 @@ function Term({ name }: { name: string }) {
 }
 
 const TERM = /\[\[([^[\]\n]+)\]\]/g
+
+/**
+ * A block of code, coloured as its language is, when kelve knows it and its
+ * grammar is in, which it fetches: highlight.js escapes the code, so what it
+ * gives back holds only its own spans.
+ */
+function Code({ lang, value }: { lang: string | undefined; value: string }) {
+  const coloured = useColours(lang)
+  const html = coloured && lang ? highlight(value.split('\n'), lang) : null
+  if (html) return <pre className="code"><code dangerouslySetInnerHTML={{ __html: html.join('\n') }} /></pre>
+  return <pre><code>{value}</code></pre>
+}
 
 /** A node's inline parts; `links` lets a link lead out, or else it's only its words, in red. */
 export function inline(nodes: RootContent[], key: string, links: Links = true): ReactNode[] {
@@ -104,13 +116,8 @@ export function block(node: RootContent, key: string, links: Links = true): Reac
         </L>
       )
     }
-    case 'code': {
-      // Coloured as its language is, when kelve knows it: highlight.js
-      // escapes the code, so what it gives back holds only its own spans.
-      const lang = node.lang?.toLowerCase()
-      if (lang && colours(lang)) return <pre key={key} className="code"><code dangerouslySetInnerHTML={{ __html: highlight(node.value.split('\n'), lang).join('\n') }} /></pre>
-      return <pre key={key}><code>{node.value}</code></pre>
-    }
+    case 'code':
+      return <Code key={key} lang={node.lang?.toLowerCase()} value={node.value} />
     case 'thematicBreak':
       return <hr key={key} />
     case 'table':

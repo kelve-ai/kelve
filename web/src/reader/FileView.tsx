@@ -5,12 +5,12 @@
 // text (Prose).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { EditorState, Text as Lines } from '@codemirror/state'
+import { Compartment, EditorState, Text as Lines } from '@codemirror/state'
 import { EditorView, lineNumbers } from '@codemirror/view'
 import type { DiffView, FileView as FileShape, Opened } from '../api/types'
 import { Loader } from '../Loader'
 import { fetchAhead, fetchNow, isKept, useLoad } from '../useLoad'
-import { asBefore, colours, diffMarks, folding, foldRuns, grammar, lineClasses, parsed, unfoldAt } from './code'
+import { asBefore, colours, diffMarks, folding, foldRuns, grammar, knows, lineClasses, loadGrammar, parsed, unfoldAt } from './code'
 import { Prose } from './Prose'
 
 /** A file as the reader draws it: its lines, and what each one is. */
@@ -212,6 +212,9 @@ export function Code({ doc, line, scroller }: {
     const lines = Lines.of(doc.text.split('\n'))
     const classes = new Map<number, string>()
     doc.kinds?.forEach((k, i) => (k === 'removed' ? classes.set(i + 1, 'cm-gone') : k === 'added' && classes.set(i + 1, 'cm-added')))
+    // Its language's grammar, when it's in: the first file in a language
+    // shows plain for a moment while the grammar is fetched, then colours.
+    const language = new Compartment()
     const v = new EditorView({
       parent: host.current,
       state: parsed(EditorState.create({
@@ -224,12 +227,17 @@ export function Code({ doc, line, scroller }: {
           folding,
           lineClasses(lines, classes),
           doc.kinds ? diffMarks(doc.kinds) : [],
-          grammar(doc.lang),
+          language.of(grammar(doc.lang)),
           colours,
         ],
       })),
     })
     view.current = v
+    if (knows(doc.lang)) {
+      void loadGrammar(doc.lang).then((g) => {
+        if (g && view.current === v) v.dispatch({ effects: language.reconfigure(g) })
+      })
+    }
     // What changed, alone: what's as before folded away, each run a line that opens it.
     if (doc.kinds) v.dispatch({ effects: foldRuns.of(asBefore(doc.kinds)) })
     // Once the fonts are in, lines have their heights.

@@ -28,6 +28,50 @@ const KEEP = 200
 /** Fetched this lately, with nothing changed since, it isn't fetched again as it's shown. */
 const FRESH = 2_000
 
+/** Changes this close together make one fetch of a path, after the last, not one each. */
+const SOON = 250
+
+// ---------------------------------------------------------------- not answering
+
+/** The paths a fetch failed for while they showed something, with what kelve said. */
+const failing = new Map<string, string>()
+const failingListeners = new Set<() => void>()
+
+/** The line for a fetch that failed: kelve's own when it didn't answer, else the server's sentence. */
+function unansweredLine(e: Error): string {
+  return 'status' in e && e.status === 0 ? 'kelve isn’t answering. It’ll try again.' : e.message
+}
+
+function setFailing(path: string, line: string | null) {
+  const was = failing.get(path)
+  if (line === null ? was === undefined : was === line) return
+  if (line === null) failing.delete(path)
+  else {
+    failing.delete(path)
+    failing.set(path, line)
+  }
+  failingListeners.forEach((fn) => fn())
+}
+
+/**
+ * One quiet line for the whole page when a fetch fails after what it shows
+ * is already on the page, rather than each screen saying so, or nothing: what
+ * kelve said last, until a fetch comes through. None while everything answers.
+ */
+export function useUnanswered(): string | null {
+  const latest = () => [...failing.values()].pop() ?? null
+  const [line, setLine] = useState(latest)
+  useEffect(() => {
+    const on = () => setLine(latest())
+    failingListeners.add(on)
+    on()
+    return () => {
+      failingListeners.delete(on)
+    }
+  }, [])
+  return line
+}
+
 /** A fetch under way, for a path. */
 type Going = { done: Promise<unknown>; changes: number; ahead: boolean }
 const going = new Map<string, Going>()
@@ -35,12 +79,20 @@ const going = new Map<string, Going>()
 /** Fetches `path`, or with `look`, the same only looked at, and keeps it as `path`'s. */
 function fetchKept(path: string, look?: string): Going {
   const changes = changesSoFar()
-  const done = get<unknown>(look ?? path).then((data) => {
-    kept.delete(path)
-    kept.set(path, { data, changes, when: Date.now(), ahead: !!look })
-    if (kept.size > KEEP) kept.delete(kept.keys().next().value as string)
-    return data
-  })
+  const done = get<unknown>(look ?? path).then(
+    (data) => {
+      kept.delete(path)
+      kept.set(path, { data, changes, when: Date.now(), ahead: !!look })
+      if (kept.size > KEEP) kept.delete(kept.keys().next().value as string)
+      setFailing(path, null)
+      return data
+    },
+    (e: Error) => {
+      // Shown already from before: the page says so, in one line, and keeps what it shows.
+      if (kept.has(path)) setFailing(path, unansweredLine(e))
+      throw e
+    },
+  )
   const g: Going = { done, changes, ahead: !!look }
   going.set(path, g)
   const off = () => {
@@ -77,12 +129,14 @@ export function fetchAhead(path: string, look?: string) {
  * says what the server changed isn't what this shows. What it showed stays
  * while it fetches again, so nothing blinks, and what was fetched for a
  * path before shows at once while it's fetched again. One fetch runs at a
- * time: a burst of changes while it runs makes one more fetch after it,
- * not one each. A null path fetches nothing.
+ * time, and at most one every `SOON`: a burst of changes makes one more fetch
+ * after it, not one each. A null path fetches nothing.
  */
 export function useLoad<T>(path: string | null, screens: Screen[], about?: (event: ServerEvent) => boolean): Loaded<T> {
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string; fresh?: boolean }>(() => ({ path, data: path ? (kept.get(path)?.data as T) : undefined }))
   const running = useRef<{ path: string; again: boolean } | null>(null)
+  /** A fetch put off until `SOON` has passed since the last. */
+  const soon = useRef<number | null>(null)
   const key = screens.join(',')
   const aboutRef = useRef(about)
   aboutRef.current = about
@@ -98,6 +152,17 @@ export function useLoad<T>(path: string | null, screens: Screen[], about?: (even
       // Just fetched as it was opened, and nothing's changed since: shown as it is.
       if (opening && had && !had.ahead && had.changes === changesSoFar() && Date.now() - had.when < FRESH) {
         setState((s) => (s.path === path && s.data === had.data && s.fresh ? s : { path, data: had.data as T, fresh: true }))
+        return
+      }
+      // Fetched a moment ago: the changes since make one fetch, once the moment's passed.
+      const since = had ? Date.now() - had.when : SOON
+      if (!opening && since < SOON) {
+        if (soon.current === null) {
+          soon.current = window.setTimeout(() => {
+            soon.current = null
+            load()
+          }, SOON - since)
+        }
         return
       }
       const run = { path, again: false }
@@ -143,6 +208,10 @@ export function useLoad<T>(path: string | null, screens: Screen[], about?: (even
       off()
       // A fetch for what this no longer shows is let go.
       running.current = null
+      if (soon.current !== null) {
+        window.clearTimeout(soon.current)
+        soon.current = null
+      }
     }
   }, [load, key])
 

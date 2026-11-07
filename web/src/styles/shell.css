@@ -1,12 +1,14 @@
-/* The app's shell (board Shell): the header, the page under it, stubs for
-   screens still being built, settings' sections, the character's place, and
-   markdown as the debrief and skills draw it (board Md). Lots of space;
+/* The app's shell (board Shell): the header, the page under it, settings'
+   sections, the character's place, and markdown as the debrief and skills
+   draw it (board Md). Lots of space;
    hairlines, never boxes. */
 
 /* ---------------------------------------------------------------- the header */
 .hd { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; padding: 14px 40px; background: var(--page); color: var(--ink); }
 .hd-l { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 32px; min-width: 0; }
 .hd-r { display: flex; align-items: center; gap: 6px; }
+/* While kelve isn't answering: one quiet line under the top, over what the page already shows. */
+.unanswered { flex: 1 1 100%; order: 9; margin: 0; font-size: 13.5px; line-height: 18px; color: var(--quiet); }
 .hd a:hover { text-decoration: none; }
 .hd-logo { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 650; color: var(--ink); border-radius: 6px; }
 .hd-logo i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; background: var(--logo); }
@@ -36,11 +38,6 @@
 .app-main { max-width: 1160px; margin: 0 auto; padding: 36px 40px 96px; }
 
 /* A screen still being built: its name, and what it will show. */
-.stub { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding-top: 24px; max-width: 680px; }
-.stub h1 { margin: 0; font-size: 44px; line-height: 50px; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
-.stub-what { margin: 0; font: 400 14.5px/22px var(--mono); color: var(--soft); overflow-wrap: anywhere; }
-.stub-line { margin: 0; font-size: 19px; line-height: 30px; color: var(--ink-2); text-wrap: pretty; }
-.stub-soon { margin: 4px 0 0; font-size: 14.5px; line-height: 22px; color: var(--quiet); }
 
 /* Settings: its sections down the side, the one open beside them. */
 .sets { display: flex; flex-wrap: wrap; gap: 24px 56px; }
@@ -116,11 +113,16 @@
   .md-m { margin-top: 6px; }
 }
 @media (max-width: 640px) {
-  .hd { padding: 12px 16px; }
-  .hd-l { gap: 8px 16px; }
+  /* One row on a phone: Docs are a line in Settings, About, and Settings is its gear. */
+  .hd { padding: 12px 16px; gap: 8px 12px; }
+  .hd-l { gap: 8px 8px; }
+  .hd-nav { gap: 2px; font-size: 14px; }
+  .hd-nav a { padding: 6px 7px; }
+  .hd-docs { display: none; }
+  .hd-set { padding: 7px; }
+  .hd-set span { display: none; }
   .app-main { padding: 24px 16px 72px; }
-  .stub h1 { font-size: 34px; line-height: 40px; }
-  .sets-nav { flex: 1 1 100%; }
+    .sets-nav { flex: 1 1 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nv { transition: none; }

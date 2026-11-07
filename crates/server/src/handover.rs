@@ -8,8 +8,6 @@
 //! the person changed in the agent's work, kept as evidence for their
 //! skills. Nothing here leaves.
 
-use std::path::{Path, PathBuf};
-
 use kelve_engine::git::{Change, Hunk, LineKind, Status, Which};
 use kelve_store::handovers::{self, HandedFile, NewHandover};
 
@@ -23,9 +21,6 @@ pub const FILE_TEXT: usize = 256 * 1024;
 /// The most text kept with one handover, in bytes, files and hunks
 /// together: past it, the rest of its files are listed without them.
 pub const ALL_TEXT: usize = 4 * 1024 * 1024;
-/// How long after a handover a commit is compared with it.
-const COMPARED_FOR: i64 = 7 * 24 * 60 * 60 * 1000;
-
 /// A handover's files as kept, from a change as kelve read it: each file's
 /// status, hunks as JSON and text, while there's room (`FILE_TEXT`,
 /// `ALL_TEXT`). Whether anything was left out.
@@ -245,98 +240,17 @@ pub fn as_diff(e: &Edited) -> String {
     out
 }
 
-/// The agent committed in `cwd` (`moment`): the commit it made is compared
-/// with the latest handover there, in the last week, and what the person
-/// changed in the work handed over is kept as evidence, a piece for each
-/// file. Files the agent edited itself since the handover are its own
-/// work, not the person's, and are left out, as is anything written since
-/// `written_from`, the command's start: an agent's script or `sed` shows in no
-/// edit, and what it commits in the same command isn't changed by then. How
-/// many files were kept.
+/// The agent committed in `cwd` (`moment`): what's committed there is
+/// compared with the latest handover, as any commit is (`after::look`),
+/// so the person's own changes in the work are learned from however they
+/// were committed. How many files they changed.
 pub async fn on_commit(
     app: &Shared,
-    session: &str,
+    _session: &str,
     cwd: &str,
     written_from: Option<i64>,
 ) -> ApiResult<usize> {
-    let at = PathBuf::from(cwd);
-    let Some(root) = tokio::task::spawn_blocking(move || kelve_engine::git::root_of(&at))
-        .await
-        .map_err(ApiError::internal)?
-    else {
-        return Ok(0);
-    };
-    let root_s = root.display().to_string();
-    let (handover, handed, edited_by_agent) = {
-        let mut conn = app.db.acquire().await?;
-        let Some(h) =
-            handovers::latest_in(&mut conn, &root_s, kelve_store::now() - COMPARED_FOR).await?
-        else {
-            return Ok(0);
-        };
-        let handed = handovers::files(&mut conn, h.id).await?;
-        let mine = handovers::edited_since(&mut conn, session, h.at).await?;
-        (h, handed, mine)
-    };
-    // Nothing new since it was last looked at: a push of what's committed.
-    let dir = root.clone();
-    let head = tokio::task::spawn_blocking(move || kelve_engine::git::head(&dir, "HEAD"))
-        .await
-        .map_err(ApiError::internal)?
-        .map(|(id, _)| id)
-        .unwrap_or_default();
-    let compared = {
-        let mut conn = app.db.acquire().await?;
-        crate::agent_loop::after::compared_head(&mut conn, handover.id).await?
-    };
-    if head.is_empty() || head == handover.head || head == compared {
-        return Ok(0);
-    }
-    let dir = root.clone();
-    let committed = tokio::task::spawn_blocking(move || {
-        kelve_engine::git::change_stamped(&dir, &Which::Commit("HEAD".into()), &reader::is_kelves)
-    })
-    .await
-    .map_err(ApiError::internal)?;
-    let committed = match committed {
-        Ok((c, _)) => c,
-        Err(e) => {
-            tracing::debug!(error = %e, "couldn't read the commit to compare with a handover");
-            return Ok(0);
-        }
-    };
-    let by_agent = |path: &str| {
-        edited_by_agent
-            .iter()
-            .any(|(r, p)| same_file(Path::new(r).join(p), root.join(path)))
-    };
-    let edits: Vec<Edited> = edited_after(&handed, &committed)
-        .into_iter()
-        .filter(|e| !by_agent(&e.path) && !written_since(&root, &e.path, written_from))
-        .collect();
-    let mut conn = app.db.acquire().await?;
-    let mut ids = Vec::with_capacity(edits.len());
-    for e in &edits {
-        let id = kelve_store::candidates::add_evidence(
-            &mut conn,
-            &kelve_store::candidates::NewEvidence {
-                kind: "edit",
-                session: &handover.session,
-                root: &root_s,
-                handover: Some(handover.id),
-                path: &e.path,
-                text: &as_diff(e),
-                ..Default::default()
-            },
-        )
-        .await?;
-        ids.push(id);
-    }
-    handovers::compared(&mut conn, handover.id).await?;
-    drop(conn);
-    // What the person kept, and learning from what they changed.
-    crate::agent_loop::after::compared(app, handover.id, &head, &ids).await?;
-    Ok(edits.len())
+    crate::agent_loop::after::look(app, cwd, written_from).await
 }
 
 /// Whether a file was written after `from`, in ms since 1970, so it's what the
@@ -352,13 +266,6 @@ pub(crate) fn written_since(root: &std::path::Path, path: &str, from: Option<i64
     modified
         .duration_since(std::time::UNIX_EPOCH)
         .is_ok_and(|at| i64::try_from(at.as_millis()).unwrap_or(i64::MAX) > from)
-}
-
-/// Whether two paths are one file, however each is named.
-fn same_file(a: PathBuf, b: PathBuf) -> bool {
-    let a = std::fs::canonicalize(&a).unwrap_or(a);
-    let b = std::fs::canonicalize(&b).unwrap_or(b);
-    a == b
 }
 
 #[cfg(test)]

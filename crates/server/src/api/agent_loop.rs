@@ -1,7 +1,7 @@
 //! The agent loop's routes (`agent_loop`): the person's skills for their
 //! agent, by the `skills` tool, in case the hook didn't run; and, for the
-//! person, asking for a debrief anyway or again, research on a decision, an
-//! explanation of an idea, and undoing a change kelve made to a skill.
+//! person, undoing a change kelve made to a skill. Asking for a debrief,
+//! research or an explanation is a debrief's route (`api::debriefs`).
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
@@ -81,59 +81,6 @@ pub async fn skills(
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
     pub id: i64,
-}
-
-/// Debrief it: a debrief of work kelve didn't think worth one, asked for
-/// now.
-pub async fn debrief_anyway(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(handover): UrlPath<i64>,
-) -> ApiResult<Json<Asked>> {
-    let id = agent_loop::debrief::anyway(&app, handover).await?;
-    Ok(Json(Asked { id }))
-}
-
-/// Ask it again: a debrief that failed its checks, asked for afresh.
-pub async fn debrief_again(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(debrief): UrlPath<i64>,
-) -> ApiResult<Json<Asked>> {
-    agent_loop::debrief::again(&app, debrief).await?;
-    Ok(Json(Asked { id: debrief }))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Question {
-    question: String,
-}
-
-/// Look into it: research on a decision, with the person's question.
-pub async fn research(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(decision): UrlPath<i64>,
-    Json(q): Json<Question>,
-) -> ApiResult<Json<Asked>> {
-    let id = agent_loop::research::ask_for(&app, decision, &q.question).await?;
-    Ok(Json(Asked { id }))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct IdeaIn {
-    idea: String,
-}
-
-/// Explain: an idea a debrief's work rests on, explained from its code.
-pub async fn explain(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(debrief): UrlPath<i64>,
-    Json(i): Json<IdeaIn>,
-) -> ApiResult<Json<Asked>> {
-    let id = agent_loop::explain::ask_for(&app, debrief, &i.idea).await?;
-    Ok(Json(Asked { id }))
 }
 
 /// Undo: a change kelve made to a skill, taken back.

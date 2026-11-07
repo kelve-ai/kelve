@@ -191,27 +191,6 @@ pub async fn diff(what: Option<&str>) -> anyhow::Result<()> {
     ask_to_open(&here, Some(&change)).await
 }
 
-/// `kelve worktree`: an agent working in a worktree asks kelve to show the
-/// person what it's done there so far, since it left `base`.
-pub async fn worktree(base: &str, said: &str, agent: &str) -> anyhow::Result<()> {
-    let here = std::env::current_dir().context("kelve couldn't tell which folder this is.")?;
-    started().await?;
-    let kelve = Kelve::new(Duration::from_secs(60))?;
-    let body = serde_json::json!({
-        "what": "worktree", "path": here.display().to_string(), "base": base,
-        "said": said, "agent": agent,
-    });
-    let o = kelve
-        .send(kelve.post("/api/agent/open").json(&body))
-        .await?;
-    style::head("worktree");
-    style::line(&format!(
-        "{} Take kelve's work with `kelve job`.",
-        opened_line(&o)
-    ));
-    Ok(())
-}
-
 /// `kelve stop`: stops kelve, wherever it was started.
 pub async fn stop() -> anyhow::Result<()> {
     style::head("stop");

@@ -4,6 +4,13 @@
 
 import { type ReactNode, useEffect, useState } from 'react'
 import { onTheme, setTheme, shownTheme } from './theme'
+import { useUnanswered } from './useLoad'
+
+/** One line under the top of the page while kelve isn't answering, over what the page already shows. */
+export function Unanswered() {
+  const line = useUnanswered()
+  return line ? <p className="unanswered" role="status">{line}</p> : null
+}
 
 /** Light or dark, one click away at the top of every page. */
 export function ThemeSwitch() {
@@ -39,6 +46,7 @@ export function Top({ children, right, home = '#/', settings = '#/settings', esc
       {right}
       {settings && <a className="settings-key" href={settings}>Settings</a>}
       <ThemeSwitch />
+      <Unanswered />
     </header>
   )
 }
