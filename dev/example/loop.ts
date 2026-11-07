@@ -115,9 +115,13 @@ export function debrief(job: LoopJob) {
           why: 'Everything that changed for this lives together, so the next change to it is made in one place.',
         }))
   const title = (work.title || 'The work handed over').slice(0, 100)
+  // The first phrase about the code leads to it, inside the sentence: What
+  // it did is at most three sentences, and kelve counts them.
+  const lead = decisions[0] ? linesOf(runs, decisions[0].path)?.replace(' ', ':') : undefined
+  const link = (words: string) => (lead ? `[${words}](${lead})` : words)
   const did = ledger.length
-    ? 'Calls to the bank that fail because the network dropped, or the bank was busy, now try again, waiting longer and by a random amount each time. While the bank is down, calls stop for a while. Every charge carries a key, so a retry can never charge twice.'
-    : `${title}, as asked: the change is across ${work.files ?? runs.size} files, and each does only what was asked of it.`
+    ? `Calls to the bank that fail because the network dropped, or the bank was busy, ${link('now try again')}, waiting longer and by a random amount each time. While the bank is down, calls stop for a while. Every charge carries a key, so a retry can never charge twice.`
+    : `${title}, as asked: the change is across ${work.files ?? runs.size} files, and ${link('each does only what was asked of it')}.`
   const blocks = decisions.map((d) =>
     [`### ${d.title}`, `- lines: ${linesOf(runs, d.path)}`, `- could have: ${d.could}`, `- rests on: ${d.restsOn}`, '- ask: When would you go another way here?', '', `${d.why} See [the lines](${linesOf(runs, d.path)?.replace(' ', ':')}).`].join('\n'),
   )
@@ -146,7 +150,7 @@ export function debrief(job: LoopJob) {
     '',
     '## What it did',
     '',
-    decisions[0] ? `${did} [The lines that do it](${linesOf(runs, decisions[0].path)?.replace(' ', ':')}).` : did,
+    did,
     '',
     ...(approach ? ['## How it went about it', '', approach, '', blocks.join('\n\n'), ''] : []),
     ...(used.length ? ['## What it used from your skills', '', used.join('\n'), ''] : []),
