@@ -61,7 +61,7 @@ export function FirstSkill({ example, meeting }: { example?: boolean; meeting?: 
   return (
     <div className="fs">
       <div className="fs-l">
-        <h1>{again ? 'What should it get better at next?' : 'What should it get better at first?'}</h1>
+        <h1>{again ? 'What should your agent get better at next?' : 'What should your agent get better at first?'}</h1>
         <p className="fs-p">
           {again
             ? 'What it knows stays. Pick one kind of work to go on with, and what you test from here counts from now.'

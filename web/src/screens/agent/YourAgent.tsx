@@ -110,7 +110,7 @@ export function YourAgent({ example }: { example?: boolean }) {
       ) : (
         <section className="ya-path" aria-label="What it gets better at">
           <div className="ya-path-h">
-            <h2>What should it get better at first?</h2>
+            <h2>What should I get better at first?</h2>
             <a className="fs-q" href={hrefOf('agent/first', example)}>Pick one</a>
           </div>
         </section>

@@ -608,8 +608,27 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
     assert!(teach("Something else.", true).await.is_err());
     // On home, it's done, and with work behind it, your agent asks what to get better at first.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.next.and_then(|n| n.to).as_deref(), Some("agent/first"));
+    let next = home.next.unwrap();
+    assert_eq!(next.to.as_deref(), Some("agent/first"));
+    assert_eq!(home.status, "Waiting for you", "a question put to them");
     assert_eq!(home.days[0].items[0].kind, TimelineKind::Done);
+    // Not now: the ask holds off for a week, not until the next handover.
+    let home = api::later(State(app.clone()), Me, Json(api::LaterIn { ask: next.id }))
+        .await
+        .unwrap()
+        .0;
+    assert!(
+        home.next
+            .is_none_or(|n| n.to.as_deref() != Some("agent/first"))
+    );
+    assert!(
+        app.settings().first_later
+            > chrono::Utc::now().timestamp_millis() + 6 * 24 * 60 * 60 * 1000
+    );
+    assert!(
+        !app.settings().put_off.iter().any(|p| p == "pick-first"),
+        "kept by its date, not in the list"
+    );
 }
 
 #[tokio::test]

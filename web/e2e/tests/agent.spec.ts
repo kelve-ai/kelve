@@ -48,7 +48,7 @@ test('meet your agent: pick a look, give it a name, and start', async ({ page, b
     await name.fill('Bolt')
     await page.getByRole('button', { name: 'Start' }).click()
     // Then what it gets better at first, which can wait for its first piece of work.
-    await expect(page.getByRole('heading', { level: 1, name: 'What should it get better at first?' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'What should your agent get better at first?' })).toBeVisible()
     await page.getByRole('link', { name: 'Ask me after its first piece of work' }).click()
     await expect(page).toHaveURL(/#\/$/)
     await expect(page.getByRole('navigation', { name: 'kelve' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')

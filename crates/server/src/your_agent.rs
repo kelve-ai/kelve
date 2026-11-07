@@ -128,20 +128,22 @@ impl Kept {
     }
 }
 
-/// One change to what's kept at a time, so two never undo each other.
-static WRITING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-/// Changes what's kept of the person's agent, and saves it. A new look or
-/// name goes to their page on kelve.ai too, if it's published.
+/// Changes what's kept of the person's agent, and saves it, one change at a
+/// time (`App::update_settings`). A new look or name goes to their page on
+/// kelve.ai too, if it's published.
 async fn change<T>(app: &Shared, f: impl FnOnce(&mut Kept) -> ApiResult<T>) -> ApiResult<T> {
-    let _one = WRITING.lock().await;
-    let mut settings = (*app.settings()).clone();
-    let mut kept = Kept::of(&settings);
-    let before = (kept.look.clone(), kept.name.clone());
-    let out = f(&mut kept)?;
-    let changed = before != (kept.look.clone(), kept.name.clone());
-    kept.put(&mut settings);
-    app.save_settings(settings).await?;
+    let mut out = None;
+    let mut changed = false;
+    app.update_settings(|settings| {
+        let mut kept = Kept::of(settings);
+        let before = (kept.look.clone(), kept.name.clone());
+        out = Some(f(&mut kept)?);
+        changed = before != (kept.look.clone(), kept.name.clone());
+        kept.put(settings);
+        Ok(())
+    })
+    .await?;
+    let out = out.ok_or_else(|| ApiError::internal("the change to your agent wasn't made"))?;
     app.publish(ServerEvent::Settings);
     if changed {
         let app = app.clone();
@@ -778,10 +780,12 @@ pub async fn choose_first(app: &Shared, change: FirstSkillIn) -> ApiResult<First
             "kelve doesn't know that kind of work. Reload the page, and try again.",
         ));
     }
-    let mut s = (*app.settings()).clone();
-    s.first_skill = Some(change.work);
-    s.first_since = chrono::Utc::now().timestamp_millis();
-    app.save_settings(s).await?;
+    app.update_settings(|s| {
+        s.first_skill = Some(change.work);
+        s.first_since = chrono::Utc::now().timestamp_millis();
+        Ok(())
+    })
+    .await?;
     app.publish(ServerEvent::Settings);
     first_choice(app).await
 }
@@ -872,9 +876,7 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
             "Choose between 1 and 100 check runs a week.",
         ));
     }
-    {
-        let _one = WRITING.lock().await;
-        let mut s = (*app.settings()).clone();
+    app.update_settings(|s| {
         if let Some(d) = change_in.debriefs {
             s.debriefs = d;
         }
@@ -889,8 +891,9 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
         if let Some(n) = change_in.checks_a_week {
             s.checks_a_week = n;
         }
-        app.save_settings(s).await?;
-    }
+        Ok(())
+    })
+    .await?;
     app.publish(ServerEvent::Settings);
     // Checks that run by themselves start now, within the week's runs.
     if change_in.checks.is_some() || change_in.checks_a_week.is_some() {
