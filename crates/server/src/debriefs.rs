@@ -681,6 +681,16 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         };
         let evidence = kelve_store::candidates::evidence_for(&mut conn, c.id).await?;
         let first = evidence.first();
+        // Caught in an earlier piece of work, and not answered then: it says so.
+        let from = match first.and_then(|e| e.handover) {
+            Some(h) if Some(h) != l.row.handover => Some(
+                handovers::get(&mut conn, h)
+                    .await?
+                    .map(|h| h.title.trim().to_string())
+                    .unwrap_or_default(),
+            ),
+            _ => None,
+        };
         view.caught.push(CaughtView {
             id: c.id,
             kind: first.map_or("message", |e| e.kind.as_str()).to_string(),
@@ -688,6 +698,8 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
             said: first.map(|e| e.text.clone()).unwrap_or_default(),
             path: first.map(|e| e.path.clone()).filter(|p| !p.is_empty()),
             left: c.state == "dismissed",
+            from,
+            // The agent's draft is a draft: the person's words start empty.
             teaching: teaching_view(key, kept, skill, candidate_words(&c.body)),
         });
     }
@@ -715,17 +727,20 @@ fn teaching_of_key<'a>(teachings: &'a [Teaching], d: &Decision) -> Option<&'a Te
     teachings.iter().find(|t| t.key == key)
 }
 
+/// What the person is teaching from one place: their words so far, and the
+/// agent's draft, when it has one, which is never theirs until they write.
 fn teaching_view(
     key: String,
     kept: Option<&Teaching>,
     skill: SkillTarget,
-    words: &str,
+    draft: &str,
 ) -> TeachingView {
     TeachingView {
         key,
-        words: kept.map_or_else(|| words.to_string(), |t| t.words.clone()),
+        words: kept.map(|t| t.words.clone()).unwrap_or_default(),
         taught: kept.is_some_and(|t| t.taught),
         skill,
+        draft: draft.to_string(),
     }
 }
 

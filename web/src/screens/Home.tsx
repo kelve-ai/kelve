@@ -17,9 +17,6 @@ import { type Pixel, PixelIcon } from '../ui/PixelIcon'
 
 const ACT: Record<TimelineAct, string> = { undo: 'Undo', debriefIt: 'Debrief it', open: 'Open', tryItOn: 'Try it on', seeIt: 'See it' }
 
-/** How often home looks again while the agent works: for its clock and what it hands over. */
-const WORDS_EVERY = 30_000
-
 /** What to tell the agent, to start its jobs now. */
 const DO_JOBS = 'Do kelve’s jobs'
 
@@ -61,15 +58,6 @@ export function Home({ example }: { example?: boolean }) {
   const [fixed, setFixed] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const now = useNow(!!home?.workingSince)
-  const atWork = !example && home?.state === 'working'
-  const { reload } = loaded
-  useEffect(() => {
-    if (!atWork) return
-    const t = window.setInterval(() => {
-      if (!document.hidden) reload()
-    }, WORDS_EVERY)
-    return () => window.clearInterval(t)
-  }, [atWork, reload])
 
   if (!home) {
     if (loaded.error) return <p className="hm-error" role="alert">{loaded.error}</p>
@@ -244,9 +232,10 @@ function Next({ next, example, busy, run, putOff, seen }: {
 
 /** How far along the four steps a first skill is. */
 export function PathBars({ done }: { done: number }) {
+  const word = (i: number) => (i < done ? 'Done' : i === done ? 'Now' : 'To come')
   return (
-    <span className="bars" aria-hidden="true">
-      {[0, 1, 2, 3].map((i) => <i key={i} className={i < done ? 'on' : i === done ? 'now' : ''} />)}
+    <span className="bars" role="img" aria-label={`${done} of 4 steps done`}>
+      {[0, 1, 2, 3].map((i) => <i key={i} className={i < done ? 'on' : i === done ? 'now' : ''} title={`Step ${i + 1}: ${word(i)}`} />)}
     </span>
   )
 }

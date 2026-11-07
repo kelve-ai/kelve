@@ -78,7 +78,7 @@ function AgentSection({ example }: { example?: boolean }) {
     <>
       <div className="me">
         <div className="me-r">
-          <span className="nm">{c?.name ?? 'Your agent'}</span>
+          <span className="nm">{c?.name ?? 'Name it'}</span>
           <Btn size="small" href={hrefOf('agent/look', example)}>Change how it looks</Btn>
         </div>
       </div>

@@ -76,7 +76,7 @@ export function exampleHome(as: string | null): HomeView {
   if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null }
   if (as === 'next')
     return {
-      ...base, status: 'Waiting for you',
+      ...base, status: 'All set',
       next: { id: 'jobs:1', kind: 'jobs', title: 'Tell me to do kelve’s jobs', sub: 'Next time I work, I’ll look into your question. To start now, tell me: Do kelve’s jobs.', to: null, alt: 'Later' },
     }
   if (as === 'working')
@@ -144,7 +144,7 @@ function linesOf(place?: string, path?: string | null): DecisionView['lines'] {
   return [{ path, ranges: m ? [{ from: Number(m[1]), to: Number(m[2] ?? m[1]) }] : [] }]
 }
 
-const teaching = (key: string, skill: typeof RUST, words = ''): TeachingView => ({ key, words, taught: false, skill })
+const teaching = (key: string, skill: typeof RUST, draft = ''): TeachingView => ({ key, words: '', taught: false, skill, draft })
 
 function decision(n: number, s: Seed): DecisionView {
   return {
@@ -179,7 +179,7 @@ const A2 = (): DecisionView => decision(6, {
   teaching: teaching('approach:Leave 429 to the person, as a failed request', RETRYING),
 })
 const CAUGHT = (): CaughtView => ({
-  id: 41, kind: 'message', heading: 'use a loop here', said: 'I’d written `wait_before()` as a function that called itself. [It’s a loop now](src/retry.rs:26-31).', path: null, left: false,
+  id: 41, kind: 'message', heading: 'use a loop here', said: 'I’d written `wait_before()` as a function that called itself. [It’s a loop now](src/retry.rs:26-31).', path: null, left: false, from: null,
   teaching: teaching('caught:41', RUST, 'Prefer a loop to a function that calls itself, unless the data is itself nested.'),
 })
 const USED = (): UsedPart[] => [
@@ -273,7 +273,7 @@ export function exampleDebrief(id: string, as: string | null): DebriefView {
   if (as === 'notebook') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here. `fetch` has **no dependencies**, though, and I like that.\n\n? Does a crate do anything these 20 lines don’t\n\nA few lines by hand while one thing retries. Once two callers need it, use a crate.', questions: [{ id: 501, question: 'Does a crate do anything these 20 lines don’t', state: 'ready', markdown: '**A few lines hold up while one thing retries.** A crate starts to pay once several calls share a limit on how long they may try.\n\n| Way | For | Against |\n|---|---|---|\n| **By hand** | Nothing added | Yours to get right |\n| A crate | Limits and jitter done | One more thing to update |', suggests: null }] })) }
   // Part of the way through, as the gallery shows it.
   if (as === 'going' || as === 'writing-on' || as === 'asking' || as === 'stop' || as === 'ending') {
-    const learnt = 'Prefer a loop to a function that calls itself, unless the data is itself nested.'
+    const learnt = 'A loop, not a function that calls itself, unless the data is itself nested.'
     v = { ...v, reached: as === 'stop' ? 4 : as === 'ending' ? 99 : 1, caught: v.caught.map((c) => ({ ...c, teaching: { ...c.teaching, taught: true, words: learnt } })) }
     if (as === 'writing-on') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: '## When a crate is worth it\n\n- two callers need the **same limit**\n- it would be `over 50 lines`' })) }
     if (as === 'asking') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here.\n\n? Does a crate do anything these lines don’t', questions: [{ id: 502, question: 'Does a crate do anything these lines don’t', state: 'asked', markdown: null, suggests: null }] })) }

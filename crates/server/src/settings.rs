@@ -51,6 +51,9 @@ pub struct Settings {
     pub put_off: Vec<String>,
     /// When kelve's hook last told the agent what checks found (ms).
     pub checks_told: i64,
+    /// Until when the person has put off picking what their agent gets
+    /// better at first (ms): a week from "Not now".
+    pub first_later: i64,
 }
 
 impl Default for Settings {
@@ -74,6 +77,7 @@ impl Default for Settings {
             first_since: 0,
             put_off: Vec::new(),
             checks_told: 0,
+            first_later: 0,
         }
     }
 }

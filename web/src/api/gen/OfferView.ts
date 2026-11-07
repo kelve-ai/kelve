@@ -13,7 +13,12 @@ export type OfferView = { kinds: Array<KindChoice>, agents: Array<AgentChoice>,
  * Every file of your skills, as it would go: secrets and paths taken
  * out.
  */
-skills: Array<SkillFileView>, runs: RunsLeft, 
+skills: Array<SkillFileView>, 
+/**
+ * A digest of those files: asking for an estimate gives it back, so the
+ * skills that go are the ones shown here.
+ */
+digest: string, runs: RunsLeft, 
 /**
  * What can pay for a run: an API key always; your subscription only
  * where the service allows it.

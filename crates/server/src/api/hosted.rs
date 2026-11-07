@@ -390,6 +390,7 @@ pub async fn offer(State(app): State<Shared>, _me: Me) -> ApiResult<Json<OfferVi
             })
             .collect(),
         skills: hosted::listed(&files),
+        digest: hosted::digest_of(&files),
         runs: hosted::runs_left(&account.runs),
         accepts,
     }))
@@ -404,10 +405,15 @@ pub struct RunIn {
     /// else the first the agent takes.
     #[serde(default)]
     credential: Option<CredentialKind>,
+    /// The digest of the skills the offer showed: what goes is what was
+    /// shown, or nothing goes.
+    #[serde(default)]
+    digest: String,
 }
 
 /// Sends the person's skills to kelve.ai for a run, and has what it will
-/// take back. Nothing runs until they confirm it.
+/// take back. Nothing runs until they confirm it. The skills leave here, so
+/// they must be the ones the offer showed (`digest`).
 pub async fn estimate(
     State(app): State<Shared>,
     _me: Me,
@@ -427,6 +433,12 @@ pub async fn estimate(
     if files.is_empty() {
         return Err(ApiError::bad_request(
             "Your agent has no skills yet, so there’s nothing to score. Work with it for a while, then try again.",
+        ));
+    }
+    // Every file shown before it goes: what goes is what was shown.
+    if hosted::digest_of(&files) != ask.digest {
+        return Err(ApiError::bad_request(
+            "Your skills changed since you looked; look again.",
         ));
     }
     let skills = tar::write(&files).map_err(ApiError::bad_request)?;

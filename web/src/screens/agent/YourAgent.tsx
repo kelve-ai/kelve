@@ -6,25 +6,24 @@
 // one (hosted/YourPage).
 
 import type { ReactNode } from 'react'
-import type { PartCheck, YourAgentView } from '../../api/types'
+import type { YourAgentView } from '../../api/types'
 import { EXAMPLE_AGENT } from '../../example/agent'
 import { Loading } from '../../Loader'
 import { hrefOf } from '../../routes'
 import { Character } from '../../ui/Character'
 import { Btn, TextLink } from '../../ui/kit'
+import { KEY_ORDER, PART_WORDS } from '../../ui/partWords'
 import { madeOf } from '../../ui/pixels'
 import { YourPage } from '../hosted/YourPage'
 import { useAgentLoad } from './looks'
 
-/** What each square says, read aloud and on hover. */
-const SAYS: Record<PartCheck, string> = {
-  works: 'Works',
-  failed: 'Failed',
-  waiting: 'Waiting for your agent',
-  checking: 'Checking now',
-  noDifference: 'Makes no difference',
-  notChecked: 'Not checked yet',
-  held: 'Held in your work',
+/** The squares' key, drawn once: a square and its word for each state. */
+function SquaresKey() {
+  return (
+    <ul className="ya-key" aria-label="What the squares mean">
+      {KEY_ORDER.map((k) => <li key={k}><i className={`psq ${k}`} aria-hidden="true" />{PART_WORDS[k]}</li>)}
+    </ul>
+  )
 }
 
 const BRUSH = (
@@ -90,7 +89,7 @@ export function YourAgent({ example }: { example?: boolean }) {
           </div>
           <PathStep n={1} done={first.done} title="You teach it">
             <p>{first.taught === 0 ? `Nothing about ${first.label} yet. It comes from your debriefs.` : `${first.taught === 1 ? '1 thing' : `${first.taught} things`} about ${first.label}, in your own words, from your debriefs.`}</p>
-            {rowOf && rowOf.parts.length > 0 && <span className="psqs" aria-hidden="true">{rowOf.parts.map((x, i) => <i key={i} className={`psq ${x}`} title={SAYS[x]} />)}</span>}
+            {rowOf && rowOf.parts.length > 0 && <span className="psqs">{rowOf.parts.map((x, i) => <i key={i} className={`psq ${x}`} role="img" aria-label={PART_WORDS[x]} title={PART_WORDS[x]} />)}</span>}
           </PathStep>
           <PathStep n={2} done={first.done} title="It changes what it does">
             <p>{first.taught === 0 ? 'Each thing you teach is tried on your past tasks. One that changes nothing can go.' : `${first.works} of them ${first.works === 1 ? 'does' : 'do'}, on your past tasks${first.checking ? `, and ${first.checking} ${first.checking === 1 ? 'is' : 'are'} being checked` : ''}. One that changes nothing can go.`}</p>
@@ -111,7 +110,7 @@ export function YourAgent({ example }: { example?: boolean }) {
       ) : (
         <section className="ya-path" aria-label="What it gets better at">
           <div className="ya-path-h">
-            <h2>What should it get better at first?</h2>
+            <h2>What should I get better at first?</h2>
             <a className="fs-q" href={hrefOf('agent/first', example)}>Pick one</a>
           </div>
         </section>
@@ -123,15 +122,15 @@ export function YourAgent({ example }: { example?: boolean }) {
           <p className="ya-line">{first ? 'What you teach about anything else still goes in a skill, and your agent still uses it.' : 'Nothing yet. It comes from each debrief you go through.'}</p>
         ) : (
           <>
-            <p className="ya-line">A square for each part: green works, green with a dot held in your work, orange failed, violet is being checked, hollow violet is waiting for your agent, grey makes no difference, hollow isn’t checked yet.</p>
+            <SquaresKey />
             <div className="ya-rows">
               {others.map((k) => {
                 const works = k.parts.filter((x) => x === 'works').length
                 return (
                   <a key={k.name} className="ya-row" href={hrefOf(`skills/${encodeURIComponent(k.name)}`, example)} aria-label={`${k.title}, ${k.parts.length} ${k.parts.length === 1 ? 'part' : 'parts'}, ${works} ${works === 1 ? 'works' : 'work'}`}>
                     <span className={k.kind === 'project' ? 'mono' : undefined}>{k.title}</span>
-                    <span className="psqs" aria-hidden="true">
-                      {k.parts.map((x, i) => <i key={i} className={`psq ${x}`} title={SAYS[x]} />)}
+                    <span className="psqs">
+                      {k.parts.map((x, i) => <i key={i} className={`psq ${x}`} role="img" aria-label={PART_WORDS[x]} title={PART_WORDS[x]} />)}
                     </span>
                     {CHEV}
                   </a>

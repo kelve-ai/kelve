@@ -279,15 +279,51 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_published_score() {
         ]
     );
 
+    // The skills leave at the estimate, so what goes is what was shown:
+    // without the offer's digest, or after a skill changed, nothing goes
+    // until they look again.
+    let digest = offer["digest"].as_str().unwrap().to_string();
+    assert_eq!(digest.len(), 64);
+    let (status, said) = k
+        .refused(
+            "POST",
+            "/api/hosted/runs",
+            Some(json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        said["error"],
+        "Your skills changed since you looked; look again."
+    );
+    std::fs::write(
+        k.app.config.skills_dir.join("rust/SKILL.md"),
+        "---\nname: rust\ndescription: How you like Rust.\n---\n# Rust\n\nErrors are one enum.\n",
+    )
+    .unwrap();
+    let (_, said) = k
+        .refused(
+            "POST",
+            "/api/hosted/runs",
+            Some(json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "digest": digest })),
+        )
+        .await;
+    assert_eq!(
+        said["error"],
+        "Your skills changed since you looked; look again."
+    );
+    let offer = k.json("GET", "/api/hosted/offer", None).await;
+    let digest = offer["digest"].as_str().unwrap().to_string();
+
     // Estimated for what pays: with nothing chosen and nothing kept, the
     // first the agent takes, a subscription here; then for an API key,
     // once it's chosen, the one before dropped.
-    let run = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6" });
+    let run = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "digest": digest });
     let first = k.json("POST", "/api/hosted/runs", Some(run)).await;
     assert_eq!(first["paying"], "subscription");
     let dropped = format!("/api/hosted/runs/{}", first["run"].as_str().unwrap());
     k.json("DELETE", &dropped, None).await;
-    let run = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "credential": "apiKey" });
+    let run = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "credential": "apiKey", "digest": digest });
     let e = k.json("POST", "/api/hosted/runs", Some(run)).await;
     let id = e["run"].as_str().unwrap().to_string();
     assert_eq!(e["paying"], "apiKey");
@@ -428,7 +464,7 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_published_score() {
     assert!(!String::from_utf8_lossy(&sealed).contains("sk-test-sub"));
 
     // A second run today is one too many.
-    let again = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6" });
+    let again = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "digest": digest });
     let (status, said) = k.refused("POST", "/api/hosted/runs", Some(again)).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert!(

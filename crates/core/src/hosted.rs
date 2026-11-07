@@ -32,6 +32,22 @@ pub fn for_sending(text: &str) -> String {
     PATH.replace_all(&text, "${1}[path]").into_owned()
 }
 
+/// A digest of the files shown as what would go, by path and bytes, so an
+/// estimate can be asked for exactly what was shown, and nothing else: a
+/// skill that changed since is looked at again first.
+pub fn digest<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for (path, bytes) in files {
+        hash.update(path.as_bytes());
+        hash.update([0]);
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+        hash.update([0]);
+    }
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// A model provider's name as people read it: `anthropic` is Anthropic.
 pub fn provider_name(provider: &str) -> String {
     match provider {
@@ -172,6 +188,9 @@ pub struct OfferView {
     /// Every file of your skills, as it would go: secrets and paths taken
     /// out.
     pub skills: Vec<SkillFileView>,
+    /// A digest of those files: asking for an estimate gives it back, so the
+    /// skills that go are the ones shown here.
+    pub digest: String,
     pub runs: RunsLeft,
     /// What can pay for a run: an API key always; your subscription only
     /// where the service allows it.

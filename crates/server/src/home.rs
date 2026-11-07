@@ -17,12 +17,6 @@ use kelve_core::views::{
 use crate::error::ApiResult;
 use crate::state::Shared;
 
-/// How lately an agent must have called kelve to be working.
-const WORKING_MS: i64 = 2 * 60 * 1000;
-/// How long an agent holding a job counts as working on it.
-const HOLDING_MS: i64 = 10 * 60 * 1000;
-/// How long a working agent's clock runs from the person's last message.
-const CLOCK_MS: i64 = 3 * 60 * 60 * 1000;
 /// How far back the timeline goes.
 const DAYS: i64 = 14;
 /// The most lines on the timeline.
@@ -46,21 +40,38 @@ pub fn hook_later(app: &Shared) {
 
 /// The most things kept as put off: the oldest go first.
 const MOST_PUT_OFF: usize = 40;
+/// The ask to pick what the agent gets better at first, by its id.
+const PICK_FIRST: &str = "pick-first";
+/// How long "Not now" to that ask holds: a week, not until the next handover.
+const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 /// The person put off the next thing to do on home: the one after it is
-/// next, until something new comes.
+/// next, until something new comes. Picking what the agent gets better at
+/// first is asked again in a week.
 pub async fn put_off(app: &Shared, id: &str) -> ApiResult<()> {
     if id == "hook" {
         hook_later(app);
         return Ok(());
     }
-    let mut settings = (*app.settings()).clone();
-    if !settings.put_off.iter().any(|p| p == id) {
-        settings.put_off.push(id.to_string());
-        let over = settings.put_off.len().saturating_sub(MOST_PUT_OFF);
-        settings.put_off.drain(..over);
-        app.save_settings(settings).await?;
+    if id == PICK_FIRST {
+        let until = Utc::now().timestamp_millis() + WEEK_MS;
+        app.update_settings(|s| {
+            s.first_later = until;
+            Ok(())
+        })
+        .await?;
+        app.publish(ServerEvent::Debriefs);
+        return Ok(());
     }
+    app.update_settings(|s| {
+        if !s.put_off.iter().any(|p| p == id) {
+            s.put_off.push(id.to_string());
+            let over = s.put_off.len().saturating_sub(MOST_PUT_OFF);
+            s.put_off.drain(..over);
+        }
+        Ok(())
+    })
+    .await?;
     app.publish(ServerEvent::Debriefs);
     Ok(())
 }
@@ -93,6 +104,17 @@ fn at(ms: i64) -> Timestamp {
     Timestamp(kelve_store::at(ms))
 }
 
+/// Whether the next thing to do is kelve waiting on the person: a debrief to
+/// go through, a check or a run to confirm, a question put to them. Not
+/// telling their agent to do kelve's jobs, and not the example.
+fn waits_on_you(next: &HomeNext) -> bool {
+    next.id != "example"
+        && matches!(
+            next.kind,
+            HomeAskKind::Debrief | HomeAskKind::Check | HomeAskKind::Fits | HomeAskKind::First
+        )
+}
+
 /// A skill's name as people read it.
 fn titled(name: &str) -> String {
     WorkKind::of(name)
@@ -113,28 +135,10 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     // Before kelve holds a connection of its own: this takes one too.
     let first = crate::your_agent::first_skill(app).await?;
     let mut conn = app.db.acquire().await?;
-    kelve_store::asks::let_go_of_lapsed(&mut conn).await?;
-    let seen = kelve_store::asks::latest_agent(&mut conn)
-        .await?
-        .map(|a| a.last_seen_at + WORKING_MS);
-    let holding = kelve_store::asks::latest_taken(&mut conn)
-        .await?
-        .map(|t| t + HOLDING_MS);
-    // Working: it holds a job, or it's called kelve lately and hasn't
-    // handed over since the person last messaged it.
-    let message = kelve_store::home::last_message_at(&mut conn).await?;
-    let handover = kelve_store::home::last_handover_at(&mut conn).await?;
-    let active = seen.is_some_and(|until| now < until);
-    let handed_back = match (message, handover) {
-        (_, None) => false,
-        (Some(m), Some(h)) => h >= m,
-        (None, Some(h)) => now - h < WORKING_MS,
-    };
-    let working = holding.is_some_and(|until| now < until) || (active && !handed_back);
-    let working_since = match message {
-        Some(t) if working && now - t < CLOCK_MS => Some(at(t)),
-        _ => None,
-    };
+    // Working: from what its hook saw, session by session (`working`).
+    let at_work = crate::working::now(&mut conn).await?;
+    let working = at_work.working;
+    let working_since = at_work.since.map(at);
 
     let debriefs = kelve_store::home::debriefs_since(&mut conn, since, 60).await?;
     let small = kelve_store::home::small(&mut conn, since, 30).await?;
@@ -347,9 +351,12 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
                 "Not yet",
             ));
         }
-        None if first.is_none() && debriefs.iter().any(|d| d.state == "sent") => {
+        None if first.is_none()
+            && debriefs.iter().any(|d| d.state == "sent")
+            && now >= app.settings().first_later =>
+        {
             nexts.push(make(
-                "pick-first".into(),
+                PICK_FIRST.into(),
                 HomeAskKind::First,
                 "Pick what I get better at first".into(),
                 "You can test what you’ve taught me sooner if it’s one kind of work.".into(),
@@ -425,7 +432,9 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         HomeState::Empty => ("New here", Move::Wave),
         HomeState::Attention => ("Needs you", Move::Idle),
         HomeState::Working => ("Working", Move::Work),
-        HomeState::Normal if next.is_some() => ("Waiting for you", Move::Idle),
+        HomeState::Normal if next.as_ref().is_some_and(waits_on_you) => {
+            ("Waiting for you", Move::Idle)
+        }
         HomeState::Normal => ("All set", Move::Idle),
     };
     let status = status.to_string();
@@ -483,13 +492,14 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             ),
             _ => (
                 TimelineKind::Check,
+                // The part's state, in the one word every page uses for it.
                 format!(
-                    "Checked {}: {}",
+                    "Checked “{}”: {}",
                     e.heading,
                     match e.verdict.as_str() {
-                        "works" => "it makes a difference",
-                        "no_difference" => "your agent does it anyway",
-                        _ => "your agent still gets it wrong",
+                        "works" => "Works",
+                        "no_difference" => "Changed nothing",
+                        _ => "Failed",
                     }
                 ),
             ),
@@ -599,9 +609,11 @@ pub async fn checks_for_agent(app: &Shared) -> ApiResult<String> {
     if found.is_empty() {
         return Ok(String::new());
     }
-    let mut settings = (*app.settings()).clone();
-    settings.checks_told = now;
-    app.save_settings(settings).await?;
+    app.update_settings(|s| {
+        s.checks_told = now;
+        Ok(())
+    })
+    .await?;
     let lines: Vec<String> = found
         .iter()
         .map(|c| {

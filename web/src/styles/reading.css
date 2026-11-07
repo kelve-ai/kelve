@@ -299,6 +299,7 @@ button.tm { all: unset; cursor: pointer; }
 .sk-taught { font-size: 13.5px; line-height: 19px; color: var(--soft); text-decoration: underline dotted var(--dim) 1.5px; text-underline-offset: 3px; }
 .sk-taught:hover { color: var(--ink); }
 .sk-part-words { cursor: text; }
+.sk-part-words:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .sk-against { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
 .sk-against > p, .sk-against > div > p { margin: 0; color: var(--soft); font-size: 15.5px; line-height: 24px; }
 .sk-against .md { font-size: 18px; line-height: 30px; color: var(--ink); }
@@ -387,7 +388,12 @@ button.tm { all: unset; cursor: pointer; }
 .dt.flow .st-p { margin: 0 0 8px; font-size: 16px; line-height: 26px; color: var(--text); }
 .dt.flow .st-p p { margin: 0 0 8px; font-size: inherit; line-height: inherit; color: inherit; }
 .dt.flow .st-p.quiet { color: var(--soft); }
+.dt.flow .st-from { margin: 0 0 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--quiet); }
+/* Your agent's draft on a correction: greyed, and never on the page until you take it. */
+.dt.flow .st-draft { margin-top: 14px; color: var(--soft); }
+.dt.flow .st-draft .nb-ans-acts { opacity: 1; }
 .dt.flow .st-go { display: flex; gap: 6px 26px; flex-wrap: wrap; margin-top: 18px; font-size: 18px; }
+.dt.flow .st-either { margin-top: 12px; font-size: 16px; }
 .dt.flow .st-ask { margin-top: 22px; }
 .dt.flow .st-ask .ag-who { transform: scale(.72); transform-origin: right top; }
 .dt.flow .ask-q { margin: 0; font-size: 21px; line-height: 29px; font-weight: 600; letter-spacing: -.012em; color: var(--ink); text-wrap: pretty; }
@@ -407,6 +413,7 @@ button.tm { all: unset; cursor: pointer; }
 .dt.flow .endr .wds li { margin: 0; }
 .dt.flow .endr > span { display: block; font-size: 14.5px; line-height: 22px; color: var(--quiet); }
 .dt.flow .endr.quietly .y { font-weight: 400; color: var(--soft); }
+.dt.flow .endr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .dt.flow .endr::after { content: 'Edit'; position: absolute; right: 0; top: 22px; font-size: 14.5px; line-height: 22px; font-weight: 500; color: var(--quiet); opacity: 0; transition: opacity .15s ease; }
 .dt.flow .endr:hover::after { opacity: 1; }
 .dt.flow .fi { margin: 20px 0 0; font-size: 16px; line-height: 26px; color: var(--soft); }
@@ -428,6 +435,8 @@ button.tm { all: unset; cursor: pointer; }
 .dt.flow .foot .done[data-m="empty"] .dw-empty, .dt.flow .foot .done[data-m="only"] .dw-only, .dt.flow .foot .done[data-m="text"] .dw-text, .dt.flow .foot .done[data-m="ask"] .dw-ask, .dt.flow .foot .done[data-m="sel"] .dw-sel, .dt.flow .foot .done[data-m="edit"] .dw-edit { display: inline; }
 .dt.flow .foot .done[data-m="sel"] { color: var(--accent-ink); }
 .dt.flow .foot kbd, .dt.flow .st-go kbd, .dt.flow .fin2 kbd { all: unset; margin-left: 6px; font: 500 11px/1 var(--mono); color: var(--quiet); opacity: .8; }
+/* On the page's own buttons, the key reads against the page: dark enough on its own. */
+.dt.flow .st-go kbd { color: var(--soft); opacity: 1; }
 .dt.flow .fin2 > .pa { display: block; margin-top: 18px; }
 .dt.flow .send { display: block; width: fit-content; }
 .dt.flow .only-touch { display: none; }

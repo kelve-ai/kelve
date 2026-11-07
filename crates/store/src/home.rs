@@ -60,7 +60,6 @@ pub async fn last_message_at(conn: &mut Conn) -> Result<Option<i64>> {
         .await?)
 }
 
-/// When the person's agent last handed work over.
 /// The latest handover, by its id.
 pub async fn last_handover(conn: &mut Conn) -> Result<Option<i64>> {
     Ok(
@@ -70,6 +69,7 @@ pub async fn last_handover(conn: &mut Conn) -> Result<Option<i64>> {
     )
 }
 
+/// When the person's agent last handed work over.
 pub async fn last_handover_at(conn: &mut Conn) -> Result<Option<i64>> {
     Ok(sqlx::query_scalar("select max(at) from handovers")
         .fetch_one(&mut *conn)

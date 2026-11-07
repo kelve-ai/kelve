@@ -88,8 +88,10 @@ pub async fn moment(
     if session.is_empty() {
         return Ok(Json(MomentOut::default()));
     }
+    let agent = m.agent.as_deref().unwrap_or_default().trim();
     // It opened something in kelve: kept for its session, and nothing more.
     if m.what == "opened" {
+        kept(&app, session, "opened", agent).await?;
         if let Some(id) = m.opened {
             crate::handover::of_session(&app, id, session).await?;
             // The agent loop's: the debrief and the past task are its session's.
@@ -124,11 +126,14 @@ pub async fn moment(
     // Files it reads or edits anywhere else are its work in the folder it
     // works in.
     let root = read_root.clone().unwrap_or_else(|| cwd.clone());
-    let agent = m.agent.as_deref().unwrap_or_default().trim();
-    let before = {
-        let mut conn = app.db.acquire().await?;
-        kelve_store::moments::moment_now(&mut conn, session).await?
+    // A command that handed work over is kept as that: the session handed
+    // back, until its next moment.
+    let what = if m.handover.is_some() {
+        "handover"
+    } else {
+        m.what.as_str()
     };
+    let before = kept(&app, session, what, agent).await?.at;
     // What the command just run wrote is the agent's, whatever it ran to
     // write it, committed or not: only what was written before it can be the
     // person's. They can't be told apart if they write in the same moment.
@@ -216,6 +221,32 @@ pub async fn moment(
         return Ok(Json(MomentOut::default()));
     }
     Ok(Json(MomentOut { text }))
+}
+
+/// Whether a moment of this kind is the agent working: anything but its turn
+/// ending or work handed over, after which it waits on the person.
+pub fn working_kind(what: &str) -> bool {
+    matches!(what, "prompt" | "read" | "edit" | "ran" | "failed" | "next")
+}
+
+/// Keeps the moment as the session's last, with its kind and the agent whose
+/// hook saw it, and tells home when that changes whether the agent is
+/// working (`working`).
+async fn kept(
+    app: &Shared,
+    session: &str,
+    what: &str,
+    agent: &str,
+) -> ApiResult<kelve_store::moments::Before> {
+    let before = {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::moments::moment_now(&mut conn, session, what, agent).await?
+    };
+    // A prompt tells home even when it was working: the clock starts there.
+    if before.at.is_none() || what == "prompt" || working_kind(&before.what) != working_kind(what) {
+        app.publish(kelve_core::views::ServerEvent::Agent);
+    }
+    Ok(before)
 }
 
 /// Keeps what the person sent their agent, in the repository it works in,

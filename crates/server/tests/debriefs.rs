@@ -289,6 +289,41 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
 }
 
 #[tokio::test]
+async fn home_is_all_set_while_jobs_wait_for_the_agent_and_waits_when_it_waits_on_you() {
+    let app = common::kelve(None).await;
+    let (dir, h) = handed_over(&app).await;
+    // The debrief waits for the agent to write it: the person can tell it to
+    // start, but nothing waits on them.
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::debriefs::for_handover(&mut conn, h, &dir.display().to_string(), "")
+            .await
+            .unwrap();
+        // The agent's call to kelve was minutes ago, so it isn't working.
+        sqlx::query("update agents set last_seen_at = last_seen_at - 3 * 60 * 1000")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    assert_eq!(home.state, HomeState::Normal);
+    assert_eq!(
+        home.next.as_ref().map(|n| n.kind),
+        Some(HomeAskKind::Jobs),
+        "{home:?}"
+    );
+    assert_eq!(home.status, "All set");
+    // Written: now it waits on the person.
+    written(&app, h, &dir).await;
+    let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    assert_eq!(
+        home.next.as_ref().map(|n| n.kind),
+        Some(HomeAskKind::Debrief)
+    );
+    assert_eq!(home.status, "Waiting for you");
+}
+
+#[tokio::test]
 async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
     let app = common::kelve(None).await;
     let (dir, h) = handed_over(&app).await;
@@ -573,8 +608,27 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
     assert!(teach("Something else.", true).await.is_err());
     // On home, it's done, and with work behind it, your agent asks what to get better at first.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.next.and_then(|n| n.to).as_deref(), Some("agent/first"));
+    let next = home.next.unwrap();
+    assert_eq!(next.to.as_deref(), Some("agent/first"));
+    assert_eq!(home.status, "Waiting for you", "a question put to them");
     assert_eq!(home.days[0].items[0].kind, TimelineKind::Done);
+    // Not now: the ask holds off for a week, not until the next handover.
+    let home = api::later(State(app.clone()), Me, Json(api::LaterIn { ask: next.id }))
+        .await
+        .unwrap()
+        .0;
+    assert!(
+        home.next
+            .is_none_or(|n| n.to.as_deref() != Some("agent/first"))
+    );
+    assert!(
+        app.settings().first_later
+            > chrono::Utc::now().timestamp_millis() + 6 * 24 * 60 * 60 * 1000
+    );
+    assert!(
+        !app.settings().put_off.iter().any(|p| p == "pick-first"),
+        "kept by its date, not in the list"
+    );
 }
 
 #[tokio::test]

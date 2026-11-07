@@ -31,6 +31,13 @@ path: string | null,
  */
 left: boolean, 
 /**
- * What they're teaching from it: its words to begin with.
+ * The earlier piece of work it came from, by its title, when it isn't
+ * this one: what they didn't answer comes back to the next debrief.
+ * Empty when that work has no title.
+ */
+from: string | null, 
+/**
+ * What they're teaching from it: empty until they write, with what the
+ * agent would do as a draft to start from.
  */
 teaching: TeachingView, };

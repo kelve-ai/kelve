@@ -76,6 +76,7 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
       { path: 'rust/references/errors.md', bytes: 1126 },
       { path: 'words/SKILL.md', bytes: 1946 },
     ],
+    digest: 'example',
     runs: { left: as === 'no-runs' ? 0 : 1, aDay: 1, more: MORE },
     accepts: local ? ['subscription', 'apiKey'] : ['apiKey'],
   }

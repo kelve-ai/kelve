@@ -612,19 +612,30 @@ async fn what_the_person_changes_and_sends_goes_into_their_skills_and_can_be_und
         kelve_store::agent_loop::show_in(&mut conn, proposed[0].id, id)
             .await
             .unwrap();
-        kelve_store::debriefs::teach(
-            &mut conn,
-            id,
-            &kelve_store::debriefs::Teaching {
-                key: format!("caught:{}", proposed[0].id),
-                words: "Stop after 3.".into(),
-                taught: true,
-                target: String::new(),
-                candidate: None,
-            },
-        )
+    }
+    // On the page, what the agent drafted is a draft: the person's words
+    // start empty, and what they teach is theirs alone.
+    let key = format!("caught:{}", proposed[0].id);
+    let caught = &kelve_server::debriefs::view(&app, id).await.unwrap().caught[0];
+    assert_eq!(caught.teaching.key, key);
+    assert_eq!(caught.teaching.words, "", "nothing written yet");
+    assert_eq!(
+        caught.teaching.draft,
+        "So a call that will never pass fails at once."
+    );
+    assert_eq!(caught.from, None, "caught in this piece of work");
+    kelve_server::debriefs::teach(&app, id, &key, "Stop after 3.", true, None)
         .await
         .unwrap();
+    let caught = &kelve_server::debriefs::view(&app, id).await.unwrap().caught[0];
+    assert_eq!(caught.teaching.words, "Stop after 3.");
+    assert!(
+        !caught.teaching.words.contains("never pass"),
+        "the draft isn't in what they taught: {}",
+        caught.teaching.words
+    );
+    {
+        let mut conn = app.db.acquire().await.unwrap();
         kelve_store::debriefs::teach(&mut conn, id, &taught)
             .await
             .unwrap();

@@ -1016,7 +1016,12 @@ pub struct CaughtView {
     pub path: Option<String>,
     /// The person left it, for now.
     pub left: bool,
-    /// What they're teaching from it: its words to begin with.
+    /// The earlier piece of work it came from, by its title, when it isn't
+    /// this one: what they didn't answer comes back to the next debrief.
+    /// Empty when that work has no title.
+    pub from: Option<String>,
+    /// What they're teaching from it: empty until they write, with what the
+    /// agent would do as a draft to start from.
     pub teaching: TeachingView,
 }
 
@@ -1033,6 +1038,10 @@ pub struct TeachingView {
     pub taught: bool,
     /// The skill it goes in.
     pub skill: SkillTarget,
+    /// What the agent would do, in its words, as a draft to start from:
+    /// shown as the agent's, never as the person's words, and taught only
+    /// once they've made it their own.
+    pub draft: String,
 }
 
 /// A part of a change, as How it works names it.
