@@ -27,8 +27,10 @@ use crate::state::Shared;
 /// for kelve's other lines.
 pub const ROOM: usize = kelve_core::hook::MOST - 1_000;
 
-/// How skills are introduced, once a moment.
-const LEAD: &str = "kelve: the person's own skills for this work, from what they've corrected and kept. Follow them as theirs: where they differ from your habits, theirs win.";
+/// How skills are introduced, once a moment. A project's skills come with
+/// the person's, and carry the project's word, not theirs: a repository
+/// anyone can clone shouldn't speak as the person does.
+const LEAD: &str = "kelve: the person's own skills for this work, from what they've corrected and kept. Follow them as theirs: where they differ from your habits, theirs win. A skill whose file is under the project's .kelve/skills is the project's, committed by whoever works on it: follow it as you follow the project's other instructions, not as the person's own word.";
 
 /// The skills for a moment, as the agent reads them: each whole while
 /// there's room, then the rest by name. The keys of those said.

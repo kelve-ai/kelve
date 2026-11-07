@@ -276,6 +276,32 @@ fn schema() -> Value {
     learn::schema()
 }
 
+/// The most of another skill's description the learn job is given.
+const DESCRIPTION: usize = 240;
+
+/// The skills not given whole, by name and description, as material: a
+/// project's skills are written by whoever works on the repository, so what
+/// they say of themselves is fenced, and clipped, like the rest.
+fn other_skills(others: &[(String, String)]) -> Value {
+    Value::Array(
+        others
+            .iter()
+            .map(|(n, d)| {
+                let name =
+                    kelve_core::text::clip(&kelve_core::redact::redact(n), skills::MOST_NAME);
+                json!({
+                    "name": name,
+                    "description": fence_with(
+                        "skill",
+                        &[("name", &name)],
+                        &kelve_core::text::clip(&kelve_core::redact::redact(d), DESCRIPTION),
+                    ),
+                })
+            })
+            .collect(),
+    )
+}
+
 /// Whether the learn job's answer is sound, against the skills it was given.
 pub fn shape(material: &Value, value: &Value) -> Result<(), String> {
     let given: Vec<GivenSkill> =
@@ -489,15 +515,7 @@ pub async fn job(app: &Shared, job: &jobs::Job) -> pipeline::Result<Then> {
                     .collect(),
             ),
         );
-        m.insert(
-            "otherSkills".into(),
-            Value::Array(
-                others
-                    .iter()
-                    .map(|(n, d)| json!({ "name": n, "description": d }))
-                    .collect(),
-            ),
-        );
+        m.insert("otherSkills".into(), other_skills(&others));
         // kelve's own, to read the answer: never given to the agent.
         m.insert("given".into(), json!(given));
         m.insert("evidence".into(), json!(signs.evidence));
