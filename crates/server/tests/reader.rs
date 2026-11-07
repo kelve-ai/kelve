@@ -472,11 +472,17 @@ async fn the_stream_says_the_page_first_so_a_tab_on_another_build_reloads() {
         .uri("/api/stream")
         .header(header::HOST, "localhost:4600")
         .header("sec-fetch-site", "same-origin")
+        .header(header::ACCEPT_ENCODING, "gzip, br")
         .header(header::COOKIE, k.cookie.clone().unwrap())
         .body(Body::empty())
         .unwrap();
     let response = k.router.clone().oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+    // Never compressed, whatever the browser takes: each event goes as it's sent.
+    assert!(
+        response.headers().get(header::CONTENT_ENCODING).is_none(),
+        "the stream isn't compressed"
+    );
     let mut body = response.into_body();
     let mut said = Vec::new();
     for _ in 0..1 {
