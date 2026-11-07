@@ -528,6 +528,11 @@ pub struct RunResult {
     /// be verified whatever the gain, and it says that instead.
     #[serde(default = "judge_counted")]
     pub judge_counted: bool,
+    /// Tasks left out of the score: none of their runs with the person's
+    /// skills finished, through trouble on kelve.ai's side, so they're
+    /// neither in `tasks` nor in the gain.
+    #[serde(default)]
+    pub tasks_left_out: u32,
     pub finished: Timestamp,
 }
 

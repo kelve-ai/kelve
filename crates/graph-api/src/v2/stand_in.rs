@@ -737,6 +737,7 @@ fn result_of(r: &Run) -> RunResult {
         gain_high: gain + 9.0,
         verified: better * 2 > n,
         judge_counted: true,
+        tasks_left_out: 0,
         finished: Timestamp::now(),
     }
 }
