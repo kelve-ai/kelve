@@ -562,6 +562,11 @@ pub struct RunResult {
     /// What the task scores counted.
     #[serde(default)]
     pub scored_on: ScoredOn,
+    /// Tasks left out of the score: none of their runs with the person's
+    /// skills finished, through trouble on kelve.ai's side, so they're
+    /// neither in `tasks` nor in the gain.
+    #[serde(default)]
+    pub tasks_left_out: u32,
     pub finished: Timestamp,
 }
 

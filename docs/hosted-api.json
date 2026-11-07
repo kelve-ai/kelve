@@ -1635,6 +1635,12 @@
             },
             "description": "Each task's verdict. Never which task it was."
           },
+          "tasks_left_out": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Tasks left out of the score: none of their runs with the person's\nskills finished, through trouble on kelve.ai's side, so they're\nneither in `tasks` nor in the gain.",
+            "minimum": 0
+          },
           "verified": {
             "type": "boolean",
             "description": "Whether the bank-level test passed at p < 0.05, with a gain large\nenough to say so. Otherwise the score says \"no clear difference\"."

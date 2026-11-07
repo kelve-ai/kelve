@@ -751,6 +751,7 @@ fn result_of(r: &Run) -> RunResult {
         basics_passed: n * 3,
         basics_possible: n * 3,
         scored_on: ScoredOn::default(),
+        tasks_left_out: 0,
         finished: Timestamp::now(),
     }
 }
