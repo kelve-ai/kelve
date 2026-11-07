@@ -28,9 +28,17 @@ use crate::reader::Open;
 use crate::state::Shared;
 use crate::v2jobs;
 
+/// The most of a debrief's material, in characters, as the agent reads it:
+/// under what `kelve mcp` says a job may be, with room left for the job's
+/// instructions and the shape of its answer, which are never cut.
+pub const MATERIAL: usize = 80_000;
 /// The most of the change given in a debrief's material, in characters:
 /// the agent has the rest in front of it.
 const CHANGE: usize = 60_000;
+/// The least of the change kept, and of the debrief so far, whatever else
+/// there is: the change goes first, then the debrief.
+const LEAST_CHANGE: usize = 20_000;
+const LEAST_DEBRIEF: usize = 4_000;
 /// The most of each skill and instruction file given, in characters.
 const SKILL: usize = 8_000;
 /// The most of all skills given, in characters.
@@ -146,44 +154,92 @@ pub fn changed_of(handed: &[HandedFile]) -> Vec<Changed> {
         .collect()
 }
 
-/// The change as the agent reads it: each file with what happened to it,
-/// and its hunks with their line numbers as the file is now. Secrets were
-/// masked as it was read.
-pub fn change_text(handed: &[HandedFile], most: usize) -> String {
-    let mut out = String::new();
-    let mut left = 0;
-    for f in handed {
-        if out.len() >= most {
-            left += 1;
-            continue;
-        }
+/// One file of the change, as it's shown: its heading, then its lines,
+/// each with whether it's unchanged context, which goes first when there's
+/// no room.
+struct FileShown {
+    head: String,
+    lines: Vec<(bool, String)>,
+    /// Lines left out, after the ones kept, when there was no room.
+    more: usize,
+    context_dropped: bool,
+}
+
+impl FileShown {
+    fn of(f: &HandedFile) -> FileShown {
         let moved = f
             .moved_from
             .as_deref()
             .map(|m| format!(", moved from {m}"))
             .unwrap_or_default();
-        out.push_str(&format!(
+        let mut head = format!(
             "--- {} ({}{moved}, +{} -{})\n",
             f.path, f.status, f.added, f.removed
-        ));
+        );
+        let mut lines = Vec::new();
         if let Some(skip) = &f.skip {
-            out.push_str(&format!("(not shown: {skip})\n"));
-            continue;
-        }
-        for h in hunks_of(f) {
-            out.push_str("@@\n");
-            for l in &h.lines {
-                match l.kind.as_str() {
-                    "added" => out.push_str(&format!("{:>5} + {}\n", l.new.unwrap_or(0), l.text)),
-                    "removed" => out.push_str(&format!(
-                        "{:>5} - {}\n",
-                        l.old.map(|o| format!("({o})")).unwrap_or_default(),
-                        l.text
-                    )),
-                    _ => out.push_str(&format!("{:>5}   {}\n", l.new.unwrap_or(0), l.text)),
+            head.push_str(&format!("(not shown: {skip})\n"));
+        } else {
+            for h in hunks_of(f) {
+                lines.push((false, "@@\n".to_string()));
+                for l in &h.lines {
+                    lines.push(match l.kind.as_str() {
+                        "added" => (false, format!("{:>5} + {}\n", l.new.unwrap_or(0), l.text)),
+                        "removed" => (
+                            false,
+                            format!(
+                                "{:>5} - {}\n",
+                                l.old.map(|o| format!("({o})")).unwrap_or_default(),
+                                l.text
+                            ),
+                        ),
+                        _ => (true, format!("{:>5}   {}\n", l.new.unwrap_or(0), l.text)),
+                    });
                 }
             }
         }
+        FileShown {
+            head,
+            lines,
+            more: 0,
+            context_dropped: false,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.head.len() + self.lines.iter().map(|(_, l)| l.len()).sum::<usize>()
+    }
+
+    /// Its path, from its heading.
+    fn path(&self) -> &str {
+        self.head[4..].split_once(" (").map_or("", |(p, _)| p)
+    }
+
+    fn write(&self, out: &mut String) {
+        out.push_str(&self.head);
+        for (_, l) in &self.lines {
+            out.push_str(l);
+        }
+        if self.more > 0 {
+            out.push_str(&format!(
+                "… and {} more lines of this file, not shown here: read them in the repository.\n",
+                self.more
+            ));
+        }
+    }
+}
+
+/// The files, written one after another while there's room, then how many
+/// more there were.
+fn render(files: &[FileShown], most: usize) -> String {
+    let mut out = String::new();
+    let mut left = 0;
+    for f in files {
+        if out.len() >= most {
+            left += 1;
+            continue;
+        }
+        f.write(&mut out);
     }
     if left > 0 {
         out.push_str(&format!(
@@ -191,6 +247,107 @@ pub fn change_text(handed: &[HandedFile], most: usize) -> String {
         ));
     }
     out
+}
+
+/// The change as the agent reads it: each file with what happened to it,
+/// and its hunks with their line numbers as the file is now. Secrets were
+/// masked as it was read. Past `most` characters, whole files are left out.
+pub fn change_text(handed: &[HandedFile], most: usize) -> String {
+    let files: Vec<FileShown> = handed.iter().map(FileShown::of).collect();
+    render(&files, most)
+}
+
+/// The fewest lines a file keeps when the change is cut to fit.
+const FEWEST_LINES: usize = 12;
+
+/// The change, made to fit in `most` characters: first the unchanged lines
+/// around the change go, from the largest files first; then the largest
+/// files are cut short, each saying how many lines aren't shown. The text,
+/// and what was cut, in a sentence for the agent, when something was.
+pub fn fit_change(handed: &[HandedFile], most: usize) -> (String, Option<String>) {
+    let mut files: Vec<FileShown> = handed.iter().map(FileShown::of).collect();
+    let total = |files: &[FileShown]| files.iter().map(FileShown::len).sum::<usize>();
+    if total(&files) <= most {
+        return (render(&files, usize::MAX), None);
+    }
+    let largest_with = |files: &[FileShown], keep: &dyn Fn(&FileShown) -> bool| {
+        files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| keep(f))
+            .max_by_key(|(_, f)| f.len())
+            .map(|(i, _)| i)
+    };
+    // Unchanged lines first, from the largest file.
+    while total(&files) > most {
+        let Some(i) = largest_with(&files, &|f| f.lines.iter().any(|(context, _)| *context)) else {
+            break;
+        };
+        files[i].lines.retain(|(context, _)| !*context);
+        files[i].context_dropped = true;
+    }
+    // Then the largest file is cut short, to the size of the next, until
+    // the change fits or every file is down to a few lines.
+    while total(&files) > most {
+        let Some(i) = largest_with(&files, &|f| f.lines.len() > FEWEST_LINES) else {
+            break;
+        };
+        let next = files
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, f)| f.len())
+            .max()
+            .unwrap_or(0);
+        let over = total(&files) - most;
+        // Down to the next largest, or by what's over, whichever cuts less,
+        // and at least a quarter, so this ends.
+        let target = files[i]
+            .len()
+            .saturating_sub(over)
+            .max(next)
+            .min(files[i].len() * 3 / 4);
+        let mut kept = files[i].head.len();
+        let mut at = 0;
+        while at < files[i].lines.len() && kept + files[i].lines[at].1.len() <= target {
+            kept += files[i].lines[at].1.len();
+            at += 1;
+        }
+        let at = at.max(FEWEST_LINES).min(files[i].lines.len());
+        files[i].more += files[i].lines.len() - at;
+        files[i].lines.truncate(at);
+    }
+    let without_context: Vec<&str> = files
+        .iter()
+        .filter(|f| f.context_dropped)
+        .map(FileShown::path)
+        .collect();
+    let cut_short: Vec<String> = files
+        .iter()
+        .filter(|f| f.more > 0)
+        .map(|f| format!("{} ({} lines not shown)", f.path(), f.more))
+        .collect();
+    let mut said = Vec::new();
+    if !without_context.is_empty() {
+        said.push(format!(
+            "the unchanged lines around the change were left out of {}",
+            without_context.join(", ")
+        ));
+    }
+    if !cut_short.is_empty() {
+        said.push(format!(
+            "{} {} cut short",
+            cut_short.join(", "),
+            if cut_short.len() == 1 { "was" } else { "were" }
+        ));
+    }
+    let note = (!said.is_empty()).then(|| {
+        format!(
+            "To fit, {}: read the rest in the repository.",
+            said.join(", and ")
+        )
+    });
+    (render(&files, most), note)
 }
 
 /// The answer's shape: one markdown file.
@@ -527,7 +684,7 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
     let instructions: Vec<String> = INSTRUCTIONS
         .iter()
         .filter_map(|rel| {
-            project_file(&root, rel).map(|t| fence_with("instructions", &[("file", rel)], &t))
+            project_file(&root, rel).map(|t| fence_with("project-file", &[("file", rel)], &t))
         })
         .collect();
     let said = request_of(app, &h.session).await?;
@@ -535,6 +692,27 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
         .iter()
         .fold((0, 0), |(a, r), f| (a + f.added, r + f.removed));
     let (skills, skill_names) = skills_for(app, &h.root, &paths);
+    let project_files = instructions.join("\n");
+    // What's given whole, then the change and the debrief so far in the
+    // room that leaves: the change first, cut to fit, then the debrief.
+    let fixed = h.said.len() + said.len() + skills.len() + project_files.len() + 1_000;
+    let so_far = d
+        .markdown
+        .clone()
+        .filter(|_| d.state != "sent")
+        .unwrap_or_default();
+    let for_change = MATERIAL
+        .saturating_sub(fixed + so_far.len())
+        .clamp(LEAST_CHANGE, CHANGE);
+    let (change, change_cut) = fit_change(&handed, for_change);
+    let for_debrief = MATERIAL
+        .saturating_sub(fixed + change.len())
+        .max(LEAST_DEBRIEF);
+    let debrief_cut = (so_far.len() > for_debrief).then(|| {
+        "The debrief so far is cut short, so the material fits: keep each choice's title as it was, and write the rest afresh.".to_string()
+    });
+    let so_far = kelve_core::text::clip(&so_far, for_debrief);
+    let cut: Vec<String> = [change_cut, debrief_cut].into_iter().flatten().collect();
     Ok(json!({
         "work": {
             "title": h.title,
@@ -544,11 +722,12 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
             "cut": h.cut,
         },
         "youSaid": (!h.said.is_empty()).then(|| fence("said", &h.said)),
-        "change": fence_with("change", &[("shown", &h.change)], &change_text(&handed, CHANGE)),
+        "change": fence_with("change", &[("shown", &h.change)], &change),
         "said": (!said.is_empty()).then(|| fence("said", &said)),
         "skills": Some(skills).filter(|s| !s.is_empty()),
-        "instructions": (!instructions.is_empty()).then(|| instructions.join("\n")),
-        "debrief": d.markdown.clone().filter(|_| d.state != "sent").map(|m| fence("debrief", &m)),
+        "projectFiles": Some(project_files).filter(|p| !p.is_empty()),
+        "debrief": Some(so_far).filter(|m| !m.is_empty()).map(|m| fence("debrief", &m)),
+        "cut": (!cut.is_empty()).then(|| cut.join(" ")),
         "firstSkill": app.settings().first_skill.as_deref().and_then(kelve_core::skills::work::WorkKind::of).map(|w| w.label()),
         "askedHow": d.asked_how,
         // kelve's own, to check the answer: never given to the agent.
@@ -768,6 +947,61 @@ mod tests {
         let due = due_files(&files);
         assert_eq!(due[0].status, due::Status::Modified);
         assert!(!due[0].whitespace_only);
+    }
+
+    #[test]
+    fn a_change_too_big_for_the_material_loses_context_first_then_its_largest_files_are_cut_short()
+    {
+        let big = |path: &str, lines: usize| {
+            let mut all = Vec::new();
+            for n in 0..lines {
+                all.push(json!({ "kind": "context", "old": n * 2 + 1, "new": n * 2 + 1, "text": format!("let unchanged_{n} = {n};") }));
+                all.push(json!({ "kind": "added", "old": null, "new": n * 2 + 2, "text": format!("let added_{n} = {n};") }));
+            }
+            handed(path, "modified", json!([{ "lines": all }]))
+        };
+        let files = [
+            big("src/big.rs", 600),
+            big("src/mid.rs", 200),
+            big("src/small.rs", 10),
+        ];
+        let whole = change_text(&files, usize::MAX);
+        assert!(whole.len() > 40_000, "{}", whole.len());
+        // Room enough: nothing cut, nothing said.
+        let (text, note) = fit_change(&files, whole.len());
+        assert_eq!((text.as_str(), note), (whole.as_str(), None));
+        // Less: the unchanged lines go, from the largest file, and it says so.
+        let (text, note) = fit_change(&files, 30_000);
+        assert!(text.len() <= 30_000, "{}", text.len());
+        assert!(
+            !text.contains("unchanged_599"),
+            "context went from the largest"
+        );
+        assert!(text.contains("added_599"), "its added lines stayed");
+        assert!(
+            text.contains("unchanged_9 "),
+            "the small file kept its context"
+        );
+        let note = note.unwrap();
+        assert!(
+            note.starts_with(
+                "To fit, the unchanged lines around the change were left out of src/big.rs"
+            ),
+            "{note}"
+        );
+        assert!(note.ends_with("read the rest in the repository."), "{note}");
+        // Less still: the largest files are cut short, saying how many lines aren't shown.
+        let (text, note) = fit_change(&files, 8_000);
+        assert!(text.len() <= 8_000, "{}", text.len());
+        assert!(text.contains("more lines of this file"), "{text}");
+        assert!(
+            text.contains("--- src/small.rs"),
+            "every file is still named"
+        );
+        assert!(
+            note.unwrap().contains("src/big.rs (") && text.contains("added_0 "),
+            "{text}"
+        );
     }
 
     #[test]
