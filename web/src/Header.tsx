@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react'
 import { hrefOf } from './routes'
-import { ThemeSwitch } from './Top'
+import { ThemeSwitch, Unanswered } from './Top'
 
 const PLACES = [
   { place: 'home', label: 'Home', path: '' },
@@ -60,6 +60,7 @@ export function Header({ here, example, bare, actions }: {
         )}
         {!actions && <ThemeSwitch />}
       </div>
+      <Unanswered />
     </header>
   )
 }

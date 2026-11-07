@@ -7,6 +7,8 @@
 .hd { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; padding: 14px 40px; background: var(--page); color: var(--ink); }
 .hd-l { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 32px; min-width: 0; }
 .hd-r { display: flex; align-items: center; gap: 6px; }
+/* While kelve isn't answering: one quiet line under the top, over what the page already shows. */
+.unanswered { flex: 1 1 100%; order: 9; margin: 0; font-size: 13.5px; line-height: 18px; color: var(--quiet); }
 .hd a:hover { text-decoration: none; }
 .hd-logo { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 650; color: var(--ink); border-radius: 6px; }
 .hd-logo i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; background: var(--logo); }
