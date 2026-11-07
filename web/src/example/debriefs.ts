@@ -71,13 +71,13 @@ export function exampleHome(as: string | null): HomeView {
     }
   if (as === 'first-new')
     return {
-      ...base, state: 'empty', status: 'New here', moving: 'wave', days: [], next: null,
+      ...base, heldLine: null, state: 'empty', status: 'New here', moving: 'wave', days: [], next: null,
       firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, checking: 0, stage: 'teach', done: 0 },
       meter: 'Nothing taught yet. Teach me about Rust in a debrief.',
     }
   if (as === 'empty')
     return {
-      ...base, firstSkill: null, meter: null, state: 'empty', status: 'New here', moving: 'wave', days: [],
+      ...base, firstSkill: null, meter: null, heldLine: null, state: 'empty', status: 'New here', moving: 'wave', days: [],
       next: { id: 'example', kind: 'debrief', title: 'Try the example', sub: 'Give me something to do, as you usually would, and I’ll show you what I did here. Or see what that looks like first.', to: 'debrief/1', alt: 'Not now' },
     }
   if (as === 'offer' || as === 'earlier') {
