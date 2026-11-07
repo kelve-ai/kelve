@@ -46,6 +46,11 @@ pub struct Settings {
     pub first_skill: Option<String>,
     /// When it was chosen (ms): proof from before then doesn't count.
     pub first_since: i64,
+    /// What the person put off on home, by its id, the latest last: it
+    /// isn't the next thing to do again until something new is.
+    pub put_off: Vec<String>,
+    /// When kelve's hook last told the agent what checks found (ms).
+    pub checks_told: i64,
 }
 
 impl Default for Settings {
@@ -64,9 +69,11 @@ impl Default for Settings {
             debriefs: DebriefsWhen::default(),
             skills_folder: true,
             checks: ChecksWhen::default(),
-            checks_a_week: 10,
+            checks_a_week: 20,
             first_skill: None,
             first_since: 0,
+            put_off: Vec::new(),
+            checks_told: 0,
         }
     }
 }

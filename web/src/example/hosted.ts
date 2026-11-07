@@ -27,11 +27,18 @@ const MORE = '2026-11-06T00:00:00.000Z'
 
 const squares = (pattern: string): ScoreSquare[] => pattern.split('').map((c) => (c === 'b' ? 'better' : c === 'w' ? 'worse' : 'same'))
 
-function score(id: string, run: string, kindName: string, modelName: string, pattern: string, shown: boolean, verified = true): ScoreView {
+function score(id: string, run: string, kindName: string, modelName: string, pattern: string, shown: boolean, verified = true, extra: Partial<ScoreView> = {}): ScoreView {
   const sq = squares(pattern)
   const better = sq.filter((s) => s === 'better').length
+  const worse = sq.filter((s) => s === 'worse').length
   const gain = Math.round((better * 18) / sq.length)
-  return { id, run, link: `https://kelve.ai/s/${id}`, shown, kindName, agentName: 'Claude Code', modelName, bank: `${kindName.toLowerCase()}-1`, squares: sq, better, of: sq.length, gain, gainLow: gain - 9, gainHigh: gain + 9, verified, judgeCounted: true, at: AT }
+  const superiority = Math.min(1, Math.max(0, 0.5 + (better - worse) / sq.length / 2))
+  return {
+    id, run, link: `https://kelve.ai/s/${id}`, shown, kindName, agentName: 'Claude Code', modelName, bank: `${kindName.toLowerCase()}-1`, squares: sq, better, worse, of: sq.length,
+    gain, gainLow: gain - 9, gainHigh: gain + 9, superiority, p: verified ? 0.01 : 0.4, byChance: sq.length * 0.07, placeboGain: 6, clearsPlacebo: gain - 9 > 6, costRatio: 1.18,
+    basicsPassed: sq.length * 3, basicsPossible: sq.length * 3, scoredOn: 'allChecks', verified, judgeCounted: true, superseded: false, at: AT,
+    ...extra,
+  }
 }
 
 function run(id: string, state: RunView['state'], pattern: string, s: ScoreView | null, paused?: boolean): RunView {
@@ -109,6 +116,8 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
     '/api/hosted/runs/2': run('2', 'running', 'bbsbwbrqqqqq', null),
     '/api/hosted/runs/2/confirm': run('2', 'queued', 'qqqqqqqqqqqq', null),
     '/api/hosted/runs/3': run('3', 'finished', 'bssssswsssss', score('s8', '3', 'Rust', 'Sonnet 5.6', 'bssssswsssss', false, false)),
+    '/api/hosted/runs/7': run('7', 'finished', 'bbbbbbsssssw', score('s10', '7', 'Rust', 'Sonnet 5.6', 'bbbbbbsssssw', false, true, { gain: 11, gainLow: 3, gainHigh: 19, superiority: 0.68, placeboGain: 9, clearsPlacebo: false })),
+    '/api/hosted/runs/8': run('8', 'finished', 'bbbbbbbsswww', score('s11', '8', 'Rust', 'Sonnet 5.6', 'bbbbbbbsswww', false, true, { costRatio: 1.42 })),
     '/api/hosted/runs/4': run('4', 'running', 'bbsbqqqqqqqq', null, true),
     '/api/hosted/scores/s9': { ...verified, shown: true },
   }

@@ -8,7 +8,7 @@
 
 import type {
   CaughtView, DebriefChangeView, DebriefDiffView, DebriefFolder, DebriefLine, DebriefLineKind, DebriefView,
-  DecisionView, HomeView, IdeaView, SendLine, TeachingView, TimelineItem, UsedPart,
+  DecisionView, HomeNext, HomeView, IdeaView, SendLine, TaughtPart, TeachingView, TimelineItem, UsedPart,
 } from '../api/types'
 import { EXAMPLE_FIRST } from './agent'
 
@@ -45,44 +45,46 @@ const DAYS: HomeView['days'] = [
   },
 ]
 
-const DEBRIEF_ASK = { id: 'debrief:1', kind: 'debrief', text: 'I finished Retry failed downloads. I made 4 choices you could teach me from.', action: 'Read the debrief', to: 'debrief/1', main: true, alt: null } as const
-const CHECK_ASK = { id: 'check:rust', kind: 'check', text: 'I can check 3 new Rust parts on your past work.', action: 'Check them', to: 'skills/rust', main: false, alt: null } as const
+const DEBRIEF_NEXT: HomeNext = { id: 'debrief:1', kind: 'debrief', title: 'Debrief Retry failed downloads with a growing wait', sub: '4 choices you could teach me from. About 3 minutes.', to: 'debrief/1', alt: 'Not this one' }
+const METER = '6 parts taught, 3 held. You can test me now.'
 
+/** Home, as the example draws it: `as` picks a state. */
 export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, say: 'Two things for you.', moving: 'idle', asks: [{ ...DEBRIEF_ASK }, { ...CHECK_ASK }], days: DAYS, firstSkill: EXAMPLE_FIRST }
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, moving: 'idle', next: { ...DEBRIEF_NEXT }, days: DAYS, heldLine: 'Followed 4 things you taught it this week.', firstSkill: EXAMPLE_FIRST, meter: METER }
   if (as === 'first-pick')
     return {
-      ...base, status: 'Waiting for you', asks: [{ id: 'first', kind: 'fits', text: 'I redo some of your past tasks twice, with your skills and as a standard agent. You pick, without knowing which is which.', action: 'Test me', to: 'agent/fits', main: true, alt: null }],
-      say: '3 things you taught me change what I do. Want to find out if you’d pick me?',
+      ...base,
+      next: { id: 'first:agent/fits:0:0', kind: 'first', title: 'Test me on your own work', sub: 'I redo some of your past tasks twice, with your skills and without. You pick the one you’d keep, without knowing which is which.', to: 'agent/fits', alt: 'Not yet' },
+    }
+  if (as === 'back')
+    return {
+      ...base,
+      next: { id: 'back:1:1', kind: 'check', title: 'See what held', sub: '2 of the 3 Rust parts I checked change what I do. “A duration is a Duration, never a bare number” changed nothing: rewrite it, or let it go.', to: 'skills/rust', alt: 'Later' },
+      meter: '8 parts taught, 5 held. You can test me now.',
     }
   if (as === 'first-new')
     return {
-      ...base, state: 'empty', status: 'New here', moving: 'wave', days: [], asks: [],
-      say: 'So far I’m a standard agent. Give me something to do, and you can teach me about Rust in its debrief.',
+      ...base, state: 'empty', status: 'New here', moving: 'wave', days: [], next: null,
       firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, checking: 0, stage: 'teach', done: 0 },
+      meter: 'Nothing taught yet. Teach me about Rust in a debrief.',
     }
   if (as === 'empty')
     return {
-      ...base, firstSkill: null, state: 'empty', status: 'New here', moving: 'wave', days: [],
-      say: 'Hello. I’m Sam’s agent. Give me something to do, as you usually would, and I’ll show you what I did here.',
-      asks: [{ id: 'example', kind: 'debrief', text: 'Want to see what that looks like first?', action: 'Try the example', to: 'debrief/1', main: true, alt: null }],
+      ...base, firstSkill: null, meter: null, state: 'empty', status: 'New here', moving: 'wave', days: [],
+      next: { id: 'example', kind: 'debrief', title: 'Try the example', sub: 'Give me something to do, as you usually would, and I’ll show you what I did here. Or see what that looks like first.', to: 'debrief/1', alt: 'Not now' },
     }
-  if (as === 'clear') return { ...base, firstSkill: null, status: 'All set', say: '', asks: [] }
-  if (as === 'next') return { ...base, status: 'All set', say: 'Next time I work, I’ll look into your question. To start now, tell me: Do kelve’s jobs.', asks: [] }
-  if (as === 'working')
+  if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null }
+  if (as === 'next')
     return {
-      ...base, state: 'working', status: 'Working', moving: 'work', workingSince: new Date(Date.now() - 252_000).toISOString(),
-      say: 'I’m working on what you asked. When I hand it over, I’ll look into your question.',
-      asks: [{ ...CHECK_ASK, main: true }],
+      ...base, status: 'Waiting for you',
+      next: { id: 'jobs:1', kind: 'jobs', title: 'Tell me to do kelve’s jobs', sub: 'Next time I work, I’ll look into your question. To start now, tell me: Do kelve’s jobs.', to: null, alt: 'Later' },
     }
+  if (as === 'working')
+    return { ...base, state: 'working', status: 'Working', moving: 'work', workingSince: new Date(Date.now() - 252_000).toISOString() }
   if (as === 'attention')
     return {
-      ...base, state: 'attention', status: 'Needs you', say: 'Something needs fixing.',
-      asks: [
-        { id: 'hook', kind: 'hook', text: 'kelve’s hook is gone from Claude Code’s settings, so I can’t send you debriefs.', action: 'Put it back', to: null, main: true, alt: 'Not now' },
-        { id: 'again:5', kind: 'stalled', text: 'I stopped before finishing the debrief for Tidy up the README.', action: 'Ask me again', to: null, main: false, alt: null },
-        { ...DEBRIEF_ASK, main: false },
-      ],
+      ...base, state: 'attention', status: 'Needs you',
+      next: { id: 'hook', kind: 'hook', title: 'Put kelve’s hook back', sub: 'It’s gone from Claude Code’s settings, so I can’t send you debriefs.', to: null, alt: 'Not now' },
     }
   return base
 }
@@ -228,7 +230,7 @@ function base(id: string): DebriefView {
     did: 'When a download fails because of the network or the server, fetch now [tries again, up to 5 times](src/retry.rs:8-16), waiting longer each time. A missing page still stops it at once.',
     how: 'Every download now goes through `with_retries()`, in `src/retry.rs`. It asks `should_retry()` whether a failure might pass:\n\n- timeouts and dropped connections: **yes**\n- server errors, 5xx: **yes**\n- a wrong request, 4xx: **no**\n\nBefore each try it waits about 0.5, 1, 2, 4, then 8 seconds, plus up to half again at random. After 5 tries it gives up and reports the last error.',
     parts: [], approach: [A1(), D1(), D3(), A2()], reached: 0, caught: [CAUGHT()], skills: [RUST], suggested: null, used: USED(), firstSkill: EXAMPLE_FIRST, askedHow: false, ideas: IDEAS.map((i) => ({ ...i })), folders: MEDIUM_FOLDERS,
-    onSend: [], problems: [], sentAt: null,
+    onSend: [], problems: [], sentAt: null, became: [], check: null,
   }
 }
 
@@ -281,6 +283,10 @@ export function exampleDebrief(id: string, as: string | null): DebriefView {
   if (as === 'queued') v = { ...v, did: '', state: 'waiting', steps: [{ text: 'Waiting for your agent', done: false, now: true }, { text: 'Reading the 14 files', done: false, now: false }, { text: 'Writing it up', done: false, now: false }] }
   if (as === 'failed') v = { ...v, state: 'failed', problems: ['Choice 2, “Wait twice as long each time”, has no lines. Add `- lines:` with the path and the line ranges in the change.'] }
   if (as === 'sent') v = { ...v, state: 'sent', sentAt: at('11:05') }
+  if (as === 'sent-checking' || as === 'sent-checked') {
+    v = becameIn(withOnSend(sendIn(exampleDebrief(id, 'ending'))))
+    return checkIn(v, v.check?.keys ?? [], as === 'sent-checking' ? 'checking' : 'done')
+  }
   return withOnSend(v)
 }
 
@@ -369,7 +375,33 @@ export function knowIn(v: DebriefView, idea: string): DebriefView {
 }
 
 export function sendIn(v: DebriefView): DebriefView {
-  return withOnSend({ ...v, state: 'sent', sentAt: new Date().toISOString() })
+  return becameIn(withOnSend({ ...v, state: 'sent', sentAt: new Date().toISOString() }))
+}
+
+/** What a heading reads as, from what was taught: its first line, plainly. */
+const headingOf = (words: string) => (words.split('\n').find((l) => l.trim()) ?? '').replace(/[*`#]/g, '').replace(/\.$/, '').trim()
+
+/** A sent example: each thing taught, as a part of the Rust skill, not checked yet. */
+function becameIn(v: DebriefView): DebriefView {
+  const became: TaughtPart[] = teachings(v).filter((t) => t.taught && t.words.trim()).map((t) => {
+    const heading = headingOf(t.words)
+    return { skill: 'rust', skillTitle: 'Rust', key: `rust#${heading.toLowerCase()}`, heading, placed: true, check: 'notChecked', hint: '', progress: null }
+  })
+  const keys = became.map((p) => p.key)
+  return { ...v, became, check: keys.length ? { skill: 'rust', keys, tasks: 2, runs: 4 * keys.length, when: 'ask', held: null } : null }
+}
+
+/** The example's check of what a debrief taught: waiting for the agent, then
+ *  checking, then what it found, the second part changing nothing. */
+export function checkIn(v: DebriefView, keys: string[], phase: 'waiting' | 'checking' | 'done'): DebriefView {
+  const became = v.became.map((p, i): TaughtPart => {
+    if (!keys.includes(p.key)) return p
+    if (phase === 'waiting') return { ...p, check: 'waiting', hint: '', progress: null }
+    const found = i === 1 ? { check: 'noDifference' as const, hint: 'The same on 2 of 2 past tasks' } : { check: 'works' as const, hint: 'Better on 2 of 2 past tasks' }
+    if (phase === 'done') return { ...p, ...found, progress: null }
+    return i === 0 ? { ...p, ...found, progress: null } : i === 1 ? { ...p, check: 'checking', hint: '', progress: { done: 1, of: 2 } } : { ...p, check: 'waiting', hint: '', progress: null }
+  })
+  return { ...v, became, check: v.check && { ...v.check, keys: [] } }
 }
 
 // ---------------------------------------------------------------- the change

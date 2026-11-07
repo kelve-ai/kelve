@@ -10,8 +10,31 @@ use crate::views::{FirstSkillView, PathStage, WorkChoice};
 /// worth its runs. A first guess, to set from real skills once they're
 /// calibrated.
 pub const ENOUGH_WORKING: u32 = 3;
-/// How many blind picks say something.
-pub const ENOUGH_PICKS: u32 = 3;
+/// The fewest blind picks that say anything at all.
+pub const FEWEST_PICKS: u32 = 3;
+/// How sure to be that the person really prefers their agent before a
+/// verified score is offered: nine in ten. Two picks of three is met by a
+/// coin toss half the time; three of three, five of six or six of eight
+/// isn't (research/benchmarks-and-loop.md, §1.2).
+pub const ENOUGH_SURE: f64 = 0.9;
+
+/// How sure it is that the person really prefers their agent, from `picked`
+/// blind picks for it of `of`, taking any preference as equally likely to
+/// begin with: the chance a fair coin tossed `of + 1` times comes up heads
+/// at most `picked` times. Half when the picks are even, 0.94 at three of
+/// three, 0.69 at two of three.
+pub fn preferred(picked: u32, of: u32) -> f64 {
+    let picked = picked.min(of);
+    let n = of + 1;
+    // The binomial's mass, one term at a time, so it needs no big numbers.
+    let mut term = 0.5f64.powi(i32::try_from(n).unwrap_or(i32::MAX));
+    let mut sum = 0.0;
+    for i in 0..=picked {
+        sum += term;
+        term *= f64::from(n - i) / f64::from(i + 1);
+    }
+    sum.clamp(0.0, 1.0)
+}
 
 /// Whether kelve.ai has secret tasks for a kind of work.
 pub fn has_tasks(work: WorkKind) -> bool {
@@ -60,7 +83,8 @@ pub fn choosable(name: &str) -> bool {
 pub struct Facts {
     pub taught: u32,
     pub works: u32,
-    /// Blind picks since it was chosen: how many were the agent, of how many.
+    /// Blind picks since it was chosen: how many were the agent, of how
+    /// many. "About the same" says nothing either way, and isn't counted.
     pub picked: u32,
     pub of: u32,
     /// Whether kelve.ai has tasks for it.
@@ -84,11 +108,15 @@ pub fn stage(f: Facts) -> PathStage {
     if f.works < ENOUGH_WORKING {
         return PathStage::Check;
     }
-    if f.of < ENOUGH_PICKS {
+    if f.of < FEWEST_PICKS {
         return PathStage::Pick;
     }
-    if f.picked * 2 <= f.of {
+    let sure = preferred(f.picked, f.of);
+    if sure < 0.5 {
         return PathStage::NotShowing;
+    }
+    if sure < ENOUGH_SURE {
+        return PathStage::Pick;
     }
     if f.has_tasks {
         PathStage::Score
@@ -108,103 +136,126 @@ pub fn done(stage: PathStage) -> u32 {
     }
 }
 
-/// A count of things taught.
-fn things(n: u32) -> String {
-    if n == 1 {
-        "1 thing".to_string()
-    } else {
-        format!("{n} things")
+/// A count, as a word when it's small: "One more".
+fn more(n: u32) -> String {
+    match n {
+        1 => "One more".to_string(),
+        2 => "Two more".to_string(),
+        n => format!("{n} more"),
     }
 }
 
-/// What the agent asks, with where its button leads, if it has one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Next {
-    pub text: String,
-    pub action: Option<&'static str>,
-    pub to: Option<String>,
+/// A count of parts.
+fn parts(n: u32) -> String {
+    if n == 1 {
+        "1 part".to_string()
+    } else {
+        format!("{n} parts")
+    }
 }
 
-/// What the agent says about it, and asks.
-pub fn words(v: &FirstSkillView) -> (String, Option<Next>) {
+/// How far it's come, in a line beside the agent on home: what was taught,
+/// what held, and what that opens.
+pub fn meter(v: &FirstSkillView) -> String {
     let label = &v.label;
+    let so_far = format!("{} taught, {} held.", parts(v.taught), v.works);
     match v.stage {
-        PathStage::Teach => (
-            format!(
-                "So far I’m a standard agent. Give me something to do, and you can teach me about {label} in its debrief."
-            ),
-            None,
+        PathStage::Teach => format!("Nothing taught yet. Teach me about {label} in a debrief."),
+        PathStage::Check if v.works == 0 && v.taught == 1 => {
+            "1 part taught. Check it, and it starts to count.".to_string()
+        }
+        PathStage::Check if v.works == 0 => format!(
+            "{} taught. Check them, and they start to count.",
+            parts(v.taught)
         ),
-        PathStage::Check => (
-            format!(
-                "You’ve taught me {} about {label} that a standard agent was never told.",
-                things(v.taught)
-            ),
-            None,
+        PathStage::Check => format!(
+            "{so_far} {} and you can test me.",
+            more(ENOUGH_WORKING.saturating_sub(v.works))
         ),
-        PathStage::Pick => (
+        PathStage::Pick if v.of == 0 => format!("{so_far} You can test me now."),
+        PathStage::Pick => {
+            // One more pick for the agent would settle it, or it takes a few.
+            let next = if preferred(v.picked + 1, v.of + 1) >= ENOUGH_SURE {
+                "One more"
+            } else {
+                "A few more"
+            };
             format!(
-                "{} you taught me change what I do. Want to find out if you’d pick me?",
-                things(v.works)
-            ),
-            Some(Next {
-                text: "I redo some of your past tasks twice, with your skills and as a standard agent. You pick, without knowing which is which.".into(),
-                action: Some("Test me"),
-                to: Some("agent/fits".into()),
-            }),
-        ),
-        PathStage::NotShowing => (
-            format!(
-                "You picked the standard agent in {} of {}. What you’ve taught me isn’t showing yet.",
-                v.of - v.picked,
-                v.of
-            ),
-            Some(Next {
-                text: "Next debrief, look for what I get wrong that you’d correct. Corrections make the strongest parts.".into(),
-                action: None,
-                to: None,
-            }),
-        ),
-        PathStage::Score => (
-            format!(
-                "You picked me in {} of {} blind tests. Now you know. Want a score you can show anyone?",
+                "You picked me in {} of {}. {next} and we’ll know.",
                 v.picked, v.of
-            ),
-            Some(Next {
-                text: "My runs on secret tasks, against a standard agent. You see what goes first.".into(),
-                action: Some("Get a verified score"),
-                to: Some("agent/score/new".into()),
-            }),
+            )
+        }
+        PathStage::NotShowing => format!(
+            "You picked the standard agent in {} of {}. Teach me what I get wrong.",
+            v.of - v.picked,
+            v.of
         ),
-        PathStage::Proven => (
-            format!(
-                "You picked me in {} of {} blind tests on your {label}. There are no verified scores for {label} yet, so that’s your proof.",
-                v.picked, v.of
-            ),
-            Some(Next {
-                text: format!("Keep going with {label}, or pick what I get better at next."),
-                action: Some("Pick what’s next"),
-                to: Some("agent/first".into()),
-            }),
+        PathStage::Score => format!(
+            "You picked me in {} of {}. Next, a score you can show anyone.",
+            v.picked, v.of
         ),
-        PathStage::NoClear => (
-            "No clear difference from a standard agent, on these tasks. They test what any expert would agree on, not your own way of working.".to_string(),
-            Some(Next {
-                text: "Keep teaching me, and try again when you’ve taught more.".into(),
-                action: v.run.is_some().then_some("See the score"),
-                to: v.run.as_ref().map(|r| format!("agent/score/{r}")),
-            }),
+        PathStage::Proven => format!(
+            "You picked me in {} of {}. There are no verified scores for {label} yet, so that’s your proof.",
+            v.picked, v.of
         ),
-        PathStage::Scored => (
-            format!(
-                "Better than a standard agent on {} of {} {label} tasks. What should I get better at next?",
-                v.better, v.tasks
-            ),
-            Some(Next {
-                text: format!("Go deeper on {label}, or start on something new. What I know stays."),
-                action: Some("Pick what’s next"),
-                to: Some("agent/first".into()),
-            }),
+        PathStage::NoClear => {
+            "No clear difference from a standard agent on these tasks. Keep teaching me."
+                .to_string()
+        }
+        PathStage::Scored => format!(
+            "Better than a standard agent on {} of {} {label} tasks.",
+            v.better, v.tasks
+        ),
+    }
+}
+
+/// The next thing to do for it, when there's one: a heading written as
+/// what the person would do, a line on what it is, and where it leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Next {
+    pub title: String,
+    pub sub: String,
+    pub to: String,
+}
+
+/// What's next for it on home, when it's the person's to do.
+pub fn next(v: &FirstSkillView) -> Option<Next> {
+    let label = &v.label;
+    let next = |title: String, sub: &str, to: String| {
+        Some(Next {
+            title,
+            sub: sub.to_string(),
+            to,
+        })
+    };
+    match v.stage {
+        PathStage::Teach | PathStage::Check | PathStage::NotShowing => None,
+        PathStage::Pick => next(
+            "Test me on your own work".into(),
+            "I redo some of your past tasks twice, with your skills and without. You pick the one you’d keep, without knowing which is which.",
+            "agent/fits".into(),
+        ),
+        PathStage::Score => next(
+            format!("Get a verified score for {label}"),
+            "Secret tasks, done by me and by a standard agent. Hidden tests check both. You see what goes first.",
+            "agent/score/new".into(),
+        ),
+        PathStage::Proven => next(
+            "Pick what I get better at next".into(),
+            &format!("Keep going with {label}, or start on something new. What I know stays."),
+            "agent/first".into(),
+        ),
+        PathStage::NoClear => v.run.as_ref().and_then(|r| {
+            next(
+                "See the score".into(),
+                "The tasks test what any expert would agree on, not your own way of working. Keep teaching me, and try again when a new model comes out.",
+                format!("agent/score/{r}"),
+            )
+        }),
+        PathStage::Scored => next(
+            "Pick what I get better at next".into(),
+            &format!("Go deeper on {label}, or start on something new. What I know stays."),
+            "agent/first".into(),
         ),
     }
 }
@@ -233,9 +284,26 @@ mod tests {
         f.of = 2;
         f.picked = 2;
         assert_eq!(at(f), PathStage::Pick, "two picks say too little");
+        f.of = 3;
+        f.picked = 2;
+        assert_eq!(
+            at(f),
+            PathStage::Pick,
+            "two of three is a coin toss half the time"
+        );
         f.of = 5;
         f.picked = 4;
+        assert_eq!(
+            at(f),
+            PathStage::Pick,
+            "four of five is 0.89 sure: not quite"
+        );
+        f.of = 6;
+        f.picked = 5;
         assert_eq!(at(f), PathStage::Score);
+        f.of = 3;
+        f.picked = 3;
+        assert_eq!(at(f), PathStage::Score, "three of three is 0.94 sure");
         f.scored = Some(false);
         assert_eq!(at(f), PathStage::NoClear);
         f.scored = Some(true);
@@ -248,20 +316,44 @@ mod tests {
         let f = Facts {
             taught: 3,
             works: 3,
-            picked: 4,
-            of: 5,
+            picked: 5,
+            of: 6,
             has_tasks: false,
             scored: None,
         };
         assert_eq!(at(f), PathStage::Proven);
+        // Even picks say nothing yet; more against than for says it isn't showing.
         assert_eq!(
             at(Facts {
                 picked: 2,
                 of: 4,
                 ..f
             }),
+            PathStage::Pick
+        );
+        assert_eq!(
+            at(Facts {
+                picked: 1,
+                of: 4,
+                ..f
+            }),
             PathStage::NotShowing
         );
+    }
+
+    #[test]
+    fn how_sure_a_run_of_picks_is() {
+        let close = |a: f64, b: f64| (a - b).abs() < 0.005;
+        assert!(close(preferred(0, 0), 0.5));
+        assert!(close(preferred(3, 3), 0.9375));
+        assert!(close(preferred(2, 3), 0.6875));
+        assert!(close(preferred(1, 3), 0.3125));
+        assert!(close(preferred(4, 5), 0.89));
+        assert!(close(preferred(5, 6), 0.9375));
+        assert!(close(preferred(6, 8), 0.91));
+        assert!(close(preferred(2, 4), 0.5));
+        // More picks than there were count as all of them.
+        assert!(close(preferred(9, 3), preferred(3, 3)));
     }
 
     #[test]
@@ -295,9 +387,60 @@ mod tests {
             tasks: 0,
             run: None,
         };
-        let (say, next) = words(&v);
-        assert!(say.contains("1 thing about Rust"));
-        assert!(next.is_none());
-        assert!(!say.contains("model"));
+        let line = meter(&v);
+        assert_eq!(line, "1 part taught. Check it, and it starts to count.");
+        assert!(
+            next(&v).is_none(),
+            "checking is offered where it was taught"
+        );
+        let v = FirstSkillView {
+            taught: 4,
+            works: 2,
+            ..v
+        };
+        assert_eq!(
+            meter(&v),
+            "4 parts taught, 2 held. One more and you can test me."
+        );
+        let v = FirstSkillView {
+            works: 3,
+            stage: PathStage::Pick,
+            ..v
+        };
+        assert_eq!(meter(&v), "4 parts taught, 3 held. You can test me now.");
+        assert_eq!(next(&v).map(|n| n.to).as_deref(), Some("agent/fits"));
+        let picking = FirstSkillView {
+            picked: 2,
+            of: 3,
+            ..v.clone()
+        };
+        assert_eq!(
+            meter(&picking),
+            "You picked me in 2 of 3. A few more and we’ll know."
+        );
+        let picking = FirstSkillView {
+            picked: 4,
+            of: 5,
+            ..v.clone()
+        };
+        assert_eq!(
+            meter(&picking),
+            "You picked me in 4 of 5. One more and we’ll know."
+        );
+        for s in [
+            PathStage::Teach,
+            PathStage::Check,
+            PathStage::Pick,
+            PathStage::Score,
+            PathStage::Scored,
+        ] {
+            let line = meter(&FirstSkillView {
+                stage: s,
+                of: 5,
+                picked: 4,
+                ..v.clone()
+            });
+            assert!(!line.contains("model") && !line.contains('!'), "{line}");
+        }
     }
 }

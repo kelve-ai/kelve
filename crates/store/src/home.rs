@@ -243,6 +243,42 @@ pub async fn skill_events(conn: &mut Conn, since: i64, most: i64) -> Result<Vec<
     .await?)
 }
 
+/// How many times a part the person taught was followed in real work since
+/// a time: what home says first.
+pub async fn held_since(conn: &mut Conn, since: i64) -> Result<i64> {
+    Ok(
+        sqlx::query_scalar("select count(*) from part_held where followed and at >= ?")
+            .bind(since)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// A piece of work in which parts the person taught held: its debrief,
+/// title, how many held, and when.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Held {
+    pub debrief: i64,
+    pub title: String,
+    pub held: i64,
+    pub at: i64,
+}
+
+/// The pieces of work since a time in which at least one part held, the
+/// latest first.
+pub async fn held_events(conn: &mut Conn, since: i64, most: i64) -> Result<Vec<Held>> {
+    Ok(sqlx::query_as(
+        "select d.id as debrief, d.title, sum(h.followed) as held, max(h.at) as at
+           from part_held h join debriefs d on d.id = h.debrief
+          where h.at >= ? group by d.id having sum(h.followed) > 0
+          order by at desc limit ?",
+    )
+    .bind(since)
+    .bind(most)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// Parts of the person's skills not checked yet, by skill: what home offers
 /// to check. Each skill's name, and how many.
 pub async fn unchecked(conn: &mut Conn) -> Result<Vec<(String, i64)>> {
@@ -251,6 +287,41 @@ pub async fn unchecked(conn: &mut Conn) -> Result<Vec<(String, i64)>> {
           where s.state = 'made' and p.state = 'unchecked' and p.removed_at is null
           group by s.id order by max(p.seen_at) desc",
     )
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Parts checked lately, in a skill: how many changed what the agent
+/// does, how many changed nothing or still went wrong, the one that
+/// changed nothing first, and when the last was checked.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Checked {
+    pub skill: i64,
+    pub name: String,
+    pub root: String,
+    pub works: i64,
+    pub not: i64,
+    pub first_not: Option<String>,
+    pub latest: i64,
+}
+
+/// Parts checked since a time, by skill, the latest first: what home says
+/// came back, and kelve's hook tells the agent.
+pub async fn checked_since(conn: &mut Conn, since: i64) -> Result<Vec<Checked>> {
+    Ok(sqlx::query_as(
+        "select s.id as skill, s.name, s.root,
+                sum(p.state = 'works') as works,
+                sum(p.state in ('no_difference', 'failed') and not p.kept) as \"not\",
+                (select q.heading from parts q where q.skill = s.id and q.removed_at is null
+                    and q.state in ('no_difference', 'failed') and not q.kept and q.checked_at > ?1
+                  order by q.checked_at limit 1) as first_not,
+                max(p.checked_at) as latest
+           from parts p join skills s on s.id = p.skill
+          where s.state = 'made' and p.removed_at is null and p.checked_at > ?1
+            and p.state in ('works', 'no_difference', 'failed')
+          group by s.id order by latest desc",
+    )
+    .bind(since)
     .fetch_all(&mut *conn)
     .await?)
 }

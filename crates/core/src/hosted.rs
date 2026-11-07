@@ -350,18 +350,55 @@ pub struct ScoreView {
     pub squares: Vec<ScoreSquare>,
     /// How many came out better: the "10" of "10 of 12".
     pub better: u32,
+    /// How many came out worse.
+    pub worse: u32,
     pub of: u32,
-    /// The mean gain in hidden checks passed, in points, and its 95% interval.
+    /// The mean gain in expert points passed, in points, and its 95% interval.
     pub gain: f64,
     pub gain_low: f64,
     pub gain_high: f64,
+    /// How often one run of your agent did better than one run of the
+    /// standard agent on a task: 0.5 is no difference, 0.75 is "about 3
+    /// times in 4".
+    pub superiority: f64,
+    /// The bank-level test's p: how often a gain this large comes from luck.
+    pub p: f64,
+    /// How many tasks chance alone calls better, on average.
+    pub by_chance: f64,
+    /// What a placebo skill gains on these tasks, in points, when known:
+    /// what having any skill at all is worth.
+    pub placebo_gain: Option<f64>,
+    /// Whether the gain's low end clears the placebo's gain, when known.
+    pub clears_placebo: Option<bool>,
+    /// What your runs cost against the standard agent's: 1.2 is a fifth
+    /// more. None when it isn't known.
+    pub cost_ratio: Option<f64>,
+    /// The basics, the obvious job, passed of how many there were.
+    pub basics_passed: u32,
+    pub basics_possible: u32,
+    /// What the task scores counted.
+    pub scored_on: ScoreBasis,
     /// Whether the judge counted throughout: when it didn't, the score can't
     /// be verified, and it isn't that your skills made no difference.
     pub judge_counted: bool,
     /// Whether the difference is clear enough to call verified; otherwise
     /// there's no clear difference.
     pub verified: bool,
+    /// Whether a later score on the same kind didn't beat it by more than
+    /// its uncertainty: your page shows this one with "no meaningful change".
+    pub superseded: bool,
     pub at: Timestamp,
+}
+
+/// What a task's score counts: every hidden check, or only the blind spots,
+/// the checks a standard agent gets wrong at least four times in ten.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ScoreBasis {
+    #[default]
+    AllChecks,
+    BlindSpots,
 }
 
 #[cfg(test)]

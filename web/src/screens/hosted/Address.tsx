@@ -5,7 +5,6 @@
 import { useEffect, useState } from 'react'
 import type { HandleView, HostedView } from '../../api/types'
 import { hrefOf } from '../../routes'
-import { Character } from '../../ui/Character'
 import { Btn } from '../../ui/kit'
 import { send, useHosted } from './common'
 
@@ -72,7 +71,6 @@ export function Address({ example }: { example?: boolean }) {
   return (
     <div className="hs-screen narrow">
       <div className="hs-head">
-        <Character size={112} move={tone === 'ok' ? 'happy' : 'idle'} />
         <div>
           <h1>Choose your page’s address</h1>
           <p>Nothing shows there until you publish a score.</p>

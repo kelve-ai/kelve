@@ -96,6 +96,35 @@ async fn kept_lines(task: &PastTask) -> Option<Vec<Line>> {
     }
 }
 
+/// The lines the agent added and took out in what it handed over for a past
+/// task: what it did without the part, for a first check.
+async fn handed_lines(
+    conn: &mut kelve_store::Conn,
+    task: &PastTask,
+) -> kelve_store::Result<Vec<Line>> {
+    let Some(handover) = task.handover else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for f in kelve_store::handovers::files(conn, handover).await? {
+        let hunks: Value = serde_json::from_str(&f.hunks).unwrap_or(Value::Null);
+        for h in hunks.as_array().into_iter().flatten() {
+            for l in h["lines"].as_array().into_iter().flatten() {
+                let added = match l["kind"].as_str() {
+                    Some("added") => true,
+                    Some("removed") => false,
+                    _ => continue,
+                };
+                let text = l["text"].as_str().unwrap_or("");
+                if !text.trim().is_empty() {
+                    out.push(Line::new(&f.path, added, text));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Checks are started one at a time, so two never take the same runs.
 static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -107,10 +136,10 @@ const OFF: &str =
 /// check asked for, but for those stopped before they were done.
 pub async fn runs_this_week(app: &Shared) -> ApiResult<u32> {
     let mut conn = app.db.acquire().await?;
-    let checks =
-        kelve_store::your_agent::checks_since(&mut conn, crate::your_agent::week_start(app))
-            .await?;
-    Ok(u32::try_from(checks.saturating_mul(2)).unwrap_or(u32::MAX))
+    let since = crate::your_agent::week_start(app);
+    let checks = kelve_store::your_agent::checks_since(&mut conn, since).await?;
+    let picks = checks::picks_since(&mut conn, since).await?;
+    Ok(u32::try_from(checks.saturating_add(picks).saturating_mul(2)).unwrap_or(u32::MAX))
 }
 
 /// Runs of the agent left this week, of the most the person allows.
@@ -190,6 +219,13 @@ async fn begin(app: &Shared, parts: &[skills::Part], tasks: &[PastTask]) -> ApiR
     let batch = kelve_store::now();
     let mut ids = Vec::new();
     for part in parts {
+        // First, one run with the part on the work it was taught from: the
+        // debrief's own choice is what the agent did without it.
+        if let Some(from) = taught_from(&mut conn, part.id).await?
+            && !tasks.iter().any(|t| t.id == from.id)
+        {
+            ids.push(checking::ask_kind(&mut conn, part.id, from.id, batch, "first").await?);
+        }
         for task in tasks {
             ids.push(checking::ask_in(&mut conn, part.id, task.id, batch).await?);
         }
@@ -348,7 +384,7 @@ pub async fn stop(app: &Shared, skill: &skills::Skill) -> ApiResult<u64> {
     }
     for part in parts {
         stopped += checks::stop(&mut conn, part).await?;
-        settle(&mut conn, part).await?;
+        settle(app, &mut conn, part).await?;
     }
     drop(conn);
     app.publish(ServerEvent::Skills);
@@ -357,12 +393,31 @@ pub async fn stop(app: &Shared, skill: &skills::Skill) -> ApiResult<u64> {
 }
 
 /// A part's state, once every check in its latest start is done: what they
-/// add up to, or not checked when none could be done.
-async fn settle(conn: &mut kelve_store::Conn, part: i64) -> kelve_store::Result<()> {
+/// add up to, or not checked when none could be done. One miss in two past
+/// tasks says too little either way, so a third is checked first, when
+/// there's one the part hasn't been checked on.
+async fn settle(app: &Shared, conn: &mut kelve_store::Conn, part: i64) -> kelve_store::Result<()> {
     let Some(verdicts) = checking::latest_verdicts(conn, part).await? else {
         return Ok(());
     };
     let outcomes: Vec<Outcome> = verdicts.iter().filter_map(|v| Outcome::of(v)).collect();
+    if compare::needs_another(&outcomes)
+        && let Some(id) = one_more(app, conn, part).await?
+    {
+        skills::checked(
+            conn,
+            part,
+            "running",
+            Some("On one past task it held, on one it didn’t. Checking once more."),
+            None,
+        )
+        .await?;
+        if let Err(e) = v2jobs::queue(app, CHECK, &id.to_string(), json!({ "check": id })).await {
+            tracing::warn!(error = %e, check = id, "couldn't queue a part's third check");
+        }
+        app.wake.notify_one();
+        return Ok(());
+    }
     match compare::overall(&outcomes) {
         None => skills::checked(conn, part, "unchecked", None, None).await,
         Some((check, hint)) => {
@@ -374,15 +429,80 @@ async fn settle(conn: &mut kelve_store::Conn, part: i64) -> kelve_store::Result<
             } else {
                 None
             };
+            match check {
+                PartCheck::Works => crate::counts::count_on(app, conn, "parts.works").await,
+                PartCheck::NoDifference => crate::counts::count_on(app, conn, "parts.none").await,
+                PartCheck::Failed => crate::counts::count_on(app, conn, "parts.failed").await,
+                _ => {}
+            }
             let state = match check {
                 PartCheck::Works => "works",
                 PartCheck::NoDifference => "no_difference",
                 PartCheck::Failed => "failed",
-                PartCheck::NotChecked | PartCheck::Waiting | PartCheck::Checking => "unchecked",
+                PartCheck::NotChecked
+                | PartCheck::Waiting
+                | PartCheck::Checking
+                | PartCheck::Held => "unchecked",
             };
             skills::checked(conn, part, state, Some(&hint), wording.as_deref()).await
         }
     }
+}
+
+/// One more pair check of a part, on a past task it hasn't been checked on,
+/// in the same batch as its latest: the check's id, or None when there's no
+/// such task.
+async fn one_more(
+    app: &Shared,
+    conn: &mut kelve_store::Conn,
+    part: i64,
+) -> kelve_store::Result<Option<i64>> {
+    let Some(batch) = checking::latest_batch(conn, part).await? else {
+        return Ok(None);
+    };
+    let Some(row) = skills::part(conn, part).await? else {
+        return Ok(None);
+    };
+    let root = match skills::get(conn, row.skill).await? {
+        Some(s) if !s.root.is_empty() => Some(s.root),
+        _ => None,
+    };
+    let tried = checking::tasks_tried(conn, part).await?;
+    let fresh = checking::tasks_for(conn, root.as_deref(), 20)
+        .await?
+        .into_iter()
+        .find(|t| !tried.contains(&t.id));
+    let Some(task) = fresh else {
+        return Ok(None);
+    };
+    // Within this week's runs, as any check is.
+    let since = crate::your_agent::week_start(app);
+    let used = kelve_store::your_agent::checks_since(conn, since).await?
+        + checks::picks_since(conn, since).await?;
+    if i64::from(app.settings().checks_a_week) < used.saturating_mul(2) + 2 {
+        return Ok(None);
+    }
+    Ok(Some(checking::ask_in(conn, part, task.id, batch).await?))
+}
+
+/// The past task a part was taught from, when its evidence leads to a
+/// debrief kelve kept a past task of: where its first check runs.
+async fn taught_from(
+    conn: &mut kelve_store::Conn,
+    part: i64,
+) -> kelve_store::Result<Option<PastTask>> {
+    for e in kelve_store::candidates::evidence_for_part(conn, part).await? {
+        let Some(decision) = e.decision else {
+            continue;
+        };
+        let Some(d) = kelve_store::debriefs::decision(conn, decision).await? else {
+            continue;
+        };
+        if let Some(task) = checks::task_of_debrief(conn, d.debrief).await? {
+            return Ok(Some(task));
+        }
+    }
+    Ok(None)
 }
 
 /// The past task as the agent is given it: what was asked, where, and from
@@ -433,16 +553,21 @@ pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> 
             "The part was changed or taken out before it was checked.",
         )
         .await?;
-        settle(&mut conn, part.id).await?;
+        settle(app, &mut conn, part.id).await?;
         drop(conn);
         app.publish(ServerEvent::Skills);
         return Ok(Then::Done);
     };
+    let first = check.kind == "first";
     let without = compare::without_part(text, &part.heading).unwrap_or_default();
     let mut material = task_material(&task);
     material["skill"] = json!(skill.name);
     material["with"] = json!(fence_with("skill", &[("name", &skill.name)], text));
-    material["without"] = json!(fence_with("skill", &[("name", &skill.name)], &without));
+    if first {
+        material["first"] = json!(true);
+    } else {
+        material["without"] = json!(fence_with("skill", &[("name", &skill.name)], &without));
+    }
     material["part"] = json!(fence_with("part", &[], &written.markdown));
     let key = check_key(id);
     let asked = agent::ask(
@@ -450,11 +575,19 @@ pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> 
         &key,
         Ask {
             kind: COMPARE,
-            about: format!("Checking “{}” on past work", part.heading),
+            about: if first {
+                format!("Checking “{}” on the work it came from", part.heading)
+            } else {
+                format!("Checking “{}” on past work", part.heading)
+            },
             idea: None,
             opened: None,
             material,
-            schema: compare::schema(true),
+            schema: if first {
+                compare::schema_first()
+            } else {
+                compare::schema(true)
+            },
             priority: Priority::Rest,
             follows: None,
         },
@@ -466,17 +599,30 @@ pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> 
         checks::running(&mut conn, id).await?;
         return Ok(Then::Done);
     };
-    let answer = match compare::read(&answer.value, true) {
+    let read = if first {
+        compare::read_first(&answer.value)
+    } else {
+        compare::read(&answer.value, true)
+    };
+    let answer = match read {
         Ok(a) => a,
         Err(why) => {
             let mut conn = app.db.acquire().await?;
             checks::check_failed(&mut conn, id, &why).await?;
-            settle(&mut conn, part.id).await?;
+            settle(app, &mut conn, part.id).await?;
             return Ok(Then::Done);
         }
     };
     let kept = kept_lines(&task).await;
-    let verdict = compare::verdict(kept.as_deref(), &answer);
+    let verdict = if first {
+        let handed = {
+            let mut conn = app.db.acquire().await?;
+            handed_lines(&mut conn, &task).await?
+        };
+        compare::first_verdict(kept.as_deref(), &handed, &answer)
+    } else {
+        compare::verdict(kept.as_deref(), &answer)
+    };
     let wording = (verdict.outcome == Outcome::Failed)
         .then(|| answer.wording.as_deref().map(str::trim))
         .flatten();
@@ -492,7 +638,7 @@ pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> 
     if let (Some(w), Some(wo)) = (verdict.with, verdict.without) {
         checking::check_close(&mut conn, id, w.score, wo.score).await?;
     }
-    settle(&mut conn, part.id).await?;
+    settle(app, &mut conn, part.id).await?;
     drop(conn);
     app.publish(ServerEvent::Skills);
     Ok(Then::Done)
@@ -502,6 +648,9 @@ pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> 
 /// redone with the person's skills and without, and shown side by side,
 /// their sides chosen at random. How many it started.
 pub async fn fits_start(app: &Shared) -> ApiResult<u32> {
+    if app.settings().checks == ChecksWhen::Never {
+        return Err(ApiError::conflict(OFF));
+    }
     let mut conn = app.db.acquire().await?;
     let paired = checking::tasks_paired(&mut conn).await?;
     let tasks: Vec<PastTask> = checking::tasks_for(&mut conn, None, 50)
@@ -526,7 +675,9 @@ pub async fn fits_start(app: &Shared) -> ApiResult<u32> {
         } else {
             "right"
         };
-        ids.push(checks::add_pick(&mut conn, task.id, side).await?);
+        let kind = kind_of_task(&mut conn, task).await?;
+        ids.push(checks::add_pick(&mut conn, task.id, side, kind.as_deref()).await?);
+        crate::counts::count_on(app, &mut conn, "fits.offered").await;
     }
     drop(conn);
     for id in &ids {
@@ -537,6 +688,35 @@ pub async fn fits_start(app: &Shared) -> ApiResult<u32> {
     app.wake.notify_one();
     app.publish(ServerEvent::Skills);
     Ok(ids.len() as u32)
+}
+
+/// The kind of work a past task was mostly in, from the files its handover
+/// touched: the skill's name, such as `rust`. None when that can't be told.
+async fn kept_kind(
+    conn: &mut kelve_store::Conn,
+    handover: i64,
+) -> kelve_store::Result<Option<String>> {
+    let mut count: std::collections::BTreeMap<kelve_core::skills::work::WorkKind, usize> =
+        std::collections::BTreeMap::new();
+    for f in kelve_store::handovers::files(conn, handover).await? {
+        if let Some(kind) = kelve_core::skills::work::kind_of(&f.path) {
+            *count.entry(kind).or_default() += 1;
+        }
+    }
+    Ok(count
+        .into_iter()
+        .max_by_key(|(k, n)| (*n, std::cmp::Reverse(*k)))
+        .map(|(k, _)| k.name().to_string()))
+}
+
+async fn kind_of_task(
+    conn: &mut kelve_store::Conn,
+    task: &PastTask,
+) -> kelve_store::Result<Option<String>> {
+    match task.handover {
+        Some(h) => kept_kind(conn, h).await,
+        None => Ok(None),
+    }
 }
 
 /// Every skill the person's agent has on a past task's project: their own,

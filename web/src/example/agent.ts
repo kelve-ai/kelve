@@ -66,7 +66,7 @@ export const EXAMPLE_SETTINGS: AgentSettings = {
   debriefs: 'worthOne',
   skillsFolder: true,
   checks: 'whenFree',
-  checksAWeek: 10,
+  checksAWeek: 20,
   checksThisWeek: 4,
 }
 

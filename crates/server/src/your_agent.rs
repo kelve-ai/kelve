@@ -549,7 +549,7 @@ fn forget_oldest(k: &mut Kept) {
 
 /// A skill's title, as people read it: a kind of work's name for how you
 /// like it, else its file's `#` title, else its name.
-fn title(app: &Shared, skill: &kelve_store::skills::Skill) -> String {
+pub(crate) fn title(app: &Shared, skill: &kelve_store::skills::Skill) -> String {
     if skill.kind == "like"
         && let Some(work) = WorkKind::of(&skill.work)
     {
@@ -569,15 +569,31 @@ fn title(app: &Shared, skill: &kelve_store::skills::Skill) -> String {
         .unwrap_or_else(|| skill.name.clone())
 }
 
-fn check_of(state: &str, being_done: bool) -> PartCheck {
+/// How many pieces of real work a part must hold in to count, unchecked.
+pub const HELD_ENOUGH: i64 = 2;
+
+pub(crate) fn check_of(state: &str, being_done: bool, held: i64) -> PartCheck {
     match state {
         "running" if being_done => PartCheck::Checking,
         "running" => PartCheck::Waiting,
         "works" => PartCheck::Works,
         "no_difference" => PartCheck::NoDifference,
         "failed" => PartCheck::Failed,
+        _ if held >= HELD_ENOUGH => PartCheck::Held,
         _ => PartCheck::NotChecked,
     }
+}
+
+/// How often each part of a skill held in real work, by part id.
+pub(crate) async fn held_of(
+    conn: &mut kelve_store::Conn,
+    skill: i64,
+) -> kelve_store::Result<std::collections::HashMap<i64, (i64, i64)>> {
+    Ok(kelve_store::skills::held_counts(conn, skill)
+        .await?
+        .into_iter()
+        .map(|(id, held, missed)| (id, (held, missed)))
+        .collect())
 }
 
 /// What the agent knows: a row for each of the person's skills, how you
@@ -592,10 +608,17 @@ pub async fn knows(app: &Shared) -> ApiResult<Vec<KnowsRow>> {
             _ => SkillKind::Project,
         };
         let being_done = crate::skill_checks::being_done(&mut conn, skill.id).await?;
+        let held = held_of(&mut conn, skill.id).await?;
         let parts = kelve_store::skills::parts(&mut conn, skill.id, false)
             .await?
             .iter()
-            .map(|p| check_of(&p.state, being_done.contains(&p.id)))
+            .map(|p| {
+                check_of(
+                    &p.state,
+                    being_done.contains(&p.id),
+                    held.get(&p.id).map_or(0, |h| h.0),
+                )
+            })
             .collect();
         let order = match kind {
             SkillKind::Like if skill.work == "everywhere" => 0,
@@ -623,9 +646,15 @@ pub async fn fits(app: &Shared) -> ApiResult<Option<FitsYou>> {
     let mut conn = app.db.acquire().await?;
     let mut picks = kelve_store::checks::picks(&mut conn, 1000).await?;
     picks.reverse();
+    // "About the same" says nothing either way, so it isn't a test.
     let tests: Vec<bool> = picks
         .iter()
-        .filter_map(|p| p.picked.as_ref().map(|picked| *picked == p.skills_on))
+        .filter_map(|p| {
+            p.picked
+                .as_ref()
+                .filter(|s| *s != "same")
+                .map(|picked| *picked == p.skills_on)
+        })
         .collect();
     if tests.is_empty() {
         return Ok(None);
@@ -652,25 +681,31 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
     let (mut taught, mut works, mut checking) = (0, 0, 0);
     if let Some(s) = &skill {
         let being_done = crate::skill_checks::being_done(&mut conn, s.id).await?;
+        let held = held_of(&mut conn, s.id).await?;
         for p in kelve_store::skills::parts(&mut conn, s.id, false).await? {
             taught += 1;
-            match check_of(&p.state, being_done.contains(&p.id)) {
-                PartCheck::Works => works += 1,
+            let h = held.get(&p.id).map_or(0, |h| h.0);
+            match check_of(&p.state, being_done.contains(&p.id), h) {
+                // A part that held in real work counts as one that works.
+                PartCheck::Works | PartCheck::Held => works += 1,
                 PartCheck::Checking | PartCheck::Waiting => checking += 1,
                 _ => {}
             }
         }
     }
+    // Blind picks since it was chosen, on this kind of work (a pick made
+    // before kelve kept the kind counts), and never "about the same".
     let (mut picked, mut of) = (0, 0);
     for p in kelve_store::checks::picks(&mut conn, 1000).await? {
         let (Some(said), Some(at)) = (&p.picked, p.picked_at) else {
             continue;
         };
-        if at >= since {
-            of += 1;
-            if *said == p.skills_on {
-                picked += 1;
-            }
+        if at < since || said == "same" || p.kind.as_deref().is_some_and(|k| k != work) {
+            continue;
+        }
+        of += 1;
+        if *said == p.skills_on {
+            picked += 1;
         }
     }
     let scored = kelve_store::hosted::scored_since(&mut conn, since, 10)
@@ -679,7 +714,8 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
         .filter(|r| r.kind == work)
         .find_map(|r| {
             let score =
-                serde_json::from_str::<kelve_core::hosted::ScoreView>(r.score.as_deref()?).ok()?;
+                serde_json::from_str::<kelve_core::hosted::ScoreView>(r.score_view.as_deref()?)
+                    .ok()?;
             Some((r.id, score))
         });
     let has_tasks = first_skill::has_tasks(kind);

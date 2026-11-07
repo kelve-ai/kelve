@@ -306,11 +306,11 @@ function hostedSecrets(): { seal: string; gateway: string } {
 
 /**
  * The site's dev server behind a door of the sandbox's own: kelve.ai's
- * public pages, `/@…` and `/s/…`, go to kelve-graph, as Firebase sends them
+ * public pages, `/@…`, `/s/…` and `/b/…`, go to kelve-graph, as Firebase sends them
  * there, and everything else, its hot reload too, to the site.
  */
 function siteDoor() {
-  const to = (path: string) => (path.startsWith('/@') || path.startsWith('/s/') ? ports.graph : ports.siteDev)
+  const to = (path: string) => (path.startsWith('/@') || path.startsWith('/s/') || path.startsWith('/b/') ? ports.graph : ports.siteDev)
   const server = createServer((req, res) => {
     const out = request({ host: '127.0.0.1', port: to(req.url ?? '/'), path: req.url, method: req.method, headers: req.headers }, (back) => {
       res.writeHead(back.statusCode ?? 502, back.headers)

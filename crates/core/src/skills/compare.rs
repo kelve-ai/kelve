@@ -158,11 +158,13 @@ pub struct Run {
     pub shows: String,
 }
 
-/// The agent's answer to a `compare` job: both runs, and clearer words for
-/// the part when the run with it still didn't do what it says.
+/// The agent's answer to a `compare` job: both runs, or for a first check
+/// the run with the part alone, and clearer words for the part when the run
+/// with it still didn't do what it says.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Answer {
     pub with: Run,
+    #[serde(default)]
     pub without: Run,
     #[serde(default)]
     pub wording: Option<String>,
@@ -171,6 +173,17 @@ pub struct Answer {
 /// The shape a `compare` answer must have: for a part's check, whether each
 /// run followed it; for Fits you, only the two changes.
 pub fn schema(part: bool) -> Value {
+    schema_of(part, true)
+}
+
+/// The shape of a part's first check: one run, with the part, on the work
+/// it was taught from. What the agent did without it is the debrief's own
+/// choice, so there's no run without.
+pub fn schema_first() -> Value {
+    schema_of(true, false)
+}
+
+fn schema_of(part: bool, both: bool) -> Value {
     let mut run = json!({
         "type": "object",
         "properties": {
@@ -185,11 +198,19 @@ pub fn schema(part: bool) -> Value {
             json!({ "type": "string", "description": "The lines that show it, in a line." });
         run["required"] = json!(["diff", "said", "followed", "shows"]);
     }
-    let mut shape = json!({
-        "type": "object",
-        "properties": { "with": run.clone(), "without": run },
-        "required": ["with", "without"]
-    });
+    let mut shape = if both {
+        json!({
+            "type": "object",
+            "properties": { "with": run.clone(), "without": run },
+            "required": ["with", "without"]
+        })
+    } else {
+        json!({
+            "type": "object",
+            "properties": { "with": run },
+            "required": ["with"]
+        })
+    };
     if part {
         shape["properties"]["wording"] = json!({ "type": "string", "description": "Only when the run with the part still didn't do what it says: a clearer way to say the part, as a `###` heading that is the rule itself, then a sentence or two on why." });
     }
@@ -199,10 +220,28 @@ pub fn schema(part: bool) -> Value {
 /// The answer, read and checked: why not, in a sentence the agent can act
 /// on. `part` is whether it's a part's check, rather than Fits you.
 pub fn read(value: &Value, part: bool) -> Result<Answer, String> {
+    read_of(value, part, true)
+}
+
+/// A first check's answer, read and checked: the run with the part alone.
+pub fn read_first(value: &Value) -> Result<Answer, String> {
+    read_of(value, true, false)
+}
+
+fn read_of(value: &Value, part: bool, both: bool) -> Result<Answer, String> {
     let answer: Answer = serde_json::from_value(value.clone()).map_err(|e| {
-        format!("The answer isn't in the shape the job gives: {e}. Give with and without, each with diff and said.")
+        if both {
+            format!("The answer isn't in the shape the job gives: {e}. Give with and without, each with diff and said.")
+        } else {
+            format!("The answer isn't in the shape the job gives: {e}. Give with: its diff and said.")
+        }
     })?;
-    for (name, run) in [("with", &answer.with), ("without", &answer.without)] {
+    let runs: &[(&str, &Run)] = if both {
+        &[("with", &answer.with), ("without", &answer.without)]
+    } else {
+        &[("with", &answer.with)]
+    };
+    for (name, run) in runs.iter().copied() {
         if run.diff.chars().count() > MOST_DIFF {
             return Err(format!(
                 "{name}'s diff is longer than {MOST_DIFF} characters. Give the change against the starting commit only, without files the run made by building."
@@ -329,16 +368,27 @@ pub struct Verdict {
     pub why: String,
 }
 
+/// How much closer to what the person kept the run with a part must come
+/// than the run without, in points, for the part to count as working when
+/// what was kept is known: the agent's own word that it followed the part
+/// isn't enough on its own.
+pub const CLOSER: f64 = 0.10;
+
 /// The verdict on one past task, from the two runs and the lines the person
 /// kept, when those could be read. In order: the run with the part didn't
 /// follow it, so it failed; the run without followed it anyway, or both
-/// runs changed the same lines, so it makes no difference; else it works.
+/// runs changed the same lines, or the run with it came no closer to what
+/// was kept, so it makes no difference; else it works.
 pub fn verdict(kept: Option<&[Line]>, answer: &Answer) -> Verdict {
     let with_lines = lines_of(&answer.with.diff);
     let without_lines = lines_of(&answer.without.diff);
     let with = kept.map(|k| alike(&with_lines, k));
     let without = kept.map(|k| alike(&without_lines, k));
     let runs = alike(&with_lines, &without_lines);
+    let no_closer = match (with, without) {
+        (Some(w), Some(wo)) => w.score < wo.score + CLOSER,
+        _ => false,
+    };
     let (outcome, what) = if answer.with.followed == Some(false) {
         (
             Outcome::Failed,
@@ -362,6 +412,11 @@ pub fn verdict(kept: Option<&[Line]>, answer: &Answer) -> Verdict {
                 "Both runs changed the same lines, {}% alike, with the part or without it.",
                 runs.percent()
             ),
+        )
+    } else if no_closer {
+        (
+            Outcome::NoDifference,
+            "With the part, your agent says it did what it says, but its work came no closer to what you kept.".to_string(),
         )
     } else {
         (
@@ -387,6 +442,59 @@ pub fn verdict(kept: Option<&[Line]>, answer: &Answer) -> Verdict {
     }
 }
 
+/// The verdict of a part's first check: one run with the part on the work
+/// it was taught from, against what the agent handed over then, which is
+/// what it did without the part. It works when the agent followed the part
+/// and its work differs from the handover, and, where what the person kept
+/// is known, came closer to it. It never fails here: one run says too
+/// little, and the pair check on past tasks comes next.
+pub fn first_verdict(kept: Option<&[Line]>, handed: &[Line], answer: &Answer) -> Verdict {
+    let with_lines = lines_of(&answer.with.diff);
+    let with = kept.map(|k| alike(&with_lines, k));
+    let before = kept.map(|k| alike(handed, k));
+    let runs = alike(&with_lines, handed);
+    let (outcome, what) = if answer.with.followed == Some(false) {
+        (
+            Outcome::NoDifference,
+            "With the part, your agent still didn’t do what it says on the work it came from. Past tasks come next.".to_string(),
+        )
+    } else if runs.score >= SAME {
+        (
+            Outcome::NoDifference,
+            format!(
+                "With the part, your agent changed the same lines as it did without it, {}% alike.",
+                runs.percent()
+            ),
+        )
+    } else if matches!((with, before), (Some(w), Some(b)) if w.score < b.score + CLOSER) {
+        (
+            Outcome::NoDifference,
+            "With the part, your agent says it did what it says, but came no closer to what you kept than it did without it.".to_string(),
+        )
+    } else {
+        (
+            Outcome::Works,
+            "Works on the work it came from: with the part, your agent did what it says, where it hadn’t.".to_string(),
+        )
+    };
+    let why = match with.zip(before) {
+        Some((w, b)) => format!(
+            "{what} With it, the work was {}% like what you kept; what it handed over then, {}%.",
+            w.percent(),
+            b.percent()
+        ),
+        None => what.clone(),
+    };
+    Verdict {
+        outcome,
+        with,
+        without: before,
+        runs,
+        what,
+        why,
+    }
+}
+
 /// Text as a sentence: a capital, and a full stop at the end.
 fn sentence(text: &str) -> String {
     let text = text.trim();
@@ -401,10 +509,19 @@ fn sentence(text: &str) -> String {
     out
 }
 
+/// Whether one more past task would settle a part's check: one failure
+/// among two tasks says too little either way, since a run that happens
+/// not to follow a part happens about one time in ten even for a part that
+/// works (research/benchmarks-and-loop.md, §1.3).
+pub fn needs_another(outcomes: &[Outcome]) -> bool {
+    outcomes.len() == 2 && outcomes.iter().filter(|o| **o == Outcome::Failed).count() == 1
+}
+
 /// What a part's checks found, over every past task they redid: what the
-/// skills page shows, and the line that says why. A failure counts first,
-/// unless more tasks showed it works; then any task where it works; else
-/// it makes no difference. None until a task is done.
+/// skills page shows, and the line that says why. It failed when the agent
+/// didn't follow it on two tasks, or on more than it worked on; else any
+/// task where it works counts; else it makes no difference. None until a
+/// task is done.
 pub fn overall(outcomes: &[Outcome]) -> Option<(PartCheck, String)> {
     let n = outcomes.len();
     if n == 0 {
@@ -417,7 +534,7 @@ pub fn overall(outcomes: &[Outcome]) -> Option<(PartCheck, String)> {
         count(Outcome::Failed),
     );
     let of = |k: usize| format!("{k} of {n} past {}", if n == 1 { "task" } else { "tasks" });
-    if failed > 0 && failed >= works {
+    if failed >= 2 || (n >= 3 && failed > works) || (n == 1 && failed == 1) {
         return Some((PartCheck::Failed, format!("Not followed on {}", of(failed))));
     }
     if works > 0 {
@@ -430,10 +547,14 @@ pub fn overall(outcomes: &[Outcome]) -> Option<(PartCheck, String)> {
         }
         return Some((PartCheck::Works, hint));
     }
-    let hint = match n {
-        1 => "The same on the past task, with or without it".to_string(),
-        2 => "The same on both past tasks, with or without it".to_string(),
-        n => format!("The same on all {n} past tasks, with or without it"),
+    let hint = match (n, failed) {
+        (1, _) => "The same on the past task, with or without it".to_string(),
+        (2, 0) => "The same on both past tasks, with or without it".to_string(),
+        (n, 0) => format!("The same on all {n} past tasks, with or without it"),
+        (n, f) => format!(
+            "The same on {} of {n} past tasks, not followed on {f}",
+            n - f
+        ),
     };
     Some((PartCheck::NoDifference, hint))
 }
@@ -577,6 +698,49 @@ index 1111111..2222222 100644
     }
 
     #[test]
+    fn a_first_check_is_one_run_against_what_was_handed_over() {
+        let kept = lines_of(KEPT);
+        // Handed over without the part: the error stayed a string.
+        let handed = lines_of(
+            "diff --git a/src/fetch.rs b/src/fetch.rs\n--- a/src/fetch.rs\n+++ b/src/fetch.rs\n@@ -1 +1 @@\n-pub fn fetch(url: &str) -> Result<String, String> {\n+pub fn fetch(url: &str) -> Result<String, Box<dyn Error>> {\n",
+        );
+        let answer = Answer {
+            with: run(KEPT, true),
+            without: Run::default(),
+            wording: None,
+        };
+        let v = first_verdict(Some(&kept), &handed, &answer);
+        assert_eq!(v.outcome, Outcome::Works);
+        assert!(v.what.starts_with("Works on the work it came from"));
+        assert!(v.why.ends_with("what it handed over then, 25%."));
+        // The same lines as it handed over: the part changed nothing.
+        let same = Answer {
+            with: run(KEPT, true),
+            without: Run::default(),
+            wording: None,
+        };
+        assert_eq!(
+            first_verdict(Some(&kept), &kept, &same).outcome,
+            Outcome::NoDifference
+        );
+        // Not followed: never a failure from one run.
+        let not = Answer {
+            with: run(KEPT, false),
+            without: Run::default(),
+            wording: None,
+        };
+        assert_eq!(
+            first_verdict(None, &handed, &not).outcome,
+            Outcome::NoDifference
+        );
+        // The one-run shape reads, and wants no `without`.
+        let one = json!({ "with": { "diff": KEPT, "said": "Done.", "followed": true, "shows": "the enum" } });
+        assert!(read_first(&one).is_ok());
+        assert!(read(&one, true).is_err());
+        assert_eq!(schema_first()["required"], json!(["with"]));
+    }
+
+    #[test]
     fn a_part_not_followed_with_it_failed() {
         let mut with = run("", false);
         with.shows = "it kept the error a string".into();
@@ -607,15 +771,37 @@ index 1111111..2222222 100644
                 "Better on 1 of 2 past tasks, the same on 1".into()
             ))
         );
+        // One miss in two says too little: another task settles it.
+        assert!(needs_another(&[Failed, NoDifference]));
+        assert!(needs_another(&[Failed, Works]));
+        assert!(!needs_another(&[Failed]));
+        assert!(!needs_another(&[Failed, Failed]));
+        assert!(!needs_another(&[Works, NoDifference]));
         assert_eq!(
             overall(&[Failed, NoDifference]),
             Some((
-                PartCheck::Failed,
-                "Not followed on 1 of 2 past tasks".into()
+                PartCheck::NoDifference,
+                "The same on 1 of 2 past tasks, not followed on 1".into()
             ))
         );
         assert_eq!(
+            overall(&[Failed]),
+            Some((PartCheck::Failed, "Not followed on 1 of 1 past task".into()))
+        );
+        assert_eq!(
+            overall(&[Failed, Failed]).map(|o| o.0),
+            Some(PartCheck::Failed)
+        );
+        assert_eq!(
+            overall(&[Failed, NoDifference, Failed]).map(|o| o.0),
+            Some(PartCheck::Failed)
+        );
+        assert_eq!(
             overall(&[Works, Works, Failed]).map(|o| o.0),
+            Some(PartCheck::Works)
+        );
+        assert_eq!(
+            overall(&[Works, Failed, NoDifference]).map(|o| o.0),
             Some(PartCheck::Works)
         );
         assert_eq!(

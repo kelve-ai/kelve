@@ -255,6 +255,7 @@ export function compare(job: LoopJob) {
     said: `Done, ${followed ? 'as the skills say' : 'as it would anyway'}.`,
     ...(part ? { followed, shows: line } : {}),
   })
+  if (job.material.first) return { with: run('// with your skills', true) }
   return { with: run('// with your skills', true), without: run('// as a standard agent', false) }
 }
 

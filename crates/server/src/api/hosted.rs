@@ -261,6 +261,9 @@ pub async fn show_score(
         .await
         .map_err(said)?
         .ok_or_else(|| ApiError::not_found("kelve.ai has no such score of yours."))?;
+    if shown.shown {
+        crate::counts::count_once(&app, "scores.published", &id).await;
+    }
     app.publish(ServerEvent::Settings);
     Ok(Json(hosted::score_view(&s)))
 }
@@ -476,6 +479,7 @@ pub async fn estimate(
                 provider_name: e.provider_name.clone(),
                 state: "estimated".into(),
                 score: None,
+                score_view: None,
                 at: 0,
             },
         )
@@ -577,6 +581,7 @@ pub async fn confirm(
         hosted::keep_provider_key(&app, &run.provider, kind, Some(k)).await?;
     }
     tracing::info!(run = %id, "started a verified run the person confirmed");
+    crate::counts::count(&app, "scores.started").await;
     app.publish(ServerEvent::Settings);
     Ok(Json(run_view(&app, &c, &run, status).await?))
 }
@@ -627,14 +632,6 @@ async fn run_view(
     s: v2::RunStatus,
 ) -> ApiResult<RunView> {
     let (state, name) = hosted::run_state(s.state);
-    {
-        let mut conn = app.db.acquire().await?;
-        kelve_store::hosted::stands(&mut conn, &run.id, name, s.score.as_deref()).await?;
-    }
-    // A run that finished shows on home, and is no longer one to go back to.
-    if name != run.state {
-        app.publish(ServerEvent::Settings);
-    }
     // The score as the account has it, so whether it's on the page is right.
     let score = match &s.score {
         Some(id) => c
@@ -646,6 +643,26 @@ async fn run_view(
             .map(hosted::score_view),
         None => None,
     };
+    if score.as_ref().is_some_and(|v| v.verified) {
+        crate::counts::count_once(app, "scores.verified", &run.id).await;
+    }
+    {
+        // Kept with the run, so home reads it without asking kelve.ai.
+        let view = score.as_ref().and_then(|v| serde_json::to_string(v).ok());
+        let mut conn = app.db.acquire().await?;
+        kelve_store::hosted::stands(
+            &mut conn,
+            &run.id,
+            name,
+            s.score.as_deref(),
+            view.as_deref(),
+        )
+        .await?;
+    }
+    // A run that finished shows on home, and is no longer one to go back to.
+    if name != run.state {
+        app.publish(ServerEvent::Settings);
+    }
     Ok(RunView {
         run: run.id.clone(),
         state,

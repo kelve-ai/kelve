@@ -8,7 +8,8 @@
 //! commits: what the person changed in work it handed over (`handover`).
 //! As it hands work over, or its turn ends: to show the work in kelve
 //! (`handoff`). Through it all, the person's skills, as they apply
-//! (`agent_loop::deliver`). For an agent that can't be given text at the
+//! (`agent_loop::deliver`), and what checks of them found, once
+//! (`home::checks_for_agent`). For an agent that can't be given text at the
 //! moment (Antigravity), what's kept for it.
 
 use std::path::{Path, PathBuf};
@@ -184,7 +185,12 @@ pub async fn moment(
                 "prompt" => crate::agent_loop::deliver::at_prompt(&app, session, &cwd).await?,
                 _ => crate::agent_loop::deliver::waiting(&app, session).await?,
             };
-            joined([skills, crate::handoff::done(&app, session).await?])
+            // What checks found, for the agent to tell them, as they write.
+            let checks = match m.what.as_str() {
+                "prompt" => crate::home::checks_for_agent(&app).await?,
+                _ => String::new(),
+            };
+            joined([checks, skills, crate::handoff::done(&app, session).await?])
         }
         "failed" => {
             shell_writes(&app, session, read_root.as_deref(), before).await?;

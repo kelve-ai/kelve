@@ -7,7 +7,6 @@ import { post } from '../api/client'
 import type { DebriefChangeView } from '../api/types'
 import { exampleChange } from '../example/debriefs'
 import { hrefOf } from '../routes'
-import { Character } from '../ui/Character'
 import { useLoad } from '../useLoad'
 import { filesInOrder, Viewer } from './Viewer'
 
@@ -78,7 +77,7 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
               <a className="lk" href={hrefOf('', example)}>← Back to home</a>
               <h1>{change.title}</h1>
             </div>
-            <div className="ag"><div className="say-line"><Character size={32} move="idle" /><span>It was small, so I didn’t write a debrief.</span></div></div>
+            <div className="ag"><div className="say-line"><span>It was small, so I didn’t write a debrief.</span></div></div>
             <button
               type="button"
               className="pa strong"

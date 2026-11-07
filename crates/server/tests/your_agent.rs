@@ -413,10 +413,12 @@ async fn the_page_shows_what_it_knows_and_how_it_fits_you() {
     .await
     .unwrap();
     for (side, picked) in [("left", "left"), ("right", "left"), ("right", "right")] {
-        let id = add_pick(&mut conn, task, side).await.unwrap();
+        let id = add_pick(&mut conn, task, side, Some("rust")).await.unwrap();
         pick(&mut conn, id, picked).await.unwrap();
     }
-    add_pick(&mut conn, task, "left").await.unwrap();
+    add_pick(&mut conn, task, "left", Some("rust"))
+        .await
+        .unwrap();
     drop(conn);
 
     let page = k.json("GET", "/api/your-agent", None).await;
@@ -519,20 +521,20 @@ async fn settings_for_your_agent_and_for_checks() {
         s,
         json!({
             "connected": [], "debriefs": "worthOne", "skillsFolder": true,
-            "checks": "ask", "checksAWeek": 10, "checksThisWeek": 0,
+            "checks": "ask", "checksAWeek": 20, "checksThisWeek": 0,
         })
     );
     let s = k
         .json(
             "POST",
             "/api/settings/agent",
-            Some(json!({ "debriefs": "onlyAsked", "skillsFolder": false, "checks": "never", "checksAWeek": 20 })),
+            Some(json!({ "debriefs": "onlyAsked", "skillsFolder": false, "checks": "never", "checksAWeek": 40 })),
         )
         .await;
     assert_eq!(s["debriefs"], "onlyAsked");
     assert_eq!(s["skillsFolder"], false);
     assert_eq!(s["checks"], "never");
-    assert_eq!(s["checksAWeek"], 20);
+    assert_eq!(s["checksAWeek"], 40);
     assert_eq!(
         k.app.settings().debriefs,
         kelve_core::due::DebriefsWhen::OnlyAsked,

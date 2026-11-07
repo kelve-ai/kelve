@@ -203,8 +203,6 @@
 @media (max-width: 999px){
   .ag-t {font-size:16px;line-height:25px}
   /* No margin to hang in: the character sits just above the first line. */
-  .ag{padding-top:38px}
-  .ag-who{left:0;top:0}
   .sc{display:none}
   .opts,.opts tbody,.opts tr,.opts td{display:block;width:auto !important}
   .opts thead{display:none}
@@ -238,19 +236,61 @@ button.tm { all: unset; cursor: pointer; }
 .pa.strong { color: var(--ink); }
 .pa:hover, .pa:focus-visible { color: var(--ink); text-decoration: underline; }
 .pacts { display: flex; gap: 6px 22px; flex-wrap: wrap; align-items: baseline; }
-.db-sent2 .hm-ask-t { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.db-sk { display: flex; flex-direction: column; gap: 14px; }
-.db-sk-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.db-sk-h h2 { margin: 0; font-size: 21px; line-height: 28px; font-weight: 650; letter-spacing: -.012em; }
-.db-sk-r { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 14px; font-size: 16px; line-height: 26px; color: var(--text); }
-.db-sk-r p { margin: 0; }
-.db-sk-w { font-size: 14px; font-weight: 600; color: var(--quiet); }
-.db-sk-w.works { color: var(--added-ink); }
-.db-sk-w.new { color: var(--accent-ink); }
-.db-sent-check, .db-sent-all { margin: 0; font-size: 16px; line-height: 26px; color: var(--text); }
-.db-sent-all { padding-top: 16px; border-top: 1px solid var(--rule); }
-.db-sent-acts { display: flex; gap: 8px 20px; flex-wrap: wrap; align-items: center; }
-@media (max-width: 640px) { .db-sk-r { grid-template-columns: minmax(0, 1fr); } }
+/* The end of a debrief, once sent (board TeachEnd): what it taught, then
+   finding out if it changes what the agent does; the skill beside it, the
+   new parts marked, each with how its check stands. */
+.db.db-end { max-width: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) 520px; min-height: calc(100vh - 64px); }
+.db-end-l { padding: 56px 72px 72px 96px; min-width: 0; max-width: 780px; }
+.db-end-l h1 { margin: 0 0 18px; font-size: 30px; line-height: 37px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.db-end-parts { margin: 0; padding: 0; list-style: none; }
+.db-end-parts li { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.db-end-parts p { margin: 0; font-size: 19px; line-height: 29px; font-weight: 600; color: var(--ink); }
+.db-end-parts span { font-size: 15px; line-height: 23px; color: var(--soft); }
+.db-end-fi { margin: 18px 0 0; font-size: 17px; line-height: 27px; color: var(--ink-2); }
+.db-end-home { margin: 44px 0 0; font-size: 15px; }
+.db-ck { margin-top: 44px; }
+.db-ck-t { margin: 0; font-size: 30px; line-height: 37px; font-weight: 700; letter-spacing: -0.024em; color: var(--ink); text-wrap: balance; }
+.db-ck-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 30px; margin-top: 8px; }
+.db-ck-go { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 10px; font-size: 21px; line-height: 32px; font-weight: 600; color: var(--accent-ink); }
+.db-ck-go:hover span, .db-ck-go:focus-visible span { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+.db-ck-go:disabled { cursor: default; opacity: 0.6; }
+.db-ck-later { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 8px; font-size: 16px; font-weight: 600; color: var(--soft); }
+.db-ck-later:hover, .db-ck-later:focus-visible { color: var(--ink); }
+.db-ck-go kbd, .db-ck-later kbd { font-size: 13px; }
+.db-ck-fine { margin: 16px 0 0; max-width: 560px; font-size: 14.5px; line-height: 23px; color: var(--soft); }
+.db-ck-fine code, .db-ck-state code { font-family: var(--mono); font-size: 0.88em; background: var(--well); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+.db-ck-state { margin: 0; font-size: 21px; line-height: 32px; font-weight: 600; color: var(--ink); }
+.db-ck-sub { margin: 8px 0 0; max-width: 620px; font-size: 17px; line-height: 27px; color: var(--ink-2); }
+.db-ck-res { animation: hm-pop 0.35s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.db-ck-res .db-ck-acts { margin-top: 14px; }
+.db-end-r { background: var(--well-2); border-left: 1px solid var(--rule); padding: 56px 36px 40px; min-width: 0; display: flex; flex-direction: column; gap: 40px; }
+.db-es-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.db-es-h h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.015em; color: var(--ink); }
+.db-es-r { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 4px 18px; padding: 14px 0; border-top: 1px solid var(--rule); }
+.db-es-r p { margin: 0; font-size: 16.5px; line-height: 24px; font-weight: 600; color: var(--ink); }
+.db-es-r.new::before { content: ''; position: absolute; left: -14px; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--better); }
+.db-es-w { display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--soft); }
+.db-es-w i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--quiet); vertical-align: 1px; }
+.db-es-w em { font-style: normal; font-weight: 500; font-size: 13.5px; color: var(--soft); }
+.db-es-w.works { color: var(--added-ink); }
+.db-es-w.works i { background: var(--better); box-shadow: none; }
+.db-es-w.noDifference, .db-es-w.failed { color: var(--ochre); }
+.db-es-w.noDifference i, .db-es-w.failed i { background: var(--worse); box-shadow: none; }
+.db-es-w.checking i { background: var(--ev-check); box-shadow: none; animation: hm-blink 1.2s ease-in-out infinite; }
+.db-es-w.waiting i { box-shadow: inset 0 0 0 1.5px var(--ev-check); }
+@media (max-width: 1100px) { .db.db-end { grid-template-columns: minmax(0, 1fr) 420px; } .db-end-l { padding: 48px 40px 56px 48px; } }
+@media (max-width: 860px) {
+  .db.db-end { display: block; min-height: 0; }
+  .db-end-l { padding: 28px 16px 24px; }
+  .db-end-r { border-left: 0; border-top: 1px solid var(--rule); padding: 28px 16px 40px; }
+  .db-es-r { grid-template-columns: minmax(0, 1fr); }
+  .db-es-r.new::before { left: -10px; }
+  .db-end-l h1 { font-size: 25px; line-height: 31px; }
+  .db-ck-t { font-size: 24px; line-height: 30px; }
+  .db-ck-go { font-size: 19px; }
+  .db-ck-go kbd, .db-ck-later kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .db-ck-res, .db-es-w.checking i { animation: none; } }
 
 /* The skills page, written the same way. */
 .sc { font-size: 13px; line-height: 18px; color: var(--quiet); }

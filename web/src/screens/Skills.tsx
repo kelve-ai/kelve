@@ -13,7 +13,6 @@ import { ApiError, post } from '../api/client'
 import type { CheckRun, PartCheck, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
 import { Wait } from './SkillsWait'
 import { hrefOf, type Route } from '../routes'
-import { Character } from '../ui/Character'
 import { Btn, Dialog, Segmented, Toast } from '../ui/kit'
 import { Markdown } from '../ui/markdown'
 import { Writer } from '../ui/Writer'
@@ -101,7 +100,6 @@ function SkillsPage({ route, example }: { route: Extract<SkillsRoute, { screen: 
 function Empty({ example }: { example?: boolean }) {
   return (
     <div className="sk-empty">
-      <Character size={120} move="idle" />
       <h1>No skills yet</h1>
       <p>Teach your agent something in a debrief, and it goes into a skill.</p>
       <div className="sk-acts">
@@ -165,6 +163,7 @@ const LABEL: Record<PartCheck, string> = {
   works: 'Works',
   noDifference: 'Makes no difference',
   failed: 'Failed',
+  held: 'Held in your work',
 }
 
 /** A part's state: a dot, and its word. */
@@ -413,7 +412,6 @@ function Running({ run, onStop }: { run: CheckRun; onStop: () => void }) {
   if (run.waiting) {
     return (
       <div className="sk-note sk-running">
-        <Character size={56} move="idle" />
         <span className="sk-st waiting" role="status">
           <i className="sk-dot" aria-hidden="true" />
           Waiting for your agent
@@ -430,7 +428,6 @@ function Running({ run, onStop }: { run: CheckRun; onStop: () => void }) {
   }
   return (
     <div className="sk-note sk-running">
-      <Character size={56} move="work" />
       <span className="sk-st checking" role="status">
         <i className="sk-dot sk-dot-spin" aria-hidden="true" />
         Checking {what}

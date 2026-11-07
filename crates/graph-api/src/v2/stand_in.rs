@@ -24,7 +24,7 @@ use serde::Deserialize;
 use super::{
     Account, Allowance, Character, Credential, Deleted, Estimate, HandleAsk, HandleCheck,
     ModelOffer, NO_RUNS_LEFT, PageSettings, Paused, RunRequest, RunResult, RunState, RunStatus,
-    Score, Scores, SignedIn, SkillFile, TaskProgress, TaskState, Verdict, handle,
+    Score, ScoredOn, Scores, SignedIn, SkillFile, TaskProgress, TaskState, Verdict, handle,
 };
 use crate::{Problem, SignInCode, pkce_challenge};
 
@@ -719,6 +719,11 @@ fn result_of(r: &Run) -> RunResult {
     let standard = possible * 2 / 3;
     let passed = (standard + better).saturating_sub(worse).min(possible);
     let gain = f64::from(better * 15) / f64::from(n.max(1)) * 1.2;
+    let verified = better * 2 > n;
+    // A stand-in's shape of the real headline: superiority rises with the
+    // tasks won less those lost, and the placebo gains a steady six points.
+    let superiority =
+        (0.5 + (f64::from(better) - f64::from(worse)) / f64::from(n.max(1)) / 2.0).clamp(0.0, 1.0);
     RunResult {
         kind: e.kind.clone(),
         kind_name,
@@ -735,8 +740,17 @@ fn result_of(r: &Run) -> RunResult {
         gain,
         gain_low: gain - 9.0,
         gain_high: gain + 9.0,
-        verified: better * 2 > n,
+        verified,
         judge_counted: true,
+        superiority,
+        p: if verified { 0.01 } else { 0.4 },
+        by_chance: f64::from(n) * 0.07,
+        placebo_gain: Some(6.0),
+        clears_placebo: Some(gain - 9.0 > 6.0),
+        cost_ratio: Some(1.18),
+        basics_passed: n * 3,
+        basics_possible: n * 3,
+        scored_on: ScoredOn::default(),
         finished: Timestamp::now(),
     }
 }
@@ -801,6 +815,7 @@ fn step(held: &mut Held, id: &str) -> bool {
                 id: id_,
                 run: id.into(),
                 published: false,
+                superseded: false,
                 result,
             });
         }

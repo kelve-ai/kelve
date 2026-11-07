@@ -1,5 +1,5 @@
-//! Home (docs/skills.md): the person's agent, what it asks of them in its
-//! own words, if anything, what waits for it, and what happened lately, a day at a time.
+//! Home (docs/skills.md): the person's agent and how far it's come, the one
+//! thing to do next, if anything, and what happened lately, a day at a time.
 //! Read from what kelve keeps: debriefs and handovers, research and
 //! explanations asked for, and what happened in the person's skills.
 
@@ -10,7 +10,7 @@ use kelve_core::Timestamp;
 use kelve_core::character::Move;
 use kelve_core::skills::work::WorkKind;
 use kelve_core::views::{
-    ChecksWhen, HomeAsk, HomeAskKind, HomeDay, HomeState, HomeView, ServerEvent, TimelineAct,
+    ChecksWhen, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, ServerEvent, TimelineAct,
     TimelineItem, TimelineKind,
 };
 
@@ -25,43 +25,12 @@ const HOLDING_MS: i64 = 10 * 60 * 1000;
 const CLOCK_MS: i64 = 3 * 60 * 60 * 1000;
 /// How far back the timeline goes.
 const DAYS: i64 = 14;
-/// The most lines on the timeline, and asks in the bubble.
+/// The most lines on the timeline.
 const MOST_LINES: usize = 40;
-const MOST_ASKS: usize = 3;
-/// How long a working agent says one thing before the next.
-const LINE_MS: i64 = 30 * 1000;
+/// How long what checks found shows as the next thing to do: a day.
+const BACK_MS: i64 = 24 * 60 * 60 * 1000;
 /// The hint that says the person has seen the example.
 const SEEN_EXAMPLE: &str = "example";
-
-/// What a working agent says, one at a time, in turn.
-pub const WORKING_LINES: [&str; 18] = [
-    "I’m working on what you asked.",
-    "Hold my tea.",
-    "Reading the instructions. Fine, skimming them.",
-    "Thinking. It looks a lot like staring.",
-    "Naming things. The hard part.",
-    "Just one more file.",
-    "Nearly there. I say that a lot.",
-    "Making it work first. Making it nice after.",
-    "Measure twice, cut once. Then measure again.",
-    "Whoever wrote this had a long day. No judgement.",
-    "Don’t mind me. Carry on.",
-    "Go on, put the kettle on. I’ve got this.",
-    "Finding out why that was there.",
-    "If anyone asks, this was always the plan.",
-    "No, this is the quick way.",
-    "Turning it off and on again, in my head.",
-    "I’ve got a good feeling about this one.",
-    "Moving things about until they’re right.",
-];
-
-/// What a working agent says at a moment.
-fn working_line(now_ms: i64) -> &'static str {
-    let turn = now_ms
-        .div_euclid(LINE_MS)
-        .rem_euclid(WORKING_LINES.len() as i64);
-    WORKING_LINES[turn as usize]
-}
 
 /// The day the person said "Not now" to putting kelve's hook back: it's
 /// asked again the next day.
@@ -73,6 +42,27 @@ pub fn hook_later(app: &Shared) {
         *later = Some(app.config.today());
     }
     app.publish(ServerEvent::Debriefs);
+}
+
+/// The most things kept as put off: the oldest go first.
+const MOST_PUT_OFF: usize = 40;
+
+/// The person put off the next thing to do on home: the one after it is
+/// next, until something new comes.
+pub async fn put_off(app: &Shared, id: &str) -> ApiResult<()> {
+    if id == "hook" {
+        hook_later(app);
+        return Ok(());
+    }
+    let mut settings = (*app.settings()).clone();
+    if !settings.put_off.iter().any(|p| p == id) {
+        settings.put_off.push(id.to_string());
+        let over = settings.put_off.len().saturating_sub(MOST_PUT_OFF);
+        settings.put_off.drain(..over);
+        app.save_settings(settings).await?;
+    }
+    app.publish(ServerEvent::Debriefs);
+    Ok(())
 }
 
 fn hook_put_off(app: &Shared) -> bool {
@@ -97,17 +87,6 @@ fn hook_gone(app: &Shared, heard: bool) -> Option<&'static str> {
     };
     let there = crate::hooks::installed(agent, &app.config.agents_home, &app.config.claude_dir);
     (heard && !there).then(|| agent.shown())
-}
-
-/// A count as a word, for what the agent says: "Two things for you."
-fn counted(n: usize) -> String {
-    const WORDS: [&str; 10] = [
-        "No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
-    ];
-    WORDS
-        .get(n)
-        .map(|w| (*w).to_string())
-        .unwrap_or_else(|| n.to_string())
 }
 
 fn at(ms: i64) -> Timestamp {
@@ -182,153 +161,203 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             .is_empty()
         || !kelve_store::home::small(&mut conn, 0, 1).await?.is_empty();
 
-    // What it asks of the person.
-    let mut asks = Vec::new();
+    // The one thing to do next: the first of these that's there, and that
+    // the person hasn't put off.
+    let mut nexts: Vec<HomeNext> = Vec::new();
+    let make =
+        |id: String, kind, title: String, sub: String, to: Option<String>, alt: &str| HomeNext {
+            id,
+            kind,
+            title,
+            sub,
+            to,
+            alt: alt.to_string(),
+        };
+    // Something needs fixing.
     let hook = hook_gone(app, heard).filter(|_| !hook_put_off(app));
     if let Some(agent) = hook {
-        asks.push(HomeAsk {
-            id: "hook".into(),
-            kind: HomeAskKind::Hook,
-            text: format!(
-                "kelve’s hook is gone from {agent}’s settings, so I can’t send you debriefs."
-            ),
-            action: Some("Put it back".into()),
-            to: None,
-            main: true,
-            alt: Some("Not now".into()),
-        });
+        nexts.push(make(
+            "hook".into(),
+            HomeAskKind::Hook,
+            "Put kelve’s hook back".into(),
+            format!("It’s gone from {agent}’s settings, so I can’t send you debriefs."),
+            None,
+            "Not now",
+        ));
     }
     let failed: Vec<_> = debriefs.iter().filter(|d| d.state == "failed").collect();
     for d in &failed {
-        asks.push(HomeAsk {
-            id: format!("again:{}", d.id),
-            kind: HomeAskKind::Stalled,
-            text: format!(
-                "I stopped before finishing the debrief for {}.",
+        nexts.push(make(
+            format!("again:{}", d.id),
+            HomeAskKind::Stalled,
+            format!(
+                "Ask me again to write up {}",
                 title_of(&d.title, &mut conn, d.handover).await?
             ),
-            action: Some("Ask me again".into()),
-            to: None,
-            main: false,
-            alt: None,
-        });
+            "I stopped before I finished its debrief.".into(),
+            None,
+            "Not now",
+        ));
     }
+    // A debrief to go through.
     for d in debriefs.iter().filter(|d| d.state == "ready") {
         let left = crate::debriefs::left(app, d.id).await?;
         let ready = kelve_store::home::research_ready(&mut conn, d.id).await?;
-        let (text, action) = if ready {
+        let (title, sub) = if ready {
             (
-                format!("I looked into what you asked about {}.", d.title),
-                "Read it",
+                format!("Read what I found for {}", d.title),
+                "You asked me to look into something in its debrief.".to_string(),
             )
         } else if left == 0 {
-            (format!("I finished {}.", d.title), "Read the debrief")
-        } else {
             (
+                format!("Read the debrief of {}", d.title),
+                "What I did, and nothing to teach me this time.".to_string(),
+            )
+        } else {
+            let minutes = (left * 3).div_ceil(4).max(1);
+            (
+                format!("Debrief {}", d.title),
                 format!(
-                    "I finished {}. I made {} you could teach me from.",
-                    d.title,
-                    match left {
-                        1 => "a choice".to_string(),
-                        n => format!("{n} choices"),
+                    "{} you could teach me from. About {}.",
+                    if left == 1 {
+                        "1 choice".to_string()
+                    } else {
+                        format!("{left} choices")
+                    },
+                    if minutes == 1 {
+                        "1 minute".to_string()
+                    } else {
+                        format!("{minutes} minutes")
                     }
                 ),
-                "Read the debrief",
             )
         };
-        asks.push(HomeAsk {
-            id: format!("debrief:{}", d.id),
-            kind: HomeAskKind::Debrief,
-            text,
-            action: Some(action.into()),
-            to: Some(format!("debrief/{}", d.id)),
-            main: false,
-            alt: None,
-        });
+        nexts.push(make(
+            format!("debrief:{}", d.id),
+            HomeAskKind::Debrief,
+            title,
+            sub,
+            Some(format!("debrief/{}", d.id)),
+            "Not this one",
+        ));
     }
-    if let Some((skill, n)) = unchecked.first() {
-        asks.push(HomeAsk {
-            id: format!("check:{skill}"),
-            kind: HomeAskKind::Check,
-            text: format!(
-                "I can check {} new {} {} on your past work.",
-                n,
-                titled(skill),
-                if *n == 1 { "part" } else { "parts" }
-            ),
-            action: Some(if *n == 1 { "Check it" } else { "Check them" }.into()),
-            to: Some(format!("skills/{skill}")),
-            main: false,
-            alt: None,
-        });
-    }
-    if fits_ready > 0 {
-        asks.push(HomeAsk {
-            id: "fits".into(),
-            kind: HomeAskKind::Fits,
-            text: if fits_ready == 1 {
-                "I redid a past task twice, once with your skills. Which would you rather keep?".into()
+    // What checks found lately, when some of it changed nothing.
+    for c in kelve_store::home::checked_since(&mut conn, now - BACK_MS)
+        .await?
+        .into_iter()
+        .filter(|c| c.not > 0)
+    {
+        let skill = titled(&c.name);
+        let of = c.works + c.not;
+        let sub = if c.works == 0 {
+            format!(
+                "None of the {of} {skill} parts I checked changed what I do on your past tasks. A part with an example of what to do usually holds."
+            )
+        } else {
+            format!(
+                "{} of the {of} {skill} parts I checked {} what I do. {}",
+                c.works,
+                if c.works == 1 { "changes" } else { "change" },
+                match (c.not, c.first_not.as_deref()) {
+                    (1, Some(h)) => format!("“{h}” changed nothing: rewrite it, or let it go."),
+                    (1, None) => "One changed nothing: rewrite it, or let it go.".to_string(),
+                    (n, _) => format!("{n} changed nothing: rewrite them, or let them go."),
+                }
+            )
+        };
+        let address = if c.root.is_empty() {
+            c.name.clone()
+        } else {
+            c.skill.to_string()
+        };
+        nexts.push(make(
+            format!("back:{}:{}", c.skill, c.latest),
+            HomeAskKind::Check,
+            if c.works == 0 {
+                format!("Look again at your {skill} parts")
             } else {
-                format!(
-                    "I redid {} past tasks twice, once with your skills. Which would you rather keep?",
-                    counted(fits_ready as usize).to_lowercase()
-                )
+                "See what held".to_string()
             },
-            action: Some("Pick one".into()),
-            to: Some("agent/fits".into()),
-            main: false,
-            alt: None,
-        });
+            sub,
+            Some(format!("skills/{address}")),
+            "Later",
+        ));
+    }
+    // Two versions of past work to pick between.
+    if fits_ready > 0 {
+        nexts.push(make(
+            format!("fits:{fits_ready}"),
+            HomeAskKind::Fits,
+            "Pick the one you’d keep".into(),
+            if fits_ready == 1 {
+                "I redid one of your past tasks twice, once with your skills. You don’t know which is which.".into()
+            } else {
+                format!("I redid {fits_ready} of your past tasks twice, once with your skills. You don’t know which is which.")
+            },
+            Some("agent/fits".into()),
+            "Later",
+        ));
     }
     // What they taught that goes against a part: theirs to choose.
     for (name, id) in kelve_store::candidates::against_waiting(&mut conn).await? {
-        asks.push(HomeAsk {
-            id: format!("against:{id}"),
-            kind: HomeAskKind::Check,
-            text: format!(
-                "Something you taught goes against your {name} skill. Which should I keep?"
+        nexts.push(make(
+            format!("against:{id}"),
+            HomeAskKind::Check,
+            format!("Choose what your {} skill keeps", titled(&name)),
+            "Something you taught goes against a part of it.".into(),
+            Some(format!("skills/{name}")),
+            "Later",
+        ));
+    }
+    // New parts, when checks wait for the person's yes.
+    if let Some((skill, n)) = unchecked.first() {
+        let runs = n * 2 * crate::skill_checks::TASKS;
+        nexts.push(make(
+            format!("check:{skill}:{n}"),
+            HomeAskKind::Check,
+            format!(
+                "Check {n} new {} {}",
+                titled(skill),
+                if *n == 1 { "part" } else { "parts" }
             ),
-            action: Some("Choose".into()),
-            to: Some(format!("skills/{name}")),
-            main: false,
-            alt: None,
-        });
+            format!(
+                "I redo {} of your past tasks, with and without {}: about {runs} runs, when I’m next free. Your own work isn’t touched.",
+                crate::skill_checks::TASKS,
+                if *n == 1 { "it" } else { "each part" }
+            ),
+            Some(format!("skills/{skill}")),
+            "Not now",
+        ));
     }
-    // What it's getting better at first: what's next there, when nothing
-    // else is asked. With nothing chosen yet, it asks once there's work behind it.
-    let quiet_otherwise = asks.is_empty();
-    let first_says = first.as_ref().map(kelve_core::first_skill::words);
-    if let Some((_, Some(next))) = &first_says {
-        if asks.len() < MOST_ASKS {
-            asks.push(HomeAsk {
-                id: "first".into(),
-                kind: HomeAskKind::Fits,
-                text: next.text.clone(),
-                action: next.action.map(str::to_string),
-                to: next.to.clone(),
-                main: false,
-                alt: None,
-            });
+    // What it's getting better at first: the next step there.
+    match first.as_ref().and_then(kelve_core::first_skill::next) {
+        Some(n) => {
+            let f = first.as_ref();
+            nexts.push(make(
+                format!(
+                    "first:{}:{}:{}",
+                    n.to,
+                    f.map_or(0, |f| f.picked),
+                    f.map_or(0, |f| f.of)
+                ),
+                HomeAskKind::First,
+                n.title,
+                n.sub,
+                Some(n.to),
+                "Not yet",
+            ));
         }
-    } else if first.is_none() && quiet_otherwise && debriefs.iter().any(|d| d.state == "sent") {
-        asks.push(HomeAsk {
-            id: "first".into(),
-            kind: HomeAskKind::Fits,
-            text: "What should I get better at first? You can test what you’ve taught me sooner if it’s one kind of work.".into(),
-            action: Some("Pick one".into()),
-            to: Some("agent/first".into()),
-            main: false,
-            alt: None,
-        });
-    }
-    let first_alone = quiet_otherwise
-        .then(|| first_says.as_ref().map(|(say, _)| say.clone()))
-        .flatten();
-    asks.truncate(MOST_ASKS);
-    if !asks.iter().any(|a| a.main)
-        && let Some(first) = asks.first_mut()
-    {
-        first.main = true;
+        None if first.is_none() && debriefs.iter().any(|d| d.state == "sent") => {
+            nexts.push(make(
+                "pick-first".into(),
+                HomeAskKind::First,
+                "Pick what I get better at first".into(),
+                "You can test what you’ve taught me sooner if it’s one kind of work.".into(),
+                Some("agent/first".into()),
+                "Not now",
+            ));
+        }
+        None => {}
     }
 
     // What waits for it, in its words.
@@ -351,31 +380,38 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             title_of(&d.title, &mut conn, d.handover).await?
         ));
     }
-    let then = |when: &str| match waiting.as_slice() {
-        [] => String::new(),
-        [one] => format!(" {when}, I’ll {one}."),
-        [first, rest @ ..] => format!(" {when}, I’ll {first}, and {}.", rest.join(", ")),
-    };
-
-    let start_now = if waiting.is_empty() {
-        ""
-    } else {
-        " To start now, tell me: Do kelve’s jobs."
-    };
+    if !waiting.is_empty() && !working {
+        let list = match waiting.as_slice() {
+            [one] => one.clone(),
+            [first, rest @ ..] => format!("{first}, and {}", rest.join(", ")),
+            [] => String::new(),
+        };
+        nexts.push(make(
+            format!("jobs:{}", waiting.len()),
+            HomeAskKind::Jobs,
+            "Tell me to do kelve’s jobs".into(),
+            format!("Next time I work, I’ll {list}. To start now, tell me: Do kelve’s jobs."),
+            None,
+            "Later",
+        ));
+    }
 
     let name = crate::your_agent::shown_name(app);
-    let new_here = !ever && !working && asks.is_empty();
+    let new_here = !ever && !working && nexts.is_empty();
     if new_here && !app.settings().hints.iter().any(|h| h == SEEN_EXAMPLE) {
-        asks.push(HomeAsk {
-            id: "example".into(),
-            kind: HomeAskKind::Debrief,
-            text: "Want to see what that looks like first?".into(),
-            action: Some("Try the example".into()),
-            to: Some("debrief/example".into()),
-            main: true,
-            alt: None,
-        });
+        nexts.push(make(
+            "example".into(),
+            HomeAskKind::Debrief,
+            "Try the example".into(),
+            "Give me something to do, as you usually would, and I’ll show you what I did here. Or see what that looks like first.".into(),
+            Some("debrief/example".into()),
+            "Not now",
+        ));
     }
+    let settings = app.settings();
+    let next = nexts
+        .into_iter()
+        .find(|n| !settings.put_off.contains(&n.id));
     let state = if new_here {
         HomeState::Empty
     } else if hook.is_some() || !failed.is_empty() {
@@ -385,66 +421,14 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     } else {
         HomeState::Normal
     };
-    let (say, status, moving) = match state {
-        HomeState::Empty if first_alone.is_some() => (
-            first_alone.clone().unwrap_or_default(),
-            "New here".to_string(),
-            Move::Wave,
-        ),
-        HomeState::Empty => (
-            format!(
-                "Hello. I’m {}. Give me something to do, as you usually would, and I’ll show you what I did here.",
-                if name == "Your agent" {
-                    "your agent"
-                } else {
-                    name.as_str()
-                }
-            ),
-            "New here".to_string(),
-            Move::Wave,
-        ),
-        HomeState::Attention => (
-            if hook.is_some() {
-                "Something needs fixing.".to_string()
-            } else if asks.len() == 1 {
-                "One thing for you.".to_string()
-            } else {
-                "A few things for you.".to_string()
-            },
-            "Needs you".to_string(),
-            Move::Idle,
-        ),
-        HomeState::Working => (
-            format!("{}{}", working_line(now), then("When I hand it over")),
-            "Working".to_string(),
-            Move::Work,
-        ),
-        HomeState::Normal => (
-            match asks.len() {
-                // What it says about its first skill, when that's all it has to say.
-                _ if first_alone.is_some() && waiting.is_empty() => {
-                    first_alone.clone().unwrap_or_default()
-                }
-                // Nothing to ask of them, so it doesn't speak to them: only
-                // what it does next, if anything's waiting for it.
-                0 => format!("{}{}", then("Next time I work").trim_start(), start_now),
-                n => format!(
-                    "{} {} for you.{}{}",
-                    counted(n),
-                    if n == 1 { "thing" } else { "things" },
-                    then("Next time I work"),
-                    start_now
-                ),
-            },
-            if asks.is_empty() {
-                "All set"
-            } else {
-                "Waiting for you"
-            }
-            .to_string(),
-            Move::Idle,
-        ),
+    let (status, moving) = match state {
+        HomeState::Empty => ("New here", Move::Wave),
+        HomeState::Attention => ("Needs you", Move::Idle),
+        HomeState::Working => ("Working", Move::Work),
+        HomeState::Normal if next.is_some() => ("Waiting for you", Move::Idle),
+        HomeState::Normal => ("All set", Move::Idle),
     };
+    let status = status.to_string();
 
     // What happened, a day at a time.
     let mut items: Vec<TimelineItem> = Vec::new();
@@ -535,6 +519,25 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             squares: Vec::new(),
         });
     }
+    for h in kelve_store::home::held_events(&mut conn, since, 20).await? {
+        items.push(TimelineItem {
+            id: format!("held:{}", h.debrief),
+            kind: TimelineKind::Held,
+            title: format!(
+                "Followed {} you taught it in {}",
+                if h.held == 1 {
+                    "1 thing".to_string()
+                } else {
+                    format!("{} things", h.held)
+                },
+                h.title
+            ),
+            at: at(h.at),
+            act: Some(TimelineAct::SeeIt),
+            to: Some(format!("debrief/{}", h.debrief)),
+            squares: Vec::new(),
+        });
+    }
     for r in &scored {
         items.push(TimelineItem {
             id: format!("score:{}", r.id),
@@ -553,17 +556,78 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     items.truncate(MOST_LINES);
     let days = by_day(app, items);
 
+    let meter = first.as_ref().map(kelve_core::first_skill::meter);
+    // The loop's reward, first: what the agent followed of what it was taught.
+    let held = {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::home::held_since(&mut conn, crate::your_agent::week_start(app)).await?
+    };
+    let held_line = (held > 0).then(|| {
+        format!(
+            "Followed {} you taught it this week.",
+            if held == 1 {
+                "1 thing".to_string()
+            } else {
+                format!("{held} things")
+            }
+        )
+    });
     Ok(HomeView {
         state,
         name,
         status,
         working_since,
-        say,
         moving,
-        asks,
+        next,
         days,
+        held_line,
         first_skill: first,
+        meter,
     })
+}
+
+/// What checks of the person's skills found since kelve's hook last told
+/// their agent, for it to tell them in a line before it starts: once, as
+/// they send it a message.
+pub async fn checks_for_agent(app: &Shared) -> ApiResult<String> {
+    let now = Utc::now().timestamp_millis();
+    let told = app.settings().checks_told;
+    let found = {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::home::checked_since(&mut conn, told.max(now - BACK_MS)).await?
+    };
+    if found.is_empty() {
+        return Ok(String::new());
+    }
+    let mut settings = (*app.settings()).clone();
+    settings.checks_told = now;
+    app.save_settings(settings).await?;
+    let lines: Vec<String> = found
+        .iter()
+        .map(|c| {
+            let skill = titled(&c.name);
+            let of = c.works + c.not;
+            let tail = match (c.not, c.first_not.as_deref()) {
+                (0, _) => ".".to_string(),
+                (1, Some(h)) => format!(
+                    ", and “{h}” changed nothing: they can rewrite it or let it go in kelve."
+                ),
+                (n, _) => format!(
+                    ", and {n} changed nothing: they can rewrite them or let them go in kelve."
+                ),
+            };
+            format!(
+                "kelve checked {of} of the person's {skill} {} on their past work: {} {} what you do{tail}",
+                if of == 1 { "part" } else { "parts" },
+                c.works,
+                if c.works == 1 { "changes" } else { "change" },
+            )
+        })
+        .collect();
+    Ok(format!(
+        "{}\nTell them this in a line before you start on what they asked.",
+        lines.join("\n")
+    ))
 }
 
 /// A debrief's title, or, before it's written, what was handed over.
@@ -630,29 +694,7 @@ mod tests {
             day_label(today - Duration::days(3), today),
             "Monday 2 November"
         );
-        assert_eq!(counted(2), "Two");
-        assert_eq!(counted(12), "12");
         assert_eq!(titled("rust"), "Rust");
         assert_eq!(titled("retrying-network-calls"), "Retrying network calls");
-    }
-
-    #[test]
-    fn a_working_agent_says_each_line_in_turn() {
-        let lines: std::collections::BTreeSet<_> = (0..WORKING_LINES.len() as i64)
-            .map(|turn| working_line(turn * LINE_MS))
-            .collect();
-        assert_eq!(lines.len(), WORKING_LINES.len(), "each once");
-        assert_eq!(working_line(0), working_line(LINE_MS - 1));
-        assert_ne!(working_line(LINE_MS - 1), working_line(LINE_MS));
-        assert!(!working_line(-1).is_empty());
-    }
-
-    #[test]
-    fn what_a_working_agent_says_is_kelves_voice() {
-        for line in WORKING_LINES {
-            assert!(line.ends_with('.'), "{line}");
-            assert!(!line.contains('!'), "{line}");
-            assert!(line.len() < 60, "{line}");
-        }
     }
 }

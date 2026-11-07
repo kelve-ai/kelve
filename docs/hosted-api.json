@@ -1519,6 +1519,37 @@
             "type": "string",
             "description": "The version of the task bank it ran on."
           },
+          "basics_passed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The basics, the obvious job, passed with the person's skills, of how\nmany there were over its runs.",
+            "minimum": 0
+          },
+          "basics_possible": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "by_chance": {
+            "type": "number",
+            "format": "double",
+            "description": "How many tasks chance alone calls better, on average, under this\nrun's plan."
+          },
+          "clears_placebo": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the gain's low end clears the placebo's gain. None without\none."
+          },
+          "cost_ratio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "What the person's runs cost against the standard agent's: 1.2 is a\nfifth more. None when a cost isn't known."
+          },
           "finished": {
             "$ref": "#/components/schemas/Timestamp"
           },
@@ -1553,11 +1584,24 @@
             "type": "string",
             "description": "\"Sonnet 5.6\"."
           },
+          "p": {
+            "type": "number",
+            "format": "double",
+            "description": "The bank-level test's p: how often a gain this large would come from\nluck alone."
+          },
           "passed": {
             "type": "integer",
             "format": "int32",
             "description": "Hidden checks passed with the person's skills, of `possible`, and by\nthe standard agent over as many runs.",
             "minimum": 0
+          },
+          "placebo_gain": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "What a placebo skill gains on this bank, in points: what having any\nskill at all is worth. None until the bank has placebo runs."
           },
           "possible": {
             "type": "integer",
@@ -1570,10 +1614,19 @@
             "description": "How many times each task ran with the person's skills, most often.",
             "minimum": 0
           },
+          "scored_on": {
+            "$ref": "#/components/schemas/ScoredOn",
+            "description": "What the task scores counted."
+          },
           "standard_passed": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "superiority": {
+            "type": "number",
+            "format": "double",
+            "description": "How often one run of the person's agent did better than one run of\nthe standard agent on a task, over every task: 0.5 is no difference,\n0.75 is \"about 3 times in 4\"."
           },
           "tasks": {
             "type": "array",
@@ -1706,8 +1759,20 @@
           },
           "run": {
             "type": "string"
+          },
+          "superseded": {
+            "type": "boolean",
+            "description": "Whether a later published score on the same kind didn't beat it by\nmore than its uncertainty, so the page shows this one with \"no\nmeaningful change since\"."
           }
         }
+      },
+      "ScoredOn": {
+        "type": "string",
+        "description": "What a task's score counts: every hidden check, or only the blind spots,\nthe checks a standard agent gets wrong at least four times in ten, chosen\non its own calibration runs.",
+        "enum": [
+          "all_checks",
+          "blind_spots"
+        ]
       },
       "Scores": {
         "type": "object",

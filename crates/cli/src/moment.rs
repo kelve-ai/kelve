@@ -58,6 +58,10 @@ pub async fn run(
     if let Some(folder) = bench {
         let given = given_file(&m.session);
         let text = benched(&m, folder, &given);
+        if !text.is_empty() {
+            // The runner reads this back: the skills reached the agent.
+            let _ = std::fs::write(delivered_file(), "1");
+        }
         if let Some(out) = reply(agent, &on, &text) {
             anstream::println!("{out}");
         }
@@ -116,6 +120,13 @@ fn given_file(session: &str) -> PathBuf {
         .take(64)
         .collect();
     std::env::temp_dir().join(format!("kelve-bench-given-{session}.json"))
+}
+
+/// Where a benchmark run's hook says it handed skills over at all, for the
+/// runner to read back: a run where they never reached the agent isn't a
+/// score (research/benchmarks-and-loop.md, §3.3).
+pub fn delivered_file() -> PathBuf {
+    std::env::temp_dir().join("kelve-bench-delivered")
 }
 
 /// What a benchmark run's hook says, from the skills in `folder`, one

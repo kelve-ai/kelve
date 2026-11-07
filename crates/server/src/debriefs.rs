@@ -14,11 +14,11 @@ use kelve_core::Timestamp;
 use kelve_core::debrief::{self, Debrief, Decision, Origin};
 use kelve_core::skills::work::{WorkKind, kind_of};
 use kelve_core::views::{
-    AnswerState, AskedView, CaughtView, DebriefChangeView, DebriefDiffView, DebriefFile,
-    DebriefFolder, DebriefLine, DebriefLineKind, DebriefState, DebriefView, DecisionChoice,
-    DecisionStatus, DecisionView, DiffNote, ExplanationView, IdeaView, ItemLines, PartOfChange,
-    ResearchView, SendKind, SendLine, ServerEvent, SkillTarget, TeachingView, UsedPart,
-    WritingStep,
+    AnswerState, AskedView, CaughtView, CheckProgress, DebriefChangeView, DebriefCheck,
+    DebriefDiffView, DebriefFile, DebriefFolder, DebriefLine, DebriefLineKind, DebriefState,
+    DebriefView, DecisionChoice, DecisionStatus, DecisionView, DiffNote, ExplanationView, IdeaView,
+    ItemLines, PartCheck, PartOfChange, ResearchView, SendKind, SendLine, ServerEvent, SkillTarget,
+    TaughtPart, TeachingView, UsedPart, WritingStep,
 };
 use kelve_store::debriefs::{self as store, Decision as Row, Explanation, Research, Teaching};
 use kelve_store::handovers::{self, HandedFile, Handover};
@@ -362,6 +362,9 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     let first_skill_now = crate::your_agent::first_skill(app).await?;
     let l = load(app, id).await?;
     let mut conn = app.db.acquire().await?;
+    if l.row.state == "ready" || l.row.state == "sent" {
+        crate::counts::count_once_on(app, &mut conn, "debriefs.opened", &id.to_string()).await;
+    }
     let state = match l.row.state.as_str() {
         "writing" => DebriefState::Writing,
         "ready" => DebriefState::Ready,
@@ -410,6 +413,8 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         first_skill: first_skill_now,
         asked_how: l.row.asked_how,
         reached: u32::try_from(l.row.reached).unwrap_or(0),
+        became: Vec::new(),
+        check: None,
     };
     let files_word = match files {
         1 => "the file".to_string(),
@@ -606,13 +611,43 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         } else {
             None
         };
-        let works = match kelve_store::skills::by_name(&mut conn, "", &u.skill).await? {
-            Some(s) => kelve_store::skills::parts(&mut conn, s.id, false)
-                .await?
-                .iter()
-                .any(|p| p.heading == u.part && p.state == "works"),
-            None => false,
-        };
+        // The part it names, the person's own or the project's, by its
+        // heading normalised: whether it works, and that it held, or didn't.
+        let key = kelve_core::skills::normalise(&u.part);
+        let mut found = None;
+        for root in ["", l.row.root.as_str()] {
+            if let Some(s) = kelve_store::skills::by_name(&mut conn, root, &u.skill).await?
+                && let Some(p) = kelve_store::skills::parts(&mut conn, s.id, false)
+                    .await?
+                    .into_iter()
+                    .find(|p| p.key == key)
+            {
+                found = Some(p);
+                break;
+            }
+        }
+        let works = found.as_ref().is_some_and(|p| p.state == "works");
+        if let Some(p) = &found
+            && u.followed != debrief::Followed::DidntApply
+        {
+            kelve_store::skills::record_held(
+                &mut conn,
+                p.id,
+                id,
+                u.followed == debrief::Followed::Followed,
+                &u.how,
+            )
+            .await?;
+            if u.followed == debrief::Followed::Followed {
+                crate::counts::count_once_on(
+                    app,
+                    &mut conn,
+                    "parts.held",
+                    &format!("{}:{id}", p.id),
+                )
+                .await;
+            }
+        }
         used.push(UsedPart {
             skill: target(&u.skill, &u.skill, false),
             heading: u.part.clone(),
@@ -661,12 +696,17 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     view.approach = approach;
     view.skills = skills;
     view.on_send = on_send(&view, view.state == DebriefState::Sent);
+    if view.state == DebriefState::Sent {
+        let (became, check) = became(app, id).await?;
+        view.became = became;
+        view.check = check;
+    }
     Ok(view)
 }
 
 /// What a choice in how it went about the work is taught under: its title,
 /// so it stays with it as the debrief is brought up to date.
-fn approach_key(title: &str) -> String {
+pub(crate) fn approach_key(title: &str) -> String {
     format!("approach:{title}")
 }
 
@@ -1041,6 +1081,7 @@ pub async fn teach(
             words: kelve_core::redact::redact(words),
             taught,
             target: target.unwrap_or_default().to_string(),
+            candidate: None,
         },
     )
     .await?;
@@ -1278,6 +1319,8 @@ pub async fn send(app: &Shared, id: i64) -> ApiResult<DebriefView> {
             "This debrief was sent to your agent already.",
         ));
     }
+    crate::counts::count_on(app, &mut conn, "debriefs.sent").await;
+    {}
     drop(conn);
     v2jobs::queue(
         app,
@@ -1290,6 +1333,135 @@ pub async fn send(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     app.publish(ServerEvent::Debriefs);
     app.publish(ServerEvent::Asks);
     view(app, id).await
+}
+
+/// What a sent debrief taught, as the parts of skills it became, each with
+/// how its check is going; and checking those not checked yet, in the
+/// first skill that has any.
+async fn became(app: &Shared, id: i64) -> ApiResult<(Vec<TaughtPart>, Option<DebriefCheck>)> {
+    use kelve_core::skills::{PartKey, normalise};
+    use kelve_store::{candidates, checking, skills as kept};
+    let mut conn = app.db.acquire().await?;
+    let taught: Vec<Teaching> = store::teachings(&mut conn, id)
+        .await?
+        .into_iter()
+        .filter(|t| t.taught && !t.words.trim().is_empty())
+        .collect();
+    let mut out = Vec::new();
+    let mut skills_seen: Vec<kept::Skill> = Vec::new();
+    for t in &taught {
+        let candidate = match t.candidate {
+            Some(c) => candidates::get(&mut conn, c).await?,
+            None => None,
+        };
+        let skill = match candidate.as_ref().and_then(|c| c.skill) {
+            Some(s) => kept::get(&mut conn, s).await?,
+            None => None,
+        };
+        let placed = candidate.as_ref().is_some_and(|c| c.state == "accepted");
+        let heading = candidate.as_ref().map_or_else(
+            || {
+                t.words
+                    .lines()
+                    .find(|l| !l.trim().is_empty())
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string()
+            },
+            |c| c.heading.clone(),
+        );
+        let Some(skill) = skill.filter(|_| placed) else {
+            out.push(TaughtPart {
+                skill: String::new(),
+                skill_title: String::new(),
+                key: format!("taught:{}", t.key),
+                heading,
+                placed: false,
+                check: PartCheck::NotChecked,
+                hint: String::new(),
+                progress: None,
+            });
+            continue;
+        };
+        let rows = kept::parts(&mut conn, skill.id, false).await?;
+        let row = rows.iter().find(|r| r.key == normalise(&heading));
+        let being_done = crate::skill_checks::being_done(&mut conn, skill.id).await?;
+        let held = crate::your_agent::held_of(&mut conn, skill.id).await?;
+        let check = row.map_or(PartCheck::NotChecked, |r| {
+            crate::your_agent::check_of(
+                &r.state,
+                being_done.contains(&r.id),
+                held.get(&r.id).map_or(0, |h| h.0),
+            )
+        });
+        let progress = match row {
+            Some(r) if matches!(check, PartCheck::Waiting | PartCheck::Checking) => {
+                let (done, of) = checking::progress(&mut conn, r.id).await?;
+                Some(CheckProgress {
+                    done: u32::try_from(done).unwrap_or(0),
+                    of: u32::try_from(of).unwrap_or(0),
+                })
+            }
+            _ => None,
+        };
+        out.push(TaughtPart {
+            skill: address(&skill),
+            skill_title: crate::your_agent::title(app, &skill),
+            key: PartKey::new(&skill.name, &heading).to_string(),
+            heading,
+            placed: row.is_some(),
+            check,
+            hint: row.and_then(|r| r.note.clone()).unwrap_or_default(),
+            progress,
+        });
+        if !skills_seen.iter().any(|s| s.id == skill.id) {
+            skills_seen.push(skill);
+        }
+    }
+    drop(conn);
+    // Checking: the parts not checked yet, in the first skill with any.
+    let mut check = None;
+    for skill in &skills_seen {
+        let mine: Vec<&TaughtPart> = out
+            .iter()
+            .filter(|p| p.placed && p.skill == address(skill) && p.check == PartCheck::NotChecked)
+            .collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let offer = crate::skill_checks::offer(app, skill).await?;
+        let keys: Vec<String> = mine
+            .iter()
+            .filter(|p| offer.parts.iter().any(|o| o.key == p.key))
+            .map(|p| p.key.clone())
+            .collect();
+        let n = u32::try_from(keys.len()).unwrap_or(0);
+        check = Some(DebriefCheck {
+            skill: address(skill),
+            held: keys.is_empty().then(|| {
+                offer
+                    .held
+                    .clone()
+                    .unwrap_or_else(|| "This week’s checks are used up.".to_string())
+            }),
+            keys,
+            tasks: offer.tasks,
+            runs: offer.tasks * 2 * n,
+            when: offer.when,
+        });
+        break;
+    }
+    Ok((out, check))
+}
+
+/// A skill as the app addresses it: by name in the person's own skills,
+/// by number in a project's.
+fn address(skill: &kelve_store::skills::Skill) -> String {
+    if skill.root.is_empty() {
+        skill.name.clone()
+    } else {
+        skill.id.to_string()
+    }
 }
 
 /// Asks the agent for a debrief that failed, again.

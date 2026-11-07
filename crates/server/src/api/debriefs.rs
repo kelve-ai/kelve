@@ -15,7 +15,8 @@ pub async fn home(State(app): State<Shared>, _me: Me) -> ApiResult<Json<HomeView
     Ok(Json(crate::home::view(&app).await?))
 }
 
-/// "Not now", to an ask on home: asked again tomorrow.
+/// "Not now", to the next thing to do on home: the hook is asked about
+/// again tomorrow, and anything else once something new comes.
 #[derive(Debug, Deserialize)]
 pub struct LaterIn {
     pub ask: String,
@@ -26,9 +27,7 @@ pub async fn later(
     _me: Me,
     Json(later): Json<LaterIn>,
 ) -> ApiResult<Json<HomeView>> {
-    if later.ask == "hook" {
-        crate::home::hook_later(&app);
-    }
+    crate::home::put_off(&app, &later.ask).await?;
     Ok(Json(crate::home::view(&app).await?))
 }
 

@@ -305,8 +305,9 @@ struct Signs {
     chosen: Vec<(String, String)>,
     /// What the work was, in words, to find skills close to it.
     about: String,
-    /// A decision of the debrief, to lead back to it.
-    decisions: Vec<i64>,
+    /// The debrief's decisions, each with the key it's taught under, to
+    /// lead back to the one a part came from.
+    decisions: Vec<(i64, String)>,
 }
 
 async fn signs(app: &Shared, from: &From) -> ApiResult<Option<Signs>> {
@@ -409,10 +410,11 @@ async fn signs(app: &Shared, from: &From) -> ApiResult<Option<Signs>> {
                 .map(|(t, _)| t.words.as_str())
                 .collect::<Vec<_>>()
                 .join(" ");
-            let first = debriefs::decisions(&mut conn, *id)
+            let decisions: Vec<(i64, String)> = debriefs::decisions(&mut conn, *id)
                 .await?
-                .first()
-                .map(|x| x.id);
+                .into_iter()
+                .map(|x| (x.id, crate::debriefs::approach_key(&x.title)))
+                .collect();
             Some(Signs {
                 evidence: Vec::new(),
                 latest: 0,
@@ -426,7 +428,7 @@ async fn signs(app: &Shared, from: &From) -> ApiResult<Option<Signs>> {
                 kinds: kinds_of(paths.iter().map(String::as_str)),
                 chosen,
                 about: format!("{} {about}", d.title),
-                decisions: first.into_iter().collect(),
+                decisions,
             })
         }
     })
@@ -594,7 +596,9 @@ async fn keep(
     let agreed = matches!(from, From::Debrief(_));
     if let From::Debrief(id) = from {
         for placed in &learned.taught {
-            place_taught(app, *id, signs, placed, &ev_of(from, signs, &raw)).await?;
+            let mut ev = ev_of(from, signs, &raw);
+            ev.key = Some(placed.key.clone());
+            place_taught(app, *id, signs, placed, &ev).await?;
         }
     }
     // Where something waiting for the person shows: the debrief not yet
@@ -615,6 +619,7 @@ async fn keep(
         kind: from.word(),
         signs,
         raw: &raw,
+        key: None,
     };
     for a in &learned.additions {
         let Some(g) = skill_of(&a.skill) else {
@@ -698,6 +703,7 @@ fn ev_of<'a>(from: &From, signs: &'a Signs, raw: &'a [Evidence]) -> Ev<'a> {
         kind: from.word(),
         signs,
         raw,
+        key: None,
     }
 }
 
@@ -721,6 +727,7 @@ async fn place_taught(
     let Some(t) = found else {
         return Ok(());
     };
+    crate::counts::count(app, "parts.taught").await;
     let (body, reference) = learn::taught_part(&t.words, &placed.heading);
     let on_disk = files::all(app, Some(&signs.root));
     // The skill: a new one is made now, as they asked for it.
@@ -806,6 +813,8 @@ struct Ev<'a> {
     kind: &'static str,
     signs: &'a Signs,
     raw: &'a [Evidence],
+    /// The key of what was taught, when it was: the choice it came from.
+    key: Option<String>,
 }
 
 impl Ev<'_> {
@@ -827,7 +836,12 @@ impl Ev<'_> {
             // candidate's, so it isn't tied to the handover's file.
             handover: None,
             path: self.raw.first().map_or("", |e| e.path.as_str()),
-            decision: self.signs.decisions.first().copied(),
+            decision: self
+                .key
+                .as_deref()
+                .and_then(|k| self.signs.decisions.iter().find(|(_, dk)| dk == k))
+                .or(self.signs.decisions.first())
+                .map(|(id, _)| *id),
             text: said,
         }
     }

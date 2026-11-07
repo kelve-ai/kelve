@@ -93,9 +93,9 @@ test('nothing moves between the places and between settings’ sections', async 
       await page.goto(`/#/example/${path}`)
       await expect(page.locator(wait).first()).toBeVisible()
     }
+    // Home is one column in the middle of the page, so only the header has to stay put.
     await go('home', '.hm-me')
     const top = await header()
-    const left = (await at('.hm-me'))?.[0]
     for (const [path, wait] of [['skills', '.sk-item'], ['agent', '.ya-top']] as const) {
       await go(path, wait)
       expect(await header(), `the header on ${path} at ${width}`).toEqual(top)
@@ -104,7 +104,6 @@ test('nothing moves between the places and between settings’ sections', async 
     expect(await header(), `the header on settings at ${width}`).toEqual(top)
     const nav = await at('.sets-nav')
     const heading = await at('.sets-body > h2')
-    if (width > 900) expect((await at('.sets-nav'))?.[0], 'home and settings start at the same edge').toBe(left)
     for (const section of ['account', 'checks', 'reading', 'privacy', 'about']) {
       await go(`settings/${section}`, '.sets-nav')
       expect(await at('.sets-nav'), `its sections on ${section} at ${width}`).toEqual(nav)
@@ -112,4 +111,27 @@ test('nothing moves between the places and between settings’ sections', async 
       expect(await header(), `the header on ${section} at ${width}`).toEqual(top)
     }
   }
+})
+
+test('on home, ↵ does the next thing even after a click, and x puts it off', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/home?as=back')
+  const next = page.getByRole('region', { name: 'Next' })
+  await expect(next).toContainText('See what held')
+  // Clicking the Home tab leaves it focused: ↵ is still the next thing's.
+  await page.locator('.hd-nav a').first().click()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/example\/skills\/rust/)
+  // Reached by keyboard, a link does what it says.
+  await page.goto('/?example#/example/home?as=back')
+  await expect(next).toContainText('See what held')
+  await page.keyboard.press('Tab')
+  await page.locator('.hd-nav a').nth(1).focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/example\/skills$/)
+  // x puts it off.
+  await page.goto('/?example#/example/home?as=back')
+  await page.locator('body').click({ position: { x: 5, y: 600 } })
+  await page.keyboard.press('x')
+  await expect(next).toHaveCount(0)
 })

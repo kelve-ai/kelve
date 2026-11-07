@@ -38,6 +38,11 @@ progress: CheckProgress | null,
  */
 failed: PartFailed | null, 
 /**
+ * How often the agent followed it in real work, as debriefs said, and
+ * how often it didn't.
+ */
+held: number, missed: number, 
+/**
  * Where it came from, the latest first.
  */
 evidence: Array<PartEvidence>, };

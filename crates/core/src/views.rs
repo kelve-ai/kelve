@@ -451,6 +451,9 @@ pub enum PartCheck {
     NoDifference,
     /// The agent still got it wrong with it: it needs other words.
     Failed,
+    /// Not checked by a redo, but the agent followed it in real work, more
+    /// than once: it counts.
+    Held,
 }
 
 /// Where a part came from, as its margin says.
@@ -686,6 +689,10 @@ pub struct SkillPartView {
     pub progress: Option<CheckProgress>,
     /// When it failed: what happened, and clearer words from the agent.
     pub failed: Option<PartFailed>,
+    /// How often the agent followed it in real work, as debriefs said, and
+    /// how often it didn't.
+    pub held: u32,
+    pub missed: u32,
     /// Where it came from, the latest first.
     pub evidence: Vec<PartEvidence>,
 }
@@ -825,6 +832,49 @@ pub struct DebriefView {
     pub asked_how: bool,
     /// How far the person has gone through it, one thing at a time.
     pub reached: u32,
+    /// Once it's sent: each thing taught, as the part of a skill it became,
+    /// and how its check is going.
+    pub became: Vec<TaughtPart>,
+    /// Once they're in a skill: checking the parts it became that aren't
+    /// checked yet.
+    pub check: Option<DebriefCheck>,
+}
+
+/// Something taught in a debrief, as the part of a skill it became.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TaughtPart {
+    /// The skill, as the app addresses it, and as people read it.
+    pub skill: String,
+    pub skill_title: String,
+    /// The part's key, to check it, and its heading.
+    pub key: String,
+    pub heading: String,
+    /// Whether the agent has put it in the skill yet.
+    pub placed: bool,
+    pub check: PartCheck,
+    /// What the check found, in a line: "Better on 2 of 2 past tasks".
+    pub hint: String,
+    pub progress: Option<CheckProgress>,
+}
+
+/// Checking what a debrief taught, from its end.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DebriefCheck {
+    /// The skill, as the app addresses it.
+    pub skill: String,
+    /// The parts a check would take now.
+    pub keys: Vec<String>,
+    /// The past tasks each is redone on, and the runs of the agent it takes.
+    pub tasks: u32,
+    pub runs: u32,
+    /// When checks run, as the person set it.
+    pub when: ChecksWhen,
+    /// Why it can't be checked now, in a sentence, when it can't.
+    pub held: Option<String>,
 }
 
 /// A step the agent takes as it writes a debrief.
@@ -1164,7 +1214,8 @@ pub enum HomeState {
     Attention,
 }
 
-/// Home: the agent's bubble, what it asks, and what's happened.
+/// Home: the person's agent and how far it's come, the one thing to do
+/// next, if anything, and what's happened.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -1176,17 +1227,23 @@ pub struct HomeView {
     pub status: String,
     /// When it started working, for a clock.
     pub working_since: Option<Timestamp>,
-    /// What the agent says, in its own words.
-    pub say: String,
     /// How it moves.
     pub moving: Move,
-    pub asks: Vec<HomeAsk>,
+    /// The one thing to do next, when there's anything: the first of what
+    /// could be, in the order `home` keeps.
+    pub next: Option<HomeNext>,
     pub days: Vec<HomeDay>,
+    /// What held this week, in a line: "Followed 4 things you taught it this
+    /// week." None when nothing did.
+    pub held_line: Option<String>,
     /// What it's getting better at first, and how far along that is.
     pub first_skill: Option<FirstSkillView>,
+    /// How far it's come, in a line beside it: "4 parts taught, 2 held. One
+    /// more and you can test me."
+    pub meter: Option<String>,
 }
 
-/// What a request in the agent's bubble is about, for its icon.
+/// What the next thing to do on home is about: what doing it does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -1199,25 +1256,29 @@ pub enum HomeAskKind {
     Hook,
     /// The agent stopped before it finished.
     Stalled,
+    /// What it's getting better at first.
+    First,
+    /// Jobs wait for the agent: the person can tell it to start.
+    Jobs,
 }
 
-/// Something the agent asks of the person, in its bubble.
+/// The one thing to do next on home, written as what the person would do,
+/// with a line on what it is and what it costs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct HomeAsk {
+pub struct HomeNext {
+    /// What it is, to put it off: a new one has a new id.
     pub id: String,
     pub kind: HomeAskKind,
-    /// In the agent's words: "I finished Retry failed downloads. I made 4
-    /// choices you could teach me from."
-    pub text: String,
-    /// Its button, and where it leads, when it has one.
-    pub action: Option<String>,
+    /// "Debrief Retry failed downloads".
+    pub title: String,
+    /// "4 choices you could teach me from. About 4 minutes."
+    pub sub: String,
+    /// Where it leads; with none, kelve does it (`kind`).
     pub to: Option<String>,
-    /// Whether it's the main thing to do.
-    pub main: bool,
-    /// A second, quieter choice: "Not now".
-    pub alt: Option<String>,
+    /// What putting it off says: "Not now".
+    pub alt: String,
 }
 
 /// A day on home's timeline.
@@ -1249,6 +1310,8 @@ pub enum TimelineKind {
     Small,
     /// A debrief the agent couldn't write.
     Failed,
+    /// A piece of work in which parts the person taught held.
+    Held,
 }
 
 /// What a line on the timeline can do.

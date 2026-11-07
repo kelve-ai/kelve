@@ -165,15 +165,13 @@ pub async fn list(State(app): State<Shared>, _me: Me) -> ApiResult<Json<SkillsVi
     Ok(Json(view))
 }
 
-/// A part's state as the page shows it.
-fn check_of(state: &str, being_done: bool) -> PartCheck {
-    match state {
-        "running" if being_done => PartCheck::Checking,
-        "running" => PartCheck::Waiting,
-        "works" => PartCheck::Works,
-        "no_difference" => PartCheck::NoDifference,
-        "failed" => PartCheck::Failed,
-        _ => PartCheck::NotChecked,
+use crate::your_agent::check_of;
+
+/// What a part that held says: "Held in 3 pieces of your work".
+fn held_hint(held: i64) -> String {
+    match held {
+        1 => "Held in 1 piece of your work".to_string(),
+        n => format!("Held in {n} pieces of your work"),
     }
 }
 
@@ -203,13 +201,18 @@ async fn sections_of(
         Some(s) => skill_checks::being_done(&mut conn, s.id).await?,
         None => Vec::new(),
     };
+    let held = match skill {
+        Some(s) => crate::your_agent::held_of(&mut conn, s.id).await?,
+        None => Default::default(),
+    };
     let mut out = Vec::new();
     for section in parsed.sections() {
         let mut parts = Vec::new();
         for p in &section.parts {
             let row = stored.iter().find(|s| s.key == p.key);
+            let (held_n, missed_n) = row.and_then(|r| held.get(&r.id).copied()).unwrap_or((0, 0));
             let check = row.map_or(PartCheck::NotChecked, |r| {
-                check_of(&r.state, being_done.contains(&r.id))
+                check_of(&r.state, being_done.contains(&r.id), held_n)
             });
             let progress = match row {
                 Some(r) if matches!(check, PartCheck::Waiting | PartCheck::Checking) => {
@@ -262,9 +265,14 @@ async fn sections_of(
                 line: p.line as u32,
                 check,
                 kept: row.is_some_and(|r| r.kept),
-                hint: row.and_then(|r| r.note.clone()).unwrap_or_default(),
+                hint: match check {
+                    PartCheck::Held => held_hint(held_n),
+                    _ => row.and_then(|r| r.note.clone()).unwrap_or_default(),
+                },
                 progress,
                 failed,
+                held: u32::try_from(held_n).unwrap_or(u32::MAX),
+                missed: u32::try_from(missed_n).unwrap_or(u32::MAX),
                 evidence,
             });
         }
@@ -855,6 +863,10 @@ pub async fn fits_pick(
         .ok_or_else(|| ApiError::not_found("That pair isn’t here any more."))?;
     if !checks::pick(&mut conn, id, &input.picked).await? {
         return Err(ApiError::conflict("You picked one of this pair already."));
+    }
+    crate::counts::count_on(&app, &mut conn, "fits.picked").await;
+    if input.picked == pair.skills_on {
+        crate::counts::count_on(&app, &mut conn, "fits.picked_agent").await;
     }
     drop(conn);
     app.publish(ServerEvent::Skills);

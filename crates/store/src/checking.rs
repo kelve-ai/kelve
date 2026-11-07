@@ -45,15 +45,50 @@ pub async fn tasks_known(conn: &mut Conn) -> Result<i64> {
 /// The person started a check of a part on a past task, with others in
 /// `batch`: its id.
 pub async fn ask_in(conn: &mut Conn, part: i64, task: i64, batch: i64) -> Result<i64> {
+    ask_kind(conn, part, task, batch, "pair").await
+}
+
+/// A check of a kind: `pair`, or `first`, one run with the part on the
+/// work it was taught from.
+pub async fn ask_kind(
+    conn: &mut Conn,
+    part: i64,
+    task: i64,
+    batch: i64,
+    kind: &str,
+) -> Result<i64> {
     Ok(sqlx::query_scalar(
-        "insert into checks (part, task, batch, asked_at) values (?, ?, ?, ?) returning id",
+        "insert into checks (part, task, batch, kind, asked_at) values (?, ?, ?, ?, ?) returning id",
     )
     .bind(part)
     .bind(task)
     .bind(batch)
+    .bind(kind)
     .bind(now())
     .fetch_one(&mut *conn)
     .await?)
+}
+
+/// The batch a part's latest check started in, if any.
+pub async fn latest_batch(conn: &mut Conn, part: i64) -> Result<Option<i64>> {
+    Ok(
+        sqlx::query_scalar("select max(batch) from checks where part = ?")
+            .bind(part)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// The past tasks a part has been checked on, ever: not to redo for it.
+pub async fn tasks_tried(conn: &mut Conn, part: i64) -> Result<Vec<i64>> {
+    Ok(
+        sqlx::query_scalar(
+            "select distinct task from checks where part = ? and state != 'stopped'",
+        )
+        .bind(part)
+        .fetch_all(&mut *conn)
+        .await?,
+    )
 }
 
 /// How close each run of a check came to what the person kept.
@@ -376,7 +411,7 @@ mod tests {
         )
         .await
         .expect("task");
-        let id = checks::add_pick(&mut conn, task, "right")
+        let id = checks::add_pick(&mut conn, task, "right", None)
             .await
             .expect("pick");
         assert_eq!(pairs_waiting(&mut conn).await.expect("waiting"), 1);

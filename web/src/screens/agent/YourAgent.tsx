@@ -24,6 +24,7 @@ const SAYS: Record<PartCheck, string> = {
   checking: 'Checking now',
   noDifference: 'Makes no difference',
   notChecked: 'Not checked yet',
+  held: 'Held in your work',
 }
 
 const BRUSH = (
@@ -102,7 +103,9 @@ export function YourAgent({ example }: { example?: boolean }) {
               ? `There are no verified scores for ${first.label} yet, so your own picks are the proof.`
               : first.tasks > 0
                 ? `Better on ${first.better} of ${first.tasks} ${first.label} tasks.`
-                : 'A verified score, on secret tasks, that you can show anyone. It’s worth trying once you’ve picked it on your own work.'}</p>
+                : first.stage === 'noClear'
+                  ? `No clear difference from a standard agent on these tasks. They test what any expert would agree on, not your own way of working${p.fits ? `: you picked your agent in ${p.fits.picked} of ${p.fits.of} blind tests` : ''}. Keep teaching, and try again when a new model comes out.`
+                  : 'A verified score, on secret tasks, that you can show anyone. It’s worth trying once you’ve picked it on your own work.'}</p>
           </PathStep>
         </section>
       ) : (
@@ -120,7 +123,7 @@ export function YourAgent({ example }: { example?: boolean }) {
           <p className="ya-line">{first ? 'What you teach about anything else still goes in a skill, and your agent still uses it.' : 'Nothing yet. It comes from each debrief you go through.'}</p>
         ) : (
           <>
-            <p className="ya-line">A square for each part: green works, orange failed, violet is being checked, hollow violet is waiting for your agent, grey makes no difference, hollow isn’t checked yet.</p>
+            <p className="ya-line">A square for each part: green works, green with a dot held in your work, orange failed, violet is being checked, hollow violet is waiting for your agent, grey makes no difference, hollow isn’t checked yet.</p>
             <div className="ya-rows">
               {others.map((k) => {
                 const works = k.parts.filter((x) => x === 'works').length

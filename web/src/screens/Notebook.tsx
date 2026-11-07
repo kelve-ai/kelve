@@ -82,9 +82,12 @@ class Answer extends WidgetType {
 function AnswerBody({ a, calls }: { a: Asked; calls: Calls }) {
   const [shut, setShut] = useState(false)
   if (a.idea) {
+    // What it means, as the debrief said it, until your agent explains it in this code.
+    const meaning = (a.markdown ?? '').trim().replace(/^[a-z]/, (c) => c.toUpperCase())
     return (
       <div className="nb-found">
-        <Prose text={a.markdown ?? ''} />
+        <p className="nb-from">{a.state === 'ready' ? 'Explained in this code' : 'From the debrief'}</p>
+        <Prose text={meaning} />
         {a.explaining && <p className="nb-said">I’ll explain it in this code next time I work. To start now, tell me <span className="say-cmd">Do kelve’s jobs</span>.</p>}
         <div className="nb-ans-acts">
           {a.state !== 'ready' && !a.explaining && <button type="button" className="nb-q-a" onClick={() => calls.explain(a.idea ?? '')}>Explain it in this code</button>}
@@ -102,6 +105,7 @@ function AnswerBody({ a, calls }: { a: Asked; calls: Calls }) {
   }
   return (
     <div className="nb-found">
+      <p className="nb-from">What I found</p>
       {!shut && <Prose text={a.markdown.replace(/^\s*#{1,6}[^\n]*\n+/, '')} links />}
       <div className="nb-ans-acts">
         {shut ? <button type="button" className="nb-q-a" onClick={() => setShut(false)}>Show what I found</button> : <button type="button" className="nb-q-a" onClick={() => setShut(true)}>Hide this</button>}

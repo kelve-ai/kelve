@@ -17,15 +17,14 @@ const unique = (title: string) => `${title} ${Date.now().toString(36)}`
 const toEnd = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End'
 const page_ = (where: import('@playwright/test').Page) => where.locator('.st.now').getByRole('textbox', { name: /Your notes on/ })
 
-test('home asks you to read the debrief: you go through how it did the work, teach it, and send it', async ({ page }) => {
+test('home’s next line is the debrief: you go through how it did the work, teach it, and send it', async ({ page }) => {
   const title = unique('Retries that back off')
   const { id } = await debriefed(title)
   await signIn(page)
   await page.goto('/#/')
-  const bubble = page.getByRole('region', { name: 'From your agent' })
-  const ask = bubble.locator('.hm-ask').filter({ hasText: title })
-  await expect(ask).toContainText('2 choices you could teach me from')
-  await ask.getByRole('link', { name: 'Read the debrief' }).click()
+  const next = page.getByRole('region', { name: 'Next' })
+  await expect(next).toContainText('2 choices you could teach me from')
+  await next.getByRole('link', { name: `Debrief ${title}` }).click()
   await expect(page).toHaveURL(new RegExp(`#/debrief/${id}`))
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
   await expect(page.getByText('What I did')).toHaveCount(0)
@@ -86,13 +85,16 @@ test('home asks you to read the debrief: you go through how it did the work, tea
   await expect(fin.getByText('That’s one thing a standard agent was never told.')).toBeVisible()
   await expect(fin.getByText(/What you taught me goes into/)).toBeVisible()
   await page.keyboard.press('s')
-  await expect(page.getByText('You taught me 1 thing a standard agent was never told.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Sent to your agent' })).toBeVisible()
+  await expect(page.getByText('Use a crate for this')).toBeVisible()
+  // Before your agent puts it in a skill, there's nothing to check yet.
+  await expect(page.getByText(/^I’ll put it in your skill next time I work\. Then you can find out here/)).toBeVisible()
 
   // Home: done, a line on the timeline.
   await page.getByRole('link', { name: 'Back to home' }).click()
   const line = page.locator('.hm-row').filter({ hasText: title })
   await expect(line.getByRole('link', { name: 'Open' })).toBeVisible()
-  await expect(page.locator('.hm-ask').filter({ hasText: title })).toHaveCount(0)
+  await expect(page.locator('.hm-next').filter({ hasText: title })).toHaveCount(0)
 })
 
 test('you can go back to anything and change it, and a reload opens where you got to', async ({ page }) => {
@@ -586,7 +588,7 @@ test('home offers the example until you’ve opened it', async ({ page, browserN
     await expect(page.getByText('An example to try. Nothing here changes your skills.')).toBeVisible()
     await page.goto(`${fresh.base}/#/`)
     await page.reload()
-    await expect(page.getByText(/^Hello\. I’m /)).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Your agent' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Try the example' })).toHaveCount(0)
   } finally {
     fresh.stop()
@@ -596,13 +598,12 @@ test('home offers the example until you’ve opened it', async ({ page, browserN
 test('the example debrief, to try, changes nothing', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/home?as=empty')
-  await expect(page.getByText('Hello. I’m Sam’s agent.')).toBeVisible()
-  await page.getByRole('link', { name: 'Try the example' }).click()
+  await page.getByRole('region', { name: 'Next' }).getByRole('link', { name: 'Try the example' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Retry failed downloads with a growing wait' })).toBeVisible()
   // In kelve, the same, saying it's an example.
   await page.goto('/#/debrief/example')
   await expect(page.getByText('An example to try. Nothing here changes your skills.')).toBeVisible()
   await page.locator('.foot').getByRole('button', { name: /End here/ }).click()
   await page.locator('.fin2 .send').click()
-  await expect(page.getByText(/^You taught me|^Sent\. I’ve got it from here\./).first()).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Sent to your agent' })).toBeVisible()
 })

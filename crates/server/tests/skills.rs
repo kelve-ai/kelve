@@ -805,16 +805,14 @@ async fn fits_you_shows_two_results_blind_and_counts_the_picks() {
     let page = kelve_server::your_agent::page(&app).await.unwrap();
     assert_eq!((page.fits_ready, page.fits_open), (1, true));
     let home = kelve_server::home::view(&app).await.unwrap();
-    let ask = home
-        .asks
-        .iter()
-        .find(|a| a.kind == HomeAskKind::Fits)
-        .unwrap();
+    let next = home.next.unwrap();
+    assert_eq!(next.kind, HomeAskKind::Fits);
+    assert_eq!(next.title, "Pick the one you’d keep");
     assert_eq!(
-        ask.text,
-        "I redid a past task twice, once with your skills. Which would you rather keep?"
+        next.sub,
+        "I redid one of your past tasks twice, once with your skills. You don’t know which is which."
     );
-    assert_eq!(ask.to.as_deref(), Some("agent/fits"));
+    assert_eq!(next.to.as_deref(), Some("agent/fits"));
 
     let view = skills::fits(State(app.clone()), Me).await.unwrap().0;
     let pick = view.pick.unwrap();
@@ -858,7 +856,7 @@ async fn fits_you_shows_two_results_blind_and_counts_the_picks() {
     let page = kelve_server::your_agent::page(&app).await.unwrap();
     assert_eq!(page.fits_ready, 0);
     let home = kelve_server::home::view(&app).await.unwrap();
-    assert!(!home.asks.iter().any(|a| a.kind == HomeAskKind::Fits));
+    assert!(home.next.is_none_or(|n| n.kind != HomeAskKind::Fits));
 }
 
 /// When skill checks run, as the person sets it in settings.
@@ -881,7 +879,9 @@ async fn runs_used(app: &Shared) -> (u32, u32) {
 }
 
 fn home_offers_a_check(home: &kelve_core::views::HomeView) -> bool {
-    home.asks.iter().any(|a| a.kind == HomeAskKind::Check)
+    home.next
+        .as_ref()
+        .is_some_and(|n| n.kind == HomeAskKind::Check && n.id.starts_with("check:"))
 }
 
 #[tokio::test]
@@ -910,7 +910,7 @@ async fn asked_each_time_checks_wait_for_the_person_to_agree() {
     )
     .await
     .unwrap();
-    assert_eq!(runs_used(&app).await, (6, 10));
+    assert_eq!(runs_used(&app).await, (6, 20));
 }
 
 /// A check asked for has only been asked for. It says it's being done once
@@ -985,7 +985,7 @@ async fn when_the_agent_is_free_new_and_changed_parts_are_checked_without_asking
     assert!(!home_offers_a_check(
         &kelve_server::home::view(&app).await.unwrap()
     ));
-    assert_eq!(runs_used(&app).await, (6, 10));
+    assert_eq!(runs_used(&app).await, (6, 20));
 
     // Stopped, they wait for the person: looking again starts nothing.
     let _ = skills::stop(State(app.clone()), Me, UrlPath("rust".into()))
@@ -996,7 +996,7 @@ async fn when_the_agent_is_free_new_and_changed_parts_are_checked_without_asking
     assert_eq!(part(&view, "Never unwrap").check, PartCheck::NotChecked);
     assert_eq!(
         runs_used(&app).await,
-        (0, 10),
+        (0, 20),
         "stopped runs aren't counted"
     );
 
@@ -1039,7 +1039,7 @@ async fn never_offers_no_checks_and_says_so() {
         off.message,
         "Checks are off. To check new parts, turn them on in Settings, under Skill checks."
     );
-    assert_eq!(runs_used(&app).await, (0, 10));
+    assert_eq!(runs_used(&app).await, (0, 20));
 }
 
 #[tokio::test]
@@ -1101,4 +1101,68 @@ async fn the_weeks_runs_are_counted_and_no_more_are_started_past_them() {
         PartCheck::Waiting
     );
     assert_eq!(runs_used(&app).await, (6, 6));
+}
+
+#[tokio::test]
+async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
+    let app = with_rust().await;
+    let view = one(&app, "rust").await;
+    let works = part(&view, "Errors are one enum");
+    let nothing = part(&view, "Bad arguments exit 1");
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        let skill = kept::by_name(&mut conn, "", "rust").await.unwrap().unwrap();
+        let rows = kept::parts(&mut conn, skill.id, false).await.unwrap();
+        let id_of = |heading: &str| {
+            rows.iter()
+                .find(|r| r.heading == heading)
+                .map(|r| r.id)
+                .unwrap()
+        };
+        kept::checked(
+            &mut conn,
+            id_of(&works.heading),
+            "works",
+            Some("Better on 2 of 2 past tasks"),
+            None,
+        )
+        .await
+        .unwrap();
+        kept::checked(
+            &mut conn,
+            id_of(&nothing.heading),
+            "no_difference",
+            Some("The same on 2 of 2 past tasks"),
+            None,
+        )
+        .await
+        .unwrap();
+    }
+    // Home: what held, and the part that changed nothing, to rewrite or let go.
+    let home = kelve_server::home::view(&app).await.unwrap();
+    let next = home.next.clone().unwrap();
+    assert_eq!(next.kind, HomeAskKind::Check);
+    assert_eq!(next.title, "See what held");
+    assert_eq!(
+        next.sub,
+        "1 of the 2 Rust parts I checked changes what I do. “Bad arguments exit 1, the tool's own failures exit 2” changed nothing: rewrite it, or let it go."
+    );
+    assert_eq!(next.to.as_deref(), Some("skills/rust"));
+
+    // The agent hears of it once, as the person next writes to it.
+    let said = kelve_server::home::checks_for_agent(&app).await.unwrap();
+    assert!(
+        said.starts_with("kelve checked 2 of the person's Rust parts on their past work: 1 changes what you do, and “Bad arguments exit 1"),
+        "{said}"
+    );
+    assert!(said.ends_with("Tell them this in a line before you start on what they asked."));
+    assert_eq!(
+        kelve_server::home::checks_for_agent(&app).await.unwrap(),
+        ""
+    );
+
+    // Put off: it isn't the next thing again.
+    kelve_server::home::put_off(&app, &next.id).await.unwrap();
+    let home = kelve_server::home::view(&app).await.unwrap();
+    assert!(home.next.is_none_or(|n| n.id != next.id));
 }

@@ -2,7 +2,7 @@
 // kind of thing on home, on a soft tile in its colour. Never read aloud: the
 // words beside each say what it is.
 
-export type Pixel = 'debrief' | 'check' | 'skill' | 'score' | 'part' | 'small' | 'done' | 'hook' | 'stalled' | 'failed'
+export type Pixel = 'debrief' | 'check' | 'skill' | 'score' | 'part' | 'small' | 'done' | 'hook' | 'stalled' | 'failed' | 'held'
 
 const ART: Record<Pixel, string[]> = {
   debrief: ['.######.', '.#....#.', '.#.##.#.', '.#....#.', '.#.##.#.', '.#....#.', '.######.', '........'],
@@ -15,6 +15,7 @@ const ART: Record<Pixel, string[]> = {
   hook: ['..#..#..', '..#..#..', '.######.', '.######.', '..####..', '...##...', '...##...', '...##...'],
   stalled: ['........', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '........'],
   failed: ['........', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '........'],
+  held: ['########', '#......#', '#.....##', '#....##.', '#.#.##.#', '#.###..#', '#..#...#', '########'],
 }
 
 /** Each pixel of a picture as a path's square. */

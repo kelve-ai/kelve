@@ -4,7 +4,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { get, inExample, post } from '../../api/client'
 import type { HostedSignIn, HostedView, ScoreSquare, TaskSquare } from '../../api/types'
-import { Character } from '../../ui/Character'
 import { Btn, Spinner } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import '../../styles/hosted.css'
@@ -142,7 +141,6 @@ export function SignInSheet({ onClose, onDone }: { onClose: () => void; onDone: 
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="sheet hs-sheet" role="dialog" aria-modal="true" aria-labelledby={id} ref={sheet}>
         <div className="hs-sheet-top">
-          <Character size={64} move="wave" />
           <h2 id={id}>Sign in to kelve.ai</h2>
         </div>
         <div className="hs-why">

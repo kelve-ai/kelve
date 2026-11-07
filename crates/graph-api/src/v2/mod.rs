@@ -528,11 +528,65 @@ pub struct RunResult {
     /// be verified whatever the gain, and it says that instead.
     #[serde(default = "judge_counted")]
     pub judge_counted: bool,
+    /// How often one run of the person's agent did better than one run of
+    /// the standard agent on a task, over every task: 0.5 is no difference,
+    /// 0.75 is "about 3 times in 4".
+    #[serde(default = "half")]
+    pub superiority: f64,
+    /// The bank-level test's p: how often a gain this large would come from
+    /// luck alone.
+    #[serde(default = "one")]
+    pub p: f64,
+    /// How many tasks chance alone calls better, on average, under this
+    /// run's plan.
+    #[serde(default)]
+    pub by_chance: f64,
+    /// What a placebo skill gains on this bank, in points: what having any
+    /// skill at all is worth. None until the bank has placebo runs.
+    #[serde(default)]
+    pub placebo_gain: Option<f64>,
+    /// Whether the gain's low end clears the placebo's gain. None without
+    /// one.
+    #[serde(default)]
+    pub clears_placebo: Option<bool>,
+    /// What the person's runs cost against the standard agent's: 1.2 is a
+    /// fifth more. None when a cost isn't known.
+    #[serde(default)]
+    pub cost_ratio: Option<f64>,
+    /// The basics, the obvious job, passed with the person's skills, of how
+    /// many there were over its runs.
+    #[serde(default)]
+    pub basics_passed: u32,
+    #[serde(default)]
+    pub basics_possible: u32,
+    /// What the task scores counted.
+    #[serde(default)]
+    pub scored_on: ScoredOn,
     pub finished: Timestamp,
 }
 
 fn judge_counted() -> bool {
     true
+}
+
+fn half() -> f64 {
+    0.5
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+/// What a task's score counts: every hidden check, or only the blind spots,
+/// the checks a standard agent gets wrong at least four times in ten, chosen
+/// on its own calibration runs.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScoredOn {
+    #[default]
+    AllChecks,
+    BlindSpots,
 }
 
 impl RunResult {
@@ -556,6 +610,11 @@ pub struct Score {
     pub link: String,
     pub run: String,
     pub published: bool,
+    /// Whether a later published score on the same kind didn't beat it by
+    /// more than its uncertainty, so the page shows this one with "no
+    /// meaningful change since".
+    #[serde(default)]
+    pub superseded: bool,
     pub result: RunResult,
 }
 

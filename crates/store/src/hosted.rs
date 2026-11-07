@@ -18,10 +18,13 @@ pub struct Run {
     pub provider_name: String,
     pub state: String,
     pub score: Option<String>,
+    /// The score as the app last saw it, as JSON, so home can read it
+    /// without asking kelve.ai.
+    pub score_view: Option<String>,
     pub at: i64,
 }
 
-const RUN: &str = "select id, kind, kind_name, agent, agent_name, model, model_name, provider, provider_name, state, score, at from hosted_runs";
+const RUN: &str = "select id, kind, kind_name, agent, agent_name, model, model_name, provider, provider_name, state, score, score_view, at from hosted_runs";
 
 /// Keeps a run kelve.ai estimated, or the same again.
 pub async fn add(conn: &mut Conn, r: &Run) -> Result<()> {
@@ -56,14 +59,24 @@ pub async fn get(conn: &mut Conn, id: &str) -> Result<Option<Run>> {
     )
 }
 
-/// How a run stands now, and its score once it has one.
-pub async fn stands(conn: &mut Conn, id: &str, state: &str, score: Option<&str>) -> Result<()> {
-    sqlx::query("update hosted_runs set state = ?, score = coalesce(?, score) where id = ?")
-        .bind(state)
-        .bind(score)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
+/// How a run stands now, its score once it has one, and that score as the
+/// app saw it.
+pub async fn stands(
+    conn: &mut Conn,
+    id: &str,
+    state: &str,
+    score: Option<&str>,
+    view: Option<&str>,
+) -> Result<()> {
+    sqlx::query(
+        "update hosted_runs set state = ?, score = coalesce(?, score), score_view = coalesce(?, score_view) where id = ?",
+    )
+    .bind(state)
+    .bind(score)
+    .bind(view)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
@@ -135,6 +148,7 @@ mod tests {
             provider_name: "Anthropic".into(),
             state: "estimated".into(),
             score: None,
+            score_view: None,
             at: 0,
         }
     }
@@ -145,16 +159,22 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         add(&mut conn, &run("run1")).await.unwrap();
         assert_eq!(going(&mut conn).await.unwrap(), None);
-        stands(&mut conn, "run1", "running", None).await.unwrap();
+        stands(&mut conn, "run1", "running", None, None)
+            .await
+            .unwrap();
         assert_eq!(going(&mut conn).await.unwrap().unwrap().id, "run1");
         assert_eq!(all_going(&mut conn).await.unwrap().len(), 1);
-        stands(&mut conn, "run1", "finished", Some("s2"))
+        stands(&mut conn, "run1", "finished", Some("s2"), Some("{}"))
             .await
             .unwrap();
         let r = get(&mut conn, "run1").await.unwrap().unwrap();
         assert_eq!(
-            (r.state.as_str(), r.score.as_deref()),
-            ("finished", Some("s2"))
+            (
+                r.state.as_str(),
+                r.score.as_deref(),
+                r.score_view.as_deref()
+            ),
+            ("finished", Some("s2"), Some("{}"))
         );
         assert_eq!(going(&mut conn).await.unwrap(), None);
         crate::settings::put_secret(&mut conn, "keys.provider.anthropic", b"x")

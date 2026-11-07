@@ -6,15 +6,13 @@
 // reads as a document you write in, never a review to get through.
 
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CaughtView, DebriefChangeView, DebriefView, DecisionView, DiffNote, HomeView, IdeaView, ItemLines, SendLine, SkillsView, SkillTarget, SkillView, TeachingView } from '../api/types'
+import type { CaughtView, DebriefChangeView, DebriefView, DecisionView, DiffNote, IdeaView, ItemLines, SkillTarget, SkillView, TaughtPart, TeachingView } from '../api/types'
 import { post, postLeaving } from '../api/client'
-import { forgetIn, notesIn, exampleChange, exampleDebrief, explainIn, knowIn, leaveIn, lookIn, sendIn, takeBackIn, teachIn } from '../example/debriefs'
+import { checkIn, forgetIn, notesIn, exampleChange, exampleDebrief, explainIn, knowIn, leaveIn, lookIn, sendIn, takeBackIn, teachIn } from '../example/debriefs'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
-import { Character } from '../ui/Character'
 import { Spinner, useToast } from '../ui/kit'
 import { block, MarkingContext, type Marking, parse, Prose } from '../ui/markdown'
-import { type Pixel, PixelIcon } from '../ui/PixelIcon'
 import type { WriterHandle } from '../ui/Writer'
 import { START_NOW } from '../agentNow'
 import { Grip, usePaneWidths } from '../reader/widths'
@@ -37,6 +35,8 @@ type Act = {
   teach: (t: { key: string; words: string; taught: boolean; target: string | null }) => Promise<void>
   leave: (candidate: number, left: boolean) => Promise<void>
   takeBack: (key: string) => Promise<void>
+  /** Finds out if the parts a debrief became change what the agent does. */
+  check: (skill: string, keys: string[]) => Promise<void>
   send: () => Promise<void>
   again: () => Promise<void>
   askHow: () => Promise<void>
@@ -47,7 +47,7 @@ type Act = {
 
 export function Debrief({ id, example }: { id: string; example?: boolean }) {
   const local = example || id === 'example'
-  const loaded = useLoad<DebriefView>(local ? null : `/api/debriefs/${id}`, ['debriefs', 'spec'])
+  const loaded = useLoad<DebriefView>(local ? null : `/api/debriefs/${id}`, ['debriefs', 'spec', 'skills'])
   const [mock, setMock] = useState<DebriefView | null>(() => (local ? exampleDebrief(id, params().get('as')) : null))
   const [mine, setMine] = useState<DebriefView | null>(null)
   const [justSent, setJustSent] = useState(params().has('sent'))
@@ -73,6 +73,12 @@ export function Debrief({ id, example }: { id: string; example?: boolean }) {
         teach: async (t) => setMock((m) => m && teachIn(m, t)),
         leave: async (c, left) => setMock((m) => m && leaveIn(m, c, left)),
         takeBack: async (key) => setMock((m) => m && takeBackIn(m, key)),
+        check: async (_skill, keys) => {
+          // The example's check: waiting, then checking, then what it found.
+          setMock((m) => m && checkIn(m, keys, 'waiting'))
+          window.setTimeout(() => setMock((m) => m && checkIn(m, keys, 'checking')), 900)
+          window.setTimeout(() => setMock((m) => m && checkIn(m, keys, 'done')), 2600)
+        },
         send: async () => {
           setMock((m) => m && sendIn(m))
           setJustSent(true)
@@ -92,6 +98,16 @@ export function Debrief({ id, example }: { id: string; example?: boolean }) {
         teach: (t) => through('teach', t)(),
         leave: (candidate, left) => through('leave', { candidate, left })(),
         takeBack: (key) => through('take-back', { key })(),
+        check: async (skill, keys) => {
+          try {
+            await post(`/api/skills/${encodeURIComponent(skill)}/check`, { keys })
+            setMine(null)
+            loaded.reload()
+          } catch (e) {
+            say((e as Error).message)
+            throw e
+          }
+        },
         send: async () => {
           await through('send')()
           setJustSent(true)
@@ -164,7 +180,6 @@ function Writing({ v, example }: { v: DebriefView; example?: boolean }) {
         <p className="db-writing-note">{queued ? 'It’ll be on home when it’s ready.' : 'About a minute. It’ll be on home when it’s ready.'}</p>
         <div><a className="btn btn-s" href={hrefOf('', example)}>Back to home</a></div>
       </div>
-      <div className="db-writing-char"><Character size={150} move={queued ? 'idle' : 'work'} /></div>
     </div>
   )
 }
@@ -185,15 +200,12 @@ function Failed({ v, act, example, toast }: { v: DebriefView; act: Act; example?
           <a className="btn btn-g" href={hrefOf('', example)}>Back to home</a>
         </div>
       </div>
-      <div className="db-writing-char"><Character size={150} move="idle" /></div>
       {toast}
     </div>
   )
 }
 
 // ---------------------------------------------------------------- sent
-
-const TILE: Record<SendLine['kind'], Pixel> = { skill: 'skill', newSkill: 'skill', research: 'small', open: 'small' }
 
 /** All that was taught from a debrief, with where it's from. */
 function allTaught(v: DebriefView): TeachingView[] {
@@ -204,117 +216,200 @@ function allTaught(v: DebriefView): TeachingView[] {
   ].filter((t) => t.taught)
 }
 
+/** The end of a debrief, once sent (board TeachEnd): what it taught, as the
+ *  parts of skills it became, then finding out if they change what the
+ *  agent does, there and then, with ⌘↵. */
 function Sent({ v, act, example, back }: { v: DebriefView; act: Act; example?: boolean; back: () => void }) {
   const taught = allTaught(v)
-  const list = useLoad<SkillsView>(example ? null : '/api/skills', ['skills'])
-  const home = useLoad<HomeView>(example ? null : '/api/home', ['agent'])
-  const bySkill = new Map<string, { skill: SkillTarget; words: TeachingView[] }>()
-  for (const t of taught) {
-    const at = bySkill.get(t.skill.name) ?? { skill: t.skill, words: [] }
-    at.words.push(t)
-    bySkill.set(t.skill.name, at)
-  }
-  const rows = v.onSend.filter((r) => !r.text.startsWith('Nothing goes into'))
-  const headline = taught.length === 1
-    ? 'You taught me 1 thing a standard agent was never told.'
-    : taught.length > 1
-      ? `You taught me ${taught.length} things a standard agent was never told.`
-      : 'Sent. I’ve got it from here.'
-  const mine = [...(list.data?.like ?? []), ...(list.data?.doing ?? []), ...(list.data?.project ?? [])]
-  const parts = mine.reduce((n, s) => n + s.parts, 0)
-  // Where this leaves what it's getting better at.
-  const fs = v.firstSkill
-  const fsName = fs ? (fs.skill ?? fs.work) : null
-  const here = taught.filter((t) => t.skill.name === fsName).length
+  // What else sending did: research to look into.
+  const rows = v.onSend.filter((r) => r.kind === 'research')
+  const skills = [...new Map(v.became.filter((p) => p.placed).map((p) => [p.skill, p.skillTitle])).entries()]
   return (
-    <div className="hm db-sent2">
-      <section className="hm-me" aria-label="Your agent">
-        <Character size={210} move="happy" />
-        {home.data && <div className="hm-name"><h1>{home.data.name}</h1></div>}
-        <span className="hm-status"><span className="hm-dot" aria-hidden="true" />Waiting for you</span>
-      </section>
-      <div className="hm-main">
-        <section className="hm-bubble" aria-label="From your agent">
-          <p className="hm-say">{headline}</p>
-          <div className="hm-asks">
-            {rows.map((r) => (
-              <div key={r.text} className="hm-ask">
-                <PixelIcon kind={TILE[r.kind]} />
-                <div className="hm-ask-t">
-                  <p>{r.text}</p>
-                  {r.kind === 'research' && <p className="db-quiet">{START_NOW}</p>}
-                  {r.action && r.to && (r.to === `debrief/${v.id}`
-                    ? <button type="button" className="pa" onClick={back}>{r.action}</button>
-                    : <a className="pa" href={hrefOf(r.to, example)}>{r.action}</a>)}
-                </div>
-              </div>
+    <div className="db db-end">
+      <main className="db-end-l">
+        <h1>Sent to your agent</h1>
+        {v.became.length > 0 && (
+          <ul className="db-end-parts">
+            {v.became.map((p) => (
+              <li key={p.key}>
+                <p>{p.heading}</p>
+                <span>{p.placed ? `In your ${p.skillTitle} skill.` : 'I’ll put it in your skill next time I work.'}</span>
+              </li>
             ))}
-          </div>
-        </section>
-        {[...bySkill.values()].map(({ skill, words }) => (
-          <SentSkill key={skill.name} skill={skill} words={words} act={act} example={example} />
-        ))}
-        {taught.length > 0 && (
-          <p className="db-sent-check">I can’t say these help yet. kelve can find out, by redoing a past task with and without them.</p>
+          </ul>
         )}
-        {fs && (here > 0 || fs.stage === 'pick') && (
-          <p className="db-sent-next">
-            That’s {fs.taught + here} about {fs.label}. {fs.works === 1 ? '1 changes' : `${fs.works} change`} what I do{here > 0 ? ', and I’ll check the new ones next' : ''}.
-            {fs.stage === 'pick' && <> <a className="pa strong" href={hrefOf('agent/fits', example)}>Test me on your past work</a></>}
+        {taught.length > 0
+          ? <p className="db-end-fi">That’s {taught.length === 1 ? 'one thing' : `${taught.length} things`} a standard agent was never told.</p>
+          : <p className="db-end-fi">Nothing taught this time, and the work stands as it is.</p>}
+        {rows.map((r) => (
+          <p key={r.text} className="db-end-fi">
+            {r.text}{' '}
+            {r.action && r.to && (r.to === `debrief/${v.id}`
+              ? <button type="button" className="pa" onClick={back}>{r.action}</button>
+              : <a className="pa" href={hrefOf(r.to, example)}>{r.action}</a>)}
           </p>
-        )}
-        <div className="db-sent-acts">
-          {taught.length > 0 && [...bySkill.values()].some((s) => !s.skill.new) && (
-            <a className="btn btn-p" href={`${hrefOf(`skills/${[...bySkill.values()].find((s) => !s.skill.new)?.skill.name}`, example)}?ask=check`}>Check them on your past work</a>
-          )}
-          <a className="pa" href={hrefOf('', example)}>Back to home</a>
-        </div>
-        {parts > 0 && (
-          <p className="db-sent-all">In all, you’ve taught me {parts === 1 ? '1 thing' : `${parts} things`}, across {mine.length === 1 ? '1 skill' : `${mine.length} skills`}. They’re plain files, and they’re yours.</p>
-        )}
-      </div>
+        ))}
+        <TaughtCheck v={v} act={act} example={example} keys />
+        <p className="db-end-home"><a className="pa" href={hrefOf('', example)}>Back to home</a></p>
+      </main>
+      {skills.length > 0 && (
+        <aside className="db-end-r" aria-label="Your skills">
+          {skills.map(([skill, title]) => (
+            <EndSkill key={skill} skill={skill} title={title} mine={v.became.filter((p) => p.skill === skill)} example={example} />
+          ))}
+        </aside>
+      )}
     </div>
   )
 }
 
-/** A skill, with what's just gone in and what's in it already. */
-function SentSkill({ skill, words, act, example }: { skill: SkillTarget; words: TeachingView[]; act: Act; example?: boolean }) {
-  const had = useLoad<SkillView>(example || skill.new ? null : `/api/skills/${encodeURIComponent(skill.name)}`, ['skills'])
-  const parts = had.data?.sections.flatMap((s) => s.parts) ?? []
-  const shown = parts.slice(0, 4)
-  return (
-    <section className="db-sk">
-      <div className="db-sk-h">
-        <h2>{skill.name === 'new' ? 'A new skill' : `Your ${skill.title} skill`}</h2>
-        {!skill.new && <a className="pa" href={hrefOf(`skills/${skill.name}`, example)}>See it</a>}
-      </div>
-      {shown.map((p) => (
-        <div key={p.key} className="db-sk-r">
-          <span className={`db-sk-w ${p.check}`}>{CHECK[p.check] ?? 'Not checked'}</span>
-          <p>{p.heading}</p>
-        </div>
-      ))}
-      {parts.length > shown.length && <p className="db-quiet">And {parts.length - shown.length} more {parts.length - shown.length === 1 ? 'part' : 'parts'}.</p>}
-      {words.map((t) => (
-        <div key={t.key} className="db-sk-r">
-          <span className="db-sk-w new">New, not checked</span>
-          <div>
-            <Words text={t.words} />
-            <button type="button" className="pa" onClick={() => void act.takeBack(t.key).catch(() => {})}>Take it back</button>
+/** How a check of what a debrief taught stands, and what to do about it. */
+function TaughtCheck({ v, act, example, keys }: { v: DebriefView; act: Act; example?: boolean; keys?: boolean }) {
+  const [later, setLater] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const placed = v.became.filter((p) => p.placed)
+  const unplaced = v.became.filter((p) => !p.placed)
+  const going = placed.filter((p) => p.check === 'waiting' || p.check === 'checking')
+  const checked = placed.filter((p) => p.check === 'works' || p.check === 'noDifference' || p.check === 'failed')
+  const waiting = placed.filter((p) => p.check === 'notChecked')
+  const c = v.check
+  const canAsk = !!c && c.when === 'ask' && c.keys.length > 0 && !later && going.length === 0
+  const check = useCallback(async () => {
+    if (!c || busy) return
+    setBusy(true)
+    try {
+      await act.check(c.skill, c.keys)
+      setLater(false)
+    } catch {
+      // Said by the toast.
+    } finally {
+      setBusy(false)
+    }
+  }, [act, c, busy])
+  useEffect(() => {
+    if (!keys || !canAsk) return
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]'))) return
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        void check()
+      } else if (e.key === 'l' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault()
+        setLater(true)
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [keys, canAsk, check])
+  if (v.became.length === 0) return null
+  const them = (n: number, one: string, many: string) => (n === 1 ? one : many)
+  const noDiff = checked.filter((p) => p.check !== 'works')
+  const works = checked.length - noDiff.length
+  let body: ReactNode
+  if (going.length > 0) {
+    const started = going.some((p) => p.check === 'checking')
+    body = started ? (
+      <>
+        <p className="db-ck-state">Checking: {checked.length} of {placed.length} done</p>
+        <p className="db-ck-fine">I’m redoing your past tasks in fresh worktrees. Your own work isn’t touched.</p>
+      </>
+    ) : (
+      <>
+        <p className="db-ck-state">I’ll check {them(going.length, 'it', 'them')} when I’m next free.</p>
+        <p className="db-ck-fine">To start now, tell me <code>Do kelve’s jobs</code>. You can close this page: the results come to home, and I’ll tell you in your next session.</p>
+      </>
+    )
+  } else if (waiting.length > 0 && c) {
+    if (c.when === 'never') {
+      body = <p className="db-ck-state">Checks are off, so {them(waiting.length, 'it stays', 'these stay')} not checked. <a className="pa" href={hrefOf('settings', example)}>Settings</a></p>
+    } else if (c.when === 'whenFree') {
+      body = <p className="db-ck-state">I’ll check {them(waiting.length, 'it', 'them')} when I’m next free.</p>
+    } else if (c.held) {
+      body = <p className="db-ck-state">{c.held}</p>
+    } else if (later) {
+      body = (
+        <>
+          <p className="db-ck-state">{them(waiting.length, 'It’ll', 'They’ll')} wait in your skill.</p>
+          <p className="db-ck-fine">Check {them(waiting.length, 'it', 'them')} from there, or from home, whenever you like. <button type="button" className="pa" onClick={() => void check()}>Check {them(waiting.length, 'it', 'them')} now</button></p>
+        </>
+      )
+    } else {
+      body = (
+        <>
+          <h2 className="db-ck-t">Find out if {them(c.keys.length, 'it changes', 'they change')} what I do</h2>
+          <div className="db-ck-acts">
+            <button type="button" className="db-ck-go" disabled={busy} onClick={() => void check()}><span>{them(c.keys.length, 'Check it', 'Check them')}</span><Key k={COMMIT} /></button>
+            <button type="button" className="db-ck-later" onClick={() => setLater(true)}>Later<Key k="l" /></button>
           </div>
+          <p className="db-ck-fine">I redo {c.tasks} of your past tasks, with and without {them(c.keys.length, 'it', 'each part')}: about {c.runs} runs, when I’m next free. Your own work isn’t touched.</p>
+        </>
+      )
+    }
+  } else if (checked.length > 0) {
+    const first = v.firstSkill
+    const test = first?.stage === 'pick'
+    const skill = checked[0]
+    body = (
+      <div className="db-ck-res">
+        <h2 className="db-ck-t">
+          {works === checked.length
+            ? checked.length === 1 ? 'It changes what I do' : `All ${checked.length} change what I do`
+            : works === 0 ? (checked.length === 1 ? 'It made no difference' : 'None of them changed what I do') : `${works} of ${checked.length} ${works === 1 ? 'changes' : 'change'} what I do`}
+        </h2>
+        {noDiff.length > 0 && (
+          <p className="db-ck-sub">
+            {noDiff.length === 1 ? `“${noDiff[0].heading}” made no difference on your past tasks. Rewrite it with an example of what to do, or let it go.` : `${noDiff.length} made no difference on your past tasks. Rewrite them with an example of what to do, or let them go.`}
+          </p>
+        )}
+        <div className="db-ck-acts">
+          {test
+            ? <a className="db-ck-go" href={hrefOf('agent/fits', example)}><span>Test me on your own work</span></a>
+            : <a className="db-ck-go" href={hrefOf(`skills/${skill.skill}`, example)}><span>See your {skill.skillTitle} skill</span></a>}
         </div>
-      ))}
+      </div>
+    )
+  } else if (unplaced.length > 0) {
+    body = (
+      <>
+        <p className="db-ck-state">I’ll put {them(unplaced.length, 'it', 'them')} in your skill next time I work. Then you can find out here if {them(unplaced.length, 'it changes', 'they change')} what I do.</p>
+        <p className="db-ck-fine">To start now, tell me <code>Do kelve’s jobs</code>.</p>
+      </>
+    )
+  } else return null
+  return <section className="db-ck" aria-live="polite">{body}</section>
+}
+
+/** A skill beside the end of a debrief: what's just gone in, marked, and
+ *  how each part's check stands. */
+function EndSkill({ skill, title, mine, example }: { skill: string; title: string; mine: TaughtPart[]; example?: boolean }) {
+  const had = useLoad<SkillView>(example ? null : `/api/skills/${encodeURIComponent(skill)}`, ['skills'])
+  const others = (had.data?.sections.flatMap((s) => s.parts) ?? []).filter((p) => !mine.some((m) => m.key === p.key))
+  const row = (key: string, heading: string, check: string, hint: string, isNew: boolean) => (
+    <div key={key} className={`db-es-r${isNew ? ' new' : ''}`}>
+      <p>{heading}</p>
+      <span className={`db-es-w ${check}`}><span><i aria-hidden="true" />{CHECK[check] ?? 'Not checked'}</span>{hint && <em>{hint}</em>}</span>
+    </div>
+  )
+  return (
+    <section className="db-es">
+      <div className="db-es-h">
+        <h2>{title}</h2>
+        <a className="pa" href={hrefOf(`skills/${skill}`, example)}>See it</a>
+      </div>
+      {mine.map((p) => row(p.key, p.heading, p.check, p.progress ? `Past task ${Math.min(p.progress.done + 1, p.progress.of)} of ${p.progress.of}` : p.hint, true))}
+      {others.slice(0, 4).map((p) => row(p.key, p.heading, p.check, p.hint, false))}
+      {others.length > 4 && <p className="db-quiet">And {others.length - 4} more {others.length - 4 === 1 ? 'part' : 'parts'}.</p>}
     </section>
   )
 }
 
 const CHECK: Record<string, string> = {
   works: 'Works',
-  noDifference: 'Makes no difference',
-  notChecked: 'Not checked',
+  noDifference: 'Changed nothing',
+  notChecked: 'Not checked yet',
   failed: 'Didn’t work',
-  checking: 'Checking now',
-  waiting: 'Waiting to check',
+  checking: 'Checking',
+  waiting: 'Waiting for your agent',
 }
 
 // ---------------------------------------------------------------- ready
@@ -1393,6 +1488,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
                   ))}
                 </>
               )}
+              {sent && <TaughtCheck v={v} act={act} example={example} />}
               {!sent && <button type="button" className="send" disabled={sending || updating} onClick={send}><span>{taught.length ? 'Send to your agent' : 'Done with this'}</span><Key k="s" /></button>}
               {followedParts.length > 0 && (
                 <div className="held" data-item="held">
@@ -1500,11 +1596,10 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   )
 }
 
-/** Your agent's words: ordinary text, with the small character hanging in the margin. */
-function Agent({ move, className, children }: { move: 'idle' | 'happy' | 'wave' | 'sleep'; className?: string; children: ReactNode }) {
+/** Your agent's words: ordinary text. The character isn't in a debrief: the page is about your work. */
+function Agent({ className, children }: { move?: 'idle' | 'happy' | 'wave' | 'sleep'; className?: string; children: ReactNode }) {
   return (
     <div className="ag">
-      <span className="ag-who"><Character size={32} move={move === 'sleep' ? 'idle' : move === 'wave' ? 'happy' : move} /></span>
       <div className={`ag-t${className ? ` ${className}` : ''}`}>{children}</div>
     </div>
   )

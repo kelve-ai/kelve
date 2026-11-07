@@ -68,12 +68,15 @@ fn render(skills: &[OnDisk], room: usize) -> (String, Vec<String>) {
 }
 
 /// Gives the session the skills it hasn't had, of those given: what to say.
+/// A part the checks found failed, or making no difference and not kept
+/// anyway, is left out: it would teach the agent what didn't work.
 async fn give(app: &Shared, session: &str, skills: Vec<OnDisk>) -> ApiResult<String> {
     let mut fresh = Vec::new();
     {
         let mut conn = app.db.acquire().await?;
-        for s in skills {
+        for mut s in skills {
             if !store::given(&mut conn, session, &s.key()).await? {
+                s.text = without_dead_parts(&mut conn, &s).await?;
                 fresh.push(s);
             }
         }
@@ -86,6 +89,28 @@ async fn give(app: &Shared, session: &str, skills: Vec<OnDisk>) -> ApiResult<Str
     Ok(text)
 }
 
+/// A skill's text without the parts that failed their checks, or made no
+/// difference and weren't kept anyway.
+async fn without_dead_parts(conn: &mut kelve_store::Conn, s: &OnDisk) -> ApiResult<String> {
+    let Some(skill) = kelve_store::skills::by_name(conn, &s.root, &s.name).await? else {
+        return Ok(s.text.clone());
+    };
+    let dead: Vec<String> = kelve_store::skills::parts(conn, skill.id, false)
+        .await?
+        .into_iter()
+        .filter(|p| p.state == "failed" || (p.state == "no_difference" && !p.kept))
+        .map(|p| p.heading)
+        .collect();
+    if dead.is_empty() {
+        return Ok(s.text.clone());
+    }
+    let mut parsed = kelve_core::skills::Skill::parse(&s.text);
+    for heading in &dead {
+        let _ = parsed.remove_part(heading);
+    }
+    Ok(parsed.write())
+}
+
 /// The skills a session starts with: the person's Everywhere, and the
 /// project's.
 fn starting(app: &Shared, root: &str) -> Vec<OnDisk> {
@@ -96,10 +121,41 @@ fn starting(app: &Shared, root: &str) -> Vec<OnDisk> {
 }
 
 /// The person sends a message: the skills the session starts with, the
-/// first time.
+/// first time, and, once, what the agent followed of them last time.
 pub async fn at_prompt(app: &Shared, session: &str, cwd: &str) -> ApiResult<String> {
     let root = super::repo_of(cwd).await;
-    give(app, session, starting(app, &root)).await
+    let mut out = give(app, session, starting(app, &root)).await?;
+    if let Some(line) = held_last_time(app, session).await? {
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(&line);
+    }
+    Ok(out)
+}
+
+/// What the agent followed of the person's skills in the latest piece of
+/// work a debrief said so of, said once a session: the loop's reward, at
+/// the front of the next piece of work.
+async fn held_last_time(app: &Shared, session: &str) -> ApiResult<Option<String>> {
+    let mut conn = app.db.acquire().await?;
+    let Some(latest) = kelve_store::home::held_events(&mut conn, 0, 1).await?.pop() else {
+        return Ok(None);
+    };
+    let key = format!("held:{}", latest.debrief);
+    if store::given(&mut conn, session, &key).await? {
+        return Ok(None);
+    }
+    store::give(&mut conn, session, &key).await?;
+    Ok(Some(format!(
+        "kelve: last time, in {}, you followed {} the person taught you. Say so in a line as you start, and keep to them.",
+        latest.title,
+        if latest.held == 1 {
+            "1 thing".to_string()
+        } else {
+            format!("{} things", latest.held)
+        }
+    )))
 }
 
 /// The agent reads or edits a file: the skill for its kind of work, the

@@ -89,9 +89,10 @@ test('signing in and a verified run, then choosing an address, to a score on you
   await expect(page.getByText('Paused: your Claude plan reached its limit. It goes on by itself at')).toBeVisible({ timeout: 15_000 })
   await standIn({ finish: run })
 
-  await expect(page.getByText('Rust tasks better than a standard agent')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByLabel('Your score')).toContainText('10')
+  await expect(page.getByText('Better than a standard agent on Rust')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByLabel('Your score')).toContainText('times in')
   await expect(page.getByText('Verified.')).toBeVisible()
+  await expect(page.getByText(/Better on 10 tasks, the same on 1, worse on 1\./)).toBeVisible()
 
   // Publishing needs the page's address: chosen, then back to the score.
   await expect(page.getByText('Your page needs an address first.')).toBeVisible()
@@ -103,7 +104,7 @@ test('signing in and a verified run, then choosing an address, to a score on you
   await address.fill('sam')
   await expect(page.getByText('You can have that one.')).toBeVisible()
   await page.getByRole('button', { name: 'Save address' }).click()
-  await expect(page.getByText('Rust tasks better than a standard agent')).toBeVisible()
+  await expect(page.getByText('Better than a standard agent on Rust')).toBeVisible()
   await page.getByRole('button', { name: 'Publish to your page' }).click()
   await expect(page.getByText('It’s on your page.')).toBeVisible()
 

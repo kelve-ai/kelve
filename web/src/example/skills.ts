@@ -7,7 +7,7 @@
 
 import type { FitsView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
-type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean }
+type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number }
 type Section = { title: string; parts: Part[] }
 
 const KINDS: Record<string, 'howYouLikeIt' | 'steps' | 'watchOutFor'> = {
@@ -37,6 +37,8 @@ function skill(id: string, name: string, title: string, intro: string, descripti
         hint: p.hint ?? '',
         progress: p.progress ? { done: p.progress[0], of: p.progress[1] } : null,
         failed: p.failed ? { what: p.failed[0], wording: p.failed[1] } : null,
+        held: p.held ?? 0,
+        missed: 0,
         evidence: [],
       }
     })
@@ -224,7 +226,7 @@ function suggested(): SuggestedSkill {
     }
     if (l.startsWith('### ') && at) {
       const md = `${l}\n\n${lines[i + 2]}`
-      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, evidence: [] })
+      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, evidence: [] })
     }
   })
   return {

@@ -605,6 +605,7 @@ async fn what_the_person_changes_and_sends_goes_into_their_skills_and_can_be_und
             .into(),
         taught: true,
         target: String::new(),
+        candidate: None,
     };
     {
         let mut conn = app.db.acquire().await.unwrap();
@@ -619,6 +620,7 @@ async fn what_the_person_changes_and_sends_goes_into_their_skills_and_can_be_und
                 words: "Stop after 3.".into(),
                 taught: true,
                 target: String::new(),
+                candidate: None,
             },
         )
         .await

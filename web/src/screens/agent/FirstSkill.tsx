@@ -7,7 +7,6 @@ import { useEffect, useState } from 'react'
 import { changed, post } from '../../api/client'
 import type { FirstSkillChoice } from '../../api/types'
 import { hrefOf } from '../../routes'
-import { Character } from '../../ui/Character'
 import { Btn } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 
@@ -85,14 +84,6 @@ export function FirstSkill({ example, meeting }: { example?: boolean; meeting?: 
             : <a className="fs-q" href={hrefOf('agent', example)}>Not now</a>}
         </div>
         {said && <p className="warn" role="alert">{said}</p>}
-      </div>
-      <div className="fs-r">
-        {at && (
-          <div className="fs-say">
-            <p>{at.verified ? `${at.label} it is. You can get a verified score for this one, when we’re ready.` : `${at.label} it is. You’ll test me on your own work.`}</p>
-          </div>
-        )}
-        <Character size={190} move={at ? 'wave' : 'idle'} />
       </div>
     </div>
   )

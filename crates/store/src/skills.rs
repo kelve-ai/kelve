@@ -264,6 +264,42 @@ pub async fn checked(
     Ok(())
 }
 
+/// A debrief said the agent followed a part in a piece of real work, or
+/// didn't: kept once per part and debrief, as the debrief last said.
+pub async fn record_held(
+    conn: &mut Conn,
+    part: i64,
+    debrief: i64,
+    followed: bool,
+    how: &str,
+) -> Result<()> {
+    sqlx::query(
+        "insert into part_held (part, debrief, followed, how, at) values (?, ?, ?, ?, ?)
+         on conflict (part, debrief) do update set followed = excluded.followed, how = excluded.how",
+    )
+    .bind(part)
+    .bind(debrief)
+    .bind(followed)
+    .bind(how)
+    .bind(now())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// How often each part of a skill held in real work, and how often it
+/// didn't: by part id.
+pub async fn held_counts(conn: &mut Conn, skill: i64) -> Result<Vec<(i64, i64, i64)>> {
+    Ok(sqlx::query_as(
+        "select p.id, coalesce(sum(h.followed), 0), coalesce(sum(not h.followed), 0)
+           from parts p join part_held h on h.part = p.id
+          where p.skill = ? group by p.id",
+    )
+    .bind(skill)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// A part's check started, for its text as it is: when checks run by
 /// themselves, it isn't started again till the text changes.
 pub async fn tried(conn: &mut Conn, id: i64) -> Result<()> {

@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use kelve_core::character::{Draw, Look, Move};
 use kelve_core::hosted::{
-    CredentialKind, HostedView, ProviderKey, RunState, RunsLeft, ScoreView, SkillFileView,
-    for_sending, provider_name,
+    CredentialKind, HostedView, ProviderKey, RunState, RunsLeft, ScoreBasis, ScoreView,
+    SkillFileView, for_sending, provider_name,
 };
 use kelve_core::views::{ScoreSquare, ServerEvent};
 use kelve_graph_api::v2::client::{Client, Error};
@@ -350,7 +350,7 @@ async fn runs_up_to_date(app: &Shared, c: &Client) {
         }
         let kept = match app.db.acquire().await {
             Ok(mut conn) => {
-                kelve_store::hosted::stands(&mut conn, &run.id, state, score.as_deref()).await
+                kelve_store::hosted::stands(&mut conn, &run.id, state, score.as_deref(), None).await
             }
             Err(e) => Err(e.into()),
         };
@@ -494,12 +494,26 @@ pub fn score_view(s: &v2::Score) -> ScoreView {
             })
             .collect(),
         better: u32::try_from(r.better()).unwrap_or(u32::MAX),
+        worse: u32::try_from(r.count(v2::Verdict::Worse)).unwrap_or(u32::MAX),
         of: u32::try_from(r.tasks.len()).unwrap_or(u32::MAX),
         gain: r.gain,
         gain_low: r.gain_low,
         gain_high: r.gain_high,
+        superiority: r.superiority,
+        p: r.p,
+        by_chance: r.by_chance,
+        placebo_gain: r.placebo_gain,
+        clears_placebo: r.clears_placebo,
+        cost_ratio: r.cost_ratio,
+        basics_passed: r.basics_passed,
+        basics_possible: r.basics_possible,
+        scored_on: match r.scored_on {
+            v2::ScoredOn::AllChecks => ScoreBasis::AllChecks,
+            v2::ScoredOn::BlindSpots => ScoreBasis::BlindSpots,
+        },
         judge_counted: r.judge_counted,
         verified: r.verified,
+        superseded: s.superseded,
         at: r.finished,
     }
 }

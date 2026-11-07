@@ -71,6 +71,17 @@ pub async fn tasks(conn: &mut Conn, most: i64) -> Result<Vec<PastTask>> {
     .await?)
 }
 
+/// The past task a debrief was the debrief of, when kelve kept one with
+/// what the person kept.
+pub async fn task_of_debrief(conn: &mut Conn, debrief: i64) -> Result<Option<PastTask>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{TASK} where debrief = ? and kept is not null order by id desc limit 1"
+    )))
+    .bind(debrief)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
 /// What the person kept of a past task: a commit, or a tree.
 pub async fn kept(conn: &mut Conn, id: i64, kept: &str) -> Result<()> {
     sqlx::query("update past_tasks set kept = ? where id = ?")
@@ -93,12 +104,15 @@ pub struct Check {
     pub verdict: Option<String>,
     pub notes: Option<String>,
     pub wording: Option<String>,
+    /// `pair`: one run each way on a past task; `first`: one run with the
+    /// part on the work it was taught from.
+    pub kind: String,
     pub asked_at: i64,
     pub done_at: Option<i64>,
 }
 
 const CHECK: &str =
-    "select id, part, task, state, verdict, notes, wording, asked_at, done_at from checks";
+    "select id, part, task, state, verdict, notes, wording, kind, asked_at, done_at from checks";
 
 /// The person started a check of a part on a past task: its id.
 pub async fn ask_check(conn: &mut Conn, part: i64, task: i64) -> Result<i64> {
@@ -197,6 +211,9 @@ pub struct Pick {
     pub skills_on: String,
     /// `left`, `right` or `same`, once picked.
     pub picked: Option<String>,
+    /// The kind of work the task was mostly in, as a skill's name: `rust`.
+    /// None for picks made before kelve kept it.
+    pub kind: Option<String>,
     pub made_at: i64,
     pub picked_at: Option<i64>,
 }
@@ -208,16 +225,33 @@ pub struct Closeness {
     pub standard_close: Option<f64>,
 }
 
-/// A pick to show, its sides as chosen: its id.
-pub async fn add_pick(conn: &mut Conn, task: i64, skills_on: &str) -> Result<i64> {
+/// A pick to show, its sides as chosen, on a task of a kind of work: its id.
+pub async fn add_pick(
+    conn: &mut Conn,
+    task: i64,
+    skills_on: &str,
+    kind: Option<&str>,
+) -> Result<i64> {
     Ok(sqlx::query_scalar(
-        "insert into fits_picks (task, skills_on, made_at) values (?, ?, ?) returning id",
+        "insert into fits_picks (task, skills_on, kind, made_at) values (?, ?, ?, ?) returning id",
     )
     .bind(task)
     .bind(skills_on)
+    .bind(kind)
     .bind(now())
     .fetch_one(&mut *conn)
     .await?)
+}
+
+/// How many picks were made since `since` (ms): each cost two runs of the
+/// agent, as a part's check does.
+pub async fn picks_since(conn: &mut Conn, since: i64) -> Result<i64> {
+    Ok(
+        sqlx::query_scalar("select count(*) from fits_picks where made_at >= ?")
+            .bind(since)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
 }
 
 /// The person picked the side they'd rather keep, or neither.
@@ -247,7 +281,7 @@ pub async fn close(conn: &mut Conn, id: i64, skills: f64, standard: f64) -> Resu
 /// The picks, the newest first.
 pub async fn picks(conn: &mut Conn, most: i64) -> Result<Vec<Pick>> {
     Ok(sqlx::query_as(
-        "select id, task, skills_on, picked, made_at, picked_at from fits_picks
+        "select id, task, skills_on, picked, kind, made_at, picked_at from fits_picks
           order by made_at desc, id desc limit ?",
     )
     .bind(most)
@@ -409,10 +443,14 @@ mod tests {
         )
         .await
         .expect("kept");
-        let a = add_pick(&mut conn, t, "left").await.expect("made");
-        let b = add_pick(&mut conn, t, "right").await.expect("made");
-        let c = add_pick(&mut conn, t, "left").await.expect("made");
-        let d = add_pick(&mut conn, t, "right").await.expect("made");
+        let a = add_pick(&mut conn, t, "left", Some("rust"))
+            .await
+            .expect("made");
+        let b = add_pick(&mut conn, t, "right", None).await.expect("made");
+        let c = add_pick(&mut conn, t, "left", Some("rust"))
+            .await
+            .expect("made");
+        let d = add_pick(&mut conn, t, "right", None).await.expect("made");
         assert_eq!(tally(&mut conn).await.expect("read"), Tally::default());
         assert!(pick(&mut conn, a, "left").await.expect("picked"));
         assert!(!pick(&mut conn, a, "right").await.expect("asked"), "once");

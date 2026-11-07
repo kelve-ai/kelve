@@ -1,23 +1,36 @@
-// Home (boards Home, HomeEmpty, HomeWorking, HomeAttention): your agent,
-// big, with what it says in a bubble beside it, the few things it asks of
-// you, and what happened, a day at a time, each line with its pixel icon.
-// With nothing to ask of you, there's no bubble: at most a line on what it
-// does next.
+// Home (board HomeBeside): your agent, small, with its name and status, and
+// how far it's come beside it on the right; then the one thing to do next,
+// written in the page as what you'd do, with ↵ to do it and x to put it off;
+// then what happened, a day at a time, each line with its pixel icon. With
+// nothing to do, there's no next line, and the timeline moves up.
 
 import { useEffect, useState } from 'react'
-import type { HomeAsk, HomeView, TimelineAct, TimelineItem } from '../api/types'
+import type { HomeNext, HomeView, TimelineAct, TimelineItem } from '../api/types'
 import { changed, post } from '../api/client'
 import { exampleHome } from '../example/debriefs'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
 import { Character } from '../ui/Character'
+import { Key } from '../ui/keys'
 import { useToast } from '../ui/kit'
 import { type Pixel, PixelIcon } from '../ui/PixelIcon'
 
 const ACT: Record<TimelineAct, string> = { undo: 'Undo', debriefIt: 'Debrief it', open: 'Open', tryItOn: 'Try it on', seeIt: 'See it' }
 
-/** How often home asks what a working agent says now: kelve changes it every so often. */
+/** How often home looks again while the agent works: for its clock and what it hands over. */
 const WORDS_EVERY = 30_000
+
+/** What to tell the agent, to start its jobs now. */
+const DO_JOBS = 'Do kelve’s jobs'
+
+/** Whether what has focus got it from a click or a tap, not the keyboard:
+ *  kept from the start, as the click may be on another page, such as the
+ *  Home tab from Skills. */
+let focusByPointer = true
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { focusByPointer = true }, true)
+  window.addEventListener('keydown', (e) => { if (e.key === 'Tab') focusByPointer = false }, true)
+}
 
 const asOf = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')
 
@@ -62,24 +75,25 @@ export function Home({ example }: { example?: boolean }) {
     if (loaded.error) return <p className="hm-error" role="alert">{loaded.error}</p>
     return <div className="hm" aria-busy="true" />
   }
+  const next = fixed && home.next?.kind === 'hook' ? null : home.next
 
-  /** Does what an ask's button says; in the example, only on the page. */
-  const run = async (ask: HomeAsk, alt = false) => {
-    setBusy(ask.id)
+  /** Does the next thing, where kelve does it; in the example, only on the page. */
+  const run = async (n: HomeNext) => {
+    setBusy(n.id)
     try {
-      if (ask.kind === 'hook' && alt) {
-        if (!example) await post('/api/home/later', { ask: 'hook' })
-        else setMock((m) => m && { ...m, asks: m.asks.filter((a) => a.id !== ask.id), say: 'A few things for you.' })
-        say('I’ll ask again tomorrow.')
-      } else if (ask.kind === 'hook') {
+      if (n.kind === 'hook') {
         if (!example) await post('/api/settings', { hook: true })
-        else setMock((m) => m && { ...m, asks: m.asks.filter((a) => a.id !== ask.id) })
+        else setMock((m) => m && { ...m, next: null, state: 'normal', status: 'All set' })
         setFixed(true)
-      } else if (ask.kind === 'stalled') {
-        const id = ask.id.replace(/^again:/, '')
+        say('Thanks. I can reach kelve again.')
+      } else if (n.kind === 'stalled') {
+        const id = n.id.replace(/^again:/, '')
         if (!example) await post(`/api/debriefs/${id}/again`)
-        else setMock((m) => m && { ...m, asks: m.asks.filter((a) => a.id !== ask.id) })
+        else setMock((m) => m && { ...m, next: null })
         say('I’ll write it up next time I work.')
+      } else if (n.kind === 'jobs') {
+        await navigator.clipboard.writeText(DO_JOBS).catch(() => {})
+        say(`Copied “${DO_JOBS}”. Send it to your agent.`)
       }
       loaded.reload()
     } catch (e) {
@@ -89,9 +103,24 @@ export function Home({ example }: { example?: boolean }) {
     }
   }
 
+  /** Puts the next thing off: the one after it is next, until something new comes. */
+  const putOff = async (n: HomeNext) => {
+    setBusy(n.id)
+    try {
+      if (example) setMock((m) => m && { ...m, next: null, status: 'All set' })
+      else await post('/api/home/later', { ask: n.id })
+      if (n.kind === 'hook') say('I’ll ask again tomorrow.')
+      loaded.reload()
+    } catch (e) {
+      say((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   /** The example, once opened, isn't offered again. */
-  const seen = (ask: HomeAsk) => {
-    if (example || ask.id !== 'example') return
+  const seen = (n: HomeNext) => {
+    if (example || n.id !== 'example') return
     void post('/api/settings', { hintSeen: 'example' }).then(() => changed('settings'), () => {})
   }
 
@@ -107,91 +136,109 @@ export function Home({ example }: { example?: boolean }) {
   }
 
   const working = home.state === 'working'
-  const thanks = fixed && !home.asks.some((a) => a.kind === 'hook')
-  const status = thanks ? 'All set' : working && home.workingSince ? `Working, ${since(home.workingSince, now)}` : home.status
-  const dot = thanks || home.status === 'All set' ? 'ok' : home.state === 'empty' ? 'new' : working ? 'live' : 'wait'
-  const words = thanks ? 'Thanks. I can reach kelve again.' : home.say
-  const asks = home.asks
-  // It speaks whenever it has something to say: nothing at all when nothing's going on.
-  const speaks = asks.length > 0 || home.state !== 'normal' || thanks || !!words
+  const status = fixed && home.state === 'attention' ? 'All set' : working && home.workingSince ? `Working, ${since(home.workingSince, now)}` : home.status
+  const dot = status === 'All set' ? 'ok' : home.state === 'empty' ? 'new' : working ? 'live' : 'wait'
+  const first = home.firstSkill
   return (
     <div className="hm">
-      <section className="hm-me" aria-label="Your agent">
-        <Character size={240} lively move={thanks ? 'happy' : home.moving === 'still' ? 'idle' : home.moving} label={home.name} />
-        <div className="hm-name">
-          <h1>{home.name}</h1>
-          <a className="btn btn-g btn-sm btn-icon" href={hrefOf('agent/look', example)} aria-label="Change how it looks" title="Change how it looks">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L11 15.8 8 16l.2-3 10.2-10.4Z" />
-              <path d="M7 17c-2 0-3.5 1.4-3.5 3.5H7a3 3 0 0 0 0-6" />
-            </svg>
+      <div className="hm-top">
+        <section className="hm-me" aria-label="Your agent">
+          <a className="hm-char" href={hrefOf('agent', example)} aria-label={`${home.name}: its page`}>
+            <Character size={72} lively move={fixed ? 'happy' : home.moving === 'still' ? 'idle' : home.moving} label={home.name} />
           </a>
-        </div>
-        <span className="hm-status"><span className={`hm-dot ${dot}`} aria-hidden="true" />{status}</span>
-      </section>
-
-      <div className="hm-main">
-        {speaks && (
-          <section className="hm-bubble" aria-label="From your agent" key={working ? 'working' : words}>
-            <p className="hm-say" aria-live={working ? 'off' : 'polite'}>{words}</p>
-            {asks.length > 0 && (
-              <div className="hm-asks">
-                {asks.map((a) => (
-                  <div className="hm-ask" key={a.id}>
-                    <PixelIcon kind={a.kind === 'fits' ? 'score' : (a.kind as Pixel)} />
-                    <p>{a.text}</p>
-                    {a.action && a.to && (
-                      <a className={`btn ${a.main ? 'btn-p' : 'btn-s'}`} href={hrefOf(a.to, example)} onClick={() => seen(a)}>{a.action}</a>
-                    )}
-                    {a.action && !a.to && (
-                      <button type="button" className={`btn ${a.main ? 'btn-p' : 'btn-s'}`} disabled={busy === a.id} onClick={() => void run(a)}>{a.action}</button>
-                    )}
-                    {a.alt && <button type="button" className="btn btn-g" disabled={busy === a.id} onClick={() => void run(a, true)}>{a.alt}</button>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {home.firstSkill && (
-          <a className="hm-path" href={hrefOf('agent', example)} aria-label={`Better at ${home.firstSkill.label}: ${home.firstSkill.done} of 4 steps done. See how far it’s come.`}>
-            <span>Better at {home.firstSkill.label}</span>
-            <PathBars done={home.firstSkill.done} />
-          </a>
-        )}
-
-        <section className="hm-tl" aria-label="What happened">
-          {home.days.length === 0 && (
-            <div className="hm-empty"><span className="hm-ghost" aria-hidden="true" />What your agent does shows up here.</div>
+          <div className="hm-who">
+            <h1>{home.name}</h1>
+            <span className="hm-status"><span className={`hm-dot ${dot}`} aria-hidden="true" />{status}</span>
+          </div>
+          {home.heldLine && <p className="hm-held">{home.heldLine}</p>}
+          {first && home.meter && (
+            <a className="hm-meter" href={hrefOf('agent', example)}>
+              <span className="hm-meter-h">
+                <b>Better at {first.label}</b>
+                <PathBars done={first.done} />
+              </span>
+              <span className="hm-meter-w">{home.meter}</span>
+            </a>
           )}
-          {home.days.map((d) => (
-            <div className="hm-grp" key={d.label}>
-              <h2 className="hm-day">{d.label}</h2>
-              <ul className="hm-rows">
-                {d.items.map((e, i) => (
-                  <li className="hm-row" key={e.id} style={{ animationDelay: `${0.05 * i}s` }}>
-                    <PixelIcon kind={e.kind as Pixel} />
-                    <span className="hm-t">
-                      {e.title}
-                      {e.squares.length > 0 && (
-                        <span className="hm-sq" role="img" aria-label={squaresSaid(e.squares)}>
-                          {e.squares.map((q, j) => <i key={j} className={q} />)}
-                        </span>
-                      )}
-                    </span>
-                    {e.act === 'debriefIt' && <button type="button" className="btn btn-g btn-sm" onClick={() => void debriefIt(e)}>{ACT[e.act]}</button>}
-                    {e.act && e.act !== 'debriefIt' && e.to && <a className="btn btn-g btn-sm" href={hrefOf(e.to, example)}>{ACT[e.act]}</a>}
-                    <time className="hm-when" dateTime={e.at}>{time(e.at)}</time>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
         </section>
+
+        {next && <Next next={next} example={example} busy={busy === next.id} run={run} putOff={putOff} seen={seen} />}
       </div>
+
+      <section className="hm-tl" aria-label="What happened">
+        {home.days.length === 0 && (
+          <div className="hm-empty"><span className="hm-ghost" aria-hidden="true" />What your agent does shows up here.</div>
+        )}
+        {home.days.map((d) => (
+          <div className="hm-grp" key={d.label}>
+            <h2 className="hm-day">{d.label}</h2>
+            <ul className="hm-rows">
+              {d.items.map((e, i) => (
+                <li className="hm-row" key={e.id} style={{ animationDelay: `${0.05 * i}s` }}>
+                  <PixelIcon kind={e.kind as Pixel} />
+                  <span className="hm-t">
+                    {e.title}
+                    {e.squares.length > 0 && (
+                      <span className="hm-sq" role="img" aria-label={squaresSaid(e.squares)}>
+                        {e.squares.map((q, j) => <i key={j} className={q} />)}
+                      </span>
+                    )}
+                  </span>
+                  {e.act === 'debriefIt' && <button type="button" className="btn btn-g btn-sm" onClick={() => void debriefIt(e)}>{ACT[e.act]}</button>}
+                  {e.act && e.act !== 'debriefIt' && e.to && <a className="btn btn-g btn-sm" href={hrefOf(e.to, example)}>{ACT[e.act]}</a>}
+                  <time className="hm-when" dateTime={e.at}>{time(e.at)}</time>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
       {toast}
     </div>
+  )
+}
+
+/** The one thing to do next, written as what you'd do: ↵ does it, x puts it off. */
+function Next({ next, example, busy, run, putOff, seen }: {
+  next: HomeNext
+  example?: boolean
+  busy: boolean
+  run: (n: HomeNext) => Promise<void>
+  putOff: (n: HomeNext) => Promise<void>
+  seen: (n: HomeNext) => void
+}) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.repeat) return
+      const t = e.target instanceof Element ? e.target : null
+      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return
+      // A button or link reached by keyboard does what it says. One that only
+      // has focus because it was clicked, such as the Home tab, doesn't hold
+      // the keys: they're the next thing's.
+      if (t?.closest('button, a') && !focusByPointer) return
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        if (next.to) {
+          seen(next)
+          location.hash = hrefOf(next.to, example)
+        } else void run(next)
+      } else if (e.key === 'x') {
+        e.preventDefault()
+        void putOff(next)
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [next, example, run, putOff, seen])
+  const title = <><span className="hm-nx-tt">{next.title}</span><Key k="↵" /></>
+  return (
+    <section className="hm-next" aria-label="Next" key={next.id}>
+      {next.to
+        ? <a className="hm-nx" href={hrefOf(next.to, example)} onClick={() => seen(next)}>{title}</a>
+        : <button type="button" className="hm-nx" disabled={busy} onClick={() => void run(next)}>{title}</button>}
+      <p className="hm-nx-s">{next.sub}</p>
+      <button type="button" className="hm-nx-alt" disabled={busy} onClick={() => void putOff(next)}>{next.alt}<Key k="x" /></button>
+    </section>
   )
 }
 

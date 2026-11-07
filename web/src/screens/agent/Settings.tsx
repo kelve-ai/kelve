@@ -9,7 +9,7 @@ import type { AgentSettings, AgentSettingsIn, ChecksWhen, CountsView, DebriefsWh
 import { EXAMPLE_CHARACTER, EXAMPLE_SETTINGS } from '../../example/agent'
 import { hrefOf, type Section } from '../../routes'
 import { getTheme, onTheme, setTheme, type Theme } from '../../theme'
-import { Character, useMyCharacter } from '../../ui/Character'
+import { useMyCharacter } from '../../ui/Character'
 import { Btn, CopyLine, Segmented, Toggle, useToast } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import { roughly } from '../../words'
@@ -77,7 +77,6 @@ function AgentSection({ example }: { example?: boolean }) {
   return (
     <>
       <div className="me">
-        <Character size={88} move="wave" />
         <div className="me-r">
           <span className="nm">{c?.name ?? 'Your agent'}</span>
           <Btn size="small" href={hrefOf('agent/look', example)}>Change how it looks</Btn>
@@ -125,7 +124,7 @@ function ChecksSection({ example }: { example?: boolean }) {
         <Opt title="Runs a week, at most" what={`${s.checksThisWeek} of ${s.checksAWeek} used this week.`}>
           <Segmented
             label="Runs a week, at most"
-            options={['5', '10', '20'].map((n) => ({ value: n, label: n }))}
+            options={['10', '20', '40'].map((n) => ({ value: n, label: n }))}
             value={String(s.checksAWeek)}
             onChange={(n) => void set({ checksAWeek: Number(n) })}
           />

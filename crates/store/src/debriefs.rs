@@ -331,12 +331,14 @@ pub struct Teaching {
     pub words: String,
     pub taught: bool,
     pub target: String,
+    /// The part it became, once the agent placed it.
+    pub candidate: Option<i64>,
 }
 
 /// What the person is teaching from a debrief.
 pub async fn teachings(conn: &mut Conn, debrief: i64) -> Result<Vec<Teaching>> {
     Ok(sqlx::query_as(
-        "select key, words, taught, target from teachings where debrief = ?
+        "select key, words, taught, target, candidate from teachings where debrief = ?
          order by updated_at, key",
     )
     .bind(debrief)

@@ -8,7 +8,6 @@ import { ApiError, post } from '../api/client'
 import type { FitsPicked, FitsView } from '../api/types'
 import { Wait } from './SkillsWait'
 import { hrefOf } from '../routes'
-import { Character } from '../ui/Character'
 import { Btn } from '../ui/kit'
 import { useLoad } from '../useLoad'
 
@@ -84,7 +83,6 @@ export function Fits({ example }: { example?: boolean }) {
   if (!f.pick)
     return (
       <div className="fit">
-        <Character size={96} move={f.waiting > 0 ? 'work' : 'idle'} />
         <h1>Fits you</h1>
         {f.waiting > 0 ? (
           <p className="fit-line">
