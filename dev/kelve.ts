@@ -856,7 +856,7 @@ function person(cookie: string) {
  * for the debrief, and it writes it. Then the person, through the app's own
  * calls, accepts one decision, changes one, has how it went about it looked
  * into, an idea explained, and teaches it something, and sends it; the agent
- * answers each, redoes the decision, and places what they taught in their skills.
+ * answers each, and places what they taught in their skills.
  * They check a part, which the agent does by redoing past work with and
  * without it, and ask it to draw a hat. Jobs go through the calls `kelve
  * mcp`'s next_job and hand_in make, since the example's agent reads their
@@ -903,40 +903,32 @@ async function story() {
   const homeView = await me.get<unknown>('/api/home')
   const id = Math.max(0, ...[...JSON.stringify(homeView).matchAll(/debrief\/(\d+)/g)].map((m) => Number(m[1])))
   if (!id) throw new Error('No debrief came to home: see .sandbox/kelve.log')
-  type Decision = { n: number; title: string; restsOn: string[]; question: string; teaching: { key: string } | null }
-  let d = await me.get<{ title: string; decisions: Decision[]; approach: Decision[] }>(`/api/debriefs/${id}`)
-  say(`  The debrief, “${d.title}”: ${d.decisions.length} decisions.`)
+  type Choice = { n: number; title: string; restsOn: string[]; question: string; teaching: { key: string } | null }
+  let d = await me.get<{ title: string; approach: Choice[] }>(`/api/debriefs/${id}`)
+  say(`  The debrief, “${d.title}”: ${d.approach.length} choices.`)
 
-  step('You read it: accept one, change one, have how it went about it looked into, an idea explained, and teach it something.')
-  const [first, , third] = d.decisions
+  step('You go through how it went about it: ask about one, have an idea explained, and teach it something.')
   const how = d.approach[0]
-  await me.post(`/api/debriefs/${id}/decide`, { n: first.n, choice: 'agree' })
-  say(`  Accepted: “${first.title}”.`)
   if (how) {
     await me.post(`/api/debriefs/${id}/look`, { n: how.n, question: 'Is it worth it for one bank, or does the retry alone do?' })
-    say(`  Look into it: “${how.title}”.`)
+    say(`  Asked: “${how.title}”.`)
   }
-  const idea = first.restsOn[0]
+  const idea = how?.restsOn[0]
   if (idea) {
     await me.post(`/api/debriefs/${id}/explain`, { idea })
     say(`  Explain: ${idea}.`)
   }
   const done = await work(live)
   say(`  Your agent looked into it and explained it: ${jobs(done)}.`)
-  if (third) {
-    await me.post(`/api/debriefs/${id}/decide`, { n: third.n, choice: 'change', note: 'Claim the key in the same transaction as the charge.' })
-    say(`  Change it: “${third.title}”, saying how.`)
-  }
   if (how?.teaching) {
-    await me.post(`/api/debriefs/${id}/teach`, { key: how.teaching.key, words: 'Keep the code that talks to a bank in **one place**, so one change covers every retry.', taught: true })
+    await me.post(`/api/debriefs/${id}/teach`, { key: how.teaching.key, words: 'Keep the code that talks to a bank in **one place**, so one change covers every retry.', taught: true, redo: false, target: null })
     say(`  Taught your agent, from “${how.title}”.`)
   }
-  await me.post(`/api/debriefs/${id}/agree-rest`, {})
+  await me.post(`/api/debriefs/${id}/reach`, { reached: d.approach.length })
   d = await me.post(`/api/debriefs/${id}/send`, {})
   say('  Sent to your agent.')
 
-  step('Your agent redoes the decision, and places what you taught in your skills.')
-  // What to redo comes to it as one of kelve's jobs, beside the learning.
+  step('Your agent places what you taught in your skills.')
   say(`  ${jobs(await work(live))}.`)
   // You keep the work: commit it. kelve doesn't keep past work for checks
   // by itself yet, so this keeps it as one, as the end-to-end tests do.

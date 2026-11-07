@@ -57,34 +57,24 @@ title: ${title}
 
 When a request fails, it now [waits before trying again](src/retry.rs:1-4), twice as long each time.
 
-## How it works
-
-\`wait()\`, in \`src/retry.rs\`, says how long to wait before each try.
-
-## Decisions
-
-### Wait twice as long each time
-- from: what you said
-- lines: src/retry.rs 1-4
-- rests on: Exponential backoff
-
-Doubling gives a struggling server room to recover.
-
-### Start from 200 milliseconds
-- from: its own call
-- lines: src/retry.rs 3
-- could have: started from a second
-
-Short enough that a blip is barely noticed.
-
 ## How it went about it
 
 ### Write the waiting by hand, with no retry crate
 - lines: src/retry.rs 1-4
 - could have: used the backoff crate
 - rests on: Exponential backoff
+- ask: When is a crate worth it, rather than a few lines by hand?
 
-It's [a few lines](src/retry.rs:1-4), and it adds no dependency. It's [[Exponential backoff]], in its simplest form.
+**It's [a few lines](src/retry.rs:1-4)**, and it adds no dependency.
+
+It's [[Exponential backoff]], in its simplest form.
+
+### Start from 200 milliseconds
+- lines: src/retry.rs 3
+- could have: started from a second
+- ask: How soon should something try again?
+
+[Short enough](src/retry.rs:3) that a blip is barely noticed.
 
 ## What it rests on
 

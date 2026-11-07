@@ -3,4 +3,4 @@
 /**
  * The person's call on a decision.
  */
-export type DecisionChoice = "agree" | "change" | "lookInto";
+export type DecisionChoice = "lookInto";

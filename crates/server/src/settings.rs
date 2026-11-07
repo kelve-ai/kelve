@@ -42,6 +42,10 @@ pub struct Settings {
     /// When skill checks run, and how many a week at most.
     pub checks: ChecksWhen,
     pub checks_a_week: u32,
+    /// What the agent gets better at first: a kind of work, by name.
+    pub first_skill: Option<String>,
+    /// When it was chosen (ms): proof from before then doesn't count.
+    pub first_since: i64,
 }
 
 impl Default for Settings {
@@ -61,6 +65,8 @@ impl Default for Settings {
             skills_folder: true,
             checks: ChecksWhen::default(),
             checks_a_week: 10,
+            first_skill: None,
+            first_since: 0,
         }
     }
 }

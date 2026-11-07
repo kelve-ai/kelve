@@ -9,7 +9,6 @@
 //! kelve never starts the agent. It works when the person asks it to, in
 //! their own session, on their own plan.
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
@@ -22,7 +21,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::pipeline;
 use crate::state::Shared;
 
-pub use kelve_core::instructions::{DEBRIEF, EXPLAIN, LEARN, REDO, RESEARCH};
+pub use kelve_core::instructions::{DEBRIEF, EXPLAIN, LEARN, RESEARCH};
 
 /// How soon a job is wanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,21 +267,8 @@ pub async fn next_after(
     after: asks::After<'_>,
 ) -> ApiResult<Option<Job>> {
     hello(app, caller).await?;
-    // Only what's to redo in the project it works in, when it says where.
-    let redos = match caller.path.as_deref().map(str::trim) {
-        Some(p) if !p.is_empty() => Some(crate::list::redos_in(app, Path::new(p)).await?),
-        _ => None,
-    };
     let mut conn = app.db.acquire().await?;
-    let Some(row) = asks::take_for(
-        &mut conn,
-        &caller.name(),
-        redos.as_deref(),
-        caller.only,
-        after,
-    )
-    .await?
-    else {
+    let Some(row) = asks::take_for(&mut conn, &caller.name(), caller.only, after).await? else {
         return Ok(None);
     };
     drop(conn);
@@ -446,7 +432,6 @@ fn shape(kind: &str, material: &Value, value: &Value) -> Result<(), String> {
         return Err("The answer must be one JSON object, in the shape the job gives.".into());
     }
     match kind {
-        REDO => crate::list::redo_shape(value),
         DEBRIEF => crate::agent_loop::debrief::shape(material, value),
         RESEARCH => crate::agent_loop::research::shape(value),
         EXPLAIN => crate::agent_loop::explain::shape(value),

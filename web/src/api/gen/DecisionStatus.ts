@@ -3,4 +3,4 @@
 /**
  * What a decision's margin says.
  */
-export type DecisionStatus = "yourCall" | "agreed" | "redoing" | "researching" | "researchReady";
+export type DecisionStatus = "yourCall" | "researching" | "researchReady";

@@ -2,7 +2,7 @@
 // party hat it drew, what it knows, Fits you, and its settings (boards
 // YourAgent, Customise and Settings).
 
-import type { AgentSettings, CharacterView, DrawingView, DrawnPart, YourAgentView } from '../api/types'
+import type { AgentSettings, CharacterView, DrawingView, DrawnPart, FirstSkillView, YourAgentView } from '../api/types'
 
 const AT = '2026-11-02T10:00:00Z'
 
@@ -35,6 +35,12 @@ function parts(squares: string) {
   return squares.split('').map((x) => of[x as keyof typeof of])
 }
 
+/** What Sam's agent is getting better at, part way along. */
+export const EXAMPLE_FIRST: FirstSkillView = {
+  work: 'rust', label: 'Rust', skill: 'rust', taught: 6, works: 3, checking: 1, stage: 'pick', done: 2,
+  picked: 0, of: 0, hasTasks: true, better: 0, tasks: 0, run: null,
+}
+
 export const EXAMPLE_AGENT: YourAgentView = {
   character: EXAMPLE_CHARACTER,
   knows: [
@@ -44,6 +50,7 @@ export const EXAMPLE_AGENT: YourAgentView = {
     { name: 'adding-a-cli-flag', title: 'Adding a CLI flag', kind: 'do', parts: parts('wwn') },
     { name: 'fetch', title: 'fetch', kind: 'project', parts: parts('wwwnn') },
   ],
+  firstSkill: EXAMPLE_FIRST,
   fits: { picked: 9, of: 11, tests: [true, true, true, true, true, true, true, true, true, false, false] },
   fitsReady: 0,
   fitsOpen: true,

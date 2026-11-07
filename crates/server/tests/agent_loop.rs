@@ -173,7 +173,7 @@ title: Retry failed calls
 
 ## What it did
 
-A call that fails because the network dropped now tries again, up to 5 times.
+A call that fails because the network dropped [now tries again](src/retry.rs:1-5), up to 5 times.
 
 ## How it works
 
@@ -187,15 +187,17 @@ A call that fails because the network dropped now tries again, up to 5 times.
 - could have: 3 tries; no limit
 - rests on: Exponential backoff
 
-Five tries cover a minute of waiting, which most outages are shorter than.
+Five tries [cover a minute of waiting](src/retry.rs:1-5), which most outages are shorter than.
 
 ## How it went about it
 
 ### Write the waiting by hand
 - lines: {lines}
 - could have: the backoff crate
+- rests on: Jitter
+- ask: When is a crate worth it, rather than a few lines by hand?
 
-A few lines, and no new dependency.
+[A few lines](src/retry.rs:1-5), and no new dependency.
 
 ## What it rests on
 
@@ -433,14 +435,37 @@ async fn research_and_explanations_are_asked_and_kept() {
         kelve_server::agent_loop::research::ask_for(&app, decision, "Is 5 tries too many?")
             .await
             .unwrap();
+    // Looking into a choice in how it went about the work is given its why.
+    let choice = {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::debriefs::decisions(&mut conn, id)
+            .await
+            .unwrap()[1]
+            .id
+    };
+    kelve_server::agent_loop::research::ask_for(&app, choice, "Is a crate better?")
+        .await
+        .unwrap();
     let explanation = kelve_server::agent_loop::explain::ask_for(&app, id, "Exponential backoff")
         .await
         .unwrap();
+    // An idea a choice in how it went about the work rests on has its lines too.
+    kelve_server::agent_loop::explain::ask_for(&app, id, "Jitter")
+        .await
+        .unwrap();
     let given = work(&app, |job| match job.kind.as_str() {
+        "research" if job.material["question"].as_str().unwrap().contains("Is a crate better?") => {
+            assert!(job.material["decision"].as_str().unwrap().contains("no new dependency"));
+            json!({ "research": "#### What your agent found\n\nA few lines are fine here.\n\n| Option | For | Against |\n|---|---|---|\n| **By hand** | No dependency | More to look after |\n| A crate | Less code | A dependency |\n\n**It suggests** keeping it by hand.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
+        }
         "research" => {
             assert!(job.material["question"].as_str().unwrap().contains("Is 5 tries too many?"));
             assert!(job.material["lines"].as_str().unwrap().contains("with_retries"));
             json!({ "research": "#### What your agent found\n\nFive is right for a minute of waiting.\n\n| Option | For | Against |\n|---|---|---|\n| **Keep 5** | Covers a minute | Slower to fail |\n| Use 3 | Fails sooner | Misses longer outages |\n\n**It suggests** keeping 5 tries.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
+        }
+        "explain" if job.material["idea"] == "Jitter" => {
+            assert!(job.material["lines"].as_str().unwrap().contains("--- src/retry.rs"));
+            json!({ "explanation": "Jitter is a little randomness added to a wait, so clients that failed together don't come back together. It's on these lines." })
         }
         "explain" => {
             assert_eq!(job.material["idea"], "Exponential backoff");
@@ -449,7 +474,7 @@ async fn research_and_explanations_are_asked_and_kept() {
         other => panic!("a {other} job"),
     })
     .await;
-    assert_eq!(given.len(), 2);
+    assert_eq!(given.len(), 4);
     let mut conn = app.db.acquire().await.unwrap();
     let r = kelve_store::agent_loop::research(&mut conn, research)
         .await
@@ -579,7 +604,6 @@ async fn what_the_person_changes_and_sends_goes_into_their_skills_and_can_be_und
         words: "Keep retries in **one place**.\n\n```rust src/retry.rs, line 1\nretry();\n```"
             .into(),
         taught: true,
-        redo: false,
         target: String::new(),
     };
     {
@@ -594,7 +618,6 @@ async fn what_the_person_changes_and_sends_goes_into_their_skills_and_can_be_und
                 key: format!("caught:{}", proposed[0].id),
                 words: "Stop after 3.".into(),
                 taught: true,
-                redo: false,
                 target: String::new(),
             },
         )

@@ -10,7 +10,6 @@ use kelve_store::handovers::{self, HandedFile};
 use kelve_store::{agent_loop as store, debriefs};
 use serde_json::{Value, json};
 
-use super::debrief::changed_of;
 use super::research::{lines_text, marks};
 use crate::agent::{self, Ask, Priority, Resume};
 use crate::error::{ApiError, ApiResult};
@@ -22,7 +21,7 @@ use crate::v2jobs;
 const MOST_FOUND: usize = 40;
 
 /// The lines of a debrief's change that use an idea: those of the decisions
-/// that rest on it, or else added lines that name it.
+/// and choices that rest on it or name it, or else lines that name it.
 async fn lines_for(app: &Shared, debrief: i64, idea: &str) -> ApiResult<String> {
     let mut conn = app.db.acquire().await?;
     let d = debriefs::get(&mut conn, debrief)
@@ -35,16 +34,21 @@ async fn lines_for(app: &Shared, debrief: i64, idea: &str) -> ApiResult<String> 
     let decisions = debriefs::decisions(&mut conn, debrief).await?;
     drop(conn);
     let key = debriefs::idea_key(idea);
+    // As it was kept: it passed its checks then, and the work may have moved on.
     let read = d
         .markdown
         .as_deref()
-        .and_then(|m| kelve_core::debrief::read(m, &changed_of(&handed)).ok());
+        .and_then(|m| kelve_core::debrief::read_kept(m).ok());
     let resting: Vec<String> = read
         .map(|r| {
-            r.decisions
-                .iter()
+            r.items()
                 .enumerate()
-                .filter(|(_, x)| x.rests_on.iter().any(|i| debriefs::idea_key(i) == key))
+                .filter(|(_, x)| {
+                    x.rests_on.iter().any(|i| debriefs::idea_key(i) == key)
+                        || kelve_core::debrief::terms(&x.why)
+                            .iter()
+                            .any(|t| debriefs::idea_key(t) == key)
+                })
                 .filter_map(|(n, _)| decisions.iter().find(|k| k.number == n as i64 + 1))
                 .map(|k| k.lines.clone())
                 .collect()
@@ -60,7 +64,9 @@ async fn lines_for(app: &Shared, debrief: i64, idea: &str) -> ApiResult<String> 
     Ok(out)
 }
 
-/// Added lines that name an idea, by any of its longer words.
+/// Lines that name an idea: all of its longer words on one line, as any one
+/// of them could be anywhere ("lists", of "Virtualised lists"). None is better
+/// than lines that have nothing to do with it: the agent finds its own.
 fn named_in(handed: &[HandedFile], idea: &str) -> String {
     let words: Vec<String> = idea
         .split(|c: char| !c.is_alphanumeric())
@@ -79,7 +85,7 @@ fn named_in(handed: &[HandedFile], idea: &str) -> String {
         let mut head = false;
         for (n, line) in text.lines().enumerate() {
             let lower = line.to_lowercase();
-            if found < MOST_FOUND && words.iter().any(|w| lower.contains(w.as_str())) {
+            if found < MOST_FOUND && words.iter().all(|w| lower.contains(w.as_str())) {
                 if !head {
                     out.push_str(&format!("--- {}\n", f.path));
                     head = true;
@@ -226,4 +232,27 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     app.publish(kelve_core::views::ServerEvent::Debriefs);
     app.publish(kelve_core::views::ServerEvent::Asks);
     Ok(Then::Done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_name_an_idea_by_all_its_words() {
+        let file = HandedFile {
+            path: "src/a.rs".into(),
+            status: "modified".into(),
+            moved_from: None,
+            skip: None,
+            added: 2,
+            removed: 0,
+            hunks: "[]".into(),
+            text: Some("// the file lists it\n// virtualised lists draw what shows\n".into()),
+        };
+        let found = named_in(std::slice::from_ref(&file), "Virtualised lists");
+        assert!(found.contains("virtualised lists draw"), "{found}");
+        assert!(!found.contains("the file lists it"), "{found}");
+        assert_eq!(named_in(&[file], "Exponential backoff"), "");
+    }
 }

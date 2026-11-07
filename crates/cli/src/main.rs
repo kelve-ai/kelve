@@ -96,8 +96,8 @@ enum Command {
     Kept,
     /// What kelve has for your agent now: what its hook runs
     ///
-    /// Reads the event your agent gives it, and prints what you want redone,
-    /// your skills as they apply, or nothing.
+    /// Reads the event your agent gives it, and prints your skills as they
+    /// apply, or nothing.
     Moment {
         /// The agent whose hook this is: claude, codex, cursor, copilot,
         /// gemini, antigravity, kiro, droid, qwen, qoder or augment.

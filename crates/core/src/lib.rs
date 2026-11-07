@@ -17,6 +17,7 @@ pub mod debrief;
 pub mod due;
 pub mod entry;
 pub mod fence;
+pub mod first_skill;
 pub mod formula;
 pub mod hook;
 pub mod hosted;

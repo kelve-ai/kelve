@@ -7,7 +7,7 @@ import type { HomeAskKind } from "./HomeAskKind";
 export type HomeAsk = { id: string, kind: HomeAskKind, 
 /**
  * In the agent's words: "I finished Retry failed downloads. I made 4
- * decisions you might want a say in."
+ * choices you could teach me from."
  */
 text: string, 
 /**

@@ -131,6 +131,8 @@ fn titled(name: &str) -> String {
 pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     let now = Utc::now().timestamp_millis();
     let since = now - DAYS * 24 * 60 * 60 * 1000;
+    // Before kelve holds a connection of its own: this takes one too.
+    let first = crate::your_agent::first_skill(app).await?;
     let mut conn = app.db.acquire().await?;
     kelve_store::asks::let_go_of_lapsed(&mut conn).await?;
     let seen = kelve_store::asks::latest_agent(&mut conn)
@@ -224,11 +226,11 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         } else {
             (
                 format!(
-                    "I finished {}. I made {} you might want a say in.",
+                    "I finished {}. I made {} you could teach me from.",
                     d.title,
                     match left {
-                        1 => "a decision".to_string(),
-                        n => format!("{n} decisions"),
+                        1 => "a choice".to_string(),
+                        n => format!("{n} choices"),
                     }
                 ),
                 "Read the debrief",
@@ -292,6 +294,36 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             alt: None,
         });
     }
+    // What it's getting better at first: what's next there, when nothing
+    // else is asked. With nothing chosen yet, it asks once there's work behind it.
+    let quiet_otherwise = asks.is_empty();
+    let first_says = first.as_ref().map(kelve_core::first_skill::words);
+    if let Some((_, Some(next))) = &first_says {
+        if asks.len() < MOST_ASKS {
+            asks.push(HomeAsk {
+                id: "first".into(),
+                kind: HomeAskKind::Fits,
+                text: next.text.clone(),
+                action: next.action.map(str::to_string),
+                to: next.to.clone(),
+                main: false,
+                alt: None,
+            });
+        }
+    } else if first.is_none() && quiet_otherwise && debriefs.iter().any(|d| d.state == "sent") {
+        asks.push(HomeAsk {
+            id: "first".into(),
+            kind: HomeAskKind::Fits,
+            text: "What should I get better at first? You can test what you’ve taught me sooner if it’s one kind of work.".into(),
+            action: Some("Pick one".into()),
+            to: Some("agent/first".into()),
+            main: false,
+            alt: None,
+        });
+    }
+    let first_alone = quiet_otherwise
+        .then(|| first_says.as_ref().map(|(say, _)| say.clone()))
+        .flatten();
     asks.truncate(MOST_ASKS);
     if !asks.iter().any(|a| a.main)
         && let Some(first) = asks.first_mut()
@@ -354,6 +386,11 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         HomeState::Normal
     };
     let (say, status, moving) = match state {
+        HomeState::Empty if first_alone.is_some() => (
+            first_alone.clone().unwrap_or_default(),
+            "New here".to_string(),
+            Move::Wave,
+        ),
         HomeState::Empty => (
             format!(
                 "Hello. I’m {}. Give me something to do, as you usually would, and I’ll show you what I did here.",
@@ -384,6 +421,10 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         ),
         HomeState::Normal => (
             match asks.len() {
+                // What it says about its first skill, when that's all it has to say.
+                _ if first_alone.is_some() && waiting.is_empty() => {
+                    first_alone.clone().unwrap_or_default()
+                }
                 // Nothing to ask of them, so it doesn't speak to them: only
                 // what it does next, if anything's waiting for it.
                 0 => format!("{}{}", then("Next time I work").trim_start(), start_now),
@@ -521,6 +562,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         moving,
         asks,
         days,
+        first_skill: first,
     })
 }
 

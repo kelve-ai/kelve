@@ -6,7 +6,8 @@ use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use kelve_core::views::{
-    AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, DrawIn, DrawingView, YourAgentView,
+    AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, DrawIn, DrawingView,
+    FirstSkillChoice, FirstSkillIn, YourAgentView,
 };
 
 use crate::auth::Me;
@@ -20,6 +21,7 @@ pub fn router() -> Router<Shared> {
         .route("/character/draw", post(draw))
         .route("/character/drawings", get(drawings))
         .route("/your-agent", get(page))
+        .route("/first-skill", get(first_skill).post(choose_first))
         .route("/settings/agent", get(settings).post(set_settings))
 }
 
@@ -49,6 +51,18 @@ async fn drawings(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<Draw
 
 async fn page(State(app): State<Shared>, _me: Me) -> ApiResult<Json<YourAgentView>> {
     Ok(Json(your_agent::page(&app).await?))
+}
+
+async fn first_skill(State(app): State<Shared>, _me: Me) -> ApiResult<Json<FirstSkillChoice>> {
+    Ok(Json(your_agent::first_choice(&app).await?))
+}
+
+async fn choose_first(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(change): Json<FirstSkillIn>,
+) -> ApiResult<Json<FirstSkillChoice>> {
+    Ok(Json(your_agent::choose_first(&app, change).await?))
 }
 
 async fn settings(State(app): State<Shared>, _me: Me) -> ApiResult<Json<AgentSettings>> {

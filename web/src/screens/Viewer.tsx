@@ -4,12 +4,13 @@
 // decision where it is; and all files, in their folders. At full width the files
 // sit beside it. A debrief and work handed over with no debrief both use it.
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { get } from '../api/client'
 import type { DebriefChangeView, DebriefDiffView, DebriefFile, DiffNote, IdeaView, ItemLines } from '../api/types'
 import { exampleDiff } from '../example/debriefs'
 import { FileTree, inOrder, tree } from '../ui/FileTree'
 import { colours, highlight } from '../ui/highlight'
+import { Key, keyOf } from '../ui/keys'
 import { useLoad } from '../useLoad'
 
 export type Zoom = 'lines' | 'file' | 'tree'
@@ -25,10 +26,24 @@ const counted = (n: number) => (n === 1 ? '1 file' : `${n.toLocaleString('en-GB'
 export const hotKey = (h: Hot) => `${h.path}:${h.from}-${h.to}`
 const within = (h: Hot, path: string, n: number | null | undefined) => h.path === path && n != null && n >= h.from && n <= h.to
 
-/** What the lines around a run show, so it's read in its place. */
-const AROUND = 2
+/** What the lines around a run show, so it's read in its place: at least these, */
+const AROUND = 4
+/** and on to the blank line that ends what it's part of, up to these. */
+const REACH = 16
 /** How much of a file's change stays open around it in the whole file. */
 const NEAR = 3
+
+/** The files already fetched, so moving between them shows them at once. */
+const diffs = new Map<string, DebriefDiffView>()
+const diffAt = (from: string, path: string) => `${from}/diff?path=${encodeURIComponent(path)}`
+
+/** Fetches the files a page leads to, a few, ahead of time. A failure just means they load when they're shown. */
+export function keepDiffs(from: string, paths: string[]) {
+  for (const path of paths.slice(0, 24)) {
+    const url = diffAt(from, path)
+    if (!diffs.has(url)) void get<DebriefDiffView>(url).then((d) => diffs.set(url, d), () => {})
+  }
+}
 
 type Row =
   | { type: 'line'; at: number; kind: string; n: number | null; text: string; html?: string; hot: boolean; linked: Hot | null }
@@ -42,17 +57,35 @@ function rowsOf(file: DebriefDiffView, ranges: Hot[] | null, hot: Hot | null, re
   const near = (i: number, by: number) => {
     for (let j = Math.max(0, i - by); j <= Math.min(lines.length - 1, i + by); j++) show[j] = true
   }
+  // On from a line to the edge of the block it's in.
+  const reach = (i: number, by: 1 | -1) => {
+    for (let j = i + by, n = 0; j >= 0 && j < lines.length && n < REACH; j += by, n++) {
+      if (lines[j].kind === 'fold') return
+      show[j] = true
+      if (!lines[j].text.trim()) return
+    }
+  }
   const notes = new Map<number, DiffNote[]>()
   if (ranges) {
     let before: number | null = null
+    // The next line that's there, from each place.
+    const next = new Array<number | null>(lines.length).fill(null)
+    for (let i = lines.length - 2; i >= 0; i--) {
+      const l = lines[i + 1]
+      next[i] = l.kind !== 'removed' && l.kind !== 'fold' ? l.n : next[i + 1]
+    }
     lines.forEach((l, i) => {
       if (l.kind === 'removed') {
         // A line taken out shows where the lines on both sides of it do.
-        const after = lines.slice(i).find((x) => x.kind !== 'removed' && x.kind !== 'fold')?.n ?? null
+        const after = next[i]
         if (ranges.some((r) => within(r, file.path, before)) && ranges.some((r) => within(r, file.path, after))) show[i] = true
         return
       }
-      if (ranges.some((r) => within(r, file.path, l.n))) near(i, AROUND)
+      if (ranges.some((r) => within(r, file.path, l.n))) {
+        near(i, AROUND)
+        reach(i, -1)
+        reach(i, 1)
+      }
       if (l.n != null) before = l.n
     })
   } else {
@@ -69,6 +102,10 @@ function rowsOf(file: DebriefDiffView, ranges: Hot[] | null, hot: Hot | null, re
   if (hot && hot.path === file.path) {
     lines.forEach((l, i) => {
       if (l.kind !== 'removed' && l.n != null && l.n >= hot.from - AROUND && l.n <= hot.to + AROUND) show[i] = true
+      if (l.kind !== 'removed' && (l.n === hot.from || l.n === hot.to)) {
+        reach(i, -1)
+        reach(i, 1)
+      }
     })
   }
   const line = (i: number): Row => {
@@ -114,8 +151,46 @@ function rowsOf(file: DebriefDiffView, ranges: Hot[] | null, hot: Hot | null, re
 
 const CLASS: Record<string, string> = { added: 'add', removed: 'del', yours: 'you', context: 'ctx' }
 
+type LineRow = Extract<Row, { type: 'line' }>
+
+/**
+ * A line of code. Hovering changes a few lines at most, and a file can have
+ * thousands, so a line draws again only when it itself changes.
+ */
+const Line = memo(function Line({ r, path, hover, pin }: {
+  r: LineRow
+  path: string
+  hover: (h: Hot | null) => void
+  pin: (h: Hot) => void
+}) {
+  const linked = r.linked
+  return (
+    <div
+      className={`ln ${CLASS[r.kind] ?? ''}${linked ? ' linked' : ''}${r.hot ? ' hot' : ''}`}
+      data-f={path}
+      data-n={r.n ?? undefined}
+      onMouseEnter={linked ? () => hover(linked) : undefined}
+      onMouseLeave={linked ? () => hover(null) : undefined}
+      onClick={linked ? () => {
+        const sel = window.getSelection()
+        if (!sel || sel.isCollapsed) pin(linked)
+      } : undefined}
+    >
+      <span className="num">{r.n ?? ''}</span>
+      <span className="mk" aria-hidden="true">{r.kind === 'added' || r.kind === 'yours' ? '+' : r.kind === 'removed' ? '−' : ''}</span>
+      {r.html !== undefined ? <span className="tx code" dangerouslySetInnerHTML={{ __html: r.html }} /> : <span className="tx">{r.text}</span>}
+    </div>
+  )
+}, (a, b) => a.path === b.path && a.hover === b.hover && a.pin === b.pin && a.r.at === b.r.at && a.r.kind === b.r.kind
+  && a.r.n === b.r.n && a.r.text === b.r.text && a.r.html === b.r.html && a.r.hot === b.r.hot
+  && (a.r.linked ? hotKey(a.r.linked) : '') === (b.r.linked ? hotKey(b.r.linked) : ''))
+
+/** Past this many rows, they go in runs the browser can skip while they're off screen. */
+const LONG = 400
+const RUN = 100
+
 /** One file's rows, as loaded. */
-function FileRows({ from, local, path, ranges, hot, refs, head, note, onHover, onPin, onKind }: {
+export function FileRows({ from, local, path, ranges, hot, refs, head, note, onHover, onPin, onKind }: {
   from: string
   local: boolean
   path: string
@@ -128,8 +203,10 @@ function FileRows({ from, local, path, ranges, hot, refs, head, note, onHover, o
   onPin?: (h: Hot) => void
   onKind?: (file: DebriefDiffView) => ReactNode
 }) {
-  const loaded = useLoad<DebriefDiffView>(local ? null : `${from}/diff?path=${encodeURIComponent(path)}`, ['debriefs'])
-  const file = local ? exampleDiff(path) : loaded.data
+  const url = diffAt(from, path)
+  const loaded = useLoad<DebriefDiffView>(local ? null : url, ['debriefs'])
+  if (loaded.data) diffs.set(url, loaded.data)
+  const file = local ? exampleDiff(path) : (loaded.data ?? diffs.get(url))
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   const lit = useMemo(() => {
     const out = new Map<number, string>()
@@ -140,55 +217,47 @@ function FileRows({ from, local, path, ranges, hot, refs, head, note, onHover, o
     return out
   }, [file])
   const rows = useMemo(() => (file?.shown ? rowsOf(file, ranges, hot, refs, opened, lit) : []), [file, ranges, hot, refs, opened, lit])
+  // The same two all the time, so a line needn't draw again for them.
+  const handlers = useRef({ onHover, onPin })
+  handlers.current = { onHover, onPin }
+  const hover = useCallback((h: Hot | null) => handlers.current.onHover?.(h), [])
+  const pin = useCallback((h: Hot) => handlers.current.onPin?.(h), [])
   if (loaded.error) return <p className="noshow" role="alert">{loaded.error}</p>
   if (!file) return <div className="hunk" aria-busy="true" />
+  const draw = (r: Row) => {
+    if (r.type === 'note') return <div key={`n${r.note.n}`}>{note?.(r.note)}</div>
+    if (r.type === 'gap') {
+      return (
+        <div key={`g${r.from}`} className="foldr">
+          {r.open ? (
+            <button
+              type="button"
+              className="fold"
+              onClick={() => setOpened((was) => {
+                const next = new Set(was)
+                for (let x = r.from; x < r.to; x++) next.add(x)
+                return next
+              })}
+            >
+              <b>{r.count} {r.count === 1 ? 'line' : 'lines'}</b> {r.what}
+            </button>
+          ) : (
+            <span className="fold"><b>{r.count} {r.count === 1 ? 'line' : 'lines'}</b> {r.what}</span>
+          )}
+        </div>
+      )
+    }
+    return <Line key={r.at} r={r} path={path} hover={hover} pin={pin} />
+  }
   return (
     <div className="hunk">
       {head && <div className="hunk-h">{head}{onKind?.(file)}</div>}
       {!file.shown && <p className="noshow">kelve doesn’t show this file: it isn’t text, or it holds a secret.</p>}
-      {rows.map((r) => {
-        if (r.type === 'note') return <div key={`n${r.note.n}`}>{note?.(r.note)}</div>
-        if (r.type === 'gap') {
-          return (
-            <div key={`g${r.from}`} className="foldr">
-              {r.open ? (
-                <button
-                  type="button"
-                  className="fold"
-                  onClick={() => setOpened((was) => {
-                    const next = new Set(was)
-                    for (let x = r.from; x < r.to; x++) next.add(x)
-                    return next
-                  })}
-                >
-                  <b>{r.count} {r.count === 1 ? 'line' : 'lines'}</b> {r.what}
-                </button>
-              ) : (
-                <span className="fold"><b>{r.count} {r.count === 1 ? 'line' : 'lines'}</b> {r.what}</span>
-              )}
-            </div>
-          )
-        }
-        const linked = r.linked
-        return (
-          <div
-            key={r.at}
-            className={`ln ${CLASS[r.kind] ?? ''}${linked ? ' linked' : ''}${r.hot ? ' hot' : ''}`}
-            data-f={path}
-            data-n={r.n ?? undefined}
-            onMouseEnter={linked ? () => onHover?.(linked) : undefined}
-            onMouseLeave={linked ? () => onHover?.(null) : undefined}
-            onClick={linked ? () => {
-              const sel = window.getSelection()
-              if (!sel || sel.isCollapsed) onPin?.(linked)
-            } : undefined}
-          >
-            <span className="num">{r.n ?? ''}</span>
-            <span className="mk" aria-hidden="true">{r.kind === 'added' || r.kind === 'yours' ? '+' : r.kind === 'removed' ? '−' : ''}</span>
-            {r.html !== undefined ? <span className="tx code" dangerouslySetInnerHTML={{ __html: r.html }} /> : <span className="tx">{r.text}</span>}
-          </div>
-        )
-      })}
+      {rows.length > LONG
+        ? Array.from({ length: Math.ceil(rows.length / RUN) }, (_, i) => (
+            <div key={i} className="run">{rows.slice(i * RUN, (i + 1) * RUN).map(draw)}</div>
+          ))
+        : rows.map(draw)}
     </div>
   )
 }
@@ -223,7 +292,7 @@ export async function linesOf(from: string, local: boolean, h: Hot): Promise<{ c
 }
 
 export function Viewer({
-  from, local, handover, change, item, hot, refs, spot, zoom, file, full, drawer, addLabel, ideas, ideaActs, back, head,
+  from, local, handover, change, item, hot, refs, zoom, file, full, drawer, addLabel, canAdd, ideas, ideaActs, back, head, grip,
   onZoom, onFile, onFull, onDrawer, onStep, onHover, onPin, onAdd, onCopy, copied, note,
 }: {
   from: string
@@ -234,18 +303,20 @@ export function Viewer({
   item: ViewItem | null
   hot: Hot | null
   refs: Hot[]
-  /** The hot lines are only being looked at: the rest stand back. */
-  spot: boolean
   zoom: Zoom
   file: string | null
   full: boolean
   drawer: boolean
   /** The way to add these lines to what the person's teaching. */
   addLabel?: string | null
+  /** Whether there are lines to add, shown here or beside a selection. */
+  canAdd?: boolean
   ideas?: IdeaView[]
   ideaActs?: (i: IdeaView) => ReactNode
   back?: { label: string; go: () => void } | null
   head?: ReactNode
+  /** The line to drag, to make it wider or narrower. */
+  grip?: ReactNode
   onZoom: (z: Zoom) => void
   onFile: (path: string, line?: number) => void
   onFull: (full: boolean) => void
@@ -259,6 +330,7 @@ export function Viewer({
   note?: (n: DiffNote) => ReactNode
 }) {
   const [find, setFind] = useState('')
+  const findRef = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const files = useMemo(() => inOrder(tree(change?.folders.flatMap((f) => f.files) ?? [])), [change])
   const words = find.trim().toLowerCase()
@@ -274,13 +346,14 @@ export function Viewer({
       was.current = key
       scroller.current?.scrollTo({ top: 0 })
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      if (!calm) scroller.current?.animate?.([{ opacity: 0.35, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' })
+      if (!calm) scroller.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' })
     }
   }, [key])
-  // Lines wanted are brought into view, once they're there.
+  // At full width, and on a phone, lines wanted are brought into view, once
+  // they're there. Beside the words, the page moves them to their link.
   const wanted = hot ? hotKey(hot) : ''
   useEffect(() => {
-    if (!wanted) return
+    if (!wanted || !(full || window.innerWidth < 1000)) return
     let tries = 0
     let frame = 0
     const go = () => {
@@ -296,17 +369,52 @@ export function Viewer({
     }
     frame = requestAnimationFrame(go)
     return () => cancelAnimationFrame(frame)
-  }, [wanted, key])
+  }, [wanted, key, full])
 
   const zooms: Array<[Zoom, string]> = []
   if (item) zooms.push(['lines', 'These lines'])
   if (item || file) zooms.push(['file', 'Whole file'])
   if (!full) zooms.push(['tree', 'All files'])
 
+  // A key for every button here. Never while writing, and never over the browser's own.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (e.defaultPrevented) return
+    if (e.key === 'Escape') {
+      if (full && !handover) onFull(false)
+      return
+    }
+    // Cmd+[ is the browser's Back; a key that needs AltGr still counts.
+    if (e.metaKey || (e.ctrlKey && !e.altKey)) return
+    const { key, held } = keyOf(e)
+    // While writing, a letter alone is a letter: with Option, it's still this.
+    if (!held && e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return
+    const zoomTo = { 1: 'lines', 2: 'file', 3: 'tree' }[key] as Zoom | undefined
+    const act = (): boolean => {
+      if ((key === '[' || key === ']') && !handover) onStep(key === '[' ? -1 : 1)
+      else if (zoomTo && zooms.length > 1 && zooms.some(([z]) => z === zoomTo)) onZoom(zoomTo)
+      else if (key === 'f' && !handover) onFull(!full)
+      else if (key === 'l') onCopy()
+      else if (key === 'b' && back && shown === 'file') back.go()
+      else if (key === 'i' && canAdd) onAdd?.()
+      else if (key === '/' && (full || !handover)) {
+        if (!full) onZoom('tree')
+        requestAnimationFrame(() => findRef.current?.focus())
+      } else return false
+      return true
+    }
+    if (act()) e.preventDefault()
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+
   const tree_ = (
     <>
       <label className="sr-only" htmlFor="v-find">Find a file</label>
-      <input id="v-find" className="field" placeholder="Find a file" value={find} onChange={(e) => setFind(e.target.value)} />
+      <input id="v-find" ref={findRef} className="field" placeholder="Find a file" aria-keyshortcuts="/" value={find} onChange={(e) => setFind(e.target.value)} />
       {words && <p className="fnd">{counted(files.filter((f) => f.path.toLowerCase().includes(words)).length)}</p>}
       <FileTree
         files={files.filter((f) => !words || f.path.toLowerCase().includes(words))}
@@ -317,17 +425,21 @@ export function Viewer({
         file={(f: DebriefFile, name) => (
           <button type="button" className="cv-file" title={f.path} aria-current={shown === 'file' && f.path === file} onClick={() => onFile(f.path)}>
             <span className={`cv-file-n${f.yours ? ' yours' : ''}`}>{name}</span>
-            <span className="cv-file-c"><span className="add">{plus(f.added)}</span> <span className="del">{minus(f.removed)}</span></span>
+            <span className="cv-file-c"><span className="add-i">{plus(f.added)}</span> <span className="del-i">{minus(f.removed)}</span></span>
           </button>
         )}
       />
     </>
   )
+  // The lines to show, and the file of the live link if nothing else brings it.
+  const viewed = item ? rangesOf(item) : []
+  if (item && hot && !viewed.some((v) => v.path === hot.path)) viewed.push({ path: hot.path, ranges: [hot], whole: false })
   const stepsWord = zoom === 'file' || full ? 'file' : ''
   const open = drawer || handover
 
   return (
     <aside className={`vw${full ? ' full' : ''}${handover ? ' handover' : ''}`} id="code" aria-label="The code" data-open={open ? 'true' : 'false'}>
+      {!full && grip}
       {head}
       <div className="vw-h">
         {!handover && (
@@ -337,24 +449,21 @@ export function Viewer({
             <span className="l">{shown === 'file' ? 'whole file' : shown === 'lines' ? 'these lines' : 'all files'}</span>
           </button>
         )}
-        {!(handover && zooms.length < 2) && <div className="vw-z">
+        <div className="vw-z">
           {zooms.length > 1 && (
             <div className="seg" role="group" aria-label="How close to look">
-              {zooms.map(([z, label]) => (
-                <button key={z} type="button" aria-pressed={shown === z} onClick={() => onZoom(z)}>{label}</button>
-              ))}
+              {zooms.map(([z, label]) => {
+                const n = { lines: '1', file: '2', tree: '3' }[z]
+                return <button key={z} type="button" aria-pressed={shown === z} aria-keyshortcuts={n} onClick={() => onZoom(z)}>{label}<Key k={n} /></button>
+              })}
             </div>
           )}
-          <span className="grow" />
-          {!handover && <button type="button" className="btn btn-g btn-sm" onClick={() => onFull(!full)}>{full ? 'Back to reading' : 'Full width'}</button>}
-        </div>}
-        <div className="vw-c">
           <span className="vw-t">
             {shown === 'file' && <><span className="path">{file}</span> {meta && <span className="ct"><span className="add-i">{plus(meta.added)}</span> <span className="del-i">{minus(meta.removed)}</span></span>}</>}
-            {shown === 'lines' && item && <>{item.n != null && <span className="n">{item.n}. </span>}{item.title}</>}
-            {shown === 'tree' && change && <>{counted(change.files)}, {plus(change.added)} {minus(change.removed)}</>}
+            {shown === 'tree' && change && <>{counted(change.files)} <span className="ct"><span className="add-i">{plus(change.added)}</span> <span className="del-i">{minus(change.removed)}</span></span></>}
           </span>
-          {back && shown === 'file' && <button type="button" className="back" onClick={back.go}>← {back.label}</button>}
+          {back && shown === 'file' && <button type="button" className="vb back" title={back.label} aria-keyshortcuts="b" onClick={back.go}>← {back.label}<Key k="b" /></button>}
+          {!handover && <button type="button" className="vb" aria-keyshortcuts="f" onClick={() => onFull(!full)}>{full ? 'Back to reading' : 'Full width'}<Key k="f" /></button>}
         </div>
       </div>
       <div className="vw-b">
@@ -377,13 +486,13 @@ export function Viewer({
             <div className="hunks"><FileRows from={from} local={local} path={file} ranges={null} hot={hot} refs={refs} note={note} onHover={onHover} onPin={onPin} /></div>
           )}
           {shown === 'file' && file && (
-            <div className={`hunks${spot && hot?.path === file ? ' spot' : ''}`}>
+            <div className="hunks">
               <FileRows key={file} from={from} local={local} path={file} ranges={null} hot={hot} refs={refs} note={note} onHover={onHover} onPin={onPin} />
             </div>
           )}
           {shown === 'lines' && item && (
-            <div className={`hunks${spot && hot ? ' spot' : ''}`}>
-              {rangesOf(item).map((v) => (
+            <div className="hunks">
+              {viewed.map((v) => (
                 <FileRows
                   key={v.path}
                   from={from}
@@ -398,7 +507,7 @@ export function Viewer({
                   onKind={(f) => (
                     <>
                       <span className="wd">{f.kind === 'your edit' ? 'Your edit' : f.kind === 'new' ? 'New file' : f.kind === 'deleted' ? 'Deleted' : 'Changed'}</span>
-                      <button type="button" className="tb whole" onClick={() => onFile(v.path, v.ranges[0]?.from)}>Whole file</button>
+                      <button type="button" className="vb whole" aria-keyshortcuts="2" onClick={() => onFile(v.path, v.ranges[0]?.from)}>Whole file<Key k="2" /></button>
                     </>
                   )}
                 />
@@ -407,16 +516,17 @@ export function Viewer({
           )}
         </div>
       </div>
-      {addLabel && <div className="vw-add"><button type="button" className="btn btn-s btn-sm" onMouseDown={(e) => { e.preventDefault(); onAdd?.() }}>{addLabel}</button></div>}
+      {addLabel && <div className="vw-add"><button type="button" className="vb strong" aria-keyshortcuts="i" onMouseDown={(e) => { e.preventDefault(); onAdd?.() }}>{addLabel}<Key k="i" /></button></div>}
       <div className="vw-f">
-        {!handover || files.length > 1 ? (
+        {/* A debrief goes from one thing to the next itself: it needs no Previous and Next here. */}
+        {handover && files.length > 1 ? (
           <div className="stp only-wide">
-            <button type="button" className="btn btn-g btn-sm" aria-keyshortcuts="[" onClick={() => onStep(-1)}>Previous{stepsWord ? ` ${stepsWord}` : ''} <kbd>[</kbd></button>
-            <button type="button" className="btn btn-g btn-sm" aria-keyshortcuts="]" onClick={() => onStep(1)}>Next{stepsWord ? ` ${stepsWord}` : ''} <kbd>]</kbd></button>
+            <button type="button" className="vb" aria-keyshortcuts="[" onClick={() => onStep(-1)}>Previous{stepsWord ? ` ${stepsWord}` : ''}<Key k="[" /></button>
+            <button type="button" className="vb" aria-keyshortcuts="]" onClick={() => onStep(1)}>Next{stepsWord ? ` ${stepsWord}` : ''}<Key k="]" /></button>
           </div>
         ) : null}
         <span className="grow" />
-        <button type="button" className="btn btn-g btn-sm" onClick={onCopy}>{copied ? 'Copied' : 'Copy a link to this'}</button>
+        <button type="button" className="vb" aria-keyshortcuts="l" onClick={onCopy}>{copied ? 'Copied' : 'Copy link'}<Key k="l" /></button>
       </div>
     </aside>
   )

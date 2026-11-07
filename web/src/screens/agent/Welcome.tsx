@@ -1,13 +1,14 @@
 // Meeting your agent, the first time kelve opens (board Onboarding): three
-// looks to start from, a name if you like, and Start, to home. Seeing it is
-// the first run: home sends no one back here after.
+// looks to start from, a name if you like, then what it gets better at first
+// (board FirstSkillChoose), and home. Seeing it is the first run: home sends
+// no one back here after.
 
 import { useEffect, useState } from 'react'
 import { changed, post } from '../../api/client'
 import type { CharacterView } from '../../api/types'
-import { hrefOf } from '../../routes'
 import { Character, useMyCharacter } from '../../ui/Character'
 import { Btn } from '../../ui/kit'
+import { FirstSkill } from './FirstSkill'
 import { NOTHING_MADE } from '../../ui/pixels'
 import { met, STARTS } from './looks'
 
@@ -17,6 +18,7 @@ export function Welcome({ example }: { example?: boolean }) {
   const [name, setName] = useState('')
   const [said, setSaid] = useState<string>()
   const [saving, setSaving] = useState(false)
+  const [next, setNext] = useState(false)
   // Met: from now on, home is home.
   useEffect(() => {
     met.now = true
@@ -24,7 +26,7 @@ export function Welcome({ example }: { example?: boolean }) {
   }, [example])
   const start = async () => {
     if (example) {
-      location.hash = hrefOf('', true)
+      setNext(true)
       return
     }
     setSaving(true)
@@ -33,18 +35,19 @@ export function Welcome({ example }: { example?: boolean }) {
       const look = STARTS.find((s) => s.key === chosen)!.look
       await post<CharacterView>('/api/character', { look, name })
       changed('settings')
-      location.hash = '#/'
+      setNext(true)
     } catch (e) {
       setSaid((e as Error).message)
       setSaving(false)
     }
   }
+  if (next) return <FirstSkill example={example} meeting />
   const placeholder = mine && !mine.named ? mine.name : 'Your agent'
   return (
     <div className="meet">
       <div className="meet-top">
         <h1>Meet your agent</h1>
-        <p>It gets better with each piece of work you go through together. Pick a look to start.</p>
+        <p>It starts out the same as everyone’s. It gets better from what you teach it. Pick a look to start.</p>
       </div>
       <div className="meet-looks" role="radiogroup" aria-label="How it looks">
         {STARTS.map((s) => {

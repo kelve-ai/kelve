@@ -68,7 +68,6 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
         item={null}
         hot={null}
         refs={[]}
-        spot={false}
         zoom="file"
         file={file}
         full
@@ -105,9 +104,10 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
         onHover={() => {}}
         onPin={() => {}}
         onCopy={() => {
-          void navigator.clipboard?.writeText(location.href)
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1600)
+          void navigator.clipboard?.writeText(location.href).then(() => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1600)
+          }, () => {})
         }}
         copied={copied}
       />

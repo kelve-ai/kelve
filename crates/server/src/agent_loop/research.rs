@@ -11,7 +11,7 @@ use kelve_store::handovers::{self, HandedFile};
 use kelve_store::{agent_loop as store, debriefs};
 use serde_json::{Value, json};
 
-use super::{debrief::changed_of, fail};
+use super::fail;
 use crate::agent::{self, Ask, Priority, Resume};
 use crate::error::{ApiError, ApiResult};
 use crate::pipeline::{self, Then};
@@ -45,7 +45,8 @@ pub async fn ask_for(app: &Shared, decision: i64, question: &str) -> ApiResult<i
     v2jobs::queue(
         app,
         v2jobs::RESEARCH,
-        &decision.to_string(),
+        // By the question, as a choice can have several.
+        &id.to_string(),
         json!({ "decision": decision, "research": id }),
     )
     .await?;
@@ -151,15 +152,16 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
         None => None,
     };
     drop(conn);
-    // The decision as the debrief has it: its fields and why.
+    // The decision or choice as the debrief has it, its fields and why. As it
+    // was kept: it passed its checks then, and the work may have moved on.
     let written = d
         .markdown
         .as_deref()
-        .and_then(|m| kelve_core::debrief::read(m, &changed_of(&handed)).ok())
+        .and_then(|m| kelve_core::debrief::read_kept(m).ok())
         .and_then(|read| {
-            read.decisions
-                .into_iter()
+            read.items()
                 .nth(usize::try_from(decision.number - 1).unwrap_or(usize::MAX))
+                .cloned()
         });
     let about = match &written {
         Some(w) => format!(
@@ -196,8 +198,8 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
         },
         Resume::job(
             v2jobs::RESEARCH,
-            // Keyed by the decision, as `v2jobs::queue` keys it.
-            format!("{}:{}", v2jobs::RESEARCH, r.decision),
+            // Keyed by the question, as `v2jobs::queue` keys it.
+            format!("{}:{}", v2jobs::RESEARCH, id),
             json!({ "decision": r.decision, "research": id }),
         ),
     )

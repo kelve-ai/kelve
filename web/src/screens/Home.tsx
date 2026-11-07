@@ -154,6 +154,13 @@ export function Home({ example }: { example?: boolean }) {
           </section>
         )}
 
+        {home.firstSkill && (
+          <a className="hm-path" href={hrefOf('agent', example)} aria-label={`Better at ${home.firstSkill.label}: ${home.firstSkill.done} of 4 steps done. See how far it’s come.`}>
+            <span>Better at {home.firstSkill.label}</span>
+            <PathBars done={home.firstSkill.done} />
+          </a>
+        )}
+
         <section className="hm-tl" aria-label="What happened">
           {home.days.length === 0 && (
             <div className="hm-empty"><span className="hm-ghost" aria-hidden="true" />What your agent does shows up here.</div>
@@ -185,6 +192,15 @@ export function Home({ example }: { example?: boolean }) {
       </div>
       {toast}
     </div>
+  )
+}
+
+/** How far along the four steps a first skill is. */
+export function PathBars({ done }: { done: number }) {
+  return (
+    <span className="bars" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => <i key={i} className={i < done ? 'on' : i === done ? 'now' : ''} />)}
+    </span>
   )
 }
 

@@ -55,6 +55,20 @@ pub async fn debrief_for_work(
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(id) = open {
+        sqlx::query("update handovers set debrief = ? where id = ?")
+            .bind(id)
+            .bind(handover)
+            .execute(&mut *conn)
+            .await?;
+        // It only moves on: an earlier handover of the same work is covered by
+        // it already, and going back would bring back what was written of it.
+        let at_now: Option<i64> = sqlx::query_scalar("select handover from debriefs where id = ?")
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?;
+        if at_now.is_some_and(|h| h > handover) {
+            return Ok((id, false));
+        }
         sqlx::query(
             "update debriefs set handover = ?, updated_at = ?,
                session = case when session = '' then ? else session end,
@@ -81,6 +95,11 @@ pub async fn debrief_for_work(
     .bind(at)
     .fetch_one(&mut *conn)
     .await?;
+    sqlx::query("update handovers set debrief = ? where id = ?")
+        .bind(id)
+        .bind(handover)
+        .execute(&mut *conn)
+        .await?;
     Ok((id, true))
 }
 
@@ -565,6 +584,43 @@ mod tests {
         )
         .await
         .expect("handed over")
+    }
+
+    #[tokio::test]
+    async fn a_debrief_never_goes_back_to_an_earlier_handover() {
+        let pool = memory().await.expect("a store");
+        let mut conn = pool.acquire().await.expect("a connection");
+        let first = handover(&mut conn, "fix").await;
+        let later = handover(&mut conn, "fix").await;
+        let (id, _) = debrief_for_work(&mut conn, first, "/w", "fix", "")
+            .await
+            .expect("made");
+        debrief_for_work(&mut conn, later, "/w", "fix", "")
+            .await
+            .expect("moved on");
+        crate::debriefs::written(&mut conn, id, "Now", "small", "the latest")
+            .await
+            .expect("written");
+        // Asking for a debrief of the earlier one finds the same, as it stands.
+        let (same, new) = debrief_for_work(&mut conn, first, "/w", "fix", "")
+            .await
+            .expect("found");
+        assert_eq!((same, new), (id, false));
+        let d = crate::debriefs::get(&mut conn, id)
+            .await
+            .expect("read")
+            .expect("there");
+        assert_eq!(d.handover, Some(later));
+        assert_eq!(
+            (d.state.as_str(), d.markdown.as_deref()),
+            ("ready", Some("the latest"))
+        );
+        assert_eq!(
+            crate::home::debrief_of(&mut conn, first)
+                .await
+                .expect("read"),
+            Some(id)
+        );
     }
 
     #[tokio::test]

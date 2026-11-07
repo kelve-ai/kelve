@@ -209,6 +209,7 @@ const EVERYTHING: [&str; 31] = [
     "past_tasks",
     "evidence",
     "teachings",
+    "notebook",
     "candidates",
     "explanations",
     "research",
@@ -230,7 +231,6 @@ const EVERYTHING: [&str; 31] = [
     "held_for_agent",
     "touched",
     "moments",
-    "redos_told",
     "sign_in_links",
 ];
 

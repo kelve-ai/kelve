@@ -54,6 +54,6 @@ test('work handed over is debriefed at once, a wrong debrief goes back, and the 
   expect(again.debrief?.again).toBe(true)
   const update = await call<Job>('/api/agent/next', { ...caller, for: again.id })
   expect(update.kind).toBe('debrief')
-  expect(String(update.material.debrief)).toContain('## Decisions')
+  expect(String(update.material.debrief)).toContain('## How it went about it')
   expect(String(update.material.debrief)).toContain('Wait a random time below a ceiling that doubles')
 })

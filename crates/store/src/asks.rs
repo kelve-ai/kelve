@@ -145,7 +145,7 @@ pub async fn get(conn: &mut Conn, id: i64) -> Result<Option<Ask>> {
 /// that finishes another where that one was. A job held too long without an
 /// answer is offered again.
 pub async fn take(conn: &mut Conn, agent: &str) -> Result<Option<Ask>> {
-    take_for(conn, agent, None, None, After::default()).await
+    take_for(conn, agent, None, After::default()).await
 }
 
 /// The job an agent just answered, by the key its answer resumes and the
@@ -156,24 +156,20 @@ pub struct After<'a> {
     pub idea: Option<&'a str>,
 }
 
-/// Takes the next job, as `take` does, but a decision to redo only when its
-/// key starts with `redos`: an agent is given what's to redo in the project
-/// it works in, never another's. After a job it answered, the next job for
-/// the same file, or the same idea, comes first, so one agent takes a piece
+/// Takes the next job, as `take` does. After a job it answered, the next job
+/// for the same file, or the same idea, comes first, so one agent takes a piece
 /// of work straight on (Nathan, 29 October). An agent asked to do what's
-/// waiting for one thing opened, by its number, takes only its jobs, and
-/// what's to redo in its project.
+/// waiting for one thing opened, by its number, takes only its jobs.
 pub async fn take_for(
     conn: &mut Conn,
     agent: &str,
-    redos: Option<&str>,
     only: Option<i64>,
     after: After<'_>,
 ) -> Result<Option<Ask>> {
     let now = now();
     let_go_of_lapsed(conn).await?;
     // A job's file, as its resume key ends: `:12:src/retry.rs`; or its idea.
-    let same = "coalesce(coalesce(substr(resume_key, instr(resume_key, ':')), '') = ?4, 0) or coalesce(idea = ?5, 0)";
+    let same = "coalesce(coalesce(substr(resume_key, instr(resume_key, ':')), '') = ?3, 0) or coalesce(idea = ?4, 0)";
     let order = ORDER.replacen(
         "priority >= 0,",
         &format!("priority >= 0, not ({same}),"),
@@ -182,14 +178,12 @@ pub async fn take_for(
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update asks set state = 'taken', taken_at = ?1, agent = ?2
           where id = (select id from asks where state = 'waiting'
-                         and (?3 is null or kind != 'redo' or substr(key, 1, length(?3)) = ?3 or opened = ?6)
-                         and (?6 is null or opened = ?6 or kind = 'redo')
+                         and (?5 is null or opened = ?5)
                        order by {order} limit 1)
           returning {COLUMNS}"
     )))
     .bind(now)
     .bind(agent)
-    .bind(redos)
     .bind(after.resume_key.and_then(file_of))
     .bind(after.idea)
     .bind(only)
@@ -318,44 +312,6 @@ pub async fn let_go_of_first(conn: &mut Conn) -> Result<()> {
     Ok(())
 }
 
-/// Keeps that an agent's hook told it of a job: whether it hadn't been told
-/// of it yet.
-pub async fn tell(conn: &mut Conn, agent: &str, job: i64) -> Result<bool> {
-    let done = sqlx::query(
-        "insert into redos_told (agent, job, at) values (?1, ?2, ?3)
-         on conflict (agent, job) do nothing",
-    )
-    .bind(agent)
-    .bind(job)
-    .bind(now())
-    .execute(&mut *conn)
-    .await?;
-    Ok(done.rows_affected() > 0)
-}
-
-/// The jobs of a kind answered since a time, in milliseconds, the latest first.
-pub async fn answered_since(conn: &mut Conn, kind: &str, since: i64) -> Result<Vec<Ask>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select {COLUMNS} from asks where kind = ?1 and state = 'answered' and answered_at > ?2
-          order by answered_at desc, id desc"
-    )))
-    .bind(kind)
-    .bind(since)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
-/// The folders of what's open that jobs of a kind, not yet answered, are for.
-pub async fn roots_of(conn: &mut Conn, kind: &str) -> Result<Vec<String>> {
-    Ok(sqlx::query_scalar(
-        "select distinct opened.root from asks join opened on opened.id = asks.opened
-          where asks.kind = ?1 and asks.state in ('waiting', 'taken')",
-    )
-    .bind(kind)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
 /// Every job not yet answered, the most wanted first.
 pub async fn open(conn: &mut Conn) -> Result<Vec<Ask>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -386,9 +342,6 @@ pub async fn sweep(conn: &mut Conn) -> Result<()> {
     .bind(now() - KEEP_OFF_MS)
     .execute(&mut *conn)
     .await?;
-    sqlx::query("delete from redos_told where job not in (select id from asks)")
-        .execute(&mut *conn)
-        .await?;
     Ok(())
 }
 
@@ -508,13 +461,13 @@ mod tests {
             resume_key: Some("read.file:12:b.rs"),
             ..After::default()
         };
-        let next = take_for(&mut conn, "claude-code", None, None, after)
+        let next = take_for(&mut conn, "claude-code", None, after)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(next.key, "12:b.rs:check");
         assert_eq!(file_of("job.kind:12"), None);
-        let next = take_for(&mut conn, "claude-code", None, None, After::default())
+        let next = take_for(&mut conn, "claude-code", None, After::default())
             .await
             .unwrap()
             .unwrap();
@@ -542,7 +495,7 @@ mod tests {
             resume_key: Some("entry.relate:kelve:jitter"),
             idea: Some("kelve:jitter"),
         };
-        let next = take_for(&mut conn, "claude-code", None, None, after)
+        let next = take_for(&mut conn, "claude-code", None, after)
             .await
             .unwrap()
             .unwrap();
@@ -666,69 +619,6 @@ mod tests {
         add(&mut conn, &research).await.unwrap();
         let next = take(&mut conn, "claude-code").await.unwrap().unwrap();
         assert_eq!(next.key, "research a");
-    }
-
-    #[tokio::test]
-    async fn a_decision_to_redo_goes_to_its_project() {
-        let pool = crate::memory().await.unwrap();
-        let mut conn = pool.acquire().await.unwrap();
-        let redo = |key: &str| New {
-            kind: "redo".into(),
-            ..new(key, 0)
-        };
-        add(&mut conn, &redo("redo:aaa:1:2")).await.unwrap();
-        add(&mut conn, &redo("redo:bbb:3:1")).await.unwrap();
-        // An agent in project B is given B's, never A's.
-        let b = take_for(
-            &mut conn,
-            "codex",
-            Some("redo:bbb:"),
-            None,
-            After::default(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        assert_eq!(b.key, "redo:bbb:3:1");
-        assert!(
-            take_for(
-                &mut conn,
-                "codex",
-                Some("redo:bbb:"),
-                None,
-                After::default()
-            )
-            .await
-            .unwrap()
-            .is_none()
-        );
-        // An agent that doesn't say where it works is given any.
-        let a = take(&mut conn, "claude-code").await.unwrap().unwrap();
-        assert_eq!(a.key, "redo:aaa:1:2");
-        // What it did stays for a while, the latest first.
-        answer(&mut conn, b.id, "{}", None, "codex").await.unwrap();
-        let done = answered_since(&mut conn, "redo", now() - 1_000)
-            .await
-            .unwrap();
-        assert_eq!(done.len(), 1);
-        assert_eq!(done[0].id, b.id);
-        assert!(
-            answered_since(&mut conn, "redo", now() + 1_000)
-                .await
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[tokio::test]
-    async fn an_agent_is_told_of_a_job_once() {
-        let pool = crate::memory().await.unwrap();
-        let mut conn = pool.acquire().await.unwrap();
-        add(&mut conn, &new("a.rs", 0)).await.unwrap();
-        let a = by_key(&mut conn, "a.rs").await.unwrap().unwrap();
-        assert!(tell(&mut conn, "claude", a.id).await.unwrap());
-        assert!(!tell(&mut conn, "claude", a.id).await.unwrap());
-        assert!(tell(&mut conn, "codex", a.id).await.unwrap());
     }
 
     #[tokio::test]

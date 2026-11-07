@@ -105,7 +105,7 @@ function gainOf(s: ScoreView) {
   if (s.better > s.squares.filter((q) => q === 'worse').length) {
     return <><b>No clear difference</b> from a standard agent: it did better, but not by enough to be sure, so it isn’t verified. You can still publish it, and your page says so.</>
   }
-  return <><b>No clear difference</b> from a standard agent, so it isn’t verified. You can still publish it, and your page says so.</>
+  return <><b>No clear difference</b> from a standard agent, on these tasks. They test what any expert would agree on, not your own way of working, so a skill can fit you and still not show here. Keep teaching, and try again when you’ve taught more. You can still publish it, and your page says so.</>
 }
 
 function Result({ score: start, example }: { score: ScoreView; example?: boolean }) {

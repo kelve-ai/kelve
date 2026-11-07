@@ -118,15 +118,8 @@ export function debrief(job: LoopJob) {
   const did = ledger.length
     ? 'Calls to the bank that fail because the network dropped, or the bank was busy, now try again, waiting longer and by a random amount each time. While the bank is down, calls stop for a while. Every charge carries a key, so a retry can never charge twice.'
     : `${title}, as asked, across ${work.files ?? runs.size} files.`
-  const how = ledger.length
-    ? [
-        '1. `with_retries()`, in `src/retry.rs`, tries a call again while its error says a retry might pass.',
-        '2. `Breaker`, in `src/bank/breaker.rs`, opens after five failures in a row and lets one call through after a pause.',
-        "3. `claim()`, in `src/idempotency.rs`, claims each request's key before the bank is called.",
-      ].join('\n')
-    : `The change lives in ${decisions.map((d) => `\`${d.path}\``).join(' and ') || 'the files it touched'}.`
   const blocks = decisions.map((d) =>
-    [`### ${d.title}`, `- from: ${d.from}`, `- lines: ${linesOf(runs, d.path)}`, `- could have: ${d.could}`, `- rests on: ${d.restsOn}`, '', d.why].join('\n'),
+    [`### ${d.title}`, `- lines: ${linesOf(runs, d.path)}`, `- could have: ${d.could}`, `- rests on: ${d.restsOn}`, '- ask: When would you go another way here?', '', `${d.why} See [the lines](${linesOf(runs, d.path)?.replace(' ', ':')}).`].join('\n'),
   )
   const used = skillsGiven(job.material.skills).map((s) => `- ${s.name}: ${s.heading}: followed: it does what the part says.`)
   // How it went about it: the first decision's approach, in a line a person could argue with.
@@ -137,6 +130,7 @@ export function debrief(job: LoopJob) {
         `- lines: ${linesOf(runs, first.path)}`,
         '- could have: pulled in a library for it',
         `- rests on: ${first.restsOn}`,
+        '- ask: When is a library worth it, rather than a little code by hand?',
         '',
         `It's [a small amount of code](${linesOf(runs, first.path)?.replace(' ', ':') ?? `${first.path}:1`}), and the project adds no dependency it can do without. A library would bring its own ideas with it.`,
       ].join('\n')
@@ -152,18 +146,10 @@ export function debrief(job: LoopJob) {
     '',
     '## What it did',
     '',
-    did,
+    decisions[0] ? `${did} [The lines that do it](${linesOf(runs, decisions[0].path)?.replace(' ', ':')}).` : did,
     '',
-    '## How it works',
-    '',
-    how,
-    '',
-    '## Decisions',
-    '',
-    blocks.join('\n\n'),
-    ...(approach ? ['', '## How it went about it', '', approach] : []),
-    ...(used.length ? ['', '## What it used from your skills', '', used.join('\n')] : []),
-    '',
+    ...(approach ? ['## How it went about it', '', approach, '', blocks.join('\n\n'), ''] : []),
+    ...(used.length ? ['## What it used from your skills', '', used.join('\n'), ''] : []),
     '## What it rests on',
     '',
     ideas.join('\n'),

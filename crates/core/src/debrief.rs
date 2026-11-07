@@ -117,6 +117,9 @@ pub struct Decision {
     /// For a choice in how it went about the work: the skill it would go in,
     /// by name, if the person teaches their agent something here.
     pub skill: Option<String>,
+    /// For a choice in how it went about the work: the question only the
+    /// person can answer, that would make a good rule for next time.
+    pub ask: Option<String>,
     /// Why, in markdown.
     pub why: String,
     /// The line its heading is on, from 1.
@@ -521,12 +524,15 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
             "The debrief doesn't say what the work did. Add `## {DID}`, with a few sentences."
         ));
     }
-    if how.is_empty() {
+
+    if change.is_some_and(|c| c.iter().any(|f| !f.ranges.is_empty()))
+        && !did.is_empty()
+        && code_links(&did).is_empty()
+    {
         problems.push(format!(
-            "The debrief doesn't say how it works. Add `## {HOW}`: one sentence for a small change, or a step for each part."
+            "“{DID}” has no phrase that leads to its code. Make the words about particular lines a link to them: `[the rows it draws](src/list.rs:80-99)`."
         ));
     }
-
     let mut decisions = Vec::new();
     let mut approach = Vec::new();
     for d in drafts {
@@ -559,6 +565,21 @@ fn read_against(text: &str, change: Option<&[Changed]>) -> Result<Debrief, Vec<S
                 ));
             }
         }
+    }
+
+    // The page shows decisions part by part, and numbers them as it shows them,
+    // whatever order they were written in: the first you read is always 1.
+    let order: Vec<String> = parts_of(&how)
+        .into_iter()
+        .map(|(title, _)| plain(&title))
+        .collect();
+    if !order.is_empty() {
+        decisions.sort_by_key(|d| {
+            d.part
+                .as_deref()
+                .and_then(|p| order.iter().position(|o| *o == plain(p)))
+                .unwrap_or(order.len())
+        });
     }
 
     if problems.is_empty() {
@@ -598,6 +619,7 @@ fn decision(
     let mut keys: HashSet<String> = HashSet::new();
     let mut from = approach.then_some(Origin::Own);
     let mut skill = None;
+    let mut ask = None;
     let mut lines = Vec::new();
     let mut could_have = Vec::new();
     let mut rests_on = Vec::new();
@@ -631,8 +653,9 @@ fn decision(
             "rests on" => rests_on = list(value, ','),
             "part" => part = Some(value.clone()).filter(|v| !v.is_empty()),
             "skill" => skill = Some(value.trim().trim_matches('`').to_string()).filter(|v| !v.is_empty()),
+            "ask" => ask = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
             other => problems.push(format!(
-                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part and skill."
+                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part, skill and ask."
             )),
         }
     }
@@ -650,11 +673,20 @@ fn decision(
         for l in &lines {
             problems.extend(in_change(l, name, change));
         }
+        if approach && ask.is_none() {
+            problems.push(format!(
+                "{name} doesn't ask anything. Add `- ask:` with the one question only the person can answer here."
+            ));
+        }
     }
     let why = d.why.join("\n").trim_matches('\n').trim_end().to_string();
     if why.trim().is_empty() {
         problems.push(format!(
             "{name} doesn't say why. Add a sentence or two after its fields."
+        ));
+    } else if change.is_some() && code_links(&why).is_empty() {
+        problems.push(format!(
+            "{name} has no phrase that leads to its code. Make the words about particular lines a link to them: `[the rows it draws](src/list.rs:80-99)`."
         ));
     }
     match (problems.is_empty(), from) {
@@ -666,6 +698,7 @@ fn decision(
             rests_on,
             part,
             skill,
+            ask,
             why,
             line: d.line,
         }),
@@ -955,7 +988,7 @@ title: Retry failed downloads with a growing wait
 ## What it did
 
 When a download fails because of the network or the server, fetch now
-tries again, up to 5 times, waiting longer each time.
+[tries again, up to 5 times](src/fetch.rs:59-66), waiting longer each time.
 
 ## How it works
 
@@ -974,14 +1007,14 @@ When a request fails, it asks `should_retry()` whether the failure might pass:
 - rests on: HTTP status codes, Idempotence
 
 Timeouts, dropped connections and server errors often clear up by
-themselves. A 4xx means the request itself is wrong.
+themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
 
 ### Bad arguments exit with 1
 - from: your edit
 - lines: src/args.rs 15; src/retry.rs 8-9, 13
 - part: The command line
 
-- `1` says fetch was called wrong.
+- `1` says [fetch was called wrong](src/args.rs:15).
 - `2` says fetch itself failed.
 
 ## What it used from your skills
@@ -1041,7 +1074,7 @@ themselves. A 4xx means the request itself is wrong.
         assert_eq!(first.rests_on, vec!["HTTP status codes", "Idempotence"]);
         assert_eq!(first.part, None);
         assert!(first.why.starts_with("Timeouts, dropped"));
-        assert!(first.why.ends_with("request itself is wrong."));
+        assert!(first.why.contains("request itself is wrong"));
         assert_eq!(first.line, 21);
 
         let second = &d.decisions[1];
@@ -1165,12 +1198,60 @@ themselves. A 4xx means the request itself is wrong.
         let twice = DEBRIEF.replace("- part: The command line", "- from: your edit");
         assert!(problems(&twice)[0].contains("gives `from` twice"));
         let no_why = DEBRIEF.replace(
-            "Timeouts, dropped connections and server errors often clear up by\nthemselves. A 4xx means the request itself is wrong.\n",
+            "Timeouts, dropped connections and server errors often clear up by\nthemselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).\n",
             "",
         );
         assert!(problems(&no_why)[0].contains("doesn't say why"));
         let stray = DEBRIEF.replace("## Decisions\n", "## Decisions\n\nSome words first.\n");
         assert!(problems(&stray)[0].contains("isn't in a choice of its own"));
+    }
+
+    #[test]
+    fn a_summary_and_choices_are_enough_and_every_choice_asks() {
+        let change = [Changed {
+            path: "a.rs".into(),
+            ranges: vec![Range::new(1, 9)],
+        }];
+        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- ask: When is a crate worth it?\n\n[A few lines](a.rs:1-2).\n";
+        let d = read(text, &change).expect("a summary and a choice are enough");
+        assert!(d.how.is_empty() && d.decisions.is_empty());
+        assert_eq!(
+            d.approach[0].ask.as_deref(),
+            Some("When is a crate worth it?")
+        );
+        let silent = text.replace("- ask: When is a crate worth it?\n", "");
+        assert!(read(&silent, &change).unwrap_err()[0].contains("doesn't ask anything"));
+        // What was kept reads as it is, from before this was asked.
+        assert!(read_kept(&silent).is_ok());
+    }
+
+    #[test]
+    fn decisions_are_numbered_in_the_order_their_parts_are_shown() {
+        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt did it.\n\n## How it works\n\n1. **First:** one.\n2. **Second:** two.\n\n## Decisions\n\n### B\n- from: its own call\n- lines: a.rs 1\n- part: Second\n\nWhy.\n\n### C\n- from: its own call\n- lines: a.rs 3\n\nWhy.\n\n### A\n- from: its own call\n- lines: a.rs 2\n- part: First\n\nWhy.\n";
+        let d = read_kept(text).expect("reads");
+        let titles: Vec<&str> = d.decisions.iter().map(|x| x.title.as_str()).collect();
+        assert_eq!(titles, ["A", "B", "C"]);
+    }
+
+    #[test]
+    fn what_it_says_leads_to_its_code() {
+        let no_link = DEBRIEF.replace(
+            "[tries again, up to 5 times](src/fetch.rs:59-66)",
+            "tries again, up to 5 times",
+        );
+        assert!(problems(&no_link)[0].contains("“What it did” has no phrase"));
+        let no_link = DEBRIEF.replace(
+            "[means the request itself is wrong](src/fetch.rs:59-66)",
+            "means the request itself is wrong",
+        );
+        assert!(problems(&no_link)[0].contains("has no phrase that leads to its code"));
+        // What was kept reads as it is, from before this was asked.
+        assert!(read_kept(&no_link).is_ok());
+        let elsewhere = DEBRIEF.replace(
+            "[means the request itself is wrong](src/fetch.rs:59-66)",
+            "[means the request itself is wrong](src/other.rs:1-2)",
+        );
+        assert!(problems(&elsewhere)[0].contains("which this change didn't touch"));
     }
 
     #[test]
@@ -1190,7 +1271,7 @@ themselves. A 4xx means the request itself is wrong.
         assert!(problems(&h1)[0].contains("is a `#` heading"));
         let empty = "---\nkelve: debrief/1\ntitle: x\n---\n";
         let found = read(empty, &[]).unwrap_err();
-        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found.len(), 1, "{found:?}");
         let loose = DEBRIEF.replace("---\n\n## What it did", "---\n\nHello.\n\n## What it did");
         assert!(problems(&loose)[0].contains("isn't under a section"));
         let twice = format!("{DEBRIEF}\n## What it did\n\nMore.\n");

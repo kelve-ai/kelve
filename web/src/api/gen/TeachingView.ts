@@ -18,14 +18,6 @@ words: string,
  */
 taught: boolean, 
 /**
- * And to redo this work that way too.
- */
-redo: boolean, 
-/**
- * Whether they can ask for this work to be redone that way.
- */
-canRedo: boolean, 
-/**
  * The skill it goes in.
  */
 skill: SkillTarget, };

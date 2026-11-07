@@ -92,7 +92,7 @@ export function Fits({ example }: { example?: boolean }) {
           </p>
         ) : f.tasks > 0 ? (
           <>
-            <p className="fit-line">Your agent redoes some of your past work twice: with your skills, and as a standard agent. You pick the one you’d rather keep, without knowing which is which.</p>
+            <p className="fit-line">Is what you’ve taught it working? Your agent redoes some of your past work twice: with your skills, and as a standard agent. You pick the one you’d rather keep, without knowing which is which.</p>
             <div className="sk-acts">
               <Btn kind="primary" onClick={() => void start()}>Start</Btn>
             </div>

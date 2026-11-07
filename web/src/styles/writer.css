@@ -66,3 +66,7 @@
 .wr .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 6px 10px; border-radius: 7px; color: var(--ink); font-size: 14.5px; line-height: 20px; }
 .wr .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected], .wr .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li:hover { background: var(--well); color: var(--ink); }
 .wr .cm-editor .cm-completionMatchedText { text-decoration: none; }
+
+/* A long prompt wraps: out of the line's way, so the caret is one line tall whatever it says. */
+.wr .cm-line:has(.cm-placeholder) { position: relative; }
+.wr .cm-editor .cm-placeholder { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }

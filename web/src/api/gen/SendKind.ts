@@ -3,4 +3,4 @@
 /**
  * What a line of what happens when a debrief is sent is about.
  */
-export type SendKind = "redo" | "research" | "skill" | "newSkill" | "open";
+export type SendKind = "research" | "skill" | "newSkill" | "open";

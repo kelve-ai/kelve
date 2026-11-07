@@ -14,10 +14,11 @@ use kelve_core::Timestamp;
 use kelve_core::debrief::{self, Debrief, Decision, Origin};
 use kelve_core::skills::work::{WorkKind, kind_of};
 use kelve_core::views::{
-    AnswerState, CaughtView, DebriefChangeView, DebriefDiffView, DebriefFile, DebriefFolder,
-    DebriefLine, DebriefLineKind, DebriefState, DebriefView, DecisionChoice, DecisionStatus,
-    DecisionView, DiffNote, ExplanationView, IdeaView, ItemLines, PartOfChange, ResearchView,
-    SendKind, SendLine, ServerEvent, SkillTarget, TeachingView, UsedPart, WritingStep,
+    AnswerState, AskedView, CaughtView, DebriefChangeView, DebriefDiffView, DebriefFile,
+    DebriefFolder, DebriefLine, DebriefLineKind, DebriefState, DebriefView, DecisionChoice,
+    DecisionStatus, DecisionView, DiffNote, ExplanationView, IdeaView, ItemLines, PartOfChange,
+    ResearchView, SendKind, SendLine, ServerEvent, SkillTarget, TeachingView, UsedPart,
+    WritingStep,
 };
 use kelve_store::debriefs::{self as store, Decision as Row, Explanation, Research, Teaching};
 use kelve_store::handovers::{self, HandedFile, Handover};
@@ -100,7 +101,8 @@ async fn load(app: &Shared, id: i64) -> ApiResult<Loaded> {
             .collect(),
         None => HashSet::new(),
     };
-    let shown = matches!(row.state.as_str(), "ready" | "sent");
+    // While it's brought up to date, what was there stays there to go on with.
+    let shown = matches!(row.state.as_str(), "ready" | "sent" | "waiting" | "writing");
     let read = row
         .markdown
         .as_deref()
@@ -149,15 +151,11 @@ async fn load(app: &Shared, id: i64) -> ApiResult<Loaded> {
     })
 }
 
-/// How many of a debrief's decisions the person hasn't answered: its
-/// decisions kept first, as it reads now.
+/// How many of a debrief's choices the person hasn't gone through yet.
 pub async fn left(app: &Shared, id: i64) -> ApiResult<usize> {
     let l = load(app, id).await?;
-    let most = decisions_in(&l);
-    Ok(l.rows
-        .iter()
-        .filter(|r| r.number <= most && r.choice.is_none())
-        .count())
+    let reached = usize::try_from(l.row.reached).unwrap_or(0);
+    Ok(l.rows.len().saturating_sub(reached))
 }
 
 fn origin_word(o: Origin) -> &'static str {
@@ -188,8 +186,6 @@ fn lines_json(d: &Decision) -> String {
 
 fn choice_of(row: &Row) -> Option<DecisionChoice> {
     match row.choice.as_deref() {
-        Some("agree") => Some(DecisionChoice::Agree),
-        Some("change") => Some(DecisionChoice::Change),
         Some("look") => Some(DecisionChoice::LookInto),
         _ => None,
     }
@@ -205,8 +201,6 @@ fn answer_state(state: &str) -> AnswerState {
 
 fn status_of(choice: Option<DecisionChoice>, research: Option<&Research>) -> DecisionStatus {
     match choice {
-        Some(DecisionChoice::Agree) => DecisionStatus::Agreed,
-        Some(DecisionChoice::Change) => DecisionStatus::Redoing,
         Some(DecisionChoice::LookInto) => match research.map(|r| r.state.as_str()) {
             Some("ready") => DecisionStatus::ResearchReady,
             Some("failed") | None => DecisionStatus::YourCall,
@@ -364,6 +358,8 @@ fn print_of(id: i64, idea: &str, decisions: &[DecisionView]) -> String {
 
 /// A debrief, as its page shows it.
 pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
+    // Before kelve holds a connection of its own: this takes one too.
+    let first_skill_now = crate::your_agent::first_skill(app).await?;
     let l = load(app, id).await?;
     let mut conn = app.db.acquire().await?;
     let state = match l.row.state.as_str() {
@@ -401,8 +397,6 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         did: String::new(),
         how: String::new(),
         parts: Vec::new(),
-        decisions: Vec::new(),
-        left: 0,
         approach: Vec::new(),
         caught: Vec::new(),
         skills: Vec::new(),
@@ -413,6 +407,9 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         on_send: Vec::new(),
         problems: Vec::new(),
         sent_at: l.row.sent_at.map(|at| Timestamp(kelve_store::at(at))),
+        first_skill: first_skill_now,
+        asked_how: l.row.asked_how,
+        reached: u32::try_from(l.row.reached).unwrap_or(0),
     };
     let files_word = match files {
         1 => "the file".to_string(),
@@ -468,12 +465,13 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         .collect();
 
     let research: HashMap<i64, Research> = latest_research(&mut conn, id).await?;
+    let notes = store::notes(&mut conn, id).await?;
     let teachings = store::teachings(&mut conn, id).await?;
     let teaching_of = |key: &str| teachings.iter().find(|t| t.key == key);
     let skills = skills_for_teaching(app, &l.row.root);
-    let mut decisions = Vec::new();
+    // Every call in the work is there to teach from: one kept from before
+    // decisions and choices were one list reads the same.
     let mut approach = Vec::new();
-    let most = decisions_in(&l);
     for (row, d) in l.rows.iter().zip(parsed.items()) {
         let first = d.lines.first();
         let path = first.map(|f| f.path.clone());
@@ -482,27 +480,21 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
             .and_then(|p| l.files.iter().find(|f| f.path == p));
         let choice = choice_of(row);
         let r = research.get(&row.id);
-        let is_approach = row.number > most;
-        let teaching = if is_approach {
-            let key = approach_key(&d.title);
-            let skill = chosen_skill(
-                &mut conn,
-                teaching_of(&key),
-                d.skill.as_deref(),
-                &skills,
-                path.as_deref(),
-            )
-            .await?;
-            Some(teaching_view(
-                key,
-                teaching_of_key(&teachings, d),
-                true,
-                skill,
-                "",
-            ))
-        } else {
-            None
-        };
+        let key = approach_key(&d.title);
+        let skill = chosen_skill(
+            &mut conn,
+            teaching_of(&key),
+            d.skill.as_deref(),
+            &skills,
+            path.as_deref(),
+        )
+        .await?;
+        let teaching = Some(teaching_view(
+            key,
+            teaching_of_key(&teachings, d),
+            skill,
+            "",
+        ));
         let item = DecisionView {
             n: u32::try_from(row.number).unwrap_or(0),
             title: d.title.clone(),
@@ -518,6 +510,24 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
             question: r
                 .map(|r| r.question.clone())
                 .unwrap_or_else(|| QUESTION.into()),
+            notes: notes
+                .iter()
+                .find(|n| n.key == approach_key(&d.title))
+                .map(|n| n.markdown.clone())
+                .unwrap_or_default(),
+            questions: {
+                let mut all = store::research(&mut conn, row.id).await?;
+                all.reverse();
+                all.iter()
+                    .map(|r| AskedView {
+                        id: r.id,
+                        question: r.question.clone(),
+                        state: answer_state(&r.state),
+                        markdown: r.answer.clone().filter(|_| r.state == "ready"),
+                        suggests: suggests(r.answer.as_deref()),
+                    })
+                    .collect()
+            },
             research: r.map(|r| ResearchView {
                 state: answer_state(&r.state),
                 markdown: r.answer.clone().filter(|_| r.state == "ready"),
@@ -532,6 +542,7 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
                 })
                 .collect(),
             teaching,
+            ask: d.ask.clone(),
             code: first
                 .map(|f| code_of(f, file, d.from == Origin::Edit || l.yours.contains(&f.path)))
                 .unwrap_or_default(),
@@ -541,13 +552,8 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
                 .map(str::to_string),
             path,
         };
-        if is_approach {
-            approach.push(item);
-        } else {
-            decisions.push(item);
-        }
+        approach.push(item);
     }
-    view.left = u32::try_from(decisions.iter().filter(|d| d.choice.is_none()).count()).unwrap_or(0);
 
     // What it rests on, with what the person knows already, and what was
     // explained.
@@ -556,7 +562,7 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     // The same idea for the same code is explained once: whichever
     // debrief asked first.
     view.ideas = Vec::new();
-    let every: Vec<DecisionView> = decisions.iter().chain(&approach).cloned().collect();
+    let every = &approach;
     // An idea named in the prose can be explained, whether it's listed or not.
     let mut ideas = parsed.rests_on.clone();
     let prose = [&parsed.did, &parsed.how]
@@ -576,7 +582,7 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     }
     for i in &ideas {
         let key = store::idea_key(&i.name);
-        let print = print_of(id, &i.name, &every);
+        let print = print_of(id, &i.name, every);
         let explained: Option<Explanation> = store::explained(&mut conn, &i.name, &print).await?;
         view.ideas.push(IdeaView {
             name: i.name.clone(),
@@ -596,15 +602,23 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
             let key = format!("used:{}:{}", u.skill, u.part);
             let kept = teaching_of(&key);
             let skill = chosen_skill(&mut conn, kept, Some(&u.skill), &skills, None).await?;
-            Some(teaching_view(key, kept, false, skill, ""))
+            Some(teaching_view(key, kept, skill, ""))
         } else {
             None
+        };
+        let works = match kelve_store::skills::by_name(&mut conn, "", &u.skill).await? {
+            Some(s) => kelve_store::skills::parts(&mut conn, s.id, false)
+                .await?
+                .iter()
+                .any(|p| p.heading == u.part && p.state == "works"),
+            None => false,
         };
         used.push(UsedPart {
             skill: target(&u.skill, &u.skill, false),
             heading: u.part.clone(),
             followed: u.followed,
             how: u.how.clone(),
+            works,
             teaching,
         });
     }
@@ -639,25 +653,15 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
             said: first.map(|e| e.text.clone()).unwrap_or_default(),
             path: first.map(|e| e.path.clone()).filter(|p| !p.is_empty()),
             left: c.state == "dismissed",
-            teaching: teaching_view(key, kept, false, skill, candidate_words(&c.body)),
+            teaching: teaching_view(key, kept, skill, candidate_words(&c.body)),
         });
     }
 
-    view.folders = folders(&l.files, &l.yours, &decisions);
-    view.decisions = decisions;
+    view.folders = folders(&l.files, &l.yours, &approach);
     view.approach = approach;
     view.skills = skills;
     view.on_send = on_send(&view, view.state == DebriefState::Sent);
     Ok(view)
-}
-
-/// How many of a debrief's items are decisions: the rest are choices in how
-/// it went about the work, numbered after them.
-fn decisions_in(l: &Loaded) -> i64 {
-    match &l.read {
-        Some(Ok(d)) => i64::try_from(d.decisions.len()).unwrap_or(i64::MAX),
-        _ => i64::MAX,
-    }
 }
 
 /// What a choice in how it went about the work is taught under: its title,
@@ -674,7 +678,6 @@ fn teaching_of_key<'a>(teachings: &'a [Teaching], d: &Decision) -> Option<&'a Te
 fn teaching_view(
     key: String,
     kept: Option<&Teaching>,
-    can_redo: bool,
     skill: SkillTarget,
     words: &str,
 ) -> TeachingView {
@@ -682,8 +685,6 @@ fn teaching_view(
         key,
         words: kept.map_or_else(|| words.to_string(), |t| t.words.clone()),
         taught: kept.is_some_and(|t| t.taught),
-        redo: kept.is_some_and(|t| t.redo),
-        can_redo,
         skill,
     }
 }
@@ -843,31 +844,6 @@ fn on_send(view: &DebriefView, sent: bool) -> Vec<SendLine> {
         .chain(view.used.iter().filter_map(|u| u.teaching.as_ref()))
         .chain(view.caught.iter().map(|c| &c.teaching))
         .collect();
-    let mut redo: Vec<String> = view
-        .decisions
-        .iter()
-        .filter(|d| d.choice == Some(DecisionChoice::Change))
-        .map(|d| d.n.to_string())
-        .collect();
-    let redo_taught = teachings.iter().filter(|t| t.taught && t.redo).count();
-    if !redo.is_empty() || redo_taught > 0 {
-        let what = match (redo.len(), redo_taught) {
-            (1, 0) => format!("decision {}", redo[0]),
-            (_, 0) => {
-                let last = redo.pop().unwrap_or_default();
-                format!("decisions {} and {last}", redo.join(", "))
-            }
-            (0, 1) => "this work the way you taught me".to_string(),
-            (0, _) => "this work the ways you taught me".to_string(),
-            _ => "this work, as you asked".to_string(),
-        };
-        out.push(line(
-            SendKind::Redo,
-            format!("I’ll redo {what} next time you message me."),
-            None,
-            None,
-        ));
-    }
     // Into the person's skills: by skill, those they have first.
     let mut skills: Vec<&SkillTarget> = Vec::new();
     for t in teachings.iter().filter(|t| t.taught) {
@@ -912,9 +888,8 @@ fn on_send(view: &DebriefView, sent: bool) -> Vec<SendLine> {
         ));
     }
     let looking = view
-        .decisions
+        .approach
         .iter()
-        .chain(&view.approach)
         .filter(|d| d.status == DecisionStatus::Researching)
         .count();
     if looking > 0 {
@@ -928,21 +903,6 @@ fn on_send(view: &DebriefView, sent: bool) -> Vec<SendLine> {
             format!("I’ll look into {things} next time I work. You don’t have to wait: home will tell you when it’s ready."),
             sent.then_some("Open the debrief"),
             sent.then(|| format!("debrief/{}", view.id)),
-        ));
-    }
-    if !sent && view.left > 0 {
-        out.push(line(
-            SendKind::Open,
-            if view.left == 1 {
-                "1 decision is still open. Sending accepts it.".to_string()
-            } else {
-                format!(
-                    "{} decisions are still open. Sending accepts them.",
-                    view.left
-                )
-            },
-            None,
-            None,
         ));
     }
     let unfinished = teachings
@@ -970,9 +930,9 @@ fn on_send(view: &DebriefView, sent: bool) -> Vec<SendLine> {
         out.push(line(
             SendKind::Open,
             if not_taught == 1 {
-                "I won’t keep what you corrected unless you teach it.".to_string()
+                "What you corrected and didn’t teach comes back in your next debrief.".to_string()
             } else {
-                format!("I won’t keep the {not_taught} things you corrected unless you teach them.")
+                format!("The {not_taught} things you corrected and didn’t teach come back in your next debrief.")
             },
             None,
             None,
@@ -994,6 +954,8 @@ async fn answerable(app: &Shared, id: i64) -> ApiResult<Loaded> {
     let l = load(app, id).await?;
     match l.row.state.as_str() {
         "ready" => Ok(l),
+        // Being brought up to date: answers are kept by the decision's title.
+        "waiting" | "writing" if l.row.markdown.is_some() => Ok(l),
         "sent" => Err(ApiError::conflict(
             "This debrief was sent to your agent, so it can't change now.",
         )),
@@ -1019,57 +981,11 @@ fn parsed_decision(l: &Loaded, n: u32) -> Option<&Decision> {
     }
 }
 
-/// The person's call on a decision, or none to take it back: with what they
-/// want when they want it changed. A change redoes this work, and that's all.
-pub async fn decide(
-    app: &Shared,
-    id: i64,
-    n: u32,
-    choice: Option<DecisionChoice>,
-    note: Option<&str>,
-) -> ApiResult<()> {
-    let l = answerable(app, id).await?;
-    let row = decision_row(&l, n)?;
-    // A choice in how it went about the work is there to teach from, not
-    // accept: all that can be taken back is asking to look into it.
-    if row.number > decisions_in(&l) && choice.is_some() {
-        return Err(ApiError::bad_request(
-            "That's how your agent went about the work. Teach it something here, or look into it.",
-        ));
-    }
-    let note = note.map(str::trim).filter(|n| !n.is_empty());
-    if note.is_some_and(|n| n.chars().count() > MOST_NOTE) {
-        return Err(ApiError::bad_request(format!(
-            "That note is too long for your agent. Say it in at most {MOST_NOTE} characters."
-        )));
-    }
-    let word = match choice {
-        Some(DecisionChoice::Agree) => Some("agree"),
-        Some(DecisionChoice::Change) => Some("change"),
-        Some(DecisionChoice::LookInto) => {
-            return Err(ApiError::bad_request(
-                "To look into it, ask your agent a question.",
-            ));
-        }
-        None => None,
-    };
-    let note = note
-        .filter(|_| choice == Some(DecisionChoice::Change))
-        .map(kelve_core::redact::redact);
+/// How far the person has got through a debrief, one thing at a time.
+pub async fn reach(app: &Shared, id: i64, reached: u32) -> ApiResult<()> {
+    load(app, id).await?;
     let mut conn = app.db.acquire().await?;
-    kelve_store::home::decide(&mut conn, row.id, word, note.as_deref()).await?;
-    drop(conn);
-    app.publish(ServerEvent::Debriefs);
-    Ok(())
-}
-
-/// Accept the rest: every decision not answered yet.
-pub async fn agree_with_rest(app: &Shared, id: i64) -> ApiResult<()> {
-    let l = answerable(app, id).await?;
-    let mut conn = app.db.acquire().await?;
-    store::agree_with_rest(&mut conn, id, decisions_in(&l)).await?;
-    drop(conn);
-    app.publish(ServerEvent::Debriefs);
+    store::reach(&mut conn, id, i64::from(reached)).await?;
     Ok(())
 }
 
@@ -1082,7 +998,6 @@ pub async fn teach(
     key: &str,
     words: &str,
     taught: bool,
-    redo: bool,
     target: Option<&str>,
 ) -> ApiResult<()> {
     answerable(app, id).await?;
@@ -1125,7 +1040,6 @@ pub async fn teach(
             key: key.to_string(),
             words: kelve_core::redact::redact(words),
             taught,
-            redo: redo && taught && known.can_redo,
             target: target.unwrap_or_default().to_string(),
         },
     )
@@ -1214,13 +1128,69 @@ pub async fn look_into(app: &Shared, id: i64, n: u32, question: &str) -> ApiResu
     v2jobs::queue(
         app,
         v2jobs::RESEARCH,
-        &row.id.to_string(),
+        // By the question, as a choice can have several.
+        &research.to_string(),
         json!({ "debrief": id, "decision": row.id, "number": n, "research": research }),
     )
     .await
     .map_err(|e| ApiError::internal(format!("couldn't queue research: {e:?}")))?;
     app.publish(ServerEvent::Debriefs);
     app.publish(ServerEvent::Asks);
+    Ok(())
+}
+
+/// One question they asked is gone: never mind if it's still waiting, or an
+/// answer they've finished with. What's written in their notes stays.
+pub async fn forget_question(app: &Shared, id: i64, n: u32, research: i64) -> ApiResult<()> {
+    let l = load(app, id).await?;
+    let row = decision_row(&l, n)?;
+    let mut conn = app.db.acquire().await?;
+    if store::forget_research(&mut conn, row.id, research).await?
+        && let Some(ask) =
+            kelve_store::asks::by_key(&mut conn, &format!("research:{research}")).await?
+    {
+        kelve_store::asks::drop(&mut conn, ask.id).await?;
+    }
+    drop(conn);
+    app.publish(ServerEvent::Debriefs);
+    app.publish(ServerEvent::Asks);
+    Ok(())
+}
+
+/// The most anyone writes about one choice.
+const MOST_NOTES: usize = 100_000;
+
+/// What the person has written about a choice, kept as they write, by the
+/// choice's title: it stays theirs when the debrief's sent or rewritten, even
+/// if the choice is gone. Secrets are masked here as everywhere, and it goes
+/// to no job and no service.
+pub async fn keep_notes(app: &Shared, id: i64, title: &str, markdown: &str) -> ApiResult<()> {
+    if markdown.chars().count() > MOST_NOTES {
+        return Err(ApiError::bad_request(format!(
+            "That's too long to keep. Say it in at most {MOST_NOTES} characters."
+        )));
+    }
+    let v = view(app, id).await?;
+    let key = approach_key(title);
+    let mut conn = app.db.acquire().await?;
+    let there = v.approach.iter().any(|a| a.title == title)
+        || store::notes(&mut conn, id)
+            .await?
+            .iter()
+            .any(|n| n.key == key);
+    if !there {
+        return Err(ApiError::not_found(
+            "That isn't in this debrief any more. Reload the page.",
+        ));
+    }
+    store::keep_note(
+        &mut conn,
+        id,
+        &key,
+        title,
+        &kelve_core::redact::redact(markdown),
+    )
+    .await?;
     Ok(())
 }
 
@@ -1244,8 +1214,7 @@ pub async fn explain(app: &Shared, id: i64, idea: &str) -> ApiResult<()> {
     {
         return Ok(());
     }
-    let every: Vec<DecisionView> = v.decisions.iter().chain(&v.approach).cloned().collect();
-    let print = print_of(id, &found.name, &every);
+    let print = print_of(id, &found.name, &v.approach);
     let mut conn = app.db.acquire().await?;
     let asked = store::ask_explain(&mut conn, Some(id), &found.name, &print).await?;
     drop(conn);
@@ -1289,24 +1258,12 @@ pub async fn know(app: &Shared, idea: &str) -> ApiResult<()> {
 /// skills. Research asked keeps running.
 pub async fn send(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     let l = answerable(app, id).await?;
-    let mut conn = app.db.acquire().await?;
-    store::agree_with_rest(&mut conn, id, decisions_in(&l)).await?;
-    drop(conn);
+    if l.row.state != "ready" {
+        return Err(ApiError::conflict(
+            "Your agent is bringing this debrief up to date. Send it once that's done.",
+        ));
+    }
     let v = view(app, id).await?;
-    let mut redo: Vec<(u32, &str, &str)> = v
-        .decisions
-        .iter()
-        .filter(|d| d.choice == Some(DecisionChoice::Change))
-        .map(|d| (d.n, d.title.as_str(), d.note.as_str()))
-        .collect();
-    for d in &v.approach {
-        if let Some(t) = d.teaching.as_ref().filter(|t| t.taught && t.redo) {
-            redo.push((d.n, d.title.as_str(), t.words.as_str()));
-        }
-    }
-    if !redo.is_empty() {
-        ask_redos(app, id, &l, &v.title, &redo).await?;
-    }
     let mut conn = app.db.acquire().await?;
     // What they taught from what kelve caught goes in their words.
     for c in v.caught.iter().filter(|c| c.teaching.taught) {
@@ -1333,58 +1290,6 @@ pub async fn send(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     app.publish(ServerEvent::Debriefs);
     app.publish(ServerEvent::Asks);
     view(app, id).await
-}
-
-/// A job for the person's agent for each thing to redo, on its lines (`list`).
-async fn ask_redos(
-    app: &Shared,
-    id: i64,
-    l: &Loaded,
-    title: &str,
-    redo: &[(u32, &str, &str)],
-) -> ApiResult<()> {
-    let open = match l.handover.as_ref().and_then(|h| h.opened) {
-        Some(opened) => crate::reader::opened(app, opened).await.ok(),
-        None => None,
-    };
-    let open = match open {
-        Some(o) => o,
-        None => {
-            let Some(h) = &l.handover else {
-                return Err(ApiError::conflict(
-                    "kelve no longer has the work this debrief is about, so it can't ask your agent to redo it. Tell your agent what to change instead.",
-                ));
-            };
-            let mut conn = app.db.acquire().await?;
-            let opened =
-                kelve_store::reader::open(&mut conn, "change", &h.root, "", &h.change, &h.title)
-                    .await?;
-            drop(conn);
-            crate::reader::opened(app, opened).await?
-        }
-    };
-    for (n, decision, how) in redo {
-        let on = parsed_decision(l, *n)
-            .and_then(|p| p.lines.first())
-            .and_then(|f| {
-                let r = f.ranges.first()?;
-                Some((f.path.as_str(), r.from, r.to))
-            });
-        crate::list::ask_redo(
-            app,
-            &open,
-            &crate::list::Redo {
-                debrief: id,
-                n: *n,
-                decision,
-                title,
-                how,
-                on,
-            },
-        )
-        .await?;
-    }
-    Ok(())
 }
 
 /// Asks the agent for a debrief that failed, again.
@@ -1415,6 +1320,18 @@ async fn queue_debrief(app: &Shared, id: i64, handover: Option<i64>) -> ApiResul
     app.publish(ServerEvent::Debriefs);
     app.publish(ServerEvent::Asks);
     Ok(())
+}
+
+/// The person thinks their agent chose something worth teaching, in a debrief
+/// that said there was nothing: it's written again, with what it chose.
+pub async fn ask_how(app: &Shared, id: i64) -> ApiResult<()> {
+    let mut conn = app.db.acquire().await?;
+    let row = store::get(&mut conn, id).await?.ok_or_else(not_found)?;
+    if !store::ask_how(&mut conn, id).await? {
+        return Ok(());
+    }
+    drop(conn);
+    queue_debrief(app, id, row.handover).await
 }
 
 /// Debrief it: the person wants a debrief of work too small for one. Its id.
@@ -1451,7 +1368,7 @@ pub async fn change(app: &Shared, id: i64) -> ApiResult<DebriefChangeView> {
         files: v.files,
         added: v.added,
         removed: v.removed,
-        folders: all_folders(&l.files, &l.yours, &v.decisions),
+        folders: all_folders(&l.files, &l.yours, &v.approach),
     })
 }
 
@@ -1509,8 +1426,7 @@ pub async fn diff(app: &Shared, id: i64, path: &str) -> ApiResult<DebriefDiffVie
         .ok_or_else(|| ApiError::not_found("That file isn't in this change."))?;
     Ok(file_diff(file, l.yours.contains(path), |lines| {
         let mut notes = Vec::new();
-        let most = decisions_in(&l);
-        for d in v.decisions.iter().chain(&v.approach) {
+        for d in &v.approach {
             let Some(p) = parsed_decision(&l, d.n) else {
                 continue;
             };
@@ -1531,7 +1447,7 @@ pub async fn diff(app: &Shared, id: i64, path: &str) -> ApiResult<DebriefDiffVie
                 n: d.n,
                 title: d.title.clone(),
                 status: d.status,
-                approach: i64::from(d.n) > most,
+                approach: true,
             });
         }
         notes

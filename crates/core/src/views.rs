@@ -787,9 +787,6 @@ pub enum DebriefState {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum DecisionChoice {
-    Agree,
-    /// Change it: the agent redoes it their way.
-    Change,
     /// Look into it: research.
     LookInto,
 }
@@ -800,8 +797,6 @@ pub enum DecisionChoice {
 #[ts(export)]
 pub enum DecisionStatus {
     YourCall,
-    Agreed,
-    Redoing,
     Researching,
     ResearchReady,
 }
@@ -839,9 +834,6 @@ pub struct DebriefView {
     pub how: String,
     /// How it works, by part, when it says so: each with what it does.
     pub parts: Vec<PartOfChange>,
-    pub decisions: Vec<DecisionView>,
-    /// How many decisions have no answer yet.
-    pub left: u32,
     /// How it went about the work: where skills come from.
     pub approach: Vec<DecisionView>,
     /// What kelve caught the person correcting or changing, ready to teach.
@@ -861,6 +853,12 @@ pub struct DebriefView {
     pub problems: Vec<String>,
     /// When it was sent.
     pub sent_at: Option<Timestamp>,
+    /// What the agent is getting better at first, and how far along that is.
+    pub first_skill: Option<FirstSkillView>,
+    /// The person asked what else it chose, so it isn't asked again.
+    pub asked_how: bool,
+    /// How far the person has gone through it, one thing at a time.
+    pub reached: u32,
 }
 
 /// A step the agent takes as it writes a debrief.
@@ -905,6 +903,12 @@ pub struct DecisionView {
     /// For a choice in how it went about the work: what the person is
     /// teaching their agent from it.
     pub teaching: Option<TeachingView>,
+    /// And the question that would make a good rule of it.
+    pub ask: Option<String>,
+    /// What the person has written about it, in markdown: theirs alone.
+    pub notes: String,
+    /// Each thing they've asked their agent about it, the oldest first.
+    pub questions: Vec<AskedView>,
     /// Its own lines of code, as a print for what explains them.
     pub code: Vec<DebriefLine>,
     /// The file its code is in, and that file's language, for colouring it.
@@ -920,7 +924,22 @@ pub struct ResearchView {
     pub state: AnswerState,
     /// The answer, in markdown, once it's ready.
     pub markdown: Option<String>,
-    /// What it suggests, in a sentence: what "Redo it this way" asks for.
+    /// What it suggests, in a sentence.
+    pub suggests: Option<String>,
+}
+
+/// A question the person asked their agent, in their notebook.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AskedView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub question: String,
+    pub state: AnswerState,
+    /// The answer, in markdown, once it's ready.
+    pub markdown: Option<String>,
+    /// What it suggests, in a sentence.
     pub suggests: Option<String>,
 }
 
@@ -996,10 +1015,6 @@ pub struct TeachingView {
     pub words: String,
     /// They've said to teach it, when the debrief goes.
     pub taught: bool,
-    /// And to redo this work that way too.
-    pub redo: bool,
-    /// Whether they can ask for this work to be redone that way.
-    pub can_redo: bool,
     /// The skill it goes in.
     pub skill: SkillTarget,
 }
@@ -1034,6 +1049,8 @@ pub struct UsedPart {
     pub followed: Followed,
     /// What shows it, in markdown.
     pub how: String,
+    /// Whether a check found it changes what the agent does.
+    pub works: bool,
     /// Where it wasn't followed: what the person is teaching from it.
     pub teaching: Option<TeachingView>,
 }
@@ -1107,8 +1124,6 @@ pub struct SendLine {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum SendKind {
-    /// The agent redoes decisions.
-    Redo,
     /// Research still running.
     Research,
     /// Into a skill the person has.
@@ -1201,6 +1216,8 @@ pub struct HomeView {
     pub moving: Move,
     pub asks: Vec<HomeAsk>,
     pub days: Vec<HomeDay>,
+    /// What it's getting better at first, and how far along that is.
+    pub first_skill: Option<FirstSkillView>,
 }
 
 /// What a request in the agent's bubble is about, for its icon.
@@ -1226,7 +1243,7 @@ pub struct HomeAsk {
     pub id: String,
     pub kind: HomeAskKind,
     /// In the agent's words: "I finished Retry failed downloads. I made 4
-    /// decisions you might want a say in."
+    /// choices you could teach me from."
     pub text: String,
     /// Its button, and where it leads, when it has one.
     pub action: Option<String>,
@@ -1465,6 +1482,8 @@ pub struct YourAgentView {
     pub knows: Vec<KnowsRow>,
     /// How often the person picked their agent, blind, on their past work.
     pub fits: Option<FitsYou>,
+    /// What it's getting better at first, and how far along that is.
+    pub first_skill: Option<FirstSkillView>,
     /// Fits you's results ready to pick between.
     pub fits_ready: u32,
     /// Whether there's past work Fits you can redo, or is redoing.
@@ -1473,6 +1492,91 @@ pub struct YourAgentView {
     pub scores: Vec<ScoreRow>,
     /// Their page, once it's published.
     pub page: Option<String>,
+}
+
+/// How far along the way to proving a first skill is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PathStage {
+    /// Nothing taught yet.
+    Teach,
+    /// Taught, and not enough changes what the agent does yet.
+    Check,
+    /// Enough does: time to pick between two results, blind.
+    Pick,
+    /// The person's picks didn't favour it.
+    NotShowing,
+    /// They did, and kelve.ai has tasks for it.
+    Score,
+    /// They did, and there are no tasks for it: their picks are the proof.
+    Proven,
+    /// A verified run found no clear difference.
+    NoClear,
+    /// A verified run found it better.
+    Scored,
+}
+
+/// What the agent is getting better at first, and how far along that is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FirstSkillView {
+    /// The kind of work, as a skill's name: `rust`.
+    pub work: String,
+    /// As people read it: "Rust".
+    pub label: String,
+    /// The skill it's kept in, once there is one.
+    pub skill: Option<String>,
+    /// What's been taught in it, what changes what the agent does, and
+    /// what's being checked.
+    pub taught: u32,
+    pub works: u32,
+    pub checking: u32,
+    pub stage: PathStage,
+    /// How many of the four steps are done.
+    pub done: u32,
+    /// Blind picks since it was chosen.
+    pub picked: u32,
+    pub of: u32,
+    /// Whether kelve.ai has tasks for it.
+    pub has_tasks: bool,
+    /// The latest verified run: tasks better, of how many, and the run.
+    pub better: u32,
+    pub tasks: u32,
+    pub run: Option<String>,
+}
+
+/// A kind of work that can be chosen to start with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WorkChoice {
+    pub name: String,
+    pub label: String,
+    /// Whether it can earn a verified score.
+    pub verified: bool,
+    /// Whether it's offered before "Something else".
+    pub common: bool,
+}
+
+/// Choosing what the agent gets better at first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FirstSkillChoice {
+    pub current: Option<String>,
+    /// What the latest work was mostly in, when kelve can tell.
+    pub suggested: Option<String>,
+    pub kinds: Vec<WorkChoice>,
+}
+
+/// The kind of work chosen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FirstSkillIn {
+    pub work: String,
 }
 
 /// A skill, in what the agent knows.

@@ -12,6 +12,10 @@ export type UsedPart = { skill: SkillTarget, heading: string, followed: Followed
  */
 how: string, 
 /**
+ * Whether a check found it changes what the agent does.
+ */
+works: boolean, 
+/**
  * Where it wasn't followed: what the person is teaching from it.
  */
 teaching: TeachingView | null, };

@@ -23,10 +23,39 @@ pub struct Debrief {
     pub made_at: i64,
     pub updated_at: i64,
     pub sent_at: Option<i64>,
+    /// The person asked what else their agent chose.
+    pub asked_how: bool,
+    /// How far the person has gone through it, one thing at a time.
+    pub reached: i64,
 }
 
 const DEBRIEF: &str = "select id, handover, root, session, state, title, size, markdown, tries,
-     last_error, made_at, updated_at, sent_at from debriefs";
+     last_error, made_at, updated_at, sent_at, asked_how, reached from debriefs";
+
+/// How far the person has got through a debrief: it never goes back.
+pub async fn reach(conn: &mut Conn, id: i64, reached: i64) -> Result<()> {
+    sqlx::query("update debriefs set reached = max(reached, ?) where id = ?")
+        .bind(reached)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The person asked what else their agent chose in a debrief with nothing
+/// to teach: it's written again, saying. False when it's been asked already,
+/// or it isn't waiting on them.
+pub async fn ask_how(conn: &mut Conn, id: i64) -> Result<bool> {
+    let done = sqlx::query(
+        "update debriefs set asked_how = 1, state = 'waiting', tries = 0, last_error = null, updated_at = ?
+          where id = ? and state = 'ready' and asked_how = 0",
+    )
+    .bind(now())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
 
 /// The debrief for a handover's piece of work: the one not yet sent for the
 /// same session and repository, brought up to the latest handover, or a new
@@ -51,7 +80,7 @@ pub async fn for_handover(
             sqlx::query(
                 "update debriefs set handover = ?, updated_at = ?,
                    state = case when state = 'ready' or state = 'failed' then 'waiting' else state end,
-                   tries = 0, last_error = null
+                   tries = 0, last_error = null, asked_how = 0, reached = 0
                  where id = ?",
             )
             .bind(handover)
@@ -295,34 +324,19 @@ pub async fn choose(
     Ok(done.rows_affected() > 0)
 }
 
-/// Agree with the rest: every decision not answered yet, agreed. How many.
-pub async fn agree_with_rest(conn: &mut Conn, debrief: i64, most: i64) -> Result<u64> {
-    let done = sqlx::query(
-        "update decisions set choice = 'agree', chosen_at = ?
-         where debrief = ? and choice is null and number <= ?",
-    )
-    .bind(now())
-    .bind(debrief)
-    .bind(most)
-    .execute(&mut *conn)
-    .await?;
-    Ok(done.rows_affected())
-}
-
 /// What the person is teaching their agent from one place in a debrief.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Teaching {
     pub key: String,
     pub words: String,
     pub taught: bool,
-    pub redo: bool,
     pub target: String,
 }
 
 /// What the person is teaching from a debrief.
 pub async fn teachings(conn: &mut Conn, debrief: i64) -> Result<Vec<Teaching>> {
     Ok(sqlx::query_as(
-        "select key, words, taught, redo, target from teachings where debrief = ?
+        "select key, words, taught, target from teachings where debrief = ?
          order by updated_at, key",
     )
     .bind(debrief)
@@ -333,17 +347,16 @@ pub async fn teachings(conn: &mut Conn, debrief: i64) -> Result<Vec<Teaching>> {
 /// Keeps what the person is teaching from one place, as it stands now.
 pub async fn teach(conn: &mut Conn, debrief: i64, t: &Teaching) -> Result<()> {
     sqlx::query(
-        "insert into teachings (debrief, key, words, taught, redo, target, updated_at)
-         values (?, ?, ?, ?, ?, ?, ?)
+        "insert into teachings (debrief, key, words, taught, target, updated_at)
+         values (?, ?, ?, ?, ?, ?)
          on conflict (debrief, key) do update set words = excluded.words,
-           taught = excluded.taught, redo = excluded.redo, target = excluded.target,
+           taught = excluded.taught, target = excluded.target,
            updated_at = excluded.updated_at",
     )
     .bind(debrief)
     .bind(&t.key)
     .bind(&t.words)
     .bind(t.taught)
-    .bind(t.redo)
     .bind(&t.target)
     .bind(now())
     .execute(&mut *conn)
@@ -376,7 +389,7 @@ pub async fn taught_candidate(conn: &mut Conn, debrief: i64, key: &str) -> Resul
 
 /// It's taught no longer: the person took it back.
 pub async fn untaught(conn: &mut Conn, debrief: i64, key: &str) -> Result<()> {
-    sqlx::query("update teachings set taught = 0, redo = 0 where debrief = ? and key = ?")
+    sqlx::query("update teachings set taught = 0 where debrief = ? and key = ?")
         .bind(debrief)
         .bind(key)
         .execute(&mut *conn)
@@ -436,6 +449,78 @@ pub async fn research(conn: &mut Conn, decision: i64) -> Result<Vec<Research>> {
     .bind(decision)
     .fetch_all(&mut *conn)
     .await?)
+}
+
+/// The person no longer wants research that isn't back yet: it's gone. Their
+/// ids, so what was asked of the agent can go too.
+pub async fn call_off_research(conn: &mut Conn, decision: i64) -> Result<Vec<i64>> {
+    Ok(sqlx::query_scalar(
+        "delete from research where decision = ? and state in ('waiting', 'running') returning id",
+    )
+    .bind(decision)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// One question gone from a decision, whatever's become of it. Whether it was there.
+pub async fn forget_research(conn: &mut Conn, decision: i64, id: i64) -> Result<bool> {
+    let done = sqlx::query("delete from research where id = ? and decision = ?")
+        .bind(id)
+        .bind(decision)
+        .execute(&mut *conn)
+        .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// What the person has written about one choice.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Note {
+    pub debrief: i64,
+    pub key: String,
+    pub title: String,
+    pub markdown: String,
+    pub updated_at: i64,
+}
+
+/// What they've written in a debrief.
+pub async fn notes(conn: &mut Conn, debrief: i64) -> Result<Vec<Note>> {
+    Ok(sqlx::query_as(
+        "select debrief, key, title, markdown, updated_at from notebook where debrief = ?",
+    )
+    .bind(debrief)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Keeps what they've written about a choice; nothing written, nothing kept.
+pub async fn keep_note(
+    conn: &mut Conn,
+    debrief: i64,
+    key: &str,
+    title: &str,
+    markdown: &str,
+) -> Result<()> {
+    if markdown.trim().is_empty() {
+        sqlx::query("delete from notebook where debrief = ? and key = ?")
+            .bind(debrief)
+            .bind(key)
+            .execute(&mut *conn)
+            .await?;
+        return Ok(());
+    }
+    sqlx::query(
+        "insert into notebook (debrief, key, title, markdown, updated_at) values (?, ?, ?, ?, ?)
+         on conflict (debrief, key) do update set
+           title = excluded.title, markdown = excluded.markdown, updated_at = excluded.updated_at",
+    )
+    .bind(debrief)
+    .bind(key)
+    .bind(title)
+    .bind(markdown)
+    .bind(now())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// Research's state, as the agent takes it or it fails.
@@ -724,28 +809,6 @@ mod tests {
         assert!(kept[0].every_time && kept[0].skill == Some(skill));
         assert_eq!(kept[1].title, "Give up after five tries");
         assert_eq!(research(&mut conn, ids[0]).await.expect("read").len(), 1);
-
-        assert_eq!(
-            agree_with_rest(&mut conn, debrief, 2)
-                .await
-                .expect("agreed"),
-            1
-        );
-        let after = decision(&mut conn, kept[1].id)
-            .await
-            .expect("read")
-            .expect("there");
-        assert_eq!(after.choice.as_deref(), Some("agree"));
-        assert_eq!(
-            decision(&mut conn, kept[0].id)
-                .await
-                .expect("read")
-                .expect("there")
-                .choice
-                .as_deref(),
-            Some("change"),
-            "a call already made stays"
-        );
     }
 
     #[tokio::test]

@@ -146,3 +146,41 @@
   .pick, .ya-row, .ya-row .chev { transition: none; }
   .pick:hover { transform: none; }
 }
+
+/* What it gets better at (boards FirstSkillChoose and FirstSkillAgent): written in the page */
+.fs { max-width: 960px; margin: 0 auto; padding: 24px 0 56px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px 72px; text-align: left; }
+.fs-l { flex: 1 1 460px; min-width: 0; }
+.fs h1 { margin: 0 0 14px; font-size: 44px; line-height: 50px; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
+.fs-p { margin: 0 0 28px; max-width: 560px; font-size: 18px; line-height: 29px; color: var(--ink-2); }
+.fs-k { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; width: 100%; padding: 13px 2px; border-top: 1px solid var(--rule); }
+.fs-k:last-child { border-bottom: 1px solid var(--rule); }
+.fs-k b { font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.015em; color: var(--soft); }
+.fs-k:hover b, .fs-k:focus-visible b { color: var(--ink); }
+.fs-k:focus-visible b { text-decoration: underline; text-underline-offset: 4px; }
+.fs-k span { font-size: 14.5px; color: var(--quiet); }
+.fs-k[aria-checked='true'] b { font-weight: 700; color: var(--accent-ink); }
+.fs-q { all: unset; cursor: pointer; font-size: 15px; font-weight: 600; color: var(--soft); }
+.fs-q:hover, .fs-q:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.fs-more { display: block; padding: 14px 2px 0; }
+.fs-fine { margin: 22px 0 0; max-width: 560px; font-size: 14.5px; line-height: 23px; color: var(--quiet); }
+.fs-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 28px; }
+.fs-r { flex: 0 0 280px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.fs-say { align-self: stretch; padding: 14px 18px; border-radius: 18px; background: var(--white); border: 1px solid var(--rule); }
+.fs-say p { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--ink); }
+@media (max-width: 760px) { .fs { padding: 8px 0 40px; } .fs h1 { font-size: 34px; line-height: 40px; } .fs-r { order: -1; flex: 1 1 100%; } }
+
+.ya-big { font-size: 22px !important; line-height: 32px !important; font-weight: 600; letter-spacing: -0.012em; color: var(--ink) !important; text-wrap: pretty; }
+.ya-path { display: flex; flex-direction: column; }
+.ya-path-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 6px; }
+.ya-path-h h2 { margin: 0; font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; }
+.ya-step { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 6px 14px; align-items: start; padding: 20px 0; border-top: 1px solid var(--rule); }
+.ya-step:nth-child(2) { border-top: 0; }
+.ya-step .n { width: 22px; height: 22px; margin-top: 3px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; background: var(--well); color: var(--quiet); }
+.ya-step.done .n { background: var(--ev-skill-tint); color: var(--ev-skill); }
+.ya-step.now .n { background: var(--accent-tint); color: var(--accent-ink); }
+.ya-step h3 { margin: 0 0 4px; font-size: 19px; line-height: 27px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+.ya-step p { margin: 0; max-width: 560px; font-size: 16px; line-height: 25px; color: var(--ink-2); }
+.ya-step.later h3 { font-weight: 500; color: var(--quiet); }
+.ya-step.later p { color: var(--quiet); }
+.ya-step .psqs { margin-top: 9px; display: flex; justify-content: flex-start; width: auto; }
+@media (max-width: 760px) { .ya-step { grid-template-columns: 30px minmax(0, 1fr); } .ya-step > .btn { grid-column: 2; justify-self: start; margin-top: 6px; } }

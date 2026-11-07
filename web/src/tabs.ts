@@ -44,7 +44,9 @@ const AGREEING = 200
 /** Whether someone's writing something here that moving would lose. */
 function writing() {
   const at = document.activeElement
-  return (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && at.value !== ''
+  if ((at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && at.value !== '') return true
+  // Reading a debrief is being in the middle of something: it stays, and says more has come.
+  return !!document.querySelector('.dt:not(.handover) .rd')
 }
 
 /** Whether this tab says it's open in a newer tab. */
@@ -101,6 +103,7 @@ export function joinTabs() {
       if (!won) return
       void post('/api/tabs/showed', { opened }).catch(() => {})
       // What they're writing here stays: it's on home for when they're done.
+      if (writing() && showing(location.hash) !== opened) window.dispatchEvent(new CustomEvent('kelve-more-work', { detail: `#/o/${opened}` }))
       if (!writing() && showing(location.hash) !== opened) {
         setMoved(false)
         location.hash = `#/o/${opened}`

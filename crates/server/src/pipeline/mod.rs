@@ -181,7 +181,6 @@ async fn run(app: &Shared, job: jobs::Job) {
 async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
     match job.kind.as_str() {
         SWEEP => sweep(app).await,
-        crate::list::REDO_DONE => Ok(Then::Done),
         crate::v2jobs::DEBRIEF => crate::agent_loop::debrief::job(app, &job.payload).await,
         crate::v2jobs::RESEARCH => crate::agent_loop::research::job(app, &job.payload).await,
         crate::v2jobs::EXPLAIN => crate::agent_loop::explain::job(app, &job.payload).await,

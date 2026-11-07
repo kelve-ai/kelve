@@ -17,13 +17,15 @@ use chrono::{Datelike, Duration, TimeZone, Utc};
 use kelve_core::character::{
     self as core, Character, Drawing, Look, MOST_NAME, Move, Part, default_name, name_problem,
 };
+use kelve_core::first_skill;
 use kelve_core::hook::Agent;
 use kelve_core::instructions::DRAW;
 use kelve_core::skills::{SkillKind, WorkKind};
 use kelve_core::time::Timestamp;
 use kelve_core::views::{
     AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, ConnectedAgent, DrawIn,
-    DrawingState, DrawingView, FitsYou, KnowsRow, MadeView, PartCheck, ServerEvent, YourAgentView,
+    DrawingState, DrawingView, FirstSkillChoice, FirstSkillIn, FirstSkillView, FitsYou, KnowsRow,
+    MadeView, PartCheck, ServerEvent, YourAgentView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -635,6 +637,119 @@ pub async fn fits(app: &Shared) -> ApiResult<Option<FitsYou>> {
     }))
 }
 
+/// What the agent is getting better at first, and how far along that is.
+pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
+    let settings = app.settings();
+    let Some(work) = settings.first_skill.clone() else {
+        return Ok(None);
+    };
+    let since = settings.first_since;
+    let Some(kind) = WorkKind::of(&work) else {
+        return Ok(None);
+    };
+    let mut conn = app.db.acquire().await?;
+    let skill = kelve_store::skills::like_for(&mut conn, &work).await?;
+    let (mut taught, mut works, mut checking) = (0, 0, 0);
+    if let Some(s) = &skill {
+        let being_done = crate::skill_checks::being_done(&mut conn, s.id).await?;
+        for p in kelve_store::skills::parts(&mut conn, s.id, false).await? {
+            taught += 1;
+            match check_of(&p.state, being_done.contains(&p.id)) {
+                PartCheck::Works => works += 1,
+                PartCheck::Checking | PartCheck::Waiting => checking += 1,
+                _ => {}
+            }
+        }
+    }
+    let (mut picked, mut of) = (0, 0);
+    for p in kelve_store::checks::picks(&mut conn, 1000).await? {
+        let (Some(said), Some(at)) = (&p.picked, p.picked_at) else {
+            continue;
+        };
+        if at >= since {
+            of += 1;
+            if *said == p.skills_on {
+                picked += 1;
+            }
+        }
+    }
+    let scored = kelve_store::hosted::scored_since(&mut conn, since, 10)
+        .await?
+        .into_iter()
+        .filter(|r| r.kind == work)
+        .find_map(|r| {
+            let score =
+                serde_json::from_str::<kelve_core::hosted::ScoreView>(r.score.as_deref()?).ok()?;
+            Some((r.id, score))
+        });
+    let has_tasks = first_skill::has_tasks(kind);
+    let stage = first_skill::stage(first_skill::Facts {
+        taught,
+        works,
+        picked,
+        of,
+        has_tasks,
+        scored: scored.as_ref().map(|(_, s)| s.verified),
+    });
+    Ok(Some(FirstSkillView {
+        label: kind.label().to_string(),
+        skill: skill.map(|s| s.name),
+        taught,
+        works,
+        checking,
+        stage,
+        done: first_skill::done(stage),
+        picked,
+        of,
+        has_tasks,
+        better: scored.as_ref().map_or(0, |(_, s)| s.better),
+        tasks: scored.as_ref().map_or(0, |(_, s)| s.of),
+        run: scored.map(|(id, _)| id),
+        work,
+    }))
+}
+
+/// What can be chosen to start with, what was chosen, and what the latest
+/// work was mostly in.
+pub async fn first_choice(app: &Shared) -> ApiResult<FirstSkillChoice> {
+    let mut conn = app.db.acquire().await?;
+    let mut suggested = None;
+    if let Some(h) = kelve_store::home::last_handover(&mut conn).await? {
+        let mut count: BTreeMap<WorkKind, usize> = BTreeMap::new();
+        for f in kelve_store::handovers::files(&mut conn, h).await? {
+            if let Some(kind) = kelve_core::skills::work::kind_of(&f.path) {
+                *count.entry(kind).or_default() += 1;
+            }
+        }
+        suggested = count
+            .into_iter()
+            .filter(|(k, _)| first_skill::choosable(k.name()))
+            .max_by_key(|(k, n)| (*n, std::cmp::Reverse(*k)))
+            .map(|(k, _)| k.name().to_string());
+    }
+    Ok(FirstSkillChoice {
+        current: app.settings().first_skill.clone(),
+        suggested,
+        kinds: first_skill::choices(),
+    })
+}
+
+/// Chooses what the agent gets better at first, or chooses it again: proof
+/// counts from now, and what it knows stays.
+pub async fn choose_first(app: &Shared, change: FirstSkillIn) -> ApiResult<FirstSkillChoice> {
+    if !first_skill::choosable(&change.work) {
+        return Err(ApiError::bad_request(
+            "kelve doesn't know that kind of work. Reload the page, and try again.",
+        ));
+    }
+    let mut s = (*app.settings()).clone();
+    s.first_skill = Some(change.work);
+    s.first_since = chrono::Utc::now().timestamp_millis();
+    app.save_settings(s).await?;
+    app.publish(ServerEvent::Settings);
+    first_choice(app).await
+}
+
 /// The Your agent page: its character, what it knows, and Fits you. Verified
 /// scores and the page come with signing in to kelve.ai.
 pub async fn page(app: &Shared) -> ApiResult<YourAgentView> {
@@ -648,6 +763,7 @@ pub async fn page(app: &Shared) -> ApiResult<YourAgentView> {
         character: view(app),
         knows: knows(app).await?,
         fits: fits(app).await?,
+        first_skill: first_skill(app).await?,
         fits_ready,
         fits_open,
         scores: Vec::new(),

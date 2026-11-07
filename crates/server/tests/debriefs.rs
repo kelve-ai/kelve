@@ -2,7 +2,7 @@
 //! over and writes the debrief; home asks the person to read it; they agree,
 //! ask for a decision another way, have their agent look into one, ask for
 //! an idea to be explained or say they know it, and send it, which keeps
-//! their agent a job to redo each decision changed and asks it to learn. A
+//! asks their agent to learn. A
 //! small change can be debriefed anyway, and a debrief that failed asked for
 //! again. The change view shows each file whole, each decision beside its
 //! lines.
@@ -16,11 +16,13 @@ use std::path::Path;
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use kelve_core::views::{
-    AnswerState, DebriefLineKind, DebriefState, DecisionChoice, DecisionStatus, HomeAskKind,
-    HomeState, SendKind, TimelineKind,
+    AnswerState, DebriefLineKind, DebriefState, DecisionStatus, HomeAskKind, HomeState, SendKind,
+    TimelineKind,
 };
 use kelve_server::api::agent::{OpenIn, open};
-use kelve_server::api::debriefs::{self as api, DecideIn, IdeaIn, LookIn, PathIn, TeachIn};
+use kelve_server::api::debriefs::{
+    self as api, ForgetIn, IdeaIn, LookIn, PathIn, ReachIn, TeachIn,
+};
 use kelve_server::auth::{Agent, Me};
 use kelve_server::state::Shared;
 use serde_json::json;
@@ -68,7 +70,7 @@ title: Retry failed downloads
 
 ## What it did
 
-When a download fails, fetch tries again, up to 5 times.
+When a download fails, fetch [tries again](src/retry.rs:1-5), up to 5 times.
 
 ## How it works
 
@@ -82,26 +84,27 @@ Every download asks `again()`, in `src/retry.rs`, whether to try once more.
 - could have: a flag for how many
 - rests on: Exponential backoff
 
-Long enough to ride out a short outage.
+Long enough to [ride out a short outage](src/retry.rs:1-5).
 
 ### Double the wait each time
 - from: what you said
 - lines: src/retry.rs 7-9
 - rests on: Exponential backoff, Jitter
 
-Doubling gives a struggling server room to recover.
+Doubling [gives a struggling server room](src/retry.rs:7-9) to recover.
 
 ### Fetch asks before it tries again
 - from: its own call
 - lines: src/fetch.rs 1
 
-So a failure that won't pass fails at once.
+So a failure that won't pass [fails at once](src/fetch.rs:1).
 
 ## How it went about it
 
 ### Write the wait by hand
 - lines: src/retry.rs 7-9
 - could have: the backoff crate
+- ask: When is a crate worth it, rather than a few lines by hand?
 
 No new dependency, for a [few lines](src/retry.rs:7-9) of [[exponential backoff]].
 
@@ -170,21 +173,6 @@ async fn jobs(app: &Shared) -> Vec<(String, String)> {
         .unwrap()
 }
 
-async fn decide(app: &Shared, id: i64, n: u32, choice: Option<DecisionChoice>, note: Option<&str>) {
-    let _ = api::decide(
-        State(app.clone()),
-        Me,
-        UrlPath(id),
-        Json(DecideIn {
-            n,
-            choice,
-            note: note.map(str::to_string),
-        }),
-    )
-    .await
-    .unwrap();
-}
-
 #[tokio::test]
 async fn home_offers_the_example_until_its_been_opened() {
     let app = common::kelve(None).await;
@@ -233,7 +221,7 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     assert_eq!(ask.kind, HomeAskKind::Debrief);
     assert_eq!(
         ask.text,
-        "I finished Retry failed downloads. I made 3 decisions you might want a say in."
+        "I finished Retry failed downloads. I made 4 choices you could teach me from."
     );
     assert_eq!(ask.to.as_deref(), Some(format!("debrief/{id}").as_str()));
     assert!(ask.main);
@@ -299,19 +287,25 @@ async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
         .0;
     assert_eq!(v.state, DebriefState::Ready);
     assert_eq!(v.title, "Retry failed downloads");
-    assert_eq!((v.files, v.left), (2, 3));
+    assert_eq!(v.files, 2);
     assert!(v.did.starts_with("When a download fails"));
-    let d = &v.decisions[0];
+    // Calls written as decisions, as debriefs once were, are there to teach from too.
+    assert_eq!(v.approach.len(), 4);
+    let d = &v.approach[0];
     assert_eq!(d.title, "Stop after 5 tries");
     assert_eq!(d.place, "src/retry.rs, lines 1 to 5");
     assert_eq!(d.status, DecisionStatus::YourCall);
     assert_eq!(d.lang.as_deref(), Some("rust"));
     assert_eq!(d.code.len(), 5);
     assert!(d.code.iter().all(|l| l.kind == DebriefLineKind::Added));
-    assert!(d.teaching.is_none(), "a decision teaches nothing");
-    let a = &v.approach[0];
+    assert!(d.teaching.is_some(), "every call can be taught from");
+    let a = &v.approach[3];
     assert_eq!(a.title, "Write the wait by hand");
-    assert_eq!(a.n, 4, "numbered after the decisions");
+    assert_eq!(a.n, 4);
+    assert_eq!(
+        a.ask.as_deref(),
+        Some("When is a crate worth it, rather than a few lines by hand?")
+    );
     let skill = &a.teaching.as_ref().unwrap().skill;
     assert_eq!((skill.title.as_str(), skill.new), ("Rust", true));
     assert_eq!(v.ideas.len(), 2);
@@ -319,10 +313,10 @@ async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
     // Files by folder, those with decisions first.
     assert_eq!(v.folders[0].name, "src/");
     assert_eq!(v.folders[0].files[0].path, "src/fetch.rs");
-    assert_eq!(v.folders[0].files[1].decisions, [1, 2]);
+    assert_eq!(v.folders[0].files[1].decisions, [1, 2, 4]);
     assert_eq!(
         v.on_send[0].text,
-        "3 decisions are still open. Sending accepts them."
+        "Nothing goes into your skills this time, and that’s fine."
     );
 
     // The change view: every file, whole, each decision beside its lines.
@@ -377,30 +371,23 @@ async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
 }
 
 #[tokio::test]
-async fn the_person_answers_each_decision_and_sends_it() {
+async fn the_person_goes_through_each_choice_and_sends_it() {
     let app = common::kelve(None).await;
     let (dir, h) = handed_over(&app).await;
     let id = written(&app, h, &dir).await;
 
-    // Accepting it is all a decision asks: it makes no skill.
-    decide(&app, id, 2, Some(DecisionChoice::Agree), None).await;
-    let v = api::one(State(app.clone()), Me, UrlPath(id))
-        .await
-        .unwrap()
-        .0;
-    let d = &v.decisions[1];
-    assert_eq!(d.status, DecisionStatus::Agreed);
-    assert_eq!(v.left, 2);
+    // How far they've got is kept, and never goes back.
+    let reach = |reached: u32| {
+        api::reach(
+            State(app.clone()),
+            Me,
+            UrlPath(id),
+            Json(ReachIn { reached }),
+        )
+    };
+    assert_eq!(reach(2).await.unwrap().0.reached, 2);
+    assert_eq!(reach(1).await.unwrap().0.reached, 2);
 
-    // Change it: a job for their agent, kept as they send it.
-    decide(
-        &app,
-        id,
-        1,
-        Some(DecisionChoice::Change),
-        Some("Add a --retries flag, defaulting to 5."),
-    )
-    .await;
     // Look into it: research waits for the agent.
     let v = api::look_into(
         State(app.clone()),
@@ -414,7 +401,7 @@ async fn the_person_answers_each_decision_and_sends_it() {
     .await
     .unwrap()
     .0;
-    let d = &v.decisions[2];
+    let d = &v.approach[2];
     assert_eq!(d.status, DecisionStatus::Researching);
     assert_eq!(d.question, "Should fetch retry 429 too?");
     assert_eq!(d.research.as_ref().unwrap().state, AnswerState::Asked);
@@ -490,23 +477,6 @@ async fn the_person_answers_each_decision_and_sends_it() {
     let kinds: Vec<String> = jobs(&app).await.into_iter().map(|(k, _)| k).collect();
     assert_eq!(kinds, ["v2.research", "v2.explain"]);
 
-    // Decisions can't be taught from, nor choices accepted.
-    assert!(
-        api::decide(
-            State(app.clone()),
-            Me,
-            UrlPath(id),
-            Json(DecideIn {
-                n: 4,
-                choice: Some(DecisionChoice::Agree),
-                note: None
-            }),
-        )
-        .await
-        .is_err(),
-        "a choice isn't there to accept"
-    );
-
     // A draft keeps itself, and goes nowhere until it's taught.
     let key = "approach:Write the wait by hand".to_string();
     let teach = |words: &str, taught: bool| {
@@ -518,14 +488,13 @@ async fn the_person_answers_each_decision_and_sends_it() {
                 key: key.clone(),
                 words: words.to_string(),
                 taught,
-                redo: false,
                 target: None,
             }),
         )
     };
     let v = teach("Prefer a crate when", false).await.unwrap().0;
     assert_eq!(
-        v.approach[0].teaching.as_ref().unwrap().words,
+        v.approach[3].teaching.as_ref().unwrap().words,
         "Prefer a crate when"
     );
     assert!(
@@ -541,7 +510,7 @@ async fn the_person_answers_each_decision_and_sends_it() {
         .await
         .unwrap()
         .0;
-    assert!(v.approach[0].teaching.as_ref().unwrap().taught);
+    assert!(v.approach[3].teaching.as_ref().unwrap().taught);
 
     // What happens when it's sent.
     let lines: Vec<(SendKind, &str)> = v
@@ -553,10 +522,6 @@ async fn the_person_answers_each_decision_and_sends_it() {
         lines,
         [
             (
-                SendKind::Redo,
-                "I’ll redo decision 1 next time you message me."
-            ),
-            (
                 SendKind::NewSkill,
                 "What you taught me goes into a new Rust skill, next time I work."
             ),
@@ -567,119 +532,23 @@ async fn the_person_answers_each_decision_and_sends_it() {
         ]
     );
 
-    // Agree with the rest: none left; then send.
-    let v = api::agree_rest(State(app.clone()), Me, UrlPath(id))
-        .await
-        .unwrap()
-        .0;
-    assert_eq!(v.left, 0);
-    assert_eq!(
-        v.decisions[2].status,
-        DecisionStatus::Researching,
-        "asked, it stays asked"
-    );
     let v = api::send(State(app.clone()), Me, UrlPath(id))
         .await
         .unwrap()
         .0;
     assert_eq!(v.state, DebriefState::Sent);
     assert!(v.sent_at.is_some());
-    assert_eq!(v.on_send[1].action.as_deref(), Some("See your skills"));
-    assert_eq!(v.on_send[2].action.as_deref(), Some("Open the debrief"));
+    assert_eq!(v.on_send[0].action.as_deref(), Some("See your skills"));
+    assert_eq!(v.on_send[1].action.as_deref(), Some("Open the debrief"));
     let keys: Vec<String> = jobs(&app).await.into_iter().map(|(_, k)| k).collect();
     assert!(keys.contains(&format!("v2.learn:debrief:{id}")), "{keys:?}");
 
-    // The decision waits for the agent as a job of its own, on its lines:
-    // on the list, and only for an agent in that project.
-    let list = kelve_server::list::view(&app).await.unwrap();
-    let row = &list.next[0];
-    assert_eq!(row.kind, "redo");
-    assert_eq!(row.title, "Stop after 5 tries");
-    assert_eq!(row.sub.as_deref(), Some("On src/retry.rs 1–5"));
-    let in_folder = |path: &std::path::Path| kelve_server::agent::Caller {
-        agent: "claude-code".into(),
-        path: Some(path.display().to_string()),
-        ..Default::default()
-    };
-    // Its hook says so once, to each agent, and only in that project.
-    let elsewhere = std::env::temp_dir().join("kelve-another-project");
-    assert_eq!(
-        kelve_server::list::redos_new(&app, &elsewhere, "claude-code")
-            .await
-            .unwrap(),
-        0
-    );
-    assert_eq!(
-        kelve_server::list::redos_new(&app, &dir.join("src"), "claude-code")
-            .await
-            .unwrap(),
-        1
-    );
-    assert_eq!(
-        kelve_server::list::redos_new(&app, &dir, "claude-code")
-            .await
-            .unwrap(),
-        0
-    );
-    let others = kelve_server::agent::next(&app, &in_folder(&elsewhere))
-        .await
-        .unwrap()
-        .map(|j| j.kind);
-    assert_eq!(others, None);
-    let job = kelve_server::agent::next(&app, &in_folder(&dir.join("src")))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(job.kind, "redo");
-    assert_eq!(job.version, "redo@1");
-    let request = job.material["request"].as_str().unwrap();
-    assert!(request.starts_with("<request"), "{request}");
-    assert!(request.contains("Add a --retries flag"), "{request}");
-    assert_eq!(job.material["file"], "src/retry.rs");
-    assert_eq!(job.material["lines"], "1-5");
-    assert!(job.material["linesThen"].as_str().unwrap().contains("fn "));
-    // An answer in the wrong shape comes back; one in shape is ready for them.
-    assert!(matches!(
-        kelve_server::agent::hand_in(
-            &app,
-            &in_folder(&dir),
-            job.job,
-            serde_json::json!({ "did": "" })
-        )
-        .await
-        .unwrap(),
-        kelve_server::agent::HandedIn::No { .. }
-    ));
-    assert_eq!(
-        kelve_server::agent::hand_in(
-            &app,
-            &in_folder(&dir),
-            job.job,
-            serde_json::json!({ "did": "Retried 429 too." })
-        )
-        .await
-        .unwrap(),
-        kelve_server::agent::HandedIn::Yes
-    );
-    let list = kelve_server::list::view(&app).await.unwrap();
-    assert!(list.next.is_empty() && list.now.is_empty(), "{list:?}");
-    assert_eq!(list.ready[0].sub.as_deref(), Some("Retried 429 too."));
     // Sent, it can't change.
-    let again = api::decide(
-        State(app.clone()),
-        Me,
-        UrlPath(id),
-        Json(DecideIn {
-            n: 2,
-            choice: None,
-            note: None,
-        }),
-    )
-    .await;
-    assert!(again.is_err());
-    // On home, it's done.
+    assert!(teach("Something else.", true).await.is_err());
+    // On home, it's done, and with work behind it, your agent asks what to get better at first.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert!(home.asks.is_empty());
+    assert_eq!(home.asks.len(), 1);
+    assert_eq!(home.asks[0].to.as_deref(), Some("agent/first"));
     assert_eq!(home.days[0].items[0].kind, TimelineKind::Done);
 }
 
@@ -752,4 +621,198 @@ async fn a_small_change_can_be_debriefed_and_a_failed_one_asked_for_again() {
         "{}",
         home.say
     );
+}
+
+#[tokio::test]
+async fn one_kind_of_work_first_home_says_where_it_stands_and_a_debrief_can_be_asked_for_more() {
+    use kelve_core::views::{FirstSkillIn, PathStage};
+    use kelve_server::your_agent;
+    let app = common::kelve(None).await;
+    // Only a kind of work can be chosen.
+    let bad = your_agent::choose_first(
+        &app,
+        FirstSkillIn {
+            work: "everywhere".into(),
+        },
+    )
+    .await;
+    assert!(bad.is_err());
+    let choice = your_agent::first_choice(&app).await.unwrap();
+    assert_eq!(choice.current, None);
+    assert_eq!(choice.kinds[0].name, "rust");
+    assert!(choice.kinds[0].verified);
+
+    let chosen = your_agent::choose_first(
+        &app,
+        FirstSkillIn {
+            work: "rust".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(chosen.current.as_deref(), Some("rust"));
+
+    // Nothing taught: it says so, in its own words, and says nothing of models.
+    let opened = serde_json::from_value(json!({ "hintSeen": "example" })).unwrap();
+    let _ = kelve_server::api::settings::post(State(app.clone()), Me, Json(opened))
+        .await
+        .unwrap();
+    let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    let first = home.first_skill.clone().unwrap();
+    assert_eq!(first.stage, PathStage::Teach);
+    assert_eq!(first.label, "Rust");
+    assert_eq!(first.done, 0);
+    assert!(home.say.starts_with("So far I’m a standard agent."));
+    assert!(!home.say.contains("model"));
+
+    // A debrief with nothing to teach can be asked what else it chose, once.
+    let (dir, h) = handed_over(&app).await;
+    let id = written(&app, h, &dir).await;
+    let shown = api::one(State(app.clone()), Me, UrlPath(id))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(shown.first_skill.unwrap().work, "rust");
+    assert!(!shown.asked_how);
+    let asked = api::ask_how(State(app.clone()), Me, UrlPath(id))
+        .await
+        .unwrap()
+        .0;
+    assert!(asked.asked_how);
+    assert_eq!(asked.state, DebriefState::Waiting);
+    // While it's written again, what was there stays, to carry on with.
+    assert!(!asked.did.is_empty());
+    let mut conn = app.db.acquire().await.unwrap();
+    assert!(
+        !kelve_store::debriefs::ask_how(&mut conn, id).await.unwrap(),
+        "asked once"
+    );
+}
+
+#[tokio::test]
+async fn never_mind_calls_off_what_the_agent_was_asked_to_look_into() {
+    let app = common::kelve(None).await;
+    let (dir, h) = handed_over(&app).await;
+    let id = written(&app, h, &dir).await;
+    let look = |question: &str| {
+        Json(LookIn {
+            n: 3,
+            question: question.into(),
+        })
+    };
+    let v = api::look_into(
+        State(app.clone()),
+        Me,
+        UrlPath(id),
+        look("Should 429 retry?"),
+    )
+    .await
+    .unwrap()
+    .0;
+    let asked = &v.approach[2].questions[0];
+    assert_eq!(asked.state, AnswerState::Asked);
+    let v = api::forget_question(
+        State(app.clone()),
+        Me,
+        UrlPath(id),
+        Json(ForgetIn {
+            n: 3,
+            research: asked.id,
+        }),
+    )
+    .await
+    .unwrap()
+    .0;
+    assert!(
+        v.approach[2].questions.is_empty(),
+        "it's gone from the page"
+    );
+    let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    assert!(
+        !home.say.contains("look into"),
+        "nothing waits: {}",
+        home.say
+    );
+
+    // Asked again, it's a new question: kept and asked afresh.
+    let v = api::look_into(
+        State(app.clone()),
+        Me,
+        UrlPath(id),
+        look("Should 503 retry?"),
+    )
+    .await
+    .unwrap()
+    .0;
+    assert_eq!(v.approach[2].questions[0].question, "Should 503 retry?");
+    assert_eq!(v.approach[2].questions[0].state, AnswerState::Asked);
+}
+
+#[tokio::test]
+async fn a_notebook_keeps_what_you_write_asks_many_things_and_sends_none_of_it() {
+    let app = common::kelve(None).await;
+    let (dir, h) = handed_over(&app).await;
+    let id = written(&app, h, &dir).await;
+    let v = api::one(State(app.clone()), Me, UrlPath(id))
+        .await
+        .unwrap()
+        .0;
+    // In the example debrief here there may be no choices: what's kept needs one.
+    if let Some((n, title)) = v.approach.first().map(|a| (a.n, a.title.clone())) {
+        let secret = "I wonder about this. Say-only-to-me-note-7f3";
+        kelve_server::debriefs::keep_notes(&app, id, &title, secret)
+            .await
+            .unwrap();
+        let again = api::one(State(app.clone()), Me, UrlPath(id))
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(again.approach[0].notes, secret);
+        // Two questions, each kept, each with its own job; one can go.
+        for q in ["First question?", "Second question?"] {
+            let _ = api::look_into(
+                State(app.clone()),
+                Me,
+                UrlPath(id),
+                Json(LookIn {
+                    n,
+                    question: q.into(),
+                }),
+            )
+            .await
+            .unwrap();
+        }
+        let asked = api::one(State(app.clone()), Me, UrlPath(id))
+            .await
+            .unwrap()
+            .0;
+        let qs = &asked.approach[0].questions;
+        assert_eq!(qs.len(), 2);
+        assert_eq!(qs[0].question, "First question?");
+        kelve_server::debriefs::forget_question(&app, id, n, qs[0].id)
+            .await
+            .unwrap();
+        let left = api::one(State(app.clone()), Me, UrlPath(id))
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(left.approach[0].questions.len(), 1);
+        // Nothing written is nothing kept.
+        kelve_server::debriefs::keep_notes(&app, id, &title, "  ")
+            .await
+            .unwrap();
+        let gone = api::one(State(app.clone()), Me, UrlPath(id))
+            .await
+            .unwrap()
+            .0;
+        assert!(gone.approach[0].notes.trim().is_empty());
+        // No job's material holds what they wrote.
+        let mut conn = app.db.acquire().await.unwrap();
+        let held: i64 =
+            sqlx::query_scalar("select count(*) from asks where material like '%Say-only-to-me%'")
+                .fetch_one(&mut *conn)
+                .await
+                .unwrap();
+        assert_eq!(held, 0);
+    }
 }

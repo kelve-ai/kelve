@@ -536,6 +536,8 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
         "skills": Some(skills_for(app, &h.root, &paths)).filter(|s| !s.is_empty()),
         "instructions": (!instructions.is_empty()).then(|| instructions.join("\n")),
         "debrief": d.markdown.clone().filter(|_| d.state != "sent").map(|m| fence("debrief", &m)),
+        "firstSkill": app.settings().first_skill.as_deref().and_then(kelve_core::skills::work::WorkKind::of).map(|w| w.label()),
+        "askedHow": d.asked_how,
         // kelve's own, to check the answer: never given to the agent.
         "changed": changed_of(&handed),
     }))
@@ -543,8 +545,9 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
 
 /// The ask's key: the debrief and the handover it's of, so more on the same
 /// work asks afresh.
-fn key(debrief: i64, handover: i64) -> String {
-    format!("debrief:{debrief}:{handover}")
+fn key(debrief: i64, handover: i64, asked_how: bool) -> String {
+    let more = if asked_how { ":how" } else { "" };
+    format!("debrief:{debrief}:{handover}{more}")
 }
 
 /// Asks the agent for a debrief, or, once it's handed in, keeps it.
@@ -565,7 +568,7 @@ pub async fn ask(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
     if d.state == "sent" {
         return Ok(Then::Done);
     }
-    let key = key(d.id, h.id);
+    let key = key(d.id, h.id, d.asked_how);
     // Asks for this debrief of earlier handovers of the work are let go.
     {
         let mut conn = app.db.acquire().await?;
@@ -757,7 +760,7 @@ mod tests {
     fn a_debrief_whose_lines_arent_in_the_change_goes_back() {
         let material =
             json!({ "changed": [{ "path": "src/a.rs", "ranges": [{ "from": 2, "to": 3 }] }] });
-        let text = |lines: &str| json!({ "debrief": format!("---\nkelve: debrief/1\ntitle: New calls\n---\n\n## What it did\n\nIt calls new.\n\n## How it works\n\n`a()` calls `new()`.\n\n## Decisions\n\n### Call new, not old\n- from: its own call\n- lines: {lines}\n- could have: kept old\n- rests on: Refactoring\n\nOld is going.\n\n## What it rests on\n\n- **Refactoring:** changing code without changing what it does.\n") });
+        let text = |lines: &str| json!({ "debrief": format!("---\nkelve: debrief/1\ntitle: New calls\n---\n\n## What it did\n\nIt [calls new](src/a.rs:2-3).\n\n## How it works\n\n`a()` calls `new()`.\n\n## Decisions\n\n### Call new, not old\n- from: its own call\n- lines: {lines}\n- could have: kept old\n- rests on: Refactoring\n\n[Old](src/a.rs:2-3) is going.\n\n## What it rests on\n\n- **Refactoring:** changing code without changing what it does.\n") });
         assert_eq!(shape(&material, &text("src/a.rs 2-3")), Ok(()));
         let wrong = shape(&material, &text("src/a.rs 40-41")).unwrap_err();
         assert!(wrong.starts_with("Fix the debrief"), "{wrong}");

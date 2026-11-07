@@ -167,22 +167,6 @@ pub fn change(open: &Open) -> ApiResult<Arc<Change>> {
     Ok(change)
 }
 
-/// Whether `path` is `folder` or in it, as the system tells folders apart:
-/// on Windows, in any case, by either separator, and with or without the
-/// `\\?\` a whole path may start with.
-pub(crate) fn within(path: &Path, folder: &Path) -> bool {
-    if !cfg!(windows) {
-        return path.starts_with(folder);
-    }
-    let plain = |p: &Path| {
-        let p = p.to_string_lossy().replace('\\', "/").to_lowercase();
-        let p = p.strip_prefix("//?/").unwrap_or(&p);
-        p.trim_end_matches('/').to_string()
-    };
-    let (path, folder) = (plain(path), plain(folder));
-    path == folder || path.starts_with(&format!("{folder}/"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

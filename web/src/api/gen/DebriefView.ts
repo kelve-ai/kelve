@@ -3,6 +3,7 @@ import type { CaughtView } from "./CaughtView";
 import type { DebriefFolder } from "./DebriefFolder";
 import type { DebriefState } from "./DebriefState";
 import type { DecisionView } from "./DecisionView";
+import type { FirstSkillView } from "./FirstSkillView";
 import type { IdeaView } from "./IdeaView";
 import type { PartOfChange } from "./PartOfChange";
 import type { SendLine } from "./SendLine";
@@ -35,11 +36,7 @@ did: string, how: string,
 /**
  * How it works, by part, when it says so: each with what it does.
  */
-parts: Array<PartOfChange>, decisions: Array<DecisionView>, 
-/**
- * How many decisions have no answer yet.
- */
-left: number, 
+parts: Array<PartOfChange>, 
 /**
  * How it went about the work: where skills come from.
  */
@@ -75,4 +72,16 @@ problems: Array<string>,
 /**
  * When it was sent.
  */
-sentAt: Timestamp | null, };
+sentAt: Timestamp | null, 
+/**
+ * What the agent is getting better at first, and how far along that is.
+ */
+firstSkill: FirstSkillView | null, 
+/**
+ * The person asked what else it chose, so it isn't asked again.
+ */
+askedHow: boolean, 
+/**
+ * How far the person has gone through it, one thing at a time.
+ */
+reached: number, };

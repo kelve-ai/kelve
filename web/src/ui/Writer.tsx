@@ -7,7 +7,7 @@ import { type CSSProperties, forwardRef, useEffect, useImperativeHandle, useLayo
 import { autocompletion, type Completion, type CompletionContext, type CompletionResult, pickedCompletion } from '@codemirror/autocomplete'
 import { markdown } from '@codemirror/lang-markdown'
 import { Language, LanguageSupport, syntaxTree } from '@codemirror/language'
-import { Annotation, type ChangeSet, type ChangeSpec, Compartment, EditorSelection, EditorState, Prec, type Range, StateEffect, StateField, type Text } from '@codemirror/state'
+import { Annotation, type ChangeSet, type ChangeSpec, Compartment, EditorSelection, EditorState, type Extension, Prec, type Range, StateEffect, StateField, type Text } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder as faintText, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { colours, grammar, parsed } from '../reader/code'
 import '../styles/writer.css'
@@ -16,6 +16,8 @@ export type WriterHandle = {
   focus(): void
   insertCode(code: string, lang: string | null, label: string | null): void
   value(): string
+  /** The editor itself, for what a page adds to it. */
+  view(): EditorView | null
 }
 
 export type WriterProps = {
@@ -31,6 +33,10 @@ export type WriterProps = {
   /** Esc, and leaving it empty. */
   onLeave?: () => void
   onBlur?: () => void
+  /** Empty, it closes as it's left, unless this says not to: to select lines to add, say. */
+  stays?: () => boolean
+  /** What a page adds: it comes first, so its keys are asked first. Given once. */
+  extensions?: Extension
 }
 
 /** What people call a language after a fence, as kelve names it (`grammar`). */
@@ -490,6 +496,7 @@ export const Writer = forwardRef<WriterHandle, WriterProps>(function Writer(prop
         doc: latest.current.value,
         selection: EditorSelection.cursor(latest.current.value.length),
         extensions: [
+          Prec.highest(latest.current.extensions ?? []),
           autocompletion({ override: [slash], icons: false, interactionDelay: 0, activateOnTypingDelay: 0 }),
           Prec.highest(
             keymap.of([
@@ -548,7 +555,7 @@ export const Writer = forwardRef<WriterHandle, WriterProps>(function Writer(prop
               latest.current.onBlur?.()
               // A moment later, so a press on something below lands before this closes above it.
               setTimeout(() => {
-                if (left || !v.dom.isConnected || hasCaret(v) || v.state.doc.toString().trim()) return
+                if (left || !v.dom.isConnected || hasCaret(v) || v.state.doc.toString().trim() || latest.current.stays?.()) return
                 latest.current.onLeave?.()
               }, 120)
             },
@@ -605,6 +612,7 @@ export const Writer = forwardRef<WriterHandle, WriterProps>(function Writer(prop
         insertCode(v, code, lang, label)
       },
       value: () => view.current?.state.doc.toString() ?? latest.current.value,
+      view: () => view.current,
     }),
     [],
   )

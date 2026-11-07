@@ -4,14 +4,14 @@ Status: proposal, 4 November 2026. Much of it is now built. It replaces the earl
 
 ## The idea, in short
 
-Everyone has the same models. What one person knows that the model doesn't is what makes their agent better than anyone else's. kelve turns that into skills your agents use, and proves they work.
+Everyone gets the same agent. What one person knows that it doesn't is what makes theirs better than anyone else's. A standard agent is that same agent, as it comes from its provider, with nothing the person has taught it. kelve turns that into skills your agents use, and proves they work.
 
 1. **You work with your agent as usual.**
 2. **kelve catches what you know that your agent didn't:** what you correct while it works, what you change after it hands over, and the calls it made that nothing told it how to make.
-3. **A debrief** has two jobs. **What I did:** accept or change each decision. A change redoes this work, and that's all. **How I went about it:** look into the choices your agent made, and teach it. What you teach goes into your skills, in your own words, and nothing else does.
+3. **A debrief** says what your agent did, in a few sentences that lead to the code, then goes through how it went about it: what you corrected, and each choice it made, one at a time, with its question for you. What you teach goes into your skills, in your own words, and nothing else does.
 4. **Your skills are updated.** They're standard skill files, private to you, and every agent you use gets them.
 5. **Each part is checked.** A part that changes nothing is dropped, and one your agent still gets wrong is reworded.
-6. **kelve proves it.** It runs your agent with your skills against a standard agent, on the same model. You see the gain on your own work, and you can get a verified score to share.
+6. **kelve puts it to the test.** It runs your agent with your skills against a standard agent. You see the gain on your own work, and you can get a verified score to share.
 
 People don't do this to understand their agent's work. They do it because it makes their agent better, and because they can show it. Understanding is still there: to make a skill better, you have to know more. The debrief and the research behind it are how you get there.
 
@@ -43,42 +43,55 @@ Three sources, all already within kelve's reach:
 
 - **What you tell your agent while it works.** kelve's hook already runs as you send each message, in most agents: not yet in Cursor, Copilot, Augment or Antigravity, where your edits still count. When a message corrects the agent ("use a loop here", "that should exit 1"), kelve keeps it, with what the agent had just done.
 - **What you change after it hands over.** kelve already sees your agent hand over its work, when it shows it in kelve. Now kelve also records what it handed over. When you commit, kelve compares: what you changed in the agent's work is the clearest sign of what you know.
-- **Calls it made that nothing told it how to make.** The `debrief` job lists the decisions in the work that no skill or project instruction covered, where you may have a view, and the choices in how it went about the work, where you can teach it.
+- **Calls it made that nothing told it how to make.** The `debrief` job lists the choices in how it went about the work that no skill or project instruction covered, where you can teach it.
 
 What you correct and what you change each become a **candidate**: one proposed line for a skill, with its evidence (the message or the edit) and the skill it belongs in. A new job, `learn`, turns corrections and edits into candidates. Your agent takes it like any other job. A candidate waits in your next debrief, to teach or leave, and never goes in a skill by itself.
 
 ### 2. The debrief
 
-It opens when your agent hands over its work. It's one page, with the code on its facing side, built to read the same way for a one-line fix and for a change to 86 files. It has two jobs: accept or change what your agent did, and teach it from how it went about it.
+It opens when your agent hands over its work. It's one document, with the code on its facing side, built to read the same way for a one-line fix and for a change to 86 files. It doesn't ask you to review anything: it's about how your agent went about the work, because that's where you can teach it.
 
-1. **What it did,** in a few sentences.
-2. **What I did.** The first job.
-   - **How it works.** For a small change, one sentence. For a larger one, numbered steps, one for each part of the change.
-   - **Every decision that matters,** each saying what it chose, as a sentence, and why, with what else it could have done. On a large change, each sits under the part of the change it belongs to.
-   - Your call on each: **Accept**, or **Change** (you say how, and your agent redoes it). A change redoes this work, and that's all: decisions make no skill.
-3. **How I went about it.** The second job, and where skills come from: the choices about how the work was done, such as why this library, data structure, migration, table or technology. Nothing goes into a skill unless you teach it.
-   - **What you corrected and changed,** at the top: what you told your agent while it worked, and your edits after it handed over, to teach as they stand or leave. Unanswered ones come back in the next debrief.
-   - **Each choice,** with what it chose, why, and what else it could have done. **Look into it** has your agent research it (see Research, below), a term in the prose has it explained (see Explain, below), and **Teach your agent** tells it what to do next time.
-   - **What it used from your skills,** each part followed, not followed or not applying, with what shows it. A part it didn't follow has **Teach your agent** too.
-4. **Send to your agent:** what it will redo, and what goes into your skills. Sending accepts what's still open.
+1. **What it did,** in at most three sentences, whose phrases lead to the code. Nobody is asked to judge it.
+2. **What you corrected and changed:** what you told your agent while it worked, and your edits after it handed over. Each asks "Only here, or every time?". Unanswered ones come back in the next debrief.
+3. **How it went about it,** where skills come from: each choice, one at a time, moving down the document, such as why this library, data structure, migration, table or technology. Each shows what it chose, why, what else it could have done, and your agent's question, with a page to write on under it. Nothing goes into a skill unless you teach it.
+4. **A part of your skills it didn't follow** is one of the things you go through too: "Was I right not to?"
+5. **The ending:** **What you taught me**, with which skill each went in; your questions; what you had no view on; what happens next, and that what you corrected and didn't teach comes back in your next debrief; **Send to your agent** (`s`), or **Done with this** if nothing was taught; then **What held from your skills**, each part it followed, with what shows it.
+
+Wanting the work changed isn't part of a debrief. You tell your agent, and that correction comes to your next debrief to teach.
+
+On a long debrief there's a fair place to stop: past what your first skill is about, or after the three that matter most. **Go on**, or **Leave them**: nothing is taught from them, and the work doesn't change. When there's nothing to go through, the debrief says so, with **Ask what else I chose** (`w`).
 
 It works for any work kelve reads as text: code, docs, config, copy. Images, spreadsheets and other files kelve can't read as text are listed, but not shown, for now.
 
+#### The page you write on
+
+Under each question is a page of the same live markdown as anywhere you write: go back and change any line, undo, headings, lists, code. Enter is a new line. The question and the line you're writing on are held high up, about a third of the way down the window, and what's above scrolls up out of the way.
+
+- **Going on.** `⌘↵` (Ctrl+Enter elsewhere) goes on. It teaches everything you wrote, or only the words you've selected, and the rest stays as your notes. Nothing written means no view, and on a correction, **Only here**.
+- **Asking.** On a choice, a line starting with `?` turns red, because it's an action: finishing it asks your agent, which is a `research` job for when it next works, and you carry on writing. The answer lands under the question, in the document but not of it. A choice can have as many questions as you like. **Never mind** calls one off, and its job goes too.
+- **Ideas.** On a choice, clicking an idea in the words asks about it in your notes, and says what it is under that line, with **Explain it in this code** and **I know this**.
+- **What your agent suggested** can't be taught until you've changed it to your own words. **Start from what I'd do**, under an answer, begins from it.
+- **Yours.** What you write on a choice stays with that choice in its debrief, in the page. It's kept by the choice's title, so it outlives the debrief being rewritten or sent. What you write on a correction or a part of a skill is kept as you write too. They're in no job's material and go to no service: only a question you ask, and what you teach, go to your agent.
+
+#### Going back
+
+What's past shrinks to one line each, with what you said. Click the line (hover says Edit), or `⌥↑` or `[`, to go back and change it. `⌘↵` keeps the change, Esc leaves it as it was, and either returns you to where you were. Rows on the ending open the same way. kelve remembers how far you got.
+
+The foot of the page has what `⌘↵` will do, **End here** (`e`), **Only here** on a correction (`o`) and **Change skill: name** (`k`). While writing, letters take Option (`⌥`, Alt elsewhere). Digits don't work with Option.
+
 #### Teaching your agent
 
-**Teach your agent** puts the caret straight in the page. You write markdown, with code blocks, and lines you select in the code can drop in as a block. Your words go into a skill exactly as you wrote them. Your agent's `learn` job only gives them a heading and a place.
+You write markdown, with code blocks, and lines you select in the code can drop in as a block (`i`). Your words go into a skill exactly as you wrote them. Your agent's `learn` job only gives them a heading and a place.
 
-- **Where it goes.** The page says "Goes in your Rust skill", changeable from a small menu, which includes a new skill.
+- **Where it goes.** The foot of the page says **Change skill: Rust**, and goes through your skills and a new one.
 - **Long lessons.** Over 20 lines, the opening stays in `SKILL.md`, and the whole goes in `references/`, so what the agent reads every time stays short.
 - **Code blocks.** A block's file label shows on the page, and isn't written to the skill.
-- **From research.** **Start from what I'd do** begins from what your agent suggests. It's yours to teach once you've changed it to your own words.
-- **This work too.** Having taught a choice, **Redo this work this way** has your agent redo it as well.
 
 #### The code beside it
 
-One viewer shows the code, on the debrief's facing pane, at three distances: **These lines**, for what you're reading; **Whole file**, with what's as before folded and each decision where it is; and **All files**, in their folders, with the ideas the work rests on. **Full width** shows the files beside it. `[` and `]` step through the items, or through the files in a whole file. Phrases in the prose lead to their lines.
+One viewer shows the code, on the debrief's facing pane, at three distances: **These lines** (`1`), for what you're on; **Whole file** (`2`), with what's as before folded and each choice where it is; and **All files** (`3`), in their folders. **Full width** (`f`) shows the files beside it. It has no Previous and Next in a debrief, because the document goes on by itself. Drag its edge to change its width, or use `-` and `=`. Phrases in the prose lead to their lines. One link is live at a time, the one you're on, or one you've rested on for a moment, with one thread to its lines, which come level with it. A jump to code far away is a short fade, not a scroll. Every button on the code has a key, shown on it.
 
-The address says what you're looking at, so it can be reloaded and shared: `#/debrief/17?file=src/retry.rs&lines=28-31&at=d3&wide=1`. An old `#/change/<id>` leads there. Work with no debrief opens the same viewer as a whole page, `#/handover/<id>`, with **Debrief it**.
+The address says what you're looking at, so it can be reloaded and shared: `#/debrief/17?file=src/retry.rs&lines=28-31&wide=1`. An old `#/change/<id>` leads there. Work with no debrief opens the same viewer as a whole page, `#/handover/<id>`, with **Debrief it**.
 
 #### When there's a debrief
 
@@ -91,7 +104,7 @@ The address says what you're looking at, so it can be reloaded and shared: `#/de
   - or names a decision in its handover.
 
   None is due when the work is small and mechanical (a typo, a rename, formatting, a version bump, files a tool wrote), when your messages already said exactly what to write, or when it changed nothing. Those show on home as one quiet line, with **Debrief it** if you want one anyway.
-- **Your agent writes it straight away, while it remembers why.** When kelve answers its handover with a debrief job, the agent writes it before it hands back to you. It has every decision and its reasons in mind now; later, it would have to work them out again from the code.
+- **Your agent writes it straight away, while it remembers why.** When kelve answers its handover with a debrief job, the agent writes it before it hands back to you. It has every choice and its reasons in mind now; later, it would have to work them out again from the code.
 - **One piece of work, one debrief.** If you ask for more on the same work before you've sent the debrief, your agent brings the same debrief up to date. Once you send it, the next piece of work gets its own.
 - **You choose how often,** in settings: **For work worth one** (the default), **For every handover**, or **Only when I ask**. To ask, use **Debrief it** on home, or tell your agent "debrief this".
 
@@ -101,26 +114,24 @@ kelve never starts your agent. It works through what your agent already has: kel
 
 **On its own, your agent:**
 1. gets your skills as it works, through the hook;
-2. redoes any decision you sent back from a debrief, before it starts what you ask next;
-3. hands over finished work, once;
-4. writes the debrief, when one is due.
+2. hands over finished work, once;
+3. writes the debrief, when one is due.
 
 **From kelve, you can ask it for more.** Each becomes a job that waits for your agent:
 
 | In kelve | What your agent does |
 |---|---|
-| **Change**, on a decision | Redoes that part your way, before your next request |
-| **Look into it**, on a choice | Researches the question, and answers under the choice |
-| A term in the prose, or **Explain** | Writes a short explanation of an idea |
+| A line starting with `?`, on a choice | Researches the question, and answers under it |
+| **Explain it in this code**, under an idea you asked about, or a term in the prose elsewhere | Writes a short explanation of an idea |
 | **Send**, with what you taught | Gives your words a heading and a place in your skills |
 | **Check it**, on a skill | Redoes past tasks with and without the part, only once you've started it, because it costs runs |
 | **Make me a part**, on your agent | Draws a part or a character |
 
-**When it does them:** a decision to redo goes first, as part of your next request, because it changes the work: it's a job of its own (`redo`), and kelve's hook says it's waiting as you send your next message. Other jobs wait until your agent finishes what it's doing: as it hands back, kelve's hook gives it what's waiting, and it does them before going quiet. You can also tell it "do what's waiting in kelve". Home shows what's waiting, and says so in your agent's words: "I'll look into it when I finish this." If your agent isn't running, nothing is lost: it all waits.
+**When it does them:** jobs wait until your agent finishes what it's doing: as it hands back, kelve's hook gives it what's waiting, and it does them before going quiet. You can also tell it "do what's waiting in kelve". Home shows what's waiting, and says so in your agent's words: "I'll look into this next time I work." If your agent isn't running, nothing is lost: it all waits.
 
 #### The format: plain markdown
 
-Your agent writes the debrief as one markdown file, because markdown is what agents write best. kelve renders it, and adds the actions, statuses and notes on top. Nothing in the file is markup that runs: no HTML, no images, and no links except to sources and to lines in the change.
+Your agent writes the debrief as one markdown file, because markdown is what agents write best. kelve renders it, and adds the page you write on. Nothing in the file is markup that runs: no HTML, no images, and no links except to sources and to lines in the change.
 
 ````markdown
 ---
@@ -133,22 +144,6 @@ title: Retry failed downloads with a growing wait
 When a download fails because of the network or the server, fetch now
 [tries again, up to 5 times](src/retry.rs:12-30), waiting longer each time.
 
-## How it works
-
-1. **The retries:** every download now goes through [`with_retries()`](src/retry.rs:12-30).
-
-## Decisions
-
-### Retry only failures that might pass next time
-- from: its own call
-- lines: src/fetch.rs 59-66
-- could have: retried every failure; retried 429 too
-- rests on: HTTP status codes, Idempotence
-- part: The retries
-
-Timeouts, dropped connections and server errors often clear up by
-themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
-
 ## How it went about it
 
 ### Write the waiting by hand, with no retry library
@@ -156,10 +151,21 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
 - could have: used the backoff crate; used tokio-retry
 - rests on: Exponential backoff
 - skill: rust
+- ask: When is a crate worth it, rather than a few lines by hand?
 
-The whole of it is [20 lines](src/retry.rs:12-30), and the project adds no
-dependency it can do without. It uses [[exponential backoff]], which matters
-most when a server is struggling.
+**The whole of it is [20 lines](src/retry.rs:12-30)**, and the project adds no
+dependency it can do without.
+
+It uses [[exponential backoff]], which matters most when a server is struggling.
+
+### Retry only timeouts and server errors, not 4xx
+- lines: src/fetch.rs 59-66
+- could have: retried every failure; retried 429 too
+- rests on: HTTP status codes, Idempotence
+- ask: Which failures are worth trying again?
+
+**Timeouts and server errors often clear up by themselves.** A 4xx
+[means the request itself is wrong](src/fetch.rs:59-66).
 
 ## What it used from your skills
 
@@ -167,39 +173,39 @@ most when a server is struggling.
 
 ## What it rests on
 
-- **Exponential backoff:** waiting longer after each failure: 1, 2, 4, 8 seconds.
+- **Exponential backoff:** waiting longer after each failed try.
 ````
 
-- **How it works** is one sentence, or numbered steps: `1. **Part:** what it does`.
-- **Each decision is a `###` heading under `## Decisions`,** followed by a short list of fields, then why, in prose:
-  - `from`: its own call, what you said, or your edit;
+- **What it did** is at most three sentences on what's different now, for someone who uses it. Nobody is asked to judge it: it's there to say what happened, and to lead to the code.
+- **Each choice is a `###` heading under `## How it went about it`,** saying what it chose, as a sentence, followed by a short list of fields, then why, in prose. The one most worth your time comes first. Usually one to four, and none for small work.
   - `lines`: where it is in the change, as a path and line ranges;
   - `could have`: the other ways, each phrased to follow "I could have";
   - `rests on`: the ideas it uses;
-  - `part`, when How it works has parts: which one it belongs to, so kelve can group decisions.
-- **Each choice is a `###` heading under `## How it went about it`,** with the same fields but `from`, and `skill`: the skill it would go in, by name, when one fits. Usually one to four, and none for small work.
+  - `skill`: the skill it would go in, by name, when one fits;
+  - `ask`, which is required: the one question only you can answer here, whose answer would make a good rule for next time. The page asks it, and you write under it.
+- **Links are required.** kelve sends back a debrief whose What it did, or any choice, has no phrase that leads to its code.
 - **What it used from your skills** is one line each: `- skill: part: followed: what shows it`, where the result is `followed`, `not followed` or `didn't apply`.
-- **Prose ties to the code.** A phrase about particular lines links to them, `[the rows it draws](src/list.rs:80-99)`, in a file the change touched. An idea from What it rests on is written `[[its name]]`, the first time the prose uses it, so you can open an explanation there.
-- **kelve turns the fields into the page's actions,** and never shows them as a list. Every decision gets Accept and Change. Every choice gets Look into it and Teach your agent.
+- **Prose ties to the code.** A phrase about particular lines links to them, `[the rows it draws](src/list.rs:80-99)`, in a file the change touched. An idea from What it rests on is written `[[its name]]`, the first time the prose uses it, so you can ask about it there.
+- **kelve turns the fields into the page,** and never shows them as a list.
 - **kelve checks the file before it shows it:**
-  - every decision's and choice's lines exist in the change;
+  - every choice's lines exist in the change;
+  - every choice has an `ask`;
   - every phrase's link is to a file the change touched;
-  - `from` is one of the three;
   - the markdown uses only headings, paragraphs, lists, tables, code, bold, italics, code spans, links to sources, and the phrase links and `[[names]]` above.
 
   A debrief that fails a check goes back to your agent once, with what to fix. If it fails again, home says so, with **Ask it again**.
-- **Accept the rest** accepts every decision you haven't answered yet, so a long debrief never becomes a list of clicks. **Send** does the same.
+- **`## How it works` and `## Decisions` are no longer asked for.** Ones kept from before still read, with their decisions shown as choices.
 
-**While it's written**, the debrief shows what your agent is doing (reading the files, finding the decisions, writing how it works) and the robot working. If your agent is busy with something else, it says the debrief waits until your agent is free, and that it'll be on home when it's ready. **Once you send it**, you see exactly what happens next: what you taught, skill by skill, each with **Take it back**; anything to redo; any research still running; and a way to check what you taught on your past work. Parts you taught say **You taught this** on the skills page, linking to the debrief.
+**While it's written**, the debrief shows what your agent is doing (reading the files, writing it up) and the robot working. If your agent is busy with something else, it says the debrief waits until your agent is free, and that it'll be on home when it's ready. **Once you send it**, you see exactly what happens next: what you taught, skill by skill, each with **Take it back**; any research still running; and a way to check what you taught on your past work. Parts you taught say **You taught this** on the skills page, linking to the debrief.
 
 #### Research
 
-**Look into it** turns a choice in How I went about it into a question for your agent.
+A line starting with `?`, on a choice in How it went about it, is a question for your agent.
 
 1. kelve queues a `research` job, holding the choice, its lines of code and the question.
 2. Your agent takes it the next time it's free, or straight away if you tell it "Do kelve's jobs".
 3. It answers in a fixed shape: a short answer, the ways it compared (each with one thing for it and one against), the one it suggests, and where it looked.
-4. The answer appears under the choice it's about. While it's running, the choice says so. On home, that debrief says "I looked into what you asked", with **Read it**. Research never gets a line of its own on home.
+4. The answer lands under the question, in your notes on the choice. Until then, it says your agent will look into it next time it works. On home, that debrief says "I looked into what you asked", with **Read it**. Research never gets a line of its own on home.
 5. From the answer, you can teach your agent, in your own words or starting from what it suggests, or leave it.
 
 The answer is kept with the debrief, in kelve's store.
@@ -222,16 +228,16 @@ is wrong, and it usually says when to come back.
 Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)
 ````
 
-kelve renders it under the choice, with the actions underneath.
+kelve renders it under the question, with **Start from what I'd do**, **Hide this** and **Take it away**.
 
 #### Explain
 
-Click a term in the prose to have it explained. In **All files**, each idea the work rests on has **Explain** too. Either queues an `explain` job, holding:
+Click a term in the prose. On a choice, that asks about it in your notes, and says what it is under that line, and **Explain it in this code** has your agent go further. Anywhere else, it opens where you clicked. Either queues an `explain` job, holding:
 - the idea's name;
 - the lines in this change that use it;
 - what `marks.md` says you already know.
 
-Your agent writes a short explanation in markdown, at most about 200 words, using this change as the example. The explanation appears where you clicked, and kelve keeps it, so the same idea isn't explained twice for the same code.
+Your agent writes a short explanation in markdown, at most about 200 words, using this change as the example. The explanation appears where you asked, and kelve keeps it, so the same idea isn't explained twice for the same code.
 
 **I know this**, under an explanation, marks the idea as known in `marks.md`, so it's no longer new to you anywhere: in debriefs, in research, or in explanations.
 
@@ -388,6 +394,8 @@ Checks cost runs of your agent, so kelve batches them, says roughly what a check
 
 ### 6. Proof: two scores
 
+**One skill first.** People choose one kind of work to teach first: as they meet their agent, or from home once there's work behind it. It only decides what debriefs ask about first, and everything can still be taught, so a person's parts land close together and can be tested sooner. Proof is a path, four steps: **you teach it**; **it changes what it does**, by skill checks, at 3 parts that work, a first guess to set from real skills; **you pick it, blind**, by Fits you, once there are 3 picks and more for your agent than against it; and **it beats a standard agent**, a verified score, offered then and only for kinds with tasks (Rust, for now). Where there are no tasks, the person's own picks are the proof. Then they pick what it gets better at next: what it knows stays, and proof counts from then. A debrief says what you taught that showed in this work, and what happened without it once a check has found that.
+
 **Fits you.** On your own computer, on your past work. Your agent with your skills against a standard agent, same model, same tasks. You pick the one you'd rather keep, blind, and kelve counts how close each came to what you kept. It's yours alone, and it's the number that tells you your skills are working.
 
 **Verified.** On kelve's hosted service, on shared tasks nobody sees in advance. This is the number you can show anyone.
@@ -455,7 +463,7 @@ kelve's rules (`AGENTS.md`) change in four places. They need deciding and writin
 | `kelve mcp`, `kelve setup`, the installer | **Keep, changed** | One new tool, `skills`, and `open` with `what: home`, what "Open kelve" means. Setup also offers to put your skills in each agent's skills folder, asks nothing about marks, and ends by saying to ask your agent: "Open kelve." |
 | The hook (`kelve moment`) | **Keep, changed** | Catches corrections as you send messages, delivers skills, and knows which worktree is a test run |
 | Showing work as it's finished (handoff) | **Keep, changed** | Opens the debrief, and now records what was handed over, to compare with what you commit |
-| Notes: with the work, just for you, and for the agent | **Drop** | They don't fit the app. "Redo it now" is its own job, `redo`, and the agent's list shows those |
+| Notes: with the work, just for you, and for the agent | **Drop** | They don't fit the app. To change the work, you tell your agent |
 | Reading changes from git, reading files with secrets masked, fencing | **Keep** | The material for every job |
 | `marks.md` | **Keep, changed** | Kept by kelve, never asked for: "I know this" adds to it, and it says which ideas are new to you, when research explains them. Taken to be `working` until told more |
 | `kelve marks`, the `marks` and `set_marks` tools, the What kelve marks page | **Drop** | Nothing asks how much to mark any more. Settings still lists the ideas you know, to take one back |
@@ -474,7 +482,7 @@ Build alongside today's kelve, switch the change page over once the debrief work
 
 Five, all new, all on kelve's existing queue. Each answers in markdown where a person reads the answer, so kelve can render it the same way everywhere. Your agent takes them, and kelve checks each answer's shape before it takes it.
 
-- **`debrief`**, one per handover. Material: the change, fenced, secrets stripped; your skills that applied; the project's instruction files. Answers with one markdown file in the format above: what it did, how it works (one sentence, or a step for each part), every decision that matters (where it came from, what it chose, why, what else it could have done, the part it belongs to, and its lines), how it went about it (each choice, why, what else it could have done, its lines, and the skill it would go in), which skills applied, whether each held and what shows it, and the ideas the work rests on.
+- **`debrief`**, one per handover. Material: the change, fenced, secrets stripped; your skills that applied; the project's instruction files. Answers with one markdown file in the format above: what it did, in at most three sentences with links to the code; how it went about it (each choice, why, what else it could have done, its lines, the skill it would go in, and the one question only you can answer); which skills applied, whether each held and what shows it; and the ideas the work rests on.
 - **`learn`**, when there's something to learn from. Material: a correction and what the agent had just done, your edits to what it handed over, or what you taught in a debrief; and the whole skill each belongs in, so an addition is an edit in its place. Answers with additions to existing skills, each a part under its `###` heading with its evidence, phrased as a default, a step or a mistake to watch out for, never a fix to particular lines. For what you taught, only a heading and a place: your words go in as you wrote them. And, when it's worth it, a new skill to suggest, drafted in full.
 - **`research`**, queued by you from a choice in a debrief. Answers with a short answer, the ways it compared, the one it suggests, and where it looked.
 - **`explain`**, queued by you from an idea in a debrief. Material: the idea's name, the change's lines that use it, and what `marks.md` says you know. Answers with a short explanation in markdown, using the change as its example.

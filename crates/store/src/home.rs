@@ -44,7 +44,7 @@ pub async fn debrief_of(conn: &mut Conn, handover: i64) -> Result<Option<i64>> {
 pub async fn debriefs_since(conn: &mut Conn, since: i64, most: i64) -> Result<Vec<Debrief>> {
     Ok(sqlx::query_as(
         "select id, handover, root, session, state, title, size, markdown, tries, last_error,
-           made_at, updated_at, sent_at from debriefs
+           made_at, updated_at, sent_at, asked_how, reached from debriefs
           where updated_at >= ? order by updated_at desc, id desc limit ?",
     )
     .bind(since)
@@ -61,6 +61,15 @@ pub async fn last_message_at(conn: &mut Conn) -> Result<Option<i64>> {
 }
 
 /// When the person's agent last handed work over.
+/// The latest handover, by its id.
+pub async fn last_handover(conn: &mut Conn) -> Result<Option<i64>> {
+    Ok(
+        sqlx::query_scalar("select id from handovers order by id desc limit 1")
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
+}
+
 pub async fn last_handover_at(conn: &mut Conn) -> Result<Option<i64>> {
     Ok(sqlx::query_scalar("select max(at) from handovers")
         .fetch_one(&mut *conn)

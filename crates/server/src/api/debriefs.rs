@@ -3,9 +3,7 @@
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
-use kelve_core::views::{
-    DebriefChangeView, DebriefDiffView, DebriefView, DecisionChoice, HomeView,
-};
+use kelve_core::views::{DebriefChangeView, DebriefDiffView, DebriefView, HomeView};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Me;
@@ -42,25 +40,6 @@ pub async fn one(
     Ok(Json(debriefs::view(&app, id).await?))
 }
 
-/// The person's call on a decision, by its number: none takes it back.
-#[derive(Debug, Deserialize)]
-pub struct DecideIn {
-    pub n: u32,
-    pub choice: Option<DecisionChoice>,
-    #[serde(default)]
-    pub note: Option<String>,
-}
-
-pub async fn decide(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(d): Json<DecideIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::decide(&app, id, d.n, d.choice, d.note.as_deref()).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
 /// What the person is teaching their agent from one place in a debrief.
 #[derive(Debug, Deserialize)]
 pub struct TeachIn {
@@ -68,8 +47,6 @@ pub struct TeachIn {
     pub words: String,
     #[serde(default)]
     pub taught: bool,
-    #[serde(default)]
-    pub redo: bool,
     #[serde(default)]
     pub target: Option<String>,
 }
@@ -80,16 +57,7 @@ pub async fn teach(
     UrlPath(id): UrlPath<i64>,
     Json(t): Json<TeachIn>,
 ) -> ApiResult<Json<DebriefView>> {
-    debriefs::teach(
-        &app,
-        id,
-        &t.key,
-        &t.words,
-        t.taught,
-        t.redo,
-        t.target.as_deref(),
-    )
-    .await?;
+    debriefs::teach(&app, id, &t.key, &t.words, t.taught, t.target.as_deref()).await?;
     Ok(Json(debriefs::view(&app, id).await?))
 }
 
@@ -126,16 +94,23 @@ pub async fn leave(
     Ok(Json(debriefs::view(&app, id).await?))
 }
 
-pub async fn agree_rest(
+/// How far the person has got through a debrief.
+#[derive(Debug, Deserialize)]
+pub struct ReachIn {
+    pub reached: u32,
+}
+
+pub async fn reach(
     State(app): State<Shared>,
     _me: Me,
     UrlPath(id): UrlPath<i64>,
+    Json(r): Json<ReachIn>,
 ) -> ApiResult<Json<DebriefView>> {
-    debriefs::agree_with_rest(&app, id).await?;
+    debriefs::reach(&app, id, r.reached).await?;
     Ok(Json(debriefs::view(&app, id).await?))
 }
 
-/// Look into a decision: the person's question for their agent.
+/// Look into a choice: the person's question for their agent.
 #[derive(Debug, Deserialize)]
 pub struct LookIn {
     pub n: u32,
@@ -184,6 +159,49 @@ pub async fn send(
     UrlPath(id): UrlPath<i64>,
 ) -> ApiResult<Json<DebriefView>> {
     Ok(Json(debriefs::send(&app, id).await?))
+}
+
+/// Saying which question.
+#[derive(Debug, Deserialize)]
+pub struct ForgetIn {
+    pub n: u32,
+    pub research: i64,
+}
+
+pub async fn forget_question(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Json(i): Json<ForgetIn>,
+) -> ApiResult<Json<DebriefView>> {
+    debriefs::forget_question(&app, id, i.n, i.research).await?;
+    Ok(Json(debriefs::view(&app, id).await?))
+}
+
+/// What's written about a choice.
+#[derive(Debug, Deserialize)]
+pub struct NotesIn {
+    pub title: String,
+    pub markdown: String,
+}
+
+pub async fn keep_notes(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Json(i): Json<NotesIn>,
+) -> ApiResult<Json<()>> {
+    debriefs::keep_notes(&app, id, &i.title, &i.markdown).await?;
+    Ok(Json(()))
+}
+
+pub async fn ask_how(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+) -> ApiResult<Json<DebriefView>> {
+    debriefs::ask_how(&app, id).await?;
+    Ok(Json(debriefs::view(&app, id).await?))
 }
 
 pub async fn again(

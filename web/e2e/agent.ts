@@ -10,7 +10,6 @@ export type Job = { job: number; kind: string; about: string; material: Record<s
 /** How the stand-in agent answers a job. */
 export function answer(job: Job): unknown {
   switch (job.kind) {
-    case 'redo': return { did: 'Redid the decision, as the stand-in agent.' }
     case 'debrief': return loop.debrief(job)
     case 'research': return loop.research(job)
     case 'explain': return loop.explain(job)

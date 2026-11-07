@@ -175,3 +175,12 @@
   .hm-dot.live { animation: none; }
   .db-skel i { animation: none; }
 }
+
+/* Home: how far what it's getting better at has come */
+.hm-path { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: -26px 0 0 26px; font-size: 14px; font-weight: 600; color: var(--soft); text-decoration: none; }
+.hm-path:hover, .hm-path:focus-visible { color: var(--ink); text-decoration: none; }
+.bars { display: inline-flex; gap: 4px; }
+.bars i { display: block; width: 30px; height: 6px; border-radius: 2px; background: var(--rule); }
+.bars i.on { background: var(--better); }
+.bars i.now { background: var(--accent); }
+.db-sent-next { margin: 0; font-size: 16px; line-height: 25px; color: var(--ink-2); }

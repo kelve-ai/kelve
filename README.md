@@ -5,9 +5,9 @@
   </picture>
 </h1>
 
-<h3 align="center">Make your agent yours.</h3>
+<h3 align="center">Everyone gets the same agent. Make yours better.</h3>
 
-<p align="center">kelve turns what you know into skills your agents use, and proves they make your agent better.<br>It runs on your computer, with the agent you already use.</p>
+<p align="center">Teach your agent what you know, in a debrief after each piece of work. Then put it up against a standard agent.<br>It runs on your computer, with the agent you already use.</p>
 
 <p align="center">
   <a href="https://kelve.ai/demo/#/example"><b>Try the example</b></a> ·
@@ -25,22 +25,22 @@ Works with Claude Code, Codex, Cursor and other agents.
 
 ---
 
-Everyone has the same models. What you know that the model doesn't is what makes your agent better than anyone else's. kelve catches it as you work, keeps it as skills, and checks that each part changes what your agent does.
+Everyone gets the same agent. What you know that it doesn't is what makes yours better than anyone else's. kelve catches it as you work, keeps it as skills, and checks that each part changes what your agent does.
 
 ## A debrief of every piece of work.
 
-When your agent hands its work over, kelve asks it for a debrief, while it still remembers why. It has two jobs. **What I did:** accept or change each decision. A change redoes this work, and that's all. **How I went about it:** why this library, data structure or migration. Have your agent look into a choice, click a term to have it explained in the work's own terms, and teach your agent what to do next time.
+When your agent hands its work over, kelve asks it for a debrief, while it still remembers why. A short summary leads you to the code. Then it goes through how your agent went about the work, one choice at a time: why this library, data structure or migration, and what else it could have done. Under each is its question for you, and a page to write on. Teach it what to do next time, start a line with `?` to ask it first, or click a term to ask about it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/debrief-dark.png">
-  <img src=".github/assets/debrief-light.png" width="880" alt="A debrief in kelve: what the agent did, then What I did, with each decision to accept or change, and How I went about it, with each choice to look into or teach, and the code on the facing side.">
+  <img src=".github/assets/debrief-light.png" width="880" alt="A debrief in kelve: a short summary of what the agent did, then one choice at a time, with the agent's question and a page to write on, and the code on the facing side.">
 </picture>
 
-The code sits beside it, at three distances: these lines, the whole file, or all files. Phrases in the prose lead to their lines, each decision sits beside the lines it holds, and anything you changed after it was handed over is marked as yours.
+The code sits beside it, at three distances: these lines, the whole file, or all files. Phrases in the prose lead to their lines, each choice sits beside the lines it holds, and anything you changed after it was handed over is marked as yours.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/change-dark.png">
-  <img src=".github/assets/change-light.png" width="880" alt="The debrief at full width: its files down the side, the file whole with what changed, and each decision beside its first line.">
+  <img src=".github/assets/change-light.png" width="880" alt="The debrief at full width: its files down the side, the file whole with what changed, and each choice beside its first line.">
 </picture>
 
 ## Skills from what you correct.
@@ -62,7 +62,7 @@ A part earns its place by changing what your agent does. kelve has your agent re
 
 ## A score you can show.
 
-On kelve.ai, your agent with your skills runs against a standard agent on the same model, on tasks nobody sees in advance, with hidden tests and a fixed judge. The result is yours to publish on your own page, beside your agent's character.
+On kelve.ai, your agent with your skills runs against a standard agent, the same one as it comes from its provider, on tasks nobody sees in advance, with hidden tests and a fixed judge. The result is yours to publish on your own page, beside your agent's character.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/agent-dark.png">

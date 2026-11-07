@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export type PaneKind = 'entry' | 'back' | 'side' | 'list'
+export type PaneKind = 'entry' | 'back' | 'side' | 'list' | 'code'
 
 // Each fits beside the side panel and the work on a laptop of 1440: an
 // entry, the side panel and the least the work needs come to 1420.
@@ -18,6 +18,8 @@ const DEFAULTS: Record<PaneKind, number> = {
   // One line each: a kind, a path, where it stands.
   list: 480,
   side: 340,
+  // A debrief's code: until it's set, it takes what the reading leaves.
+  code: 0,
 }
 // Only what you set is kept, so the defaults reach you as they change.
 const KEY = 'kelve:widths'

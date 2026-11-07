@@ -10,6 +10,6 @@ export type ResearchView = { state: AnswerState,
  */
 markdown: string | null, 
 /**
- * What it suggests, in a sentence: what "Redo it this way" asks for.
+ * What it suggests, in a sentence.
  */
 suggests: string | null, };

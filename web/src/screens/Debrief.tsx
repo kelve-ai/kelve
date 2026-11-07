@@ -1,24 +1,26 @@
-// A debrief, as one document with its code on the facing page (boards
-// DebriefTeach, DebriefTeachStates, DebriefTeachSent and DebriefTeachPhone, and
-// DebriefWriting while it's written). Two jobs on one page: accept or change
-// what your agent did, a change redoing the work and nothing more; and look at
-// how it went about it, learn what you want to, and teach it, which is where
-// skills come from. Nothing in the flow is a form: you click and write, in the
-// column, and an action is plain text. Each phrase leads to its lines.
+// A debrief, as one document with its code on the facing page (board OneDown,
+// and DebriefWriting while it's written). A short summary whose phrases lead to
+// the code, then how your agent went about the work, one thing at a time, each
+// asked and written on in the page, moving down: what's past goes to a line, and
+// the page holds still around what you're on. It's where skills come from, so it
+// reads as a document you write in, never a review to get through.
 
-import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CaughtView, DebriefChangeView, DebriefView, DecisionChoice, DecisionView, DiffNote, HomeView, IdeaView, ItemLines, SendLine, SkillsView, SkillTarget, SkillView, TeachingView, UsedPart } from '../api/types'
-import { post } from '../api/client'
-import { agreeRestIn, decideIn, exampleChange, exampleDebrief, explainIn, knowIn, leaveIn, lookIn, sendIn, takeBackIn, teachIn } from '../example/debriefs'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CaughtView, DebriefChangeView, DebriefView, DecisionView, DiffNote, HomeView, IdeaView, ItemLines, SendLine, SkillsView, SkillTarget, SkillView, TeachingView } from '../api/types'
+import { post, postLeaving } from '../api/client'
+import { forgetIn, notesIn, exampleChange, exampleDebrief, explainIn, knowIn, leaveIn, lookIn, sendIn, takeBackIn, teachIn } from '../example/debriefs'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
 import { Character } from '../ui/Character'
 import { Spinner, useToast } from '../ui/kit'
 import { block, MarkingContext, type Marking, parse, Prose } from '../ui/markdown'
 import { type Pixel, PixelIcon } from '../ui/PixelIcon'
-import { Writer, type WriterHandle } from '../ui/Writer'
+import type { WriterHandle } from '../ui/Writer'
 import { START_NOW } from '../agentList'
-import { filesInOrder, type Hot, hotKey, linesOf, type ViewItem, Viewer, type Zoom } from './Viewer'
+import { Grip, usePaneWidths } from '../reader/widths'
+import { firstText, ideaQuestion, NotePage, type NotebookActs } from './Notebook'
+import { Key, keyOf } from '../ui/keys'
+import { filesInOrder, keepDiffs, type Hot, hotKey, linesOf, type ViewItem, Viewer, type Zoom } from './Viewer'
 
 const params = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
 
@@ -27,16 +29,20 @@ const params = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
  * on the page alone.
  */
 type Act = {
-  decide: (n: number, choice: DecisionChoice | null, note?: string) => Promise<void>
   look: (n: number, question: string) => Promise<void>
-  agreeRest: () => Promise<void>
+  /** How far they've gone through it, so it opens there again. */
+  reach: (reached: number) => Promise<void>
   explain: (idea: string) => Promise<void>
   know: (idea: string) => Promise<void>
-  teach: (t: { key: string; words: string; taught: boolean; redo: boolean; target: string | null }) => Promise<void>
+  teach: (t: { key: string; words: string; taught: boolean; target: string | null }) => Promise<void>
   leave: (candidate: number, left: boolean) => Promise<void>
   takeBack: (key: string) => Promise<void>
   send: () => Promise<void>
   again: () => Promise<void>
+  askHow: () => Promise<void>
+  /** What's written in the notebook, kept: it doesn't change the page. */
+  notes: (title: string, markdown: string, leaving?: boolean) => Promise<void>
+  forget: (n: number, research: number) => Promise<void>
 }
 
 export function Debrief({ id, example }: { id: string; example?: boolean }) {
@@ -60,9 +66,8 @@ export function Debrief({ id, example }: { id: string; example?: boolean }) {
   }
   const act: Act = local
     ? {
-        decide: async (n, choice, note) => setMock((m) => m && decideIn(m, n, choice, note)),
         look: async (n, q) => setMock((m) => m && lookIn(m, n, q)),
-        agreeRest: async () => setMock((m) => m && agreeRestIn(m)),
+        reach: async () => {},
         explain: async (idea) => setMock((m) => m && explainIn(m, idea)),
         know: async (idea) => setMock((m) => m && knowIn(m, idea)),
         teach: async (t) => setMock((m) => m && teachIn(m, t)),
@@ -73,11 +78,15 @@ export function Debrief({ id, example }: { id: string; example?: boolean }) {
           setJustSent(true)
         },
         again: async () => {},
+        askHow: async () => setMock((m) => m && { ...m, askedHow: true }),
+        notes: async (title, markdown) => setMock((m) => m && notesIn(m, title, markdown)),
+        forget: async (n, research) => setMock((m) => m && forgetIn(m, n, research)),
       }
     : {
-        decide: (n, choice, note) => through('decide', { n, choice, note: note ?? null })(),
         look: (n, question) => through('look', { n, question })(),
-        agreeRest: through('agree-rest'),
+        reach: async (reached) => {
+          await post(`/api/debriefs/${id}/reach`, { reached })
+        },
         explain: (idea) => through('explain', { idea })(),
         know: (idea) => through('know', { idea })(),
         teach: (t) => through('teach', t)(),
@@ -88,13 +97,19 @@ export function Debrief({ id, example }: { id: string; example?: boolean }) {
           setJustSent(true)
         },
         again: through('again'),
+        askHow: through('how'),
+        notes: async (title, markdown, leaving) => {
+          await (leaving ? postLeaving : post)(`/api/debriefs/${id}/notes`, { title, markdown })
+        },
+        forget: (n, research) => through('forget', { n, research })(),
       }
 
   if (!v) {
     if (loaded.error) return <Gone said={loaded.error} example={example} />
     return <div className="db" aria-busy="true" />
   }
-  if (v.state === 'waiting' || v.state === 'writing') return <Writing v={v} example={example} />
+  // Being brought up to date, what was there stays, to carry on with.
+  if ((v.state === 'waiting' || v.state === 'writing') && !v.did) return <Writing v={v} example={example} />
   if (v.state === 'failed') return <Failed v={v} act={act} example={example} toast={toast} />
   if (v.state === 'sent' && justSent) return <Sent v={v} act={act} example={example} back={() => setJustSent(false)} />
   return (
@@ -178,7 +193,7 @@ function Failed({ v, act, example, toast }: { v: DebriefView; act: Act; example?
 
 // ---------------------------------------------------------------- sent
 
-const TILE: Record<SendLine['kind'], Pixel> = { redo: 'debrief', skill: 'skill', newSkill: 'skill', research: 'small', open: 'small' }
+const TILE: Record<SendLine['kind'], Pixel> = { skill: 'skill', newSkill: 'skill', research: 'small', open: 'small' }
 
 /** All that was taught from a debrief, with where it's from. */
 function allTaught(v: DebriefView): TeachingView[] {
@@ -207,6 +222,10 @@ function Sent({ v, act, example, back }: { v: DebriefView; act: Act; example?: b
       : 'Sent. I’ve got it from here.'
   const mine = [...(list.data?.like ?? []), ...(list.data?.doing ?? []), ...(list.data?.project ?? [])]
   const parts = mine.reduce((n, s) => n + s.parts, 0)
+  // Where this leaves what it's getting better at.
+  const fs = v.firstSkill
+  const fsName = fs ? (fs.skill ?? fs.work) : null
+  const here = taught.filter((t) => t.skill.name === fsName).length
   return (
     <div className="hm db-sent2">
       <section className="hm-me" aria-label="Your agent">
@@ -237,6 +256,12 @@ function Sent({ v, act, example, back }: { v: DebriefView; act: Act; example?: b
         ))}
         {taught.length > 0 && (
           <p className="db-sent-check">I can’t say these help yet. kelve can find out, by redoing a past task with and without them.</p>
+        )}
+        {fs && (here > 0 || fs.stage === 'pick') && (
+          <p className="db-sent-next">
+            That’s {fs.taught + here} about {fs.label}. {fs.works === 1 ? '1 changes' : `${fs.works} change`} what I do{here > 0 ? ', and I’ll check the new ones next' : ''}.
+            {fs.stage === 'pick' && <> <a className="pa strong" href={hrefOf('agent/fits', example)}>Test me on your past work</a></>}
+          </p>
         )}
         <div className="db-sent-acts">
           {taught.length > 0 && [...bySkill.values()].some((s) => !s.skill.new) && (
@@ -309,28 +334,69 @@ function phrasesIn(text: string): Hot[] {
   })
 }
 
-type Item = ViewItem & { refs: Hot[] }
+/** What's on the page: `refs`, its phrases' lines, which lead back to them; `own`, the lines it says it's about. */
+type Item = ViewItem & { refs: Hot[]; own: Hot[] }
 
 function itemFrom(id: string, title: string, n: number | undefined, lines: ItemLines[], texts: string[]): Item {
   const refs = texts.flatMap(phrasesIn)
   const view: ItemLines[] = [...lines, ...refs.map((r) => ({ path: r.path, ranges: [{ from: r.from, to: r.to }] }))]
-  return { id, title, n, view, refs: [...refs, ...lines.flatMap((l) => l.ranges.map((r) => ({ path: l.path, from: r.from, to: r.to })))] }
+  return { id, title, n, view, refs, own: lines.flatMap((l) => l.ranges.map((r) => ({ path: l.path, from: r.from, to: r.to }))) }
 }
 
-/** Everything on the page the code can follow, in order. */
-function itemsOf(v: DebriefView): Item[] {
-  const out: Item[] = [itemFrom('top', 'The summary', undefined, [], [v.did])]
-  v.parts.forEach((p, i) => out.push(itemFrom(`p${i}`, p.title, undefined, [], [p.how])))
-  for (const d of v.decisions) out.push(itemFrom(`d${d.n}`, d.title, d.n, d.lines, [d.why]))
-  for (const c of v.caught) out.push(itemFrom(`c${c.id}`, c.kind === 'edit' ? 'You changed this after I handed it over' : `You corrected me: ${c.heading}`, undefined, c.path ? [{ path: c.path, ranges: [] }] : [], [c.said]))
-  for (const a of v.approach) out.push(itemFrom(`a${a.n}`, a.title, undefined, a.lines, [a.why]))
-  if (v.used.length) out.push(itemFrom('skills', 'What I used from your skills', undefined, [], v.used.map((u) => u.how)))
+/** One thing to go through: what you corrected, a choice, or a part of a skill it didn't follow. */
+type Step = Item & {
+  kind: 'caught' | 'choice' | 'used'
+  why: string
+  could: string
+  ask: string
+  t: TeachingView | null
+  a?: DecisionView
+  c?: CaughtView
+}
+
+/** What the first skill is about comes first: the rest can wait, or be left. */
+function stepsOf(v: DebriefView): Step[] {
+  const fs = v.firstSkill
+  const fsName = fs ? (fs.skill ?? fs.work) : null
+  const about = (a: DecisionView) => !!fsName && a.teaching?.skill.name === fsName
+  const out: Step[] = v.caught.map((c) => ({
+    ...itemFrom(`c${c.id}`, c.kind === 'edit' ? 'You changed this after I handed it over.' : `You corrected me: ${c.heading.replace(/\.$/, '')}.`, undefined, c.path ? [{ path: c.path, ranges: [] }] : [], [c.said]),
+    kind: 'caught', why: c.said, could: '', ask: 'Only here, or every time?', t: c.teaching, c,
+  }))
+  for (const a of [...v.approach.filter(about), ...v.approach.filter((x) => !about(x))]) {
+    out.push({ ...itemFrom(`a${a.n}`, a.title, a.n, a.lines, [a.why]), kind: 'choice', why: a.why, could: couldHave(a.couldHave), ask: a.ask ?? 'What do you make of this?', t: a.teaching, a })
+  }
+  v.used.forEach((u, i) => {
+    if (u.followed !== 'notFollowed' || !u.teaching) return
+    out.push({ ...itemFrom(`u${i}`, `I didn’t follow this: ${u.heading}`, undefined, [], [u.how]), kind: 'used', why: u.how, could: '', ask: 'Was I right not to?', t: u.teaching })
+  })
   return out
 }
 
-/** What the page's working state is: what's being read, and how close the code is. */
+/** Where it's fair to stop: past what the first skill is about, or the few that matter most. */
+function stopOf(v: DebriefView, steps: Step[]): { at: number; words: string } | null {
+  const fs = v.firstSkill
+  const fsName = fs ? (fs.skill ?? fs.work) : null
+  const choices = steps.filter((s) => s.kind === 'choice')
+  const on = choices.filter((s) => s.t?.skill.name === fsName).length
+  const off = choices.length - on
+  if (on > 0 && off > 0) return { at: v.caught.length + on, words: `${off === 1 ? '1 more choice' : `${off} more choices`}, not about ${fs?.label}. Leave ${off === 1 ? 'it' : 'them'} if you like: nothing is taught from ${off === 1 ? 'it' : 'them'}, and the work doesn’t change.` }
+  if (steps.length > 4) return { at: 3, words: `That’s the three I most wanted to ask. ${steps.length - 3} more, and they’re smaller. Leave them if you like: nothing is taught from them, and the work doesn’t change.` }
+  return null
+}
+
+/** The link to follow in a step: its first; with none, its heading and its own lines. */
+function linkIn(itemId: string, own: Hot | undefined): { hot: Hot | null; el: Element | null } {
+  const box = document.querySelector(`[data-item="${itemId}"]`)
+  if (!box) return { hot: null, el: null }
+  const el = [...box.querySelectorAll('a.rf[data-ref]')].find((a) => a.closest('[data-item]') === box) ?? null
+  const hot = el ? hotOf(el.getAttribute('data-ref') ?? '') : null
+  if (hot) return { hot, el }
+  return own ? { hot: own, el: box.querySelector('h1, h2, h3, h4, .t') ?? box } : { hot: null, el: null }
+}
+
+/** What the page's working state is: how close the code is. */
 type Page = {
-  cur: string
   zoom: Zoom
   file: string | null
   full: boolean
@@ -340,151 +406,281 @@ type Page = {
 function firstPage(): Page {
   const q = params()
   const file = q.get('file')
-  return { cur: q.get('at') ?? 'top', zoom: file ? 'file' : 'lines', file, full: q.has('wide'), drawer: false }
+  return { zoom: file ? 'file' : 'lines', file, full: q.has('wide'), drawer: false }
+}
+
+/** What goes on from the page you're writing on, as this computer has it. */
+const COMMIT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl+↵'
+/** How long you rest on a link before the code goes to it, and how long it stays after, in milliseconds. */
+const REST_ON_LINK = 220
+const LEAVE_LINK = 900
+const END = 'end'
+const STOP = 'stop'
+const EASE = 10
+/** Where the question sits, as a share of the window: high up, with the page to write on below it. */
+const HOLD_AT = 0.34
+const lineOf = (words: string) => (words.split('\n').find((l) => l.trim()) ?? '').trim().replace(/^#{1,6}\s+/, '').replace(/^>\s?/, '').replace(/^([-*+]|\d+\.)\s+/, '').replace(/[*`]/g, '')
+const calmMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Your own first line travels between the page and its place in what's past. */
+function fly(text: string, from: DOMRect | null | undefined, to: () => Element | null | undefined, sizes: [number, number]) {
+  if (!text || !from || window.innerWidth < 1000 || calmMotion()) return
+  const g = document.createElement('div')
+  const t0 = performance.now()
+  g.className = 'flyer'
+  g.textContent = text
+  document.body.appendChild(g)
+  let hidden: HTMLElement | null = null
+  const tick = (now: number) => {
+    const t = Math.min(1, (now - t0) / 560)
+    const e = 1 - (1 - t) ** 4
+    const el = (to() ?? null) as HTMLElement | null
+    if (el && hidden !== el) {
+      if (hidden) hidden.style.opacity = ''
+      el.style.opacity = '0'
+      hidden = el
+    }
+    const r = el?.getBoundingClientRect() ?? from
+    g.style.fontSize = `${sizes[0] + (sizes[1] - sizes[0]) * e}px`
+    g.style.maxWidth = `${from.width + (r.width - from.width) * e}px`
+    g.style.transform = `translate(${from.left + (r.left - from.left) * e}px, ${from.top + (r.top - from.top) * e}px)`
+    if (t < 1) return void requestAnimationFrame(tick)
+    g.remove()
+    if (hidden) hidden.style.opacity = ''
+  }
+  requestAnimationFrame(tick)
 }
 
 function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act: Act; local: boolean; example?: boolean }) {
   const sent = v.state === 'sent'
+  const updating = v.state === 'waiting' || v.state === 'writing'
   const from = `/api/debriefs/${id}`
   const change = useLoad<DebriefChangeView>(local ? null : `${from}/change`, ['debriefs'])
   const whole = local ? exampleChange(id) : change.data
-  const items = useMemo(() => itemsOf(v), [v])
-  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
+  const steps = useMemo(() => stepsOf(v), [v])
+  const byId = useMemo(() => new Map(steps.map((s) => [s.id, s])), [steps])
+  const stop = useMemo(() => stopOf(v, steps), [v, steps])
+  // The document's order: each thing, an honest place to stop, and the end.
+  const order = useMemo(() => {
+    const ids = steps.map((s) => s.id)
+    if (stop) ids.splice(stop.at, 0, STOP)
+    return [...ids, END]
+  }, [steps, stop])
+  const orderKey = order.join()
+  const stepsKnown = useRef(orderKey)
+  // Where you've got to: past what you've answered, and what you've gone by.
+  const firstOpen = () => {
+    if (sent) return order.length - 1
+    const i = order.findIndex((x, n) => {
+      if (n < v.reached || x === END) return x === END
+      if (x === STOP) return true
+      const s = byId.get(x)
+      return !(s?.t?.taught || s?.c?.left || s?.a?.questions.length)
+    })
+    return i < 0 ? order.length - 1 : i
+  }
+  const [at, setAt] = useState(firstOpen)
+  // How far you truly went: ending early leaves the rest unanswered, not passed by.
+  const [passed, setPassed] = useState(at)
+  // An address can name something you've gone by: it opens there, to change.
+  const [editing, setEditing] = useState<string | null>(() => {
+    const named = params().get('at')
+    return named && byId.has(named) && order.indexOf(named) < at ? named : null
+  })
+  const [topOpen, setTopOpen] = useState(false)
+  const [sayings, setSayings] = useState<Record<string, string>>({})
+  const [blocked, setBlocked] = useState('')
+  useEffect(() => {
+    // Brought up to date, it goes on from the first thing still unanswered.
+    if (stepsKnown.current === orderKey) return
+    stepsKnown.current = orderKey
+    setEditing(null)
+    const first = firstOpen()
+    setAt(first)
+    setPassed(first)
+    // Only when what's in it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderKey])
+  const place = order[Math.min(at, order.length - 1)]
+  const current = editing ?? place
+  const currentRef = useRef(current)
+  currentRef.current = current
+  // The ending sits at the top: it holds nothing at a height.
+  const unheld = place === END && !editing
+  const firstRef = useRef(unheld)
+  firstRef.current = unheld
+  const step = byId.get(current)
+
   const [page, setPage] = useState<Page>(firstPage)
   const set = useCallback((p: Partial<Page>) => setPage((was) => ({ ...was, ...p })), [])
   const [hover, setHover] = useState<Hot | null>(null)
+  const [followed, setFollowed] = useState<Hot | null>(null)
   const [pin, setPin] = useState<Hot | null>(() => {
     const q = params()
     const m = /^(\d+)(?:-(\d+))?$/.exec(q.get('lines') ?? '')
     const file = q.get('file')
     return m && file ? { path: file, from: Number(m[1]), to: Number(m[2] ?? m[1]) } : null
   })
-  const [peek, setPeek] = useState(false)
-  const [pick, setPick] = useState<Hot | null>(null)
+  const [pick, setPick] = useState<(Hot & { x: number; y: number }) | null>(null)
   const [copied, setCopied] = useState(false)
-  const hot = hover ?? pin
-  const item = page.cur === 'top' && !peek ? null : (byId.get(page.cur) ?? null)
-  const lock = useRef<number | undefined>(undefined)
+  // One link is live at a time: the one you're on, the one you clicked, or the first of what you're on.
+  const hot = hover ?? pin ?? followed
+  // The code holds every run this debrief leads to, in one column, so going on never swaps it: it glides.
+  const allLines = useMemo<Item>(() => {
+    const top = itemFrom('all', 'What this debrief leads to', undefined, [], [v.did, ...v.used.map((u) => u.how)])
+    return { ...top, view: [...steps.flatMap((s) => s.view), ...top.view], refs: [...steps.flatMap((s) => s.refs), ...top.refs] }
+  }, [steps, v.did, v.used])
+  const item = allLines.view.length ? allLines : null
   const leaving = useRef(0)
   const threadRef = useRef<SVGSVGElement>(null)
+  const selecting = useRef(false)
+  const live = useRef<{ el: Element | null; key: string }>({ el: null, key: '' })
 
-  // Who's being written in: what the viewer's lines drop into.
-  const [writing, setWriting] = useState<{ id: string; handle: RefObject<WriterHandle | null> } | null>(null)
-
-  const go = useCallback((target: string) => {
-    const el = document.querySelector(`[data-item="${target}"]`)
-    const top = el ? Math.max(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.3) : window.scrollY
-    lock.current = top
-    set({ cur: target, zoom: 'lines' })
-    setPeek(false)
+  // ---- the movement: what you're on holds at one height, and everything else moves around it.
+  const glide = useRef<{ at: string; until: number } | null>(null)
+  const place_y = useRef<number | null>(null)
+  const speed = useRef(0)
+  const opening = useRef(true)
+  const kick = useRef<() => void>(() => {})
+  const holdY = useCallback(() => (window.innerWidth < 1000 ? 96 : Math.round(window.innerHeight * HOLD_AT)), [])
+  // The page is as long as it needs to be: enough above and below for what you're on to sit at its height.
+  const fit = useCallback(() => {
+    const inner = document.querySelector<HTMLElement>('.dt .read-in')
+    const main = document.querySelector<HTMLElement>('.dt main.rd')
+    // What's held is the question: what's above it goes up out of the way, and you can scroll back to it.
+    const el = document.querySelector('.st.now .st-ask') ?? document.querySelector('.st.now, .fin2')
+    if (!inner || !main || !el) return
+    // The foot is as wide as the words, whatever the code's width or a scrollbar leaves them.
+    main.closest<HTMLElement>('.dt')?.style.setProperty('--read', `${main.getBoundingClientRect().width}px`)
+    const wide = window.innerWidth >= 1000
+    const top = holdY()
+    const box = el.getBoundingClientRect()
+    const all = inner.getBoundingClientRect()
+    const pad = parseFloat(inner.style.paddingTop) || 0
+    const above = box.top - all.top - pad
+    // Where the column starts, whatever's scrolled.
+    const start = all.top + window.scrollY
+    const want = wide && !firstRef.current ? Math.max(0, top - start - above) : 0
+    if (!glide.current && Math.abs(want - pad) >= 0.5) inner.style.paddingTop = `${want}px`
+    // Never less than clears what's fixed at the foot.
+    main.style.paddingBottom = `${Math.max(wide ? 112 : 200, window.innerHeight - (firstRef.current ? start + above : top) - (all.bottom - box.top))}px`
+    const past = [...document.querySelectorAll<HTMLElement>('.st.past')].filter((x) => x.getBoundingClientRect().top < box.top)
+    past.forEach((x, i) => x.style.setProperty('--age', String(past.length - 1 - i)))
+  }, [holdY])
+  const arrive = useCallback((target: string) => {
+    document.querySelector('.dt')?.classList.add('going')
+    place_y.current = null
+    speed.current = 0
+    glide.current = { at: target, until: performance.now() + 700 }
+    kick.current()
+  }, [])
+  /** One frame of it: a critically damped spring, so it starts gently, arrives gently and never overshoots. */
+  const glideFrame = useCallback((dt: number) => {
+    fit()
+    const g = glide.current
+    if (!g) return false
+    const el = document.querySelector(`[data-item="${g.at}"] .st-ask`) ?? document.querySelector(`[data-item="${g.at}"]`)
+    const inner = document.querySelector<HTMLElement>('.dt .read-in')
+    if (!el || !inner) return true
+    const top = el.getBoundingClientRect().top
+    if (place_y.current == null) place_y.current = top
+    const pad = parseFloat(inner.style.paddingTop) || 0
+    const above = top - inner.getBoundingClientRect().top - pad
+    const start = inner.getBoundingClientRect().top + window.scrollY
+    const fixed = firstRef.current ? start + above : holdY()
+    const s = Math.min(dt, 32) / 1000
+    speed.current += (-EASE * EASE * (place_y.current - fixed) - 2 * EASE * speed.current) * s
+    place_y.current = calmMotion() ? fixed : place_y.current + speed.current * s
+    const need = place_y.current - start - above
+    const nextPad = window.innerWidth >= 1000 && need > 0 ? need : 0
+    if (Math.abs(nextPad - pad) >= 0.05) inner.style.paddingTop = `${nextPad}px`
+    window.scrollTo(0, Math.max(0, nextPad > 0 ? 0 : -need))
+    if (performance.now() > g.until && Math.abs(top - fixed) < 1 && Math.abs(speed.current) < 8) {
+      glide.current = null
+      place_y.current = null
+      document.querySelector('.dt')?.classList.remove('going')
+      fit()
+      return false
+    }
+    return true
+  }, [fit, holdY])
+  // Scrolling by hand takes over, until the next thing you do.
+  useEffect(() => {
+    const take = () => {
+      glide.current = null
+      document.querySelector('.dt')?.classList.remove('going')
+    }
+    window.addEventListener('wheel', take, { passive: true })
+    window.addEventListener('touchmove', take, { passive: true })
+    return () => {
+      window.removeEventListener('wheel', take)
+      window.removeEventListener('touchmove', take)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    fit()
+  })
+  useEffect(() => {
+    const inner = document.querySelector('.dt .read-in')
+    if (!inner || typeof ResizeObserver === 'undefined') return
+    const seen = new ResizeObserver(() => fit())
+    seen.observe(inner)
+    return () => seen.disconnect()
+  }, [fit])
+  // What you're on sets the link the code follows, and where the page holds still.
+  useLayoutEffect(() => {
+    const s = byId.get(current)
+    const found = window.innerWidth < 1000 || !s ? { hot: null, el: null } : linkIn(current, s.own[0])
+    live.current = { el: found.el, key: found.hot ? hotKey(found.hot) : '' }
+    setFollowed(found.hot)
+    setPin(null)
     setHover(null)
-    window.scrollTo({ top, behavior: 'smooth' })
-  }, [set])
-
-  // The item you're on follows your reading: the one about a third of the way down.
-  useEffect(() => {
-    let frame = 0
-    const follow = () => {
-      frame = 0
-      setPage((was) => {
-        if (was.full) return was
-        if (lock.current !== undefined) {
-          if (Math.abs(window.scrollY - lock.current) < 60) return was
-          lock.current = undefined
-        }
-        const line = window.innerHeight * 0.36
-        let best = 'top'
-        document.querySelectorAll('[data-item]').forEach((n) => {
-          if (n.getBoundingClientRect().top <= line) best = n.getAttribute('data-item') ?? best
-        })
-        if (best === was.cur) return was
-        setPin(null)
-        setPeek(false)
-        return { ...was, cur: best, zoom: was.zoom === 'tree' ? 'lines' : was.zoom }
-      })
-    }
-    const on = () => {
-      if (!frame) frame = requestAnimationFrame(follow)
-    }
-    window.addEventListener('scroll', on, { passive: true })
-    return () => window.removeEventListener('scroll', on)
-  }, [])
-
-  // On a whole file, moving to another item finds its lines there, if it has any.
-  useEffect(() => {
-    if (page.zoom !== 'file' || hover || pin) return
-    const r = byId.get(page.cur)?.refs.find((x) => x.path === page.file)
-    if (r) {
-      const box = document.querySelector('.vw-s')
-      const ln = box?.querySelector(`.ln[data-n="${r.from}"]:not(.del)`)
-      if (box && ln) box.scrollTo({ top: box.scrollTop + ln.getBoundingClientRect().top - box.getBoundingClientRect().top - 80, behavior: 'smooth' })
-    }
-  }, [page.cur, page.zoom, page.file, hover, pin, byId])
-
-  // Coming back to an address: to what it names.
-  useEffect(() => {
-    const at = params().get('at')
-    if (!at) return
-    const el = document.querySelector(`[data-item="${at}"]`)
-    if (el) {
-      const top = el.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.3
-      lock.current = top
-      window.scrollTo(0, top)
-    }
-    // Once, as the page opens.
+    arrive(current)
+    // Opening, it's simply there: only going on moves.
+    if (!opening.current) return
+    opening.current = false
+    place_y.current = holdY()
+    // As it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [current])
 
   // The address names what you're looking at, so it can be reloaded and shared.
   const address = useMemo(() => {
     const bits = new URLSearchParams()
-    const file = page.zoom === 'file' ? page.file : hot?.path
+    const file = page.zoom === 'file' ? page.file : pin?.path
     if (file && page.zoom !== 'tree') bits.set('file', file)
-    if (hot && hot.path === file) bits.set('lines', hot.from === hot.to ? String(hot.from) : `${hot.from}-${hot.to}`)
-    if (page.cur !== 'top') bits.set('at', page.cur)
+    if (pin && pin.path === file) bits.set('lines', pin.from === pin.to ? String(pin.from) : `${pin.from}-${pin.to}`)
     if (page.full) bits.set('wide', '1')
     const q = bits.toString().replaceAll('%2F', '/')
     return `${hrefOf(`debrief/${id}`, example)}${q ? `?${q}` : ''}`
-  }, [page, hot, id, example])
+  }, [page, pin, id, example])
   useEffect(() => {
     history.replaceState(null, '', address)
   }, [address])
 
+  // The files the page leads to, ready before they're wanted.
+  useEffect(() => {
+    if (!local) keepDiffs(from, [...new Set(allLines.view.map((l) => l.path))])
+  }, [from, local, allLines])
   const filesOrder = useMemo(() => filesInOrder(whole), [whole])
-  const step = useCallback((by: number) => {
-    if (page.zoom === 'file' || page.full) {
-      const at = filesOrder.findIndex((f) => f.path === page.file)
-      const next = filesOrder[(at + by + filesOrder.length) % filesOrder.length]
-      if (next) set({ zoom: 'file', file: next.path })
-      setPin(null)
-      setHover(null)
-      return
-    }
-    const ids = [...document.querySelectorAll('[data-item]')].map((n) => n.getAttribute('data-item') ?? '')
-    const to = ids[Math.max(0, Math.min(ids.length - 1, ids.indexOf(page.cur) + by))]
-    if (to) go(to)
-  }, [page, filesOrder, go, set])
-  const stepRef = useRef(step)
-  stepRef.current = step
-  const fullRef = useRef(page.full)
-  fullRef.current = page.full
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && fullRef.current) return set({ full: false })
-      if (e.key !== '[' && e.key !== ']') return
-      // Cmd+[ is the browser's Back; a key that needs AltGr still counts.
-      if (e.metaKey || (e.ctrlKey && !e.altKey) || e.defaultPrevented) return
-      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return
-      e.preventDefault()
-      stepRef.current(e.key === '[' ? -1 : 1)
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [set])
+  // How wide the code is: drag the line between them, or - and =. Kept in this browser.
+  const [widths, setWidth] = usePaneWidths()
+  const codeWidth = widths.code || Math.max(340, window.innerWidth - 760)
 
-  // Lines selected in the code can drop into what you're teaching.
+  // Lines selected in the code can drop into your notes, from right beside
+  // them; while they're being selected, moving over the code changes nothing.
   useEffect(() => {
+    const down = (e: MouseEvent) => {
+      selecting.current = e.target instanceof Element && !!e.target.closest('.vw .vw-s')
+    }
+    const gone = () => {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed) setPick(null)
+    }
+    window.addEventListener('mousedown', down, true)
+    document.addEventListener('selectionchange', gone)
     const on = (e: MouseEvent) => {
+      selecting.current = false
       const pane = document.querySelector('.vw-s')
       if (!pane || !(e.target instanceof Element) || !e.target.closest('.vw-s')) return
       const sel = window.getSelection()
@@ -496,84 +692,166 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       if (!a || !b || !path || path !== b.getAttribute('data-f')) return
       const x = Number(a.getAttribute('data-n'))
       const y = Number(b.getAttribute('data-n'))
-      if (x && y) setPick({ path, from: Math.min(x, y), to: Math.max(x, y) })
+      if (x && y) {
+        setPick({ path, from: Math.min(x, y), to: Math.max(x, y), x: e.clientX, y: e.clientY })
+        setHover(null)
+      }
     }
     window.addEventListener('mouseup', on)
-    return () => window.removeEventListener('mouseup', on)
+    return () => {
+      window.removeEventListener('mousedown', down, true)
+      document.removeEventListener('selectionchange', gone)
+      window.removeEventListener('mouseup', on)
+    }
   }, [])
 
-  // The thread: from the words, across the gutter, to the lines.
+  // The one connection, and the code at its level. Each frame finds where the
+  // link is and eases the first line to the same height, as near as lets the
+  // whole run be seen, so going down the page carries the code with it. With
+  // the mouse in the code, the code is yours and stays put.
+  const hotK = hot ? hotKey(hot) : ''
+  const shownKey = `${page.zoom}|${page.file}`
+  const lead = useRef<{ on: Element | null; by: number; shown: string; hot: string }>({ on: null, by: 0, shown: '', hot: '' })
   useEffect(() => {
     let frame = 0
-    const draw = () => {
+    let last = 0
+    let tries = 0
+    const paint = (now: number) => {
       frame = 0
+      const dt = last ? Math.min(48, now - last) : 16
+      last = now
+      const going = glideFrame(dt)
+      // The code fills the window under whatever of the app's header is still in sight.
+      const dtEl = document.querySelector<HTMLElement>('.dt.flow')
+      if (dtEl) dtEl.style.setProperty('--gap', `${Math.max(0, Math.round(dtEl.getBoundingClientRect().top))}px`)
+      const again = () => {
+        if (going) frame = requestAnimationFrame(paint)
+      }
       const svg = threadRef.current
       const path = svg?.querySelector('path')
-      const circles = svg?.querySelectorAll('circle')
-      if (!svg || !path || !circles) return
+      const dots = svg?.querySelectorAll('circle')
+      if (!svg || !path || !dots) return again()
       const hide = () => {
         path.setAttribute('d', '')
-        circles.forEach((c) => c.setAttribute('cx', '-20'))
+        dots.forEach((c) => c.setAttribute('cx', '-20'))
       }
-      if (!hot || page.full || window.innerWidth < 1000) return hide()
-      const a = document.querySelector(`[data-ref="${CSS.escape(hotKey(hot))}"]`)
-      const ln = document.querySelector('.vw-s .ln.hot')
       const box = document.querySelector('.vw-s')
-      const col = document.querySelector('.read-in')
-      if (!a || !ln || !box || !col) return hide()
-      const rects = a.getClientRects()
-      const r = rects[rects.length - 1]
-      if (!r || r.top < 0 || r.bottom > window.innerHeight) return hide()
+      const hunks = box?.querySelector<HTMLElement>('.hunks') ?? null
+      const flat = page.full || window.innerWidth < 1000
+      if (lead.current.on !== hunks || flat) {
+        if (lead.current.on instanceof HTMLElement) lead.current.on.style.transform = ''
+        if (hunks) hunks.style.transform = ''
+        lead.current.on = hunks
+        lead.current.by = 0
+      }
+      if (!hot || flat) {
+        hide()
+        // With no link to be level with, the code goes back to its top.
+        if (lead.current.by && hunks) {
+          hunks.style.transform = ''
+          lead.current.by = 0
+        }
+        return again()
+      }
+      const lines = box?.querySelectorAll('.ln.hot')
+      const ln = lines?.[0]
+      if (!box || !hunks || !lines || !ln) {
+        hide()
+        if (tries++ < 240 || going) frame = requestAnimationFrame(paint)
+        return
+      }
+      tries = 0
+      const key = hotKey(hot)
+      const a = live.current.key === key && live.current.el?.isConnected
+        ? live.current.el
+        : document.querySelector(`[data-item="${currentRef.current}"] [data-ref="${CSS.escape(key)}"]`) ?? document.querySelector(`[data-ref="${CSS.escape(key)}"]`)
+      const rects = a?.getClientRects()
+      const r = rects?.[rects.length - 1]
+      const seen = !!r && r.bottom > 0 && r.top < window.innerHeight
+      let moving = false
+      if (!box.closest('.vw')?.matches(':hover')) {
+        const b = box.getBoundingClientRect()
+        const l = ln.getBoundingClientRect()
+        const run = lines[lines.length - 1].getBoundingClientRect().bottom - l.top
+        const want = Math.max(b.top + 10, Math.min(seen ? r.top + r.height / 2 - l.height / 2 : b.top + 90, b.bottom - 14 - run))
+        const was = box.scrollTop - lead.current.by
+        const goal = was + l.top - want
+        // Near, it glides. Further than the pane can show, scrolling through everything
+        // between says nothing: it fades in where it's going, from the way it's going.
+        const far = lead.current.hot !== key && Math.abs(goal - was) > b.height * 0.35
+        lead.current.hot = key
+        if (far && !calmMotion()) box.animate?.([{ opacity: 0, transform: `translateY(${goal > was ? 18 : -18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+        const snap = calmMotion() || lead.current.shown !== shownKey || far
+        lead.current.shown = shownKey
+        const next = snap ? goal : was + (goal - was) * (1 - Math.exp(-dt / 150))
+        moving = Math.abs(goal - next) > 0.5
+        const to = moving ? next : goal
+        box.scrollTop = Math.max(0, to)
+        lead.current.by = Math.max(0, -to)
+        hunks.style.transform = lead.current.by ? `translateY(${lead.current.by}px)` : ''
+        if (to > 0 && Math.abs(box.scrollTop - to) > 1) moving = false
+      }
       const l = ln.getBoundingClientRect()
       const b = box.getBoundingClientRect()
-      const lineY = l.top + 10.5
-      if (lineY < b.top - 2 || lineY > b.bottom) return hide()
-      const y0 = r.top + r.height / 2
-      const x1 = col.getBoundingClientRect().right + 8
-      const x2 = l.left + 2
-      const mid = (x1 + x2) / 2
-      path.setAttribute('d', `M${x1} ${y0} C${mid} ${y0} ${mid} ${lineY} ${x2} ${lineY}`)
-      circles[0].setAttribute('cx', String(x1))
-      circles[0].setAttribute('cy', String(y0))
-      circles[1].setAttribute('cx', String(x2))
-      circles[1].setAttribute('cy', String(lineY))
+      const col = document.querySelector('.read-in')
+      const lineY = l.top + l.height / 2
+      if (!seen || !col || lineY < b.top - 2 || lineY > b.bottom) hide()
+      else {
+        const y0 = r.top + r.height / 2
+        const x1 = col.getBoundingClientRect().right + 8
+        const x2 = l.left + 2
+        const mid = (x1 + x2) / 2
+        path.setAttribute('d', `M${x1} ${y0} C${mid} ${y0} ${mid} ${lineY} ${x2} ${lineY}`)
+        dots[0].setAttribute('cx', String(x1))
+        dots[0].setAttribute('cy', String(y0))
+        dots[1].setAttribute('cx', String(x2))
+        dots[1].setAttribute('cy', String(lineY))
+      }
+      if (moving || going) frame = requestAnimationFrame(paint)
     }
     const on = () => {
-      if (!frame) frame = requestAnimationFrame(draw)
+      if (!frame) frame = requestAnimationFrame(paint)
     }
+    kick.current = on
     on()
-    const late = setTimeout(on, 240)
     window.addEventListener('scroll', on, { passive: true })
     window.addEventListener('resize', on)
     const box = document.querySelector('.vw-s')
     box?.addEventListener('scroll', on, { passive: true })
     return () => {
-      clearTimeout(late)
+      cancelAnimationFrame(frame)
       window.removeEventListener('scroll', on)
       window.removeEventListener('resize', on)
       box?.removeEventListener('scroll', on)
     }
-  }, [hot, page.full, page.zoom, page.file, page.cur])
+    // `hot` is `hotK`, and what's in a frame is read as it's drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hotK, page.full, shownKey, codeWidth, glideFrame])
 
-  const enter = (itemId: string, h: Hot) => {
+  // A link takes over only once you've rested on it, so crossing the words on
+  // the way somewhere moves nothing, and it holds a while after you move off.
+  const entering = useRef(0)
+  const enter = (h: Hot, el: Element) => {
     if (window.innerWidth < 1000) return
     clearTimeout(leaving.current)
-    lock.current = window.scrollY
-    setHover(h)
-    setPeek(itemId === 'top')
-    set({ cur: itemId, zoom: page.zoom === 'tree' ? 'lines' : page.zoom })
+    clearTimeout(entering.current)
+    entering.current = window.setTimeout(() => {
+      live.current = { el, key: hotKey(h) }
+      setHover(h)
+      set({ zoom: page.zoom === 'tree' ? 'lines' : page.zoom, file: page.zoom === 'file' ? h.path : page.file })
+    }, REST_ON_LINK)
   }
   const leave = () => {
+    clearTimeout(entering.current)
     clearTimeout(leaving.current)
-    leaving.current = window.setTimeout(() => setHover(null), 260)
+    leaving.current = window.setTimeout(() => setHover(null), LEAVE_LINK)
   }
-  const pinIt = (itemId: string, h: Hot) => {
-    lock.current = window.scrollY
+  const pinIt = (h: Hot, el?: Element) => {
+    clearTimeout(entering.current)
+    if (el) live.current = { el, key: hotKey(h) }
     const same = pin && hotKey(pin) === hotKey(h)
     setPin(same && window.innerWidth >= 1000 ? null : h)
-    setPeek(itemId === 'top')
     set({
-      cur: itemId,
       drawer: true,
       zoom: page.zoom === 'tree' ? 'lines' : page.zoom,
       file: page.zoom === 'file' ? h.path : page.file,
@@ -582,6 +860,9 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
 
   // The words of a part of the page, with its phrases and terms alive.
   const [explaining, setExplaining] = useState<Record<string, string>>({})
+  const askIdeaRef = useRef<(name: string) => boolean>(() => false)
+  // Where the link you reached for is: another with the same lines stays quiet.
+  const reachedFrom = useRef(current)
   const marking = (itemId: string): Marking => ({
     phrase: (target, words) => {
       const h = hotOf(target)
@@ -590,14 +871,23 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       return (
         <a
           href="#code"
-          className={`rf${hot && hotKey(hot) === key ? ' hot' : ''}`}
+          className={`rf${hot && hotKey(hot) === key && itemId === (hover || pin ? reachedFrom.current : current) ? ' hot' : ''}`}
           data-ref={key}
-          onMouseEnter={() => enter(itemId, h)}
+          onMouseEnter={(e) => {
+            reachedFrom.current = itemId
+            enter(h, e.currentTarget)
+          }}
           onMouseLeave={leave}
+          onFocus={(e) => {
+            reachedFrom.current = itemId
+            enter(h, e.currentTarget)
+          }}
+          onBlur={leave}
           onClick={(e) => {
             e.preventDefault()
             e.stopPropagation()
-            pinIt(itemId, h)
+            reachedFrom.current = itemId
+            pinIt(h, e.currentTarget)
           }}
         >
           {words}
@@ -608,12 +898,15 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       <button
         type="button"
         className={`tm${explaining[itemId] === name ? ' open' : ''}`}
+        title={v.ideas.find((i) => i.name.toLowerCase() === name.toLowerCase())?.what}
         aria-expanded={explaining[itemId] === name}
         onClick={(e) => {
           e.stopPropagation()
+          const idea = v.ideas.find((i) => i.name.toLowerCase() === name.toLowerCase())
+          // On a choice you're writing about, it's asked in your notes, and explained there.
+          if (askIdeaRef.current(idea?.name ?? name)) return
           const open = explaining[itemId] === name
           setExplaining((was) => ({ ...was, [itemId]: open ? '' : name }))
-          const idea = v.ideas.find((i) => i.name.toLowerCase() === name.toLowerCase())
           if (!open && (!idea?.explanation || idea.explanation.state === 'failed') && !sent) void act.explain(name).catch(() => {})
         }}
       >
@@ -626,20 +919,6 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       <Prose text={text} links="marked" />
     </MarkingContext.Provider>
   )
-  const inlineSaid = (itemId: string, text: string) => (
-    <MarkingContext.Provider value={marking(itemId)}>
-      {parse(text).map((n, i) => block(n, String(i), 'marked'))}
-    </MarkingContext.Provider>
-  )
-
-  const select = (itemId: string) => {
-    if (page.cur === itemId) return
-    lock.current = window.scrollY
-    setPeek(false)
-    setPin(null)
-    set({ cur: itemId, zoom: page.zoom === 'tree' ? 'lines' : page.zoom })
-  }
-  const cur = (itemId: string) => (page.cur === itemId ? ' cur' : '')
   const explanation = (itemId: string) => {
     const name = explaining[itemId]
     const idea = name ? v.ideas.find((i) => i.name.toLowerCase() === name.toLowerCase()) : undefined
@@ -647,145 +926,479 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     return <Explained name={name} idea={idea} act={act} onShut={() => setExplaining((was) => ({ ...was, [itemId]: '' }))} />
   }
 
-  // What adding lines would add, right now.
-  const adding = writing ? (pick ?? hot ?? byId.get(writing.id)?.refs[0] ?? null) : null
-  const addLabel = adding ? `Add ${adding.from === adding.to ? `line ${adding.from}` : `lines ${adding.from} to ${adding.to}`} to what you’re teaching` : null
+  // ---- what you write on each: kept here as it's written, and a choice's is saved a moment after.
+  const noteHandle = useRef<WriterHandle | null>(null)
+  const notebookText = useRef(new Map<string, string>())
+  const opened = useRef('')
+  const saving = useRef(new Map<string, number>())
+  const draftSaving = useRef(0)
+  const saveNow = useCallback(async (title: string, leaving = false) => {
+    const timer = saving.current.get(title)
+    if (timer === undefined) return
+    clearTimeout(timer)
+    saving.current.delete(title)
+    await act.notes(title, notebookText.current.get(title) ?? '', leaving).catch(() => {})
+    // Whichever `act` was current: only `id` matters to it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+  const keepNote = (s: Step, text: string) => {
+    notebookText.current.set(s.title, text)
+    if (s.kind !== 'choice') {
+      // What you're writing on a correction, or a part it didn't follow, keeps itself until it's taught.
+      const t = s.t
+      if (!t || t.taught) return
+      clearTimeout(draftSaving.current)
+      draftSaving.current = window.setTimeout(() => void act.teach({ key: t.key, words: text, taught: false, target: t.skill.name }).catch(() => {}), 600)
+      return
+    }
+    clearTimeout(saving.current.get(s.title))
+    saving.current.set(s.title, window.setTimeout(() => void saveNow(s.title), 500))
+  }
+  useEffect(() => {
+    const all = () => [...saving.current.keys()].forEach((title) => void saveNow(title, true))
+    const hidden = () => {
+      if (document.hidden) all()
+    }
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', all)
+    return () => {
+      document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('pagehide', all)
+      all()
+    }
+  }, [saveNow])
+  const startOf = (s: Step) => notebookText.current.get(s.title) ?? (s.a ? (firstText(s.a) || (s.t?.taught ? s.t.words : '')) : (s.t?.words ?? ''))
 
+  // ---- what's past reads as a line each.
+  const saidOf = (s: Step) => {
+    if (sayings[s.id] != null) return sayings[s.id]
+    if (s.t?.taught) return lineOf(s.t.words)
+    const asks = s.a?.questions ?? []
+    if (asks.length) return `? ${asks[asks.length - 1].question}`
+    if (s.c ? !s.c.left : order.indexOf(s.id) >= passed) return ''
+    return s.kind === 'caught' ? 'Only here' : 'No view'
+  }
+  const rect = (el: Element | null | undefined) => el?.getBoundingClientRect()
+  const writtenLine = () => rect(document.querySelector('.st.now .cm-line'))
+  const lineAt = (sid: string) => () => document.querySelector(`[data-item="${sid}"] .cs`)
+  const pageAt = () => () => document.querySelector('.st.now .cm-line')
+
+  // ---- saying what you think, and going on.
+  /** Takes in what's written on a step: what's taught is what's selected, or all of it but your questions. False when it can't be. */
+  const take = (s: Step): boolean => {
+    const view = noteHandle.current?.view()
+    if (!view || sent) return true
+    const text = view.state.doc.toString()
+    const sel = view.state.selection.main
+    const chosen = sel.empty ? '' : view.state.sliceDoc(sel.from, sel.to).trim()
+    // A ? asks only on a choice: elsewhere there's nothing to ask, and it's only words.
+    const written = text.split('\n').filter((l) => !s.a || !/^\s*\?/.test(l)).join('\n').trim()
+    const words = chosen || written
+    const t = s.t
+    // What your agent suggested becomes yours once you've changed it.
+    if (s.a?.questions.some((q) => words && q.suggests?.toLowerCase().includes(words.replace(/\.$/, '').toLowerCase()))) {
+      setBlocked('Change it to your own words to teach it.')
+      return false
+    }
+    setBlocked('')
+    if (s.a) {
+      for (const line of text.split('\n')) {
+        const m = /^\s*\?\s*(\S.*)$/.exec(line)
+        if (m && !s.a.questions.some((q) => q.question.trim().toLowerCase() === m[1].trim().toLowerCase()) && !v.ideas.some((i) => ideaQuestion(i.name) === m[1].trim())) void act.look(s.a.n, m[1].trim()).catch(() => {})
+      }
+      void saveNow(s.title)
+    }
+    if (t) {
+      const canTeach = words && saysSomething(words)
+      if (canTeach && (chosen || text !== opened.current || !t.taught)) {
+        void act.teach({ key: t.key, words, taught: true, target: t.skill.new ? (t.skill.name || 'new') : t.skill.name }).catch(() => {})
+        if (s.c?.left) void act.leave(s.c.id, false).catch(() => {})
+      } else if (!words && t.taught) {
+        void act.teach({ key: t.key, words: '', taught: false, target: null }).catch(() => {})
+      }
+      if (!words && s.c && !s.c.left) void act.leave(s.c.id, true).catch(() => {})
+      const asks = s.a ? text.split('\n').filter((l) => /^\s*\?/.test(l)) : []
+      setSayings((was) => ({ ...was, [s.id]: words ? lineOf(words) : asks.length ? asks[asks.length - 1].trim() : s.kind === 'caught' ? 'Only here' : 'No view' }))
+    }
+    return true
+  }
+  const moveOn = () => {
+    clearTimeout(draftSaving.current)
+    const n = Math.min(order.length - 1, at + 1)
+    setAt(n)
+    setPassed(n)
+    set({ zoom: 'lines' })
+    void act.reach(n).catch(() => {})
+  }
+  const backToPlace = (keep: boolean) => {
+    const s = editing ? byId.get(editing) : undefined
+    if (s && keep) {
+      if (!take(s)) return
+      fly(lineOf(noteHandle.current?.value() ?? ''), writtenLine(), lineAt(s.id), [18, 15])
+    }
+    if (s && !keep) {
+      notebookText.current.set(s.title, opened.current)
+      if (s.kind === 'choice') keepNote(s, opened.current)
+    }
+    setEditing(null)
+  }
+  const done = () => {
+    if (editing) return backToPlace(true)
+    if (!step) return
+    if (!take(step)) return
+    fly(lineOf(noteHandle.current?.value() ?? ''), writtenLine(), lineAt(step.id), [18, 15])
+    notebookText.current.set(step.title, noteHandle.current?.value() ?? '')
+    moveOn()
+  }
+  const open = (sid: string) => {
+    if (sid === editing) return
+    if (sid === place) return backToPlace(true)
+    const s = byId.get(sid)
+    if (!s) return
+    if (editing) {
+      const was = byId.get(editing)
+      if (was && !take(was)) return
+    }
+    const words = startOf(s)
+    fly(lineOf(words) || saidOf(s), rect(document.querySelector(`[data-item="${sid}"] .cs`)), pageAt(), [15, 18])
+    setEditing(sid)
+    set({ zoom: 'lines', drawer: false })
+  }
+  const endHere = () => {
+    if (editing) {
+      const was = byId.get(editing)
+      if (was && !take(was)) return
+      setEditing(null)
+    } else if (step && noteHandle.current?.value() !== opened.current && !take(step)) return
+    // What you hadn't touched stays unanswered, as you left it.
+    setAt(order.length - 1)
+  }
+  const stepBy = useCallback((by: number) => {
+    if (page.zoom === 'file' || page.full) {
+      const was = filesOrder.findIndex((f) => f.path === page.file)
+      const next = filesOrder[(was + by + filesOrder.length) % filesOrder.length]
+      if (next) set({ zoom: 'file', file: next.path })
+      setPin(null)
+      setHover(null)
+      return
+    }
+    const ids = order.slice(0, at + 1).filter((x) => x !== STOP && x !== END)
+    const here = ids.indexOf(current)
+    const to = ids[here < 0 ? (by < 0 ? ids.length - 1 : -1) : here + by]
+    if (to) return open(to)
+    if (by < 0 && here === 0) setTopOpen(true)
+    // What's read as it's called.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, filesOrder, order, at, current, editing, place])
+  const skillOptions = useMemo<SkillTarget[]>(() => [
+    ...v.skills,
+    ...(step?.t && step.t.skill.name !== 'new' && !v.skills.some((s) => s.name === step.t?.skill.name) ? [step.t.skill] : []),
+    { name: 'new', title: 'a new skill', new: true },
+  ], [v.skills, step])
+  const changeSkill = () => {
+    const t = step?.t
+    if (!t || sent || !skillOptions.length) return
+    const next = skillOptions[(skillOptions.findIndex((s) => s.name === t.skill.name) + 1) % skillOptions.length]
+    void act.teach({ key: t.key, words: t.words, taught: t.taught, target: next.name }).catch(() => {})
+  }
+  const onlyHere = () => {
+    if (!step?.c) return
+    noteHandle.current?.view()?.dispatch({ changes: { from: 0, to: noteHandle.current?.value().length ?? 0, insert: '' } })
+    done()
+  }
+  const send = () => {
+    if (sending || updating || sent) return
+    setSending(true)
+    void act.send().catch(() => {}).finally(() => setSending(false))
+  }
+  const [sending, setSending] = useState(false)
+
+  // ---- an idea named in what you're on is asked about in your notes, and explained there.
+  askIdeaRef.current = (name) => {
+    if (!step?.a || sent) return false
+    const line = `? ${ideaQuestion(name)}`
+    const view = noteHandle.current?.view()
+    if (!view) return false
+    if (!view.state.doc.toString().includes(line)) {
+      const end = view.state.doc.length
+      const insert = `${end ? '\n\n' : ''}${line}`
+      view.dispatch({ changes: { from: end, insert }, selection: { anchor: end + insert.length }, scrollIntoView: true, userEvent: 'input' })
+    }
+    view.focus()
+    return true
+  }
+
+  // More work handed over while you're in this one: it waits till you want it.
+  const [moreCame, setMoreCame] = useState<string | null>(null)
+  const updatingRef = useRef(updating)
+  updatingRef.current = updating
+  useEffect(() => {
+    // A moment later, as more on this same work brings this one up to date instead.
+    const on = (e: Event) => {
+      const to = (e as CustomEvent<string>).detail
+      setTimeout(() => {
+        if (!updatingRef.current) setMoreCame(to)
+      }, 500)
+    }
+    window.addEventListener('kelve-more-work', on)
+    return () => window.removeEventListener('kelve-more-work', on)
+  }, [])
+
+  // ---- a key for everything: a letter alone, or with Option while writing.
+  const flowKeys = useRef<(e: KeyboardEvent) => void>(() => {})
+  flowKeys.current = (e) => {
+    if (e.metaKey || e.ctrlKey || e.defaultPrevented) return
+    const typing = e.target instanceof Element && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
+    if ((e.code === 'Minus' || e.code === 'Equal') && (!typing || e.altKey) && !page.full && window.innerWidth >= 1000) {
+      e.preventDefault()
+      return setWidth('code', Math.max(340, Math.min(codeWidth + (e.code === 'Minus' ? -40 : 40), window.innerWidth - 420)))
+    }
+    if (e.key === 'Escape' && editing && !page.full) {
+      e.preventDefault()
+      return backToPlace(false)
+    }
+    const { key, held } = keyOf(e)
+    if (e.altKey && !held) return
+    if (!held && typing) return
+    if (e.target instanceof Element && e.target.closest('button, a') && (key === 'Enter' || key === ' ')) return
+    const onStop = place === STOP && !editing
+    const onEnd = place === END && !editing
+    if (key === 'Enter' || key === ' ') {
+      if (onStop) moveOn()
+      else if (onEnd && key === 'Enter') send()
+      else if (key === 'Enter') noteHandle.current?.focus()
+      else return
+    } else if (key === 'e' && !onEnd) endHere()
+    else if (key === 'k' && step) changeSkill()
+    else if (key === 'o' && step?.c) onlyHere()
+    else if (key === 's' && onEnd) send()
+    else if (key === 'w' && !steps.length && !v.askedHow && !sent) void act.askHow().catch(() => {})
+    else return
+    e.preventDefault()
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => flowKeys.current(e)
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+
+  // ---- what the foot says ⌘↵ will do, as it changes.
+  const footRef = useRef<HTMLButtonElement>(null)
+  const mood = useCallback(() => {
+    const el = footRef.current
+    const view = noteHandle.current?.view()
+    if (!el || !view) return
+    const text = view.state.doc.toString()
+    const sel = view.state.selection.main
+    const has = text.split('\n').some((l) => l.trim() && (currentKind.current !== 'choice' || !/^\s*\?/.test(l)))
+    el.dataset.m = editingRef.current ? 'edit' : !sel.empty ? 'sel' : !text.trim() ? (currentKind.current === 'caught' ? 'only' : 'empty') : has ? 'text' : 'ask'
+  }, [])
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+  const currentKind = useRef(step?.kind)
+  currentKind.current = step?.kind
+  useLayoutEffect(() => {
+    opened.current = step ? startOf(step) : ''
+    setBlocked('')
+    // What it opened with, each time it's opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current])
+  useEffect(() => {
+    document.addEventListener('selectionchange', mood)
+    return () => document.removeEventListener('selectionchange', mood)
+  }, [mood])
+  useEffect(() => {
+    requestAnimationFrame(mood)
+  })
+
+  const noteActs: NotebookActs = {
+    ask: (n, question) => act.look(n, question),
+    forget: (n, research) => act.forget(n, research),
+    explain: (idea) => act.explain(idea),
+    know: (idea) => act.know(idea),
+  }
+  const nth = step ? steps.indexOf(step) : -1
+  const placeholder = step?.kind === 'caught' ? 'What should I do every time?' : nth === 0 ? 'What you’d teach me, in your own words' : nth === 1 && step?.a ? 'Start a line with ? to ask me first' : 'In your own words'
+  const writer = step && (
+    <div className="w-at">
+      <NotePage
+        key={step.id}
+        a={step.a ?? null}
+        title={step.title}
+        value={startOf(step)}
+        placeholder={placeholder}
+        ideas={v.ideas}
+        acts={noteActs}
+        handle={noteHandle}
+        autoFocus={!page.full && page.zoom === 'lines'}
+        onChange={(text) => {
+          keepNote(step, text)
+          fit()
+          mood()
+        }}
+        onCommit={done}
+        onLeave={() => {
+          // Esc: out of full width first, then out of what you went back to.
+          if (page.full) set({ full: false })
+          else if (editing) backToPlace(false)
+          else noteHandle.current?.view()?.contentDOM.blur()
+        }}
+      />
+      {blocked && <p className="nb-hint" role="alert">{blocked}</p>}
+      <div className="only-touch">
+        <button type="button" onClick={() => noteHandle.current?.view()?.dispatch({ changes: { from: 0, to: noteHandle.current?.value().length ?? 0, insert: '' } })}>{step.kind === 'caught' ? 'Only here' : 'No view'}</button>
+        <button type="button" onClick={done}>Done</button>
+        {!sent && step.t && <button type="button" onClick={changeSkill}>Change skill: {step.t.skill.title}</button>}
+        {!sent && <button type="button" onClick={endHere}>End here</button>}
+      </div>
+    </div>
+  )
+
+  const taught = allTaught(v)
+  const answered = (s: Step) => !!(s.t?.taught || s.a?.questions.length)
+  const noView = steps.filter((s) => !answered(s) && (s.c ? s.c.left : order.indexOf(s.id) < passed))
+  const notReached = steps.filter((s) => !answered(s) && !s.c && order.indexOf(s.id) >= passed).length
+  const asks = steps.flatMap((s) => (s.a?.questions ?? []).map((q) => ({ s, q })))
+  const followedParts = v.used.filter((u) => u.followed === 'followed')
+  const nothing = !steps.length
+  const showEnd = place === END && !editing
   // Each decision and choice beside its first line, in the whole file.
   const note = (n: DiffNote) => {
-    const d = (n.approach ? v.approach : v.decisions).find((x) => x.n === n.n)
-    const itemId = `${n.approach ? 'a' : 'd'}${n.n}`
-    const word = n.approach ? (d?.teaching?.taught ? 'Taught' : '') : d?.choice === 'agree' ? 'Accepted' : d?.choice === 'change' ? 'To redo' : ''
+    const a = v.approach.find((x) => x.n === n.n)
+    const itemId = `a${n.n}`
     return (
-      <div className={`nt${cur(itemId)}`}>
-        <button type="button" className="nt-t" onClick={() => go(itemId)}><span className="pixel" aria-hidden="true" />{n.approach ? '' : `${n.n}. `}{n.title}</button>
-        {word && <span className="nt-w">{word}</span>}
-        {!word && !sent && !n.approach && (
-          <>
-            <button type="button" className="tb" onClick={() => void act.decide(n.n, 'agree').catch(() => {})}>Accept</button>
-            <button type="button" className="tb" onClick={() => go(itemId)}>Change</button>
-          </>
-        )}
-        {!word && !sent && n.approach && <button type="button" className="tb" onClick={() => go(itemId)}>Teach your agent</button>}
+      <div className={`nt${current === itemId ? ' cur' : ''}`}>
+        <button type="button" className="nt-t" onClick={() => open(itemId)}><span className="pixel" aria-hidden="true" />{n.title}</button>
+        {a?.teaching?.taught && <span className="nt-w">Taught</span>}
       </div>
     )
   }
-
-  const openDecisions = v.decisions.filter((d) => d.choice == null)
-  const changes = v.decisions.filter((d) => d.choice === 'change')
-  const [showAll, setShowAll] = useState(false)
-  const rolled = !sent && v.decisions.length > 0 && openDecisions.length === 0 && !showAll
-  const taughtCount = allTaught(v).length
-  const choices = v.approach.length
-  const groupOf = (title: string) => v.decisions.filter((d) => d.group === title)
-  const ungrouped = v.decisions.filter((d) => !d.group || !v.parts.some((p) => p.title === d.group))
-  const [sending, setSending] = useState(false)
-  const jump = (at: string) => (e: React.MouseEvent) => {
-    e.preventDefault()
-    document.getElementById(at)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // What adding lines would add, right now.
+  const adding = step ? (pick ?? pin ?? step.refs[0] ?? step.own[0] ?? null) : null
+  const addLabel = adding ? `Add ${adding.from === adding.to ? `line ${adding.from}` : `lines ${adding.from} to ${adding.to}`} to your notes` : null
+  const addLines = () => {
+    if (!adding || !step) return
+    void linesOf(from, local, adding).then((got) => {
+      if (got) noteHandle.current?.insertCode(got.code, got.lang, got.label)
+      noteHandle.current?.focus()
+      window.getSelection()?.removeAllRanges()
+      setPick(null)
+    })
   }
-  const decisionProps = { act, sent, cur, select, said, explanation, setWriting, writing }
 
   return (
-    <div className={`dt${page.full ? ' wide' : ''}`}>
+    <div className={`dt flow${page.full ? ' wide' : ''}${showEnd ? ' ending' : ''}`} style={widths.code ? { gridTemplateColumns: `minmax(0, 1fr) ${codeWidth}px` } : undefined}>
       <main className="rd">
         <div className="read-in">
+          {updating && <p className="db-updating">I’m bringing this up to date. Carry on: what you’ve done stays.</p>}
           {v.example && <p className="db-example">An example to try. Nothing here changes your skills.</p>}
-          <header data-item="top" onClick={() => select('top')}>
-            <h1>{v.title}</h1>
-            <div className="sum">{said('top', v.did)}</div>
-            {!sent && (v.decisions.length > 0 || choices > 0) && (
-              <div className="arrive">
-                <Agent move="idle">
-                  <p>
-                    {v.decisions.length > 0 && choices > 0 && <>Two things for you: <a href="#job-1" className="lk" onClick={jump('job-1-at')}>{v.decisions.length === 1 ? '1 decision' : `${v.decisions.length} decisions`} to accept or change</a>, and <a href="#job-2" className="lk" onClick={jump('job-2-at')}>{choices === 1 ? '1 choice' : `${choices} choices`} worth a second look</a>.</>}
-                    {v.decisions.length > 0 && choices === 0 && <><a href="#job-1" className="lk" onClick={jump('job-1-at')}>{v.decisions.length === 1 ? '1 decision' : `${v.decisions.length} decisions`} to accept or change</a>.</>}
-                    {v.decisions.length === 0 && choices > 0 && <><a href="#job-2" className="lk" onClick={jump('job-2-at')}>{choices === 1 ? '1 choice' : `${choices} choices`} worth a second look</a>.</>}
-                  </p>
-                </Agent>
-              </div>
-            )}
+          <header className={`sum-h${at > 0 && !topOpen ? ' past' : ''}`} data-item="top">
+            <button type="button" className="colline" onClick={() => setTopOpen(true)}><b>{v.title}</b></button>
+            <div className="fullw"><div className="fullin">
+              <h1>{v.title}</h1>
+              <div className="sum">{said('top', v.did)}</div>
+              {explanation('top')}
+            </div></div>
           </header>
 
-          {(v.decisions.length > 0 || v.parts.length > 0 || v.how) && (
-            <section className="job" id="job-1-at" aria-labelledby="job-1">
-              <div className="job-h">
-                <h2 id="job-1">What I did</h2>
-                {v.decisions.length > 0 && !sent && <p>Accept it, or change it. A change redoes this work, and that’s all.</p>}
-                {!sent && openDecisions.length > 0 && v.decisions.length > 1 && (
-                  <button type="button" className="pa strong" onClick={() => void act.agreeRest().catch(() => {})}>
-                    {openDecisions.length === v.decisions.length ? `Accept all ${v.decisions.length}` : 'Accept the rest'}
-                  </button>
-                )}
-              </div>
-              {v.parts.length === 0 && v.how && <div className="pt" data-item="how-all"><div className="part-how">{said('top', v.how)}</div></div>}
-              {rolled && (
-                <div className="rolled">
-                  <span>{changes.length ? `${v.decisions.length - changes.length} accepted, and ${changes.length} to redo.` : `All ${v.decisions.length} accepted.`}</span>
-                  <button type="button" className="pa" onClick={() => setShowAll(true)}>Show them</button>
-                </div>
-              )}
-              {v.parts.map((p, i) => (
-                <div key={p.title}>
-                  {!rolled && (
-                    <div className={`pt${cur(`p${i}`)}`} data-item={`p${i}`} onClick={() => select(`p${i}`)}>
-                      <span className="pip" aria-hidden="true" />
-                      <h3>{p.title}</h3>
-                      <div className="part-how">{inlineSaid(`p${i}`, p.how)}</div>
+          {order.slice(0, at + 1).map((x) => {
+            if (x === END) return null
+            if (x === STOP) {
+              return editing || place !== STOP ? null : (
+                <section key={x} className="st now" data-item="stop">
+                  <div className="fullw"><div className="fullin">
+                    <p className="st-p">{stop?.words}</p>
+                    <div className="st-go">
+                      <button type="button" className="pa strong" onClick={moveOn}>Go on<Key k="Enter" /></button>
+                      <button type="button" className="pa" onClick={endHere}>Leave them<Key k="e" /></button>
                     </div>
-                  )}
-                  {groupOf(p.title).filter((d) => !rolled || d.choice === 'change').map((d) => <DecisionItem key={d.n} d={d} {...decisionProps} />)}
-                </div>
-              ))}
-              {ungrouped.filter((d) => !rolled || d.choice === 'change').map((d) => <DecisionItem key={d.n} d={d} {...decisionProps} />)}
-            </section>
-          )}
-
-          {(v.approach.length > 0 || v.caught.length > 0 || v.used.length > 0) && (
-            <section className="job" id="job-2-at" aria-labelledby="job-2">
-              <div className="job-h">
-                <h2 id="job-2">How I went about it</h2>
-                {!sent && <p>What you teach me here, I keep. Leave any of them: nothing goes into a skill unless you teach it.</p>}
-              </div>
-              {v.caught.map((c) => <Caught key={c.id} c={c} skills={v.skills} act={act} sent={sent} cur={cur} select={select} said={said} setWriting={setWriting} writing={writing} />)}
-              {v.approach.map((a) => <Approach key={a.n} a={a} skills={v.skills} act={act} sent={sent} cur={cur} select={select} said={said} explanation={explanation} setWriting={setWriting} writing={writing} />)}
-              {v.used.length > 0 && (
-                <section className={`skills${cur('skills')}`} data-item="skills" onClick={() => select('skills')}>
-                  <span className="pip" aria-hidden="true" />
-                  <h3>What I used from your skills</h3>
-                  {v.used.map((u) => <Used key={`${u.skill.name}:${u.heading}`} u={u} skills={v.skills} act={act} sent={sent} said={said} setWriting={setWriting} writing={writing} />)}
+                  </div></div>
                 </section>
+              )
+            }
+            const s = byId.get(x)
+            if (!s) return null
+            const now = x === current && !showEnd
+            return (
+              <section key={x} className={`st ${now ? 'now' : 'past'}`} data-item={x}>
+                <button type="button" className="colline" tabIndex={now ? -1 : 0} onClick={() => open(x)}><b>{s.title.replaceAll('`', '')}</b><span className="cs">{saidOf(s)}</span></button>
+                <div className="fullw"><div className="fullin">
+                  <h3 className="st-t"><TitleWords text={s.title} /></h3>
+                  {s.why && <div className="st-p">{said(x, s.why)}</div>}
+                  {s.could && <p className="st-p quiet">{s.could}</p>}
+                  {explanation(x)}
+                  <div className="st-ask"><Agent move="idle"><p className="ask-q">{s.ask}</p></Agent></div>
+                  {now && writer}
+                </div></div>
+              </section>
+            )
+          })}
+
+          {showEnd && (
+            <section className="fin2" data-item="end">
+              {nothing ? (
+                <>
+                  <p className="fi">{v.askedHow ? 'I looked again, and there’s nothing here worth teaching.' : 'Nothing to teach this time: I made no choice here you’d have a view on.'}</p>
+                  {!v.askedHow && !sent && <button type="button" className="pa strong" onClick={() => void act.askHow().catch(() => {})}>Ask what else I chose<Key k="w" /></button>}
+                </>
+              ) : (
+                <>
+                  <h2 className="sm-t">{sent ? 'Sent to your agent' : taught.length ? 'What you taught me' : 'Nothing taught this time'}</h2>
+                  {steps.filter((s) => s.t?.taught).map((s) => (
+                    <div key={s.id} className="endr" onClick={() => open(s.id)}>
+                      <Words text={s.t?.words ?? ''} />
+                      <span>In {s.t?.skill.name === 'new' ? 'a new skill' : `${s.t?.skill.new ? 'a new' : 'your'} ${s.t?.skill.title} skill`}.</span>
+                    </div>
+                  ))}
+                  {asks.map(({ s, q }) => (
+                    <div key={q.id} className="endr quietly" onClick={() => open(s.id)}>
+                      <p className="y">? {q.question}</p>
+                      <span>{q.markdown ? 'I looked into this.' : 'I’ll answer next time I work.'}</span>
+                    </div>
+                  ))}
+                  {noView.map((s) => (
+                    <div key={s.id} className="endr quietly" onClick={() => open(s.id)}>
+                      <p className="y">{s.title.replaceAll('`', '')}</p>
+                      <span>{s.kind === 'caught' ? 'Only here, so I don’t carry it on.' : 'No view, so I carry on as I am.'}</span>
+                    </div>
+                  ))}
+                  {notReached > 0 && <p className="fi">You didn’t get to {notReached === 1 ? '1 more' : `${notReached} more`}. Nothing is taught from {notReached === 1 ? 'it' : 'them'}, and the work doesn’t change.</p>}
+                  {taught.length > 0 && !sent && <p className="fi">That’s {taught.length === 1 ? 'one thing' : `${taught.length} things`} a standard agent was never told.</p>}
+                  {v.onSend.filter((o) => !o.text.startsWith('Nothing goes into')).map((o) => (
+                    <p key={o.text} className="fi">{o.text}{sent && o.action && o.to && o.to !== `debrief/${v.id}` && <> <a className="pa" href={hrefOf(o.to, example)}>{o.action}</a></>}</p>
+                  ))}
+                </>
+              )}
+              {!sent && <button type="button" className="send" disabled={sending || updating} onClick={send}><span>{taught.length ? 'Send to your agent' : 'Done with this'}</span><Key k="s" /></button>}
+              {followedParts.length > 0 && (
+                <div className="held" data-item="held">
+                  <h3>What held from your skills</h3>
+                  {followedParts.map((u) => (
+                    <div key={`${u.skill.name}:${u.heading}`} className="us">
+                      <p>{u.heading} <span className="of">{u.skill.title}.</span></p>
+                      {u.how && <div className="of ofr">{said('held', u.how)}</div>}
+                    </div>
+                  ))}
+                </div>
               )}
             </section>
           )}
-
-          <section className="fin" id="fin" aria-labelledby="fin-h">
-            <h2 id="fin-h">{sent ? 'Sent to your agent' : 'When you send this'}</h2>
-            <Agent move={taughtCount ? 'happy' : 'idle'} className="fin-t">
-              {v.onSend.map((o) => (
-                <p key={o.text}>{o.text}{sent && o.action && o.to && o.to !== `debrief/${v.id}` && <> <a className="pa" href={hrefOf(o.to, example)}>{o.action}</a></>}</p>
-              ))}
-              {taughtCount > 0 && !sent && <p className="bd">Got it. That’s {taughtCount === 1 ? '1 thing' : `${taughtCount} things`} a standard agent was never told.</p>}
-              {!sent && (
-                <div className="btns">
-                  <button
-                    type="button"
-                    className="btn btn-p"
-                    disabled={sending}
-                    onClick={() => {
-                      setSending(true)
-                      void act.send().catch(() => {}).finally(() => setSending(false))
-                    }}
-                  >
-                    {openDecisions.length ? 'Accept the rest and send' : 'Send to your agent'}
-                  </button>
-                  <a className="pa" href={hrefOf('', example)}>Finish later</a>
-                </div>
-              )}
-            </Agent>
-          </section>
         </div>
       </main>
+
+      {!showEnd && !page.full && (
+        <div className="foot">
+          {step && (
+            <button ref={footRef} type="button" className="done" data-m="empty" onClick={done}>
+              <span className="dw dw-empty">Next</span><span className="dw dw-only">Only here</span><span className="dw dw-text">Teach this</span><span className="dw dw-ask">Ask this</span><span className="dw dw-sel">Teach these words</span><span className="dw dw-edit">Keep this</span>
+              <kbd aria-hidden="true" data-w={COMMIT}>{COMMIT}</kbd>
+            </button>
+          )}
+          {!sent && <button type="button" onClick={endHere}>End here<Key k="e" /></button>}
+          {!sent && step?.c && <button type="button" onClick={onlyHere}>Only here<Key k="o" /></button>}
+          {!sent && step?.t && <button type="button" onClick={changeSkill}>Change skill: {step.t.skill.title}<Key k="k" /></button>}
+        </div>
+      )}
 
       <Viewer
         from={from}
@@ -793,16 +1406,14 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
         change={whole}
         item={item}
         hot={hot}
-        refs={byId.get(page.cur)?.refs ?? []}
-        spot={!!hover}
+        refs={item?.refs ?? []}
         zoom={page.zoom}
         file={page.file ?? (page.zoom === 'file' ? (hot?.path ?? item?.view[0]?.path ?? filesOrder[0]?.path ?? null) : null)}
         full={page.full}
         drawer={page.drawer}
-        addLabel={addLabel}
-        ideas={v.ideas}
-        ideaActs={(i) => <IdeaAct i={i} act={act} sent={sent} />}
-        back={page.cur !== 'top' && byId.get(page.cur) ? { label: `Back to ${byId.get(page.cur)?.n ? `${byId.get(page.cur)?.n}. ` : ''}${byId.get(page.cur)?.title}`, go: () => { set({ full: false }); go(page.cur) } } : null}
+        addLabel={null}
+        canAdd={!!addLabel && !!step}
+        back={step && page.zoom === 'file' ? { label: `Back to ${step.title}`, go: () => set({ full: false, zoom: 'lines' }) } : null}
         onZoom={(z) => {
           const file = hot?.path ?? page.file ?? item?.view[0]?.path ?? filesOrder[0]?.path ?? null
           set({ zoom: z, file: z === 'file' ? file : page.file })
@@ -819,28 +1430,47 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
         }}
         onFull={(full) => set({ full, zoom: full && page.zoom !== 'file' ? 'file' : page.zoom, file: page.file ?? hot?.path ?? item?.view[0]?.path ?? filesOrder[0]?.path ?? null })}
         onDrawer={(drawer) => set({ drawer })}
-        onStep={step}
+        onStep={stepBy}
         onHover={(h) => {
+          // Selecting lines, nothing else moves under the mouse.
+          if (selecting.current || pick) return
           clearTimeout(leaving.current)
           if (h) setHover(h)
           else leave()
         }}
-        onPin={(h) => pinIt(page.cur, h)}
-        onAdd={() => {
-          if (!adding || !writing) return
-          void linesOf(from, local, adding).then((got) => {
-            if (got) writing.handle.current?.insertCode(got.code, got.lang, got.label)
-            setPick(null)
-          })
-        }}
+        onPin={(h) => pinIt(h)}
+        onAdd={addLines}
         onCopy={() => {
-          void navigator.clipboard?.writeText(location.href)
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1600)
+          void navigator.clipboard?.writeText(location.href).then(() => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1600)
+          }, () => {})
         }}
         copied={copied}
         note={note}
+        grip={<Grip width={codeWidth} set={(w) => setWidth('code', w)} label="The width of the code" />}
       />
+      {pick && step && addLabel && (
+        <button
+          type="button"
+          className="btn btn-s btn-sm sel-add"
+          style={{ left: Math.max(12, Math.min(pick.x - 40, window.innerWidth - 340)), top: pick.y > window.innerHeight - 70 ? pick.y - 48 : pick.y + 14 }}
+          aria-keyshortcuts="i"
+          onMouseDown={(e) => {
+            e.preventDefault()
+            addLines()
+          }}
+        >
+          {addLabel}<Key k="i" />
+        </button>
+      )}
+      {moreCame && (
+        <div className="more-came" role="status">
+          <span>Your agent handed over more work.</span>
+          <a href={moreCame}>Open it</a>
+          <button type="button" onClick={() => setMoreCame(null)}>Not now</button>
+        </div>
+      )}
       <svg id="thread" ref={threadRef} aria-hidden="true"><path /><circle r="2.5" cx="-20" cy="-20" /><circle r="2.5" cx="-20" cy="-20" /></svg>
     </div>
   )
@@ -877,132 +1507,13 @@ function Words({ text }: { text: string }) {
 /** Whether words can be taught: there's something said, not only code. */
 const saysSomething = (words: string) => words.replace(/```[\s\S]*?(```|$)/g, '').trim().length > 0
 
-type WritingProps = {
-  setWriting: (w: { id: string; handle: RefObject<WriterHandle | null> } | null) => void
-  writing: { id: string; handle: RefObject<WriterHandle | null> } | null
-}
-
-/** Teaching your agent, straight in the page: the caret is simply there. */
-function Teach({ itemId, t, skills, act, placeholder, asIs, from, doneLine, ...w }: WritingProps & {
-  itemId: string
-  t: TeachingView
-  skills: SkillTarget[]
-  act: Act
-  placeholder: string
-  /** It may be taught as it stands: they're the person's own words. */
-  asIs?: boolean
-  /** Words offered to begin from, not theirs until they change them. */
-  from?: string
-  doneLine?: string
-  onShut: () => void
-}) {
-  const [words, setWords] = useState(t.words)
-  const [target, setTarget] = useState<string | null>(t.skill.name)
-  const [menu, setMenu] = useState(false)
-  const handle = useRef<WriterHandle | null>(null)
-  const saving = useRef(0)
-  const keep = (text: string, chosen: string | null) => {
-    clearTimeout(saving.current)
-    saving.current = window.setTimeout(() => {
-      void act.teach({ key: t.key, words: text, taught: false, redo: false, target: chosen }).catch(() => {})
-    }, 600)
-  }
-  useEffect(() => () => clearTimeout(saving.current), [])
-  useEffect(() => {
-    w.setWriting({ id: itemId, handle })
-    return () => w.setWriting(null)
-    // While it's open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemId])
-  const same = from != null && words.trim() === from.trim()
-  const canTeach = (asIs || !same) && saysSomething(words)
-  const hint = same && !asIs ? 'Change it to your own words to teach it.' : words.trim() && !saysSomething(words) ? 'Say what it should do with that code.' : ''
-  const teachIt = () => {
-    if (!canTeach) return
-    clearTimeout(saving.current)
-    void act.teach({ key: t.key, words: handle.current?.value() ?? words, taught: true, redo: false, target }).catch(() => {})
-    w.onShut()
-  }
-  const name = skills.find((s) => s.name === target)?.title ?? (target === 'new' ? 'a new' : t.skill.title)
-  const options = [...skills.map((s) => [s.name, s.title]), ...(skills.some((s) => s.name === t.skill.name) || t.skill.name === 'new' ? [] : [[t.skill.name, t.skill.title]]), ['new', 'A new skill']]
-  return (
-    <div className="writing">
-      <Writer
-        ref={handle}
-        value={t.words}
-        placeholder={placeholder}
-        label="What you’re teaching your agent"
-        autoFocus
-        minLines={1}
-        onChange={(text) => {
-          setWords(text)
-          keep(text, target)
-        }}
-        onCommit={teachIt}
-        onLeave={w.onShut}
-        onBlur={() => {
-          if (!(handle.current?.value() ?? words).trim() && !t.words.trim()) w.onShut()
-        }}
-      />
-      {words.trim() && (
-        <div className="ed-row">
-          {canTeach && <span className="ed-go"><button type="button" className="pa strong" onMouseDown={(e) => { e.preventDefault(); teachIt() }}>Teach it</button><span className="sc">Cmd+Enter</span></span>}
-          {hint && <span className="ed-hint">{hint}</span>}
-          <span className="goes">Goes in {target === 'new' ? '' : 'your '}<span className="goes-m">
-            <button type="button" className="goes-n" aria-expanded={menu} onMouseDown={(e) => { e.preventDefault(); setMenu(!menu) }}>{name}</button>
-            {menu && (
-              <span className="slash menu" role="listbox">
-                {options.map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="option"
-                    aria-selected={value === target}
-                    className={`sl${value === target ? ' on' : ''}`}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      setTarget(value)
-                      setMenu(false)
-                      keep(words, value)
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </span>
-            )}
-          </span> skill</span>
-        </div>
-      )}
-      {doneLine}
-    </div>
-  )
-}
-
-/** What's been taught, reading back: click it to change it. */
-function Taught({ t, act, sent, onEdit, redo }: { t: TeachingView; act: Act; sent: boolean; onEdit: () => void; redo: boolean }) {
-  const where = t.skill.name === 'new' ? 'a new skill' : t.skill.new ? `a new ${t.skill.title} skill` : `your ${t.skill.title} skill`
-  return (
-    <div className="writing">
-      <div onClick={sent ? undefined : onEdit} title={sent ? undefined : 'Click to change it'}><Words text={t.words} /></div>
-      <p className="wnote">Goes in {where}{sent ? '.' : ' when you send this.'}</p>
-      <Agent move="happy">
-        <p>
-          {t.redo ? 'I’ll do this from now on, and redo this work that way.' : 'I’ll do this from now on.'}
-          {redo && !sent && <> <button type="button" className="pa" onClick={() => void act.teach({ key: t.key, words: t.words, taught: true, redo: !t.redo, target: t.skill.name }).catch(() => {})}>{t.redo ? 'Don’t redo it' : 'Redo this work this way'}</button></>}
-        </p>
-      </Agent>
-    </div>
-  )
-}
-
 function Tell({ children, onNever }: { children: ReactNode; onNever: () => void }) {
   const [copied, setCopied] = useState(false)
   return (
     <Agent move="sleep">
       {children}
       <div className="pacts">
-        <button type="button" className="pa" onClick={() => { void navigator.clipboard?.writeText('Do kelve’s jobs'); setCopied(true) }}>{copied ? 'Copied' : 'Copy'}</button>
+        <button type="button" className="pa" onClick={() => { void navigator.clipboard?.writeText('Do kelve’s jobs').then(() => setCopied(true), () => {}) }}>{copied ? 'Copied' : 'Copy'}</button>
         <button type="button" className="pa" onClick={onNever}>Never mind</button>
       </div>
     </Agent>
@@ -1023,20 +1534,6 @@ function Explained({ name, idea, act, onShut }: { name: string; idea: IdeaView |
   return <Tell onNever={onShut}><p>I’ll explain {name} next time I work, from your own code. To start now, tell me <span className="say-cmd">Do kelve’s jobs</span>.</p></Tell>
 }
 
-function IdeaAct({ i, act, sent }: { i: IdeaView; act: Act; sent: boolean }) {
-  if (i.explanation) return <span className="nt-w">{i.explanation.state === 'ready' ? 'Explained' : 'Asked'}</span>
-  if (sent) return null
-  return <button type="button" className="tb" onClick={() => void act.explain(i.name).catch(() => {})}>Explain</button>
-}
-
-type ItemProps = WritingProps & {
-  act: Act
-  sent: boolean
-  cur: (id: string) => string
-  select: (id: string) => void
-  said: (id: string, text: string) => ReactNode
-}
-
 const couldHave = (list: string[]) => {
   if (!list.length) return ''
   const last = list[list.length - 1]
@@ -1044,211 +1541,9 @@ const couldHave = (list: string[]) => {
   return `I could have ${rest.length ? `${rest.join(', ')}, or ${last}` : last}.`
 }
 
-function DecisionItem({ d, act, sent, cur, select, said, explanation, setWriting, writing }: ItemProps & { d: DecisionView; explanation: (id: string) => ReactNode }) {
-  const id = `d${d.n}`
-  const [open, setOpen] = useState(false)
-  const [note, setNote] = useState(d.note)
-  const handle = useRef<WriterHandle | null>(null)
-  const saving = useRef(0)
-  useEffect(() => () => clearTimeout(saving.current), [])
-  useEffect(() => {
-    if (!open) return
-    setWriting({ id, handle })
-    return () => setWriting(null)
-    // While it's open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-  if (d.choice === 'agree') {
-    return (
-      <div className={`dn${cur(id)}`} data-item={id} onClick={() => select(id)}>
-        <span className="pip" aria-hidden="true" style={{ top: 12 }} />
-        <span className="t"><span className="n">{d.n}.</span> {d.title.replaceAll('`', '')}</span>
-        {!sent && <button type="button" className="pa undo" onClick={(e) => { e.stopPropagation(); void act.decide(d.n, null).catch(() => {}) }}>Undo</button>}
-      </div>
-    )
-  }
-  const commit = () => {
-    clearTimeout(saving.current)
-    const text = handle.current?.value() ?? note
-    if (text.trim()) void act.decide(d.n, 'change', text).catch(() => {})
-    setOpen(false)
-  }
-  const leave = () => {
-    clearTimeout(saving.current)
-    if (!(handle.current?.value() ?? note).trim()) {
-      if (d.choice === 'change') void act.decide(d.n, null).catch(() => {})
-      setOpen(false)
-    }
-  }
-  return (
-    <article className={`dc${cur(id)}`} data-item={id} onClick={() => select(id)}>
-      <span className="pip" aria-hidden="true" />
-      <h4><span className="n">{d.n}.</span> <TitleWords text={d.title} /></h4>
-      {said(id, d.why)}
-      {d.couldHave.length > 0 && <p className="quiet">{couldHave(d.couldHave)}</p>}
-      {explanation(id)}
-      {!sent && !open && d.choice !== 'change' && (
-        <div className="pacts">
-          <button type="button" className="pa strong" onClick={() => void act.decide(d.n, 'agree').catch(() => {})}>Accept</button>
-          <button type="button" className="pa" onClick={() => setOpen(true)}>Change</button>
-        </div>
-      )}
-      {open && (
-        <div className="writing" data-writing={writing?.id === id}>
-          <Writer
-            ref={handle}
-            value={d.note}
-            placeholder="What should it be instead?"
-            label={`How you want it: ${d.title}`}
-            autoFocus
-            minLines={1}
-            onChange={(text) => {
-              setNote(text)
-              clearTimeout(saving.current)
-              saving.current = window.setTimeout(() => {
-                if (text.trim()) void act.decide(d.n, 'change', text).catch(() => {})
-              }, 600)
-            }}
-            onCommit={commit}
-            onLeave={leave}
-            onBlur={leave}
-          />
-          {note.trim() && <div className="ed-row"><span className="ed-go"><button type="button" className="pa strong" onMouseDown={(e) => { e.preventDefault(); commit() }}>Redo it this way</button><span className="sc">Cmd+Enter</span></span></div>}
-        </div>
-      )}
-      {!open && d.choice === 'change' && (
-        <div className="writing">
-          <div onClick={sent ? undefined : () => { setNote(d.note); setOpen(true) }} title={sent ? undefined : 'Click to change it'}><Words text={d.note} /></div>
-          <p className="wnote">I’ll redo this next time you message me.</p>
-        </div>
-      )}
-    </article>
-  )
-}
-
-/** A title, with its code spans. */
 function TitleWords({ text }: { text: string }) {
   const nodes = useMemo(() => parse(text), [text])
   const first = nodes[0]
   if (first?.type !== 'paragraph') return <>{text}</>
   return <>{first.children.map((c, i) => (c.type === 'inlineCode' ? <code key={i} className="ic">{c.value}</code> : 'value' in c ? <span key={i}>{c.value}</span> : null))}</>
-}
-
-function Approach({ a, skills, act, sent, cur, select, said, explanation, setWriting, writing }: ItemProps & { a: DecisionView; skills: SkillTarget[]; explanation: (id: string) => ReactNode }) {
-  const id = `a${a.n}`
-  const t = a.teaching
-  const [open, setOpen] = useState(() => !!t && !t.taught && !!t.words.trim() && !sent)
-  const [foundShut, setFoundShut] = useState(false)
-  const [start, setStart] = useState<string | undefined>()
-  const r = a.research
-  const asked = r?.state === 'asked'
-  const back = r?.state === 'ready' && r.markdown
-  const editing = open && !sent
-  const taught = !!t?.taught && !editing
-  return (
-    <article className={`ap${cur(id)}`} data-item={id} onClick={() => select(id)}>
-      <span className="pip" aria-hidden="true" />
-      <h3><TitleWords text={a.title} /></h3>
-      {said(id, a.why)}
-      {a.couldHave.length > 0 && <p className="quiet">{couldHave(a.couldHave)}</p>}
-      {explanation(id)}
-      {asked && (
-        <Tell onNever={() => void act.decide(a.n, null).catch(() => {})}>
-          <p className="q">{a.question}</p>
-          <p>I’ll look into it next time I work, and home will tell you when it’s back, so you can send the rest. To start now, tell me <span className="say-cmd">Do kelve’s jobs</span>.</p>
-        </Tell>
-      )}
-      {r?.state === 'failed' && <Agent move="idle"><p>I couldn’t look into this. Ask me again with Look into it.</p></Agent>}
-      {back && !foundShut && (
-        <Agent move="happy">
-          <p className="q">{a.question}</p>
-          <Prose text={r.markdown ?? ''} links />
-        </Agent>
-      )}
-      {back && foundShut && <div className="pacts"><button type="button" className="pa" onClick={() => setFoundShut(false)}>See what I found</button></div>}
-      {!sent && !editing && !taught && t && (
-        <div className="pacts">
-          <button type="button" className="pa strong" onClick={() => { setStart(undefined); setOpen(true) }}>Teach your agent</button>
-          {back && r?.suggests && (
-            <button type="button" className="pa" onClick={() => {
-              const words = r.suggests ?? ''
-              setStart(words)
-              void act.teach({ key: t.key, words, taught: false, redo: false, target: t.skill.name }).then(() => { setOpen(true); setFoundShut(true) }, () => {})
-            }}>Start from what I’d do</button>
-          )}
-          {!r && <button type="button" className="pa" onClick={() => void act.look(a.n, a.question).catch(() => {})}>Look into it</button>}
-        </div>
-      )}
-      {editing && t && (
-        <Teach
-          itemId={id}
-          t={t}
-          skills={skills}
-          act={act}
-          placeholder="Teach your agent: what should it do next time?"
-          from={start}
-          onShut={() => setOpen(false)}
-          setWriting={setWriting}
-          writing={writing}
-        />
-      )}
-      {taught && t && <Taught t={t} act={act} sent={sent} redo={t.canRedo} onEdit={() => setOpen(true)} />}
-    </article>
-  )
-}
-
-function Caught({ c, skills, act, sent, cur, select, said, setWriting, writing }: Omit<ItemProps, 'explanation'> & { c: CaughtView; skills: SkillTarget[] }) {
-  const id = `c${c.id}`
-  const t = c.teaching
-  const [open, setOpen] = useState(false)
-  const title = c.kind === 'edit' ? 'You changed this after I handed it over.' : `You corrected me: ${c.heading.replace(/\.$/, '')}.`
-  if (c.left) {
-    return (
-      <div className={`dn${cur(id)}`} data-item={id} onClick={() => select(id)}>
-        <span className="pip" aria-hidden="true" style={{ top: 12 }} />
-        <span className="t">{title}</span>
-        {!sent && <button type="button" className="pa undo" onClick={(e) => { e.stopPropagation(); void act.leave(c.id, false).catch(() => {}) }}>Undo</button>}
-      </div>
-    )
-  }
-  const editing = open && !sent
-  return (
-    <article className={`ap${cur(id)}`} data-item={id} onClick={() => select(id)}>
-      <span className="pip" aria-hidden="true" />
-      <h3>{title}</h3>
-      {c.said && said(id, c.said)}
-      {!sent && !editing && !t.taught && (
-        <div className="pacts">
-          <button type="button" className="pa strong" onClick={() => setOpen(true)}>Teach your agent</button>
-          <button type="button" className="pa" onClick={() => void act.leave(c.id, true).catch(() => {})}>Leave it</button>
-        </div>
-      )}
-      {editing && (
-        <Teach itemId={id} t={t} skills={skills} act={act} placeholder="Teach your agent: what should it do next time?" asIs onShut={() => setOpen(false)} setWriting={setWriting} writing={writing} />
-      )}
-      {t.taught && !editing && <Taught t={t} act={act} sent={sent} redo={false} onEdit={() => setOpen(true)} />}
-    </article>
-  )
-}
-
-function Used({ u, skills, act, sent, said, setWriting, writing }: { u: UsedPart; skills: SkillTarget[]; act: Act; sent: boolean; said: (id: string, text: string) => ReactNode } & WritingProps) {
-  const [open, setOpen] = useState(false)
-  const followed = u.followed === 'followed'
-  const t = u.teaching
-  const skipped = u.followed === 'didntApply'
-  return (
-    <div className="us">
-      <span className={`w ${followed ? 'ok' : 'no'}`}>{followed ? 'Followed' : skipped ? 'Didn’t apply' : 'Didn’t follow'}</span>
-      <p>{u.heading} <span className="of">{u.skill.title}.</span></p>
-      {followed && u.how && <div className="of ofr">{said('skills', u.how)}</div>}
-      {!followed && (
-        <div className="more">
-          {u.how && <div className="more-how">{said('skills', u.how)}</div>}
-          {t && !sent && !open && !t.taught && <div className="pacts"><button type="button" className="pa strong" onClick={() => setOpen(true)}>Teach your agent</button></div>}
-          {t && open && !sent && <Teach itemId="skills" t={t} skills={skills} act={act} placeholder="Teach your agent: what should it do next time?" onShut={() => setOpen(false)} setWriting={setWriting} writing={writing} />}
-          {t?.taught && !open && <Taught t={t} act={act} sent={sent} redo={false} onEdit={() => setOpen(true)} />}
-        </div>
-      )}
-    </div>
-  )
 }

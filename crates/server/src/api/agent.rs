@@ -441,26 +441,6 @@ pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Ve
     Ok(Json(kept_list(&app).await?))
 }
 
-#[derive(Debug, Deserialize)]
-pub struct Told {
-    /// The folder the agent is working in.
-    path: String,
-    /// The agent, as its hook names it.
-    agent: String,
-}
-
-/// How many decisions wait to be redone that the agent's hook hasn't told it
-/// of: the hook's one line counts only those.
-pub async fn redos_new(
-    State(app): State<Shared>,
-    _agent: Agent,
-    Json(told): Json<Told>,
-) -> ApiResult<Json<Value>> {
-    let agent = told.agent.trim();
-    let new = crate::list::redos_new(&app, Path::new(&told.path), agent).await?;
-    Ok(Json(serde_json::json!({ "new": new })))
-}
-
 /// What's kept for the agent, as the reader lists it.
 pub async fn kept_for_me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<Kept>>> {
     Ok(Json(kept_list(&app).await?))

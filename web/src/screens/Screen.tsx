@@ -10,6 +10,7 @@ import { hrefOf, placeOf, type Route, SECTIONS, type Section } from '../routes'
 import { Character } from '../ui/Character'
 import { Customise } from './agent/Customise'
 import { SettingsSection } from './agent/Settings'
+import { FirstSkill } from './agent/FirstSkill'
 import { Welcome } from './agent/Welcome'
 import { YourAgent } from './agent/YourAgent'
 import { AccountSection } from './hosted/Account'
@@ -54,7 +55,7 @@ function stubOf(route: Exclude<Route, SkillsRoute>): { name: string; line: strin
     case 'handover':
       return { name: 'The change', line: 'What your agent changed, file by file.', what: `Change ${route.id}` }
     case 'agent':
-      return { name: 'Your agent', line: 'It keeps what you know as skills, and gets better with each piece of work. What it knows, and how well it fits you.' }
+      return { name: 'Your agent', line: 'So far, how it compares with a standard agent, and what it knows.' }
     case 'address':
       return { name: 'Choose your page’s address', line: '' }
     case 'look':
@@ -62,11 +63,13 @@ function stubOf(route: Exclude<Route, SkillsRoute>): { name: string; line: strin
     case 'score-new':
       return { name: 'A verified score', line: 'Choose a kind of work, an agent and a model. You see exactly what goes before anything goes.' }
     case 'score':
-      return { name: 'Verified score', line: 'Your agent with your skills against a standard agent on the same model, task by task.', what: `Score ${route.id}` }
+      return { name: 'Verified score', line: 'Your agent with your skills against a standard agent, task by task.', what: `Score ${route.id}` }
     case 'settings':
       return { name: SECTION_NAMES[route.section], line: SECTION_LINES[route.section] }
+    case 'first':
+      return { name: 'What it gets better at', line: 'One kind of work to begin with.' }
     case 'welcome':
-      return { name: 'Meet your agent', line: 'It gets better with each piece of work you go through together. Pick a look to start.' }
+      return { name: 'Meet your agent', line: 'It starts out the same as everyone’s. It gets better from what you teach it. Pick a look to start.' }
   }
 }
 
@@ -132,6 +135,8 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
           <Suspense fallback={<Loading />}>
             <Change key={`${route.screen}:${route.id}`} id={route.id} example={example} handover={route.screen === 'handover'} />
           </Suspense>
+        ) : route.screen === 'first' ? (
+          <FirstSkill example={example} />
         ) : route.screen === 'welcome' ? (
           <Welcome example={example} />
         ) : route.screen === 'address' ? (
