@@ -508,18 +508,12 @@ pub struct Moment {
     pub cwd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
+    /// The command it ran, as a key for knowing when the same thing passes,
+    /// with secrets stripped; or the tool and the file. Never what the
+    /// command printed, or what an edit wrote: kelve's server doesn't read
+    /// them, so they don't leave the agent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub problem: Option<String>,
-    /// For an edit: what was written, for matching what it's about. Kept on
-    /// the person's computer, like everything here.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub written: Option<String>,
-    /// For an edit: the text it replaced, when the agent's tool says, so
-    /// kelve can tell the agent replaced its own earlier work.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub replaced: Option<String>,
     /// The agent can't be given text now: keep it for its next `next`.
     pub hold: bool,
     /// Work the command handed over, read from the whole command, not its
@@ -822,31 +816,6 @@ fn exit_code(response: &Value) -> Option<i64> {
     None
 }
 
-/// What failed, from a tool's response.
-fn failed_with(response: &Value) -> Option<String> {
-    if let Some(t) = response.as_str() {
-        return Some(t.to_string());
-    }
-    // Every stream it said anything on, the error first: a command whose
-    // errors went to its output (`2>&1`) leaves only what the agent's own
-    // tool adds on stderr, and the problem is in the output.
-    let said: Vec<String> = [
-        "error",
-        "stderr",
-        "textResultForLlm",
-        "llmContent",
-        "output",
-        "stdout",
-    ]
-    .iter()
-    .filter_map(|k| response.get(*k).and_then(Value::as_str))
-    .map(str::trim)
-    .filter(|t| !t.is_empty())
-    .map(str::to_string)
-    .collect();
-    (!said.is_empty()).then(|| said.join("\n"))
-}
-
 /// A command's words, as the shell splits them: at spaces outside quotes,
 /// the quotes taken off. `git -c user.name='Ada Lovelace' commit` is four.
 fn words(command: &str) -> Vec<String> {
@@ -1079,7 +1048,10 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     if let Some(dir) = ran.as_deref().and_then(moved_to) {
         m.cwd = absolute(&m.cwd, &dir);
     }
-    let command = ran.as_deref().map(command_key);
+    // Stripped of secrets: `export TOKEN=… && curl` is typed with them in.
+    let command = ran
+        .as_deref()
+        .map(|c| crate::redact::redact(&command_key(c)));
     // Failed: the event says so, or an error came with it, or the command
     // exited badly.
     let error = first_str(event, &["error", "error_message", "tool_error"]).or_else(|| {
@@ -1106,7 +1078,6 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     if failed {
         m.what = "failed".into();
         m.command = command.or_else(|| file.as_ref().map(|f| format!("{tool} {f}")));
-        m.problem = error.or_else(|| failed_with(&response));
         return Some(m);
     }
     if SHELLS.contains(&t.as_str()) {
@@ -1130,99 +1101,9 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         return None;
     };
     m.what = what.into();
-    if what == "edit" {
-        m.written = written(&input);
-        m.replaced = replaced(&input);
-    }
     m.file = Some(absolute(&m.cwd, &file?));
     m.command = Some(format!("{tool} {}", m.file.as_deref().unwrap_or_default()));
     Some(m)
-}
-
-/// What an edit replaced, as each agent's tool gives it: the old text, each
-/// of several edits' old text, or a patch's taken-out lines.
-fn replaced(input: &Value) -> Option<String> {
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(t) = first_str(
-        input,
-        &["old_string", "old_str", "oldText", "TargetContent"],
-    ) {
-        parts.push(t);
-    }
-    for key in ["edits", "ReplacementChunks"] {
-        if let Some(edits) = input.get(key).and_then(Value::as_array) {
-            parts.extend(
-                edits
-                    .iter()
-                    .filter_map(|e| first_str(e, &["old_string", "oldText", "TargetContent"])),
-            );
-        }
-    }
-    if parts.is_empty()
-        && let Some(patch) = ["command", "patch", "input"]
-            .iter()
-            .filter_map(|k| input.get(*k).and_then(Value::as_str))
-            .find(|t| t.contains("*** Begin Patch"))
-    {
-        parts.push(
-            patch
-                .lines()
-                .filter(|l| l.starts_with('-') && !l.starts_with("---"))
-                .map(|l| &l[1..])
-                .collect::<Vec<_>>()
-                .join("\n"),
-        );
-    }
-    let all = parts.join("\n");
-    (!all.trim().is_empty()).then(|| crate::text::clip(&all, 20_000))
-}
-
-/// What an edit wrote, as each agent's tool gives it: the new text, a write's
-/// content, each of several edits' new text, or a patch's added lines.
-fn written(input: &Value) -> Option<String> {
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(t) = first_str(
-        input,
-        &[
-            "new_string",
-            "content",
-            "new_str",
-            "file_text",
-            "newText",
-            "ReplacementContent",
-            "CodeContent",
-            "file_content",
-            "text",
-        ],
-    ) {
-        parts.push(t);
-    }
-    for key in ["edits", "ReplacementChunks"] {
-        if let Some(edits) = input.get(key).and_then(Value::as_array) {
-            parts.extend(
-                edits
-                    .iter()
-                    .filter_map(|e| first_str(e, &["new_string", "newText", "ReplacementContent"])),
-            );
-        }
-    }
-    if parts.is_empty()
-        && let Some(patch) = ["command", "patch", "input"]
-            .iter()
-            .filter_map(|k| input.get(*k).and_then(Value::as_str))
-            .find(|t| t.contains("*** Begin Patch"))
-    {
-        parts.push(
-            patch
-                .lines()
-                .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
-                .map(|l| &l[1..])
-                .collect::<Vec<_>>()
-                .join("\n"),
-        );
-    }
-    let all = parts.join("\n");
-    (!all.trim().is_empty()).then(|| crate::text::clip(&all, 20_000))
 }
 
 /// kelve's open tool, as Claude Code names it to its hooks.
@@ -1731,7 +1612,6 @@ mod tests {
             (m.what.as_str(), m.command.as_deref()),
             ("failed", Some("cargo test"))
         );
-        assert!(m.problem.unwrap().contains("reserved keyword"));
         let passed = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Bash", "tool_input": { "command": "cd /w && cargo test 2>&1 | tail -15" }, "tool_response": { "stdout": "test result: ok. 2 passed; 0 failed", "stderr": "" } });
         let m = moment(Agent::Claude, "PostToolUse", &passed).unwrap();
         assert_eq!(
@@ -1759,10 +1639,25 @@ mod tests {
             moment(Agent::Claude, "PostToolUse", &search).unwrap().what,
             "ran"
         );
-        // An edit says what it replaced.
+        // An edit says the file, and never what it wrote or replaced.
         let edit = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Edit", "tool_input": { "file_path": "/w/a.rs", "old_string": "sleep(30)", "new_string": "advance(30)" } });
         let m = moment(Agent::Claude, "PostToolUse", &edit).unwrap();
-        assert_eq!(m.replaced.as_deref(), Some("sleep(30)"));
+        assert_eq!(
+            (m.what.as_str(), m.file.as_deref()),
+            ("edit", Some("/w/a.rs"))
+        );
+        let sent = serde_json::to_string(&m).unwrap();
+        assert!(
+            !sent.contains("sleep(30)") && !sent.contains("advance(30)"),
+            "{sent}"
+        );
+        // A command crosses with its secrets stripped, and what it printed stays behind.
+        let secret = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Bash", "tool_input": { "command": "export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 && gh pr list" }, "tool_response": { "stdout": "", "stderr": "error: ghp_abcdefghijklmnopqrstuvwxyz0123456789 is bad" }, "error": "exit 1" });
+        let m = moment(Agent::Claude, "PostToolUseFailure", &secret).unwrap();
+        let sent = serde_json::to_string(&m).unwrap();
+        assert!(!sent.contains("ghp_abc"), "{sent}");
+        assert!(!sent.contains("is bad"), "{sent}");
+        assert!(m.command.unwrap().contains("gh pr list"));
         // kelve's own tools say for themselves what went wrong.
         let own = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__hand_in", "tool_input": { "job": 3 }, "error": "Not taken: say it in fewer words." });
         assert!(moment(Agent::Claude, "PostToolUseFailure", &own).is_none());
@@ -1796,9 +1691,8 @@ mod tests {
         assert_eq!(
             moment(Agent::Cursor, "postToolUseFailure", &cf)
                 .unwrap()
-                .problem
-                .as_deref(),
-            Some("Tests failed")
+                .what,
+            "failed"
         );
         // Copilot: camelCase, its args a string of JSON.
         let copilot = json!({ "sessionId": "p", "cwd": "/w", "toolName": "view", "toolArgs": "{\"path\":\"src/c.ts\"}" });
@@ -1909,16 +1803,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failure_is_read_from_every_stream_and_where_its_command_moved() {
-        // Claude Code's own note on stderr, the error in the output: the
-        // error is what's kept.
-        let response = json!({
-            "stdout": "test retry ... FAILED\nthread 'retry' panicked at src/retry.rs:9:5:\nleft: 3, right: 5",
-            "stderr": "Shell cwd was reset to /Users/n/kelve",
-        });
-        let said = failed_with(&response).unwrap();
-        assert!(said.contains("FAILED") && said.contains("Shell cwd"));
-        assert!(!crate::lesson::seen_as(&said).contains("Shell cwd"));
+    fn where_a_command_moved_is_read() {
         assert_eq!(
             moved_to("cd /w/kelve-way2 && cargo test"),
             Some("/w/kelve-way2".into())
