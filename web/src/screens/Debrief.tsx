@@ -530,6 +530,13 @@ const EASE = 10
 const HOLD_AT = 0.34
 /** What the first question leaves below it, at most: room for the page to write on, and the foot. */
 const LEAVE_BELOW = 300
+/** Once you write, the question goes up near the top, and the page below it is the window (board WritingGlide). */
+const WRITE_AT = 0.15
+/** The line you're writing on stays no lower than this, so you never write at the window's foot. */
+const TYPE_AT = 0.4
+/** On a phone: the question under the line that names what's above, and the line you're on a little under halfway down what the keyboard leaves. */
+const WRITE_AT_PHONE = 60
+const TYPE_AT_PHONE = 0.45
 const lineOf = (words: string) => (words.split('\n').find((l) => l.trim()) ?? '').trim().replace(/^#{1,6}\s+/, '').replace(/^>\s?/, '').replace(/^([-*+]|\d+\.)\s+/, '').replace(/[*`]/g, '')
 const calmMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -647,6 +654,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   const item = allLines.view.length ? allLines : null
   const leaving = useRef(0)
   const threadRef = useRef<SVGSVGElement>(null)
+  const aboveRef = useRef<HTMLButtonElement>(null)
   const selecting = useRef(false)
   const live = useRef<{ el: Element | null; key: string }>({ el: null, key: '' })
 
@@ -659,14 +667,35 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   const snap = useRef(false)
   const kick = useRef<() => void>(() => {})
   const holdY = useCallback(() => (window.innerWidth < 1000 ? 96 : Math.round(window.innerHeight * HOLD_AT)), [])
+  // Writing: from the first letter, until Esc, a click above, or going on. Free: scrolled up by hand to look, until the next letter.
+  const [writing, setWriting] = useState(false)
+  const writingRef = useRef(false)
+  const [free, setFree] = useState(false)
+  // Whether the next change to the page is yours, typed or pasted: words the page puts there itself, as asking what an idea is, start nothing.
+  const typed = useRef(false)
+  useEffect(() => {
+    const on = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('.st.now .w-at')) typed.current = true
+    }
+    const off = () => {
+      typed.current = false
+    }
+    document.addEventListener('beforeinput', on, true)
+    document.addEventListener('mousedown', off, true)
+    return () => {
+      document.removeEventListener('beforeinput', on, true)
+      document.removeEventListener('mousedown', off, true)
+    }
+  }, [])
   /**
    * Where the question is held, given where it falls with nothing above it
-   * moved: the ending stays where it falls; the first question no higher,
-   * so the title stays in view, and no lower than leaves the page to write
-   * on in sight; any other at its height.
+   * moved: the ending stays where it falls; while you write, near the top;
+   * the first question no higher, so the title stays in view, and no lower
+   * than leaves the page to write on in sight; any other at its height.
    */
   const heldAt = useCallback((falls: number) => {
     if (firstRef.current) return falls
+    if (writingRef.current) return window.innerWidth < 1000 ? WRITE_AT_PHONE : Math.round(window.innerHeight * WRITE_AT)
     const top = holdY()
     if (!openingRef.current) return top
     return Math.min(Math.max(falls, top), Math.max(top, window.innerHeight - LEAVE_BELOW))
@@ -690,8 +719,11 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     const top = heldAt(start + above)
     const want = wide ? Math.max(0, top - start - above) : 0
     if (!glide.current && Math.abs(want - pad) >= 0.5) inner.style.paddingTop = `${want}px`
-    // Never less than clears what's fixed at the foot.
-    main.style.paddingBottom = `${Math.max(wide ? 112 : 200, window.innerHeight - top - (all.bottom - box.top))}px`
+    // Never less than clears what's fixed at the foot; while you write, enough for the line you're on to stay where it is.
+    main.style.paddingBottom = `${Math.max(wide ? 112 : 200, window.innerHeight - top - (all.bottom - box.top), writingRef.current ? Math.round(window.innerHeight * (1 - TYPE_AT)) : 0)}px`
+    // The page to write on runs to the window's foot, however short the note. On a phone, what's under it stays in reach.
+    const w = document.querySelector('.st.now .w-at')
+    if (w) main.closest<HTMLElement>('.dt')?.style.setProperty('--to-foot', wide ? `${Math.max(145, Math.round(window.innerHeight - top - (w.getBoundingClientRect().top - box.top) - 72))}px` : '145px')
     const past = [...document.querySelectorAll<HTMLElement>('.st.past')].filter((x) => x.getBoundingClientRect().top < box.top)
     past.forEach((x, i) => x.style.setProperty('--age', String(past.length - 1 - i)))
   }, [heldAt])
@@ -701,6 +733,33 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     speed.current = 0
     glide.current = { at: target, until: performance.now() + 700 }
     kick.current()
+  }, [])
+  /** Into writing, the question glides up and what's above goes to one line; out of it, the page is as you read it. */
+  const write = useCallback((on: boolean) => {
+    setFree(false)
+    if (writingRef.current === on) return
+    writingRef.current = on
+    setWriting(on)
+    // A line's smooth scroll still under way would pull against the glide: it stops where it is.
+    window.scrollTo(0, window.scrollY)
+    arrive(currentRef.current)
+  }, [arrive])
+  /** The line you're writing on stays no lower than its height: the page goes up a line as you go down one. */
+  const typewriter = useCallback(() => {
+    if (!writingRef.current) return
+    // While the question is still gliding up, it waits; past its time, the next letter ends the glide where it is.
+    if (glide.current && performance.now() < glide.current.until) return
+    if (glide.current) {
+      glide.current = null
+      document.querySelector('.dt')?.classList.remove('going')
+    }
+    const view = noteHandle.current?.view()
+    const at = view?.coordsAtPos(view.state.selection.main.head)
+    if (!at) return
+    const vv = window.visualViewport
+    const line = (vv?.offsetTop ?? 0) + Math.round((vv?.height ?? window.innerHeight) * (window.innerWidth < 1000 ? TYPE_AT_PHONE : TYPE_AT))
+    // Where to, not how far: typing fast, a line's scroll can still be under way.
+    if (at.top - line > 1) window.scrollTo({ top: window.scrollY + at.top - line, behavior: calmMotion() ? 'auto' : 'smooth' })
   }, [])
   /** One frame of it: a critically damped spring, so it starts gently, arrives gently and never overshoots. */
   const glideFrame = useCallback((dt: number) => {
@@ -733,21 +792,37 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       place_y.current = null
       document.querySelector('.dt')?.classList.remove('going')
       fit()
+      // What was written while it moved is caught up with.
+      typewriter()
       return false
     }
     return true
-  }, [fit, heldAt])
-  // Scrolling by hand takes over, until the next thing you do.
+  }, [fit, heldAt, typewriter])
+  // Scrolling by hand takes over, until the next thing you do. Scrolling up while you write is to look at what's above: the line over it goes.
   useEffect(() => {
+    let touchY = 0
     const take = () => {
       glide.current = null
       document.querySelector('.dt')?.classList.remove('going')
     }
-    window.addEventListener('wheel', take, { passive: true })
-    window.addEventListener('touchmove', take, { passive: true })
+    const wheel = (e: WheelEvent) => {
+      take()
+      if (e.deltaY < 0 && writingRef.current) setFree(true)
+    }
+    const start = (e: TouchEvent) => {
+      touchY = e.touches[0]?.clientY ?? 0
+    }
+    const move = (e: TouchEvent) => {
+      take()
+      if ((e.touches[0]?.clientY ?? 0) - touchY > 8 && writingRef.current) setFree(true)
+    }
+    window.addEventListener('wheel', wheel, { passive: true })
+    window.addEventListener('touchstart', start, { passive: true })
+    window.addEventListener('touchmove', move, { passive: true })
     return () => {
-      window.removeEventListener('wheel', take)
-      window.removeEventListener('touchmove', take)
+      window.removeEventListener('wheel', wheel)
+      window.removeEventListener('touchstart', start)
+      window.removeEventListener('touchmove', move)
     }
   }, [])
   useLayoutEffect(() => {
@@ -768,6 +843,10 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     setFollowed(found.hot)
     setPin(null)
     setHover(null)
+    // Each thing arrives to be read: writing starts again with its first letter.
+    writingRef.current = false
+    setWriting(false)
+    setFree(false)
     arrive(current)
     // Opening, it's simply there: only going on moves.
     if (!opening.current) return
@@ -854,6 +933,18 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       const dt = last ? Math.min(48, now - last) : 16
       last = now
       const going = glideFrame(dt)
+      // While you write, the line at the top covers what's above the question, so that one line is all that's left of it;
+      // once the question goes up out of sight too, the line names it instead.
+      const band = aboveRef.current
+      const ask = document.querySelector('.st.now .st-ask')
+      let cover = 0
+      if (band && ask) {
+        const natural = window.innerWidth < 1000 ? 50 : 58
+        const qTop = Math.round(ask.getBoundingClientRect().top)
+        band.dataset.q = qTop < natural - 8 ? '1' : '0'
+        band.style.height = `${Math.max(natural, qTop - 6)}px`
+        if (band.classList.contains('on')) cover = Math.max(natural, qTop - 6)
+      }
       // The code fills the window under whatever of the app's header is still in sight.
       const dtEl = document.querySelector<HTMLElement>('.dt.flow')
       if (dtEl) dtEl.style.setProperty('--gap', `${Math.max(0, Math.round(dtEl.getBoundingClientRect().top))}px`)
@@ -900,7 +991,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
         : document.querySelector(`[data-item="${currentRef.current}"] [data-ref="${CSS.escape(key)}"]`) ?? document.querySelector(`[data-ref="${CSS.escape(key)}"]`)
       const rects = a?.getClientRects()
       const r = rects?.[rects.length - 1]
-      const seen = !!r && r.bottom > 0 && r.top < window.innerHeight
+      const seen = !!r && r.bottom > cover && r.top < window.innerHeight
       let moving = false
       if (!box.closest('.vw')?.matches(':hover')) {
         const b = box.getBoundingClientRect()
@@ -1335,6 +1426,10 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       e.preventDefault()
       return backToPlace(false)
     }
+    if (e.key === 'Escape' && writingRef.current && !page.full) {
+      e.preventDefault()
+      return write(false)
+    }
     const { key, held } = keyOf(e)
     if (e.altKey && !held) return
     if (!held && typing) return
@@ -1419,15 +1514,24 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
         autoFocus={!page.full && page.zoom === 'lines'}
         onChange={(text) => {
           keepNote(step, text)
+          // The first letter starts writing; every letter after keeps the line you're on in place.
+          const yours = typed.current
+          typed.current = false
+          if (!text.trim()) setFree(false)
+          else if (yours) write(true)
           fit()
           mood()
+          requestAnimationFrame(typewriter)
         }}
         onCommit={done}
         onLeave={() => {
-          // Esc: out of full width first, then out of what you went back to.
+          // Esc: out of full width first, then out of what you went back to, then back to reading.
           if (page.full) set({ full: false })
           else if (editing) backToPlace(false)
-          else noteHandle.current?.view()?.contentDOM.blur()
+          else {
+            write(false)
+            noteHandle.current?.view()?.contentDOM.blur()
+          }
         }}
       />
       {blocked && <p className="nb-hint" role="alert">{blocked}</p>}
@@ -1485,7 +1589,17 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
 
   return (
     <div className={`dt flow${page.full ? ' wide' : ''}${showEnd ? ' ending' : ''}`} style={widths.code ? { gridTemplateColumns: `minmax(0, 1fr) ${codeWidth}px` } : undefined}>
-      <main className="rd">
+      <main className="rd" onMouseDown={(e) => {
+        // A click above what you're writing goes back to reading.
+        if (writingRef.current && e.target instanceof Element && !e.target.closest('.st.now .w-at, .above')) write(false)
+      }}>
+        {step && !showEnd && (
+          <button type="button" ref={aboveRef} className={`above${writing && !free && !page.full ? ' on' : ''}`} tabIndex={writing && !free ? 0 : -1} onClick={() => write(false)}>
+            <span aria-hidden="true">↑</span>
+            <span className="ab-t">{step.title.replaceAll('`', '')}</span>
+            <span className="ab-q">{step.ask}</span>
+          </button>
+        )}
         <div className="read-in">
           {updating && <p className="db-updating">I’m bringing this up to date. Carry on: what you’ve done stays.</p>}
           {v.example && <p className="db-example">An example to try. Nothing here changes your skills.</p>}
