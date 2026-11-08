@@ -567,7 +567,7 @@ test('one kind of work first: chosen, on home, and on Your agent, step by step',
   await expect(page.getByRole('link', { name: /Better at Rust/ })).toBeVisible()
   await page.getByRole('link', { name: /Better at Rust/ }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Better at Rust' })).toBeVisible()
-  for (const step of ['You teach it', 'It changes what it does', 'You pick it, blind', 'It beats a standard agent']) await expect(page.getByRole('heading', { level: 3, name: step })).toBeVisible()
+  for (const step of ['You teach it', 'It changes what it does', 'Fits you', 'It beats a standard agent']) await expect(page.getByRole('heading', { level: 3, name: step })).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: 'What else it knows' })).toBeVisible()
 })
 

@@ -54,6 +54,12 @@ export const EXAMPLE_AGENT: YourAgentView = {
   fits: { picked: 9, of: 11, tests: [true, true, true, true, true, true, true, true, true, false, false] },
   fitsReady: 0,
   fitsOpen: true,
+  followed: [
+    { skill: 'rust', heading: 'Errors are one enum, with a message for each', works: ['Show progress while downloading', 'Read the timeout from the config file', 'Retry failed downloads with a growing wait'] },
+    { skill: 'rust', heading: 'Paths are PathBuf, never String', works: ['Show progress while downloading', 'Retry failed downloads with a growing wait'] },
+    { skill: 'rust', heading: 'A duration is a Duration, never a bare number', works: ['Read the timeout from the config file'] },
+    { skill: 'words', heading: 'Errors say what happened and what to do next', works: ['Read the timeout from the config file'] },
+  ],
 }
 
 export const EXAMPLE_SETTINGS: AgentSettings = {

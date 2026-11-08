@@ -7,7 +7,7 @@
 
 import type { FitsView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
-type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number }
+type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string }
 type Section = { title: string; parts: Part[] }
 
 const KINDS: Record<string, 'howYouLikeIt' | 'steps' | 'watchOutFor'> = {
@@ -38,7 +38,8 @@ function skill(id: string, name: string, title: string, intro: string, descripti
         progress: p.progress ? { done: p.progress[0], of: p.progress[1] } : null,
         failed: p.failed ? { what: p.failed[0], wording: p.failed[1] } : null,
         held: p.held ?? 0,
-        missed: 0,
+        missed: p.missed ? 1 : 0,
+        real: p.missed ? { line: `Missed last time, in ${p.missed}`, missed: true } : p.real ? { line: p.real, missed: false } : null,
         evidence: [],
       }
     })
@@ -90,10 +91,11 @@ function rust(as: string | null): SkillView {
     {
       title: 'How you like it',
       parts: [
-        { md: ERRORS, check: 'works', hint: 'Better on 2 of 2 past tasks' },
+        { md: ERRORS, check: 'works', hint: 'Better on 2 of 2 past tasks', real: 'Followed 3 times this week', held: 3 },
         { md: EXIT, check: 'checking', progress: [1, 2] },
-        { md: DURATION },
-        { md: '### Tests sit beside the code, named as sentences\n\nLike `retries_stop_after_five_tries`, so a failing test says what broke.', check: 'works', hint: 'Better on 1 of 2 past tasks, the same on 1' },
+        { md: DURATION, real: 'Followed once this week', held: 1 },
+        { md: '### Paths are PathBuf, never String\n\nA path that isn’t UTF-8 still opens.', check: 'held', real: 'Followed 2 times this week', held: 2 },
+        { md: '### Tests sit beside the code, named as sentences\n\nLike `retries_stop_after_five_tries`, so a failing test says what broke.', check: 'works', hint: 'Better on 1 of 2 past tasks, the same on 1', missed: 'Retry failed downloads' },
       ],
     },
     {
@@ -180,6 +182,7 @@ function item(s: SkillView): SkillItem {
     toChoose: 0,
     waiting: parts.some((p) => p.check === 'waiting') && !parts.some((p) => p.check === 'checking'),
     checking: parts.some((p) => p.check === 'checking'),
+    followed: parts.some((p) => p.real && !p.real.missed),
   }
 }
 
@@ -226,7 +229,7 @@ function suggested(): SuggestedSkill {
     }
     if (l.startsWith('### ') && at) {
       const md = `${l}\n\n${lines[i + 2]}`
-      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, evidence: [] })
+      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, real: null, evidence: [] })
     }
   })
   return {

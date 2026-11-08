@@ -36,6 +36,9 @@
 .hm-dot.live { background: var(--accent); animation: hm-blink 2.8s steps(1) infinite; }
 @keyframes hm-blink { 50% { opacity: 0.25; } }
 .hm-held { flex-basis: 100%; margin: 0; font-size: 1.05rem; color: var(--ink); }
+.hm-held a { color: inherit; text-decoration: underline; text-decoration-color: var(--dim); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.hm-held a:hover { text-decoration-color: var(--accent); }
+.hm-held a::after { content: ' →'; }
 .hm-meter { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 420px; text-align: right; color: inherit; text-decoration: none; }
 .hm-meter:hover, .hm-meter:focus-visible { text-decoration: none; }
 .hm-meter:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }

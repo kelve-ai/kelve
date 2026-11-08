@@ -148,7 +148,7 @@ export function Home({ example }: { example?: boolean }) {
             <h1>{home.name}</h1>
             <span className="hm-status"><span className={`hm-dot ${dot}`} aria-hidden="true" />{status}</span>
           </div>
-          {home.heldLine && <p className="hm-held">{home.heldLine}</p>}
+          {home.heldLine && <p className="hm-held"><a href={`${hrefOf('agent', example)}`}>{home.heldLine.replace(/\.$/, '')}</a></p>}
           {first && home.meter && (
             <a className="hm-meter" href={hrefOf('agent', example)}>
               <span className="hm-meter-h">

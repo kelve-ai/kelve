@@ -72,8 +72,8 @@ export function Address({ example }: { example?: boolean }) {
     <div className="hs-screen narrow">
       <div className="hs-head">
         <div>
-          <h1>Choose your page’s address</h1>
-          <p>Nothing shows there until you publish your page.</p>
+          <h1>{h?.handle ? 'Change your page’s address' : 'Your agent’s page'}</h1>
+          <p>{h?.handle ? 'Links to the old address stop working once you change it.' : 'Only your agent and the scores you share show there. Never your work or your skills.'}</p>
         </div>
       </div>
       <form

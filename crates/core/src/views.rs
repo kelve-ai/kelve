@@ -377,6 +377,8 @@ pub struct SkillItem {
     /// A check is asked for, and no agent has taken any of it yet.
     pub waiting: bool,
     pub checking: bool,
+    /// The agent followed one of its parts in the person's work this week.
+    pub followed: bool,
 }
 
 /// The skills page's list, in its four groups.
@@ -560,8 +562,50 @@ pub struct SkillPartView {
     /// how often it didn't.
     pub held: u32,
     pub missed: u32,
+    /// What it did in the person's own work lately, in a line under its
+    /// state, whatever its check found: "Followed 3 times this week", or
+    /// "Missed last time, in Retry failed downloads".
+    pub real: Option<PartReal>,
     /// Where it came from, the latest first.
     pub evidence: Vec<PartEvidence>,
+}
+
+/// What a part did in the person's own work lately.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PartReal {
+    pub line: String,
+    /// The latest work that tested it didn't follow it.
+    pub missed: bool,
+}
+
+impl PartReal {
+    /// The line for a part followed `week` times in the last week and
+    /// `held` times in all, with the title of the latest work that missed
+    /// it when that's the latest that tested it. None when the work has
+    /// never tested it.
+    pub fn of(week: u32, held: u32, missed_last: Option<&str>) -> Option<Self> {
+        if let Some(title) = missed_last {
+            let line = if title.trim().is_empty() {
+                "Missed last time".to_string()
+            } else {
+                format!("Missed last time, in {}", title.trim())
+            };
+            return Some(Self { line, missed: true });
+        }
+        let line = match (week, held) {
+            (1, _) => "Followed once this week".to_string(),
+            (n, _) if n > 1 => format!("Followed {n} times this week"),
+            (_, 0) => return None,
+            (_, 1) => "Followed once".to_string(),
+            (_, n) => format!("Followed {n} times"),
+        };
+        Some(Self {
+            line,
+            missed: false,
+        })
+    }
 }
 
 /// How far a check has got.
@@ -1470,6 +1514,44 @@ pub struct YourAgentView {
     pub fits_ready: u32,
     /// Whether there's past work Fits you can redo, or is redoing.
     pub fits_open: bool,
+    /// What it followed of what the person taught, this week: what home's
+    /// line leads to. The latest first.
+    pub followed: Vec<FollowedPart>,
+}
+
+/// A part the agent followed in the person's work this week.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FollowedPart {
+    /// The skill it's in, by name: `rust`.
+    pub skill: String,
+    pub heading: String,
+    /// The work it was followed in, the latest first: "Retry failed downloads".
+    pub works: Vec<String>,
+}
+
+impl FollowedPart {
+    /// Each time a part was followed, latest first, as (skill, heading,
+    /// work), gathered into one row a part, each work once.
+    pub fn gather(times: Vec<(String, String, String)>) -> Vec<Self> {
+        let mut out: Vec<Self> = Vec::new();
+        for (skill, heading, work) in times {
+            match out
+                .iter_mut()
+                .find(|f| f.skill == skill && f.heading == heading)
+            {
+                Some(f) if f.works.contains(&work) => {}
+                Some(f) => f.works.push(work),
+                None => out.push(Self {
+                    skill,
+                    heading,
+                    works: vec![work],
+                }),
+            }
+        }
+        out
+    }
 }
 
 /// How far along the way to proving a first skill is.
@@ -1633,4 +1715,48 @@ pub struct FitsPicked {
 pub struct FitsCloseness {
     pub skills: u32,
     pub standard: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FollowedPart, PartReal};
+
+    #[test]
+    fn what_it_followed_is_one_row_a_part() {
+        let t = |s: &str, h: &str, w: &str| (s.to_string(), h.to_string(), w.to_string());
+        let rows = FollowedPart::gather(vec![
+            t("rust", "Errors are one enum", "Show progress"),
+            t("words", "Say what happened", "Read the timeout"),
+            t("rust", "Errors are one enum", "Read the timeout"),
+            t("rust", "Errors are one enum", "Read the timeout"),
+        ]);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].works, vec!["Show progress", "Read the timeout"]);
+        assert_eq!(rows[1].skill, "words");
+    }
+
+    #[test]
+    fn a_part_says_what_it_did_in_real_work() {
+        let line =
+            |week, held, missed| PartReal::of(week, held, missed).map(|r| (r.line, r.missed));
+        assert_eq!(line(0, 0, None), None);
+        assert_eq!(
+            line(3, 5, None),
+            Some(("Followed 3 times this week".into(), false))
+        );
+        assert_eq!(
+            line(1, 4, None),
+            Some(("Followed once this week".into(), false))
+        );
+        assert_eq!(line(0, 1, None), Some(("Followed once".into(), false)));
+        assert_eq!(line(0, 2, None), Some(("Followed 2 times".into(), false)));
+        assert_eq!(
+            line(2, 2, Some("Retry failed downloads")),
+            Some(("Missed last time, in Retry failed downloads".into(), true))
+        );
+        assert_eq!(
+            line(0, 0, Some(" ")),
+            Some(("Missed last time".into(), true))
+        );
+    }
 }

@@ -3,6 +3,7 @@ import type { CheckProgress } from "./CheckProgress";
 import type { PartCheck } from "./PartCheck";
 import type { PartEvidence } from "./PartEvidence";
 import type { PartFailed } from "./PartFailed";
+import type { PartReal } from "./PartReal";
 
 /**
  * A part of a skill, with what its checks found.
@@ -42,6 +43,12 @@ failed: PartFailed | null,
  * how often it didn't.
  */
 held: number, missed: number, 
+/**
+ * What it did in the person's own work lately, in a line under its
+ * state, whatever its check found: "Followed 3 times this week", or
+ * "Missed last time, in Retry failed downloads".
+ */
+real: PartReal | null, 
 /**
  * Where it came from, the latest first.
  */

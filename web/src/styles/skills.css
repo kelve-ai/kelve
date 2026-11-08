@@ -22,6 +22,7 @@
 .sk-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--quiet); }
 .sk-meta.red { color: var(--accent-ink); }
 .sk-meta.sk-busy { color: var(--ev-check-ink); }
+.sk-meta.sk-fol { color: var(--ev-skill-ink); }
 
 .sk-doc { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 40px; }
 /* A row: what it says, and the margin beside it, as the markdown's rows. */
@@ -53,6 +54,10 @@ ul.sk-error { padding-left: 18px; }
 /* A part's note: its state, a line on it, and what you can do. */
 .sk-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 13.5px; line-height: 19px; }
 .sk-hint { color: var(--soft); }
+/* What it did in the person's own work: under its state, whatever the check said. */
+.sk-real { display: inline-flex; align-items: flex-start; gap: 7px; margin-top: 4px; font-weight: 500; color: var(--ev-skill-ink); }
+.sk-real svg { flex: none; margin-top: 3px; }
+.sk-real.missed { color: var(--ochre); }
 .sk-note .go { font-size: 13.5px; line-height: 19px; }
 .sk-note .go.quiet { color: var(--soft); }
 .sk-note .go.quiet:hover { color: var(--ink); }

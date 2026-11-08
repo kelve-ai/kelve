@@ -306,6 +306,50 @@ pub async fn held_counts(conn: &mut Conn, skill: i64) -> Result<Vec<(i64, i64, i
     .await?)
 }
 
+/// What each part of a skill did in real work lately, by part id: how often
+/// it was followed since a time, and whether the latest piece of work that
+/// tested it followed it, with that work's title.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Followed {
+    pub part: i64,
+    pub since: i64,
+    pub last_followed: bool,
+    pub last_title: String,
+}
+
+pub async fn followed(conn: &mut Conn, skill: i64, since: i64) -> Result<Vec<Followed>> {
+    Ok(sqlx::query_as(
+        "select p.id as part,
+                coalesce(sum(case when h.followed = 1 and h.at >= ? then 1 else 0 end), 0) as since,
+                (select l.followed from part_held l where l.part = p.id
+                  order by l.at desc, l.rowid desc limit 1) = 1 as last_followed,
+                coalesce((select d.title from part_held l join debriefs d on d.id = l.debrief
+                  where l.part = p.id order by l.at desc, l.rowid desc limit 1), '') as last_title
+           from parts p join part_held h on h.part = p.id
+          where p.skill = ? and p.removed_at is null group by p.id",
+    )
+    .bind(since)
+    .bind(skill)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Each time a part the person taught was followed in real work since a
+/// time, the latest first: the skill's name, the part's heading, and the
+/// work's title.
+pub async fn followed_since(conn: &mut Conn, since: i64) -> Result<Vec<(String, String, String)>> {
+    Ok(sqlx::query_as(
+        "select s.name, p.heading, d.title
+           from part_held h join parts p on p.id = h.part
+           join skills s on s.id = p.skill join debriefs d on d.id = h.debrief
+          where h.followed = 1 and h.at >= ? and p.removed_at is null and s.state = 'made'
+          order by h.at desc, h.rowid desc",
+    )
+    .bind(since)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// A part's check started, for its text as it is: when checks run by
 /// themselves, it isn't started again till the text changes.
 pub async fn tried(conn: &mut Conn, id: i64) -> Result<()> {

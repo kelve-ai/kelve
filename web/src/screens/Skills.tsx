@@ -146,6 +146,8 @@ function Side({ list, current, example }: { list: SkillsView; current: string; e
                   <span className="sk-meta red">{s.toChoose} to choose</span>
                 ) : s.failed > 0 ? (
                   <span className="sk-meta red">{s.failed} failed</span>
+                ) : s.followed ? (
+                  <span className="sk-meta sk-fol">Followed</span>
                 ) : null}
               </a>
             ))}
@@ -252,6 +254,14 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
     <div className="sk-note">
       <PartState check={part.check} />
       {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
+      {part.real && (
+        <span className={`sk-real${part.real.missed ? ' missed' : ''}`}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={part.real.missed ? 'M5 12h14' : 'M4 12.5l5 5 11-11'} />
+          </svg>
+          {part.real.line}
+        </span>
+      )}
       {part.evidence.find((e) => e.debrief) && (
         <a className="sk-taught" href={hrefOf(`debrief/${part.evidence.find((e) => e.debrief)?.debrief}`, example)}>You taught this</a>
       )}

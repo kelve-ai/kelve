@@ -3,7 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { get, inExample, post } from '../../api/client'
-import type { HostedSignIn, HostedView, ScoreSquare, TaskSquare } from '../../api/types'
+import type { HostedSignIn, HostedView, ScoreSquare, ScoreView, TaskSquare } from '../../api/types'
 import { Btn, Spinner } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import '../../styles/hosted.css'
@@ -19,6 +19,28 @@ export const useHosted = () => useLoad<HostedView>('/api/hosted', ['settings'])
 
 /** A link as people read it: `kelve.ai/@sam`, `kelve.ai/s/k3x9`. */
 export const shortLink = (link: string) => link.replace(/^https?:\/\//, '')
+
+/**
+ * How often one run of the person's agent beat one run of the standard
+ * agent, as people say it: "about 3 times in 4". Half is no difference.
+ */
+export function timesIn(superiority: number): string {
+  if (superiority >= 0.9) return 'about 9 times in 10'
+  if (superiority >= 0.8) return 'about 4 times in 5'
+  if (superiority >= 0.7) return 'about 3 times in 4'
+  if (superiority >= 0.6) return 'about 2 times in 3'
+  if (superiority >= 0.55) return 'a little more often than not'
+  return 'about as often as not'
+}
+
+/** "November 2026". */
+export const monthOf = (at: string) => new Date(at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+
+/** A score in a line, as the result screen says it: "Better than standard, about 3 times in 4". */
+export function scoreLine(s: ScoreView) {
+  if (s.verified) return `Better than standard, ${timesIn(s.superiority)}`
+  return s.judgeCounted ? 'No clear difference this time' : 'Not verified'
+}
 
 /** A file's size: `2.4 KB`. */
 export function size(bytes: number) {

@@ -2,6 +2,7 @@
 import type { CharacterView } from "./CharacterView";
 import type { FirstSkillView } from "./FirstSkillView";
 import type { FitsYou } from "./FitsYou";
+import type { FollowedPart } from "./FollowedPart";
 import type { KnowsRow } from "./KnowsRow";
 
 /**
@@ -27,4 +28,9 @@ fitsReady: number,
 /**
  * Whether there's past work Fits you can redo, or is redoing.
  */
-fitsOpen: boolean, };
+fitsOpen: boolean, 
+/**
+ * What it followed of what the person taught, this week: what home's
+ * line leads to. The latest first.
+ */
+followed: Array<FollowedPart>, };

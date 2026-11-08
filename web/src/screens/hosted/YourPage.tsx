@@ -1,27 +1,19 @@
-// Your agent's page and its verified scores, on Your agent (boards YourAgent
-// and YourAgentLive): a way back to a run still going, whichever else it
-// shows; without a score, a way to get one, signing in first; with some, the
-// page, a way to choose its address, or the address to copy, whether it's
-// published and a way to publish it or take it down; then every score,
-// whether it's shared and whether that puts it on the page, and a way to get
-// another. Each score is shared or taken down from its own screen (Run.tsx):
-// a shared score shows on the page while the page is published. Your agent's
-// screen puts this under its character and what it knows.
+// Every score, on Your agent (board GrowTakeDown): a way back to a run still
+// going, whichever else it shows; without a score, a way to get one, signing
+// in first; with some, each score in a line with one switch: shared puts it
+// on the agent's page and opens its own link, and private takes both down.
+// Then a way to take everything down, page and all. The page's address sits
+// under the agent's name (YourAgent.tsx).
 
 import { useCallback, useState } from 'react'
 import type { HostedView, ScoreView } from '../../api/types'
 import { hrefOf } from '../../routes'
 import { Btn, useToast } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
-import { SignInSheet, Squares, saidOf, send, shortLink, START, useHosted } from './common'
+import { SignInSheet, monthOf, scoreLine, send, START, useHosted } from './common'
 
-const LINK = (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
-  </svg>
-)
-
-export function YourPage({ example }: { example?: boolean }) {
+/** `onChange` says what's shared changed, for the address under the agent's name. */
+export function YourPage({ example, onChange }: { example?: boolean; onChange?: () => void }) {
   const hosted = useHosted()
   const h = hosted.data
   const scores = useLoad<ScoreView[]>(h?.signedIn ? '/api/hosted/scores' : null, ['settings'])
@@ -39,7 +31,7 @@ export function YourPage({ example }: { example?: boolean }) {
         {h.going && <Going run={h.going} example={example} />}
         {!h.going && h.available && (
           <section className="hs-cta" aria-label="Your page">
-            <p>A verified score gives your agent a page to share.</p>
+            <p>Test your agent against a standard one, on tasks nobody has seen.</p>
             {h.signedIn ? (
               <Btn kind="primary" size="large" href={hrefOf(START, example)}>Get a verified score</Btn>
             ) : (
@@ -54,7 +46,7 @@ export function YourPage({ example }: { example?: boolean }) {
   return (
     <div className="hs-page">
       {h.going && <Going run={h.going} example={example} />}
-      <Live h={h} scores={list} example={example} reload={() => { hosted.reload(); scores.reload() }} say={say} />
+      <Live h={h} scores={list} example={example} reload={() => { hosted.reload(); scores.reload(); onChange?.() }} say={say} />
       {toast}
     </div>
   )
@@ -70,87 +62,64 @@ function Going({ run, example }: { run: string; example?: boolean }) {
   )
 }
 
-/** Where a score is: on the page, shared at its own link alone, or kept private. */
-function whereOf(s: ScoreView, h: HostedView) {
-  if (!s.shown) return 'Private'
-  return h.public ? 'Shared, on your page' : 'Shared'
-}
-
 function Live({ h, scores, example, reload, say }: { h: HostedView; scores: ScoreView[]; example?: boolean; reload: () => void; say: (t: string) => void }) {
   const [ask, setAsk] = useState(false)
   const [said, setSaid] = useState<string>()
-  const page = h.page ?? ''
-  const shared = scores.filter((s) => s.shown).length
-  const status = !h.public
-    ? 'Not published. No one sees it.'
-    : shared === 0
-      ? 'Published. No scores shared yet: your page has only your agent.'
-      : `Published, with ${shared} shared ${shared === 1 ? 'score' : 'scores'}.`
-  const publish = (on: boolean) =>
-    send<HostedView>('/api/hosted/page', { public: on }).then(
-      () => {
-        setAsk(false)
-        setSaid(undefined)
-        reload()
-        say(on ? 'Your page is published.' : 'Your page is taken down.')
-      },
-      (e: Error) => setSaid(e.message),
-    )
-  const copy = () => void navigator.clipboard?.writeText(page).then(() => say('Link copied'), () => {})
+  const list = [...scores].sort((a, b) => b.at.localeCompare(a.at))
+  const shared = list.filter((s) => s.shown)
+  const toggle = async (s: ScoreView) => {
+    try {
+      // Sharing a score shares the page too, when it has an address.
+      if (!s.shown && h.handle && !h.public) await send<HostedView>('/api/hosted/page', { public: true })
+      await send<ScoreView>(`/api/hosted/scores/${encodeURIComponent(s.id)}`, { shown: !s.shown })
+      setSaid(undefined)
+      reload()
+      say(s.shown ? 'Taken down. Its link and badge go within a few minutes.' : h.page ? 'Shared at ' + h.page.replace(/^https?:\/\//, '') + '.' : 'Shared at its own link.')
+    } catch (e) {
+      setSaid((e as Error).message)
+    }
+  }
+  const everything = async () => {
+    try {
+      for (const s of shared) await send<ScoreView>(`/api/hosted/scores/${encodeURIComponent(s.id)}`, { shown: false })
+      if (h.public) await send<HostedView>('/api/hosted/page', { public: false })
+      setAsk(false)
+      setSaid(undefined)
+      reload()
+      say('Everything’s down. You keep the scores.')
+    } catch (e) {
+      setSaid((e as Error).message)
+    }
+  }
   return (
     <>
-      {h.handle && h.page ? (
-        <section className="hs-link" aria-label="Your page">
-          <div>
-            <a className="addr" href={page} target="_blank" rel="noreferrer">{shortLink(page)}</a>
-            <Btn size="small" onClick={copy}>{LINK}Copy link</Btn>
-          </div>
-          <span className={`hs-on${h.public ? ' up' : ''}`} role="status"><i aria-hidden="true" />{status}</span>
-        </section>
-      ) : (
-        <section className="hs-cta" aria-label="Your page">
-          <p>Give your agent a page, with its character, its name and the scores you share.</p>
-          <Btn href={hrefOf('agent/address', example)}>Choose an address</Btn>
-        </section>
-      )}
       {said && <p className="hs-alert" role="alert">{said}</p>}
       <section className="hs-scores" aria-labelledby="hs-scores-h">
         <header>
-          <h2 id="hs-scores-h">Verified scores</h2>
-          <Btn kind="primary" href={hrefOf(START, example)}>Get another score</Btn>
+          <h2 id="hs-scores-h">Every score</h2>
+          <Btn kind="quiet" size="small" href={hrefOf(START, example)}>Get another score</Btn>
         </header>
-        {scores.map((s) => (
+        {list.map((s) => (
           <div className="hs-srow" key={s.id}>
-            <div className="k">
-              <a href={hrefOf(`agent/score/${encodeURIComponent(s.run)}`, example)}>{s.kindName}</a>
-              <span>{s.modelName}{s.verified ? '' : s.judgeCounted ? ', no clear difference' : ', not verified'}{s.superseded ? ', no meaningful change since the one before' : ''}</span>
-            </div>
-            <div className="sq-at">
-              <Squares squares={s.squares} small dim={!s.shown} label={saidOf(s.squares)} />
-            </div>
-            <div className="won"><b>{s.better}</b><span>of {s.of}</span></div>
-            <div className="sh">{whereOf(s, h)}</div>
+            <a className="k" href={hrefOf(`agent/score/${encodeURIComponent(s.run)}`, example)}>{s.kindName}</a>
+            <span className="line">{scoreLine(s)}. {s.modelName}, {monthOf(s.at)}.</span>
+            <span className="sh">
+              {s.shown ? 'Shared' : 'Private'}
+              <button type="button" className="sw" role="switch" aria-checked={s.shown} aria-label={`${s.kindName} on ${s.modelName}, shared`} onClick={() => void toggle(s)} />
+            </span>
           </div>
         ))}
-        <p className="hs-quiet hs-how">Share a score, or take it down, from its own screen. A shared score shows on your page while it’s published.</p>
       </section>
-      {h.handle && (
-        <section className="hs-down" aria-label={h.public ? 'Take your page down' : 'Publish your page'}>
-          {h.public ? (
-            ask ? (
-              <>
-                <span>Take your page down? Your shared scores stay at their own links.</span>
-                <Btn size="small" kind="quiet" onClick={() => setAsk(false)}>Keep it up</Btn>
-                <Btn size="small" onClick={() => void publish(false)}><span className="hs-danger">Take it down</span></Btn>
-              </>
-            ) : (
-              <Btn size="small" kind="quiet" onClick={() => setAsk(true)}>Take your page down</Btn>
-            )
-          ) : (
+      {(h.public || shared.length > 0) && (
+        <section className="hs-down" aria-label="Take everything down">
+          {ask ? (
             <>
-              <span>Publishing shows your agent’s character, its name and the scores you share.</span>
-              <Btn size="small" kind="primary" onClick={() => void publish(true)}>Publish your page</Btn>
+              <span>Your page, every score’s link and every badge go within a few minutes. You keep the scores, and can share them again.</span>
+              <Btn size="small" kind="quiet" onClick={() => setAsk(false)}>Keep them up</Btn>
+              <Btn size="small" onClick={() => void everything()}><span className="hs-danger">Take everything down</span></Btn>
             </>
+          ) : (
+            <Btn size="small" kind="quiet" onClick={() => setAsk(true)}>Take everything down</Btn>
           )}
         </section>
       )}

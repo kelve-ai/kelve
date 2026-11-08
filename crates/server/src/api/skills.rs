@@ -10,9 +10,9 @@ use kelve_core::skills::compare::{split_part, wording_problem};
 use kelve_core::skills::{self as core_skills, PartKey, SectionKind, Skill, SkillKind, WorkKind};
 use kelve_core::views::{
     CheckProgress, CheckRun, FitsCloseness, FitsPick, FitsPicked, FitsView, FitsYou, PartCheck,
-    PartEvidence, PartFailed, PartSource, ServerEvent, SkillChanged, SkillItem, SkillPartView,
-    SkillSaved, SkillSectionView, SkillView, SkillsView, SuggestedItem, SuggestedSkill,
-    WaitingPart,
+    PartEvidence, PartFailed, PartReal, PartSource, ServerEvent, SkillChanged, SkillItem,
+    SkillPartView, SkillSaved, SkillSectionView, SkillView, SkillsView, SuggestedItem,
+    SuggestedSkill, WaitingPart,
 };
 use kelve_store::{candidates, checking, checks, skills as kept};
 use serde::Deserialize;
@@ -128,6 +128,14 @@ async fn item(app: &Shared, skill: &kept::Skill) -> ApiResult<SkillItem> {
             .count() as u32,
         waiting: asked && !done_now,
         checking: asked && done_now,
+        followed: kelve_store::skills::followed(
+            &mut conn,
+            skill.id,
+            crate::your_agent::week_start(app),
+        )
+        .await?
+        .iter()
+        .any(|f| f.since > 0),
     })
 }
 
@@ -167,14 +175,6 @@ pub async fn list(State(app): State<Shared>, _me: Me) -> ApiResult<Json<SkillsVi
 
 use crate::your_agent::check_of;
 
-/// What a part that held says: "Held in 3 pieces of your work".
-fn held_hint(held: i64) -> String {
-    match held {
-        1 => "Held in 1 piece of your work".to_string(),
-        n => format!("Held in {n} pieces of your work"),
-    }
-}
-
 fn source_of(kind: &str) -> PartSource {
     match kind {
         "message" => PartSource::Said,
@@ -204,6 +204,13 @@ async fn sections_of(
     let held = match skill {
         Some(s) => crate::your_agent::held_of(&mut conn, s.id).await?,
         None => Default::default(),
+    };
+    let followed = match skill {
+        Some(s) => {
+            kelve_store::skills::followed(&mut conn, s.id, crate::your_agent::week_start(app))
+                .await?
+        }
+        None => Vec::new(),
     };
     let mut out = Vec::new();
     for section in parsed.sections() {
@@ -266,13 +273,23 @@ async fn sections_of(
                 check,
                 kept: row.is_some_and(|r| r.kept),
                 hint: match check {
-                    PartCheck::Held => held_hint(held_n),
+                    // The line from real work under it says how often.
+                    PartCheck::Held => String::new(),
                     _ => row.and_then(|r| r.note.clone()).unwrap_or_default(),
                 },
                 progress,
                 failed,
                 held: u32::try_from(held_n).unwrap_or(u32::MAX),
                 missed: u32::try_from(missed_n).unwrap_or(u32::MAX),
+                real: row
+                    .and_then(|r| followed.iter().find(|f| f.part == r.id))
+                    .and_then(|f| {
+                        PartReal::of(
+                            u32::try_from(f.since).unwrap_or(u32::MAX),
+                            u32::try_from(held_n).unwrap_or(u32::MAX),
+                            (!f.last_followed).then_some(f.last_title.as_str()),
+                        )
+                    }),
                 evidence,
             });
         }

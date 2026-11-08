@@ -1,7 +1,8 @@
 // kelve.ai in the example: Sam, signed in, with a page at kelve.ai/@sam
 // showing two shared scores, one kept private, and a run of each kind to
 // look at. `as` changes it: `signed-out`, `sign-in` (the sheet open),
-// `signing-in` (waiting), `taken` (the address someone has), `going` (a run
+// `signing-in` (waiting), `taken` (the address someone has), `no-page` (no
+// address yet, so sharing asks for one in place), `going` (a run
 // under way), `no-runs` (today's used), `confirm` (Start the run pressed),
 // `subscription` (a service run locally, which takes a Claude subscription
 // too). Runs: 1 finished and verified, 2 going, 3 finished with no clear
@@ -49,13 +50,15 @@ function run(id: string, state: RunView['state'], pattern: string, s: ScoreView 
 
 export function hostedAnswers(as: string | null): Record<string, unknown> {
   const out = as === 'signed-out' || as === 'signing-in' || as === 'sign-in'
+  // No address yet: the result screen asks for one in its sentence.
+  const fresh = as === 'no-page'
   const account: HostedView = {
     available: true,
     signedIn: !out,
     waiting: as === 'signing-in',
-    handle: out ? null : 'sam',
-    page: out ? null : 'https://kelve.ai/@sam',
-    public: !out,
+    handle: out || fresh ? null : 'sam',
+    page: out || fresh ? null : 'https://kelve.ai/@sam',
+    public: !out && !fresh,
     runs: out ? null : { left: as === 'no-runs' ? 0 : 1, aDay: 1, more: MORE },
     going: as === 'going' ? '2' : null,
     keys: out ? [] : [{ provider: 'anthropic', name: 'Anthropic', kind: 'apiKey' }],
@@ -102,7 +105,7 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
   const taken = as === 'taken'
   const check: HandleView = taken
     ? { handle: 'alex', available: false, why: 'Someone has that one.', instead: ['alex-agent', 'alexbuilds'] }
-    : { handle: 'sam', available: true, why: 'You can have that one.', instead: [] }
+    : { handle: fresh ? 'sams-agent' : 'sam', available: true, why: 'You can have that one.', instead: [] }
   const verified = score('s9', '1', 'Rust', 'Sonnet 5.6', 'bbbbbbbbbbsw', false)
   return {
     '/api/hosted': account,
@@ -114,6 +117,8 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
     '/api/hosted/offer': offer,
     '/api/hosted/runs': estimate,
     '/api/hosted/handle/check': check,
+    '/api/hosted/handle': { ...account, handle: 'sam', page: 'https://kelve.ai/@sam' },
+    '/api/hosted/page': { ...account, handle: 'sam', page: 'https://kelve.ai/@sam', public: true },
     '/api/hosted/runs/1': run('1', 'finished', 'bbbbbbbbbbsw', verified),
     '/api/hosted/runs/2': run('2', 'running', 'bbsbwbrqqqqq', null),
     '/api/hosted/runs/2/confirm': run('2', 'queued', 'qqqqqqqqqqqq', null),

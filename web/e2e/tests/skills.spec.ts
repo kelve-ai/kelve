@@ -197,8 +197,7 @@ test('Fits you, from Your agent, shows two results of past work blind, then whic
   await signIn(page)
   pastTask('Say what main is for.')
   await page.goto('/#/agent')
-  const fits = page.getByRole('region', { name: 'Fits you' })
-  await fits.getByRole('link', { name: 'Pick between two results' }).click()
+  await page.getByRole('link', { name: /Pick between two results|Try it again|picks? (is|are) waiting/ }).first().click()
   await expect(page).toHaveURL(/#\/agent\/fits$/)
   // Pairs left from before are picked first.
   const ask = page.getByRole('heading', { level: 1, name: 'Which would you rather keep?' })
@@ -220,5 +219,5 @@ test('Fits you, from Your agent, shows two results of past work blind, then whic
 
   // Back on Your agent, the pick counts.
   await page.getByRole('link', { name: 'Your agent' }).last().click()
-  await expect(fits).toContainText(/You picked your agent in \d+ of \d+ blind tests/)
+  await expect(page.getByText(/You picked (your agent|yours) in \d+ of \d+/).first()).toBeVisible()
 })

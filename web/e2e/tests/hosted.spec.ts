@@ -90,50 +90,48 @@ test('signing in and a verified run, to a score shared at its own link, then on 
   await expect(page.getByText('Paused: your Claude plan reached its limit. It goes on by itself at')).toBeVisible({ timeout: 15_000 })
   await standIn({ finish: run })
 
-  await expect(page.getByText('Better than a standard agent on Rust')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Better at Rust than a standard agent')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByLabel('Your score')).toContainText('times in')
-  await expect(page.getByText('Verified.')).toBeVisible()
+  await expect(page.getByText(/^Verified on Sonnet 5\.6, /)).toBeVisible()
   await expect(page.getByText(/Better on 10 tasks, the same on 1, worse on 1\./)).toBeVisible()
 
-  // Shared at its own link, then taken down, from the same place: no
-  // address needed, and no page goes up.
-  await page.getByRole('button', { name: 'Share this score' }).click()
-  await expect(page.getByText('It’s shared. Anyone with its link can see the score.')).toBeVisible()
-  await expect(page.getByRole('link', { name: /^Open kelve\.ai\/s\// })).toBeVisible()
-  await page.getByRole('button', { name: 'Take it down' }).click()
-  await expect(page.getByText(/Taken down\. Its link finds nothing now\./)).toBeVisible()
-  await page.getByRole('button', { name: 'Share this score' }).click()
-  await expect(page.getByText('It’s shared. Anyone with its link can see the score.')).toBeVisible()
-
-  // Your agent, with its score shared, and a page to have: its address
-  // chosen, then back to Your agent.
-  await page.goto('/#/agent')
-  const scores = page.getByRole('region', { name: 'Verified scores' })
-  await expect(scores.getByRole('link', { name: 'Rust' })).toBeVisible()
-  await expect(scores.getByText('Shared', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Choose an address' }).click()
-  const address = page.getByLabel('Address')
+  // Shared in one step, the address chosen in the sentence: it's filled in
+  // from the agent's name, checked as it's typed, and taken as it's shared.
+  const address = page.getByLabel('Your agent’s page’s address')
   await address.fill('alex')
   await expect(page.getByRole('status').filter({ hasText: 'Someone has that one.' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'alex-agent' })).toBeVisible()
   await address.fill('sam')
   await expect(page.getByText('You can have that one.')).toBeVisible()
-  await page.getByRole('button', { name: 'Save address' }).click()
-  await expect(page).toHaveURL(/#\/agent$/)
-  await expect(page.getByRole('link', { name: 'kelve.ai/@sam' })).toBeVisible()
-  await expect(page.getByText('Not published. No one sees it.')).toBeVisible()
-
-  // Published, the page shows the score shared.
-  await page.getByRole('button', { name: 'Publish your page' }).click()
-  await expect(page.getByText('Published, with 1 shared score.')).toBeVisible()
-  await expect(scores.getByText('Shared, on your page')).toBeVisible()
-  await scores.getByRole('link', { name: 'Rust' }).click()
-  await expect(page.getByText('It’s shared, at its own link and on your page.')).toBeVisible()
-  await page.goto('/#/agent')
-  await page.getByRole('button', { name: 'Take your page down' }).click()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect(page.getByText(/^Shared at .*\/@sam\.$/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open your page' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Post on X' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Teach it what it still gets wrong →' })).toBeVisible()
   await page.getByRole('button', { name: 'Take it down' }).click()
-  await expect(page.getByText('Not published. No one sees it.')).toBeVisible()
-  await expect(scores.getByText('Shared', { exact: true })).toBeVisible()
+  await expect(page.getByText('Taken down.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Share it again' }).click()
+  await expect(page.getByText(/^Share it at kelve\.ai\/@sam/)).toBeVisible()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect(page.getByText(/^Shared at .*\/@sam\.$/)).toBeVisible()
+
+  // Your agent: the address under its name, the score in step 4, and every
+  // score with one switch each.
+  await page.goto('/#/agent')
+  await expect(page.getByText(/\/@sam$/).first()).toBeVisible()
+  const scores = page.getByRole('region', { name: 'Every score' })
+  await expect(scores.getByRole('link', { name: 'Rust' })).toBeVisible()
+  const shared = scores.getByRole('switch', { name: /Rust on Sonnet 5\.6, shared/ })
+  await expect(shared).toHaveAttribute('aria-checked', 'true')
+  await shared.click()
+  await expect(shared).toHaveAttribute('aria-checked', 'false')
+  await shared.click()
+  await expect(shared).toHaveAttribute('aria-checked', 'true')
+  // Everything down at once: the page, and every score's link.
+  await page.getByRole('button', { name: 'Take everything down' }).click()
+  await page.getByRole('button', { name: 'Take everything down' }).click()
+  await expect(shared).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('button', { name: 'Share your page again' })).toBeVisible()
 
   // Another run, with scores already. Gone from its page, it can be got back
   // to from Your agent and from settings.

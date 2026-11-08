@@ -39,4 +39,8 @@ toChoose: number,
  * Whether its parts are being checked now.
  * A check is asked for, and no agent has taken any of it yet.
  */
-waiting: boolean, checking: boolean, };
+waiting: boolean, checking: boolean, 
+/**
+ * The agent followed one of its parts in the person's work this week.
+ */
+followed: boolean, };

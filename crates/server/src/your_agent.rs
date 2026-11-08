@@ -805,6 +805,12 @@ pub async fn page(app: &Shared) -> ApiResult<YourAgentView> {
         first_skill: first_skill(app).await?,
         fits_ready,
         fits_open,
+        followed: {
+            let mut conn = app.db.acquire().await?;
+            kelve_core::views::FollowedPart::gather(
+                kelve_store::skills::followed_since(&mut conn, week_start(app)).await?,
+            )
+        },
     })
 }
 
