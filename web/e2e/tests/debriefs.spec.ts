@@ -387,6 +387,28 @@ test('a phrase leads to its lines: hover to look, click to stay, and the lines l
   await expect(page.locator('a.rf.hot').first()).toBeVisible()
 })
 
+test('a phrase leads to its lines however long their code takes to come, level with it', async ({ page }) => {
+  const { id } = await debriefed(unique('Retries, slow to come'))
+  await signIn(page)
+  // The code comes slowly, as a big change's can.
+  await page.route('**/diff?path=**', async (route) => {
+    await new Promise((r) => setTimeout(r, 6000))
+    await route.continue()
+  })
+  await page.goto(`/#/debrief/${id}`)
+  const phrase = page.getByRole('link', { name: 'waits before trying again' })
+  await phrase.click()
+  await page.mouse.move(5, 500)
+  const code = page.getByRole('complementary', { name: 'The code' })
+  await expect(code.locator('.ln.hot').first()).toBeVisible({ timeout: 15_000 })
+  // Once it's there, its first line comes level with the words.
+  await expect.poll(async () => {
+    const line = await code.locator('.ln.hot').first().boundingBox()
+    const words = await phrase.boundingBox()
+    return line && words ? Math.abs(line.y + line.height / 2 - (words.y + words.height / 2)) : 999
+  }, { timeout: 5000 }).toBeLessThan(30)
+})
+
 test('a new debrief leaves the one you’re in open, and says so', async ({ page }) => {
   const { id: first } = await debriefed(unique('Retries, the one you’re in'))
   await signIn(page)

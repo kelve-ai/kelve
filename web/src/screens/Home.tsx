@@ -2,7 +2,8 @@
 // how far it's come beside it on the right; then the one thing to do next,
 // written in the page as what you'd do, with ↵ to do it and x to put it off;
 // then what happened, a day at a time, each line with its pixel icon. With
-// nothing to do, there's no next line, and the timeline moves up.
+// nothing to do, there's no next line, the timeline moves up, and ↵ opens
+// the latest debrief.
 
 import { type ReactNode, useEffect, useState } from 'react'
 import type { EarlierWork, HomeNext, HomeView, TimelineAct, TimelineItem } from '../api/types'
@@ -58,6 +59,20 @@ export function Home({ example }: { example?: boolean }) {
   const [fixed, setFixed] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const now = useNow(!!home?.workingSince)
+  // With nothing to do next, ↵ opens the latest debrief.
+  const nothingNext = !!home && !(home.next && !(fixed && home.next.kind === 'hook'))
+  const latest = nothingNext ? (home?.days.flatMap((d) => d.items).find((e) => e.to?.startsWith('debrief/')) ?? null) : null
+  const latestTo = latest?.to ?? null
+  useEffect(() => {
+    if (!latestTo) return
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !homeKeys(e)) return
+      e.preventDefault()
+      location.hash = hrefOf(latestTo, example)
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [latestTo, example])
 
   if (!home) {
     if (loaded.error) return <p className="hm-error" role="alert">{loaded.error}</p>
@@ -189,7 +204,7 @@ export function Home({ example }: { example?: boolean }) {
                     )}
                   </span>
                   {e.act === 'debriefIt' && <button type="button" className="btn btn-g btn-sm" onClick={() => void debriefIt(e)}>{ACT[e.act]}</button>}
-                  {e.act && e.act !== 'debriefIt' && e.to && <a className="btn btn-g btn-sm" href={hrefOf(e.to, example)}>{ACT[e.act]}</a>}
+                  {e.act && e.act !== 'debriefIt' && e.to && <a className="btn btn-g btn-sm" href={hrefOf(e.to, example)}>{ACT[e.act]}{e === latest && <Key k="↵" />}</a>}
                   <time className="hm-when" dateTime={e.at}>{time(e.at)}</time>
                 </li>
               ))}
@@ -200,6 +215,19 @@ export function Home({ example }: { example?: boolean }) {
       {toast}
     </div>
   )
+}
+
+/**
+ * Whether a key pressed on home is home's: not one with a modifier, or
+ * typed in a field. A button or link reached by keyboard does what it says;
+ * one that only has focus because it was clicked, such as the Home tab,
+ * doesn't hold the keys.
+ */
+function homeKeys(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.repeat) return false
+  const t = e.target instanceof Element ? e.target : null
+  if (t?.closest('input, textarea, select, [contenteditable="true"]')) return false
+  return !(t?.closest('button, a') && !focusByPointer)
 }
 
 /** The one thing to do next, written as what you'd do: ↵ does it, x puts it off. */
@@ -214,13 +242,7 @@ function Next({ next, example, busy, run, putOff, seen, children }: {
 }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.repeat) return
-      const t = e.target instanceof Element ? e.target : null
-      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return
-      // A button or link reached by keyboard does what it says. One that only
-      // has focus because it was clicked, such as the Home tab, doesn't hold
-      // the keys: they're the next thing's.
-      if (t?.closest('button, a') && !focusByPointer) return
+      if (!homeKeys(e)) return
       if (e.key === 'Enter') {
         e.preventDefault()
         if (next.to) {

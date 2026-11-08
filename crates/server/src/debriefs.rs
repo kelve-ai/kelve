@@ -1651,11 +1651,20 @@ fn all_folders(
 pub async fn diff(app: &Shared, id: i64, path: &str) -> ApiResult<DebriefDiffView> {
     let v = view(app, id).await?;
     let l = load(app, id).await?;
-    let file = l
+    let kept = l
         .files
         .iter()
         .find(|f| f.path == path)
         .ok_or_else(|| ApiError::not_found("That file isn't in this change."))?;
+    // A big change keeps only so much code (`handover::ALL_TEXT`): a file
+    // past it is listed with none, so its lines are read again from the
+    // work, for a link to them to have something to show.
+    let again = if not_kept(kept) {
+        read_again(app, l.handover.as_ref(), path).await
+    } else {
+        None
+    };
+    let file = again.as_ref().unwrap_or(kept);
     Ok(file_diff(file, l.yours.contains(path), |lines| {
         let mut notes = Vec::new();
         for d in &v.approach {
@@ -1686,7 +1695,38 @@ pub async fn diff(app: &Shared, id: i64, path: &str) -> ApiResult<DebriefDiffVie
     }))
 }
 
-/// A file as handed over, for the change view: whole, with the lines it
+/// Whether a file changed, but a handover kept none of its code: it came
+/// after there was no more room.
+fn not_kept(file: &HandedFile) -> bool {
+    file.skip.is_none()
+        && file.text.is_none()
+        && file.hunks.trim() == "[]"
+        && file.added + file.removed > 0
+}
+
+/// A file of a handover read again from the work, as its change is now: for
+/// one whose code wasn't kept. None when the work isn't there any more, or
+/// the file isn't in its change.
+async fn read_again(app: &Shared, handover: Option<&Handover>, path: &str) -> Option<HandedFile> {
+    let opened = handover?.opened?;
+    let open = crate::reader::opened(app, opened).await.ok()?;
+    let path = path.to_string();
+    tokio::task::spawn_blocking(move || {
+        let change = crate::reader::change(&open).ok()?;
+        let file = change.files.iter().find(|f| f.path == path)?.clone();
+        let one = kelve_engine::git::Change {
+            title: change.title.clone(),
+            more: false,
+            files: vec![file],
+        };
+        crate::handover::files_of(&one).0.into_iter().next()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// A file as handed over, for the change view: whole, with the lines it/// A file as handed over, for the change view: whole, with the lines it
 /// took out where they were, the person's own edits after as theirs, and
 /// the notes beside its lines.
 fn file_diff(

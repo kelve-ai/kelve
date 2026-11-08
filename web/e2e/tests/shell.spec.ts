@@ -135,3 +135,16 @@ test('on home, ↵ does the next thing even after a click, and x puts it off', a
   await page.keyboard.press('x')
   await expect(next).toHaveCount(0)
 })
+
+test('on home with nothing next, ↵ opens the latest debrief', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/home?as=clear')
+  await expect(page.getByRole('region', { name: 'Next' })).toHaveCount(0)
+  // The latest debrief's Open says so.
+  const open = page.locator('.hm-row').filter({ has: page.locator('.btn', { hasText: 'Open' }) }).first().locator('.btn')
+  await expect(open.locator('kbd')).toHaveText('↵')
+  const to = await open.getAttribute('href')
+  await page.locator('.hd-nav a').first().click()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => new URL(page.url()).hash).toBe(to)
+})

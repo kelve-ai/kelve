@@ -518,3 +518,63 @@ async fn a_worktree_reads_as_one_change_since_its_base_committed_or_not() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&elsewhere);
 }
+
+#[tokio::test]
+async fn a_file_whose_code_a_big_change_didnt_keep_is_read_again_for_its_debrief() {
+    let dir = common::folder(&[
+        ("src/lib.rs", "pub fn a() {}\n"),
+        ("src/b.rs", "pub fn b() {}\n"),
+    ]);
+    git(&dir, &["init", "-q", "-b", "main"]);
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "Start"]);
+    git(&dir, &["checkout", "-q", "-b", "work"]);
+    std::fs::write(dir.join("src/lib.rs"), "pub fn a() { work(); }\n").unwrap();
+    std::fs::write(dir.join("src/b.rs"), "pub fn b() {\n    work();\n}\n").unwrap();
+    git(&dir, &["commit", "-qam", "The work"]);
+    let app = common::kelve(None).await;
+    let asked: OpenIn = serde_json::from_value(json!({
+        "what": "worktree",
+        "path": dir.display().to_string(),
+        "base": "main",
+        "title": "The work",
+        "said": "It works.",
+        "agent": "stand-in-agent",
+        "debrief": true,
+    }))
+    .unwrap();
+    let opened = open(State(app.clone()), Agent, Json(asked))
+        .await
+        .unwrap()
+        .0;
+    let debrief = opened
+        .debrief
+        .and_then(|d| d.debrief)
+        .expect("a debrief asked for");
+    // Past the room a handover has, a file is kept with no code.
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        sqlx::query("update handover_files set text = null, hunks = '[]' where path = 'src/b.rs'")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    let file = kelve_server::debriefs::diff(&app, debrief, "src/b.rs")
+        .await
+        .unwrap();
+    let lines: Vec<(Option<u32>, &str)> = file
+        .lines
+        .iter()
+        .filter(|l| l.kind != kelve_core::views::DebriefLineKind::Removed)
+        .map(|l| (l.n, l.text.as_str()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (Some(1), "pub fn b() {"),
+            (Some(2), "    work();"),
+            (Some(3), "}")
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
