@@ -246,7 +246,7 @@ function PrivacySection({ example }: { example?: boolean }) {
     <>
       <ul className="swho">
         <li><b>Your agent</b> gets your work, with secrets taken out.</li>
-        <li><b>kelve.ai</b> gets your skills only for a verified run you ask for, and a score only if you share it.</li>
+        <li><b>kelve.ai</b> gets your skills only for a verified run you ask for, a score only if you share it, and your page if you publish it.</li>
         <li><b>No one else</b> gets anything.</li>
       </ul>
       <p className="slinks">

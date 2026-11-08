@@ -11,7 +11,7 @@ kelve is open source, under the [Apache License, Version 2.0](../LICENSE). This 
 
 ## kelve's hosted service
 
-The `kelve` app can use kelve's hosted service, kelve.ai, for verified scores. The service's server isn't part of this repository, and it has terms of its own. The Apache License covers the software in this repository.
+The `kelve` app can use kelve's hosted service, kelve.ai, for verified scores and your page. The service's server isn't part of this repository, and it has terms of its own. The Apache License covers the software in this repository.
 
 ## Contributions
 

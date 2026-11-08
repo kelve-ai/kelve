@@ -16,8 +16,9 @@ run: string,
  */
 link: string, 
 /**
- * Whether it's shared: its link opens for anyone. Until then, and once
- * it's taken down, the link finds nothing.
+ * Whether it's shared: its link opens for anyone, and it shows on
+ * your page while that's published. Until then, and once it's taken
+ * down, the link finds nothing.
  */
 shown: boolean, kindName: string, agentName: string, modelName: string, 
 /**
@@ -88,6 +89,6 @@ judgeCounted: boolean,
 verified: boolean, 
 /**
  * Whether a later score on the same kind didn't beat it by more than
- * its uncertainty: "no meaningful change" since this one.
+ * its uncertainty: your page shows this one with "no meaningful change".
  */
 superseded: boolean, at: Timestamp, };

@@ -1,12 +1,14 @@
 //! kelve.ai from the app (docs/skills.md, "Proof: two scores"): the
-//! person's account there, and the verified runs that give it scores, each
-//! with its own link. kelve signs in as it once did to the shared graph,
-//! and keeps what signing in gives sealed with the install's key: the
-//! account's key, and, once a run first needs it, the person's own key for
-//! the model's provider, which goes nowhere but a run's confirm.
+//! person's account there, their page, and the verified runs that give it
+//! scores, each with its own link. kelve signs in as it once did to the shared graph, and keeps
+//! what signing in gives sealed with the install's key: the account's key,
+//! and, once a run first needs it, the person's own key for the model's
+//! provider, which goes nowhere but a run's confirm.
 //!
 //! What leaves: the person's skills, for a run they asked for, with
-//! secrets and paths stripped and shown to them first. Nothing else.
+//! secrets and paths stripped and shown to them first; a score, when they
+//! share it; their agent's character and name, for their page, when they
+//! publish it. Nothing else.
 
 use std::path::Path;
 use std::time::Duration;
@@ -58,11 +60,12 @@ impl Hosted {
     }
 }
 
-/// What signing in gave this kelve: the account's key. One kept before
-/// pages went may carry a handle too, which is let go as it's read.
+/// What signing in gave this kelve: the account's key, and its page's
+/// address once it has one.
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Account {
     pub key: String,
+    pub handle: Option<String>,
 }
 
 /// kelve.ai, signed in as no one: for signing in. None when this kelve has
@@ -117,6 +120,15 @@ pub(crate) async fn keep_account(app: &App, account: Option<&Account>) -> ApiRes
                 kelve_store::settings::delete_secret(&mut conn, &name).await?;
             }
         }
+    }
+    Ok(())
+}
+
+/// Keeps the page's address with the account's key.
+async fn keep_handle(app: &App, handle: Option<String>) -> ApiResult<()> {
+    if let Some(mut a) = account(app).await? {
+        a.handle = handle;
+        keep_account(app, Some(&a)).await?;
     }
     Ok(())
 }
@@ -243,8 +255,8 @@ pub fn said(e: Error) -> ApiError {
     }
 }
 
-/// The account as settings show it. Asks kelve.ai how it stands, briefly;
-/// if it can't, says so and shows what's known here.
+/// The account as settings and Your agent show it. Asks kelve.ai how the
+/// page stands, briefly; if it can't, says so and shows what's known here.
 pub async fn view(app: &Shared) -> ApiResult<HostedView> {
     let available = service(app).is_some();
     let held = account(app).await?;
@@ -252,6 +264,9 @@ pub async fn view(app: &Shared) -> ApiResult<HostedView> {
         available,
         signed_in: available && held.is_some(),
         waiting: app.hosted.waiting(),
+        handle: held.as_ref().and_then(|a| a.handle.clone()),
+        page: None,
+        public: false,
         runs: None,
         going: None,
         keys: kept_keys(app).await?,
@@ -272,12 +287,21 @@ pub async fn view(app: &Shared) -> ApiResult<HostedView> {
         view.going = kelve_store::hosted::going(&mut conn).await?.map(|r| r.id);
     }
     match asked {
-        Ok(Ok(a)) => view.runs = Some(runs_left(&a.runs)),
+        Ok(Ok(a)) => {
+            if a.handle != view.handle {
+                keep_handle(app, a.handle.clone()).await?;
+            }
+            view.handle = a.handle;
+            view.page = a.page;
+            view.public = a.public;
+            view.runs = Some(runs_left(&a.runs));
+        }
         // Its key no longer opens anything: the account went, or this
         // kelve was signed out from elsewhere.
         Ok(Err(Error::SignIn)) => {
             keep_account(app, None).await?;
             view.signed_in = false;
+            view.handle = None;
             view.going = None;
             view.keys = Vec::new();
         }
@@ -377,7 +401,84 @@ pub(crate) fn runs_left(a: &v2::Allowance) -> RunsLeft {
     }
 }
 
-// ---------------------------------------------------------------- scores
+// ---------------------------------------------------------------- the page
+
+/// How the person's agent looks, and the name they gave it, if they did,
+/// as kept in kelve's settings, under `look` and `agentName`: the robot,
+/// unnamed, until they choose.
+pub async fn look_and_name(app: &App) -> (Look, Option<String>) {
+    let raw = match app.db.acquire().await {
+        Ok(mut conn) => kelve_store::settings::get(&mut conn)
+            .await
+            .unwrap_or_default(),
+        Err(_) => serde_json::Value::Null,
+    };
+    let look = raw
+        .get("look")
+        .and_then(|l| serde_json::from_value::<Look>(l.clone()).ok())
+        .unwrap_or_default();
+    let name = raw
+        .get("agentName")
+        .and_then(|n| n.as_str())
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty() && kelve_core::character::name_problem(n).is_none());
+    (look, name)
+}
+
+/// The person's agent as its page draws it, wearing what it drew for them.
+pub fn character(app: &App, look: &Look) -> v2::Character {
+    let (parts, characters) = crate::your_agent::Kept::of(&app.settings()).made();
+    let letters = look.picture(&parts, &characters, Move::Idle).letters();
+    let c = &look.robot.colours;
+    use kelve_core::character::Role;
+    v2::Character {
+        format: v2::character::FORMAT.into(),
+        name: None,
+        colours: letters.colours,
+        palette: Some(v2::Palette {
+            body: c.of(Role::Body),
+            light: c.of(Role::Light),
+            screen: c.of(Role::Screen),
+            eyes: c.of(Role::Eyes),
+        }),
+        layers: letters.layers,
+    }
+}
+
+/// Sends the agent's character and name to the page, and publishes it or
+/// takes it down. Publishing sends them first, so what shows is as the
+/// person sees their agent now.
+pub async fn set_page(app: &Shared, c: &Client, public: bool) -> ApiResult<v2::Account> {
+    let (look, name) = look_and_name(app).await;
+    if public {
+        c.set_character(&character(app, &look))
+            .await
+            .map_err(said)?;
+    }
+    let a = c
+        .set_page(&v2::PageSettings { name, public })
+        .await
+        .map_err(said)?;
+    tracing::info!(public, "set the person's page on kelve.ai");
+    Ok(a)
+}
+
+/// The agent's character or name changed: sends them to the page, if
+/// it's published. Asked by whatever changes them; a page that can't be
+/// told now is told next time it's published.
+pub async fn character_changed(app: &Shared) {
+    let Ok(Some(c)) = client(app).await else {
+        return;
+    };
+    match c.account().await {
+        Ok(a) if a.public => {
+            if let Err(e) = set_page(app, &c, true).await {
+                tracing::info!(error = %e.message, "couldn't send the agent's character to its page");
+            }
+        }
+        _ => {}
+    }
+}
 
 /// A score as the app shows it.
 pub fn score_view(s: &v2::Score) -> ScoreView {
@@ -490,20 +591,6 @@ pub fn listed(files: &[tar::File]) -> Vec<SkillFileView> {
 }
 
 // ---------------------------------------------------------------- the sign-in page
-
-/// How the person's agent looks, as kept in kelve's settings under `look`:
-/// the robot until they choose.
-pub async fn look(app: &App) -> Look {
-    let raw = match app.db.acquire().await {
-        Ok(mut conn) => kelve_store::settings::get(&mut conn)
-            .await
-            .unwrap_or_default(),
-        Err(_) => serde_json::Value::Null,
-    };
-    raw.get("look")
-        .and_then(|l| serde_json::from_value::<Look>(l.clone()).ok())
-        .unwrap_or_default()
-}
 
 /// The page the browser lands on once kelve.ai sends it back: the person's
 /// agent, pleased, and a line on what happened.

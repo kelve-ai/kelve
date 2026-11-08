@@ -1,7 +1,7 @@
 //! kelve.ai from the app, through kelve's router, against the stand-in
-//! service: signing in, a verified run from its offer to its score,
-//! sharing it and taking it down, the provider's key kept sealed, and
-//! deleting the account.
+//! service: signing in, a page's address, a verified run from its offer to
+//! its score, sharing it and taking it down, publishing the page, the
+//! provider's key kept sealed, and deleting the account.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -191,7 +191,7 @@ impl Kelve {
 }
 
 #[tokio::test]
-async fn signing_in_and_a_run_to_a_shared_score() {
+async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     let k = Kelve::new().await;
     let out = k.json("GET", "/api/hosted", None).await;
     assert_eq!(
@@ -214,12 +214,52 @@ async fn signing_in_and_a_run_to_a_shared_score() {
     assert!(!said.contains(TOKEN));
     let account = k.json("GET", "/api/hosted", None).await;
     assert_eq!(account["signedIn"], true);
+    assert_eq!(account["handle"], Value::Null);
     assert_eq!(account["runs"]["left"], 1);
     let kept = k.sealed("keys.hosted").await.unwrap();
     assert!(
         !String::from_utf8_lossy(&kept).contains(TOKEN),
         "kept sealed"
     );
+
+    // The address: the rules first, then kelve.ai, with others offered.
+    let c = k
+        .json(
+            "POST",
+            "/api/hosted/handle/check",
+            Some(json!({ "handle": "-x" })),
+        )
+        .await;
+    assert_eq!(c["available"], false);
+    assert_eq!(c["why"], "Start and end with a letter or a number.");
+    let c = k
+        .json(
+            "POST",
+            "/api/hosted/handle/check",
+            Some(json!({ "handle": "alex" })),
+        )
+        .await;
+    assert_eq!(c["why"], "Someone has that one.");
+    assert_eq!(c["instead"], json!(["alex-agent", "alexbuilds"]));
+    let (status, said) = k
+        .refused(
+            "POST",
+            "/api/hosted/handle",
+            Some(json!({ "handle": "alex" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(said["error"], "Someone has that one.");
+    let account = k
+        .json(
+            "POST",
+            "/api/hosted/handle",
+            Some(json!({ "handle": "@Sam" })),
+        )
+        .await;
+    assert_eq!(account["handle"], "sam");
+    assert_eq!(account["page"], "https://kelve.ai/@sam");
+    assert_eq!(account["public"], false, "nothing is public yet");
 
     // What goes, shown before it goes: every file of every skill.
     let offer = k.json("GET", "/api/hosted/offer", None).await;
@@ -388,29 +428,48 @@ async fn signing_in_and_a_run_to_a_shared_score() {
         Value::Null
     );
 
-    // Shared: its own link opens, and nothing else goes.
+    // Shared: its own link opens, and no page goes up with it.
     let sid = score["id"].as_str().unwrap();
-    let shown = k
-        .json(
-            "POST",
-            &format!("/api/hosted/scores/{sid}"),
-            Some(json!({ "shown": true })),
-        )
-        .await;
+    let share = |on: bool| {
+        let k = &k;
+        async move {
+            k.json(
+                "POST",
+                &format!("/api/hosted/scores/{sid}"),
+                Some(json!({ "shown": on })),
+            )
+            .await
+        }
+    };
+    let shown = share(true).await;
     assert_eq!(shown["shown"], true);
     assert_eq!(shown["link"], format!("https://kelve.ai/s/{sid}"));
+    assert!(!k.graph.hosted.page(TOKEN).unwrap().2, "no page is up");
+    let hosted =
+        kelve_graph_api::v2::client::Client::new(&k.graph.url, Some(TOKEN.into())).unwrap();
+    assert!(
+        hosted.character().await.unwrap().is_none(),
+        "nor the agent's character"
+    );
     let scores = k.json("GET", "/api/hosted/scores", None).await;
     assert_eq!(scores[0]["shown"], true);
 
-    // Taken down, then the key forgotten.
-    let down = k
-        .json(
-            "POST",
-            &format!("/api/hosted/scores/{sid}"),
-            Some(json!({ "shown": false })),
-        )
+    // Published: the page goes up, with the agent's character, and shows
+    // the scores shared.
+    let up = k
+        .json("POST", "/api/hosted/page", Some(json!({ "public": true })))
         .await;
-    assert_eq!(down["shown"], false);
+    assert_eq!(up["public"], true);
+    assert!(k.graph.hosted.page(TOKEN).unwrap().2, "the page is up");
+    let character = hosted.character().await.unwrap().expect("a character");
+    assert!(character.check().is_ok());
+
+    // Taken down, the score, then the page, then the key forgotten.
+    assert_eq!(share(false).await["shown"], false);
+    let down = k
+        .json("POST", "/api/hosted/page", Some(json!({ "public": false })))
+        .await;
+    assert_eq!(down["public"], false);
     let account = k
         .json("DELETE", "/api/hosted/keys/api-key/anthropic", None)
         .await;
@@ -434,15 +493,10 @@ async fn signing_in_and_a_run_to_a_shared_score() {
             .contains("today’s verified runs")
     );
 
-    // Deleting the account takes its scores with it, and signs kelve out.
+    // Deleting the account takes the page with it, and signs kelve out.
     let gone = k.json("POST", "/api/hosted/account/delete", None).await;
     assert_eq!(gone["signedIn"], false);
-    let hosted =
-        kelve_graph_api::v2::client::Client::new(&k.graph.url, Some(TOKEN.into())).unwrap();
-    assert_eq!(
-        hosted.scores().await,
-        Err(kelve_graph_api::v2::client::Error::SignIn)
-    );
+    assert_eq!(k.graph.hosted.page(TOKEN), None);
     assert_eq!(k.sealed("keys.hosted").await, None);
 }
 
