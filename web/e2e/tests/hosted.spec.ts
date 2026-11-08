@@ -1,7 +1,7 @@
 // kelve.ai from the app, against the stand-in service: signing in from Your
-// agent, choosing the page's address, a verified run from what goes to its
-// score, publishing it, the page on Your agent, and the account in settings,
-// down to deleting it.
+// agent, a verified run from what goes to its score, sharing it at its own
+// link and taking it down, the scores on Your agent, and the account in
+// settings, down to deleting it.
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,7 +29,7 @@ function skills() {
 // The skills it wrote go with it: other specs share this kelve.
 test.afterEach(() => noSkills())
 
-test('signing in and a verified run, then choosing an address, to a score on your page', async ({ page }) => {
+test('signing in and a verified run, to a score shared at its own link', async ({ page }) => {
   await me().hello()
   await signIn(page)
   skills()
@@ -46,7 +46,7 @@ test('signing in and a verified run, then choosing an address, to a score on you
   await expect(back.getByRole('heading', { name: 'You’re signed in' })).toBeVisible()
   await back.close()
 
-  // Signed in, the run comes first: an address is only for publishing.
+  // Signed in, on to the run.
   await expect(page).toHaveURL(/#\/agent\/score\/new$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Get a verified score' })).toBeVisible()
   // A retired task of the kind, as an example: never a live one.
@@ -94,28 +94,20 @@ test('signing in and a verified run, then choosing an address, to a score on you
   await expect(page.getByText('Verified.')).toBeVisible()
   await expect(page.getByText(/Better on 10 tasks, the same on 1, worse on 1\./)).toBeVisible()
 
-  // Publishing needs the page's address: chosen, then back to the score.
-  await expect(page.getByText('Your page needs an address first.')).toBeVisible()
-  await page.getByRole('link', { name: 'Choose an address' }).click()
-  const address = page.getByLabel('Address')
-  await address.fill('alex')
-  await expect(page.getByRole('status').filter({ hasText: 'Someone has that one.' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'alex-agent' })).toBeVisible()
-  await address.fill('sam')
-  await expect(page.getByText('You can have that one.')).toBeVisible()
-  await page.getByRole('button', { name: 'Save address' }).click()
-  await expect(page.getByText('Better than a standard agent on Rust')).toBeVisible()
-  await page.getByRole('button', { name: 'Publish to your page' }).click()
-  await expect(page.getByText('It’s on your page.')).toBeVisible()
-
-  // Your agent, with its page.
-  await page.goto('/#/agent')
-  await expect(page.getByRole('link', { name: 'kelve.ai/@sam' })).toBeVisible()
-  await expect(page.getByText('1 score on your page.')).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'Show Rust on Sonnet 5.6 on your page' })).toHaveAttribute('aria-checked', 'true')
-  await page.getByRole('button', { name: 'Take your page down' }).click()
+  // Shared at its own link, then taken down, from the same place.
+  await page.getByRole('button', { name: 'Share this score' }).click()
+  await expect(page.getByText('It’s shared. Anyone with its link can see the score.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Open kelve\.ai\/s\// })).toBeVisible()
   await page.getByRole('button', { name: 'Take it down' }).click()
-  await expect(page.getByText('Your page is down. Turn a score on to put it back up.')).toBeVisible()
+  await expect(page.getByText(/Taken down\. Its link finds nothing now\./)).toBeVisible()
+  await page.getByRole('button', { name: 'Share this score' }).click()
+  await expect(page.getByText('It’s shared. Anyone with its link can see the score.')).toBeVisible()
+
+  // Your agent, with its score.
+  await page.goto('/#/agent')
+  const scores = page.getByRole('region', { name: 'Verified scores' })
+  await expect(scores.getByRole('link', { name: 'Rust' })).toBeVisible()
+  await expect(scores.getByText('Shared')).toBeVisible()
 
   // Another run, with scores already. Gone from its page, it can be got back
   // to from Your agent and from settings.
@@ -144,24 +136,23 @@ test('signing in and a verified run, then choosing an address, to a score on you
 
   // The account in settings: the key kept, then forgotten; then the account deleted.
   await page.goto('/#/settings/account')
-  await expect(page.getByText('Signed in as @sam')).toBeVisible()
+  await expect(page.getByText('Signed in to kelve.ai')).toBeVisible()
   await expect(page.getByText('Your Anthropic key')).toBeVisible()
   await page.getByRole('button', { name: 'Forget your Anthropic key' }).click()
   await expect(page.getByText('Your Anthropic key')).toHaveCount(0)
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
-  await page.getByRole('button', { name: 'Delete my account and page' }).click()
+  await page.getByRole('button', { name: 'Delete my account' }).click()
   await expect(page.getByRole('button', { name: 'Sign in to kelve.ai' })).toBeVisible()
 })
 
 test('every kelve.ai screen keeps no one out', async ({ page }) => {
   const { AxeBuilder } = await import('@axe-core/playwright')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const path of ['agent', 'agent?as=going', 'agent?as=signed-out', 'agent?as=sign-in', 'agent/address?as=taken', 'agent/score/new?as=confirm', 'agent/score/new?as=subscription', 'agent/score/2', 'agent/score/4', 'agent/score/1', 'agent/score/3', 'settings/account', 'settings/account?as=going', 'settings/account?as=signed-out']) {
+  for (const path of ['agent', 'agent?as=going', 'agent?as=signed-out', 'agent?as=sign-in', 'agent/score/new?as=confirm', 'agent/score/new?as=subscription', 'agent/score/2', 'agent/score/4', 'agent/score/1', 'agent/score/3', 'settings/account', 'settings/account?as=going', 'settings/account?as=signed-out']) {
     for (const theme of ['light', 'dark']) {
       await page.goto(`/?${theme}${path}#/example/${path}${path.includes('?') ? '&' : '?'}theme=${theme}`)
       await expect(page.locator('main h1, main h2').first()).toBeVisible()
       if (path.endsWith('as=subscription')) await page.getByRole('button', { name: 'Start the run' }).click()
-      if (path.endsWith('as=taken')) await expect(page.getByText('Someone has that one.')).toBeVisible()
       const found = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       const said = found.violations.map((v) => `${path} ${theme} ${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join('; ')})`)
       expect(said, said.join('\n')).toEqual([])

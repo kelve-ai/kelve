@@ -1,14 +1,14 @@
 // Settings, Account (boards SettingsAccountOut and SettingsAccountIn): signing
-// in to kelve.ai, or who you're signed in as; your page and whether it's
-// published; the runs left today; your model provider's key, kept sealed for
-// runs; and deleting the account, which takes the page and scores with it.
+// in to kelve.ai, or signing out; the runs left today; your model provider's
+// key, kept sealed for runs; and deleting the account, which takes your
+// scores with it.
 
 import { useState } from 'react'
 import { del, post } from '../../api/client'
 import type { HostedView } from '../../api/types'
 import { hrefOf } from '../../routes'
-import { Btn, Toggle, useToast } from '../../ui/kit'
-import { SignInSheet, count, send, shortPage, useHosted } from './common'
+import { Btn, useToast } from '../../ui/kit'
+import { SignInSheet, count, send, useHosted } from './common'
 
 function Row({ title, what, children }: { title: React.ReactNode; what?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -67,7 +67,7 @@ export function AccountSection({ example }: { example?: boolean }) {
 function SignedOut({ h, signing, setSigning, reload }: { h: HostedView; signing: boolean; setSigning: (on: boolean) => void; reload: () => void }) {
   return (
     <div>
-      <p className="hs-lede">Only for verified scores and a public page. Everything else works without it.</p>
+      <p className="hs-lede">Only for verified scores. Everything else works without it.</p>
       {h.waiting && !signing ? (
         <div className="hs-opt">
           <div className="hs-t">
@@ -91,24 +91,9 @@ function SignedIn({ h, act, example }: { h: HostedView; act: (run: () => Promise
   const runs = h.runs
   return (
     <div>
-      <Row title={h.handle ? <>Signed in as <span className="mono">@{h.handle}</span></> : 'Signed in to kelve.ai'} what={h.handle ? undefined : 'Choose your page’s address to get a verified score.'}>
-        <div className="hs-row">
-          {!h.handle && <Btn size="small" href={hrefOf('agent/address', example)}>Choose an address</Btn>}
-          <Btn size="small" onClick={() => act(() => send<HostedView>('/api/hosted/signout'), 'Signed out of kelve.ai.')}>Sign out</Btn>
-        </div>
+      <Row title="Signed in to kelve.ai">
+        <Btn size="small" onClick={() => act(() => send<HostedView>('/api/hosted/signout'), 'Signed out of kelve.ai.')}>Sign out</Btn>
       </Row>
-      {h.handle && h.page && (
-        <Row
-          title={<>Your page, <a className="go" href={h.page} target="_blank" rel="noreferrer">{shortPage(h.page)}</a></>}
-          what={h.public ? 'Published. It shows your agent and the scores you choose.' : 'Not published. No one sees it.'}
-        >
-          <Toggle
-            on={h.public}
-            label="Publish your page"
-            onChange={(on) => act(() => send<HostedView>('/api/hosted/page', { public: on }), on ? 'Your page is published.' : 'Your page is taken down.')}
-          />
-        </Row>
-      )}
       {h.going && (
         <Row title="A verified run is going" what="It carries on by itself.">
           <Btn size="small" href={hrefOf(`agent/score/${encodeURIComponent(h.going)}`, example)}>See how it’s going</Btn>
@@ -148,10 +133,10 @@ function SignedIn({ h, act, example }: { h: HostedView; act: (run: () => Promise
           </div>
         )
       })}
-      <Row title="Delete your account and page" what={sure ? 'It can’t be undone. Your skills stay.' : 'Your scores go too. Your skills and everything in kelve stay.'}>
+      <Row title="Delete your account" what={sure ? 'It can’t be undone. Your skills stay.' : 'Your scores go too, and their links find nothing. Your skills and everything in kelve stay.'}>
         {sure ? (
           <div className="hs-row">
-            <Btn size="small" onClick={() => act(() => send<HostedView>('/api/hosted/account/delete'), 'Your account and page are deleted.')}><span className="hs-danger">Delete my account and page</span></Btn>
+            <Btn size="small" onClick={() => act(() => send<HostedView>('/api/hosted/account/delete'), 'Your account is deleted.')}><span className="hs-danger">Delete my account</span></Btn>
             <Btn size="small" kind="quiet" onClick={() => setSure(false)}>Keep it</Btn>
           </div>
         ) : (

@@ -1417,10 +1417,6 @@ pub struct YourAgentView {
     pub fits_ready: u32,
     /// Whether there's past work Fits you can redo, or is redoing.
     pub fits_open: bool,
-    /// Verified scores, and whether each is on their page.
-    pub scores: Vec<ScoreRow>,
-    /// Their page, once it's published.
-    pub page: Option<String>,
 }
 
 /// How far along the way to proving a first skill is.
@@ -1584,21 +1580,4 @@ pub struct FitsPicked {
 pub struct FitsCloseness {
     pub skills: u32,
     pub standard: u32,
-}
-
-/// A verified score.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct ScoreRow {
-    pub id: String,
-    pub work: WorkKind,
-    /// The model it ran on, as people name it: "Sonnet 5.6".
-    pub model: String,
-    pub squares: Vec<ScoreSquare>,
-    pub at: Timestamp,
-    /// Whether it shows on the person's page.
-    pub shown: bool,
-    /// Whether a newer model has come out since.
-    pub stale: bool,
 }

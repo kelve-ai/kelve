@@ -188,12 +188,9 @@ async fn its_name_is_yours_until_you_give_it_one_and_its_look_is_kept() {
         "#fff1d6",
         "kept with the settings"
     );
-    // Where kelve.ai's page reads them: `look` and `agentName` in settings.
-    k.json("POST", "/api/character", Some(json!({ "name": "Bolt" })))
-        .await;
-    let (on_page, named) = kelve_server::hosted::look_and_name(&k.app).await;
-    assert_eq!(on_page.character, "cat");
-    assert_eq!(named.as_deref(), Some("Bolt"));
+    // Where the page kelve.ai's sign-in ends on reads it: `look` in settings.
+    let signed_in_as = kelve_server::hosted::look(&k.app).await;
+    assert_eq!(signed_in_as.character, "cat");
     let mut wrong = look.clone();
     wrong["robot"]["parts"]["hat"] = json!("a hat no one drew");
     let (_, why) = k
@@ -351,8 +348,6 @@ async fn the_page_shows_what_it_knows_and_how_it_fits_you() {
     let page = k.json("GET", "/api/your-agent", None).await;
     assert_eq!(page["knows"], json!([]));
     assert_eq!(page["fits"], Value::Null);
-    assert_eq!(page["scores"], json!([]));
-    assert_eq!(page["page"], Value::Null);
 
     // Two skills, and what each part's checks found.
     let mut conn = k.app.db.acquire().await.unwrap();

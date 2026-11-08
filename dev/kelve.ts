@@ -28,10 +28,10 @@
 //   bun dev/kelve.ts call <tool> [json | @file]
 //                                    one MCP call, as an agent makes it
 //   bun dev/kelve.ts mcp             the line that gives your own agent the sandbox's tools
-//   bun dev/kelve.ts hosted skills | finish <run> | taken <address> | runs <n>
+//   bun dev/kelve.ts hosted skills | finish <run> | runs <n>
 //                                    give your agent skills to send (one the stand-in's runs come
 //                                    out better with); and, with the stand-in for kelve.ai, finish a
-//                                    run at once, someone else has an address, or how many runs a day
+//                                    run at once, or how many runs a day
 //   bun dev/kelve.ts example         record the app's own example, for the states gallery, from a fresh sandbox
 //   bun dev/kelve.ts trial [task] [--bank b] [--profile p] [--skills <folder>]   with `up --real` going: one trial of a task
 //   bun dev/kelve.ts calibrate [--bank b] [--tasks a,b] [--runs n] [--skill-runs k]   with `up --real` going: a bank's tasks against the gates
@@ -312,11 +312,12 @@ function hostedSecrets(): { seal: string; gateway: string } {
 
 /**
  * The site's dev server behind a door of the sandbox's own: kelve.ai's
- * public pages, `/@…`, `/s/…` and `/b/…`, go to kelve-graph, as Firebase sends them
- * there, and everything else, its hot reload too, to the site.
+ * public pages, a score's `/s/…` and a bank's `/b/…`, go to kelve-graph, as
+ * Firebase sends them there, and everything else, its hot reload too, to the
+ * site.
  */
 function siteDoor() {
-  const to = (path: string) => (path.startsWith('/@') || path.startsWith('/s/') || path.startsWith('/b/') ? ports.graph : ports.siteDev)
+  const to = (path: string) => (path.startsWith('/s/') || path.startsWith('/b/') ? ports.graph : ports.siteDev)
   const server = createServer((req, res) => {
     const out = request({ host: '127.0.0.1', port: to(req.url ?? '/'), path: req.url, method: req.method, headers: req.headers }, (back) => {
       res.writeHead(back.statusCode ?? 502, back.headers)
@@ -535,7 +536,7 @@ async function up() {
     } else {
       keep('The site', start(join(siteDir, 'node_modules/.bin/astro'), ['dev', '--port', String(ports.siteDev), '--host', '127.0.0.1'], 'site.log', {}, siteDir), ports.siteDev, false)
       door = siteDoor()
-      site = `http://localhost:${ports.site}, from ${siteDir}: its pages /@… and /s/… are kelve.ai’s`
+      site = `http://localhost:${ports.site}, from ${siteDir}: its pages /s/… and /b/… are kelve.ai’s`
     }
   } else site = `not found at ${siteDir}: set KELVE_SITE_DIR to run it`
 
@@ -1142,15 +1143,14 @@ async function hostedSays(what?: string, arg?: string) {
     say(`Your sandbox agent has skills to send, in ${env.KELVE_SKILLS}.`)
     return
   }
-  if (running()?.graph === 'kelve-graph' && ['finish', 'taken', 'runs'].includes(what ?? '')) {
-    say('That’s for the stand-in. kelve.ai runs here as kelve-graph: its runs move by themselves, in Docker, an address is taken by signing in as someone else and choosing it, and it allows 20 runs a day.')
+  if (running()?.graph === 'kelve-graph' && ['finish', 'runs'].includes(what ?? '')) {
+    say('That’s for the stand-in. kelve.ai runs here as kelve-graph: its runs move by themselves, in Docker, and it allows 20 runs a day.')
     process.exit(1)
   }
   if (what === 'finish' && arg) await tell({ finish: arg })
-  else if (what === 'taken' && arg) await tell({ taken: [arg] })
   else if (what === 'runs' && Number(arg) >= 0) await tell({ runs_a_day: Number(arg) })
   else {
-    say('bun dev/kelve.ts hosted skills | finish <run> | taken <address> | runs <n>')
+    say('bun dev/kelve.ts hosted skills | finish <run> | runs <n>')
     process.exit(1)
   }
   say('Done.')

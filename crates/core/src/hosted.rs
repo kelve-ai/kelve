@@ -1,8 +1,8 @@
 //! kelve.ai from the app (docs/skills.md, "Proof: two scores" and "The
-//! hosted service and pages"): what the screens for an account, a page's
-//! address, a verified run and its score are sent, and making a skill's
-//! text fit to leave: the only thing of the person's that ever goes, and
-//! only for a run they asked for.
+//! hosted service and pages"): what the screens for an account, a verified
+//! run and its score are sent, and making a skill's text fit to leave: the
+//! only thing of the person's that ever goes, and only for a run they asked
+//! for.
 
 use std::sync::LazyLock;
 
@@ -123,12 +123,6 @@ pub struct HostedView {
     pub signed_in: bool,
     /// A sign-in is under way: kelve waits for the browser to come back.
     pub waiting: bool,
-    /// The page's address, `sam`, once it's chosen.
-    pub handle: Option<String>,
-    /// The page in full, `https://kelve.ai/@sam`.
-    pub page: Option<String>,
-    /// Whether the page is published.
-    pub public: bool,
     /// The verified runs left today, when kelve.ai could be asked.
     pub runs: Option<RunsLeft>,
     /// A run under way, by its ID, to go back to.
@@ -160,20 +154,6 @@ pub struct ProviderKey {
     /// "Anthropic".
     pub name: String,
     pub kind: CredentialKind,
-}
-
-/// Whether a page's address can be had, as it's typed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct HandleView {
-    /// The address as it would be kept.
-    pub handle: String,
-    pub available: bool,
-    /// What it means, in a sentence: "Someone has that one."
-    pub why: Option<String>,
-    /// Others like it that can be had.
-    pub instead: Vec<String>,
 }
 
 // ---------------------------------------------------------------- a verified run
@@ -356,9 +336,10 @@ pub struct ScoreView {
     pub id: String,
     /// The run it came from: its page.
     pub run: String,
-    /// Its own public link.
+    /// Its own link, `kelve.ai/s/<id>`.
     pub link: String,
-    /// Whether it shows on your page.
+    /// Whether it's shared: its link opens for anyone. Until then, and once
+    /// it's taken down, the link finds nothing.
     pub shown: bool,
     pub kind_name: String,
     pub agent_name: String,
@@ -404,7 +385,7 @@ pub struct ScoreView {
     /// there's no clear difference.
     pub verified: bool,
     /// Whether a later score on the same kind didn't beat it by more than
-    /// its uncertainty: your page shows this one with "no meaningful change".
+    /// its uncertainty: "no meaningful change" since this one.
     pub superseded: bool,
     pub at: Timestamp,
 }

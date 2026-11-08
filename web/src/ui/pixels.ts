@@ -1,8 +1,8 @@
 // Your agent's character, drawn as kelve draws it (kelve_core::character):
 // from the parts library in crates/core/src/character/parts.json, the one
-// source both read, so a character looks the same here, on a public page
-// and in a link's preview. The app draws it itself as people choose how
-// theirs looks; e2e/tests/character.spec.ts holds it to what kelve draws.
+// source both read, so a character looks the same wherever kelve draws it.
+// The app draws it itself as people choose how theirs looks;
+// e2e/tests/character.spec.ts holds it to what kelve draws.
 //
 // Every character is on a grid 24 pixels wide and 27 tall, in layers each
 // moved its own way by gen/character.css: `base` bobs, `eyes` and `shut`

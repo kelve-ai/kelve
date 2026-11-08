@@ -9,7 +9,6 @@
 //   skills/suggested/<id>       a skill kelve suggests
 //   agent                       your agent
 //   agent/look                  changing how it looks
-//   agent/address               choosing your page's address on kelve.ai
 //   agent/fits                  Fits you: picking between two results, blind
 //   agent/first                 choosing what your agent gets better at first, or next
 //   agent/score/new             getting a verified score
@@ -35,7 +34,6 @@ export type Route =
   | { screen: 'first' }
   | { screen: 'agent' }
   | { screen: 'look' }
-  | { screen: 'address' }
   | { screen: 'score-new' }
   | { screen: 'score'; id: string }
   | { screen: 'settings'; section: Section }
@@ -56,7 +54,6 @@ export function routeOf(parts: string[]): Route | null {
   if (a === 'skills' && b && c === 'edit' && none(d)) return { screen: 'skill-edit', name: b }
   if (a === 'agent' && none(b)) return { screen: 'agent' }
   if (a === 'agent' && b === 'look' && none(c)) return { screen: 'look' }
-  if (a === 'agent' && b === 'address' && none(c)) return { screen: 'address' }
   if (a === 'agent' && b === 'fits' && none(c)) return { screen: 'fits' }
   if (a === 'agent' && b === 'first' && none(c)) return { screen: 'first' }
   if (a === 'agent' && b === 'score' && c === 'new' && none(d)) return { screen: 'score-new' }
@@ -92,7 +89,6 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
       return 'skills'
     case 'agent':
     case 'look':
-    case 'address':
     case 'fits':
     case 'first':
     case 'score-new':
