@@ -1,6 +1,7 @@
 //! A stand-in for the hosted service's version 2: the same API, held in
 //! memory, for kelve's tests and its sandbox. It keeps the rules code can
-//! keep (a day's runs, a score shared only when asked) and fakes
+//! keep (an address's form, a character's shape, a day's runs, a score
+//! shared only when asked) and fakes
 //! the rest: a run moves on one task each time it's asked how it stands,
 //! and comes out better on most tasks when the skills have one called
 //! `standin-expert`, as the real runner's stand-in agent does, and about the
@@ -9,7 +10,7 @@
 //! The version 1 stand-in serves these routes too, on its own port, so one
 //! address stands in for the whole service.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, Query as Params, State};
@@ -22,9 +23,9 @@ use kelve_core::time::Timestamp;
 use serde::Deserialize;
 
 use super::{
-    Account, Allowance, Credential, Deleted, Estimate, ModelOffer, NO_RUNS_LEFT, Paused,
-    RunRequest, RunResult, RunState, RunStatus, Score, ScoredOn, Scores, SignedIn, SkillFile,
-    TaskProgress, TaskState, Verdict,
+    Account, Allowance, Character, Credential, Deleted, Estimate, HandleAsk, HandleCheck,
+    ModelOffer, NO_RUNS_LEFT, PageSettings, Paused, RunRequest, RunResult, RunState, RunStatus,
+    Score, ScoredOn, Scores, SignedIn, SkillFile, TaskProgress, TaskState, Verdict, handle,
 };
 use crate::{Problem, SignInCode, pkce_challenge};
 
@@ -33,13 +34,15 @@ pub const KEY: &str = crate::stand_in::TOKEN;
 
 pub use super::sample::{EXPERT, takes_key, the_offer};
 
-/// Where its scores' links would be.
+/// Where its pages would be.
 const SITE: &str = "https://kelve.ai";
 
 #[derive(Debug, Default)]
 struct Held {
     /// Accounts by key.
     accounts: BTreeMap<String, Held1>,
+    /// Addresses someone else has, or kelve keeps.
+    taken: BTreeSet<String>,
     runs: BTreeMap<String, Run>,
     /// Sign-ins under way: each code, its challenge and where it went.
     codes: BTreeMap<String, (String, String)>,
@@ -49,6 +52,10 @@ struct Held {
 
 #[derive(Debug, Default)]
 struct Held1 {
+    handle: Option<String>,
+    name: Option<String>,
+    public: bool,
+    character: Option<Character>,
     scores: Vec<Score>,
     runs_today: u32,
 }
@@ -79,6 +86,8 @@ impl Default for Hosted {
             ..Held::default()
         };
         held.accounts.insert(KEY.into(), Held1::default());
+        held.taken
+            .extend(["alex", "anna", "jo", "robot", "kelve", "admin", "help"].map(String::from));
         Hosted {
             held: Arc::new(Mutex::new(held)),
         }
@@ -101,6 +110,10 @@ impl Hosted {
             .route("/v2/signin", get(sign_in).delete(sign_out))
             .route("/v2/signin/token", post(sign_in_token))
             .route("/v2/account", get(account).delete(delete_account))
+            .route("/v2/account/handle", put(choose_handle))
+            .route("/v2/account/page", put(set_page))
+            .route("/v2/account/character", get(character).put(set_character))
+            .route("/v2/handles/check", post(check_handle))
             .route("/v2/scores", get(scores))
             .route("/v2/scores/{id}/published", put(publish).delete(unpublish))
             .route("/v2/runs/offer", get(offer))
@@ -116,6 +129,11 @@ impl Hosted {
         lock(&self.held)
             .accounts
             .insert(key.into(), Held1::default());
+    }
+
+    /// Someone else has `handle`.
+    pub fn take(&self, handle: &str) {
+        lock(&self.held).taken.insert(handle.into());
     }
 
     /// How many runs an account may start a day.
@@ -138,6 +156,15 @@ impl Hosted {
         if let Some(r) = lock(&self.held).runs.get_mut(run) {
             r.paused_until = until;
         }
+    }
+
+    /// The account's page as the stand-in has it: its address, its name and
+    /// whether it's public.
+    pub fn page(&self, key: &str) -> Option<(Option<String>, Option<String>, bool)> {
+        let held = lock(&self.held);
+        held.accounts
+            .get(key)
+            .map(|a| (a.handle.clone(), a.name.clone(), a.public))
     }
 }
 
@@ -186,7 +213,13 @@ fn midnight() -> Timestamp {
 
 fn account_of(held: &Held, key: &str) -> Account {
     let a = held.accounts.get(key);
+    let handle = a.and_then(|a| a.handle.clone());
     Account {
+        page: handle.as_ref().map(|h| format!("{SITE}/@{h}")),
+        handle,
+        name: a.and_then(|a| a.name.clone()),
+        public: a.is_some_and(|a| a.public),
+        character: a.is_some_and(|a| a.character.is_some()),
         runs: Allowance {
             left: held.a_day.saturating_sub(a.map_or(0, |a| a.runs_today)),
             a_day: held.a_day,
@@ -234,8 +267,12 @@ async fn sign_in_token(State(held): Shared, Json(asked): Json<SignInCode>) -> Re
                 && challenge == pkce_challenge(&asked.code_verifier) =>
         {
             // Signing in after deleting the account makes a new one.
-            held.accounts.entry(KEY.into()).or_default();
-            Json(SignedIn { key: KEY.into() }).into_response()
+            let handle = held.accounts.entry(KEY.into()).or_default().handle.clone();
+            Json(SignedIn {
+                key: KEY.into(),
+                handle,
+            })
+            .into_response()
         }
         _ => problem(
             StatusCode::BAD_REQUEST,
@@ -265,9 +302,168 @@ async fn delete_account(State(held): Shared, headers: HeaderMap) -> Response {
     let gone = held.accounts.remove(&key).unwrap_or_default();
     held.runs.retain(|_, r| r.key != key);
     Json(Deleted {
+        page: gone.handle.is_some(),
         scores: u32::try_from(gone.scores.len()).unwrap_or(u32::MAX),
     })
     .into_response()
+}
+
+/// Whether `typed` can be had by the account `key`.
+fn checked(held: &Held, key: &str, typed: &str) -> HandleCheck {
+    let normal = handle::normal(typed);
+    let mine = held.accounts.get(key).and_then(|a| a.handle.as_deref());
+    let refuse = |why: &str, instead: Vec<String>| HandleCheck {
+        handle: normal.clone(),
+        available: false,
+        why: Some(why.into()),
+        instead,
+    };
+    match handle::check(typed) {
+        Err(why) => refuse(why, Vec::new()),
+        Ok(h) if mine == Some(h.as_str()) => HandleCheck {
+            handle: h,
+            available: true,
+            why: None,
+            instead: Vec::new(),
+        },
+        Ok(h) if taken(held, &h) => {
+            let instead = handle::instead(&h)
+                .into_iter()
+                .filter(|c| !taken(held, c))
+                .take(2)
+                .collect();
+            refuse("Someone has that one.", instead)
+        }
+        Ok(h) => HandleCheck {
+            handle: h,
+            available: true,
+            why: Some("You can have that one.".into()),
+            instead: Vec::new(),
+        },
+    }
+}
+
+fn taken(held: &Held, h: &str) -> bool {
+    held.taken.contains(h)
+        || held
+            .accounts
+            .values()
+            .any(|a| a.handle.as_deref() == Some(h))
+}
+
+async fn check_handle(
+    State(held): Shared,
+    headers: HeaderMap,
+    Json(ask): Json<HandleAsk>,
+) -> Response {
+    let held = lock(&held);
+    match key_of(&held, &headers) {
+        Some(key) => Json(checked(&held, &key, &ask.handle)).into_response(),
+        None => signed_out(),
+    }
+}
+
+async fn choose_handle(
+    State(held): Shared,
+    headers: HeaderMap,
+    Json(ask): Json<HandleAsk>,
+) -> Response {
+    let mut held = lock(&held);
+    let Some(key) = key_of(&held, &headers) else {
+        return signed_out();
+    };
+    let c = checked(&held, &key, &ask.handle);
+    if !c.available {
+        let status = if handle::check(&ask.handle).is_err() {
+            StatusCode::UNPROCESSABLE_ENTITY
+        } else {
+            StatusCode::CONFLICT
+        };
+        return problem(
+            status,
+            "Can't have that address",
+            c.why.as_deref().unwrap_or_default(),
+        );
+    }
+    if let Some(a) = held.accounts.get_mut(&key) {
+        a.handle = Some(c.handle);
+    }
+    Json(account_of(&held, &key)).into_response()
+}
+
+async fn set_page(
+    State(held): Shared,
+    headers: HeaderMap,
+    Json(page): Json<PageSettings>,
+) -> Response {
+    let mut held = lock(&held);
+    let Some(key) = key_of(&held, &headers) else {
+        return signed_out();
+    };
+    let name = page
+        .name
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty());
+    if name
+        .as_ref()
+        .is_some_and(|n| n.chars().count() > super::MOST_NAME)
+    {
+        return problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Name too long",
+            "Use 40 characters or fewer.",
+        );
+    }
+    let Some(a) = held.accounts.get_mut(&key) else {
+        return signed_out();
+    };
+    if page.public && a.handle.is_none() {
+        return problem(
+            StatusCode::CONFLICT,
+            "No address yet",
+            "Choose your page’s address before you publish it.",
+        );
+    }
+    a.name = name;
+    a.public = page.public;
+    Json(account_of(&held, &key)).into_response()
+}
+
+async fn character(State(held): Shared, headers: HeaderMap) -> Response {
+    let held = lock(&held);
+    let Some(key) = key_of(&held, &headers) else {
+        return signed_out();
+    };
+    match held.accounts.get(&key).and_then(|a| a.character.clone()) {
+        Some(c) => Json(c).into_response(),
+        None => problem(
+            StatusCode::NOT_FOUND,
+            "No character",
+            "Your agent has no character yet.",
+        ),
+    }
+}
+
+async fn set_character(
+    State(held): Shared,
+    headers: HeaderMap,
+    Json(c): Json<Character>,
+) -> Response {
+    let mut held = lock(&held);
+    let Some(key) = key_of(&held, &headers) else {
+        return signed_out();
+    };
+    if let Err(why) = c.check() {
+        return problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Not a character kelve can show",
+            &why,
+        );
+    }
+    if let Some(a) = held.accounts.get_mut(&key) {
+        a.character = Some(c);
+    }
+    Json(account_of(&held, &key)).into_response()
 }
 
 async fn scores(State(held): Shared, headers: HeaderMap) -> Response {
@@ -307,6 +503,7 @@ fn published(held: Arc<Mutex<Held>>, headers: HeaderMap, id: String, on: bool) -
             "You have no such score.",
         );
     };
+    // Sharing a score publishes no page: that's the person's to publish.
     s.published = on;
     Json(s.clone()).into_response()
 }
@@ -744,6 +941,8 @@ fn no_run() -> Response {
 struct Control {
     /// Finishes this run at once.
     finish: Option<String>,
+    /// Someone else has these addresses.
+    taken: Vec<String>,
     /// How many runs an account may start a day.
     runs_a_day: Option<u32>,
     /// Pauses a run, as if the person's Claude plan reached its limit.
@@ -762,6 +961,9 @@ async fn control(State(held): Shared, Json(c): Json<Control>) -> StatusCode {
     let hosted = Hosted { held };
     if let Some(run) = &c.finish {
         hosted.finish(run);
+    }
+    for h in &c.taken {
+        hosted.take(h);
     }
     if let Some(n) = c.runs_a_day {
         hosted.runs_a_day(n);
@@ -796,6 +998,33 @@ mod tests {
             })
             .collect();
         write(&files).unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_address_is_checked_then_taken_and_others_are_offered_instead() {
+        let (hosted, client) = signed_in().await;
+        let c = client.check_handle("Sam").await.unwrap();
+        assert!(c.available);
+        assert_eq!(c.handle, "sam");
+        let c = client.check_handle("alex").await.unwrap();
+        assert_eq!(c.why.as_deref(), Some("Someone has that one."));
+        assert_eq!(c.instead, ["alex-agent", "alexbuilds"]);
+        let c = client.check_handle("-x").await.unwrap();
+        assert!(!c.available);
+
+        let account = client.choose_handle("@Sam").await.unwrap();
+        assert_eq!(account.handle.as_deref(), Some("sam"));
+        assert_eq!(account.page.as_deref(), Some("https://kelve.ai/@sam"));
+        assert!(!account.public);
+        hosted.take("jo-2");
+        let Err(Error::Refused { status, said }) = client.choose_handle("alex").await else {
+            panic!("someone has it");
+        };
+        assert_eq!((status, said.as_str()), (409, "Someone has that one."));
+        assert!(matches!(
+            client.choose_handle("a b").await,
+            Err(Error::Refused { status: 422, .. })
+        ));
     }
 
     #[tokio::test]
@@ -858,6 +1087,7 @@ mod tests {
         let shared = client.publish(&scores[0].id, true).await.unwrap().unwrap();
         assert!(shared.published);
         assert_eq!(shared.link, format!("{SITE}/s/{}", shared.id));
+        assert!(!client.account().await.unwrap().public, "no page published");
         let down = client.publish(&scores[0].id, false).await.unwrap().unwrap();
         assert!(!down.published);
         assert!(client.publish("nope", true).await.unwrap().is_none());
@@ -1018,22 +1248,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn deleting_the_account_takes_its_scores() {
+    async fn a_page_is_named_published_and_taken_down_with_its_account() {
         let (hosted, client) = signed_in().await;
-        let e = client
-            .estimate(
-                "rust",
-                "claude-code",
-                "claude-sonnet-5-6",
-                &skills(&["rust"]),
-            )
+        let early = client
+            .set_page(&PageSettings {
+                name: None,
+                public: true,
+            })
+            .await;
+        assert!(matches!(early, Err(Error::Refused { status: 409, .. })));
+        client.choose_handle("sam").await.unwrap();
+        let a = client
+            .set_page(&PageSettings {
+                name: Some(" Robo ".into()),
+                public: true,
+            })
             .await
             .unwrap();
-        client.confirm(&e.run, "sk-test-1").await.unwrap();
-        hosted.finish(&e.run);
-        client.run(&e.run).await.unwrap();
+        assert_eq!((a.name.as_deref(), a.public), (Some("Robo"), true));
+        assert_eq!(
+            hosted.page(KEY),
+            Some((Some("sam".into()), Some("Robo".into()), true))
+        );
+        assert!(client.character().await.unwrap().is_none());
         let deleted = client.delete_account().await.unwrap();
-        assert_eq!(deleted.scores, 1);
-        assert_eq!(client.account().await, Err(Error::SignIn));
+        assert!(deleted.page);
+        assert_eq!(hosted.page(KEY), None);
     }
 }

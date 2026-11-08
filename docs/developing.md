@@ -43,11 +43,11 @@ bun dev/kelve.ts down            # stops all of it, as Ctrl C in up's terminal d
 |---|---|
 | 4699 | **the web app**, with hot reload: open this one |
 | 4698 | kelve itself, with a fresh store in `.sandbox/` and skills of its own in `.sandbox/skills` (`KELVE_SKILLS`), never yours |
-| 4697 | **kelve.ai**: `kelve-graph serve`, with sign-in, a score's own page (`/s/…`), scores and verified runs |
+| 4697 | **kelve.ai**: `kelve-graph serve`, with sign-in, pages (`/@you`, a score's own `/s/…`), scores and verified runs |
 | 4696 | its Postgres, in Docker (compose project `kelve-dev`, from `dev/compose.yaml`) |
 | 4695, 4694 | the runner's gateway, its admin and its proxy, which holds the model's key; the runner reaches it from Docker through its forwarder, `kelve-dev-forwarder` |
 | 4693 | the stand-in model, in stand-in mode |
-| 4700 | kelve.ai's site, when kelve-site is there: its dev server (on 4701) behind a door that sends `/s/…` and `/b/…` to kelve.ai, as Firebase does |
+| 4700 | kelve.ai's site, when kelve-site is there: its dev server (on 4701) behind a door that sends `/@…`, `/s/…` and `/b/…` to kelve.ai, as Firebase does |
 
 `KELVE_DEV_PORT` moves them all: kelve on it, kelve.ai on the port below, the web app on the port above. The example project is `.sandbox/ledger`: a small payments service, as a git repository, whose last commit is the change "Calls to the bank that are safe to retry".
 
@@ -64,12 +64,12 @@ You give your own API key or token for your own runs in the app, as anyone would
 
 `bun dev/kelve.ts trial [task] [--skills <folder>]`, with `up --real` going, runs one real trial of a `rust-1` task, in its container and through the gateway, and prints what it used and each hidden check. Nothing is kept. Use it to try the agent, its image or a skill for the price of one trial.
 
-**Three batches a bank, and a writing bank.** For each bank and profile the runner keeps three batches of standard runs: calibration, which sorts each task's checks into blind spots a standard agent has (what a score counts), scoring, which every score is measured against, and placebo, the standard agent with a placebo skill (`kelve-bench/skills/placebo`), whose gain says what having a skill at all is worth. Under `--ci` each is as small as the plan's standard runs. `dev-writing-0`, one release-notes task on the text image (`kelve-bench-text:1`, built by `bench/build.sh`), exercises the check kinds for work that isn't code: `constraint`, `outcome`, `source`, a `test` that's a command, and `judge`. The stand-in's modes now include `leak`, `grader`, `regress` and `cold-hook` (its profile has no hook), each a check that the screen, the guard, the headline and the delivery check hold. The sandbox's door sends `/b/…`, a bank's public page, to kelve-graph as it does `/s/…`.
+**Three batches a bank, and a writing bank.** For each bank and profile the runner keeps three batches of standard runs: calibration, which sorts each task's checks into blind spots a standard agent has (what a score counts), scoring, which every score is measured against, and placebo, the standard agent with a placebo skill (`kelve-bench/skills/placebo`), whose gain says what having a skill at all is worth. Under `--ci` each is as small as the plan's standard runs. `dev-writing-0`, one release-notes task on the text image (`kelve-bench-text:1`, built by `bench/build.sh`), exercises the check kinds for work that isn't code: `constraint`, `outcome`, `source`, a `test` that's a command, and `judge`. The stand-in's modes now include `leak`, `grader`, `regress` and `cold-hook` (its profile has no hook), each a check that the screen, the guard, the headline and the delivery check hold. The sandbox's door sends `/b/…`, a bank's public page, to kelve-graph as it does `/@…` and `/s/…`.
 
 ### What to try first
 
 1. **The story.** `bun dev/kelve.ts story`, with the app open on home. The example's agent, through `kelve mcp` and kelve's hook as Claude Code runs them, makes the ledger's change while you talk to it, corrects course when you correct it, and hands it over; kelve asks it for the debrief, and it writes it. Then the story plays you: it has a choice looked into and an idea explained, teaches it something, and sends the debrief. The agent does each and turns what you sent into parts of your skills. You keep the work, committing it; kelve doesn't yet keep past work to check skills on by itself, so the story keeps it, as the end-to-end tests do. Then a part is checked, the agent redoing that work with and without it, and it draws a party hat. Watch home, the debrief, Skills and Your agent fill up. `--live` prints each job.
-2. **A verified score.** `bun dev/kelve.ts hosted skills` gives your sandbox agent skills to send, one of them `standin-expert`. In Your agent, choose Get a verified score, and sign in: kelve.ai's page "Sign in as a local person" stands in for GitHub and Google, so type a name (the same name is the same account). Give a key (in stand-in mode any will do, but `sk-refused`, which is turned away as a provider would), confirm, and watch the run go task by task; `runner.log` and `bun dev/kelve.ts status` show its trials in Docker. Share the score, and open its own link, at `http://127.0.0.1:4697/s/…`.
+2. **A verified score.** `bun dev/kelve.ts hosted skills` gives your sandbox agent skills to send, one of them `standin-expert`. In Your agent, choose Get a verified score, and sign in: kelve.ai's page "Sign in as a local person" stands in for GitHub and Google, so type a name (the same name is the same account). Give a key (in stand-in mode any will do, but `sk-refused`, which is turned away as a provider would), confirm, and watch the run go task by task; `runner.log` and `bun dev/kelve.ts status` show its trials in Docker. Share the score, and open its own link, at `http://127.0.0.1:4697/s/…`. Then, in Your agent, choose your page's address and publish the page, and open it, at `http://127.0.0.1:4697/@you`: the score you shared is on it.
 3. **Be the agent yourself**, below.
 
 Signing in as a local person is kelve-graph's `KELVE_GRAPH_DEV_SIGNIN=on`, which it refuses unless it listens on loopback alone. The older way, the stand-in for kelve.ai, is still there when kelve-graph isn't, and the end-to-end tests use it.
@@ -105,7 +105,7 @@ Each answer taken comes back with the next job. `open` says the number of what i
   ```
 
   They're all one session of the agent's; `SANDBOX_SESSION` names another. A message that corrects the agent becomes a `learn` job, and the skill for a kind of work comes the first time a file of that kind is read.
-- **A verified run, with the stand-in for kelve.ai** (no kelve-graph beside this repo). Sign in from Your agent or Settings, Account: the stand-in sends the browser straight back. It takes any key starting `sk-test`, as an API key or a subscription's token. A run moves on a task each time its page asks; `hosted finish <run>` finishes it at once, and `hosted runs <n>` sets how many runs a day. With kelve-graph, runs move by themselves, in Docker, and it allows 20 a day.
+- **A verified run, with the stand-in for kelve.ai** (no kelve-graph beside this repo). Sign in from Your agent or Settings, Account: the stand-in sends the browser straight back. It takes any key starting `sk-test`, as an API key or a subscription's token. A run moves on a task each time its page asks; `hosted finish <run>` finishes it at once, `hosted taken <address>` gives an address to someone else, and `hosted runs <n>` sets how many runs a day. With kelve-graph, runs move by themselves, in Docker, and it allows 20 a day.
 - **Turning on the hook.** The sandbox has a Claude Code folder of its own (`.sandbox/claude`) and a home of its own for other agents' settings (`.sandbox/home`), so turning on kelve's hook never touches yours.
 - `bun dev/kelve.ts link` signs a browser in again.
 
@@ -166,7 +166,7 @@ To use a kelve built from this checkout day to day, install it:
 cd web && bun install && bun run build && cd .. && cargo install --path crates/cli --locked
 ```
 
-then `kelve stop`, so the next `kelve open` starts the new one. It uses kelve.ai (`https://graph.kelve.ai`) for verified scores, as a release does. To use another hosted service, such as one you run yourself, stop kelve and start it with that service's address:
+then `kelve stop`, so the next `kelve open` starts the new one. It uses kelve.ai (`https://graph.kelve.ai`) for verified scores and your page, as a release does. To use another hosted service, such as one you run yourself, stop kelve and start it with that service's address:
 
 ```bash
 kelve stop && KELVE_GRAPH_URL=https://graph.example.com kelve open

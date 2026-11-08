@@ -15,6 +15,18 @@ available: boolean, signedIn: boolean,
  */
 waiting: boolean, 
 /**
+ * The page's address, `sam`, once it's chosen.
+ */
+handle: string | null, 
+/**
+ * The page in full, `https://kelve.ai/@sam`.
+ */
+page: string | null, 
+/**
+ * Whether the page is published.
+ */
+public: boolean, 
+/**
  * The verified runs left today, when kelve.ai could be asked.
  */
 runs: RunsLeft | null, 

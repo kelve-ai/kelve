@@ -9,8 +9,8 @@ use std::time::Duration;
 use base64::Engine;
 
 use super::{
-    API, Account, Confirm, Credential, Deleted, Estimate, Offer, RunRequest, RunStatus, Score,
-    Scores, SignInCode, SignedIn,
+    API, Account, Character, Confirm, Credential, Deleted, Estimate, HandleAsk, HandleCheck, Offer,
+    PageSettings, RunRequest, RunStatus, Score, Scores, SignInCode, SignedIn,
 };
 use crate::client::{self as one};
 
@@ -26,7 +26,7 @@ pub enum Error {
     /// for a while: try again `after` this long.
     #[error("{said}")]
     Limited { said: String, after: Duration },
-    #[error("Sign in to kelve.ai to get a verified score.")]
+    #[error("Sign in to kelve.ai to get a verified score and a page for your agent.")]
     SignIn,
     /// What the service said no to, in its own sentence.
     #[error("{said}")]
@@ -159,7 +159,7 @@ impl Client {
         })
     }
 
-    /// The person's account: the runs left today.
+    /// The person's account: their page, and the runs left today.
     pub async fn account(&self) -> Result<Account> {
         let key = self.key()?;
         let url = self.url("/account");
@@ -168,13 +168,65 @@ impl Client {
             .ok_or(Error::SignIn)
     }
 
-    /// Deletes the person's account, and every score with it. This kelve's key, and every other, stops working.
+    /// Deletes the person's account, and their page, character and every
+    /// score with it. This kelve's key, and every other, stops working.
     pub async fn delete_account(&self) -> Result<Deleted> {
         let key = self.key()?;
         let url = self.url("/account");
         self.send(|| self.one.http().delete(&url).bearer_auth(key))
             .await?
             .ok_or(Error::SignIn)
+    }
+
+    /// Whether an address can be had, as the person types it.
+    pub async fn check_handle(&self, typed: &str) -> Result<HandleCheck> {
+        let key = self.key()?;
+        let url = self.url("/handles/check");
+        let ask = HandleAsk {
+            handle: typed.into(),
+        };
+        self.send(|| self.one.http().post(&url).bearer_auth(key).json(&ask))
+            .await?
+            .ok_or(Error::Unreadable)
+    }
+
+    /// Takes an address for the person's page. Someone else having it is
+    /// a refusal, with what to do.
+    pub async fn choose_handle(&self, typed: &str) -> Result<Account> {
+        let key = self.key()?;
+        let url = self.url("/account/handle");
+        let ask = HandleAsk {
+            handle: typed.into(),
+        };
+        self.send(|| self.one.http().put(&url).bearer_auth(key).json(&ask))
+            .await?
+            .ok_or(Error::Unreadable)
+    }
+
+    /// Names the agent on the page, and publishes the page or takes it down.
+    pub async fn set_page(&self, page: &PageSettings) -> Result<Account> {
+        let key = self.key()?;
+        let url = self.url("/account/page");
+        self.send(|| self.one.http().put(&url).bearer_auth(key).json(page))
+            .await?
+            .ok_or(Error::Unreadable)
+    }
+
+    /// The agent's character as the service has it, if it has one.
+    pub async fn character(&self) -> Result<Option<Character>> {
+        let key = self.key()?;
+        let url = self.url("/account/character");
+        self.send(|| self.one.http().get(&url).bearer_auth(key))
+            .await
+    }
+
+    /// Gives the agent its character, which the service checks first.
+    pub async fn set_character(&self, character: &Character) -> Result<Account> {
+        let key = self.key()?;
+        let url = self.url("/account/character");
+        self.send(|| self.one.http().put(&url).bearer_auth(key).json(character))
+            .await?
+            .ok_or(Error::Unreadable)
     }
 
     /// The account's scores, newest first, published or not.
@@ -187,8 +239,9 @@ impl Client {
         Ok(scores.ok_or(Error::Unreadable)?.scores)
     }
 
-    /// Shares a score at its own link, or takes it down: None when there's
-    /// no such score of theirs.
+    /// Shares a score at its own link, and on the person's page while it's
+    /// published, or takes it down: None when there's no such score of
+    /// theirs.
     pub async fn publish(&self, score: &str, published: bool) -> Result<Option<Score>> {
         let key = self.key()?;
         let url = self.url(&format!("/scores/{}/published", segment(score)));

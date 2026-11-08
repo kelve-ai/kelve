@@ -1,9 +1,9 @@
 // Your agent (boards YourAgent and FirstSkillAgent): its character and name,
 // with the brush to change how it looks; how far what it's getting better at
-// has come, to a verified score; what else it knows, a square for each part
-// of each skill, coloured by what its checks found; Fits you, with the way to
-// pick between two results (Fits.tsx); and its verified scores, or a way to
-// get one (hosted/YourScores).
+// has come; what else it knows, a square for each part of each skill,
+// coloured by what its checks found; Fits you, with the way to pick between
+// two results (Fits.tsx); and its page on kelve.ai, or a verified score to get
+// one (hosted/YourPage).
 
 import type { ReactNode } from 'react'
 import type { YourAgentView } from '../../api/types'
@@ -14,7 +14,7 @@ import { Character } from '../../ui/Character'
 import { Btn, TextLink } from '../../ui/kit'
 import { KEY_ORDER, PART_WORDS } from '../../ui/partWords'
 import { madeOf } from '../../ui/pixels'
-import { YourScores } from '../hosted/YourScores'
+import { YourPage } from '../hosted/YourPage'
 import { useAgentLoad } from './looks'
 
 /** The squares' key, drawn once: a square and its word for each state. */
@@ -163,7 +163,7 @@ export function YourAgent({ example }: { example?: boolean }) {
         </section>
       )}
 
-      <YourScores example={example} />
+      <YourPage example={example} />
     </div>
   )
 }
