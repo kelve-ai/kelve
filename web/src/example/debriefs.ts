@@ -252,7 +252,7 @@ function base(id: string): DebriefView {
     did: 'When a download fails because of the network or the server, fetch now [tries again, up to 5 times](src/retry.rs:8-16), waiting longer each time. A missing page still stops it at once.',
     how: 'Every download now goes through `with_retries()`, in `src/retry.rs`. It asks `should_retry()` whether a failure might pass:\n\n- timeouts and dropped connections: **yes**\n- server errors, 5xx: **yes**\n- a wrong request, 4xx: **no**\n\nBefore each try it waits about 0.5, 1, 2, 4, then 8 seconds, plus up to half again at random. After 5 tries it gives up and reports the last error.',
     parts: [], approach: [A1(), D1(), D3(), A2()], reached: 0, caught: [CAUGHT()], skills: [RUST], suggested: null, used: USED(), firstSkill: EXAMPLE_FIRST, askedHow: false, ideas: IDEAS.map((i) => ({ ...i })), folders: MEDIUM_FOLDERS,
-    onSend: [], problems: [], sentAt: null, became: [], check: null,
+    onSend: [], problems: [], sentAt: null, became: [], check: null, follows: null, since: null,
   }
 }
 
@@ -292,6 +292,8 @@ export function exampleDebrief(id: string, as: string | null): DebriefView {
   }
   if (id === 'example') v.example = true
   if (as === 'nothing') v = { ...v, approach: [], caught: [], used: [] }
+  // What's new since the person read another debrief of the same work.
+  if (as === 'since') v = { ...v, title: 'Cap the wait at 30 seconds', files: 1, added: 6, removed: 1, follows: { id: '1', title: 'Retry failed downloads with a growing wait' } }
   if (as === 'notebook') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here. `fetch` has **no dependencies**, though, and I like that.\n\n? Does a crate do anything these 20 lines don’t\n\nA few lines by hand while one thing retries. Once two callers need it, use a crate.', questions: [{ id: 501, question: 'Does a crate do anything these 20 lines don’t', state: 'ready', markdown: '**A few lines hold up while one thing retries.** A crate starts to pay once several calls share a limit on how long they may try.\n\n| Way | For | Against |\n|---|---|---|\n| **By hand** | Nothing added | Yours to get right |\n| A crate | Limits and jitter done | One more thing to update |', suggests: null }] })) }
   // Part of the way through, as the gallery shows it.
   if (as === 'going' || as === 'writing-on' || as === 'asking' || as === 'stop' || as === 'ending') {

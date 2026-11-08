@@ -47,6 +47,7 @@ export function states(): State[] {
     { name: 'debrief-stop', title: 'A debrief: a fair place to stop', path: '#/example/debrief/1?as=stop' },
     { name: 'debrief-ending', title: 'A debrief: what you taught, to send', path: '#/example/debrief/1?as=ending', phone: true },
     { name: 'debrief-nothing', title: 'A debrief with nothing to teach, and why', path: '#/example/debrief/1?as=nothing' },
+    { name: 'debrief-since', title: 'A debrief of what’s new since you read the last one', path: '#/example/debrief/1?as=since' },
     { name: 'debrief-writing', title: 'A debrief, your agent writing it', path: '#/example/debrief/1?as=writing' },
     { name: 'debrief-queued', title: 'A debrief, waiting while your agent is busy', path: '#/example/debrief/1?as=queued' },
     { name: 'debrief-failed', title: 'A debrief your agent couldn’t write', path: '#/example/debrief/1?as=failed' },

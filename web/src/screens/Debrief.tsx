@@ -251,6 +251,7 @@ function Sent({ v, act, example, back }: { v: DebriefView; act: Act; example?: b
           </p>
         ))}
         <TaughtCheck v={v} act={act} example={example} keys />
+        {v.since && <p className="db-end-fi">Since you read it, there’s more: <a className="pa" href={hrefOf(`debrief/${v.since.id}`, example)}>{v.since.title}</a></p>}
         <p className="db-end-home"><a className="pa" href={hrefOf('', example)}>Back to home</a></p>
       </main>
       {skills.length > 0 && (
@@ -1466,6 +1467,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
         <div className="read-in">
           {updating && <p className="db-updating">I’m bringing this up to date. Carry on: what you’ve done stays.</p>}
           {v.example && <p className="db-example">An example to try. Nothing here changes your skills.</p>}
+          {v.follows && <p className="db-example">Since you read <a href={hrefOf(`debrief/${v.follows.id}`, example)}>{v.follows.title}</a>, this is what’s new.</p>}
           <header className={`sum-h${at > 0 && !topOpen ? ' past' : ''}`} data-item="top">
             <button type="button" className="colline" onClick={() => setTopOpen(true)}><b>{v.title}</b></button>
             <div className="fullw"><div className="fullin">

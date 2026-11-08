@@ -7,6 +7,7 @@
 
 pub mod character;
 pub mod code;
+pub mod covered;
 pub mod debrief;
 pub mod due;
 pub mod fence;

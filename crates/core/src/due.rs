@@ -1,10 +1,17 @@
 //! Whether a piece of work is worth a debrief, decided by kelve from the
-//! change itself, never by the agent. A debrief is due when the work changes
-//! more than about 20 lines, adds a file, a dependency or a command, or its
-//! handover names a decision. None is due when it's small and mechanical (a
-//! typo, a rename, formatting, a version bump, files a tool wrote), when the
-//! person's messages already said exactly what to write, or when it changed
-//! nothing. Each answer comes with its reason, in plain words, for home.
+//! change itself, never by the agent. A debrief is due only when the work is
+//! teachable: there are likely choices in it the person could teach their
+//! agent from. That's when the agent says it decided something or weighed
+//! one way against another, as its handover is asked to, or when the work
+//! adds a dependency to a project. Only what no earlier debrief covered
+//! counts (`core::covered`). None is due for merges, syncs or reverts; for files a
+//! tool wrote or generated, screenshots and images; for renames, moves and
+//! formatting; for a version bump; when the person's messages already said
+//! exactly what to write, or the choice was theirs; or when nothing new
+//! changed. Size alone is never a reason, nor new files, nor a new
+//! command: on today's work they made debriefs of plans the person had
+//! written, and of code only moved. Each answer comes with its reason, in
+//! plain words, for home.
 
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -16,8 +23,9 @@ use ts_rs::TS;
 use crate::skills::work::made_by_tools;
 use crate::text::re;
 
-/// More lines changed than this, and a debrief is due: a first guess, to
-/// tune on real work.
+/// About this many lines changed is a real change, with choices in it: what
+/// a debrief's checks expect of one, and what's offered first. Never, on its
+/// own, a reason for a debrief.
 pub const LINES: u32 = 20;
 
 /// How often the person wants a debrief, from settings.
@@ -83,6 +91,14 @@ pub struct Handover {
     /// The person's own messages to their agent in this piece of work: when
     /// they already said exactly what to write, the agent decided nothing.
     pub messages: Vec<String>,
+    /// The first line of each new commit in it, as people read them:
+    /// merges, syncs and reverts have nothing to teach.
+    pub commits: Vec<String>,
+    /// Whether some of what's new isn't committed.
+    pub uncommitted: bool,
+    /// Whether an earlier debrief covered some of the work: then nothing
+    /// new is "all in a debrief already".
+    pub covered: bool,
 }
 
 /// Whether a debrief is due, and why, in a sentence for home.
@@ -112,9 +128,21 @@ impl Due {
 
 static DECIDED: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r"(?i)\b(?:decided|decide to|chose|chosen|choosing|opted|went with|instead of|rather than|trade-?offs?|picked|over the alternative)\b",
+        r"(?i)\b(?:decided|decide to|chose|chosen|choosing|opted|went with|instead of|rather than|trade-?offs?|picked|over the alternative|could have)\b",
     )
 });
+
+/// A choice that was the person's, as the agent tells it: "as Nathan chose",
+/// "as you asked", "like they wanted". Not a call the agent made.
+static THEIRS: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?i)\b(?:as|like)\s+(?:[\w'’-]+\s+){0,2}(?:chose|decided|asked|wanted|said|picked|preferred)\b",
+    )
+});
+
+/// Commits that bring or take back work, by their first line.
+static BRINGS: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)^\s*(?:merge|revert|reapply|sync|rebase|update\s+from|pull)\b"));
 
 /// Manifests, by name, and what they list.
 const MANIFESTS: &[&str] = &[
@@ -139,9 +167,6 @@ const MANIFESTS: &[&str] = &[
     "version",
     "version.txt",
 ];
-
-/// Files that run commands, by name.
-const COMMANDS: &[&str] = &["makefile", "justfile", "taskfile.yml", "taskfile.yaml"];
 
 /// Keys in a manifest that aren't dependencies.
 const NOT_DEPENDENCIES: &[&str] = &[
@@ -204,8 +229,6 @@ static JSON_DEP: LazyLock<Regex> = LazyLock::new(|| {
         r#"^\s*"(@?[A-Za-z0-9_./-]+)"\s*:\s*"(?:[\^~=<>]*\s*\d|workspace:|npm:|file:|github:|git\+|latest)"#,
     )
 });
-static JSON_SCRIPT: LazyLock<Regex> =
-    LazyLock::new(|| re(r#"^\s*"([A-Za-z0-9_:.-]+)"\s*:\s*"([^"]*)""#));
 static PY_DEP: LazyLock<Regex> =
     LazyLock::new(|| re(r#"^\s*([A-Za-z0-9_.-]+)\s*(?:\[[^\]]*\])?\s*(?:[<>=!~]=?|@)"#));
 static PY_QUOTED: LazyLock<Regex> =
@@ -213,12 +236,6 @@ static PY_QUOTED: LazyLock<Regex> =
 static GO_DEP: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\s*(?:require\s+)?([a-z0-9.-]+\.[a-z]{2,}/[^\s]+)\s+v\d"));
 static GEM: LazyLock<Regex> = LazyLock::new(|| re(r#"^\s*gem\s+['"]([^'"]+)['"]"#));
-static TARGET: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:(?:[^=]|$)"));
-static PY_SCRIPT: LazyLock<Regex> =
-    LazyLock::new(|| re(r#"^\s*([A-Za-z0-9_-]+)\s*=\s*"[A-Za-z0-9_.]+:[A-Za-z0-9_.]+""#));
-static BIN: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*\[\[bin\]\]"));
-
 /// A file's name, lower case.
 fn name_of(path: &str) -> String {
     path.trim()
@@ -229,10 +246,21 @@ fn name_of(path: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// The dependencies a manifest's lines name.
+/// Whether a manifest's line names the project's own code, by where it is,
+/// not a library chosen: `{ path = "v1" }`, `"workspace:*"`, `"file:../a"`.
+fn own_code(line: &str) -> bool {
+    let l = line.replace(' ', "");
+    (l.contains("path=") && !l.contains("version=") && !l.contains("git="))
+        || l.contains("\"workspace:")
+        || l.contains("\"file:")
+        || l.contains("\"link:")
+}
+
+/// The dependencies a manifest's lines name: libraries, not the project's
+/// own code.
 fn dependencies(name: &str, lines: &[String]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    for line in lines {
+    for line in lines.iter().filter(|l| !own_code(l)) {
         let found = match name {
             "cargo.toml" | "pipfile" => TOML_DEP.captures(line).and_then(|c| c.get(1)),
             "pyproject.toml" => TOML_DEP
@@ -274,38 +302,6 @@ fn dependencies(name: &str, lines: &[String]) -> BTreeSet<String> {
     out
 }
 
-/// The commands a file's lines name: Makefile targets, package scripts,
-/// binaries and console scripts.
-fn commands(name: &str, lines: &[String]) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for line in lines {
-        let found = match name {
-            n if COMMANDS.contains(&n) => TARGET
-                .captures(line)
-                .and_then(|c| c.get(1))
-                .map(|m| m.as_str().to_string())
-                .filter(|t| !t.starts_with('.')),
-            "package.json" => JSON_SCRIPT.captures(line).and_then(|c| {
-                let key = c.get(1)?.as_str();
-                let value = c.get(2)?.as_str();
-                // A script runs something; a version or a path doesn't.
-                let runs = value.contains(' ')
-                    && !value.starts_with(|ch: char| ch.is_ascii_digit() || "^~<>=".contains(ch));
-                (runs && !NOT_DEPENDENCIES.contains(&key.to_lowercase().as_str()))
-                    .then(|| key.to_string())
-            }),
-            "cargo.toml" => BIN.is_match(line).then(|| "[[bin]]".to_string()),
-            "pyproject.toml" | "setup.cfg" => PY_SCRIPT
-                .captures(line)
-                .and_then(|c| c.get(1))
-                .map(|m| m.as_str().to_string()),
-            _ => None,
-        };
-        out.extend(found);
-    }
-    out
-}
-
 /// Whether a file is a manifest, by its name.
 fn manifest(path: &str) -> bool {
     MANIFESTS.contains(&name_of(path).as_str())
@@ -326,15 +322,64 @@ fn and(items: &[String]) -> String {
     }
 }
 
-/// Whether a debrief is due for a piece of work, from the change, what was
-/// said, and how often the person wants one.
+/// Images, screenshots and other files read as pictures, by extension.
+const PICTURES: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "icns", "tiff", "pdf", "mp4", "mov",
+    "webm", "woff", "woff2", "ttf", "otf",
+];
+
+/// Whether a file is a picture: an image, a screenshot, a font or a video.
+fn picture(path: &str) -> bool {
+    name_of(path)
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| PICTURES.contains(&ext))
+}
+
+/// Whether a file was generated, by its path, beyond what tools write
+/// (`made_by_tools`): in a folder of generated code, a built file with a hash
+/// in its name, or a list a command writes, as of licences or an API.
+fn generated(path: &str) -> bool {
+    let lower = path.trim().replace('\\', "/").to_ascii_lowercase();
+    let name = name_of(&lower);
+    let folders: Vec<&str> = lower.split('/').rev().skip(1).collect();
+    let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+    // A bundler's name for a built file: `Change-CfFC1xM0.js`.
+    let hashed = stem.rsplit_once(['-', '.']).is_some_and(|(_, h)| {
+        h.len() >= 8
+            && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && h.chars().any(|c| c.is_ascii_digit())
+    });
+    folders.iter().any(|f| {
+        matches!(
+            *f,
+            "gen" | "generated" | "__generated__" | "snapshots" | "screenshots"
+        )
+    }) || name.contains(".generated.")
+        || name.contains("_generated.")
+        || name.ends_with(".pb.go")
+        || matches!(
+            name.as_str(),
+            "third_party_notices.md" | "third-party-notices.md" | "notices.md" | "openapi.json"
+        )
+        || (hashed
+            && folders
+                .iter()
+                .any(|f| matches!(*f, "assets" | "static" | "public")))
+}
+
+/// Whether a debrief is due for a piece of work, from what's new in the
+/// change, what was said, and how often the person wants one.
 pub fn due(files: &[File], handover: &Handover, when: DebriefsWhen) -> Due {
     let changed: Vec<&File> = files
         .iter()
         .filter(|f| f.added + f.removed > 0 || f.status != Status::Modified)
         .collect();
     if changed.is_empty() {
-        return Due::no("Nothing changed.");
+        return Due::no(if handover.covered {
+            "It's all in a debrief already."
+        } else {
+            "Nothing changed."
+        });
     }
     match when {
         DebriefsWhen::OnlyAsked => {
@@ -346,25 +391,58 @@ pub fn due(files: &[File], handover: &Handover, when: DebriefsWhen) -> Due {
         DebriefsWhen::WorthOne => {}
     }
 
-    // What a person wrote, as against what tools wrote or only moved.
+    if !handover.uncommitted
+        && !handover.commits.is_empty()
+        && handover.commits.iter().all(|c| BRINGS.is_match(c))
+    {
+        return Due::no("It only merges, syncs or takes back work.");
+    }
+
+    // What a person or their agent wrote, as against what tools wrote or
+    // generated, pictures, and what was only moved or spaced.
     let written: Vec<&File> = changed
         .iter()
         .copied()
-        .filter(|f| !made_by_tools(&f.path) && !f.whitespace_only)
+        .filter(|f| {
+            !made_by_tools(&f.path)
+                && !generated(&f.path)
+                && !picture(&f.path)
+                && !f.whitespace_only
+        })
         .filter(|f| !(f.status == Status::Renamed && f.added + f.removed == 0))
         .collect();
+
+    if written.is_empty() {
+        let tools = changed
+            .iter()
+            .any(|f| made_by_tools(&f.path) || generated(&f.path));
+        let pictures = changed.iter().any(|f| picture(&f.path));
+        let moved = changed.iter().any(|f| f.status == Status::Renamed);
+        let spaced = changed.iter().any(|f| f.whitespace_only);
+        return Due::no(match (tools, pictures, moved, spaced) {
+            (false, false, false, true) => "Only spacing changed.",
+            (true, false, false, false) => "Only files a tool wrote changed.",
+            (false, true, false, false) => "Only screenshots and images changed.",
+            (false, false, true, false) => "It only moves files.",
+            _ => "Only spacing, moves, pictures and files a tool wrote changed.",
+        });
+    }
 
     if let Some(e) = said_exactly(&written, &handover.messages) {
         return Due::no(e.reason());
     }
 
-    let decided = DECIDED.find(&handover.said).map(|m| m.as_str().to_string());
-    if let Some(word) = &decided
-        && !written.is_empty()
-    {
+    // The agent's own call, not one it says the person made: a sentence
+    // that says the choice was theirs is left out.
+    let said: String = handover
+        .said
+        .split_inclusive(['.', '!', '?', ';', '\n'])
+        .filter(|s| !THEIRS.is_match(s))
+        .collect();
+    if let Some(m) = DECIDED.find(&said) {
         return Due::yes(format!(
             "Your agent said it {}, so there's a choice you could teach it from.",
-            match word.to_lowercase().as_str() {
+            match m.as_str().to_lowercase().as_str() {
                 "decided" | "decide to" | "chose" | "chosen" | "choosing" | "opted" | "picked" => {
                     "decided something"
                 }
@@ -373,9 +451,10 @@ pub fn due(files: &[File], handover: &Handover, when: DebriefsWhen) -> Due {
         ));
     }
 
+    // Dependencies added to a project: a new manifest's are of a project
+    // made, or moved, whole.
     let mut deps: BTreeSet<String> = BTreeSet::new();
-    let mut cmds: BTreeSet<String> = BTreeSet::new();
-    for f in &written {
+    for f in written.iter().filter(|f| f.status != Status::Added) {
         let name = name_of(&f.path);
         let before = dependencies(&name, &f.removed_lines);
         deps.extend(
@@ -383,13 +462,11 @@ pub fn due(files: &[File], handover: &Handover, when: DebriefsWhen) -> Due {
                 .difference(&before)
                 .cloned(),
         );
-        let before = commands(&name, &f.removed_lines);
-        cmds.extend(commands(&name, &f.added_lines).difference(&before).cloned());
     }
     if !deps.is_empty() {
         let deps: Vec<String> = deps.into_iter().collect();
         return Due::yes(format!(
-            "It adds {} {}.",
+            "It adds {} {}, and which to use is a choice you could teach.",
             if deps.len() == 1 {
                 "a dependency,"
             } else {
@@ -398,69 +475,17 @@ pub fn due(files: &[File], handover: &Handover, when: DebriefsWhen) -> Due {
             and(&deps)
         ));
     }
-    if !cmds.is_empty() {
-        let cmds: Vec<String> = cmds.into_iter().filter(|c| c != "[[bin]]").collect();
-        return Due::yes(if cmds.is_empty() {
-            "It adds a command.".to_string()
-        } else {
-            format!(
-                "It adds {} {}.",
-                if cmds.len() == 1 {
-                    "a command,"
-                } else {
-                    "commands,"
-                },
-                and(&cmds)
-            )
-        });
-    }
 
-    let added: Vec<String> = written
+    let bump = written
         .iter()
-        .filter(|f| f.status == Status::Added)
-        .map(|f| f.path.clone())
-        .collect();
-    if let Some(first) = added.first() {
-        return Due::yes(if added.len() == 1 {
-            format!("It adds a file, {first}.")
-        } else {
-            format!("It adds {} files, {first} among them.", added.len())
-        });
-    }
-
-    let bump = !written.is_empty()
-        && written
-            .iter()
-            .all(|f| (manifest(&f.path) && f.added <= 2 && f.removed <= 2) || changelog(&f.path));
+        .all(|f| (manifest(&f.path) && f.added <= 2 && f.removed <= 2) || changelog(&f.path));
     if bump && written.iter().any(|f| manifest(&f.path)) {
         return Due::no("It only changes a version.");
     }
 
-    // Lines changed: for each file, the more of what it added and took out,
-    // so a line rewritten counts once.
     let lines: u32 = written.iter().map(|f| f.added.max(f.removed)).sum();
-    if lines > LINES {
-        return Due::yes(format!(
-            "It changes {lines} lines in {}.",
-            files_count(written.len())
-        ));
-    }
-
-    if written.is_empty() {
-        let tools = changed.iter().any(|f| made_by_tools(&f.path));
-        let moved = changed.iter().any(|f| f.status == Status::Renamed);
-        return Due::no(if changed.iter().all(|f| f.whitespace_only) {
-            "Only spacing changed."
-        } else if tools && !moved {
-            "Only files a tool wrote changed."
-        } else if moved && !tools {
-            "It only moves files."
-        } else {
-            "Only spacing, moves and files a tool wrote changed."
-        });
-    }
     Due::no(format!(
-        "It's a small change: {lines} {} in {}.",
+        "Nothing in it looks like a choice to teach: your agent named none, and it adds no dependency ({lines} {} in {}).",
         if lines == 1 { "line" } else { "lines" },
         files_count(written.len())
     ))
@@ -652,37 +677,46 @@ mod tests {
     }
 
     #[test]
-    fn more_than_twenty_lines_is_worth_a_debrief() {
+    fn size_alone_is_never_a_reason() {
         let files = [
-            File::new("src/retry.rs", Status::Modified, 18, 2),
-            File::new("src/fetch.rs", Status::Modified, 5, 9),
+            File::new("src/retry.rs", Status::Modified, 180, 20),
+            File::new("src/fetch.rs", Status::Modified, 50, 90),
         ];
-        assert_eq!(worth(&files), Due::yes("It changes 27 lines in 2 files."));
-        // A line rewritten counts once.
-        let files = [File::new("src/retry.rs", Status::Modified, 15, 15)];
         assert_eq!(
             worth(&files),
-            Due::no("It's a small change: 15 lines in 1 file.")
+            Due::no(
+                "Nothing in it looks like a choice to teach: your agent named none, and it adds no dependency (270 lines in 2 files)."
+            )
         );
-        let files = [File::new("src/retry.rs", Status::Modified, 21, 0)];
-        assert!(worth(&files).due);
-        let files = [File::new("src/retry.rs", Status::Modified, 20, 0)];
-        assert!(!worth(&files).due);
+        // Sixty-five files are no more a reason.
+        let many: Vec<File> = (0..65)
+            .map(|i| File::new(&format!("docs/page{i}.md"), Status::Added, 40, 0))
+            .collect();
+        assert!(!worth(&many).due);
     }
 
     #[test]
-    fn a_new_file_is_worth_a_debrief() {
-        let files = [File::new("src/retry.rs", Status::Added, 4, 0)];
-        assert_eq!(worth(&files), Due::yes("It adds a file, src/retry.rs."));
-        let files = [
-            File::new("src/retry.rs", Status::Added, 4, 0),
-            File::new("tests/retry.rs", Status::Added, 4, 0),
-        ];
-        assert_eq!(
-            worth(&files),
-            Due::yes("It adds 2 files, src/retry.rs among them.")
+    fn new_files_alone_are_not() {
+        for path in [
+            "src/retry.rs",
+            "crates/store/migrations/0083_retries.sql",
+            "tests/retry.rs",
+            "docs/retry.md",
+            ".github/workflows/ci.yml",
+        ] {
+            assert!(
+                !worth(&[File::new(path, Status::Added, 80, 0)]).due,
+                "{path}"
+            );
+        }
+        // A new crate's manifest lists what it was made, or moved, with.
+        let made = with_lines(
+            File::new("v1/Cargo.toml", Status::Added, 2, 0),
+            &["axum = \"0.8\"", "serde = \"1\""],
+            &[],
         );
-        // A lockfile a tool wrote isn't.
+        assert!(!worth(&[made]).due);
+        // A lockfile a tool wrote isn't either.
         let files = [File::new("web/bun.lock", Status::Added, 400, 0)];
         assert_eq!(worth(&files), Due::no("Only files a tool wrote changed."));
     }
@@ -694,7 +728,10 @@ mod tests {
             &["rand = \"0.9\""],
             &[],
         );
-        assert_eq!(worth(&[cargo]), Due::yes("It adds a dependency, rand."));
+        assert_eq!(
+            worth(&[cargo]),
+            Due::yes("It adds a dependency, rand, and which to use is a choice you could teach.")
+        );
         let table = with_lines(
             File::new("crates/cli/Cargo.toml", Status::Modified, 2, 0),
             &[
@@ -705,20 +742,37 @@ mod tests {
         );
         assert_eq!(
             worth(&[table]),
-            Due::yes("It adds dependencies, serde and tokio.")
+            Due::yes(
+                "It adds dependencies, serde and tokio, and which to use is a choice you could teach."
+            )
         );
         let npm = with_lines(
             File::new("web/package.json", Status::Modified, 1, 0),
             &["    \"zod\": \"^3.23.8\","],
             &[],
         );
-        assert_eq!(worth(&[npm]), Due::yes("It adds a dependency, zod."));
+        assert_eq!(
+            worth(&[npm]),
+            Due::yes("It adds a dependency, zod, and which to use is a choice you could teach.")
+        );
+        // The project's own code, by where it is, is no library chosen.
+        for own in [
+            "kelve-graph-v1 = { path = \"v1\" }",
+            "    \"@kelve/ui\": \"workspace:*\",",
+            "    \"shared\": \"file:../shared\",",
+        ] {
+            let f = with_lines(File::new("Cargo.toml", Status::Modified, 1, 0), &[own], &[]);
+            assert!(!worth(&[f]).due, "{own}");
+        }
         let py = with_lines(
             File::new("requirements.txt", Status::Modified, 2, 0),
             &["httpx>=0.27", "# a comment"],
             &[],
         );
-        assert_eq!(worth(&[py]), Due::yes("It adds a dependency, httpx."));
+        assert_eq!(
+            worth(&[py]),
+            Due::yes("It adds a dependency, httpx, and which to use is a choice you could teach.")
+        );
         let go = with_lines(
             File::new("go.mod", Status::Modified, 1, 0),
             &["\tgithub.com/google/uuid v1.6.0"],
@@ -726,7 +780,9 @@ mod tests {
         );
         assert_eq!(
             worth(&[go]),
-            Due::yes("It adds a dependency, github.com/google/uuid.")
+            Due::yes(
+                "It adds a dependency, github.com/google/uuid, and which to use is a choice you could teach."
+            )
         );
     }
 
@@ -755,37 +811,19 @@ mod tests {
     }
 
     #[test]
-    fn a_new_command_is_worth_a_debrief() {
+    fn a_new_command_alone_is_not() {
         let make = with_lines(
             File::new("Makefile", Status::Modified, 2, 0),
             &["fixtures:", "\t./scripts/fixtures.sh"],
             &[],
         );
-        assert_eq!(worth(&[make]), Due::yes("It adds a command, fixtures."));
-        let phony = with_lines(
-            File::new("Makefile", Status::Modified, 1, 1),
-            &[".PHONY: test fixtures", "X := 1"],
-            &[".PHONY: test"],
-        );
-        assert!(!worth(&[phony]).due);
+        assert!(!worth(&[make]).due);
         let scripts = with_lines(
             File::new("web/package.json", Status::Modified, 1, 0),
-            &["    \"looks\": \"playwright test --config looks.config.ts\","],
+            &["    \"size\": \"bun run build && du -sh dist\","],
             &[],
         );
-        assert_eq!(worth(&[scripts]), Due::yes("It adds a command, looks."));
-        let bin = with_lines(
-            File::new("Cargo.toml", Status::Modified, 3, 0),
-            &["[[bin]]", "name = \"kelve-graph-stand-in\""],
-            &[],
-        );
-        assert_eq!(worth(&[bin]), Due::yes("It adds a command."));
-        let py = with_lines(
-            File::new("pyproject.toml", Status::Modified, 1, 0),
-            &["fetch = \"fetch.cli:main\""],
-            &[],
-        );
-        assert_eq!(worth(&[py]), Due::yes("It adds a command, fetch."));
+        assert!(!worth(&[scripts]).due);
     }
 
     #[test]
@@ -794,6 +832,7 @@ mod tests {
         let said = Handover {
             said: "Capped the wait at 30 seconds. I chose a cap over a growing limit.".into(),
             messages: Vec::new(),
+            ..Default::default()
         };
         let got = due(&files, &said, DebriefsWhen::WorthOne);
         assert!(got.due);
@@ -804,6 +843,7 @@ mod tests {
         let weighed = Handover {
             said: "Used a loop rather than recursion.".into(),
             messages: Vec::new(),
+            ..Default::default()
         };
         assert!(
             due(&files, &weighed, DebriefsWhen::WorthOne)
@@ -814,8 +854,31 @@ mod tests {
         let plain = Handover {
             said: "Fixed the decision table's typo.".into(),
             messages: Vec::new(),
+            ..Default::default()
         };
         assert!(!due(&files, &plain, DebriefsWhen::WorthOne).due);
+        // Saying what else it could have done is weighing it.
+        let could = Handover {
+            said: "Dropped the uptime check. Could have kept a 15-minute one.".into(),
+            ..Default::default()
+        };
+        assert!(
+            due(&files, &could, DebriefsWhen::WorthOne)
+                .reason
+                .contains("weighed one way against another")
+        );
+        // A choice the person made is theirs, not one to teach the agent.
+        for theirs in [
+            "Moved v1 into its own crate, as Nathan chose.",
+            "Kept the old names, as you asked.",
+            "Went with SQLite like they wanted.",
+        ] {
+            let said = Handover {
+                said: theirs.into(),
+                ..Default::default()
+            };
+            assert!(!due(&files, &said, DebriefsWhen::WorthOne).due, "{theirs}");
+        }
     }
 
     #[test]
@@ -825,9 +888,22 @@ mod tests {
             worth(&[File::new("src/a.rs", Status::Modified, 0, 0)]),
             Due::no("Nothing changed.")
         );
+        let covered = Handover {
+            covered: true,
+            ..Default::default()
+        };
         assert_eq!(
-            worth(&[File::new("README.md", Status::Modified, 1, 1)]),
-            Due::no("It's a small change: 1 line in 1 file.")
+            due(&[], &covered, DebriefsWhen::WorthOne),
+            Due::no("It's all in a debrief already.")
+        );
+        assert_eq!(
+            due(&[], &covered, DebriefsWhen::Every),
+            Due::no("It's all in a debrief already.")
+        );
+        assert!(
+            worth(&[File::new("README.md", Status::Modified, 1, 1)])
+                .reason
+                .starts_with("Nothing in it looks like a choice to teach")
         );
         let mut spaces = File::new("src/a.rs", Status::Modified, 300, 280);
         spaces.whitespace_only = true;
@@ -837,14 +913,78 @@ mod tests {
         let built = [
             File::new("Cargo.lock", Status::Modified, 120, 40),
             File::new("web/dist/app.js", Status::Modified, 900, 880),
+            File::new("web/src/api/gen/DebriefView.ts", Status::Added, 80, 0),
+            File::new(
+                "public/demo/assets/Change-CfFC1xM0.js",
+                Status::Added,
+                900,
+                0,
+            ),
+            File::new("THIRD_PARTY_NOTICES.md", Status::Modified, 40, 2),
         ];
         assert_eq!(worth(&built), Due::no("Only files a tool wrote changed."));
+        let shots = [
+            File::new(
+                "web/e2e/looks/screenshots/home-dark.png",
+                Status::Modified,
+                0,
+                0,
+            ),
+            File::new(".github/assets/debrief-light.png", Status::Added, 0, 0),
+        ];
+        assert_eq!(
+            worth(&shots),
+            Due::no("Only screenshots and images changed.")
+        );
+    }
+
+    #[test]
+    fn merges_syncs_and_reverts_are_not() {
+        let files = [File::new("src/retry.rs", Status::Added, 80, 0)];
+        let merged = |commits: &[&str], uncommitted: bool| Handover {
+            said: "Merged the fixes, choosing theirs over ours.".into(),
+            commits: commits.iter().map(|c| c.to_string()).collect(),
+            uncommitted,
+            ..Default::default()
+        };
+        for commits in [
+            &["Merge branch 'fix' into v2"][..],
+            &[
+                "Revert \"retry: back off\"",
+                "merge v2-fixes: the review's fixes",
+            ],
+            &["sync with main"],
+        ] {
+            assert_eq!(
+                due(&files, &merged(commits, false), DebriefsWhen::WorthOne),
+                Due::no("It only merges, syncs or takes back work."),
+                "{commits:?}"
+            );
+        }
+        // Work of its own beside a merge is still work.
+        assert!(
+            due(
+                &files,
+                &merged(&["Merge branch 'fix'"], true),
+                DebriefsWhen::WorthOne
+            )
+            .due
+        );
+        assert!(
+            due(
+                &files,
+                &merged(&["Merge branch 'fix'", "retry: back off"], false),
+                DebriefsWhen::WorthOne
+            )
+            .due
+        );
     }
 
     fn said(messages: &[&str]) -> Handover {
         Handover {
             said: "I chose this.".into(),
             messages: messages.iter().map(|m| m.to_string()).collect(),
+            ..Default::default()
         }
     }
 

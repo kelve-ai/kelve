@@ -153,7 +153,7 @@ pub async fn moment(
     }
     // The agent loop's: what was committed since the last handover here,
     // however it was, is compared with it.
-    if let Err(e) = crate::agent_loop::after::look(&app, &cwd, written_from).await {
+    if let Err(e) = crate::agent_loop::after::look(&app, &cwd, written_from, None).await {
         tracing::warn!(error = %e.message, "couldn't compare what was committed with a handover");
     }
     let text = match m.what.as_str() {

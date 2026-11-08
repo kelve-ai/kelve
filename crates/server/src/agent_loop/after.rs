@@ -4,10 +4,16 @@
 //! terminal, or anywhere else, seen lazily, the next time kelve hears
 //! from the agent or the person, all by comparing what's checked out with
 //! the latest handover. What they changed is kept as evidence and learned from,
-//! and the commit is what they kept of the work, for checks. As the agent's
-//! command ends, anything written during it is the agent's, not the person's,
-//! whatever commits it.
+//! and the commit is what they kept of the work, for checks. Only the
+//! person's own edits count: a commit another agent session made, as its
+//! hook saw it, or made while another was working in that repository, from
+//! any of its worktrees, is an agent's, and so is a file any agent's hook
+//! saw it write since the handover. As the agent's command ends, anything
+//! written during it is the agent's, not the person's, whatever commits it;
+//! what the person wrote and the agent that handed over committed is still
+//! theirs.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use kelve_engine::git::Which;
@@ -20,11 +26,24 @@ use crate::state::Shared;
 
 /// How long after a handover a commit is compared with it.
 const FOR: i64 = 7 * 24 * 60 * 60 * 1000;
+/// How long before an agent session first did anything in a repository,
+/// and after it last did, a commit there counts as made while it worked:
+/// before, as it reads and plans; after, briefly, as its last command ends.
+/// Long after it handed over, a commit is the person's.
+const BEFORE_WORK: i64 = 10 * 60 * 1000;
+const AFTER_WORK: i64 = 2 * 60 * 1000;
 /// Looks for commits made since the latest handover in the repository `dir`
 /// is in, the agent's or the person's, and compares them with what was
 /// handed over, once each: how many files the person changed. Cheap when
 /// nothing was committed: a look at what's checked out, and one query.
-pub async fn look(app: &Shared, dir: &str, written_from: Option<i64>) -> ApiResult<usize> {
+/// `committed_by` is the session whose hook saw it commit: what another
+/// session than the one that handed over committed then is its own.
+pub async fn look(
+    app: &Shared,
+    dir: &str,
+    written_from: Option<i64>,
+    committed_by: Option<&str>,
+) -> ApiResult<usize> {
     let at = PathBuf::from(dir);
     let Some(root) = tokio::task::spawn_blocking(move || kelve_engine::git::root_of(&at))
         .await
@@ -53,7 +72,61 @@ pub async fn look(app: &Shared, dir: &str, written_from: Option<i64>) -> ApiResu
     if head.is_empty() || head == h.head || head == compared {
         return Ok(0);
     }
-    compare(app, &h, &root, &head, written_from).await
+    compare(app, &h, &root, &head, written_from, committed_by).await
+}
+
+/// The files the person changed in commits of their own since a handover:
+/// those of commits that aren't merges, made while no other agent session
+/// was working in the repository, from any of its worktrees, and not by
+/// another agent as its hook saw it commit, since `agent_from`.
+async fn theirs(
+    app: &Shared,
+    h: &handovers::Handover,
+    root: &Path,
+    agent_from: Option<i64>,
+) -> ApiResult<HashSet<String>> {
+    let dir = root.to_path_buf();
+    let since = h.head.clone();
+    let made = tokio::task::spawn_blocking(move || kelve_engine::git::made_since(&dir, &since))
+        .await
+        .map_err(ApiError::internal)?;
+    let made = match made {
+        Ok(m) => m,
+        Err(e) => {
+            tracing::debug!(error = %e, "couldn't read the commits made since a handover");
+            return Ok(HashSet::new());
+        }
+    };
+    let at_work = {
+        let mut conn = app.db.acquire().await?;
+        handovers::agents_at_work(&mut conn, h.at - FOR, &h.session).await?
+    };
+    // Which of those folders are this repository, from any worktree.
+    let roots: Vec<String> = at_work.iter().map(|(r, _, _)| r.clone()).collect();
+    let here = root.to_path_buf();
+    let same: Vec<bool> = tokio::task::spawn_blocking(move || {
+        let repo = kelve_engine::git::repository(&here);
+        roots
+            .iter()
+            .map(|r| repo.is_some() && kelve_engine::git::repository(Path::new(r)) == repo)
+            .collect()
+    })
+    .await
+    .map_err(ApiError::internal)?;
+    let spans: Vec<(i64, i64)> = at_work
+        .iter()
+        .zip(same)
+        .filter(|(_, same)| *same)
+        .map(|((_, first, last), _)| (first - BEFORE_WORK, last + AFTER_WORK))
+        .collect();
+    Ok(made
+        .into_iter()
+        .filter(|m| !m.merge)
+        // Its time is to the second, so it may read a moment before the command began.
+        .filter(|m| agent_from.is_none_or(|from| m.at < from - 1_000))
+        .filter(|m| !spans.iter().any(|(from, to)| (*from..=*to).contains(&m.at)))
+        .flat_map(|m| m.paths)
+        .collect())
 }
 
 /// Compares what's committed now with a handover: the files the person
@@ -64,17 +137,20 @@ async fn compare(
     root: &Path,
     head: &str,
     written_from: Option<i64>,
+    committed_by: Option<&str>,
 ) -> ApiResult<usize> {
     let (handed, by_agent) = {
         let mut conn = app.db.acquire().await?;
         let handed = handovers::files(&mut conn, h.id).await?;
-        let mine = if h.session.is_empty() {
-            Vec::new()
-        } else {
-            handovers::edited_since(&mut conn, &h.session, h.at).await?
-        };
-        (handed, mine)
+        // What any agent's hook saw it write since, whichever session.
+        let agents = handovers::edited_by_agents_since(&mut conn, h.at).await?;
+        (handed, agents)
     };
+    // Another agent session committed just now: what it committed is its own.
+    let agent_from = committed_by
+        .filter(|s| !h.session.is_empty() && *s != h.session)
+        .map(|_| written_from.unwrap_or(h.at));
+    let theirs = theirs(app, h, root, agent_from).await?;
     let dir = root.to_path_buf();
     let since = h.head.clone();
     let committed = tokio::task::spawn_blocking(move || {
@@ -92,9 +168,10 @@ async fn compare(
     let edits: Vec<Edited> = edited_after(&handed, &committed)
         .into_iter()
         .filter(|e| {
-            !by_agent
-                .iter()
-                .any(|(r, p)| same_file(&Path::new(r).join(p), &root.join(&e.path)))
+            theirs.contains(&e.path)
+                && !by_agent
+                    .iter()
+                    .any(|(r, p)| same_file(&Path::new(r).join(p), &root.join(&e.path)))
                 && !crate::handover::written_since(root, &e.path, written_from)
         })
         .collect();

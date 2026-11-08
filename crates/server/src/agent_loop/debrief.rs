@@ -1,21 +1,27 @@
 //! The debrief of a piece of work (docs/skills.md, "When there's a debrief").
-//! As the agent hands its work over, kelve decides from the change itself
-//! whether it's worth one (`core::due`), as the person chose in settings.
-//! When it is, kelve asks for it at once, and the open tool's reply tells
-//! the agent to write it now, while it remembers why. One piece of work has
-//! one debrief till the person sends it: more on the same work brings it up
-//! to date. The agent's debrief is checked against the change as it was
-//! handed over (`core::debrief::read`): one that fails goes back to it once,
-//! with what to fix, then home says it failed, with Ask it again.
+//! As the agent hands its work over, kelve reads which of its commits and
+//! patches no debrief has covered yet (`core::covered`), and decides from
+//! that alone whether it's worth one (`core::due`), as the person chose in
+//! settings. When it is, kelve asks for it at once, and the open tool's
+//! reply tells the agent to write it now, while it remembers why. Work on
+//! one branch of a repository, from any session or worktree, within a
+//! working day, has one debrief till the person sends it: more brings it up
+//! to date when there's something new to teach, and is only covered by it
+//! when there isn't. After it's sent, what's new goes after it, as "Since
+//! you read it", only when it has something to teach. The agent's debrief
+//! is checked against what's new in the change as it was handed over
+//! (`core::debrief::read`): one that fails goes back to it once, with what
+//! to fix, then home says it failed, with Ask it again.
 
 use std::path::Path;
 
+use kelve_core::covered::{self, Covered, FileNew, Patches};
 use kelve_core::debrief::{self, Changed, Range};
 use kelve_core::due::{self, DebriefsWhen};
 use kelve_core::fence::{fence, fence_with};
 use kelve_core::skills::work::kind_of;
 use kelve_store::checks::NewTask;
-use kelve_store::handovers::{self, HandedFile, Handover};
+use kelve_store::handovers::{self, HandedFile, Handover, NewPart};
 use kelve_store::{agent_loop as store, asks, debriefs};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -54,6 +60,9 @@ const INSTRUCTIONS: [&str; 4] = [
 /// groups its decisions by part.
 const LARGE_FILES: usize = 20;
 const LARGE_LINES: i64 = 1_000;
+/// A working day, in ms: work on the same branch joins the debrief begun
+/// within it, and what's new after one was sent within it goes after it.
+pub const WORKING_DAY: i64 = 12 * 60 * 60 * 1000;
 
 /// What the agent is told of a debrief as it hands work over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -402,10 +411,92 @@ fn when(app: &Shared) -> DebriefsWhen {
     app.settings().debriefs
 }
 
-/// The agent handed its work over, as `open` kept it: whether a debrief is
-/// due, and, when it is, or when the same work has one not yet sent, the
-/// debrief brought up to date and asked for at once. `asked` is the person
-/// asking for one, as they do with "debrief this".
+/// A file's hunks with what's covered already left out: how much of it is
+/// new, and the file as a debrief reads it, when anything is.
+fn new_of(f: &HandedFile, new: FileNew) -> (NewPart, Option<HandedFile>) {
+    match new {
+        FileNew::Whole => (NewPart::Whole, Some(f.clone())),
+        FileNew::Seen => (NewPart::Seen, None),
+        FileNew::Partly(seen) => {
+            let hunks: Vec<Value> = serde_json::from_str(&f.hunks).unwrap_or_default();
+            let kept: Vec<Value> = hunks
+                .into_iter()
+                .filter(|h| {
+                    let lines = h["lines"].as_array().map(Vec::as_slice).unwrap_or_default();
+                    !covered::hunk_seen(
+                        lines.iter().map(|l| {
+                            (
+                                l["kind"].as_str().unwrap_or_default(),
+                                l["text"].as_str().unwrap_or_default(),
+                            )
+                        }),
+                        &seen,
+                    )
+                })
+                .collect();
+            // A file whose change wasn't read, as an image, is seen when its
+            // patch was: there's no hunk to tell.
+            if kept.is_empty() {
+                return (NewPart::Seen, None);
+            }
+            let count = |kind: &str| -> i64 {
+                kept.iter()
+                    .flat_map(|h| h["lines"].as_array().cloned().unwrap_or_default())
+                    .filter(|l| l["kind"] == kind)
+                    .count() as i64
+            };
+            let hunks = Value::Array(kept.clone()).to_string();
+            let (added, removed) = (count("added"), count("removed"));
+            let part = NewPart::Hunks {
+                hunks: hunks.clone(),
+                added,
+                removed,
+            };
+            let mut file = f.clone();
+            file.hunks = hunks;
+            file.added = added;
+            file.removed = removed;
+            (part, Some(file))
+        }
+    }
+}
+
+/// What of a handover's files no debrief covered, as `new_in` read it: each
+/// file's part, to keep, and the files as a debrief reads them.
+pub fn new_part(
+    handed: &[HandedFile],
+    new: &covered::New,
+) -> (Vec<(String, NewPart)>, Vec<HandedFile>) {
+    let mut parts = Vec::new();
+    let mut files = Vec::new();
+    for f in handed {
+        let (part, file) = new_of(f, new.file(&f.path));
+        if part != NewPart::Whole {
+            parts.push((f.path.clone(), part));
+        }
+        files.extend(file);
+    }
+    (parts, files)
+}
+
+/// A handover's patches, read from git without running anything: none when
+/// they can't be read, and everything in it then counts as new.
+async fn patches_of(root: &Path, change: &str) -> Option<Patches> {
+    let which = crate::reader::which(change)?;
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        kelve_engine::git::patches(&root, &which, &crate::reader::is_kelves)
+    })
+    .await
+    .ok()?
+    .map_err(|e| tracing::debug!(error = %e, "couldn't read a handover's patches"))
+    .ok()
+}
+
+/// The agent handed its work over, as `open` kept it: what's new in it,
+/// whether that's worth a debrief, and, when it is, the debrief of that
+/// piece of work brought up to date, or a new one, asked for at once.
+/// `asked` is the person asking for one, as they do with "debrief this".
 pub async fn on_handover(
     app: &Shared,
     open: &Open,
@@ -436,11 +527,65 @@ pub async fn on_handover(
     } else {
         h.branch.clone()
     };
+    // Which of it no debrief has covered, in this repository, from any of
+    // its worktrees.
+    let patches = patches_of(&open.root, &h.change).await;
+    let repo = match &patches {
+        Some(p) => p.repo.clone(),
+        None => {
+            let root = open.root.clone();
+            tokio::task::spawn_blocking(move || kelve_engine::git::repository(&root))
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+        }
+    };
+    let work = store::Work {
+        root: &h.root,
+        repo: &repo,
+        branch: &branch,
+        session: &h.session,
+        since: kelve_store::now() - WORKING_DAY,
+    };
+    let (open_one, sent_one, all, others, said_before) = {
+        let mut conn = app.db.acquire().await?;
+        handovers::set_repo(&mut conn, handover, &repo).await?;
+        let open_one = store::open_debrief(&mut conn, &work).await?;
+        let sent_one = store::sent_debrief(&mut conn, &work).await?;
+        let ours: Vec<i64> = open_one.into_iter().chain(sent_one).collect();
+        let said_before = store::said_before(&mut conn, &ours, handover).await?;
+        let (all, others) = if repo.is_empty() {
+            (Covered::default(), Covered::default())
+        } else {
+            let all = kelve_store::covered::of_repo(&mut conn, &repo, None).await?;
+            let others = match open_one {
+                Some(o) => kelve_store::covered::of_repo(&mut conn, &repo, Some(o)).await?,
+                None => all.clone(),
+            };
+            (all, others)
+        };
+        (open_one, sent_one, all, others, said_before)
+    };
+    let empty = Patches::default();
+    let p = patches.as_ref().unwrap_or(&empty);
+    let new_all = covered::new_in(p, &all);
+    // What's new since anything was debriefed: what's due is decided on that.
+    let (_, fresh) = new_part(&handed, &new_all);
+    // A choice it named before, in this work, isn't a new one.
+    let said = if said_before.iter().any(|s| s.trim() == h.said.trim()) {
+        String::new()
+    } else {
+        format!("{} {}", h.title, h.said)
+    };
     let decided = due::due(
-        &due_files(&handed),
+        &due_files(&fresh),
         &due::Handover {
-            said: format!("{} {}", h.title, h.said),
+            said,
             messages: said_in(app, &h).await?,
+            commits: new_all.subjects.clone(),
+            uncommitted: new_all.uncommitted,
+            covered: !new_all.all(),
         },
         if asked {
             DebriefsWhen::Every
@@ -448,32 +593,48 @@ pub async fn on_handover(
             when(app)
         },
     );
-    let decided = if asked && decided.due {
+    let nothing_new = fresh.is_empty() && !handed.is_empty();
+    let decided = if asked && (decided.due || nothing_new) {
         due::Due {
-            due: true,
-            reason: "You asked for one.".into(),
+            due: !nothing_new,
+            reason: if nothing_new {
+                "It's all in a debrief already.".into()
+            } else {
+                "You asked for one.".into()
+            },
         }
     } else {
         decided
     };
     let mut conn = app.db.acquire().await?;
     store::set_due(&mut conn, handover, decided.due, &decided.reason).await?;
-    let open_one = store::open_debrief(&mut conn, &h.root, &branch, &h.session).await?;
-    if !decided.due && open_one.is_none() {
-        // Not worth one: home shows it as one quiet line, with Debrief it.
+    let covers = patches.as_ref().map(Covered::of).unwrap_or_default();
+    // Nothing to teach in what's new: the open debrief, or the one the
+    // person read, covers it, without being written again, and nothing new
+    // shows. With neither, home shows it as one quiet line, with Debrief it.
+    if !decided.due {
+        let part_of = open_one.or(sent_one).filter(|_| !handed.is_empty());
+        if let Some(d) = part_of {
+            store::part_of(&mut conn, handover, d).await?;
+            kelve_store::covered::keep(&mut conn, d, &repo, &covers).await?;
+        }
         drop(conn);
-        keep_task(app, &h, None, &open.root).await?;
-        // Home shows it, as one quiet line.
+        keep_task(app, &h, part_of, &open.root).await?;
         app.publish(kelve_core::views::ServerEvent::Debriefs);
         return Ok(Handed {
-            debrief: None,
+            debrief: part_of,
             due: false,
             reason: decided.reason,
             again: false,
         });
     }
-    let (id, new) =
-        store::debrief_for_work(&mut conn, handover, &h.root, &branch, &h.session).await?;
+    // What the debrief is of: everything no other debrief covered, so one
+    // brought up to date keeps all of its own work.
+    let (parts, _) = new_part(&handed, &covered::new_in(p, &others));
+    handovers::new_part(&mut conn, handover, &parts).await?;
+    let follows = if open_one.is_none() { sent_one } else { None };
+    let (id, new) = store::debrief_for_work(&mut conn, handover, &work, follows).await?;
+    kelve_store::covered::keep(&mut conn, id, &repo, &covers).await?;
     // What it learned from the person since, in this repository, shows in it.
     for c in store::unshown_in(&mut conn, &h.root).await? {
         store::show_in(&mut conn, c, id).await?;
@@ -485,10 +646,10 @@ pub async fn on_handover(
     Ok(Handed {
         debrief: Some(id),
         due: true,
-        reason: if decided.due {
-            decided.reason
+        reason: if new && follows.is_some() {
+            format!("It's new since they read its debrief. {}", decided.reason)
         } else {
-            "It's more on work that has a debrief not yet sent.".into()
+            decided.reason
         },
         again: !new,
     })
@@ -510,7 +671,9 @@ pub async fn anyway(app: &Shared, handover: i64) -> ApiResult<i64> {
         .await?
         .debrief
         .ok_or_else(|| {
-            ApiError::conflict("That work changed nothing, so there's nothing to debrief.")
+            ApiError::conflict(
+                "That work changed nothing new, so there's nothing to debrief: it's all in a debrief already, or changed nothing.",
+            )
         })
 }
 
@@ -675,10 +838,14 @@ pub fn skills_for(app: &Shared, root: &str, paths: &[&str]) -> (String, Vec<Stri
 /// the skills that applied, the project's instructions, and the debrief so
 /// far when it's brought up to date.
 async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResult<Value> {
+    // Only what no other debrief covered: the rest is debriefed already.
     let handed = {
         let mut conn = app.db.acquire().await?;
-        handovers::files(&mut conn, h.id).await?
+        handovers::new_files(&mut conn, h.id).await?
     };
+    let left_out = usize::try_from(h.files)
+        .unwrap_or_default()
+        .saturating_sub(handed.len());
     let root = Path::new(&h.root).to_path_buf();
     let paths: Vec<&str> = handed.iter().map(|f| f.path.as_str()).collect();
     let instructions: Vec<String> = INSTRUCTIONS
@@ -712,7 +879,16 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
         "The debrief so far is cut short, so the material fits: keep each choice's title as it was, and write the rest afresh.".to_string()
     });
     let so_far = kelve_core::text::clip(&so_far, for_debrief);
-    let cut: Vec<String> = [change_cut, debrief_cut].into_iter().flatten().collect();
+    let covered_note = (left_out > 0).then(|| {
+        format!(
+            "Only what no earlier debrief covered is shown: {left_out} of the {} files handed over were debriefed already, and are left out, as are the parts of files that were.",
+            h.files
+        )
+    });
+    let cut: Vec<String> = [covered_note, change_cut, debrief_cut]
+        .into_iter()
+        .flatten()
+        .collect();
     Ok(json!({
         "work": {
             "title": h.title,
@@ -840,11 +1016,14 @@ async fn keep(
             return Ok(());
         }
     };
-    let lines = h.added + h.removed;
-    let large = h.files as usize > LARGE_FILES
+    // How big what it's of is: what's new in the handover, as the material had it.
+    let files = material["work"]["files"].as_u64().unwrap_or(h.files as u64) as usize;
+    let lines = material["work"]["added"].as_i64().unwrap_or(h.added)
+        + material["work"]["removed"].as_i64().unwrap_or(h.removed);
+    let large = files > LARGE_FILES
         || lines > LARGE_LINES
         || read.decisions.iter().any(|x| x.part.is_some());
-    let decisions: Vec<(String, String, String, String)> = read
+    let decisions: Vec<(String, String, String, String, String, &str, u32)> = read
         .items()
         .map(|x| {
             let origin = match x.from {
@@ -871,6 +1050,9 @@ async fn keep(
                 origin.to_string(),
                 Value::Array(lines).to_string(),
                 x.part.clone().unwrap_or_default(),
+                x.ask.clone().unwrap_or_default(),
+                x.kind(),
+                x.size(),
             )
         })
         .collect();
@@ -887,13 +1069,18 @@ async fn keep(
     let new: Vec<debriefs::NewDecision<'_>> = decisions
         .iter()
         .enumerate()
-        .map(|(n, (title, origin, lines, part))| debriefs::NewDecision {
-            number: n as i64 + 1,
-            title,
-            origin,
-            lines,
-            part,
-        })
+        .map(
+            |(n, (title, origin, lines, part, question, kind, size))| debriefs::NewDecision {
+                number: n as i64 + 1,
+                title,
+                origin,
+                lines,
+                part,
+                question,
+                kind,
+                size: i64::from(*size),
+            },
+        )
         .collect();
     debriefs::keep_decisions(&mut conn, d.id, &new).await?;
     debriefs::adopt_caught(&mut conn, d.id, &d.root).await?;

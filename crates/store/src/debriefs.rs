@@ -27,10 +27,24 @@ pub struct Debrief {
     pub asked_how: bool,
     /// How far the person has gone through it, one thing at a time.
     pub reached: i64,
+    /// The debrief the person read of this work, when this is what's new
+    /// since.
+    pub follows: Option<i64>,
 }
 
 const DEBRIEF: &str = "select id, handover, root, session, state, title, size, markdown, tries,
-     last_error, made_at, updated_at, sent_at, asked_how, reached from debriefs";
+     last_error, made_at, updated_at, sent_at, asked_how, reached, follows from debriefs";
+
+/// The latest debrief of what's new in a piece of work since the person
+/// read this one: its id and title.
+pub async fn followed_by(conn: &mut Conn, debrief: i64) -> Result<Option<(i64, String)>> {
+    Ok(
+        sqlx::query_as("select id, title from debriefs where follows = ? order by id desc limit 1")
+            .bind(debrief)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
+}
 
 /// How far the person has got through a debrief: it never goes back.
 pub async fn reach(conn: &mut Conn, id: i64, reached: i64) -> Result<()> {
@@ -234,6 +248,11 @@ pub struct NewDecision<'a> {
     pub origin: &'a str,
     pub lines: &'a str,
     pub part: &'a str,
+    /// Its question for the person, the kind of work its lines are, and how
+    /// many lines it's about: what ranks it among choices across debriefs.
+    pub question: &'a str,
+    pub kind: &'a str,
+    pub size: i64,
 }
 
 const DECISION: &str = "select id, debrief, number, title, origin, lines, part, choice, note,
@@ -261,10 +280,11 @@ pub async fn keep_decisions(
     let mut ids = Vec::with_capacity(decisions.len());
     for d in decisions {
         let id: i64 = sqlx::query_scalar(
-            "insert into decisions (debrief, number, title, origin, lines, part)
-             values (?, ?, ?, ?, ?, ?)
+            "insert into decisions (debrief, number, title, origin, lines, part, question, kind, size)
+             values (?, ?, ?, ?, ?, ?, ?, ?, ?)
              on conflict (debrief, number) do update set
-               origin = excluded.origin, lines = excluded.lines, part = excluded.part
+               origin = excluded.origin, lines = excluded.lines, part = excluded.part,
+               question = excluded.question, kind = excluded.kind, size = excluded.size
              returning id",
         )
         .bind(debrief)
@@ -273,6 +293,9 @@ pub async fn keep_decisions(
         .bind(d.origin)
         .bind(d.lines)
         .bind(d.part)
+        .bind(d.question)
+        .bind(d.kind)
+        .bind(d.size)
         .fetch_one(&mut *conn)
         .await?;
         ids.push(id);
@@ -762,6 +785,9 @@ mod tests {
             origin: "own",
             lines: r#"[{"path":"src/fetch.rs","from":59,"to":66}]"#,
             part: "",
+            question: "Which failures are worth trying again?",
+            kind: "rust",
+            size: 8,
         };
         let two = NewDecision {
             number: 2,
