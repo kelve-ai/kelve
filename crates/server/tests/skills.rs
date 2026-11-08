@@ -1142,7 +1142,7 @@ async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
     let home = kelve_server::home::view(&app).await.unwrap();
     let next = home.next.clone().unwrap();
     assert_eq!(next.kind, HomeAskKind::Check);
-    assert_eq!(next.title, "See what held");
+    assert_eq!(next.title, "See what works");
     assert_eq!(
         next.sub,
         "1 of the 2 Rust parts I checked changes what I do. “Bad arguments exit 1, the tool's own failures exit 2” changed nothing: rewrite it, or let it go."

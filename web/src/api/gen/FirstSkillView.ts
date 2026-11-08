@@ -21,7 +21,12 @@ skill: string | null,
  * What's been taught in it, what changes what the agent does, and
  * what's being checked.
  */
-taught: number, works: number, checking: number, stage: PathStage, 
+taught: number, works: number, 
+/**
+ * Of those that work, how many held in the person's own work rather
+ * than on past tasks.
+ */
+held: number, checking: number, stage: PathStage, 
 /**
  * How many of the four steps are done.
  */

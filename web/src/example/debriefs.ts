@@ -67,7 +67,7 @@ const SAT_YESTERDAY: HomeView['days'][number] = {
 }
 
 const DEBRIEF_NEXT: HomeNext = { id: 'debrief:1', kind: 'debrief', title: 'Debrief Retry failed downloads with a growing wait', sub: '4 choices you could teach me from. About 3 minutes.', to: 'debrief/1', alt: 'Not this one' }
-const METER = '6 parts taught, 3 held. You can test me now.'
+const METER = '6 parts taught, 3 work. You can test me now.'
 
 /** Home, as the example draws it: `as` picks a state. */
 /** The agent's earlier work, before a first debrief. */
@@ -87,13 +87,13 @@ export function exampleHome(as: string | null): HomeView {
   if (as === 'back')
     return {
       ...base,
-      next: { id: 'back:1:1', kind: 'check', title: 'See what held', sub: '2 of the 3 Rust parts I checked change what I do. “A duration is a Duration, never a bare number” changed nothing: rewrite it, or let it go.', to: 'skills/rust', alt: 'Later' },
-      meter: '8 parts taught, 5 held. You can test me now.',
+      next: { id: 'back:1:1', kind: 'check', title: 'See what works', sub: '2 of the 3 Rust parts I checked change what I do. “A duration is a Duration, never a bare number” changed nothing: rewrite it, or let it go.', to: 'skills/rust', alt: 'Later' },
+      meter: '8 parts taught, 5 work. You can test me now.',
     }
   if (as === 'first-new')
     return {
       ...base, heldLine: null, state: 'empty', status: 'New here', moving: 'wave', days: [], next: null,
-      firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, checking: 0, stage: 'teach', done: 0 },
+      firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 },
       meter: 'Nothing taught yet. Teach me about Rust in a debrief.',
     }
   if (as === 'empty')
@@ -121,7 +121,7 @@ export function exampleHome(as: string | null): HomeView {
   if (as === 'today') return { ...base, next: { ...TODAY_NEXT }, days: [SAT_TODAY, SAT_YESTERDAY] }
   if (as === 'later')
     return {
-      ...base, meter: '8 parts taught, 3 held.',
+      ...base, meter: '8 parts taught, 3 work.',
       next: { ...TODAY_NEXT, id: 'today:2026-11-09', sub: '3 choices I made in 2 pieces of work, the best first. About 4 minutes.' },
       days: [
         { label: 'Today', items: [item('debrief:8', 'debrief', 'Stream large downloads to disk', at('11:05'), 'open', 'debrief/1'), item('debrief:7', 'debrief', 'Resume a download that was cut off', at('10:20'), 'open', 'debrief/1')] },
@@ -136,7 +136,7 @@ export function exampleHome(as: string | null): HomeView {
     }
   if (as === 'sat')
     return {
-      ...base, status: 'All set', next: null, meter: '8 parts taught, 3 held.',
+      ...base, status: 'All set', next: null, meter: '8 parts taught, 3 work.',
       days: [{
         label: 'Today',
         items: [

@@ -43,7 +43,7 @@ heldLine: string | null,
  */
 firstSkill: FirstSkillView | null, 
 /**
- * How far it's come, in a line beside it: "4 parts taught, 2 held. One
+ * How far it's come, in a line beside it: "4 parts taught, 2 work. One
  * more and you can test me."
  */
 meter: string | null, 

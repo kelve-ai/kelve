@@ -21,11 +21,11 @@ import { AddressInPlace, addressOf } from '../hosted/Run'
 import { YourPage } from '../hosted/YourPage'
 import { useAgentLoad } from './looks'
 
-/** The squares' key, drawn once: a square and its word for each state. */
-function SquaresKey() {
+/** The squares' key, drawn once: a square and its word for each state the squares show. */
+function SquaresKey({ shown }: { shown: Set<string> }) {
   return (
     <ul className="ya-key" aria-label="What the squares mean">
-      {KEY_ORDER.map((k) => <li key={k}><i className={`psq ${k}`} aria-hidden="true" />{PART_WORDS[k]}</li>)}
+      {KEY_ORDER.filter((k) => shown.has(k)).map((k) => <li key={k}><i className={`psq ${k}`} aria-hidden="true" />{PART_WORDS[k]}</li>)}
     </ul>
   )
 }
@@ -223,7 +223,9 @@ export function YourAgent({ example }: { example?: boolean }) {
             {rowOf && rowOf.parts.length > 0 && <span className="psqs">{rowOf.parts.map((x, i) => <i key={i} className={`psq ${x}`} role="img" aria-label={PART_WORDS[x]} title={PART_WORDS[x]} />)}</span>}
           </PathStep>
           <PathStep n={2} done={done} title="It changes what it does">
-            <p>{first.taught === 0 ? 'Each thing you teach is tried on your past tasks.' : `${first.works} of them ${first.works === 1 ? 'works' : 'work'}${first.checking ? `, and ${first.checking} ${first.checking === 1 ? 'is' : 'are'} being checked` : ''}.`}</p>
+            <p>{first.taught === 0
+              ? 'Each thing you teach is tried on your past tasks.'
+              : `${first.works} of them ${first.works === 1 ? 'works' : 'work'}${first.held > 0 && first.held < first.works ? `: ${first.works - first.held} on your past tasks, ${first.held} in your own work` : first.held > 0 ? ', in your own work' : ''}${first.checking ? `, and ${first.checking} ${first.checking === 1 ? 'is' : 'are'} being checked` : ''}.`}</p>
           </PathStep>
           <PathStep
             n={3}
@@ -281,7 +283,7 @@ export function YourAgent({ example }: { example?: boolean }) {
           <p className="ya-line">{first ? 'What you teach about anything else still goes in a skill, and your agent still uses it.' : 'Nothing yet. It comes from each debrief you go through.'}</p>
         ) : (
           <>
-            <SquaresKey />
+            <SquaresKey shown={new Set(others.flatMap((k) => k.parts))} />
             <div className="ya-rows">
               {others.map((k) => {
                 const works = k.parts.filter((x) => x === 'works').length

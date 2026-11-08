@@ -679,7 +679,7 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
     };
     let mut conn = app.db.acquire().await?;
     let skill = kelve_store::skills::like_for(&mut conn, &work).await?;
-    let (mut taught, mut works, mut checking) = (0, 0, 0);
+    let (mut taught, mut works, mut held_n, mut checking) = (0, 0, 0, 0);
     if let Some(s) = &skill {
         let being_done = crate::skill_checks::being_done(&mut conn, s.id).await?;
         let held = held_of(&mut conn, s.id).await?;
@@ -688,7 +688,11 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
             let h = held.get(&p.id).map_or(0, |h| h.0);
             match check_of(&p.state, being_done.contains(&p.id), h) {
                 // A part that held in real work counts as one that works.
-                PartCheck::Works | PartCheck::Held => works += 1,
+                PartCheck::Works => works += 1,
+                PartCheck::Held => {
+                    works += 1;
+                    held_n += 1;
+                }
                 PartCheck::Checking | PartCheck::Waiting => checking += 1,
                 _ => {}
             }
@@ -733,6 +737,7 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
         skill: skill.map(|s| s.name),
         taught,
         works,
+        held: held_n,
         checking,
         stage,
         done: first_skill::done(stage),

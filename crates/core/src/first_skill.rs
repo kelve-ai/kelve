@@ -158,7 +158,7 @@ fn parts(n: u32) -> String {
 /// what held, and what that opens.
 pub fn meter(v: &FirstSkillView) -> String {
     let label = &v.label;
-    let so_far = format!("{} taught, {} held.", parts(v.taught), v.works);
+    let so_far = format!("{} taught, {} work.", parts(v.taught), v.works);
     match v.stage {
         PathStage::Teach => format!("Nothing taught yet. Teach me about {label} in a debrief."),
         PathStage::Check if v.works == 0 && v.taught == 1 => {
@@ -377,6 +377,7 @@ mod tests {
             skill: Some("rust".into()),
             taught: 1,
             works: 0,
+            held: 0,
             checking: 0,
             stage: PathStage::Check,
             done: 1,
@@ -396,18 +397,20 @@ mod tests {
         let v = FirstSkillView {
             taught: 4,
             works: 2,
+            held: 0,
             ..v
         };
         assert_eq!(
             meter(&v),
-            "4 parts taught, 2 held. One more and you can test me."
+            "4 parts taught, 2 work. One more and you can test me."
         );
         let v = FirstSkillView {
             works: 3,
+            held: 0,
             stage: PathStage::Pick,
             ..v
         };
-        assert_eq!(meter(&v), "4 parts taught, 3 held. You can test me now.");
+        assert_eq!(meter(&v), "4 parts taught, 3 work. You can test me now.");
         assert_eq!(next(&v).map(|n| n.to).as_deref(), Some("agent/fits"));
         let picking = FirstSkillView {
             picked: 2,

@@ -291,7 +291,11 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     {
         let skill = titled(&c.name);
         let of = c.works + c.not;
-        let sub = if c.works == 0 {
+        let sub = if c.works == 0 && of == 1 {
+            format!(
+                "The {skill} part I checked changed nothing on your past tasks. A part with an example of what to do usually holds."
+            )
+        } else if c.works == 0 {
             format!(
                 "None of the {of} {skill} parts I checked changed what I do on your past tasks. A part with an example of what to do usually holds."
             )
@@ -318,7 +322,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             if c.works == 0 {
                 format!("Look again at your {skill} parts")
             } else {
-                "See what held".to_string()
+                "See what works".to_string()
             },
             sub,
             Some(format!("skills/{address}")),

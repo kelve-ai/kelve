@@ -117,14 +117,14 @@ test('on home, ↵ does the next thing even after a click, and x puts it off', a
   await signIn(page)
   await page.goto('/?example#/example/home?as=back')
   const next = page.getByRole('region', { name: 'Next' })
-  await expect(next).toContainText('See what held')
+  await expect(next).toContainText('See what works')
   // Clicking the Home tab leaves it focused: ↵ is still the next thing's.
   await page.locator('.hd-nav a').first().click()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/example\/skills\/rust/)
   // Reached by keyboard, a link does what it says.
   await page.goto('/?example#/example/home?as=back')
-  await expect(next).toContainText('See what held')
+  await expect(next).toContainText('See what works')
   await page.keyboard.press('Tab')
   await page.locator('.hd-nav a').nth(1).focus()
   await page.keyboard.press('Enter')

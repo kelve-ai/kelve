@@ -1213,7 +1213,7 @@ pub struct HomeView {
     pub held_line: Option<String>,
     /// What it's getting better at first, and how far along that is.
     pub first_skill: Option<FirstSkillView>,
-    /// How far it's come, in a line beside it: "4 parts taught, 2 held. One
+    /// How far it's come, in a line beside it: "4 parts taught, 2 work. One
     /// more and you can test me."
     pub meter: Option<String>,
     /// Before the first debrief: the agent's earlier work, latest first, to
@@ -1592,6 +1592,9 @@ pub struct FirstSkillView {
     /// what's being checked.
     pub taught: u32,
     pub works: u32,
+    /// Of those that work, how many held in the person's own work rather
+    /// than on past tasks.
+    pub held: u32,
     pub checking: u32,
     pub stage: PathStage,
     /// How many of the four steps are done.

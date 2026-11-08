@@ -170,6 +170,8 @@ test('signing in and a verified run, to a score shared at its own link, then on 
 })
 
 test('every kelve.ai screen keeps no one out', async ({ page }) => {
+  // 28 screens, each read whole for what keeps people out: webkit needs longer than one test's minute.
+  test.setTimeout(150_000)
   const { AxeBuilder } = await import('@axe-core/playwright')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const path of ['agent', 'agent?as=going', 'agent?as=signed-out', 'agent?as=sign-in', 'agent/address?as=taken', 'agent/score/new?as=confirm', 'agent/score/new?as=subscription', 'agent/score/2', 'agent/score/4', 'agent/score/1', 'agent/score/3', 'settings/account', 'settings/account?as=going', 'settings/account?as=signed-out']) {

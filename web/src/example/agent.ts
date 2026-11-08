@@ -37,7 +37,7 @@ function parts(squares: string) {
 
 /** What Sam's agent is getting better at, part way along. */
 export const EXAMPLE_FIRST: FirstSkillView = {
-  work: 'rust', label: 'Rust', skill: 'rust', taught: 6, works: 3, checking: 1, stage: 'pick', done: 2,
+  work: 'rust', label: 'Rust', skill: 'rust', taught: 6, works: 3, held: 1, checking: 1, stage: 'pick', done: 2,
   picked: 0, of: 0, hasTasks: true, better: 0, tasks: 0, run: null,
 }
 
