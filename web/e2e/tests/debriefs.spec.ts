@@ -402,22 +402,32 @@ test('a link takes over only once you rest on it, and crossing the words moves n
   await expect(phrase).toHaveClass(/hot/)
 })
 
-test('the first letter you type doesn’t move the page, even in a small window', async ({ page }) => {
+test('the first letter starts writing: the question goes up, one line names what’s above, and Esc goes back', async ({ page }) => {
   await signIn(page)
   await page.setViewportSize({ width: 1280, height: 640 })
   await page.goto('/?example#/example/debrief/1')
   await expect(page_(page)).toBeFocused()
   await page.keyboard.press('ControlOrMeta+Enter')
   await page.waitForTimeout(1100)
-  const where = () => page.evaluate(() => [Math.round(document.querySelector('.st.now .st-ask')!.getBoundingClientRect().top), Math.round(scrollY)])
-  const before = await where()
+  const ask = () => page.evaluate(() => Math.round(document.querySelector('.st.now .st-ask')!.getBoundingClientRect().top))
+  const reading = await ask()
+  const above = page.locator('.above')
+  await expect(above).not.toHaveClass(/on/)
+  // The first letter glides the question up near the top, and what's above it goes to one line.
   await page.keyboard.type('H')
-  await page.waitForTimeout(200)
-  expect(await where()).toEqual(before)
-  // Nor does taking it out again.
-  await page.keyboard.press('Backspace')
-  await page.waitForTimeout(200)
-  expect(await where()).toEqual(before)
+  await expect.poll(ask).toBeLessThan(0.15 * 640 + 4)
+  await expect(above).toHaveClass(/on/)
+  await expect(above).toContainText('Write the waiting by hand')
+  // As the note gets long, the line you're on stays no lower than 40%, and the line names the question instead.
+  await page.keyboard.type('ere’s what I’d do.')
+  for (let i = 0; i < 14; i++) await page.keyboard.type(`\nLine ${i + 1} of a long note.`)
+  const caret = () => page.evaluate(() => Math.round(getSelection()!.getRangeAt(0).getBoundingClientRect().top))
+  await expect.poll(caret).toBeLessThanOrEqual(0.4 * 640 + 4)
+  await expect(above).toContainText('When is a crate worth it')
+  // Esc goes back to reading, where it was.
+  await page.keyboard.press('Escape')
+  await expect(above).not.toHaveClass(/on/)
+  await expect.poll(async () => Math.abs((await ask()) - reading)).toBeLessThan(4)
 })
 
 test('opening, the title stays in view, and the first question sits where it falls, with room to write below', async ({ page }) => {

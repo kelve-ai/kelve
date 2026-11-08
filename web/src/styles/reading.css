@@ -412,8 +412,18 @@ body.resizing { cursor: col-resize; user-select: none; }
 .dt.flow .w-at { margin-top: 12px; }
 .dt.flow .nb-page { padding: 0; min-height: 0; }
 .dt.flow .nb-page .wr .cm-editor { font-size: 18px; line-height: 29px; }
-/* The same room empty or written on: the first letter typed never moves the page. */
-.dt.flow .nb-page .wr .cm-content, .dt.flow .nb-page .wr:has(.cm-placeholder) .cm-content { min-height: 145px; }
+/* The same room empty or written on, to the window's foot: a page, however short the note. */
+.dt.flow .nb-page .wr .cm-content, .dt.flow .nb-page .wr:has(.cm-placeholder) .cm-content { min-height: var(--to-foot, 145px); }
+/* While you write, one quiet line at the top: what's above the question, and then the question. It covers the rest of what's above. */
+.dt.flow .above { all: unset; box-sizing: border-box; position: fixed; z-index: 4; left: 0; top: 0; width: var(--read, min(760px, 52.8vw)); height: 58px; display: flex; align-items: baseline; gap: 10px; padding: 18px 10px 0 clamp(24px, 6.6vw, 96px); background: linear-gradient(to bottom, var(--page) calc(100% - var(--tail, 6px)), transparent); font-size: 14.5px; line-height: 22px; font-weight: 600; color: var(--quiet); cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s linear .2s; }
+.dt.flow .above.on { opacity: 1; visibility: visible; transition: opacity .3s ease .2s; }
+.dt.flow .above[data-q="1"] { --tail: 22px; }
+.dt.flow .above span { flex: none; }
+.dt.flow .above .ab-t, .dt.flow .above .ab-q { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt.flow .above .ab-q, .dt.flow .above[data-q="1"] .ab-t { display: none; }
+.dt.flow .above[data-q="1"] .ab-q { display: block; }
+.dt.flow .above:hover .ab-t, .dt.flow .above:hover .ab-q, .dt.flow .above:focus-visible .ab-t, .dt.flow .above:focus-visible .ab-q { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.dt.flow.wide .above { display: none; }
 .dt.flow .fin2 { padding-top: 56px; padding-bottom: 40px; }
 .dt.flow .sm-t { margin: 0 0 28px; font-size: 30px; line-height: 37px; font-weight: 700; letter-spacing: -.022em; }
 .dt.flow .endr { position: relative; padding: 20px 64px 20px 0; border-bottom: 1px solid var(--rule); cursor: pointer; }
