@@ -362,11 +362,21 @@ fn print_of(id: i64, idea: &str, decisions: &[DecisionView]) -> String {
 
 /// A debrief, as its page shows it.
 pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
+    shown(app, id, true).await
+}
+
+/// A debrief, as the day's sitting reads it: not counted as opened, as the
+/// person hasn't.
+pub(crate) async fn view_unopened(app: &Shared, id: i64) -> ApiResult<DebriefView> {
+    shown(app, id, false).await
+}
+
+async fn shown(app: &Shared, id: i64, opened: bool) -> ApiResult<DebriefView> {
     // Before kelve holds a connection of its own: this takes one too.
     let first_skill_now = crate::your_agent::first_skill(app).await?;
     let l = load(app, id).await?;
     let mut conn = app.db.acquire().await?;
-    if l.row.state == "ready" || l.row.state == "sent" {
+    if opened && (l.row.state == "ready" || l.row.state == "sent") {
         crate::counts::count_once_on(app, &mut conn, "debriefs.opened", &id.to_string()).await;
     }
     let state = match l.row.state.as_str() {
@@ -426,6 +436,7 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         check: None,
         follows: None,
         since: None,
+        sitting: None,
     };
     // Since you read it: the debrief this one follows, and the one after it.
     let link = |(id, title): (i64, String)| DebriefLink {
@@ -737,7 +748,7 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     view.skills = skills;
     view.on_send = on_send(&view, view.state == DebriefState::Sent);
     if view.state == DebriefState::Sent {
-        let (became, check) = became(app, id).await?;
+        let (became, check) = became(app, id, &HashMap::new()).await?;
         view.became = became;
         view.check = check;
     }
@@ -912,7 +923,7 @@ fn folders(
 
 /// What happens when the debrief is sent, a line each; or, once it's sent,
 /// what's happening.
-fn on_send(view: &DebriefView, sent: bool) -> Vec<SendLine> {
+pub(crate) fn on_send(view: &DebriefView, sent: bool) -> Vec<SendLine> {
     let line = |kind, text: String, action: Option<&str>, to: Option<String>| SendLine {
         kind,
         text,
@@ -1379,8 +1390,13 @@ pub async fn send(app: &Shared, id: i64) -> ApiResult<DebriefView> {
 
 /// What a sent debrief taught, as the parts of skills it became, each with
 /// how its check is going; and checking those not checked yet, in the
-/// first skill that has any.
-async fn became(app: &Shared, id: i64) -> ApiResult<(Vec<TaughtPart>, Option<DebriefCheck>)> {
+/// first skill that has any. `from` names the work each came from, by what
+/// it was taught under, when the day's sitting taught it.
+pub(crate) async fn became(
+    app: &Shared,
+    id: i64,
+    from: &HashMap<String, String>,
+) -> ApiResult<(Vec<TaughtPart>, Option<DebriefCheck>)> {
     use kelve_core::skills::{PartKey, normalise};
     use kelve_store::{candidates, checking, skills as kept};
     let mut conn = app.db.acquire().await?;
@@ -1422,6 +1438,7 @@ async fn became(app: &Shared, id: i64) -> ApiResult<(Vec<TaughtPart>, Option<Deb
                 check: PartCheck::NotChecked,
                 hint: String::new(),
                 progress: None,
+                from: from.get(&t.key).cloned(),
             });
             continue;
         };
@@ -1455,6 +1472,7 @@ async fn became(app: &Shared, id: i64) -> ApiResult<(Vec<TaughtPart>, Option<Deb
             check,
             hint: row.and_then(|r| r.note.clone()).unwrap_or_default(),
             progress,
+            from: from.get(&t.key).cloned(),
         });
         if !skills_seen.iter().any(|s| s.id == skill.id) {
             skills_seen.push(skill);

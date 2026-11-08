@@ -1,8 +1,10 @@
 // Home, debriefs and their change, as the example shows them with no server
 // (boards Home, Debrief and ChangeView): fetch retries failed downloads with
 // a growing wait. `#/example/home?as=working|empty|attention` draws home's
-// other states; `#/example/debrief/1` the debrief, `/2` a small one and `/3`
-// a large one, `?as=writing|queued|failed|sent` the debrief's other states;
+// other states, and `?as=today|later|one|sat` the day's sitting from home;
+// `#/example/debrief/1` the debrief, `/2` a small one and `/3` a large one,
+// `?as=writing|queued|failed|sent` the debrief's other states, and
+// `#/example/debrief/today` the day's sitting (board SittingOnePage);
 // `#/example/change/1` its change. In kelve, `#/debrief/example` is the same
 // debrief, to try. What's done in them changes only what the page shows.
 
@@ -44,6 +46,25 @@ const DAYS: HomeView['days'] = [
     ],
   },
 ]
+
+/** Home's one offer a day, and what happened, as board SittingOnePage draws them. */
+const TODAY_NEXT: HomeNext = { id: 'today:2026-11-08', kind: 'debrief', title: 'Debrief today’s work', sub: '5 choices I made in 3 pieces of work, the best first. About 6 minutes.', to: 'debrief/today', alt: 'Not today' }
+const SAT_TODAY: HomeView['days'][number] = {
+  label: 'Today',
+  items: [
+    item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20'), 'open', 'debrief/1'),
+    item('debrief:5', 'debrief', 'Show progress while downloading', at('11:40'), 'open', 'debrief/1'),
+    item('debrief:1', 'debrief', 'Retry failed downloads with a growing wait', at('09:52'), 'open', 'debrief/1'),
+    item('handover:7', 'small', 'Fixed a typo in the README', at('09:40'), 'debriefIt', null),
+  ],
+}
+const SAT_YESTERDAY: HomeView['days'][number] = {
+  label: 'Yesterday',
+  items: [
+    item('debrief:3', 'done', 'Read the timeout in whole seconds', at('14:05', 1), 'open', 'debrief/1'),
+    item('added:1', 'skill', 'Added to Rust: bad arguments exit 1, failures exit 2', at('13:58', 1), 'undo', 'skills/rust'),
+  ],
+}
 
 const DEBRIEF_NEXT: HomeNext = { id: 'debrief:1', kind: 'debrief', title: 'Debrief Retry failed downloads with a growing wait', sub: '4 choices you could teach me from. About 3 minutes.', to: 'debrief/1', alt: 'Not this one' }
 const METER = '6 parts taught, 3 held. You can test me now.'
@@ -96,6 +117,37 @@ export function exampleHome(as: string | null): HomeView {
       next: { id: 'example', kind: 'debrief', title: 'While I write, try the example', sub: 'A debrief I wrote of an example project, to see how it goes. Yours is here in about a minute.', to: 'debrief/1', alt: 'Not now' },
     }
   if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null }
+  // The day's sitting, from home (boards SittingOnePage and SittingParts).
+  if (as === 'today') return { ...base, next: { ...TODAY_NEXT }, days: [SAT_TODAY, SAT_YESTERDAY] }
+  if (as === 'later')
+    return {
+      ...base, meter: '8 parts taught, 3 held.',
+      next: { ...TODAY_NEXT, id: 'today:2026-11-09', sub: '3 choices I made in 2 pieces of work, the best first. About 4 minutes.' },
+      days: [
+        { label: 'Today', items: [item('debrief:8', 'debrief', 'Stream large downloads to disk', at('11:05'), 'open', 'debrief/1'), item('debrief:7', 'debrief', 'Resume a download that was cut off', at('10:20'), 'open', 'debrief/1')] },
+        { label: 'Friday 6 November', items: [item('added:3', 'skill', 'Added to Rust: a crate is worth it when two callers need the same limit', at('16:52', 3), 'undo', 'skills/rust'), item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20', 3), 'open', 'debrief/1'), item('debrief:5', 'done', 'Show progress while downloading', at('11:40', 3), 'open', 'debrief/1')] },
+      ],
+    }
+  if (as === 'one')
+    return {
+      ...base,
+      next: { id: 'debrief:4', kind: 'debrief', title: 'Debrief Add a --quiet flag to fetch', sub: '1 choice you could teach me from. About a minute.', to: 'debrief/2', alt: 'Not this one' },
+      days: [{ label: 'Today', items: [item('handover:7', 'small', 'Fixed a typo in the README', at('09:40'), 'debriefIt', null), item('debrief:4', 'debrief', 'Add a --quiet flag to fetch', at('09:15'), 'open', 'debrief/2')] }, SAT_YESTERDAY],
+    }
+  if (as === 'sat')
+    return {
+      ...base, status: 'All set', next: null, meter: '8 parts taught, 3 held.',
+      days: [{
+        label: 'Today',
+        items: [
+          item('added:4', 'skill', 'Added to Rust: a crate is worth it when two callers need the same limit', at('16:52'), 'undo', 'skills/rust'),
+          item('added:5', 'skill', 'Added to Rust: a loop, not a function that calls itself', at('16:52'), 'undo', 'skills/rust'),
+          item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20'), 'open', 'debrief/1'),
+          item('debrief:5', 'done', 'Show progress while downloading', at('16:51'), 'open', 'debrief/1'),
+          item('debrief:1', 'done', 'Retry failed downloads with a growing wait', at('16:51'), 'open', 'debrief/1'),
+        ],
+      }, SAT_YESTERDAY],
+    }
   if (as === 'next')
     return {
       ...base, status: 'All set',
@@ -252,12 +304,79 @@ function base(id: string): DebriefView {
     did: 'When a download fails because of the network or the server, fetch now [tries again, up to 5 times](src/retry.rs:8-16), waiting longer each time. A missing page still stops it at once.',
     how: 'Every download now goes through `with_retries()`, in `src/retry.rs`. It asks `should_retry()` whether a failure might pass:\n\n- timeouts and dropped connections: **yes**\n- server errors, 5xx: **yes**\n- a wrong request, 4xx: **no**\n\nBefore each try it waits about 0.5, 1, 2, 4, then 8 seconds, plus up to half again at random. After 5 tries it gives up and reports the last error.',
     parts: [], approach: [A1(), D1(), D3(), A2()], reached: 0, caught: [CAUGHT()], skills: [RUST], suggested: null, used: USED(), firstSkill: EXAMPLE_FIRST, askedHow: false, ideas: IDEAS.map((i) => ({ ...i })), folders: MEDIUM_FOLDERS,
-    onSend: [], problems: [], sentAt: null, became: [], check: null, follows: null, since: null,
+    onSend: [], problems: [], sentAt: null, became: [], check: null, follows: null, since: null, sitting: null,
   }
+}
+
+// ---------------------------------------------------------------- the day's sitting
+
+/** The pieces of work in the day's sitting, by the folder their files are under. */
+const WORKS = [{ key: '1', title: 'Retry failed downloads' }, { key: '5', title: 'Show progress while downloading' }, { key: '6', title: 'Read the timeout from the config file' }]
+const RETRY_W = WORKS[0].title
+const PROGRESS_W = WORKS[1].title
+const TIMEOUT_W = WORKS[2].title
+
+/**
+ * The day's sitting, as kelve would draw it (board SittingOnePage): five
+ * choices from three pieces of work, the best first, two near-duplicates one.
+ * `as`: `written`, on the first with what's written; `second`, on the
+ * correction; `ending`, at the end, two things taught; `sent-checking` and
+ * `sent-checked`, sent, its parts checked.
+ */
+function exampleSitting(as: string | null): DebriefView {
+  const crate = decision(1, {
+    title: 'Wrote the waiting by hand, with no retry library', path: '1/src/retry.rs', code: CODE.d2, restsOn: ['Thundering herd'],
+    lines: [{ path: '1/src/retry.rs', ranges: [{ from: 26, to: 31 }] }, { path: '5/src/progress.rs', ranges: [{ from: 9, to: 13 }] }],
+    why: '**The waiting is [a few lines](1/src/retry.rs:26-31)**, and the project adds no dependency it can do without. I drew [the progress bar](5/src/progress.rs:9-13) by hand too, for the same reason.',
+    couldHave: ['used the backoff crate for one', 'indicatif for the other'],
+    teaching: teaching('1:approach:Wrote the waiting by hand, with no retry library', RUST),
+    ask: 'When is a crate worth it, rather than a few lines by hand?',
+  })
+  const loop: CaughtView = { ...CAUGHT(), said: 'I’d written `wait_before()` as a function that called itself. [It’s a loop now](1/src/retry.rs:26-31).', teaching: teaching('1:caught:41', RUST, 'Prefer a loop to a function that calls itself, unless the data is itself nested.') }
+  const quiet = decision(2, {
+    title: 'Drew the bar only when someone’s watching', path: '5/src/main.rs', lines: [{ path: '5/src/main.rs', ranges: [{ from: 42, to: 46 }] }],
+    why: '**With `--quiet`, or when the output goes to [a file or a pipe](5/src/main.rs:42-46), there’s no bar**, so logs stay clean.',
+    teaching: teaching('5:approach:Drew the bar only when someone’s watching', RUST), ask: 'When should a command show progress?',
+  })
+  const failures = { ...D1(), n: 3, path: '1/src/fetch.rs', lines: [{ path: '1/src/fetch.rs', ranges: [{ from: 59, to: 66 }] }], why: D1().why.replace('](src/', '](1/src/'), teaching: teaching('1:approach:Retry only failures that might pass next time', RUST) }
+  const env = decision(4, {
+    title: 'Let FETCH_TIMEOUT win over the config file', path: '6/src/config.rs', lines: [{ path: '6/src/config.rs', ranges: [{ from: 22, to: 25 }] }],
+    why: '**Something set for one run [beats](6/src/config.rs:22-25) what’s set for every run.** Most command-line tools work this way.',
+    teaching: teaching('6:approach:Let FETCH_TIMEOUT win over the config file', RUST), ask: 'Which should win: the environment, or a file?',
+  })
+  let v: DebriefView = {
+    ...base('today'), title: 'Today’s work', files: 9, added: 214, removed: 6, how: '', askedHow: true, folders: [],
+    did: `In fetch: [retry failed downloads](1/src/retry.rs:26-31), [show progress while downloading](5/src/progress.rs:9-13) and [read the timeout from the config file](6/src/config.rs:22-25). These are the choices most worth teaching me from. Stop whenever you like: the rest won’t pile up.`,
+    approach: [crate, quiet, failures, env], caught: [loop], used: [],
+    ideas: IDEAS.filter((i) => i.name === 'Thundering herd' || i.name === 'HTTP status codes').map((i) => ({ ...i })),
+    sitting: {
+      order: [
+        { id: 'a1', from: [RETRY_W, PROGRESS_W] }, { id: 'c41', from: [RETRY_W] }, { id: 'a2', from: [PROGRESS_W] },
+        { id: 'a3', from: [RETRY_W] }, { id: 'a4', from: [TIMEOUT_W] },
+      ],
+      works: WORKS,
+    },
+  }
+  const crateTaught = 'A crate is worth it when two callers need the same limit, or it would be over 50 lines.'
+  const loopTaught = 'A loop, not a function that calls itself, unless the data is itself nested.'
+  const taughtCrate = (x: DebriefView): DebriefView => ({ ...x, approach: x.approach.map((a) => (a.n === 1 && a.teaching ? { ...a, teaching: { ...a.teaching, taught: true, words: crateTaught } } : a)) })
+  if (as === 'written') v = { ...v, approach: v.approach.map((a) => (a.n === 1 ? { ...a, notes: 'A crate is worth it when:\n\n- two callers need the **same limit**\n- it would be over `50 lines`' } : a)) }
+  if (as === 'second') v = { ...taughtCrate(v), reached: 1 }
+  // Sam stopped after two: what wasn't reached isn't on the page's end, or counted.
+  if (as === 'ending' || as === 'sent-checking' || as === 'sent-checked') {
+    v = { ...taughtCrate(v), reached: 99, caught: v.caught.map((c) => ({ ...c, teaching: { ...c.teaching, taught: true, words: loopTaught } })) }
+    v = { ...v, approach: v.approach.filter((a) => a.n === 1), sitting: v.sitting && { ...v.sitting, order: v.sitting.order.slice(0, 2) } }
+  }
+  if (as === 'sent-checking' || as === 'sent-checked') {
+    v = sendIn(withOnSend(v))
+    return checkIn(v, v.check?.keys ?? [], as === 'sent-checking' ? 'checking' : 'done')
+  }
+  return withOnSend(v)
 }
 
 /** The example's debriefs: `1` medium, `2` small, `3` large; `example` the one to try in kelve. */
 export function exampleDebrief(id: string, as: string | null): DebriefView {
+  if (id === 'today') return exampleSitting(as)
   let v = base(id)
   if (id === '2') {
     v = {
@@ -405,11 +524,16 @@ export function sendIn(v: DebriefView): DebriefView {
 /** What a heading reads as, from what was taught: its first line, plainly. */
 const headingOf = (words: string) => (words.split('\n').find((l) => l.trim()) ?? '').replace(/[*`#]/g, '').replace(/\.$/, '').trim()
 
-/** A sent example: each thing taught, as a part of the Rust skill, not checked yet. */
+/** A sent example: each thing taught, as a part of the Rust skill, not checked yet; from the day's sitting, with the work it came from. */
 function becameIn(v: DebriefView): DebriefView {
+  const from = new Map<string, string>()
+  for (const o of v.sitting?.order ?? []) {
+    const key = o.id.startsWith('a') ? v.approach.find((a) => `a${a.n}` === o.id)?.teaching?.key : v.caught.find((c) => `c${c.id}` === o.id)?.teaching.key
+    if (key) from.set(key, o.from.length > 1 ? `${o.from.slice(0, -1).join(', ')} and ${o.from[o.from.length - 1]}` : o.from[0])
+  }
   const became: TaughtPart[] = teachings(v).filter((t) => t.taught && t.words.trim()).map((t) => {
     const heading = headingOf(t.words)
-    return { skill: 'rust', skillTitle: 'Rust', key: `rust#${heading.toLowerCase()}`, heading, placed: true, check: 'notChecked', hint: '', progress: null }
+    return { skill: 'rust', skillTitle: 'Rust', key: `rust#${heading.toLowerCase()}`, heading, placed: true, check: 'notChecked', hint: '', progress: null, from: from.get(t.key) ?? null }
   })
   const keys = became.map((p) => p.key)
   return { ...v, became, check: keys.length ? { skill: 'rust', keys, tasks: 2, runs: 4 * keys.length, when: 'ask', held: null } : null }
@@ -431,6 +555,18 @@ export function checkIn(v: DebriefView, keys: string[], phase: 'waiting' | 'chec
 // ---------------------------------------------------------------- the change
 
 export function exampleChange(id: string): DebriefChangeView {
+  if (id === 'today') {
+    const v = exampleSitting(null)
+    const under = (key: string, f: DebriefFolder): DebriefFolder => ({ ...f, name: `${key}/${f.name === 'the top folder' ? '' : f.name}`, open: true, files: f.files.map((x) => ({ ...x, path: `${key}/${x.path}`, decisions: [] })) })
+    return {
+      id, title: v.title, files: v.files, added: v.added, removed: v.removed,
+      folders: [
+        under('1', folder('src/', 3, true, [file('src/retry.rs', 31, 0), file('src/fetch.rs', 9, 0), file('src/args.rs', 1, 1, [], true)])),
+        under('5', folder('src/', 2, true, [file('src/progress.rs', 5, 0), file('src/main.rs', 5, 0)])),
+        under('6', folder('src/', 1, true, [file('src/config.rs', 4, 1)])),
+      ],
+    }
+  }
   const v = exampleDebrief(id, null)
   return { id, title: v.title, files: v.files, added: v.added, removed: v.removed, folders: v.folders.map((f) => ({ ...f, open: true })) }
 }
@@ -470,6 +606,37 @@ const FILES: Record<string, Omit<DebriefDiffView, 'path'>> = {
     lines: [fold(12), ...CODE.d4, fold(2)],
     notes: [{ at: 5, n: 4, title: 'Bad arguments exit with 1, and only its own failures with 2', status: 'yourCall', approach: true }],
   },
+  // The day's sitting's other pieces of work (board SittingOnePage).
+  'src/progress.rs': {
+    lang: 'rust', kind: 'new', shown: true,
+    lines: [
+      fold(8),
+      A(9, 'pub fn draw(done: u64, total: u64, out: &mut impl Write) -> io::Result<()> {'),
+      A(10, '    let filled = (done * WIDTH / total.max(1)) as usize;'),
+      A(11, '    let bar = "=".repeat(filled) + &" ".repeat(WIDTH as usize - filled);'),
+      A(12, '    write!(out, "\\r[{bar}] {}%", done * 100 / total.max(1))'),
+      A(13, '}'), fold(4),
+    ],
+    notes: [],
+  },
+  'src/main.rs': {
+    lang: 'rust', kind: 'changed', shown: true,
+    lines: [
+      fold(40), C(41, '    let total = response.content_length();'),
+      A(42, '    let progress = if args.quiet || !io::stderr().is_terminal() {'), A(43, '        None'), A(44, '    } else {'), A(45, '        Some(Progress::new(total))'), A(46, '    };'),
+      C(47, '    let mut body = Vec::new();'), fold(22),
+    ],
+    notes: [],
+  },
+  'src/config.rs': {
+    lang: 'rust', kind: 'changed', shown: true,
+    lines: [
+      fold(20), C(21, 'pub fn timeout(config: &Config) -> Duration {'),
+      A(22, '    let secs = env::var("FETCH_TIMEOUT")'), A(23, '        .ok()'), A(24, '        .and_then(|s| s.parse().ok())'), A(25, '        .or(config.timeout)'),
+      C(26, '        .unwrap_or(30);'), C(27, '    Duration::from_secs(secs)'), C(28, '}'), fold(14),
+    ],
+    notes: [],
+  },
   'README.md': {
     lang: 'markdown', kind: 'changed', shown: true,
     lines: [fold(41), C(42, '## Options'), C(43, ''), L(44, 'removed', 'fetch gives up on the first failure.'), A(44, 'When a download fails because of the network or the server, fetch tries'), A(45, 'again, up to 5 times, waiting longer each time.'), C(46, ''), fold(20)],
@@ -477,9 +644,10 @@ const FILES: Record<string, Omit<DebriefDiffView, 'path'>> = {
   },
 }
 
-/** A file of the example's change: those it has, else its lines as added. */
+/** A file of the example's change: those it has, else its lines as added. In the day's sitting, under its work's folder. */
 export function exampleDiff(path: string): DebriefDiffView {
-  const f = FILES[path]
+  const under = /^\d+\/(.+)$/.exec(path)
+  const f = FILES[path] ?? (under ? FILES[under[1]] : undefined)
   if (f) return { path, ...f }
   return { path, lang: null, kind: 'new', shown: true, lines: [A(1, `// ${path}`), fold(40)], notes: [] }
 }

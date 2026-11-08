@@ -14,6 +14,7 @@ pub mod me;
 pub mod problems;
 pub mod reader;
 pub mod settings;
+pub mod sitting;
 pub mod skills;
 pub mod stream;
 pub mod your_agent;
@@ -69,6 +70,20 @@ pub fn router() -> Router<Shared> {
         .route("/home", get(debriefs::home))
         .route("/home/later", post(debriefs::later))
         .route("/home/earlier", post(debriefs::earlier))
+        // The day's sitting: today's debrief page, with a debrief's calls.
+        .route("/debriefs/today", get(sitting::one))
+        .route("/debriefs/today/teach", post(sitting::teach))
+        .route("/debriefs/today/leave", post(sitting::leave))
+        .route("/debriefs/today/take-back", post(sitting::take_back))
+        .route("/debriefs/today/reach", post(sitting::reach))
+        .route("/debriefs/today/look", post(sitting::look_into))
+        .route("/debriefs/today/explain", post(sitting::explain))
+        .route("/debriefs/today/know", post(sitting::know))
+        .route("/debriefs/today/send", post(sitting::send))
+        .route("/debriefs/today/notes", post(sitting::keep_notes))
+        .route("/debriefs/today/forget", post(sitting::forget_question))
+        .route("/debriefs/today/change", get(sitting::change))
+        .route("/debriefs/today/diff", get(sitting::diff))
         .route("/debriefs/{id}", get(debriefs::one))
         .route("/debriefs/{id}/teach", post(debriefs::teach))
         .route("/debriefs/{id}/leave", post(debriefs::leave))

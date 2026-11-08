@@ -54,6 +54,9 @@
 .hunk-h .p{margin:0;font-family:var(--mono);font-size:12px;line-height:18px;color:var(--ink-2);overflow-wrap:anywhere;min-width:0}
 .hunk-h .whole{margin-left:auto}
 .hunk-h .wd{font-size:12.5px;color:var(--quiet)}
+/* In the day's sitting: the work a file is from, beside its path. */
+.hunk-h .wk,.vw-t .wk{font-size:12.5px;font-weight:500;color:var(--quiet);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vw-t .wk{margin-left:8px}
 .ln{display:grid;grid-template-columns:48px 16px minmax(0,1fr);font-family:var(--mono);font-size:13px;line-height:21px;font-weight:450;scroll-margin:64px;transition:background .12s ease}
 .ln .num{text-align:right;padding-right:6px;font-size:11.5px;color:var(--line-n);user-select:none}
 .ln .mk{text-align:center;font-size:12px;user-select:none}
@@ -401,6 +404,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 .dt.flow .st-p p { margin: 0 0 8px; font-size: inherit; line-height: inherit; color: inherit; }
 .dt.flow .st-p.quiet { color: var(--soft); }
 .dt.flow .st-from { margin: 0 0 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--quiet); }
+/* The work a choice of the day's sitting came from, over it: the work's names in its own weight. */
+.dt.flow .st-work { font-size: 14.5px; line-height: 22px; font-weight: 450; }
+.dt.flow .st-work b { font-weight: 600; color: var(--ink-2); }
+.dt.flow .foot .cnt { margin-left: auto; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Your agent's draft on a correction: greyed, and never on the page until you take it. */
 .dt.flow .st-draft { margin-top: 14px; color: var(--soft); }
 .dt.flow .st-draft .nb-ans-acts { opacity: 1; }

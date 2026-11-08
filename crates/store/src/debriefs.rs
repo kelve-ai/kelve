@@ -238,6 +238,10 @@ pub struct Decision {
     pub every_time: bool,
     pub skill: Option<i64>,
     pub chosen_at: Option<i64>,
+    /// The kind of work its lines are, and how many lines it's about: what
+    /// ranks it in the day's sitting.
+    pub kind: String,
+    pub size: i64,
 }
 
 /// A decision as the debrief reads.
@@ -256,7 +260,7 @@ pub struct NewDecision<'a> {
 }
 
 const DECISION: &str = "select id, debrief, number, title, origin, lines, part, choice, note,
-     every_time, skill, chosen_at from decisions";
+     every_time, skill, chosen_at, kind, size from decisions";
 
 /// Keeps a debrief's decisions as it reads now. One with the same number
 /// and title as before keeps the person's call on it, and its research;

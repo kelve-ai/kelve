@@ -15,6 +15,18 @@ import { ledger, secret, signIn, world } from '../world'
 /** A title no other test, or run, has. */
 const unique = (title: string) => `${title} ${Date.now().toString(36)}`
 
+/**
+ * Every other debrief waiting is sent, as the tests share one kelve: with
+ * one piece of work waiting, home offers its own debrief, not the day's.
+ */
+async function onlyThisWaiting(page: import('@playwright/test').Page, id: number) {
+  const home = (await (await page.request.get('/api/home')).json()) as { days: Array<{ items: Array<{ kind: string; to: string | null }> }> }
+  for (const item of home.days.flatMap((d) => d.items)) {
+    const other = /^debrief\/(\d+)$/.exec(item.to ?? '')?.[1]
+    if (item.kind === 'debrief' && other && Number(other) !== id) await page.request.post(`/api/debriefs/${other}/send`)
+  }
+}
+
 const toEnd = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End'
 const page_ = (where: import('@playwright/test').Page) => where.locator('.st.now').getByRole('textbox', { name: /Your notes on/ })
 
@@ -22,6 +34,7 @@ test('home’s next line is the debrief: you go through how it did the work, tea
   const title = unique('Retries that back off')
   const { id } = await debriefed(title)
   await signIn(page)
+  await onlyThisWaiting(page, id)
   await page.goto('/#/')
   const next = page.getByRole('region', { name: 'Next' })
   await expect(next).toContainText('2 choices you could teach me from')

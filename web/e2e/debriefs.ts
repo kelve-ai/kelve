@@ -8,14 +8,17 @@ import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { answer, type Job } from './agent'
-import { me, repo, secret, world } from './world'
+import { me, repo, secret, world, type World } from './world'
+
+/** The kelve the agent works with: the tests' own, or one a test started for itself. */
+type At = Pick<World, 'base' | 'secretFile'>
 
 const caller = { agent: 'claude-code', model: 'stand-in', plan: 'pro' }
 
-async function call<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${world().base}${path}`, {
+async function call<T>(path: string, body: unknown, w: At = world()): Promise<T> {
+  const res = await fetch(`${w.base}${path}`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${secret()}`, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${secret(w)}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`kelve said no to ${path}: ${await res.text()}`)
@@ -27,16 +30,16 @@ async function call<T>(path: string, body: unknown): Promise<T> {
  * until it has handed in one of `kind`, answered with `with`: the rest it
  * answers as it always does.
  */
-async function doUntil(opened: number, kind: string, with_: (job: Job) => unknown) {
+async function doUntil(opened: number, kind: string, with_: (job: Job) => unknown, w: At = world()) {
   for (let i = 0; i < 200; i++) {
-    const job = await call<Job | { preparing: true } | null>('/api/agent/next', { ...caller, for: opened })
+    const job = await call<Job | { preparing: true } | null>('/api/agent/next', { ...caller, for: opened }, w)
     if (!job) throw new Error(`kelve had no ${kind} job for what was opened.`)
     if ('preparing' in job) {
       await new Promise((done) => setTimeout(done, 250))
       continue
     }
     const mine = job.kind === kind
-    const handed: { taken: string; why?: string } = await call('/api/agent/answer', { ...caller, for: opened, job: job.job, answer: mine ? with_(job) : answer(job), more: false })
+    const handed: { taken: string; why?: string } = await call('/api/agent/answer', { ...caller, for: opened, job: job.job, answer: mine ? with_(job) : answer(job), more: false }, w)
     if (handed.taken !== 'yes') throw new Error(`kelve didn't take the answer to ${job.about}: ${handed.why}`)
     if (mine) return
   }
@@ -100,9 +103,9 @@ export async function handOver(title: string): Promise<{ root: string }> {
   return { root }
 }
 
-/** The agent hands over its work and writes the debrief kelve asks for at once: the debrief's id, and where the work is. */
-export async function debriefed(title: string): Promise<{ id: number; root: string }> {
-  const agent = me()
+/** The agent hands over its work and writes the debrief kelve asks for at once: the debrief's id, and where the work is. In the tests' kelve, or `w`. */
+export async function debriefed(title: string, w?: At): Promise<{ id: number; root: string }> {
+  const agent = me(w)
   await agent.hello()
   const root = repo()
   // Its own words in the code, so what's explained of it is its own.
@@ -111,7 +114,7 @@ export async function debriefed(title: string): Promise<{ id: number; root: stri
   const opened = await agent.open({ what: 'change', path: root, title, said: 'Each retry now waits twice as long as the last, rather than a fixed second.' })
   const id = opened.debrief?.debrief
   if (!opened.debrief?.due || !id) throw new Error(`No debrief was asked for: ${opened.debrief?.reason}`)
-  await doUntil(opened.id, 'debrief', () => ({ debrief: debriefOf(title) }))
+  await doUntil(opened.id, 'debrief', () => ({ debrief: debriefOf(title) }), w)
   openedAs.set(id, opened.id)
   return { id, root }
 }

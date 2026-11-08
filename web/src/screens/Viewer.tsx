@@ -306,7 +306,7 @@ export async function linesOf(from: string, local: boolean, h: Hot): Promise<{ c
 
 export function Viewer({
   from, local, handover, change, item, hot, refs, zoom, file, full, drawer, addLabel, canAdd, ideas, ideaActs, back, head, grip,
-  onZoom, onFile, onFull, onDrawer, onStep, onHover, onPin, onAdd, onCopy, copied, note,
+  onZoom, onFile, onFull, onDrawer, onStep, onHover, onPin, onAdd, onCopy, copied, note, works,
 }: {
   from: string
   local: boolean
@@ -341,6 +341,8 @@ export function Viewer({
   onCopy: () => void
   copied: boolean
   note?: (n: DiffNote) => ReactNode
+  /** In the day's sitting: each piece of work's title, by the folder its files are under. */
+  works?: Record<string, string>
 }) {
   const [find, setFind] = useState('')
   const findRef = useRef<HTMLInputElement>(null)
@@ -439,6 +441,7 @@ export function Viewer({
         current={shown === 'file' ? file : null}
         startsOpen={startsOpen}
         note={counted}
+        named={works ? (path) => works[path] : undefined}
         file={(f: DebriefFile, name) => (
           <button type="button" className="cv-file" title={f.path} aria-current={shown === 'file' && f.path === file} onClick={() => onFile(f.path)}>
             <span className={`cv-file-n${f.yours ? ' yours' : ''}`}>{name}</span>
@@ -476,7 +479,7 @@ export function Viewer({
             </div>
           )}
           <span className="vw-t">
-            {shown === 'file' && <><span className="path">{file}</span> {meta && <span className="ct"><span className="add-i">{plus(meta.added)}</span> <span className="del-i">{minus(meta.removed)}</span></span>}</>}
+            {shown === 'file' && file && <><PathOf path={file} works={works} className="path" /> {meta && <span className="ct"><span className="add-i">{plus(meta.added)}</span> <span className="del-i">{minus(meta.removed)}</span></span>}</>}
             {shown === 'tree' && change && !nothing && <>{counted(change.files)} <span className="ct"><span className="add-i">{plus(change.added)}</span> <span className="del-i">{minus(change.removed)}</span></span></>}
           </span>
           {back && shown === 'file' && <button type="button" className="vb back" title={back.label} aria-keyshortcuts="b" onClick={back.go}>← {back.label}<Key k="b" /></button>}
@@ -520,7 +523,7 @@ export function Viewer({
                   refs={refs}
                   onHover={onHover}
                   onPin={onPin}
-                  head={<span className="p">{v.path}</span>}
+                  head={<PathOf path={v.path} works={works} className="p" />}
                   onKind={(f) => (
                     <>
                       <span className="wd">{f.kind === 'your edit' ? 'Your edit' : f.kind === 'new' ? 'New file' : f.kind === 'deleted' ? 'Deleted' : 'Changed'}</span>
@@ -547,6 +550,19 @@ export function Viewer({
       </div>
     </aside>
   )
+}
+
+/** A path in the day's sitting, under its work's folder: the path, and the work's title. */
+export function splitWork(path: string, works?: Record<string, string>): { path: string; work: string | null } {
+  const at = path.indexOf('/')
+  const work = works && at > 0 ? works[path.slice(0, at)] : undefined
+  return work ? { path: path.slice(at + 1), work } : { path, work: null }
+}
+
+/** A file's path as the viewer heads it: in the day's sitting, with the work it's from. */
+function PathOf({ path, works, className }: { path: string; works?: Record<string, string>; className: string }) {
+  const p = splitWork(path, works)
+  return <><span className={className}>{p.path}</span>{p.work && <span className="wk">{p.work}</span>}</>
 }
 
 /** The files in the order the viewer steps through them. */

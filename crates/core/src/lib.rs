@@ -19,6 +19,7 @@ pub mod learn;
 pub mod md;
 pub mod problems;
 pub mod redact;
+pub mod sitting;
 pub mod skills;
 pub mod spec;
 pub mod text;

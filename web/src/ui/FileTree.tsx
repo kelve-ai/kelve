@@ -56,9 +56,11 @@ type Props<F> = {
   more?: Record<string, number>
   /** What a folder's row says of how many files it holds. */
   note?: (count: number) => string
+  /** A folder's name as it reads, by its path: a piece of work's title, in the day's sitting. */
+  named?: (path: string) => string | undefined
 }
 
-export function FileTree<F extends { path: string }>({ files, file, startsOpen, allOpen, current, more = {}, note }: Props<F>) {
+export function FileTree<F extends { path: string }>({ files, file, startsOpen, allOpen, current, more = {}, note, named }: Props<F>) {
   const root = tree(files)
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set(startsOpen ? allDirs(root).map((d) => d.path).filter((p) => !startsOpen(p)) : []))
   useEffect(() => {
@@ -89,7 +91,7 @@ export function FileTree<F extends { path: string }>({ files, file, startsOpen, 
               <svg className="ft-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18Z" />
               </svg>
-              <span className="ft-dir-n">{d.name}</span>
+              <span className="ft-dir-n">{named?.(d.path) ?? d.name}</span>
               {note && <span className="ft-note">{note(counted(d, more))}</span>}
             </button>
             {open && list(d)}

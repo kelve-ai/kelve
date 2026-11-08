@@ -44,7 +44,8 @@ Never push, open pull requests, or touch anything outside this repo unless the p
 
 ```
 crates/core     Everything pure: skills, their parts and kinds of work (skills.rs), the debrief and
-                when one is due (debrief.rs, due.rs), where something learned goes (learn.rs), your
+                when one is due (debrief.rs, due.rs), the day's sitting, its choices ranked and
+                merged (sitting.rs), where something learned goes (learn.rs), your
                 agent's character (character.rs), the hook for each agent (hook.rs), what the
                 person knows already (spec.rs, from marks.md), what's sent to the hosted
                 service (hosted.rs), secret stripping, fencing material, what agents are told for
@@ -60,10 +61,10 @@ crates/graph-api The hosted service's open API: version 2 (v2/: signing in, the 
 crates/server   The local service: the jobs it keeps for the person's agent (agent.rs) and its
                 list (list.rs), the agent loop (agent_loop/: debriefs, research, explanations,
                 learning, and skills to the agent), what was handed over (handover.rs), debriefs
-                and home, skills and their checks, your agent, kelve.ai (hosted.rs), the hook's
-                router (moment.rs) and the hook (hooks.rs), work handed over (reader.rs),
-                the API (api/), the work it does in the background (pipeline/), signing a browser
-                in, and the web app, on one port.
+                and home, the day's sitting (sitting.rs), skills and their checks, your agent,
+                kelve.ai (hosted.rs), the hook's router (moment.rs) and the hook (hooks.rs),
+                work handed over (reader.rs), the API (api/), the work it does in the background
+                (pipeline/), signing a browser in, and the web app, on one port.
 crates/cli      The `kelve` command: open (starting kelve in the background), serve,
                 status, stop, update; setup and hook, to set it up; and for the person's agent,
                 mcp (kelve's tools over MCP), job, kept and moment (what the hook runs).

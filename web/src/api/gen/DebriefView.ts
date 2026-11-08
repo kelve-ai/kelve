@@ -9,6 +9,7 @@ import type { FirstSkillView } from "./FirstSkillView";
 import type { IdeaView } from "./IdeaView";
 import type { PartOfChange } from "./PartOfChange";
 import type { SendLine } from "./SendLine";
+import type { SittingView } from "./SittingView";
 import type { SkillTarget } from "./SkillTarget";
 import type { SuggestedItem } from "./SuggestedItem";
 import type { TaughtPart } from "./TaughtPart";
@@ -107,4 +108,9 @@ follows: DebriefLink | null,
  * Once it's sent: the debrief of what's new in the work since, when
  * there is one.
  */
-since: DebriefLink | null, };
+since: DebriefLink | null, 
+/**
+ * When it's the day's sitting: its choices from every debrief waiting,
+ * in order, each with the work it came from.
+ */
+sitting: SittingView | null, };

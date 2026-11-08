@@ -110,6 +110,17 @@ The address says what you're looking at, so it can be reloaded and shared: `#/de
 - **Once you send it, it's closed.** Work handed over after that goes after it, as "Since you read it", only when what's new has a choice worth teaching; otherwise nothing new appears.
 - **You choose how often,** in settings: **For work worth one** (the default), **For every handover**, or **Only when I ask**. To ask, use **Debrief it** on home, or tell your agent "debrief this".
 
+#### Once a day
+
+Debriefs ask for your attention once a day, not once each (`core::sitting`, `server::sitting`).
+
+- **One offer a day.** With choices waiting in more than one piece of work, home's next thing is **Debrief today's work**: "5 choices I made in 3 pieces of work, the best first. About 6 minutes." **Not today** (`x`) puts it off until tomorrow. With one piece of work waiting, home offers its own debrief, as before, and so it does on your first day, until you've sent a debrief.
+- **Today's debrief is the debrief page,** at `debrief/today`, with the code beside it. Its choices come from every debrief waiting, the most worth teaching first, and a line over each names the work it came from. Its top says you can stop whenever you like: the rest won't pile up.
+- **The most worth teaching first,** ranked in plain code, so it can be said why: what you corrected comes before the agent's own calls, then parts of your skills it didn't follow, then calls it says were yours; a choice with a question of its own, one about more lines, one in the kind of work your agent is getting better at first, and one new today rank higher; one a part of your skills says already ranks lower. The same choice in more than one piece of work ranks higher still.
+- **The same choice in two pieces of work is one,** with both pieces' code beside it: the agent's calls whose questions share most of their words, in the same kind of work, from different debriefs.
+- **Teaching is the same as in a debrief.** What you teach is kept in the debrief the choice came from, under the same key. Its end is a debrief's end: sending it sends each debrief you taught something in, or went through all of, to the same learning, and then offers to check what it became.
+- **What isn't reached fades** after three days: it's only in its debrief, which home's timeline still opens. One still worth teaching may come back once, ranked with new choices, never alone and never as a backlog. Nothing counts or says what you didn't reach.
+
 #### How your agent works with kelve
 
 kelve never starts your agent. It works through what your agent already has: kelve's hook, its MCP tools, and your skills.

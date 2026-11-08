@@ -21,4 +21,8 @@ placed: boolean, check: PartCheck,
 /**
  * What the check found, in a line: "Better on 2 of 2 past tasks".
  */
-hint: string, progress: CheckProgress | null, };
+hint: string, progress: CheckProgress | null, 
+/**
+ * Taught in the day's sitting: the work, or works, it came from.
+ */
+from: string | null, };

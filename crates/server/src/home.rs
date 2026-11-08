@@ -203,10 +203,48 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             "Not now",
         ));
     }
+    // The day's debrief: once a day, its choices from every piece of work
+    // waiting, the best first. On the first day, and with one piece of work
+    // waiting, that piece's own debrief, as below.
+    drop(conn);
+    let sitting = crate::sitting::summary(app).await?;
+    let mut conn = app.db.acquire().await?;
+    let first_day = !kelve_store::sitting::any_sent(&mut conn).await?;
+    let once_a_day = !first_day && sitting.works.len() >= 2;
+    if once_a_day {
+        let n = sitting.left;
+        let pieces = sitting.works.len();
+        let minutes = kelve_core::sitting::minutes(n);
+        nexts.push(make(
+            format!("today:{}", app.config.today()),
+            HomeAskKind::Debrief,
+            "Debrief today’s work".into(),
+            format!(
+                "{} I made in {pieces} pieces of work{}. About {}.",
+                if n == 1 {
+                    "1 choice".to_string()
+                } else {
+                    format!("{n} choices")
+                },
+                if n == 1 { "" } else { ", the best first" },
+                if minutes == 1 {
+                    "a minute".to_string()
+                } else {
+                    format!("{minutes} minutes")
+                }
+            ),
+            Some(format!("debrief/{}", crate::sitting::TODAY)),
+            "Not today",
+        ));
+    }
     // A debrief to go through.
     for d in debriefs.iter().filter(|d| d.state == "ready") {
-        let left = crate::debriefs::left(app, d.id).await?;
         let ready = kelve_store::home::research_ready(&mut conn, d.id).await?;
+        // Its choices are the day's: in its sitting, ended today, or faded.
+        if !ready && !first_day && (once_a_day || sitting.ended || !sitting.works.contains(&d.id)) {
+            continue;
+        }
+        let left = crate::debriefs::left(app, d.id).await?;
         let (title, sub) = if ready {
             (
                 format!("Read what I found for {}", d.title),
@@ -229,7 +267,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
                         format!("{left} choices")
                     },
                     if minutes == 1 {
-                        "1 minute".to_string()
+                        "a minute".to_string()
                     } else {
                         format!("{minutes} minutes")
                     }

@@ -20,6 +20,7 @@ pub mod jobs;
 pub mod moments;
 pub mod reader;
 pub mod settings;
+pub mod sitting;
 pub mod skills;
 pub mod updates;
 pub mod your_agent;
@@ -201,7 +202,7 @@ async fn copy_aside(pool: &Pool, path: &Path) -> Result<()> {
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 33] = [
+const EVERYTHING: [&str; 35] = [
     "skill_edits",
     "skills_given",
     "hosted_runs",
@@ -216,6 +217,8 @@ const EVERYTHING: [&str; 33] = [
     "explanations",
     "research",
     "decisions",
+    "sitting_choices",
+    "sittings",
     "debriefed",
     "debriefs",
     "handover_files",

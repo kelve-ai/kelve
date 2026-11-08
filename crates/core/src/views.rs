@@ -720,6 +720,44 @@ pub struct DebriefView {
     /// Once it's sent: the debrief of what's new in the work since, when
     /// there is one.
     pub since: Option<DebriefLink>,
+    /// When it's the day's sitting: its choices from every debrief waiting,
+    /// in order, each with the work it came from.
+    pub sitting: Option<SittingView>,
+}
+
+/// The day's sitting (`core::sitting`), as today's debrief page goes
+/// through it: a debrief of its own, whose choices come from every piece of
+/// work waiting.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SittingView {
+    /// Its choices, the most worth teaching first, by their place on the
+    /// page: `a1`, `c41`, `u0`.
+    pub order: Vec<SittingStep>,
+    /// The pieces of work its code is from: each one's files are under its
+    /// own folder, named by `key`.
+    pub works: Vec<SittingWork>,
+}
+
+/// A choice in the day's sitting, and the work it came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SittingStep {
+    pub id: String,
+    /// The work it's from, then the others the same choice was made in.
+    pub from: Vec<String>,
+}
+
+/// A piece of work in the day's sitting: the folder its files are under,
+/// and its title.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SittingWork {
+    pub key: String,
+    pub title: String,
 }
 
 /// Something taught in a debrief, as the part of a skill it became.
@@ -739,6 +777,8 @@ pub struct TaughtPart {
     /// What the check found, in a line: "Better on 2 of 2 past tasks".
     pub hint: String,
     pub progress: Option<CheckProgress>,
+    /// Taught in the day's sitting: the work, or works, it came from.
+    pub from: Option<String>,
 }
 
 /// Checking what a debrief taught, from its end.

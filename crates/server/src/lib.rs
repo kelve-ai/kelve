@@ -24,6 +24,7 @@ pub mod pipeline;
 pub mod problems;
 pub mod reader;
 pub mod settings;
+pub mod sitting;
 pub mod skill_checks;
 pub mod skills_home;
 pub mod skills_sync;
