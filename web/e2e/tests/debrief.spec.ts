@@ -2,8 +2,11 @@
 // whether it's worth a debrief, and asks for it at once, by the number of
 // what was opened, so the agent writes it while it remembers why. A debrief
 // whose lines aren't in the change goes back once, with what to fix; one
-// that passes is kept, and more on the same work brings it up to date.
+// that passes is kept; the same work handed over again adds nothing, and
+// more work with a choice in it brings it up to date.
 
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Job } from '../agent'
 import { ledger, me, secret, world } from '../world'
@@ -47,9 +50,16 @@ test('work handed over is debriefed at once, a wrong debrief goes back, and the 
   const taken: { taken: string } = await call('/api/agent/answer', { ...caller, for: opened.id, job: job.job, answer: debrief(job), more: false })
   expect(taken.taken).toBe('yes')
 
-  // Handed over again before it's sent: the same debrief, brought up to date
-  // from the one kept.
-  const again = await agent.open(handover)
+  // Handed over again as it was: nothing new, so nothing to write again.
+  const same = await agent.open(handover)
+  expect(same.debrief?.due).toBe(false)
+  expect(same.debrief?.reason).toBe("It's all in a debrief already.")
+
+  // More work with a choice in it, before it's sent: the same debrief,
+  // brought up to date from the one kept.
+  const more = Array.from({ length: 24 }, (_, n) => `pub fn ceiling_${n}() -> u64 { ${n} }\n`).join('')
+  writeFileSync(join(root, 'src/ceiling.rs'), more)
+  const again = await agent.open({ what: 'worktree', path: root, base: 'HEAD~1', title: handover.title, said: 'Ceilings by call, rather than one for all.' })
   expect(again.debrief?.debrief).toBe(opened.debrief?.debrief)
   expect(again.debrief?.again).toBe(true)
   const update = await call<Job>('/api/agent/next', { ...caller, for: again.id })

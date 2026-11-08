@@ -283,9 +283,16 @@ async fn work_worth_a_debrief_is_debriefed_at_once_and_a_wrong_one_goes_back_onc
     assert!(!task.start.is_empty(), "where it started");
     assert!(task.kept.is_some(), "committed as handed over");
 
-    // More on the same work brings the same debrief up to date.
+    // More on the same work, with a choice of its own, brings the same
+    // debrief up to date.
     std::fs::write(dir.join("README.md"), "# Ledger\n\nRetries calls.\n").unwrap();
-    let again = show(&app, &dir, "worktree", json!({})).await;
+    let again = show(
+        &app,
+        &dir,
+        "worktree",
+        json!({ "said": "Said so in the README, rather than in a page of its own." }),
+    )
+    .await;
     let handed = again.debrief.unwrap();
     assert_eq!(handed.debrief, Some(id));
     assert!(handed.again);

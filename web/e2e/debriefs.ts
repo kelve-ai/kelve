@@ -108,7 +108,7 @@ export async function debriefed(title: string): Promise<{ id: number; root: stri
   // Its own words in the code, so what's explained of it is its own.
   const retry = join(root, 'src/retry.rs')
   writeFileSync(retry, readFileSync(retry, 'utf8').replace('/// Waits', `/// ${title}: waits`))
-  const opened = await agent.open({ what: 'change', path: root, title, said: 'Each retry now waits twice as long as the last.' })
+  const opened = await agent.open({ what: 'change', path: root, title, said: 'Each retry now waits twice as long as the last, rather than a fixed second.' })
   const id = opened.debrief?.debrief
   if (!opened.debrief?.due || !id) throw new Error(`No debrief was asked for: ${opened.debrief?.reason}`)
   await doUntil(opened.id, 'debrief', () => ({ debrief: debriefOf(title) }))

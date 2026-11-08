@@ -21,22 +21,41 @@ pub async fn set_due(conn: &mut Conn, handover: i64, due: bool, why: &str) -> Re
     Ok(())
 }
 
+/// A piece of work, as debriefs roll it up: the repository it's in, as all
+/// its worktrees share it, the branch, and from when work there joins the
+/// debrief not yet sent, within a working day.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Work<'a> {
+    pub root: &'a str,
+    /// The repository's git folder, or '' when it isn't known: then the
+    /// same folder.
+    pub repo: &'a str,
+    pub branch: &'a str,
+    pub session: &'a str,
+    pub since: i64,
+}
+
+const OPEN_FOR_WORK: &str = "select d.id from debriefs d join handovers h on h.id = d.handover
+      where h.branch = ?2 and d.state != 'sent' and d.made_at >= ?3
+        and (case when ?4 != '' and h.repo != '' then h.repo = ?4 else d.root = ?1 end)
+      order by d.made_at desc, d.id desc limit 1";
+
 /// The debrief of a piece of work, brought up to the latest handover: the
-/// one not yet sent for the same repository and branch, in the same
-/// session when both know theirs, or a new one. Its id, and whether it's
-/// new. Bringing it up to date sets it waiting again, with its tries
-/// forgotten.
+/// one not yet sent for the same repository and branch, begun within the
+/// working day, whichever session did the work, or a new one, after
+/// `follows` when it's what's new since the person read that. Its id, and
+/// whether it's new. Bringing it up to date sets it waiting again, with its
+/// tries forgotten.
 pub async fn debrief_for_work(
     conn: &mut Conn,
     handover: i64,
-    root: &str,
-    branch: &str,
-    session: &str,
+    work: &Work<'_>,
+    follows: Option<i64>,
 ) -> Result<(i64, bool)> {
     // Finding the open debrief and making one are one step, so two handovers
     // of the same work at once can't each make their own.
     let mut tx = conn.begin_with("begin immediate").await?;
-    let found = debrief_for_work_in(&mut tx, handover, root, branch, session).await?;
+    let found = debrief_for_work_in(&mut tx, handover, work, follows).await?;
     tx.commit().await?;
     Ok(found)
 }
@@ -44,22 +63,18 @@ pub async fn debrief_for_work(
 async fn debrief_for_work_in(
     conn: &mut Conn,
     handover: i64,
-    root: &str,
-    branch: &str,
-    session: &str,
+    work: &Work<'_>,
+    follows: Option<i64>,
 ) -> Result<(i64, bool)> {
     let at = now();
-    let open: Option<i64> = sqlx::query_scalar(
-        "select d.id from debriefs d join handovers h on h.id = d.handover
-          where d.root = ?1 and h.branch = ?2 and d.state != 'sent'
-            and (?3 = '' or d.session = '' or d.session = ?3)
-          order by d.made_at desc, d.id desc limit 1",
-    )
-    .bind(root)
-    .bind(branch)
-    .bind(session)
-    .fetch_optional(&mut *conn)
-    .await?;
+    let (root, session) = (work.root, work.session);
+    let open: Option<i64> = sqlx::query_scalar(OPEN_FOR_WORK)
+        .bind(root)
+        .bind(work.branch)
+        .bind(work.since)
+        .bind(work.repo)
+        .fetch_optional(&mut *conn)
+        .await?;
     if let Some(id) = open {
         sqlx::query("update handovers set debrief = ? where id = ?")
             .bind(id)
@@ -91,14 +106,15 @@ async fn debrief_for_work_in(
         return Ok((id, false));
     }
     let id = sqlx::query_scalar(
-        "insert into debriefs (handover, root, session, made_at, updated_at) values (?, ?, ?, ?, ?)
-         returning id",
+        "insert into debriefs (handover, root, session, made_at, updated_at, follows)
+         values (?, ?, ?, ?, ?, ?) returning id",
     )
     .bind(handover)
     .bind(root)
     .bind(session)
     .bind(at)
     .bind(at)
+    .bind(follows)
     .fetch_one(&mut *conn)
     .await?;
     sqlx::query("update handovers set debrief = ? where id = ?")
@@ -538,25 +554,61 @@ pub async fn set_branch(conn: &mut Conn, handover: i64, branch: &str) -> Result<
     Ok(())
 }
 
-/// The debrief not yet sent of the work on a repository's branch, when
-/// there is one.
-pub async fn open_debrief(
-    conn: &mut Conn,
-    root: &str,
-    branch: &str,
-    session: &str,
-) -> Result<Option<i64>> {
+/// The debrief not yet sent of the work on a repository's branch, begun
+/// within the working day, when there is one.
+pub async fn open_debrief(conn: &mut Conn, work: &Work<'_>) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar(OPEN_FOR_WORK)
+        .bind(work.root)
+        .bind(work.branch)
+        .bind(work.since)
+        .bind(work.repo)
+        .fetch_optional(&mut *conn)
+        .await?)
+}
+
+/// The debrief the person sent last of the work on a repository's branch,
+/// sent within the working day: what's new since goes after it.
+pub async fn sent_debrief(conn: &mut Conn, work: &Work<'_>) -> Result<Option<i64>> {
     Ok(sqlx::query_scalar(
         "select d.id from debriefs d join handovers h on h.id = d.handover
-          where d.root = ?1 and h.branch = ?2 and d.state != 'sent'
-            and (?3 = '' or d.session = '' or d.session = ?3)
-          order by d.made_at desc, d.id desc limit 1",
+          where h.branch = ?2 and d.state = 'sent' and d.sent_at >= ?3
+            and (case when ?4 != '' and h.repo != '' then h.repo = ?4 else d.root = ?1 end)
+          order by d.sent_at desc, d.id desc limit 1",
     )
-    .bind(root)
-    .bind(branch)
-    .bind(session)
+    .bind(work.root)
+    .bind(work.branch)
+    .bind(work.since)
+    .bind(work.repo)
     .fetch_optional(&mut *conn)
     .await?)
+}
+
+/// What the agent said as it handed over the work debriefs are of, but
+/// the handover `except`: a choice it names again isn't a new one.
+pub async fn said_before(conn: &mut Conn, debriefs: &[i64], except: i64) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for d in debriefs {
+        let said: Vec<String> = sqlx::query_scalar(
+            "select said from handovers where debrief = ? and id != ? and said != ''",
+        )
+        .bind(d)
+        .bind(except)
+        .fetch_all(&mut *conn)
+        .await?;
+        out.extend(said);
+    }
+    Ok(out)
+}
+
+/// A handover is part of a debrief's work, which covers it, without the
+/// debrief being written again: what's new in it had nothing to teach.
+pub async fn part_of(conn: &mut Conn, handover: i64, debrief: i64) -> Result<()> {
+    sqlx::query("update handovers set debrief = ? where id = ?")
+        .bind(debrief)
+        .bind(handover)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 /// Shows a candidate in a debrief, under For your skills.
@@ -575,6 +627,15 @@ mod tests {
     use super::*;
     use crate::handovers::{self, NewHandover};
     use crate::memory;
+
+    fn work<'a>(branch: &'a str, session: &'a str) -> Work<'a> {
+        Work {
+            root: "/w",
+            branch,
+            session,
+            ..Default::default()
+        }
+    }
 
     async fn handover(conn: &mut Conn, branch: &str) -> i64 {
         handovers::add(
@@ -658,17 +719,17 @@ mod tests {
         let mut conn = pool.acquire().await.expect("a connection");
         let first = handover(&mut conn, "fix").await;
         let later = handover(&mut conn, "fix").await;
-        let (id, _) = debrief_for_work(&mut conn, first, "/w", "fix", "")
+        let (id, _) = debrief_for_work(&mut conn, first, &work("fix", ""), None)
             .await
             .expect("made");
-        debrief_for_work(&mut conn, later, "/w", "fix", "")
+        debrief_for_work(&mut conn, later, &work("fix", ""), None)
             .await
             .expect("moved on");
         crate::debriefs::written(&mut conn, id, "Now", "small", "the latest")
             .await
             .expect("written");
         // Asking for a debrief of the earlier one finds the same, as it stands.
-        let (same, new) = debrief_for_work(&mut conn, first, "/w", "fix", "")
+        let (same, new) = debrief_for_work(&mut conn, first, &work("fix", ""), None)
             .await
             .expect("found");
         assert_eq!((same, new), (id, false));
@@ -694,17 +755,17 @@ mod tests {
         let pool = memory().await.expect("a store");
         let mut conn = pool.acquire().await.expect("a connection");
         let first = handover(&mut conn, "fix").await;
-        let (id, new) = debrief_for_work(&mut conn, first, "/w", "fix", "")
+        let (id, new) = debrief_for_work(&mut conn, first, &work("fix", ""), None)
             .await
             .expect("a debrief");
         assert!(new);
         let again = handover(&mut conn, "fix").await;
-        let (same, new) = debrief_for_work(&mut conn, again, "/w", "fix", "s1")
+        let (same, new) = debrief_for_work(&mut conn, again, &work("fix", "s1"), None)
             .await
             .expect("the same");
         assert_eq!((same, new), (id, false));
         let other = handover(&mut conn, "other").await;
-        let (another, _) = debrief_for_work(&mut conn, other, "/w", "other", "s1")
+        let (another, _) = debrief_for_work(&mut conn, other, &work("other", "s1"), None)
             .await
             .expect("another");
         assert_ne!(another, id);
@@ -714,7 +775,7 @@ mod tests {
             .expect("written");
         assert!(crate::debriefs::sent(&mut conn, id).await.expect("sent"));
         let more = handover(&mut conn, "fix").await;
-        let (next, new) = debrief_for_work(&mut conn, more, "/w", "fix", "s1")
+        let (next, new) = debrief_for_work(&mut conn, more, &work("fix", "s1"), None)
             .await
             .expect("next");
         assert!(new && next != id);

@@ -44,7 +44,7 @@ pub async fn debrief_of(conn: &mut Conn, handover: i64) -> Result<Option<i64>> {
 pub async fn debriefs_since(conn: &mut Conn, since: i64, most: i64) -> Result<Vec<Debrief>> {
     Ok(sqlx::query_as(
         "select id, handover, root, session, state, title, size, markdown, tries, last_error,
-           made_at, updated_at, sent_at, asked_how, reached from debriefs
+           made_at, updated_at, sent_at, asked_how, reached, follows from debriefs
           where updated_at >= ? order by updated_at desc, id desc limit ?",
     )
     .bind(since)
@@ -396,6 +396,9 @@ mod tests {
                 origin: "own",
                 lines: "[]",
                 part: "",
+                question: "",
+                kind: "",
+                size: 0,
             }],
         )
         .await

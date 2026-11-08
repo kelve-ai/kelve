@@ -15,10 +15,10 @@ use kelve_core::debrief::{self, Debrief, Decision, Origin};
 use kelve_core::skills::work::{WorkKind, kind_of};
 use kelve_core::views::{
     AnswerState, AskedView, CaughtView, CheckProgress, DebriefChangeView, DebriefCheck,
-    DebriefDiffView, DebriefFile, DebriefFolder, DebriefLine, DebriefLineKind, DebriefState,
-    DebriefView, DecisionChoice, DecisionStatus, DecisionView, DiffNote, ExplanationView, IdeaView,
-    ItemLines, PartCheck, PartOfChange, ResearchView, SendKind, SendLine, ServerEvent, SkillTarget,
-    TaughtPart, TeachingView, UsedPart, WritingStep,
+    DebriefDiffView, DebriefFile, DebriefFolder, DebriefLine, DebriefLineKind, DebriefLink,
+    DebriefState, DebriefView, DecisionChoice, DecisionStatus, DecisionView, DiffNote,
+    ExplanationView, IdeaView, ItemLines, PartCheck, PartOfChange, ResearchView, SendKind,
+    SendLine, ServerEvent, SkillTarget, TaughtPart, TeachingView, UsedPart, WritingStep,
 };
 use kelve_store::debriefs::{self as store, Decision as Row, Explanation, Research, Teaching};
 use kelve_store::handovers::{self, HandedFile, Handover};
@@ -89,8 +89,9 @@ async fn load(app: &Shared, id: i64) -> ApiResult<Loaded> {
         Some(h) => handovers::get(&mut conn, h).await?,
         None => None,
     };
+    // Only what no other debrief covered: what this one is of.
     let files = match &handover {
-        Some(h) => handovers::files(&mut conn, h.id).await?,
+        Some(h) => handovers::new_files(&mut conn, h.id).await?,
         None => Vec::new(),
     };
     let yours = match &handover {
@@ -135,6 +136,9 @@ async fn load(app: &Shared, id: i64) -> ApiResult<Loaded> {
                     origin,
                     lines,
                     part,
+                    question: d.ask.as_deref().unwrap_or_default(),
+                    kind: d.kind(),
+                    size: i64::from(d.size()),
                 })
                 .collect();
             store::keep_decisions(&mut conn, id, &new).await?;
@@ -372,8 +376,13 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         "sent" => DebriefState::Sent,
         _ => DebriefState::Waiting,
     };
+    // What it's of: what no other debrief covered, as `load` read it.
     let (files, added, removed) = match &l.handover {
-        Some(h) => (h.files, h.added, h.removed),
+        Some(_) => (
+            l.files.len() as i64,
+            l.files.iter().map(|f| f.added).sum(),
+            l.files.iter().map(|f| f.removed).sum(),
+        ),
         None => (0, 0, 0),
     };
     let count = |n: i64| u32::try_from(n).unwrap_or(0);
@@ -415,7 +424,24 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
         reached: u32::try_from(l.row.reached).unwrap_or(0),
         became: Vec::new(),
         check: None,
+        follows: None,
+        since: None,
     };
+    // Since you read it: the debrief this one follows, and the one after it.
+    let link = |(id, title): (i64, String)| DebriefLink {
+        id: id.to_string(),
+        title: if title.trim().is_empty() {
+            "your agent's work".to_string()
+        } else {
+            title
+        },
+    };
+    if let Some(f) = l.row.follows {
+        view.follows = store::get(&mut conn, f)
+            .await?
+            .map(|d| link((d.id, d.title)));
+    }
+    view.since = store::followed_by(&mut conn, id).await?.map(link);
     let files_word = match files {
         1 => "the file".to_string(),
         n => format!("the {n} files"),

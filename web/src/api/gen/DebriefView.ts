@@ -2,6 +2,7 @@
 import type { CaughtView } from "./CaughtView";
 import type { DebriefCheck } from "./DebriefCheck";
 import type { DebriefFolder } from "./DebriefFolder";
+import type { DebriefLink } from "./DebriefLink";
 import type { DebriefState } from "./DebriefState";
 import type { DecisionView } from "./DecisionView";
 import type { FirstSkillView } from "./FirstSkillView";
@@ -96,4 +97,14 @@ became: Array<TaughtPart>,
  * Once they're in a skill: checking the parts it became that aren't
  * checked yet.
  */
-check: DebriefCheck | null, };
+check: DebriefCheck | null, 
+/**
+ * The debrief the person read of this work, when this is what's new
+ * since: "Since you read it".
+ */
+follows: DebriefLink | null, 
+/**
+ * Once it's sent: the debrief of what's new in the work since, when
+ * there is one.
+ */
+since: DebriefLink | null, };

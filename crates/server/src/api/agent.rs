@@ -125,7 +125,7 @@ pub async fn open(
     }
     // What the person committed since the last handover there is compared
     // with it first, so it's learned from before more is handed over.
-    if let Err(e) = crate::agent_loop::after::look(&app, path, None).await {
+    if let Err(e) = crate::agent_loop::after::look(&app, path, None, None).await {
         tracing::warn!(error = %e.message, "couldn't compare what was committed with a handover");
     }
     let id = open_at(&app, path, &change).await?;

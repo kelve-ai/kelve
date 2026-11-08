@@ -76,13 +76,13 @@ fn repo() -> std::path::PathBuf {
     dir
 }
 
-async fn show(app: &Shared, dir: &Path) -> Opened {
+async fn show(app: &Shared, dir: &Path, said: &str) -> Opened {
     let asked: OpenIn = serde_json::from_value(json!({
         "what": "worktree",
         "path": dir.display().to_string(),
         "base": "main",
         "title": "Retry failed calls",
-        "said": "Calls retry while they might pass.",
+        "said": said,
         "agent": "stand-in-agent",
     }))
     .unwrap();
@@ -201,7 +201,12 @@ async fn each_jobs_material_uses_only_the_tags_its_instructions_name_and_a_debri
         "---\nname: everywhere\ndescription: Use always.\n---\n\n# Everywhere\n\n## How you like it\n\n### Plain words\nShort sentences.\n",
     )
     .unwrap();
-    let opened = show(&app, &dir).await;
+    let opened = show(
+        &app,
+        &dir,
+        "Calls retry while they might pass, by hand rather than with a crate.",
+    )
+    .await;
     let id = opened
         .debrief
         .clone()
@@ -257,8 +262,14 @@ async fn each_jobs_material_uses_only_the_tags_its_instructions_name_and_a_debri
     .unwrap();
     assert_eq!(taken, HandedIn::Yes);
     common::jobs(&app).await;
+    // More, with a choice of its own, brings the debrief so far, fenced.
     std::fs::write(dir.join("src/lib.rs"), "pub mod retry;\npub mod big;\n").unwrap();
-    let again = show(&app, &dir).await;
+    let again = show(
+        &app,
+        &dir,
+        "Big is a module of its own, rather than in retry.",
+    )
+    .await;
     assert_eq!(again.debrief.unwrap().debrief, Some(id));
     common::jobs(&app).await;
     let job = agent::next(&app, &only(again.id)).await.unwrap().unwrap();

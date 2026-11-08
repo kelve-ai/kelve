@@ -241,16 +241,18 @@ pub fn as_diff(e: &Edited) -> String {
 }
 
 /// The agent committed in `cwd` (`moment`): what's committed there is
-/// compared with the latest handover, as any commit is (`after::look`),
-/// so the person's own changes in the work are learned from however they
-/// were committed. How many files they changed.
+/// compared with the latest handover, as any commit is (`after::look`), so
+/// the person's own changes in the work are learned from however they were
+/// committed. When it's another session than the one that handed the work
+/// over, what it committed now is its own, not the person's. How many
+/// files they changed.
 pub async fn on_commit(
     app: &Shared,
-    _session: &str,
+    session: &str,
     cwd: &str,
     written_from: Option<i64>,
 ) -> ApiResult<usize> {
-    crate::agent_loop::after::look(app, cwd, written_from).await
+    crate::agent_loop::after::look(app, cwd, written_from, Some(session)).await
 }
 
 /// Whether a file was written after `from`, in ms since 1970, so it's what the

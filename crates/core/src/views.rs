@@ -653,6 +653,15 @@ pub enum AnswerState {
     Failed,
 }
 
+/// Another debrief of the same work, to go to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DebriefLink {
+    pub id: String,
+    pub title: String,
+}
+
 /// A debrief, as its page shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -705,6 +714,12 @@ pub struct DebriefView {
     /// Once they're in a skill: checking the parts it became that aren't
     /// checked yet.
     pub check: Option<DebriefCheck>,
+    /// The debrief the person read of this work, when this is what's new
+    /// since: "Since you read it".
+    pub follows: Option<DebriefLink>,
+    /// Once it's sent: the debrief of what's new in the work since, when
+    /// there is one.
+    pub since: Option<DebriefLink>,
 }
 
 /// Something taught in a debrief, as the part of a skill it became.

@@ -168,6 +168,29 @@ pub struct Decision {
     pub line: usize,
 }
 
+impl Decision {
+    /// The kind of work its lines are, as skills name kinds: what most of
+    /// its files are, or `everywhere`. What gathers choices across debriefs.
+    pub fn kind(&self) -> &'static str {
+        let kinds: Vec<crate::skills::WorkKind> = self
+            .lines
+            .iter()
+            .filter_map(|l| crate::skills::work::kind_of(&l.path))
+            .collect();
+        crate::skills::work::one_kind(&kinds).name()
+    }
+
+    /// How many lines it's about, as its ranges count them: what ranks it,
+    /// beside its question. A whole file counts none.
+    pub fn size(&self) -> u32 {
+        self.lines
+            .iter()
+            .flat_map(|l| &l.ranges)
+            .map(|r| r.to.saturating_sub(r.from) + 1)
+            .sum()
+    }
+}
+
 /// Whether the agent followed a part of the person's skills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

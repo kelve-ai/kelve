@@ -154,6 +154,83 @@ pub async fn files(conn: &mut Conn, id: i64) -> Result<Vec<HandedFile>> {
     .await?)
 }
 
+/// The files of a handover as a debrief reads them: only what no other
+/// debrief had covered, as `new_part` kept it. A file none of which is new
+/// is left out; one only partly new has only its new hunks.
+pub async fn new_files(conn: &mut Conn, id: i64) -> Result<Vec<HandedFile>> {
+    Ok(sqlx::query_as(
+        "select path, status, moved_from, skip, coalesce(new_added, added) as added,
+                coalesce(new_removed, removed) as removed, coalesce(new_hunks, hunks) as hunks, text
+           from handover_files where handover = ? and seen = 0 order by path",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// How much of a file handed over is new.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewPart {
+    /// All of it.
+    Whole,
+    /// Only these hunks, as JSON, with their counts.
+    Hunks {
+        hunks: String,
+        added: i64,
+        removed: i64,
+    },
+    /// None of it.
+    Seen,
+}
+
+/// Keeps how much of each file of a handover is new, by path: files not
+/// named are wholly new.
+pub async fn new_part(conn: &mut Conn, id: i64, parts: &[(String, NewPart)]) -> Result<()> {
+    let mut tx = conn.begin_with("begin immediate").await?;
+    sqlx::query(
+        "update handover_files set seen = 0, new_hunks = null, new_added = null, new_removed = null
+          where handover = ?",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    for (path, part) in parts {
+        let (seen, hunks, added, removed) = match part {
+            NewPart::Whole => continue,
+            NewPart::Seen => (true, None, None, None),
+            NewPart::Hunks {
+                hunks,
+                added,
+                removed,
+            } => (false, Some(hunks.as_str()), Some(*added), Some(*removed)),
+        };
+        sqlx::query(
+            "update handover_files set seen = ?, new_hunks = ?, new_added = ?, new_removed = ?
+              where handover = ? and path = ?",
+        )
+        .bind(seen)
+        .bind(hunks)
+        .bind(added)
+        .bind(removed)
+        .bind(id)
+        .bind(path)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// The repository a handover is in, as all its worktrees share it.
+pub async fn set_repo(conn: &mut Conn, id: i64, repo: &str) -> Result<()> {
+    sqlx::query("update handovers set repo = ? where id = ?")
+        .bind(repo)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// The latest handover in a repository since a time: what a commit there
 /// is compared with.
 pub async fn latest_in(conn: &mut Conn, root: &str, since: i64) -> Result<Option<Handover>> {
@@ -191,6 +268,40 @@ pub async fn edited_since(
     )
     .bind(session)
     .bind(since)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// The files any agent's session edited since a time, as its hook saw it
+/// write them: work that's an agent's, whichever session, not the person's.
+pub async fn edited_by_agents_since(conn: &mut Conn, since: i64) -> Result<Vec<(String, String)>> {
+    Ok(
+        sqlx::query_as("select root, path from touched where edited_at >= ? order by edited_at")
+            .bind(since)
+            .fetch_all(&mut *conn)
+            .await?,
+    )
+}
+
+/// When each agent session but `except` worked in each folder lately, as
+/// its hook saw it read, edit or hand over there: the first and the last it
+/// did.
+pub async fn agents_at_work(
+    conn: &mut Conn,
+    since: i64,
+    except: &str,
+) -> Result<Vec<(String, i64, i64)>> {
+    Ok(sqlx::query_as(
+        "select root, min(first), max(last) from (
+            select session, root, min(at) as first, max(max(at), coalesce(max(edited_at), 0)) as last
+              from touched where at >= ?1 and session != ?2 group by session, root
+            union all
+            select session, root, min(at), max(at) from handovers
+             where session != '' and session != ?2 and at >= ?1 group by session, root
+         ) group by session, root",
+    )
+    .bind(since)
+    .bind(except)
     .fetch_all(&mut *conn)
     .await?)
 }
@@ -462,9 +573,18 @@ mod tests {
         )
         .await
         .expect("kept");
-        crate::agent_loop::debrief_for_work(&mut conn, id, "/w", "retry", "")
-            .await
-            .expect("a debrief");
+        crate::agent_loop::debrief_for_work(
+            &mut conn,
+            id,
+            &crate::agent_loop::Work {
+                root: "/w",
+                branch: "retry",
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .expect("a debrief");
         assert_eq!(
             sweep_texts(&mut conn, now() + 1000).await.expect("swept"),
             0
