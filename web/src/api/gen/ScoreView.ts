@@ -12,11 +12,12 @@ export type ScoreView = { id: string,
  */
 run: string, 
 /**
- * Its own public link.
+ * Its own link, `kelve.ai/s/<id>`.
  */
 link: string, 
 /**
- * Whether it shows on your page.
+ * Whether it's shared: its link opens for anyone. Until then, and once
+ * it's taken down, the link finds nothing.
  */
 shown: boolean, kindName: string, agentName: string, modelName: string, 
 /**
@@ -87,6 +88,6 @@ judgeCounted: boolean,
 verified: boolean, 
 /**
  * Whether a later score on the same kind didn't beat it by more than
- * its uncertainty: your page shows this one with "no meaningful change".
+ * its uncertainty: "no meaningful change" since this one.
  */
 superseded: boolean, at: Timestamp, };

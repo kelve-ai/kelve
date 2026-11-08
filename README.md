@@ -62,7 +62,7 @@ A part earns its place by changing what your agent does. kelve has your agent re
 
 ## A score you can show.
 
-On kelve.ai, your agent with your skills runs against a standard agent, the same one as it comes from its provider, on tasks nobody sees in advance, with hidden tests and a fixed judge. The result is yours to publish on your own page, beside your agent's character.
+On kelve.ai, your agent with your skills runs against a standard agent, the same one as it comes from its provider, on tasks nobody sees in advance, with hidden tests and a fixed judge. The score is yours to share at its own link, or keep private.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/agent-dark.png">
@@ -73,7 +73,7 @@ On kelve.ai, your agent with your skills runs against a standard agent, the same
 
 - **Nothing of yours leaves,** but your skills, to kelve.ai, for a verified run you ask for, with secrets and paths stripped and every file shown to you first. Your work, your messages and your edits never leave.
 - **No model of its own.** Your agent does kelve's work, on the plan you already have.
-- **Nothing to sign up for.** You need an account on kelve.ai only for verified scores and your page.
+- **Nothing to sign up for.** You need an account on kelve.ai only for verified scores.
 - **Open source.** Apache 2.0. Read every line of it.
 
 ## Start

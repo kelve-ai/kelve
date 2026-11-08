@@ -54,8 +54,6 @@ export const EXAMPLE_AGENT: YourAgentView = {
   fits: { picked: 9, of: 11, tests: [true, true, true, true, true, true, true, true, true, false, false] },
   fitsReady: 0,
   fitsOpen: true,
-  scores: [],
-  page: null,
 }
 
 export const EXAMPLE_SETTINGS: AgentSettings = {

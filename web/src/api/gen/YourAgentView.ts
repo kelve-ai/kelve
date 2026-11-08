@@ -3,7 +3,6 @@ import type { CharacterView } from "./CharacterView";
 import type { FirstSkillView } from "./FirstSkillView";
 import type { FitsYou } from "./FitsYou";
 import type { KnowsRow } from "./KnowsRow";
-import type { ScoreRow } from "./ScoreRow";
 
 /**
  * Your agent: its character, what it knows, and how it scores.
@@ -28,12 +27,4 @@ fitsReady: number,
 /**
  * Whether there's past work Fits you can redo, or is redoing.
  */
-fitsOpen: boolean, 
-/**
- * Verified scores, and whether each is on their page.
- */
-scores: Array<ScoreRow>, 
-/**
- * Their page, once it's published.
- */
-page: string | null, };
+fitsOpen: boolean, };

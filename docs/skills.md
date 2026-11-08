@@ -424,11 +424,11 @@ The live tasks are never shown. They're swapped regularly, and the service turns
 
 **The terms your skills go under:** used only for that run, deleted after it, never read by a person, never used to train anything. The model provider's API is used on terms with no training and no keeping.
 
-**Your page** is where it's shown: your character, and your verified scores beneath it. It never shows your skills, your tasks or your work. There's no way to share or install someone else's skills, and there won't be: the point is that they're yours. How the page and the service work is in "The hosted service and pages", below.
+**Each score has its own link,** public only if you share it. It shows the score, never your skills, your tasks or your work. There's no way to share or install someone else's skills, and there won't be: the point is that they're yours. How the link and the service work is in "The hosted service and pages", below.
 
 ### 7. Your agent, as a character
 
-Your agent has a pixel character, shown in kelve and on your page. It's there to make your agent feel like your own, and to give people something to recognise. It's yours to design, and nothing about it is earned or tied to your skills.
+Your agent has a pixel character, shown in kelve. It's there to make your agent feel like your own. It's yours to design, and nothing about it is earned or tied to your skills.
 
 **One framework for every character.** Every character is drawn on the same grid, 24 pixels wide and 27 tall, in layers, and moves the same way:
 
@@ -448,7 +448,7 @@ Its moves are waiting, working, pleased, hello and asleep. On home, where it's l
 - **a part** for the robot (`kelve-part/1`): a few rows of letters, one letter for each colour, and where the part goes;
 - **a whole character** (`kelve-character/1`): every layer, in the same way.
 
-Colours can follow the ones you chose, so a part always matches. kelve checks each one before it shows: pixels only, within the grid, in a few colours, with no words or pictures from anywhere else. Before anything an agent made shows on your public page, kelve's service checks it again. The format is documented for agents to read, so "make me a cat character" just works.
+Colours can follow the ones you chose, so a part always matches. kelve checks each one before it shows: pixels only, within the grid, in a few colours, with no words or pictures from anywhere else. The format is documented for agents to read, so "make me a cat character" just works.
 
 **Its name** is "Sam's agent" until you give it one, if you do. Nothing else about the agent is shown: not which agent it is, not how long it's been learning.
 
@@ -459,7 +459,7 @@ kelve's rules (`AGENTS.md`) change in four places. They need deciding and writin
 - **What leaves.** Today: knowledge goes out, work never does. New: nothing of yours leaves, except your skills, to kelve's hosted service, for a verified run you asked for, under its terms. Secrets and paths are stripped first. Your work, messages, edits and tasks never leave.
 - **Models and keys.** Today: kelve has no model and no key of its own. New: the app still has none, and every job is your agent's. The hosted service runs agents on its own keys, for benchmarks only.
 - **The shared graph.** Goes. Nothing goes to it, and nothing comes from it.
-- **Signing in.** Stays, for one thing only: your account on the hosted service, for verified runs and your page.
+- **Signing in.** Stays, for one thing only: your account on the hosted service, for verified runs and their scores.
 
 ## What we keep from kelve today, and what we don't
 
@@ -468,7 +468,7 @@ kelve's rules (`AGENTS.md`) change in four places. They need deciding and writin
 | The local service, settings, updates, problem reports | **Keep** | The base everything runs on |
 | Pairing your browser with kelve | **Keep** | Stops other websites and programs reading through kelve's local address |
 | The job queue and the agent's list | **Keep** | Every new job runs on it |
-| `crates/graph-api`, the client and stand-in for the hosted service | **Keep, changed** | Gains the benchmark's and the page's API; the graph's goes |
+| `crates/graph-api`, the client and stand-in for the hosted service | **Keep, changed** | Gains the benchmark's API; the graph's goes |
 | `kelve mcp`, `kelve setup`, the installer | **Keep, changed** | One new tool, `skills`, and `open` with `what: home`, what "Open kelve" means. Setup also offers to put your skills in each agent's skills folder, asks nothing about marks, and ends by saying to ask your agent: "Open kelve." |
 | The hook (`kelve moment`) | **Keep, changed** | Catches corrections as you send messages, delivers skills, and knows which worktree is a test run |
 | Showing work as it's finished (handoff) | **Keep, changed** | Opens the debrief, and now records what was handed over, to compare with what you commit |
@@ -478,7 +478,7 @@ kelve's rules (`AGENTS.md`) change in four places. They need deciding and writin
 | `kelve marks`, the `marks` and `set_marks` tools, the What kelve marks page | **Drop** | Nothing asks how much to mark any more. Settings still lists the ideas you know, to take one back |
 | The store, SQLite | **Keep, changed** | New tables for candidates, lines, tests and scores |
 | Reading jobs, the way in, reading plainly | **Drop** | The debrief needs none of it |
-| Signing in to the hosted service, with GitHub or Google | **Keep, changed** | Now for your account, verified runs and your page |
+| Signing in to the hosted service, with GitHub or Google | **Keep, changed** | Now for your account, verified runs and their scores |
 | Entries, relations, the shared graph, contributor terms | **Drop** | The shared graph goes |
 | Lessons | **Drop** | Skills do this job better, and stay private |
 | In the web app: the change page, file view, the agent's list, settings | **Keep, changed** | The change page becomes the debrief |
@@ -503,8 +503,8 @@ kelve's hosted service already runs the shared graph, at `graph.kelve.ai`, from 
 
 ### What it already has, and keeps
 
-- **Accounts, and signing in** with GitHub or Google, from a person's kelve, with one key per computer. Your page belongs to that account.
-- **Deleting an account,** which now takes the page, the character and every score with it.
+- **Accounts, and signing in** with GitHub or Google, from a person's kelve, with one key per computer. Their scores belong to that account.
+- **Deleting an account,** which now takes every score with it.
 - **Calling models** from any provider, priced call by call, with spending limits. The judge and the runs use it.
 - **Measuring its judges** against cases with known answers, mixed in with real work, so a judge that drifts stops counting.
 - **Background work** that any number of workers share, retried when it fails.
@@ -529,19 +529,15 @@ kelve's hosted service already runs the shared graph, at `graph.kelve.ai`, from 
 
 ### The pages
 
-**Your page,** at `kelve.ai/@yourname`, shows:
+**Each score has its own page,** at `kelve.ai/s/<id>`, for sending to someone: the score, the kind of work, what ran (agent and model, such as "Claude Code on Sonnet 5.5"), the bank's version, with a link to the bank's page, and the date. Anyone can open it and see kelve ran it. It shows nothing of the person: not their agent's name, not its character.
 
-- your character, animated, and its name;
-- for each kind of work, one square for each task, coloured for better, the same or worse than a standard agent, and the result as "10 of 12";
-- under each, the model it ran on and the month, and nothing else about the agent.
+**A badge for a README,** at `kelve.ai/s/<id>.svg`, keeps the same rule.
 
-**Each score has its own link,** for sending to someone: what was run (kind, agent, model, task bank version), when, and the result. Anyone can open it and see kelve ran it.
+**Each bank has a page,** at `kelve.ai/b/<kind>`, and a manifest: what the bank holds, in counts, and a hash of every live task, revealed as it retires.
 
-**Links preview well.** A shared link shows a card: your character, its name, and its headline gain, made by the service as an image.
+**You decide what's public.** A score is public only once you share it, from the score in kelve: Share this score, or Keep it private. You can take it down from the same place, and its link finds nothing again.
 
-**You decide what's public.** Nothing is public until you publish your page. You choose which scores show, and you can take the page down at any time.
-
-**Your name** on the page is checked for length, anything offensive, and a secret or path pasted by mistake, before it's shown.
+**Links preview as plain text:** the page's title and a line saying what the score is. No picture is made for them.
 
 ### What the service stops doing
 
@@ -600,7 +596,7 @@ Small pull requests, each one usable. In this repo:
 7. **Fits you,** blind, kept over time.
 8. **The character in kelve:** the pixel framework, the robot's parts, how it moves, and parts and characters made by your agent.
 9. **The hosted service's new API** in `crates/graph-api`, with its stand-in, and sending a verified run from kelve.
-10. **Publishing your page** from kelve: what shows, and taking it down.
+10. **Sharing a score** from kelve, and taking it down.
 11. **The clear-out:** everything marked **Drop**.
 
 In the hosted service's own repo, alongside:
@@ -609,7 +605,7 @@ In the hosted service's own repo, alongside:
 2. **The runner:** sealed containers, the agent run unattended, hidden tests after, the judge.
 3. **Standard runs,** kept for each task, agent and model.
 4. **Verified runs** for an account, with limits and costs.
-5. **The pages:** your page, a score's own link, and the link preview with your character.
+5. **The pages:** a score's own link, and each bank's.
 6. **Retiring the graph's work,** once the app no longer uses it.
 
 ## Open questions, not needed to start

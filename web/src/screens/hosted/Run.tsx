@@ -1,16 +1,16 @@
 // A verified run (boards RunProgress and RunResult): while it goes, a square
 // for each task as it comes out, the robot working, and a way to cancel; once
 // it's done, how many tasks came out better, the gain and how sure it is, and
-// whether it goes on your page.
+// whether it's shared at its own link or kept private.
 
 import { useEffect, useState } from 'react'
 import { del } from '../../api/client'
 import type { RunView, ScoreView } from '../../api/types'
 import { hrefOf } from '../../routes'
 import { Character } from '../../ui/Character'
-import { Btn } from '../../ui/kit'
+import { Btn, useToast } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
-import { Squares, addressThen, count, saidOf, send, shortPage, tally, useHosted } from './common'
+import { Squares, count, saidOf, send, shortLink, tally, useHosted } from './common'
 
 /** How often a run's page asks how it stands. */
 const EVERY = 2_000
@@ -141,31 +141,34 @@ function gainOf(s: ScoreView) {
     return <><b>Verified.</b> {gain} {counts}</>
   }
   if (!s.judgeCounted) {
-    return <><b>Not verified.</b> The judge that scores what tests can’t got too many known answers wrong in this run, so it can’t be verified. That isn’t about your skills. Try another run, or publish this one, and your page says so.</>
+    return <><b>Not verified.</b> The judge that scores what tests can’t got too many known answers wrong in this run, so it can’t be verified. That isn’t about your skills. Try another run, or share this one, and its page says so.</>
   }
   // Better on more tasks than worse, but too few, or by too little, to be sure.
   if (s.better > s.worse) {
-    return <><b>No clear difference</b> from a standard agent: it did better, but not by enough to be sure, so it isn’t verified. {counts} You can still publish it, and your page says so.</>
+    return <><b>No clear difference</b> from a standard agent: it did better, but not by enough to be sure, so it isn’t verified. {counts} You can still share it, and its page says so.</>
   }
-  return <><b>No clear difference</b> from a standard agent, on these tasks. They test what any expert would agree on, not your own way of working, so your skills can fit you and still not show here. Keep teaching, and try again when a new model comes out or you’ve taught more. {counts} You can still publish it, and your page says so.</>
+  return <><b>No clear difference</b> from a standard agent, on these tasks. They test what any expert would agree on, not your own way of working, so your skills can fit you and still not show here. Keep teaching, and try again when a new model comes out or you’ve taught more. {counts} You can still share it, and its page says so.</>
 }
 
 function Result({ score: start, example }: { score: ScoreView; example?: boolean }) {
   const hosted = useHosted()
   const [score, setScore] = useState(start)
   const [kept, setKept] = useState(false)
+  const [down, setDown] = useState(false)
   const [said, setSaid] = useState<string>()
-  const show = (shown: boolean) =>
+  const [toast, say] = useToast()
+  const share = (shown: boolean) =>
     send<ScoreView>(`/api/hosted/scores/${encodeURIComponent(score.id)}`, { shown }).then(
       (s) => {
         setScore(s)
         setKept(false)
+        setDown(!s.shown)
         setSaid(undefined)
         hosted.reload()
       },
       (e: Error) => setSaid(e.message),
     )
-  const page = hosted.data?.page
+  const copy = () => void navigator.clipboard?.writeText(score.link).then(() => say('Link copied'), () => {})
   return (
     <div className="hs-screen wide">
       <section className="hs-score" aria-label="Your score">
@@ -192,13 +195,14 @@ function Result({ score: start, example }: { score: ScoreView; example?: boolean
         </div>
       </section>
       <Squares squares={score.squares} result label={saidOf(score.squares)} />
-      <section className="hs-sec" aria-label="Your page">
+      <section className="hs-sec" aria-label="Sharing this score">
         {said && <p className="hs-alert" role="alert">{said}</p>}
         {score.shown ? (
           <div className="hs-done" role="status">
-            <span>It’s on your page.</span>
-            {page && <a className="btn btn-s" href={page} target="_blank" rel="noreferrer">Open {shortPage(page)}</a>}
-            <Btn kind="quiet" href={hrefOf('agent', example)}>Back to your agent</Btn>
+            <span>It’s shared. Anyone with its link can see the score.</span>
+            <Btn onClick={copy}>Copy link</Btn>
+            <a className="btn btn-s" href={score.link} target="_blank" rel="noreferrer">Open {shortLink(score.link)}</a>
+            <Btn kind="quiet" onClick={() => void share(false)}>Take it down</Btn>
           </div>
         ) : kept ? (
           <div className="hs-done" role="status">
@@ -208,21 +212,18 @@ function Result({ score: start, example }: { score: ScoreView; example?: boolean
           </div>
         ) : (
           <>
-            <p className="hs-quiet">
-              {hosted.data && !hosted.data.handle ? 'Your page needs an address first. ' : ''}
-              Only the score goes on your page, never your skills or your work.
+            <p className="hs-quiet" role={down ? 'status' : undefined}>
+              {down ? 'Taken down. Its link finds nothing now. ' : ''}
+              Sharing opens the score at its own link, for anyone who has it. Only the score shows, never your skills, your work or your agent.
             </p>
             <div className="hs-acts">
-              {hosted.data && !hosted.data.handle ? (
-                <Btn kind="primary" size="large" href={hrefOf(addressThen(`agent/score/${score.run}`), example)}>Choose an address</Btn>
-              ) : (
-                <Btn kind="primary" size="large" onClick={() => void show(true)}>Publish to your page</Btn>
-              )}
+              <Btn kind="primary" size="large" onClick={() => void share(true)}>Share this score</Btn>
               <Btn kind="quiet" size="large" onClick={() => setKept(true)}>Keep it private</Btn>
             </div>
           </>
         )}
       </section>
+      {toast}
     </div>
   )
 }

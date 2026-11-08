@@ -17,8 +17,8 @@ export const send = <T,>(path: string, body: unknown = {}) => (inExample() ? get
 /** The account on kelve.ai, fetched again whenever settings change. */
 export const useHosted = () => useLoad<HostedView>('/api/hosted', ['settings'])
 
-/** A page's address as people read it: `kelve.ai/@sam`. */
-export const shortPage = (page: string) => page.replace(/^https?:\/\//, '')
+/** A link as people read it: `kelve.ai/s/k3x9`. */
+export const shortLink = (link: string) => link.replace(/^https?:\/\//, '')
 
 /** A file's size: `2.4 KB`. */
 export function size(bytes: number) {
@@ -144,8 +144,8 @@ export function SignInSheet({ onClose, onDone }: { onClose: () => void; onDone: 
           <h2 id={id}>Sign in to kelve.ai</h2>
         </div>
         <div className="hs-why">
-          <p>For a verified score, and a page for your agent.</p>
-          <p>Your work never leaves, and nothing is public until you publish.</p>
+          <p>For a verified score.</p>
+          <p>Your work never leaves, and nothing is public until you share it.</p>
         </div>
         {h?.waiting ? (
           <div className="hs-row">
@@ -165,8 +165,5 @@ export function SignInSheet({ onClose, onDone }: { onClose: () => void; onDone: 
   )
 }
 
-/** Where getting a verified score starts. A page's address is needed only to publish one. */
+/** Where getting a verified score starts. */
 export const START = 'agent/score/new'
-
-/** Choosing a page's address, then back to `then`, a screen in kelve. */
-export const addressThen = (then: string) => `agent/address?then=${encodeURIComponent(then)}`
