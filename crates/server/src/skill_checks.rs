@@ -580,7 +580,6 @@ pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> 
             } else {
                 format!("Checking “{}” on past work", part.heading)
             },
-            idea: None,
             opened: None,
             material,
             schema: if first {
@@ -762,7 +761,6 @@ pub async fn fits_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
         Ask {
             kind: COMPARE,
             about: "Redoing past work for Fits you".into(),
-            idea: None,
             opened: None,
             material,
             schema: compare::schema(false),

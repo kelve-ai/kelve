@@ -75,6 +75,13 @@ pub async fn jobs(app: &Shared) {
     }
 }
 
+/// Takes a job off the agent's list, in the store: a test that wants
+/// another job skips this one.
+pub async fn put_aside(app: &Shared, job: i64) {
+    let mut conn = app.db.acquire().await.unwrap();
+    assert!(kelve_store::asks::drop(&mut conn, job).await.unwrap());
+}
+
 /// Runs kelve's work, with `answer` as the person's agent: the background
 /// jobs, then each job kelve keeps for the agent, answered, until there are
 /// none. The jobs the agent was given, in order.

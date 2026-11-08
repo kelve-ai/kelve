@@ -467,7 +467,6 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     let ask = Ask {
         kind: DRAW,
         about: format!("Drawing {}", kelve_core::text::clip(&asked.asked, 80)),
-        idea: None,
         opened: None,
         material,
         schema: schema(),

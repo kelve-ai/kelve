@@ -133,7 +133,7 @@ function SignedIn({ h, act, example }: { h: HostedView; act: (run: () => Promise
           </div>
         )
       })}
-      <Row title="Delete your account" what={sure ? 'It can’t be undone. Your skills stay.' : 'Your scores go too, and their links find nothing. Your skills and everything in kelve stay.'}>
+      <Row title="Delete your account" what={sure ? 'It can’t be undone. Your skills stay.' : 'Your scores go too, and their links find nothing. kelve forgets your keys for runs. Your skills stay.'}>
         {sure ? (
           <div className="hs-row">
             <Btn size="small" onClick={() => act(() => send<HostedView>('/api/hosted/account/delete'), 'Your account is deleted.')}><span className="hs-danger">Delete my account</span></Btn>

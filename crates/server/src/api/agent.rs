@@ -1,20 +1,19 @@
 //! What the person's own agent calls, through `kelve mcp` or the command line,
 //! with this computer's secret: hand its work over to the person, take
-//! kelve's jobs and hand in their answers, and see what's kept for it. And
-//! what the web app asks about the agent, as the person.
+//! kelve's jobs and hand in their answers, and see what's kept for it.
 //!
 //! The agent never reads what kelve keeps beyond a job's material: not their
 //! skills' evidence, not the hosted service's key.
 
 use axum::Json;
-use axum::extract::{Path as UrlPath, State};
+use axum::extract::State;
 use kelve_core::views::Kept;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::reader::{open_at, show};
 use crate::agent::{self, Caller, HandedIn, Job};
-use crate::auth::{Agent, Me};
+use crate::auth::Agent;
 use crate::error::{ApiError, ApiResult};
 use crate::reader;
 use crate::state::Shared;
@@ -305,14 +304,13 @@ pub async fn answer(
     _agent: Agent,
     Json(given): Json<AnswerIn>,
 ) -> ApiResult<Json<Answered>> {
-    // The file or idea the job was for: the next for the same comes first.
+    // The file the job was for: the next for the same comes first.
     let answered = {
         let mut conn = app.db.acquire().await?;
         kelve_store::asks::get(&mut conn, given.job).await?
     };
     let after = kelve_store::asks::After {
         resume_key: answered.as_ref().and_then(|a| a.resume_key.as_deref()),
-        idea: answered.as_ref().and_then(|a| a.idea.as_deref()),
     };
     let handed_in = agent::hand_in(&app, &given.caller, given.job, given.answer).await?;
     let (next, preparing) = match handed_in {
@@ -371,37 +369,19 @@ pub async fn answer(
 
 /// What's kept for the agent, the most wanted first.
 pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Vec<Kept>>> {
-    Ok(Json(kept_list(&app).await?))
-}
-
-/// What's kept for the agent, as the reader lists it.
-pub async fn kept_for_me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<Kept>>> {
-    Ok(Json(kept_list(&app).await?))
-}
-
-async fn kept_list(app: &Shared) -> ApiResult<Vec<Kept>> {
     let mut conn = app.db.acquire().await?;
-    Ok(kelve_store::asks::open(&mut conn)
-        .await?
-        .into_iter()
-        .map(|a| Kept {
-            id: a.id,
-            kind: a.kind,
-            about: a.about,
-            idea: a.idea,
-            taken: a.state == "taken",
-        })
-        .collect())
-}
-
-/// The person takes a job off the agent's list.
-pub async fn put_aside(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-) -> ApiResult<Json<Vec<Kept>>> {
-    agent::put_aside(&app, id).await?;
-    Ok(Json(kept_list(&app).await?))
+    Ok(Json(
+        kelve_store::asks::open(&mut conn)
+            .await?
+            .into_iter()
+            .map(|a| Kept {
+                id: a.id,
+                kind: a.kind,
+                about: a.about,
+                taken: a.state == "taken",
+            })
+            .collect(),
+    ))
 }
 
 /// The command line put kelve's hook in the agent's settings, or took it

@@ -100,8 +100,9 @@ pub(crate) async fn account(app: &App) -> ApiResult<Option<Account>> {
         .and_then(|json| serde_json::from_str(&json).ok()))
 }
 
-/// Keeps what signing in gave, sealed, or forgets it, and the runs made
-/// as that account with it.
+/// Keeps what signing in gave, sealed, or forgets it, with everything kept
+/// for that account: the runs made as it, and the person's keys and tokens
+/// that paid for them.
 pub(crate) async fn keep_account(app: &App, account: Option<&Account>) -> ApiResult<()> {
     let json = account
         .map(serde_json::to_string)
@@ -111,6 +112,11 @@ pub(crate) async fn keep_account(app: &App, account: Option<&Account>) -> ApiRes
     if account.is_none() {
         let mut conn = app.db.acquire().await?;
         kelve_store::hosted::forget(&mut conn).await?;
+        for kind in [CredentialKind::ApiKey, CredentialKind::Subscription] {
+            for name in kelve_store::hosted::secrets_named(&mut conn, kind.prefix()).await? {
+                kelve_store::settings::delete_secret(&mut conn, &name).await?;
+            }
+        }
     }
     Ok(())
 }
@@ -273,6 +279,7 @@ pub async fn view(app: &Shared) -> ApiResult<HostedView> {
             keep_account(app, None).await?;
             view.signed_in = false;
             view.going = None;
+            view.keys = Vec::new();
         }
         Ok(Err(e)) => view.problem = Some(e.to_string()),
         Err(_) => view.problem = Some(Error::Unreachable.to_string()),

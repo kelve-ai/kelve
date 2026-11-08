@@ -65,8 +65,6 @@ pub fn router() -> Router<Shared> {
         .route("/agent/moment", post(crate::moment::moment))
         .route("/agent/skills", get(agent_loop::skills))
         .route("/skills/edits/{id}/undo", post(agent_loop::undo))
-        .route("/kept", get(agent::kept_for_me))
-        .route("/kept/{id}", delete(agent::put_aside))
         .route("/opened/{id}", get(reader::one))
         .route("/home", get(debriefs::home))
         .route("/home/later", post(debriefs::later))
