@@ -157,7 +157,7 @@ async fn change_in_job(app: &Shared, o: &Opened) -> String {
         if job.kind == "debrief" {
             return job.material["change"].as_str().unwrap().to_string();
         }
-        agent::put_aside(app, job.job).await.unwrap();
+        common::put_aside(app, job.job).await;
     }
 }
 
