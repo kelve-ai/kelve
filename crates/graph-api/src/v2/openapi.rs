@@ -9,9 +9,10 @@ use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 use super::{
-    Account, AgentOffer, Allowance, Confirm, Credential, Deleted, Estimate, ExampleCheck,
-    ExampleFile, ExampleTask, KindOffer, ModelOffer, Offer, Paused, RunRequest, RunResult,
-    RunState, RunStatus, Score, Scores, SignedIn, SkillFile, TaskProgress, TaskState, Verdict,
+    Account, AgentOffer, Allowance, Character, Confirm, Credential, Deleted, Estimate,
+    ExampleCheck, ExampleFile, ExampleTask, HandleAsk, HandleCheck, KindOffer, ModelOffer, Offer,
+    PageSettings, Palette, Paused, RunRequest, RunResult, RunState, RunStatus, Score, Scores,
+    SignedIn, SkillFile, TaskProgress, TaskState, Verdict,
 };
 use crate::{Problem, SignInCode};
 
@@ -25,7 +26,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
     info(
         title = "kelve’s hosted service",
         version = "2",
-        description = "Accounts, verified runs and scores, for kelve. A person signs in from their kelve with GitHub or Google, and gets an account key, sent as a bearer token with every call. A verified run takes the person's skills, secrets and paths stripped first, runs their agent with them against a standard agent on the same model, on tasks nobody sees, and deletes the skills as it ends. Each score has its own link, /s/{id}, which finds nothing until the person shares it: then it shows what the score says, never their skills, their work or who they are. Errors are RFC 9457 problem details, with a sentence to show.",
+        description = "Accounts, pages, characters, verified runs and scores, for kelve. A person signs in from their kelve with GitHub or Google, and gets an account key, sent as a bearer token with every call. A verified run takes the person's skills, secrets and paths stripped first, runs their agent with them against a standard agent on the same model, on tasks nobody sees, and deletes the skills as it ends. Nothing is public until the person shares it. Each score has its own link, /s/{id}, which finds nothing until they share the score. Their page, at /@{handle}, once they publish it, shows their agent's character, its name and the scores they shared. Neither ever shows their skills or work. Errors are RFC 9457 problem details, with a sentence to show.",
         license(name = "Apache-2.0", identifier = "Apache-2.0"),
     ),
     servers((url = "https://graph.kelve.ai")),
@@ -35,6 +36,11 @@ pub fn document() -> utoipa::openapi::OpenApi {
         sign_out,
         account,
         delete_account,
+        check_handle,
+        choose_handle,
+        set_page,
+        character,
+        set_character,
         scores,
         publish,
         unpublish,
@@ -43,12 +49,15 @@ pub fn document() -> utoipa::openapi::OpenApi {
         confirm,
         status,
         cancel,
+        page,
         score_page,
         badge,
+        preview,
     ),
     components(schemas(
-        Account, Allowance, SignInCode, SignedIn, Deleted, Offer, KindOffer, ExampleTask,
-        ExampleCheck, ExampleFile, AgentOffer, ModelOffer, RunRequest, SkillFile,
+        Account, Allowance, SignInCode, SignedIn, Deleted, HandleAsk, HandleCheck, PageSettings,
+        Character, Palette, Offer, KindOffer, ExampleTask, ExampleCheck, ExampleFile, AgentOffer,
+        ModelOffer, RunRequest, SkillFile,
         Estimate, Confirm, Credential, RunState, TaskState, Verdict, TaskProgress, RunStatus, Paused, RunResult, Score, Scores,
         Problem
     )),
@@ -99,7 +108,7 @@ fn sign_in_token() {}
 #[utoipa::path(delete, path = "/v2/signin", security(("key" = [])), responses((status = 204)))]
 fn sign_out() {}
 
-/// The account: the runs left today.
+/// The account: its page, and the runs left today.
 #[utoipa::path(
     get,
     path = "/v2/account",
@@ -108,7 +117,7 @@ fn sign_out() {}
 )]
 fn account() {}
 
-/// Deletes the account, with every score.
+/// Deletes the account, with its page, its character and every score.
 /// Every key it has stops working, and its runs are stopped and forgotten.
 #[utoipa::path(
     delete,
@@ -117,6 +126,66 @@ fn account() {}
     responses((status = 200, body = Deleted), (status = 401, body = Problem))
 )]
 fn delete_account() {}
+
+/// Whether an address can be had, as it's typed: its form, whether
+/// someone has it, whether kelve keeps it, and whether it's fit to show.
+#[utoipa::path(
+    post,
+    path = "/v2/handles/check",
+    request_body = HandleAsk,
+    security(("key" = [])),
+    responses((status = 200, body = HandleCheck), (status = 401, body = Problem))
+)]
+fn check_handle() {}
+
+/// Takes an address for the account's page. An account has one; choosing
+/// another lets the old one go.
+#[utoipa::path(
+    put,
+    path = "/v2/account/handle",
+    request_body = HandleAsk,
+    security(("key" = [])),
+    responses(
+        (status = 200, body = Account),
+        (status = 409, description = "Someone has it.", body = Problem),
+        (status = 422, description = "Not an address it can have, and why.", body = Problem),
+    )
+)]
+fn choose_handle() {}
+
+/// Names the agent on the page, and publishes the page or takes it down.
+#[utoipa::path(
+    put,
+    path = "/v2/account/page",
+    request_body = PageSettings,
+    security(("key" = [])),
+    responses(
+        (status = 200, body = Account),
+        (status = 409, description = "No address chosen yet.", body = Problem),
+        (status = 422, description = "A name it can't show, and why.", body = Problem),
+    )
+)]
+fn set_page() {}
+
+/// The agent's character, as the service has it.
+#[utoipa::path(
+    get,
+    path = "/v2/account/character",
+    security(("key" = [])),
+    responses((status = 200, body = Character), (status = 404, body = Problem))
+)]
+fn character() {}
+
+/// Gives the agent its character, checked first: pixels only, on the
+/// grid, in a few colours.
+#[utoipa::path(
+    put,
+    path = "/v2/account/character",
+    request_body = Character,
+    security(("key" = [])),
+    responses((status = 200, body = Account), (status = 422, body = Problem))
+)]
+fn set_character() {}
 
 /// The account's scores, newest first, published or not.
 #[utoipa::path(
@@ -127,7 +196,8 @@ fn delete_account() {}
 )]
 fn scores() {}
 
-/// Shares a score: its link opens for anyone.
+/// Shares a score: its link opens for anyone, and it shows on the
+/// account's page while the page is published. It publishes no page.
 #[utoipa::path(
     put,
     path = "/v2/scores/{id}/published",
@@ -137,7 +207,8 @@ fn scores() {}
 )]
 fn publish() {}
 
-/// Takes a shared score down: its link finds nothing again.
+/// Takes a shared score down: its link finds nothing again, and it leaves
+/// the account's page.
 #[utoipa::path(
     delete,
     path = "/v2/scores/{id}/published",
@@ -211,9 +282,21 @@ fn status() {}
 )]
 fn cancel() {}
 
+/// A person's page, as HTML, once they publish it: their agent's character
+/// and name, and the scores they shared. 404, with a page saying so, when
+/// there's none.
+#[utoipa::path(
+    get,
+    path = "/@{handle}",
+    params(("handle" = String, Path)),
+    responses((status = 200, content_type = "text/html"), (status = 404, content_type = "text/html"))
+)]
+fn page() {}
+
 /// A shared score's own page, as HTML: the score, the kind of work, the
-/// agent and model, the bank's version and the date. 404, with a page
-/// saying so, when it isn't shared.
+/// agent and model, the bank's version and the date, and, while the
+/// person's page is published, their agent's character and name, with a
+/// link to the page. 404, with a page saying so, when it isn't shared.
 #[utoipa::path(
     get,
     path = "/s/{id}",
@@ -230,6 +313,17 @@ fn score_page() {}
     responses((status = 200, content_type = "image/svg+xml"), (status = 404))
 )]
 fn badge() {}
+
+/// A shared score's link preview, as a 1200 by 630 PNG, with the agent's
+/// character, its name and the page's address: only while the person's
+/// page is published.
+#[utoipa::path(
+    get,
+    path = "/s/{id}.png",
+    params(("id" = String, Path)),
+    responses((status = 200, content_type = "image/png"), (status = 404))
+)]
+fn preview() {}
 
 #[cfg(test)]
 mod tests {
@@ -251,6 +345,7 @@ mod tests {
         let schemas = &doc["components"]["schemas"];
         for name in [
             "Account",
+            "Character",
             "RunRequest",
             "RunStatus",
             "Paused",

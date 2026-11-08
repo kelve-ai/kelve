@@ -129,18 +129,26 @@ impl Kept {
 }
 
 /// Changes what's kept of the person's agent, and saves it, one change at a
-/// time (`App::update_settings`).
+/// time (`App::update_settings`). A new look or name goes to their page on
+/// kelve.ai too, if it's published.
 async fn change<T>(app: &Shared, f: impl FnOnce(&mut Kept) -> ApiResult<T>) -> ApiResult<T> {
     let mut out = None;
+    let mut changed = false;
     app.update_settings(|settings| {
         let mut kept = Kept::of(settings);
+        let before = (kept.look.clone(), kept.name.clone());
         out = Some(f(&mut kept)?);
+        changed = before != (kept.look.clone(), kept.name.clone());
         kept.put(settings);
         Ok(())
     })
     .await?;
     let out = out.ok_or_else(|| ApiError::internal("the change to your agent wasn't made"))?;
     app.publish(ServerEvent::Settings);
+    if changed {
+        let app = app.clone();
+        tokio::spawn(async move { crate::hosted::character_changed(&app).await });
+    }
     Ok(out)
 }
 
@@ -781,7 +789,8 @@ pub async fn choose_first(app: &Shared, change: FirstSkillIn) -> ApiResult<First
     first_choice(app).await
 }
 
-/// The Your agent page: its character, what it knows, and Fits you.
+/// The Your agent page: its character, what it knows, and Fits you. Verified
+/// scores and the page come with signing in to kelve.ai (`hosted`).
 pub async fn page(app: &Shared) -> ApiResult<YourAgentView> {
     let mut conn = app.db.acquire().await?;
     let fits_ready = kelve_store::checking::pairs_ready(&mut conn).await?;

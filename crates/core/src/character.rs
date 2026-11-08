@@ -1,5 +1,6 @@
 //! The person's agent as a character: one pixel framework for every
-//! character, so one looks the same wherever kelve draws it.
+//! character, so one looks the same in kelve, on a public page and in a
+//! link's preview.
 //!
 //! Every character is drawn on the same grid, 24 pixels wide and 27 tall, in
 //! layers that move the same way: `base` bobs, `eyes` and `shut` blink,
@@ -22,6 +23,9 @@ use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use crate::redact::redact;
+
+mod letters;
+pub use letters::{Letters, MOST_COLOURS as MOST_PAGE_COLOURS};
 
 /// The grid every character is drawn on.
 pub const WIDTH: usize = 24;
@@ -639,6 +643,33 @@ impl Picture {
             .filter(|(_, p)| p.is_some())
             .map(|(i, _)| (i % WIDTH) as i32)
             .min()
+    }
+
+    /// The picture standing still, as a link's preview draws it: what
+    /// colour each pixel is, `#rrggbb`, and how opaque, row by row, `None`
+    /// where there's nothing. The eyes are open and the arms down, drawn in
+    /// the order [`Picture::svg`] draws them.
+    pub fn still(&self, colours: &Colours) -> Vec<Vec<Option<(String, f64)>>> {
+        let mut grid = vec![vec![None; WIDTH]; HEIGHT];
+        for layer in [
+            Layer::Legs,
+            Layer::Base,
+            Layer::Eyes,
+            Layer::Light,
+            Layer::ArmLeftDown,
+            Layer::ArmRightDown,
+        ] {
+            for (i, paint) in self.layers[layer.index()].iter().enumerate() {
+                if let Some(paint) = paint {
+                    let fill = match &paint.colour {
+                        Colour::Role(role) => colours.of(*role),
+                        Colour::Hex(h) => h.clone(),
+                    };
+                    grid[i / WIDTH][i % WIDTH] = Some((fill, paint.opacity.unwrap_or(1.0)));
+                }
+            }
+        }
+        grid
     }
 
     /// The picture as an SVG, its layers in named groups (`base`, `eyes`,
@@ -1997,6 +2028,12 @@ mod tests {
         assert_eq!(shown.name, "");
         v["layers"]["tail"] = json!(["b"]);
         assert!(super::shown(&v.to_string(), &["palette"]).is_err());
+        let blob = character(GHOST).unwrap();
+        let still = blob.picture().still(&Robot::default().colours);
+        assert_eq!((still.len(), still[0].len()), (HEIGHT, WIDTH));
+        // Its open eyes, in the robot's eye colour; nothing in a corner.
+        assert_eq!(still[11][10], Some(("#9ff5d6".to_string(), 1.0)));
+        assert_eq!(still[0][0], None);
     }
 
     #[test]

@@ -1,7 +1,8 @@
 // A verified run (boards RunProgress and RunResult): while it goes, a square
 // for each task as it comes out, the robot working, and a way to cancel; once
 // it's done, how many tasks came out better, the gain and how sure it is, and
-// whether it's shared at its own link or kept private.
+// whether it's shared at its own link or kept private, and whether a shared
+// score shows on your page.
 
 import { useEffect, useState } from 'react'
 import { del } from '../../api/client'
@@ -153,6 +154,10 @@ function gainOf(s: ScoreView) {
 function Result({ score: start, example }: { score: ScoreView; example?: boolean }) {
   const hosted = useHosted()
   const [score, setScore] = useState(start)
+  // The run as it was kept shows first, then as kelve.ai has it now: whether
+  // it's shared follows.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setScore(start), [start.id, start.shown])
   const [kept, setKept] = useState(false)
   const [down, setDown] = useState(false)
   const [said, setSaid] = useState<string>()
@@ -169,6 +174,9 @@ function Result({ score: start, example }: { score: ScoreView; example?: boolean
       (e: Error) => setSaid(e.message),
     )
   const copy = () => void navigator.clipboard?.writeText(score.link).then(() => say('Link copied'), () => {})
+  // A shared score shows on your page too, while it's published.
+  const h = hosted.data
+  const page = h?.public ? h.page : null
   return (
     <div className="hs-screen wide">
       <section className="hs-score" aria-label="Your score">
@@ -199,7 +207,11 @@ function Result({ score: start, example }: { score: ScoreView; example?: boolean
         {said && <p className="hs-alert" role="alert">{said}</p>}
         {score.shown ? (
           <div className="hs-done" role="status">
-            <span>It’s shared. Anyone with its link can see the score.</span>
+            {page ? (
+              <span>It’s shared, at its own link and on <a className="go" href={page} target="_blank" rel="noreferrer">your page</a>.</span>
+            ) : (
+              <span>It’s shared. Anyone with its link can see the score.{h?.handle ? ' Your page isn’t published, so it doesn’t show there.' : ''}</span>
+            )}
             <Btn onClick={copy}>Copy link</Btn>
             <a className="btn btn-s" href={score.link} target="_blank" rel="noreferrer">Open {shortLink(score.link)}</a>
             <Btn kind="quiet" onClick={() => void share(false)}>Take it down</Btn>
@@ -214,7 +226,8 @@ function Result({ score: start, example }: { score: ScoreView; example?: boolean
           <>
             <p className="hs-quiet" role={down ? 'status' : undefined}>
               {down ? 'Taken down. Its link finds nothing now. ' : ''}
-              Sharing opens the score at its own link, for anyone who has it. Only the score shows, never your skills, your work or your agent.
+              Sharing opens the score at its own link, for anyone who has it.{' '}
+              {page ? 'It shows on your page too, with your agent. Never your skills or your work.' : 'Only the score shows, never your skills, your work or your agent.'}
             </p>
             <div className="hs-acts">
               <Btn kind="primary" size="large" onClick={() => void share(true)}>Share this score</Btn>

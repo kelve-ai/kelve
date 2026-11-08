@@ -1,13 +1,14 @@
-// kelve.ai in the example: Sam, signed in, with two shared scores and one
-// kept private, and a run of each kind to look at. `as` changes it:
-// `signed-out`, `sign-in` (the sheet open), `signing-in` (waiting), `going`
-// (a run under way), `no-runs` (today's used), `confirm` (Start the run
-// pressed), `subscription` (a service run locally, which takes a Claude
-// subscription too). Runs: 1 finished and verified, 2 going, 3 finished with no clear
+// kelve.ai in the example: Sam, signed in, with a page at kelve.ai/@sam
+// showing two shared scores, one kept private, and a run of each kind to
+// look at. `as` changes it: `signed-out`, `sign-in` (the sheet open),
+// `signing-in` (waiting), `taken` (the address someone has), `going` (a run
+// under way), `no-runs` (today's used), `confirm` (Start the run pressed),
+// `subscription` (a service run locally, which takes a Claude subscription
+// too). Runs: 1 finished and verified, 2 going, 3 finished with no clear
 // difference, 4 paused for the plan's limit. What's sent is answered by the
 // same address, read (`send`).
 
-import type { EstimateView, ExampleTaskView, HostedView, OfferView, RunView, ScoreSquare, ScoreView, TaskSquare } from '../api/types'
+import type { EstimateView, ExampleTaskView, HandleView, HostedView, OfferView, RunView, ScoreSquare, ScoreView, TaskSquare } from '../api/types'
 
 const AT = '2026-11-03T14:20:00.000Z'
 
@@ -52,6 +53,9 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
     available: true,
     signedIn: !out,
     waiting: as === 'signing-in',
+    handle: out ? null : 'sam',
+    page: out ? null : 'https://kelve.ai/@sam',
+    public: !out,
     runs: out ? null : { left: as === 'no-runs' ? 0 : 1, aDay: 1, more: MORE },
     going: as === 'going' ? '2' : null,
     keys: out ? [] : [{ provider: 'anthropic', name: 'Anthropic', kind: 'apiKey' }],
@@ -95,6 +99,10 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
     paying: offer.accepts[0],
     skills: offer.skills,
   }
+  const taken = as === 'taken'
+  const check: HandleView = taken
+    ? { handle: 'alex', available: false, why: 'Someone has that one.', instead: ['alex-agent', 'alexbuilds'] }
+    : { handle: 'sam', available: true, why: 'You can have that one.', instead: [] }
   const verified = score('s9', '1', 'Rust', 'Sonnet 5.6', 'bbbbbbbbbbsw', false)
   return {
     '/api/hosted': account,
@@ -105,6 +113,7 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
     ],
     '/api/hosted/offer': offer,
     '/api/hosted/runs': estimate,
+    '/api/hosted/handle/check': check,
     '/api/hosted/runs/1': run('1', 'finished', 'bbbbbbbbbbsw', verified),
     '/api/hosted/runs/2': run('2', 'running', 'bbsbwbrqqqqq', null),
     '/api/hosted/runs/2/confirm': run('2', 'queued', 'qqqqqqqqqqqq', null),
