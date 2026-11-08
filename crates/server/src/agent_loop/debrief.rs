@@ -964,7 +964,6 @@ pub async fn ask(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
         Ask {
             kind: kelve_core::instructions::DEBRIEF,
             about: format!("Debriefing {title}"),
-            idea: None,
             opened: h.opened,
             material,
             schema: schema(),

@@ -92,7 +92,7 @@ pub async fn counts(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Counts
 
 /// The ideas the person said they know, from a debrief.
 pub async fn known(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<String>>> {
-    Ok(Json(crate::spec::read(&app).never))
+    Ok(Json(crate::spec::read(&app)))
 }
 
 #[derive(Debug, Deserialize)]
@@ -106,10 +106,10 @@ pub async fn forget_known(
     _me: Me,
     Json(known): Json<Known>,
 ) -> ApiResult<Json<Vec<String>>> {
-    let mut spec = crate::spec::read(&app);
-    spec.never.retain(|i| *i != known.idea);
-    let spec = crate::spec::save(&app, spec)?;
+    let mut ideas = crate::spec::read(&app);
+    ideas.retain(|i| *i != known.idea);
+    let ideas = crate::spec::save(&app, ideas)?;
     app.publish(ServerEvent::Spec);
     app.publish(ServerEvent::Debriefs);
-    Ok(Json(spec.never))
+    Ok(Json(ideas))
 }

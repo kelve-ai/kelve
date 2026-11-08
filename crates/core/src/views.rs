@@ -213,7 +213,7 @@ pub enum ServerEvent {
     },
 }
 
-/// A job kept for the person's agent, as the reader lists them.
+/// A job kept for the person's agent, as `kelve kept` lists them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -224,8 +224,6 @@ pub struct Kept {
     pub kind: String,
     /// What it's for: "Debriefing kelve since main".
     pub about: String,
-    /// The idea it's for, by key, when it's for one.
-    pub idea: Option<String>,
     /// Whether the agent has it now.
     pub taken: bool,
 }
@@ -1432,10 +1430,6 @@ pub struct YourAgentView {
     pub fits_ready: u32,
     /// Whether there's past work Fits you can redo, or is redoing.
     pub fits_open: bool,
-    /// Verified scores, and whether each is on their page.
-    pub scores: Vec<ScoreRow>,
-    /// Their page, once it's published.
-    pub page: Option<String>,
 }
 
 /// How far along the way to proving a first skill is.
@@ -1599,21 +1593,4 @@ pub struct FitsPicked {
 pub struct FitsCloseness {
     pub skills: u32,
     pub standard: u32,
-}
-
-/// A verified score.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct ScoreRow {
-    pub id: String,
-    pub work: WorkKind,
-    /// The model it ran on, as people name it: "Sonnet 5.6".
-    pub model: String,
-    pub squares: Vec<ScoreSquare>,
-    pub at: Timestamp,
-    /// Whether it shows on the person's page.
-    pub shown: bool,
-    /// Whether a newer model has come out since.
-    pub stale: bool,
 }

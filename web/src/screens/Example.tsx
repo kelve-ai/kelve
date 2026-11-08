@@ -1,8 +1,7 @@
 // The app's own example, answered from what the sandbox recorded, with no
 // server: the states gallery and the screenshot tests draw every screen from
-// it. #/example alone is the example's home; #/example/moved a tab whose
-// thing was shown again in a newer one. `theme=light` or `theme=dark` after the
-// address draws it that way; `as=update` draws a newer
+// it. #/example alone is the example's home. `theme=light` or `theme=dark`
+// after the address draws it that way; `as=update` draws a newer
 // kelve out, in settings. kelve's screens under its header have their
 // addresses after #/example/ too (routes.ts), home as #/example/home, and
 // #/example/kit shows every control; `as=dialog` opens its dialog, and
@@ -17,10 +16,9 @@ import { Loading } from '../Loader'
 import { hrefOf, routeOf } from '../routes'
 import { Kit } from './Kit'
 import { Screen } from './Screen'
-import { Moved } from './Moved'
 
 /** The example's own screens: the rest are kelve's screens under its header, or its controls. */
-const OWN = ['', 'moved', 'kit']
+const OWN = ['', 'kit']
 
 /** The screen the example's address names. */
 function screenOf(hash: string): string {
@@ -72,6 +70,5 @@ export function Example() {
   if (route) return f ? <Screen route={route} example /> : <Loading />
   if (screen === 'kit') return <Kit />
   if (!f || bare) return <Loading />
-  if (screen === 'moved') return <Moved />
   return <Loading error="There’s no page here." />
 }

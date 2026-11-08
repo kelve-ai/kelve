@@ -187,15 +187,14 @@ impl Agent {
         match self {
             Agent::Claude | Agent::Qoder => vec![
                 ("UserPromptSubmit", None),
-                // And kelve's own open: what the session opened, to finish
-                // reading as its turn ends.
+                // And kelve's own open: the work the session handed over.
                 (
                     "PostToolUse",
                     Some("Read|Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__kelve__open"),
                 ),
                 ("PostToolUseFailure", None),
-                // A turn ends: what a hard stretch taught, asked once, and
-                // work to show, if it's done.
+                // A turn ends: the jobs waiting for the agent, and work to
+                // show, if it's done.
                 ("Stop", None),
             ],
             Agent::Qwen => vec![
@@ -1028,8 +1027,7 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
             .find_map(|t| patched(t).into_iter().next())
     });
     // kelve's own tools: what goes wrong there is kelve's to say, not a
-    // problem in the work. What its open opened is the session's, to finish
-    // reading.
+    // problem in the work. What its open handed over is the session's.
     if tool.to_lowercase().starts_with("mcp__kelve") {
         if tool == OPEN {
             m.what = "opened".into();

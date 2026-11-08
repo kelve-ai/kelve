@@ -8,8 +8,6 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Me, Opened, Settings } from './api/types'
 import { isSignedOut, listen, onSignedOut } from './api/client'
 import { SignedOut } from './screens/SignedOut'
-import { Moved } from './screens/Moved'
-import { isMoved, onMoved, showHere } from './tabs'
 import { Screen } from './screens/Screen'
 import { routeOf } from './routes'
 import { met } from './screens/agent/looks'
@@ -45,16 +43,9 @@ export function App() {
   return <Kelve />
 }
 
-/** Whether what this tab showed is open in a newer one. */
-function useMoved() {
-  const [moved, setMoved] = useState(isMoved)
-  useEffect(() => onMoved(() => setMoved(isMoved())), [])
-  return moved
-}
 
 function Kelve() {
   const out = useSignedOut()
-  const moved = useMoved()
   const me = useLoad<Me>('/api/me', ['settings', 'agent'])
   const settings = useLoad<Settings>('/api/settings', ['settings'])
   // How code and text are drawn, from settings.
@@ -75,7 +66,6 @@ function Kelve() {
   const known = !!me.data
   useEffect(() => (known ? listen() : undefined), [known])
   if (out) return <SignedOut />
-  if (moved) return <Moved showHere={showHere} />
   return <Shell />
 }
 

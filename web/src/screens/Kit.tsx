@@ -101,7 +101,7 @@ export function Kit() {
             <span>Put your skills in each agent’s skills folder</span>
           </div>
           <div className="kit-field">
-            <TextField label="Give it a name, if you like" value={name} onChange={setName} placeholder="Sam’s agent" maxLength={24} hint="Shown on your page, if you publish it." />
+            <TextField label="Give it a name, if you like" value={name} onChange={setName} placeholder="Sam’s agent" maxLength={24} hint="You can change it later." />
           </div>
           <div className="kit-field">
             <CopyLine text="claude mcp add --scope user kelve -- kelve mcp" />

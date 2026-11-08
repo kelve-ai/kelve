@@ -1,20 +1,18 @@
 //! kelve's hosted service, version 2 (docs/skills.md, "The hosted service
-//! and pages"): a person's account, their page's address, their agent's
-//! character, verified runs of their agent against a standard one, and the
-//! scores those runs give, which they choose to publish or not.
+//! and pages"): a person's account, verified runs of their agent against a
+//! standard one, and the scores those runs give, each with its own link,
+//! which they choose to share or keep private.
 //!
 //! Nothing of the person's work goes here. A verified run takes their
 //! skills, with secrets and paths stripped by kelve first, for that run
-//! only; the service deletes them as the run ends. A page shows the
-//! character, its name and the published scores, never skills or work.
+//! only; the service deletes them as the run ends. A score's page shows
+//! what the score says, never skills, work, or who the person is.
 //!
 //! The shapes keep to version 1's habits: the version in every URL, RFC
 //! 9457 problem details for errors, sentences people can read in every
 //! refusal, and the account's key as a bearer token.
 
-pub mod character;
 pub mod client;
-pub mod handle;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub mod sample;
@@ -25,8 +23,6 @@ pub mod tar;
 use kelve_core::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-pub use character::{Character, Palette};
-
 /// The version of the API this speaks, in every URL.
 pub const API: &str = "v2";
 
@@ -34,20 +30,6 @@ pub const API: &str = "v2";
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
-    /// Their page's address, `@{handle}`, once they've chosen one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub handle: Option<String>,
-    /// Their page's address in full, once they've chosen one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page: Option<String>,
-    /// What their agent is called on their page: "Sam’s agent".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Whether their page is public. Nothing is, until they publish.
-    pub public: bool,
-    /// Whether they've given their agent a character. Without one, the
-    /// page shows kelve's robot.
-    pub character: bool,
     /// The verified runs they may start today.
     pub runs: Allowance,
 }
@@ -67,21 +49,17 @@ pub struct Allowance {
 /// browser back to it, as version 1 does: [`crate::SignInCode`].
 pub use crate::SignInCode;
 
-/// What it gets for the code: a key of its own, and the page's address, if
-/// the account has chosen one.
+/// What it gets for the code: a key of its own.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignedIn {
     pub key: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub handle: Option<String>,
 }
 
+// Never the key.
 impl std::fmt::Debug for SignedIn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SignedIn")
-            .field("handle", &self.handle)
-            .finish_non_exhaustive()
+        f.debug_struct("SignedIn").finish_non_exhaustive()
     }
 }
 
@@ -89,48 +67,8 @@ impl std::fmt::Debug for SignedIn {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deleted {
-    /// Whether it had a page, which is gone.
-    pub page: bool,
     pub scores: u32,
 }
-
-/// A page's address to check, or to choose, as typed: in a body, never a
-/// path, so a secret pasted by mistake reaches no log.
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HandleAsk {
-    pub handle: String,
-}
-
-/// Whether an address can be had.
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HandleCheck {
-    /// The address as it would be kept: trimmed, in lower case.
-    pub handle: String,
-    pub available: bool,
-    /// What to change, when it can't be had, in a sentence: "Someone has
-    /// that one."
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub why: Option<String>,
-    /// Others like it that can be had, when someone has this one.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub instead: Vec<String>,
-}
-
-/// What the person changes about their page: its agent's name, and whether
-/// it's public.
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PageSettings {
-    /// None for "{Handle}’s agent".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    pub public: bool,
-}
-
-/// The longest an agent's name may be, in characters.
-pub const MOST_NAME: usize = 40;
 
 /// A kind of work tasks are set in: `rust`.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -459,7 +397,7 @@ pub struct RunStatus {
     pub paused: Option<Paused>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<RunResult>,
-    /// The score it made, once it's finished: what's published, if the
+    /// The score it made, once it’s finished: what’s shared, if the
     /// person chooses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score: Option<String>,
@@ -605,8 +543,8 @@ impl RunResult {
     }
 }
 
-/// A score: a finished run's result, with its own public link, published
-/// or not as the person chooses.
+/// A score: a finished run's result, with its own link, `/s/{id}`, public
+/// only once the person shares it.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Score {
@@ -614,10 +552,11 @@ pub struct Score {
     pub id: String,
     pub link: String,
     pub run: String,
+    /// Whether it's shared: its link opens for anyone. Until then, and once
+    /// it's taken down, the link finds nothing.
     pub published: bool,
-    /// Whether a later published score on the same kind didn't beat it by
-    /// more than its uncertainty, so the page shows this one with "no
-    /// meaningful change since".
+    /// Whether a later shared score on the same kind didn't beat it by more
+    /// than its uncertainty: "no meaningful change since".
     #[serde(default)]
     pub superseded: bool,
     pub result: RunResult,

@@ -45,7 +45,12 @@ mod itself {
         let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let root = crate::git::root_of(here).expect("a repo");
         let started = std::time::Instant::now();
-        let walked = crate::walk::walk(&root).expect("walked");
+        let walked = crate::walk::walk_within(
+            &root,
+            crate::walk::MAX_FILES,
+            std::time::Duration::from_secs(600),
+        )
+        .expect("walked");
         let (mut read, mut skipped, mut lines) = (0, 0, 0);
         for file in &walked.files {
             match crate::read::read(&root, &file.rel) {

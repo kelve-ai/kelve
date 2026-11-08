@@ -121,7 +121,7 @@ async fn next_loop(app: &Shared, caller: &Caller) -> Option<Job> {
         if LOOP.contains(&job.kind.as_str()) {
             return Some(job);
         }
-        agent::put_aside(app, job.job).await.unwrap();
+        common::put_aside(app, job.job).await;
     }
 }
 
@@ -744,7 +744,7 @@ async fn a_correction_while_the_agent_works_is_learned_from() {
     // The debrief of what it handed over comes first; then learning.
     let debrief = next_loop(&app, &common::caller()).await.unwrap();
     assert_eq!(debrief.kind, "debrief");
-    agent::put_aside(&app, debrief.job).await.unwrap();
+    common::put_aside(&app, debrief.job).await;
     let job = next_loop(&app, &common::caller())
         .await
         .expect("a learn job");

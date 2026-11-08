@@ -1,8 +1,8 @@
 //! The work kelve asks the person's agent to do: added once by key, taken
 //! by the agent one at a time, the most wanted first, and answered. A job
 //! the agent took and never answered goes back after a while; one answered
-//! wrongly twice is put aside. One the person takes off the list is put
-//! aside too, and stays so until they put it back themselves.
+//! wrongly twice is put aside. One kelve takes off the list, as a check
+//! that's stopped or a question forgotten, is put aside too, and stays so.
 
 use crate::{Conn, Result, now};
 
@@ -18,8 +18,8 @@ pub const MOST_TRIES: i64 = 2;
 /// that asked for it runs again.
 const KEEP_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// How long a job the person took off the list is kept, so asking for it
-/// again doesn't put it back: a month.
+/// How long a job taken off the list is kept, so asking for it again
+/// doesn't put it back: a month.
 const KEEP_OFF_MS: i64 = 30 * KEEP_MS;
 
 /// A job for the agent, as it's added.
@@ -28,7 +28,6 @@ pub struct New {
     pub key: String,
     pub kind: String,
     pub about: String,
-    pub idea: Option<String>,
     pub opened: Option<i64>,
     pub material: String,
     pub schema: String,
@@ -47,7 +46,6 @@ pub struct Ask {
     pub key: String,
     pub kind: String,
     pub about: String,
-    pub idea: Option<String>,
     pub opened: Option<i64>,
     pub material: String,
     pub schema: String,
@@ -62,13 +60,13 @@ pub struct Ask {
     pub tries: i64,
     pub last_error: Option<String>,
     pub created_at: i64,
-    /// When the person took it off the list: put aside until they put it back.
+    /// When it was taken off the list: put aside for good.
     pub taken_off_at: Option<i64>,
     /// Where it goes on the list: the id of the job it finishes.
     pub place: Option<i64>,
 }
 
-const COLUMNS: &str = "id, key, kind, about, idea, opened, material, schema, resume_kind, \
+const COLUMNS: &str = "id, key, kind, about, opened, material, schema, resume_kind, \
     resume_key, resume_payload, priority, state, answer, model, agent, tries, last_error, created_at, \
     taken_off_at, place";
 
@@ -80,7 +78,7 @@ const ORDER: &str = "priority >= 0,
     priority, coalesce(place, id), id";
 
 /// Adds a job, unless one is kept under its key: a job put aside is asked
-/// for afresh, but for one the person took off the list, which stays put
+/// for afresh, but for one taken off the list, which stays put
 /// aside; and one waiting moves up when it's now wanted sooner. A job
 /// two things need, as a file both read, is for the one that asked last,
 /// so it goes with what was opened last, and its answer carries on for it:
@@ -89,11 +87,11 @@ const ORDER: &str = "priority >= 0,
 /// Whether it's new.
 pub async fn add(conn: &mut Conn, new: &New) -> Result<bool> {
     let done = sqlx::query(
-        "insert into asks (key, kind, about, idea, opened, material, schema, resume_kind,
+        "insert into asks (key, kind, about, opened, material, schema, resume_kind,
                            resume_key, resume_payload, priority, place)
-         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
-                 min(?11, coalesce((select priority from asks where key = ?12), ?11)),
-                 (select coalesce(place, id) from asks where key = ?12))
+         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+                 min(?10, coalesce((select priority from asks where key = ?11), ?10)),
+                 (select coalesce(place, id) from asks where key = ?11))
          on conflict (key) do update set
            state = case when asks.state = 'dropped' and asks.taken_off_at is null then 'waiting' else asks.state end,
            tries = case when asks.state = 'dropped' and asks.taken_off_at is null then 0 else asks.tries end,
@@ -107,7 +105,6 @@ pub async fn add(conn: &mut Conn, new: &New) -> Result<bool> {
     .bind(&new.key)
     .bind(&new.kind)
     .bind(&new.about)
-    .bind(&new.idea)
     .bind(new.opened)
     .bind(&new.material)
     .bind(&new.schema)
@@ -148,16 +145,15 @@ pub async fn take(conn: &mut Conn, agent: &str) -> Result<Option<Ask>> {
     take_for(conn, agent, None, After::default()).await
 }
 
-/// The job an agent just answered, by the key its answer resumes and the
-/// idea it's about: its next job is the same file's, or the same idea's.
+/// The job an agent just answered, by the key its answer resumes: its next
+/// job is the same file's.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct After<'a> {
     pub resume_key: Option<&'a str>,
-    pub idea: Option<&'a str>,
 }
 
 /// Takes the next job, as `take` does. After a job it answered, the next job
-/// for the same file, or the same idea, comes first, so one agent takes a piece
+/// for the same file comes first, so one agent takes a piece
 /// of work straight on (Nathan, 29 October). An agent asked to do what's
 /// waiting for one thing opened, by its number, takes only its jobs.
 pub async fn take_for(
@@ -168,8 +164,8 @@ pub async fn take_for(
 ) -> Result<Option<Ask>> {
     let now = now();
     let_go_of_lapsed(conn).await?;
-    // A job's file, as its resume key ends: `:12:src/retry.rs`; or its idea.
-    let same = "coalesce(coalesce(substr(resume_key, instr(resume_key, ':')), '') = ?3, 0) or coalesce(idea = ?4, 0)";
+    // A job's file, as its resume key ends: `:12:src/retry.rs`.
+    let same = "coalesce(coalesce(substr(resume_key, instr(resume_key, ':')), '') = ?3, 0)";
     let order = ORDER.replacen(
         "priority >= 0,",
         &format!("priority >= 0, not ({same}),"),
@@ -178,14 +174,13 @@ pub async fn take_for(
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update asks set state = 'taken', taken_at = ?1, agent = ?2
           where id = (select id from asks where state = 'waiting'
-                         and (?5 is null or opened = ?5)
+                         and (?4 is null or opened = ?4)
                        order by {order} limit 1)
           returning {COLUMNS}"
     )))
     .bind(now)
     .bind(agent)
     .bind(after.resume_key.and_then(file_of))
-    .bind(after.idea)
     .bind(only)
     .fetch_optional(&mut *conn)
     .await?)
@@ -243,8 +238,8 @@ pub async fn wrong(conn: &mut Conn, id: i64, why: &str) -> Result<bool> {
     Ok(tries >= MOST_TRIES)
 }
 
-/// Puts a job aside: the person took it off the list. Asked for again, it
-/// stays aside, until they put it back. Whether it was on the list.
+/// Puts a job aside: it's taken off the list, as a check that's stopped.
+/// Asked for again, it stays aside. Whether it was on the list.
 pub async fn drop(conn: &mut Conn, id: i64) -> Result<bool> {
     let done = sqlx::query(
         "update asks set state = 'dropped', taken_off_at = ?2, taken_at = null
@@ -255,22 +250,6 @@ pub async fn drop(conn: &mut Conn, id: i64) -> Result<bool> {
     .execute(&mut *conn)
     .await?;
     Ok(done.rows_affected() > 0)
-}
-
-/// Moves the jobs for an idea, or for what's open, up the list: the person
-/// is looking at it now. Only ever up: a Do next said for one of them
-/// stays ahead of the rest.
-pub async fn hurry(conn: &mut Conn, idea: Option<&str>, opened: Option<i64>) -> Result<()> {
-    sqlx::query(
-        "update asks set priority = 0
-          where priority > 0 and state in ('waiting', 'taken')
-            and ((?1 is not null and idea = ?1) or (?2 is not null and opened = ?2))",
-    )
-    .bind(idea)
-    .bind(opened)
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
 }
 
 /// Moves some jobs to the front of the list: the person said do these next.
@@ -331,7 +310,7 @@ pub async fn waiting(conn: &mut Conn) -> Result<i64> {
 }
 
 /// Forgets answers taken up long enough ago, and jobs put aside: those
-/// the person took off the list after a month.
+/// taken off the list after a month.
 pub async fn sweep(conn: &mut Conn) -> Result<()> {
     sqlx::query(
         "delete from asks where state in ('answered', 'dropped')
@@ -433,7 +412,6 @@ mod tests {
             key: key.into(),
             kind: "read".into(),
             about: format!("Reading {key}"),
-            idea: None,
             opened: Some(1),
             material: "{}".into(),
             schema: "{}".into(),
@@ -459,7 +437,6 @@ mod tests {
         // given b.rs's check, straight on.
         let after = After {
             resume_key: Some("read.file:12:b.rs"),
-            ..After::default()
         };
         let next = take_for(&mut conn, "claude-code", None, after)
             .await
@@ -472,34 +449,6 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(next.key, "12:a.rs");
-    }
-
-    #[tokio::test]
-    async fn the_agent_that_answered_for_an_idea_takes_its_next_job_first() {
-        let pool = crate::memory().await.unwrap();
-        let mut conn = pool.acquire().await.unwrap();
-        let about = |key: &str, idea: &str| New {
-            kind: "write".into(),
-            idea: Some(idea.into()),
-            resume_key: Some(format!("entry.write:{idea}")),
-            ..new(key, 2)
-        };
-        add(&mut conn, &about("write backoff", "kelve:backoff"))
-            .await
-            .unwrap();
-        add(&mut conn, &about("fix jitter", "kelve:jitter"))
-            .await
-            .unwrap();
-        // The agent that traced Jitter writes it next, ahead of the rest.
-        let after = After {
-            resume_key: Some("entry.relate:kelve:jitter"),
-            idea: Some("kelve:jitter"),
-        };
-        let next = take_for(&mut conn, "claude-code", None, after)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(next.key, "fix jitter");
     }
 
     #[tokio::test]
@@ -592,12 +541,6 @@ mod tests {
             keys(open(&mut conn).await.unwrap())[0],
             "older, asked first"
         );
-        // Looking at what it's in moves that up, but never undoes the Do next.
-        hurry(&mut conn, None, Some(older)).await.unwrap();
-        assert_eq!(
-            keys(open(&mut conn).await.unwrap())[0],
-            "older, asked first"
-        );
     }
 
     #[tokio::test]
@@ -622,14 +565,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn what_the_person_takes_off_stays_off_until_they_put_it_back() {
+    async fn what_is_taken_off_stays_off() {
         let pool = crate::memory().await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         add(&mut conn, &new("a.rs", 2)).await.unwrap();
         let a = by_key(&mut conn, "a.rs").await.unwrap().unwrap();
         assert!(drop(&mut conn, a.id).await.unwrap());
         assert!(!drop(&mut conn, a.id).await.unwrap(), "already off");
-        // Asked for again by the work, or opened again: it stays off.
+        // Asked for again by the work: it stays off.
         add(&mut conn, &new("a.rs", 0)).await.unwrap();
         assert_eq!(
             by_key(&mut conn, "a.rs").await.unwrap().unwrap().state,

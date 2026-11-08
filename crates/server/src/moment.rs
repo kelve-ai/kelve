@@ -39,9 +39,6 @@ pub struct MomentIn {
     /// knowing when the same thing passes.
     #[serde(default)]
     pub command: Option<String>,
-    /// What failed, as the tool said it.
-    #[serde(default)]
-    pub problem: Option<String>,
     /// The agent, as its hook names it.
     #[serde(default)]
     pub agent: Option<String>,

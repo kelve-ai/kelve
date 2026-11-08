@@ -1,5 +1,5 @@
 /* kelve's look, in one stylesheet, for every page outside the app: kelve.ai
-   (kelve-site) and the pages kelve-graph serves there (/@sam, /s/<id>).
+   (kelve-site) and the pages kelve-graph serves there (/s/<id>, /b/<kind>).
    The canvas's tokens (STYLE.css) under the app's names (web/src/styles/
    app.css), light and dark; type; the controls; the squares; the site's
    header and footer; and how characters move, as kelve-core draws them.

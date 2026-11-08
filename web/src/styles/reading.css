@@ -54,7 +54,7 @@
 .hunk-h .p{margin:0;font-family:var(--mono);font-size:12px;line-height:18px;color:var(--ink-2);overflow-wrap:anywhere;min-width:0}
 .hunk-h .whole{margin-left:auto}
 .hunk-h .wd{font-size:12.5px;color:var(--quiet)}
-.ln{display:grid;grid-template-columns:48px 16px minmax(0,1fr);font-family:var(--mono);font-size:13px;line-height:21px;font-weight:450;scroll-margin:64px;transition:background .12s ease,opacity .15s ease}
+.ln{display:grid;grid-template-columns:48px 16px minmax(0,1fr);font-family:var(--mono);font-size:13px;line-height:21px;font-weight:450;scroll-margin:64px;transition:background .12s ease}
 .ln .num{text-align:right;padding-right:6px;font-size:11.5px;color:var(--line-n);user-select:none}
 .ln .mk{text-align:center;font-size:12px;user-select:none}
 .ln .tx{white-space:pre-wrap;overflow-wrap:anywhere;padding-right:20px;min-width:0}
@@ -68,10 +68,12 @@
 .ln.you .mk{color:var(--ochre)}
 /* The lines a link leads to: a bar in the accent, where the thread lands, and
    their numbers in it. Their own colours, added or taken out, stay; while a
-   link is live the rest of the code steps back, so they read first. */
+   link is live the rest of the code steps back to plain secondary text, still
+   readable, so they read first. */
 .ln.hot{box-shadow:inset 3px 0 0 var(--accent)}
 .ln.hot .num{color:var(--accent-ink);font-weight:600}
-.hunks:has(.ln.hot) .ln:not(.hot),.hunks:has(.ln.hot) .foldr{opacity:.38}
+.hunks:has(.ln.hot) .ln:not(.hot) .tx,.hunks:has(.ln.hot) .ln:not(.hot) .tx *,.hunks:has(.ln.hot) .ln:not(.hot) .mk{color:var(--quiet)!important;font-style:normal}
+.hunks:has(.ln.hot) .ln:not(.hot).add,.hunks:has(.ln.hot) .ln:not(.hot).del,.hunks:has(.ln.hot) .ln:not(.hot).you{background:transparent}
 /* Room to bring any line level with its link */
 @media (min-width:1000px){.vw:not(.full) .hunks{padding-bottom:70vh}}
 .foldr{padding:5px 0 5px 64px}

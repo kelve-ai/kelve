@@ -1,7 +1,7 @@
 //! kelve.ai from the app, under `/api/hosted`: signing in and out,
-//! deleting the account, the page's address, publishing the page and its
-//! scores, the person's provider keys, and verified runs, from the offer
-//! to the score. Only the person asks: every route takes `Me`.
+//! deleting the account, sharing a score at its own link or taking it down,
+//! the person's provider keys, and verified runs, from the offer to the
+//! score. Only the person asks: every route takes `Me`.
 //!
 //! Signing in follows RFC 8252, as signing in to the shared graph did: kelve
 //! listens on a port of its own for one sign-in, sends the person's
@@ -17,13 +17,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use kelve_core::hosted::{
-    AgentChoice, CredentialKind, EstimateView, ExampleCheckView, ExampleTaskView, HandleView,
-    HostedView, KindChoice, ModelChoice, OfferView, RunView, ScoreView, TaskSquare,
-    credential_problem, provider_name,
+    AgentChoice, CredentialKind, EstimateView, ExampleCheckView, ExampleTaskView, HostedView,
+    KindChoice, ModelChoice, OfferView, RunView, ScoreView, TaskSquare, credential_problem,
+    provider_name,
 };
 use kelve_core::views::{HostedSignIn, ServerEvent};
 use kelve_graph_api::v2::client::Client;
-use kelve_graph_api::v2::{self as v2, handle, tar};
+use kelve_graph_api::v2::{self as v2, tar};
 use kelve_graph_api::{SignInCode, pkce_challenge};
 use serde::Deserialize;
 use tokio::sync::oneshot;
@@ -132,8 +132,8 @@ pub async fn sign_out(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Host
     Ok(Json(hosted::view(&app).await?))
 }
 
-/// Deletes the account on kelve.ai, with its page, character and scores,
-/// then forgets its key here. If kelve.ai can't be reached, nothing is
+/// Deletes the account on kelve.ai, with its scores, then forgets its key
+/// here. If kelve.ai can't be reached, nothing is
 /// forgotten, so the person can try again.
 pub async fn delete_account(State(app): State<Shared>, _me: Me) -> ApiResult<Json<HostedView>> {
     let Some(c) = hosted::client(&app).await? else {
@@ -152,74 +152,7 @@ pub async fn delete_account(State(app): State<Shared>, _me: Me) -> ApiResult<Jso
     Ok(Json(hosted::view(&app).await?))
 }
 
-// ---------------------------------------------------------------- the page
-
-#[derive(Debug, Deserialize)]
-pub struct HandleIn {
-    handle: String,
-}
-
-/// Whether an address can be had, as it's typed: the rules anyone can
-/// check first, then kelve.ai.
-pub async fn check_handle(
-    State(app): State<Shared>,
-    _me: Me,
-    Json(ask): Json<HandleIn>,
-) -> ApiResult<Json<HandleView>> {
-    if let Err(why) = handle::check(&ask.handle) {
-        return Ok(Json(HandleView {
-            handle: handle::normal(&ask.handle),
-            available: false,
-            why: Some(why.into()),
-            instead: Vec::new(),
-        }));
-    }
-    let c = hosted::signed_in(&app).await?;
-    let c = c.check_handle(&ask.handle).await.map_err(said)?;
-    Ok(Json(HandleView {
-        handle: c.handle,
-        available: c.available,
-        why: c.why,
-        instead: c.instead,
-    }))
-}
-
-/// Takes an address for the person's page.
-pub async fn choose_handle(
-    State(app): State<Shared>,
-    _me: Me,
-    Json(ask): Json<HandleIn>,
-) -> ApiResult<Json<HostedView>> {
-    if let Err(why) = handle::check(&ask.handle) {
-        return Err(ApiError::bad_request(why));
-    }
-    let c = hosted::signed_in(&app).await?;
-    let a = c.choose_handle(&ask.handle).await.map_err(said)?;
-    if let Some(mut held) = hosted::account(&app).await? {
-        held.handle = a.handle;
-        hosted::keep_account(&app, Some(&held)).await?;
-    }
-    app.publish(ServerEvent::Settings);
-    Ok(Json(hosted::view(&app).await?))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct PageIn {
-    public: bool,
-}
-
-/// Publishes the page, with the agent's character and name as they are
-/// now, or takes it down.
-pub async fn set_page(
-    State(app): State<Shared>,
-    _me: Me,
-    Json(page): Json<PageIn>,
-) -> ApiResult<Json<HostedView>> {
-    let c = hosted::signed_in(&app).await?;
-    hosted::set_page(&app, &c, page.public).await?;
-    app.publish(ServerEvent::Settings);
-    Ok(Json(hosted::view(&app).await?))
-}
+// ---------------------------------------------------------------- scores
 
 /// The account's scores, newest first.
 pub async fn scores(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<ScoreView>>> {
@@ -235,8 +168,8 @@ pub struct ShownIn {
     shown: bool,
 }
 
-/// Puts a score on the page, or takes it off. Putting one on publishes
-/// the page, with the agent's character and name.
+/// Shares a score at its own link, or takes it down. Only the score goes:
+/// nothing of the person or their agent.
 pub async fn show_score(
     State(app): State<Shared>,
     _me: Me,
@@ -244,18 +177,6 @@ pub async fn show_score(
     Json(shown): Json<ShownIn>,
 ) -> ApiResult<Json<ScoreView>> {
     let c = hosted::signed_in(&app).await?;
-    if shown.shown {
-        let a = c.account().await.map_err(said)?;
-        if a.handle.is_some() && !a.public {
-            hosted::set_page(&app, &c, true).await?;
-        } else if a.public {
-            // Sent again, in case the agent changed since.
-            let (look, _) = hosted::look_and_name(&app).await;
-            c.set_character(&hosted::character(&app, &look))
-                .await
-                .map_err(said)?;
-        }
-    }
     let s = c
         .publish(&id, shown.shown)
         .await
@@ -752,10 +673,7 @@ async fn signed_in(State(w): State<Arc<Waiting>>, Query(back): Query<Back>) -> R
             };
             match w.service.exchange(&asked).await {
                 Ok(signed) => {
-                    let account = Account {
-                        key: signed.key,
-                        handle: signed.handle,
-                    };
+                    let account = Account { key: signed.key };
                     match hosted::keep_account(&w.app, Some(&account)).await {
                         Ok(()) => {
                             tracing::info!("signed in to kelve.ai");
@@ -787,7 +705,7 @@ async fn signed_in(State(w): State<Arc<Waiting>>, Query(back): Query<Back>) -> R
 
 /// The browser tab the sign-in ended in: the person's agent, and a line.
 async fn page(w: &Waiting, status: StatusCode, said: &str) -> Response {
-    let (look, _) = hosted::look_and_name(&w.app).await;
+    let look = hosted::look(&w.app).await;
     (
         status,
         [

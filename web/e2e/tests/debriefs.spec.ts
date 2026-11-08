@@ -299,7 +299,8 @@ test('the lines a link leads to keep their own colours, with a bar beside them, 
   // Added, so still tinted green, not the accent; the accent is the bar.
   await expect(hot).toHaveCSS('background-color', 'rgba(63, 143, 79, 0.07)')
   await expect(hot).toHaveCSS('box-shadow', /inset/)
-  await expect(code.locator('.ln:not(.hot)').first()).toHaveCSS('opacity', '0.38')
+  // The rest steps back to plain secondary text, with no tint, readable still.
+  await expect(code.locator('.ln.add:not(.hot)').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
 test('what you corrected comes first: teach it as it stands, or say only here', async ({ page }) => {

@@ -99,7 +99,6 @@ pub fn router(app: Shared) -> Router {
 async fn start(config: Config) -> Result<Shared, ServeError> {
     let db = kelve_store::open(&config.store).await?;
     kelve_store::migrate_file(&db, &config.store).await?;
-    spec::settle(&config.data);
     let app = App::new(config, db).await?;
     problems::watch(&app.config.data);
     pipeline::start(&app);

@@ -524,11 +524,7 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
     .unwrap()
     .0;
     assert!(!v.ideas[0].new_to_you);
-    assert!(
-        kelve_server::spec::read(&app)
-            .never
-            .contains(&"Exponential backoff".to_string())
-    );
+    assert!(kelve_server::spec::read(&app).contains(&"Exponential backoff".to_string()));
 
     let kinds: Vec<String> = jobs(&app).await.into_iter().map(|(k, _)| k).collect();
     assert_eq!(kinds, ["v2.research", "v2.explain"]);

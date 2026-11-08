@@ -588,8 +588,10 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
 
     // What it rests on, with what the person knows already, and what was
     // explained.
-    let spec = crate::spec::read(app);
-    let known: HashSet<String> = spec.never.iter().map(|n| store::idea_key(n)).collect();
+    let known: HashSet<String> = crate::spec::read(app)
+        .iter()
+        .map(|n| store::idea_key(n))
+        .collect();
     // The same idea for the same code is explained once: whichever
     // debrief asked first.
     view.ideas = Vec::new();
@@ -1320,14 +1322,13 @@ pub async fn know(app: &Shared, idea: &str) -> ApiResult<()> {
     if idea.is_empty() {
         return Err(ApiError::bad_request("Say which idea you know."));
     }
-    let mut spec = crate::spec::read(app);
-    if !spec
-        .never
+    let mut known = crate::spec::read(app);
+    if !known
         .iter()
         .any(|n| store::idea_key(n) == store::idea_key(idea))
     {
-        spec.never.push(idea.to_string());
-        crate::spec::save(app, crate::spec::tidied(spec))?;
+        known.push(idea.to_string());
+        crate::spec::save(app, known)?;
     }
     app.publish(ServerEvent::Spec);
     app.publish(ServerEvent::Debriefs);
