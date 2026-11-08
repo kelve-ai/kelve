@@ -5,7 +5,7 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use chrono::FixedOffset;
+use chrono::{FixedOffset, Timelike};
 
 use crate::crypto::Key;
 
@@ -33,6 +33,10 @@ pub struct Config {
     pub endpoints: Endpoints,
     /// The person's time zone, as an offset from UTC: what "today" means.
     pub offset: FixedOffset,
+    /// The hour, in the person's time zone, from which the day's work is
+    /// offered for its debrief (`KELVE_EVENING_HOUR`, else 17): until then,
+    /// work handed over waits for it.
+    pub evening: u32,
     /// Claude Code's folder, whose settings hold the hook that gives it the
     /// person's skills (`KELVE_CLAUDE_DIR`, else Claude Code's own
     /// `CLAUDE_CONFIG_DIR`, else `~/.claude`).
@@ -57,6 +61,10 @@ pub struct Config {
 
 /// kelve's hosted service.
 pub const REAL_GRAPH: &str = "https://graph.kelve.ai";
+
+/// The hour the day's work is offered for its debrief, unless set: 5pm, at
+/// the end of a working day rather than in the middle of it.
+pub const EVENING: u32 = 17;
 
 impl std::fmt::Debug for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -166,6 +174,17 @@ impl Config {
                 })?,
             None => *chrono::Local::now().offset(),
         };
+        let evening = match var("KELVE_EVENING_HOUR") {
+            Some(h) => h
+                .parse::<u32>()
+                .ok()
+                .filter(|h| *h < 24)
+                .ok_or(ConfigError::Invalid {
+                    name: "KELVE_EVENING_HOUR",
+                    why: "use an hour from 0 to 23, like 17 for 5pm".into(),
+                })?,
+            None => EVENING,
+        };
         let claude_dir = var("KELVE_CLAUDE_DIR")
             .or_else(|| var("CLAUDE_CONFIG_DIR"))
             .map(PathBuf::from)
@@ -204,6 +223,7 @@ impl Config {
             secret_file,
             endpoints,
             offset,
+            evening,
         })
     }
 
@@ -229,6 +249,12 @@ impl Config {
     /// Today, in the person's time zone.
     pub fn today(&self) -> chrono::NaiveDate {
         chrono::Utc::now().with_timezone(&self.offset).date_naive()
+    }
+
+    /// Whether it's the evening yet, in the person's time zone: when the
+    /// day's work is offered for its debrief.
+    pub fn evening_now(&self) -> bool {
+        chrono::Utc::now().with_timezone(&self.offset).hour() >= self.evening
     }
 
     /// The day a moment falls on, in the person's time zone.
@@ -410,6 +436,8 @@ pub fn test_config() -> Config {
         },
         offset: FixedOffset::east_opt(0)
             .unwrap_or_else(|| *chrono::Utc::now().fixed_offset().offset()),
+        // The day's work is offered whenever a test runs.
+        evening: 0,
         // Never the person's own Claude Code settings.
         claude_dir: data.join("claude"),
         agents_home: data.join("home"),

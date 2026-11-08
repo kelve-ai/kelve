@@ -301,7 +301,7 @@ test('every line of a file is coloured, the lines it took out as well as those i
   await expect(code.locator('.ln .tx:not(.code)')).toHaveCount(0)
 })
 
-test('the lines a link leads to keep their own colours, with a bar beside them, and the rest steps back', async ({ page }) => {
+test('the lines a link leads to keep their own colours, with a bar beside them, and so does the rest', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/debrief/1')
   const code = page.getByRole('complementary', { name: 'The code' })
@@ -312,8 +312,10 @@ test('the lines a link leads to keep their own colours, with a bar beside them, 
   // Added, so still tinted green, not the accent; the accent is the bar.
   await expect(hot).toHaveCSS('background-color', 'rgba(63, 143, 79, 0.07)')
   await expect(hot).toHaveCSS('box-shadow', /inset/)
-  // The rest steps back to plain secondary text, with no tint, readable still.
-  await expect(code.locator('.ln.add:not(.hot)').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // The rest keeps its colours too, and has no bar.
+  const rest = code.locator('.ln.add:not(.hot)').first()
+  await expect(rest).toHaveCSS('background-color', 'rgba(63, 143, 79, 0.07)')
+  await expect(rest).toHaveCSS('box-shadow', 'none')
 })
 
 test('what you corrected comes first: teach it as it stands, or say only here', async ({ page }) => {

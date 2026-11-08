@@ -70,13 +70,10 @@
 .ln.you{background:rgba(242,182,50,.20)}
 .ln.you .mk{color:var(--ochre)}
 /* The lines a link leads to: a bar in the accent, where the thread lands, and
-   their numbers in it. Their own colours, added or taken out, stay; while a
-   link is live the rest of the code steps back to plain secondary text, still
-   readable, so they read first. */
+   their numbers in it. Every line keeps its own colours, added or taken out,
+   so the code around them reads as it always does. */
 .ln.hot{box-shadow:inset 3px 0 0 var(--accent)}
 .ln.hot .num{color:var(--accent-ink);font-weight:600}
-.hunks:has(.ln.hot) .ln:not(.hot) .tx,.hunks:has(.ln.hot) .ln:not(.hot) .tx *,.hunks:has(.ln.hot) .ln:not(.hot) .mk{color:var(--quiet)!important;font-style:normal}
-.hunks:has(.ln.hot) .ln:not(.hot).add,.hunks:has(.ln.hot) .ln:not(.hot).del,.hunks:has(.ln.hot) .ln:not(.hot).you{background:transparent}
 /* Room to bring any line level with its link */
 @media (min-width:1000px){.vw:not(.full) .hunks{padding-bottom:70vh}}
 .foldr{padding:5px 0 5px 64px}

@@ -64,6 +64,8 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
       KELVE_DATA: join(dir, 'data'),
       KELVE_SECRET_FILE: secretFile,
       KELVE_UTC_OFFSET_MINUTES: '0',
+      // Debriefs come whenever a test runs, not only in the evening.
+      KELVE_EVENING_HOUR: '0',
       KELVE_GRAPH_URL: graph,
       // Its own Claude Code settings: kelve's hook never touches the person's.
       KELVE_CLAUDE_DIR: claudeDir,

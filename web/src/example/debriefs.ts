@@ -48,7 +48,7 @@ const DAYS: HomeView['days'] = [
 ]
 
 /** Home's one offer a day, and what happened, as board SittingOnePage draws them. */
-const TODAY_NEXT: HomeNext = { id: 'today:2026-11-08', kind: 'debrief', title: 'Debrief today’s work', sub: '5 choices I made in 3 pieces of work, the best first. About 6 minutes.', to: 'debrief/today', alt: 'Not today' }
+const TODAY_NEXT: HomeNext = { id: 'today:2026-11-08', kind: 'debrief', title: 'Debrief today’s work', sub: '5 choices I made in 3 pieces of work, the best first.', to: 'debrief/today', alt: 'Not today' }
 const SAT_TODAY: HomeView['days'][number] = {
   label: 'Today',
   items: [
@@ -122,7 +122,7 @@ export function exampleHome(as: string | null): HomeView {
   if (as === 'later')
     return {
       ...base, meter: '8 parts taught, 3 work.',
-      next: { ...TODAY_NEXT, id: 'today:2026-11-09', sub: '3 choices I made in 2 pieces of work, the best first. About 4 minutes.' },
+      next: { ...TODAY_NEXT, id: 'today:2026-11-09', sub: '3 choices I made in 2 pieces of work, the best first.' },
       days: [
         { label: 'Today', items: [item('debrief:8', 'debrief', 'Stream large downloads to disk', at('11:05'), 'open', 'debrief/1'), item('debrief:7', 'debrief', 'Resume a download that was cut off', at('10:20'), 'open', 'debrief/1')] },
         { label: 'Friday 6 November', items: [item('added:3', 'skill', 'Added to Rust: a crate is worth it when two callers need the same limit', at('16:52', 3), 'undo', 'skills/rust'), item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20', 3), 'open', 'debrief/1'), item('debrief:5', 'done', 'Show progress while downloading', at('11:40', 3), 'open', 'debrief/1')] },
@@ -346,7 +346,7 @@ function exampleSitting(as: string | null): DebriefView {
   })
   let v: DebriefView = {
     ...base('today'), title: 'Today’s work', files: 9, added: 214, removed: 6, how: '', askedHow: true, folders: [],
-    did: `In fetch: [retry failed downloads](1/src/retry.rs:26-31), [show progress while downloading](5/src/progress.rs:9-13) and [read the timeout from the config file](6/src/config.rs:22-25). These are the choices most worth teaching me from. Stop whenever you like: the rest won’t pile up.`,
+    did: 'Three pieces of work in fetch. These are the choices most worth teaching me from, the best first, each with the work it came from. Stop whenever you like: the rest won’t pile up.',
     approach: [crate, quiet, failures, env], caught: [loop], used: [],
     ideas: IDEAS.filter((i) => i.name === 'Thundering herd' || i.name === 'HTTP status codes').map((i) => ({ ...i })),
     sitting: {

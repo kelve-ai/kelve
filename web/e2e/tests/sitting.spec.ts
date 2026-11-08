@@ -29,7 +29,7 @@ test('home offers today’s work once, and its debrief goes from the best choice
     // One offer for the day, whatever the number of handovers.
     await page.goto(`${fresh.base}/#/`)
     const next = page.getByRole('region', { name: 'Next' })
-    await expect(next).toContainText('2 choices I made in 2 pieces of work, the best first. About 3 minutes.')
+    await expect(next).toContainText('2 choices I made in 2 pieces of work, the best first.')
     await expect(next.getByText('Not today')).toBeVisible()
     await next.getByRole('link', { name: 'Debrief today’s work' }).click()
     await expect(page).toHaveURL(/#\/debrief\/today/)

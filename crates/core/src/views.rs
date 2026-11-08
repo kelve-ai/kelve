@@ -270,6 +270,10 @@ pub struct Opened {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub debrief: Option<i64>,
+    /// Its debrief waits for the day's, in the evening: the app shows home,
+    /// where the work has come, rather than the debrief.
+    #[serde(default)]
+    pub waits: bool,
 }
 
 /// A report of something that went wrong, kept for the person and sent

@@ -23,6 +23,17 @@ use crate::state::Shared;
 
 /// The sitting's address, in place of a debrief's number.
 pub const TODAY: &str = "today";
+
+/// Whether debriefs wait for the evening: once the person has sent one,
+/// work handed over during the day is offered for its debrief at the end of
+/// it, not as it comes. Their first comes straight away.
+pub async fn waits(app: &Shared) -> ApiResult<bool> {
+    if app.config.evening_now() {
+        return Ok(false);
+    }
+    let mut conn = app.db.acquire().await?;
+    Ok(kelve_store::sitting::any_sent(&mut conn).await?)
+}
 /// How far back debriefs waiting are read, in days: older choices have long
 /// faded, and only one can come back a day.
 const DAYS: i64 = 14;
@@ -362,23 +373,12 @@ fn unkeyed(key: &str) -> ApiResult<(i64, &str)> {
         })
 }
 
-/// A title as it reads inside a sentence: "retry failed downloads", unless
-/// it starts with a name in capitals, as "API" or "README".
-fn lower_first(title: &str) -> String {
-    let mut c = title.chars();
-    match (c.next(), c.next()) {
-        (Some(f), Some(s)) if !s.is_uppercase() => {
-            f.to_lowercase().chain(title.chars().skip(1)).collect()
-        }
-        _ => title.to_string(),
-    }
-}
-
-/// What the sitting's top says: the projects and the pieces of work, each
-/// leading to its first choice's lines.
-fn top(works: &[(&Work, Option<String>)]) -> String {
+/// The top of the sitting: how many pieces of work, and where, in plain
+/// words. Each choice below says which work it came from, and leads to its
+/// lines, so the top has no links.
+fn top(works: &[&Work]) -> String {
     let mut projects: Vec<String> = Vec::new();
-    for (w, _) in works {
+    for w in works {
         let name = w
             .root
             .trim_end_matches('/')
@@ -390,28 +390,29 @@ fn top(works: &[(&Work, Option<String>)]) -> String {
             projects.push(name);
         }
     }
-    let pieces: Vec<String> = works
-        .iter()
-        .map(|(w, lead)| {
-            let words = lower_first(w.title.trim());
-            match lead {
-                Some(to) => format!("[{words}]({to})"),
-                None => words,
-            }
-        })
-        .collect();
-    let list = debriefs::and(&pieces);
+    let pieces = match works.len() {
+        1 => "One piece of work".to_string(),
+        n => format!("{} pieces of work", counted(n)),
+    };
     let opening = if projects.is_empty() {
-        let mut c = list.chars();
-        c.next()
-            .map(|f| f.to_uppercase().chain(c).collect::<String>())
-            .unwrap_or_default()
+        pieces
     } else {
-        format!("In {}: {list}", debriefs::and(&projects))
+        format!("{pieces} in {}", debriefs::and(&projects))
     };
     format!(
-        "{opening}. These are the choices most worth teaching me from. Stop whenever you like: the rest won’t pile up."
+        "{opening}. These are the choices most worth teaching me from, the best first, each with the work it came from. Stop whenever you like: the rest won’t pile up."
     )
+}
+
+/// A number as it starts a sentence: "Three", up to twelve, then "14".
+fn counted(n: usize) -> String {
+    const WORDS: [&str; 13] = [
+        "No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+        "Eleven", "Twelve",
+    ];
+    WORDS
+        .get(n)
+        .map_or_else(|| n.to_string(), |w| (*w).to_string())
 }
 
 /// The sitting, as today's debrief page shows it.
@@ -430,28 +431,16 @@ async fn view_of(app: &Shared, t: &Today) -> ApiResult<DebriefView> {
     let mut order = Vec::new();
     let mut reached = 0;
     let mut counting = true;
-    // Each piece of work, as it first comes, with its first choice's lines.
-    let mut shown: Vec<(usize, Option<String>)> = Vec::new();
+    // Each piece of work, as it first comes.
+    let mut shown: Vec<usize> = Vec::new();
     for s in &t.plan.choices {
         let group: Vec<usize> = std::iter::once(s.at)
             .chain(s.also.iter().copied())
             .collect();
         for i in &group {
-            let (w, place) = t.at[*i];
-            let lead = match place {
-                At::Approach(j) => t.works[w].view.approach[j].lines.first().and_then(|l| {
-                    let r = l.ranges.first()?;
-                    Some(under(
-                        t.works[w].id,
-                        &format!("{}:{}-{}", l.path, r.from, r.to),
-                    ))
-                }),
-                _ => None,
-            };
-            match shown.iter_mut().find(|(x, _)| *x == w) {
-                Some((_, l)) if l.is_none() => *l = lead,
-                Some(_) => {}
-                None => shown.push((w, lead)),
+            let (w, _) = t.at[*i];
+            if !shown.contains(&w) {
+                shown.push(w);
             }
         }
         let (w, place) = t.at[s.at];
@@ -512,11 +501,8 @@ async fn view_of(app: &Shared, t: &Today) -> ApiResult<DebriefView> {
         }
         order.push(SittingStep { id, from });
     }
-    let in_it: Vec<usize> = shown.iter().map(|(w, _)| *w).collect();
-    let tops: Vec<(&Work, Option<String>)> = shown
-        .iter()
-        .map(|(w, lead)| (&t.works[*w], lead.clone()))
-        .collect();
+    let in_it = shown;
+    let tops: Vec<&Work> = in_it.iter().map(|w| &t.works[*w]).collect();
     let mut skills = Vec::new();
     let mut ideas = Vec::new();
     for w in in_it.iter().map(|w| &t.works[*w]) {

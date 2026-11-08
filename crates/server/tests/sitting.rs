@@ -171,7 +171,7 @@ async fn home_offers_one_debrief_a_day_of_every_piece_of_work_waiting() {
     assert_eq!(n.title, "Debrief today’s work");
     assert_eq!(
         n.sub,
-        "3 choices I made in 2 pieces of work, the best first. About 4 minutes."
+        "3 choices I made in 2 pieces of work, the best first."
     );
     assert_eq!(n.to.as_deref(), Some("debrief/today"));
     assert_eq!(n.alt, "Not today");
@@ -184,9 +184,7 @@ async fn home_offers_one_debrief_a_day_of_every_piece_of_work_waiting() {
     assert_eq!(v.title, "Today’s work");
     assert_eq!(
         v.did,
-        format!(
-            "In fetch: [show progress while downloading]({progress}/src/progress.rs:1-5) and [retry failed downloads]({retry}/src/retry.rs:1-4). These are the choices most worth teaching me from. Stop whenever you like: the rest won’t pile up."
-        )
+        "Two pieces of work in fetch. These are the choices most worth teaching me from, the best first, each with the work it came from. Stop whenever you like: the rest won’t pile up."
     );
     let titles: Vec<&str> = v.approach.iter().map(|a| a.title.as_str()).collect();
     assert_eq!(
@@ -290,6 +288,43 @@ async fn home_offers_one_debrief_a_day_of_every_piece_of_work_waiting() {
             .is_none_or(|n| n.kind != HomeAskKind::Debrief),
         "{:?}",
         next(&app).await
+    );
+}
+
+#[tokio::test]
+async fn after_the_first_day_debriefs_wait_for_the_evening() {
+    let mut config = kelve_server::config::test_config();
+    // It's never the evening in this test.
+    config.evening = 24;
+    let pool = kelve_store::open(&config.store).await.unwrap();
+    kelve_store::migrate(&pool).await.unwrap();
+    let app = kelve_server::state::App::new(config, pool).await.unwrap();
+    written(&app, "/w/fetch", "Retry failed downloads", RETRY, 60_000).await;
+    let progress = written(
+        &app,
+        "/w/fetch",
+        "Show progress while downloading",
+        PROGRESS,
+        1_000,
+    )
+    .await;
+
+    // The first day: the first debrief comes straight away.
+    assert!(!sitting::waits(&app).await.unwrap());
+    let first = next(&app).await.unwrap();
+    assert_eq!(
+        first.to.as_deref(),
+        Some(format!("debrief/{progress}").as_str())
+    );
+
+    // After it, the day's work waits for the evening: nothing on home asks
+    // for a debrief, neither the day's nor a piece of work's own.
+    not_the_first_day(&app).await;
+    assert!(sitting::waits(&app).await.unwrap());
+    assert!(
+        next(&app)
+            .await
+            .is_none_or(|n| n.kind != HomeAskKind::Debrief)
     );
 }
 

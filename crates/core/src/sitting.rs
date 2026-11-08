@@ -298,11 +298,6 @@ pub fn led(folder: &str, markdown: &str) -> String {
     .into_owned()
 }
 
-/// About how long a sitting of `n` choices takes, in minutes.
-pub fn minutes(n: usize) -> usize {
-    (n * 6).div_ceil(5).max(1)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -491,13 +486,5 @@ mod tests {
             ),
             "**The waiting is [a few lines](12/src/retry.rs:26-31)**, see [the RFC](https://example.com/rfc:1)."
         );
-    }
-
-    #[test]
-    fn a_sitting_takes_about_a_minute_a_choice() {
-        assert_eq!(minutes(5), 6);
-        assert_eq!(minutes(3), 4);
-        assert_eq!(minutes(1), 2);
-        assert_eq!(minutes(0), 1);
     }
 }
