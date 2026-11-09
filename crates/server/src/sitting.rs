@@ -12,9 +12,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use kelve_core::debrief::Origin;
 use kelve_core::sitting::{self as rank, Choice, Plan, Source};
 use kelve_core::views::{
-    CaughtView, DebriefChangeView, DebriefCheck, DebriefDiffView, DebriefState, DebriefView,
-    DecisionView, ItemLines, ServerEvent, SittingStep, SittingView, SittingWork, TaughtPart,
-    UsedPart,
+    CaughtView, CodeFound, CodePlaces, DebriefChangeView, DebriefCheck, DebriefDiffView,
+    DebriefState, DebriefView, DecisionView, ItemLines, ServerEvent, SittingStep, SittingView,
+    SittingWork, TaughtPart, UsedPart,
 };
 
 use crate::debriefs;
@@ -902,4 +902,74 @@ pub async fn send(app: &Shared) -> ApiResult<DebriefView> {
     }
     app.publish(ServerEvent::Debriefs);
     view(app).await
+}
+
+/// A path in today's work: the debrief it's from, and its own path there.
+fn split(path: &str) -> ApiResult<(i64, &str)> {
+    path.split_once('/')
+        .and_then(|(d, rest)| Some((d.parse::<i64>().ok()?, rest)))
+        .ok_or_else(|| ApiError::not_found("That file isn’t in today’s debrief."))
+}
+
+/// Finding a file or a name in today's work: in each piece of work, its
+/// paths under its folder. The changes' files first, then names, then the rest.
+pub async fn find(app: &Shared, q: &str) -> ApiResult<CodeFound> {
+    let t = today(app).await?;
+    let (mut changed, mut named, mut rest) = (Vec::new(), Vec::new(), Vec::new());
+    let mut whole = true;
+    for w in &t.works {
+        let c = crate::code::of_debrief(app, w.id).await?;
+        let q = q.to_string();
+        let f = crate::code::run(c, move |c| crate::code::find(c, &q)).await?;
+        whole &= f.whole;
+        let by = u32::try_from(format!("{}/", w.id).chars().count()).unwrap_or(0);
+        for mut h in f.found {
+            h.path = under(w.id, &h.path);
+            if h.name.is_none() {
+                h.hits = h.hits.into_iter().map(|x| x + by).collect();
+            }
+            match (h.name.is_some(), h.changed) {
+                (true, _) => named.push(h),
+                (false, true) => changed.push(h),
+                (false, false) => rest.push(h),
+            }
+        }
+    }
+    changed.extend(named);
+    changed.extend(rest);
+    Ok(CodeFound {
+        found: changed,
+        whole,
+    })
+}
+
+/// Where a name is defined, or used, in the piece of today's work `path` is in.
+pub async fn places(app: &Shared, name: &str, path: &str, uses: bool) -> ApiResult<CodePlaces> {
+    let (d, rest) = split(path)?;
+    let t = today(app).await?;
+    if t.work_of(d).is_none() {
+        return Err(ApiError::not_found("That file isn’t in today’s debrief."));
+    }
+    let c = crate::code::of_debrief(app, d).await?;
+    let (name, from) = (name.to_string(), rest.to_string());
+    let mut p = crate::code::run(c, move |c| {
+        if uses {
+            crate::code::used(c, &name, &from)
+        } else {
+            crate::code::defined(c, &name, &from)
+        }
+    })
+    .await?;
+    for place in &mut p.places {
+        place.path = under(d, &place.path);
+    }
+    Ok(p)
+}
+
+/// The names in a file of today's work that lead somewhere.
+pub async fn names(app: &Shared, path: &str) -> ApiResult<Vec<String>> {
+    let (d, rest) = split(path)?;
+    let c = crate::code::of_debrief(app, d).await?;
+    let rest = rest.to_string();
+    crate::code::run(c, move |c| crate::code::names_in(c, &rest)).await
 }

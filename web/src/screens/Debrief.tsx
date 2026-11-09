@@ -21,6 +21,7 @@ import { firstText, ideaQuestion, NotePage, type NotebookActs } from './Notebook
 import { Key, keyOf } from '../ui/keys'
 import { PART_WORDS } from '../ui/partWords'
 import { filesInOrder, keepDiffs, type Hot, hotKey, linesOf, type ViewItem, Viewer, type Zoom } from './Viewer'
+import { selectedWord } from './Explore'
 
 const params = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
 
@@ -1772,8 +1773,10 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
         note={note}
         works={v.sitting ? Object.fromEntries(v.sitting.works.map((w) => [w.key, w.title])) : undefined}
         grip={<Grip width={codeWidth} set={(w) => setWidth('code', w)} label="The width of the code" />}
+        selAdd={pick && step ? addLabel : null}
       />
-      {pick && step && addLabel && (
+      {/* One name selected: adding it sits with what you can do with a name, beside it. */}
+      {pick && step && addLabel && !selectedWord() && (
         <button
           type="button"
           className="btn btn-s btn-sm sel-add"

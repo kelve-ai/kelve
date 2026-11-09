@@ -47,6 +47,8 @@ pub struct App {
     /// The agent doing kelve's jobs as they come, by the id its `kelve wait`
     /// gives, and when it last asked whether any wait: one at a time.
     waiter: std::sync::Mutex<Option<(String, std::time::Instant)>>,
+    /// The repositories read for exploring the code beside a debrief.
+    pub code: crate::code::Indexes,
 }
 
 /// How long after `kelve wait` last asked an agent is taken to be waiting
@@ -131,6 +133,7 @@ impl App {
             working: std::sync::atomic::AtomicUsize::new(0),
             tabs: std::sync::Mutex::default(),
             waiter: std::sync::Mutex::default(),
+            code: crate::code::Indexes::default(),
         }))
     }
 

@@ -1662,11 +1662,10 @@ fn all_folders(
 pub async fn diff(app: &Shared, id: i64, path: &str) -> ApiResult<DebriefDiffView> {
     let v = view(app, id).await?;
     let l = load(app, id).await?;
-    let kept = l
-        .files
-        .iter()
-        .find(|f| f.path == path)
-        .ok_or_else(|| ApiError::not_found("That file isn't in this change."))?;
+    // A file the work didn't change, as the repository had it then.
+    let Some(kept) = l.files.iter().find(|f| f.path == path) else {
+        return crate::code::unchanged(app, l.handover.as_ref(), path).await;
+    };
     // A big change keeps only so much code (`handover::ALL_TEXT`): a file
     // past it is listed with none, so its lines are read again from the
     // work, for a link to them to have something to show.
@@ -1813,18 +1812,17 @@ pub async fn handover_change(app: &Shared, id: i64) -> ApiResult<DebriefChangeVi
 
 /// One file of what was handed over, while there's no debrief of it.
 pub async fn handover_diff(app: &Shared, id: i64, path: &str) -> ApiResult<DebriefDiffView> {
-    let (_, files, yours) = handed(app, id).await?;
-    let file = files
-        .iter()
-        .find(|f| f.path == path)
-        .ok_or_else(|| ApiError::not_found("That file isn't in this change."))?;
+    let (h, files, yours) = handed(app, id).await?;
+    let Some(file) = files.iter().find(|f| f.path == path) else {
+        return crate::code::unchanged(app, Some(&h), path).await;
+    };
     Ok(file_diff(file, yours.contains(path), |_| Vec::new()))
 }
 
 /// A file as handed over, whole: its text with the lines its hunks took out
 /// put back where they were. Without its text, its hunks alone, with a fold
 /// for what's between.
-fn whole(file: &HandedFile) -> Vec<DebriefLine> {
+pub(crate) fn whole(file: &HandedFile) -> Vec<DebriefLine> {
     let hunks = hunks_of(file);
     let kind = |k: &str| match k {
         "added" => DebriefLineKind::Added,

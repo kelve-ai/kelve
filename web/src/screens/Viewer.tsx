@@ -6,12 +6,13 @@
 
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { get } from '../api/client'
-import type { DebriefChangeView, DebriefDiffView, DebriefFile, DiffNote, IdeaView, ItemLines } from '../api/types'
+import type { CodePlaces, DebriefChangeView, DebriefDiffView, DebriefFile, DiffNote, IdeaView, ItemLines } from '../api/types'
 import { exampleDiff } from '../example/debriefs'
 import { FileTree, inOrder, tree } from '../ui/FileTree'
 import { highlight, useColours } from '../ui/highlight'
 import { Key, keyOf } from '../ui/keys'
 import { useLoad } from '../useLoad'
+import { FIND_KEY, Finder, namesIn, nowhere, Places, placesOf, selectedWord, type Word, WordActs, wordAt } from './Explore'
 
 export type Zoom = 'lines' | 'file' | 'tree'
 /** A run of lines in a file. */
@@ -306,7 +307,7 @@ export async function linesOf(from: string, local: boolean, h: Hot): Promise<{ c
 
 export function Viewer({
   from, local, handover, change, item, hot, refs, zoom, file, full, drawer, addLabel, canAdd, ideas, ideaActs, back, head, grip,
-  onZoom, onFile, onFull, onDrawer, onStep, onHover, onPin, onAdd, onCopy, copied, note, works,
+  onZoom, onFile, onFull, onDrawer, onStep, onHover, onPin, onAdd, onCopy, copied, note, works, selAdd,
 }: {
   from: string
   local: boolean
@@ -343,16 +344,194 @@ export function Viewer({
   note?: (n: DiffNote) => ReactNode
   /** In the day's sitting: each piece of work's title, by the folder its files are under. */
   works?: Record<string, string>
+  /** Adding the selected lines to your notes, beside a name selected in the code. */
+  selAdd?: string | null
 }) {
   const [find, setFind] = useState('')
   const findRef = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  // Exploring the code: ⌘P's box, a name's places as a list, a place of it
+  // open, the way back, and a name selected or under the pointer with ⌘ held.
+  const [finding, setFinding] = useState<string | null>(() => new URLSearchParams(location.hash.split('?')[1] ?? '').get('find'))
+  const [list, setList] = useState<List | null>(null)
+  const [trail, setTrail] = useState<Back[]>([])
+  const [word, setWord] = useState<(Word & { box: DOMRect; say?: string }) | null>(null)
+  const [under, setUnder] = useState<DOMRect | null>(null)
+  const cmd = useRef(false)
+  const jumped = useRef(false)
   const files = useMemo(() => inOrder(tree(change?.folders.flatMap((f) => f.files) ?? [])), [change])
   const words = find.trim().toLowerCase()
   const startsOpen = (path: string) => (change?.folders ?? []).some((f) => f.open && f.name.startsWith(`${path}/`))
   const shown: Zoom = zoom === 'lines' && !item ? 'tree' : zoom === 'file' && !file ? 'tree' : zoom
   const meta = files.find((f) => f.path === file)
-  const key = shown === 'file' ? `file:${file}` : shown === 'lines' ? `item:${item?.id}` : 'tree'
+  const listing = !!list && !list.open
+  const key = list && !list.open ? `list:${list.places.name}` : shown === 'file' ? `file:${file}` : shown === 'lines' ? `item:${item?.id}` : 'tree'
+
+  // ---- going somewhere in the code, and back
+  /** The first line in view, to come back to. */
+  const firstLine = (): number | null => {
+    const box = scroller.current?.getBoundingClientRect()
+    if (!box) return null
+    for (const ln of scroller.current?.querySelectorAll<HTMLElement>('.ln[data-n]') ?? []) {
+      if (ln.getBoundingClientRect().bottom > box.top + 8) return Number(ln.dataset.n) || null
+    }
+    return null
+  }
+  const nameOf = (path: string) => splitWork(path, works).path.split('/').pop() ?? path
+  /** Where you are now, to come back to, named. */
+  const here = (at?: Word): Back => {
+    const top = scroller.current?.scrollTop ?? 0
+    if (list && !list.open) return { list, top, label: 'Back to the list' }
+    const line = at?.line ?? firstLine()
+    // At full width, the file beside the list of files is what's read.
+    const reading = shown === 'file' || (shown === 'tree' && full) ? file : null
+    const label = shown === 'lines' ? 'Back to these lines'
+      : reading ? `Back to ${nameOf(reading)}${line ? `, line ${line}` : ''}`
+      : 'Back to all files'
+    return { zoom: reading ? 'file' : shown, file: reading, list: list?.open ? list : null, top, label }
+  }
+  const remember = (at?: Word) => setTrail((t) => [...t.slice(-30), here(at)])
+  /** Opens a file at a line: the line has the bar, a third of the way down. */
+  const go = (path: string, line?: number, at?: Word, keep?: List) => {
+    remember(at)
+    setList(keep ?? null)
+    setWord(null)
+    jumped.current = true
+    onFile(path, line)
+  }
+  const goBack = () => {
+    const b = trail[trail.length - 1]
+    if (!b) return
+    setTrail((t) => t.slice(0, -1))
+    setWord(null)
+    if (b.list && !b.list.open) {
+      setList({ ...b.list })
+    } else {
+      setList(b.list ?? null)
+      if (b.zoom === 'file' && b.file) onFile(b.file)
+      else onZoom(b.zoom ?? 'tree')
+    }
+    // Where it was, once it's drawn again.
+    requestAnimationFrame(() => requestAnimationFrame(() => scroller.current?.scrollTo({ top: b.top })))
+  }
+  /** Out of exploring, to what the buttons show. */
+  const leave = () => {
+    setList(null)
+    setTrail([])
+    setWord(null)
+  }
+  const defined = (w: Word, box?: DOMRect) => {
+    window.getSelection()?.removeAllRanges()
+    void placesOf(from, local, w, false).then((p) => {
+      if (p.places.length === 1) go(p.places[0].path, p.places[0].line, w)
+      else if (p.places.length > 1) {
+        remember(w)
+        setList({ places: p, uses: false, at: 0, open: false })
+        setWord(null)
+      } else {
+        const at = box ?? word?.box
+        if (at) setWord({ ...w, box: at, say: nowhere(w.name, p.whole) })
+      }
+    }, () => {})
+  }
+  const used = (w: Word) => {
+    window.getSelection()?.removeAllRanges()
+    void placesOf(from, local, w, true).then((p) => {
+      remember(w)
+      const at = p.places.findIndex((x) => x.path === w.path && x.line === w.line)
+      setList({ places: p, uses: true, at: Math.max(0, at), open: false })
+      setWord(null)
+    }, () => {})
+  }
+  /** A place in the list, opened: the list stays, to step through. */
+  const openPlace = (i: number) => {
+    if (!list) return
+    const p = list.places.places[i]
+    if (!p) return
+    if (list.open) {
+      setList({ ...list, at: i })
+      jumped.current = true
+      onFile(p.path, p.line)
+    } else go(p.path, p.line, undefined, { ...list, at: i, open: true })
+  }
+  /** Stepping through the places, from one open. */
+  const stepPlace = (by: number) => {
+    if (!list?.open) return
+    const n = list.places.places.length
+    openPlace((list.at + by + n) % n)
+  }
+  // Opened from an address that asks for a name's places: the states gallery's.
+  const asked = useRef(new URLSearchParams(location.hash.split('?')[1] ?? '').get('uses'))
+  useEffect(() => {
+    const name = asked.current
+    if (!name || !(file ?? item?.view[0]?.path)) return
+    asked.current = null
+    used({ name, path: file ?? item?.view[0]?.path ?? '', line: 0 })
+    // Once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file, item])
+
+  // A name selected in the code: what you can do with it, under it.
+  useEffect(() => {
+    const gone = () => {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed) setWord((w) => (w && !w.say ? null : w))
+    }
+    const off = () => setWord((w) => (w?.say ? null : w))
+    document.addEventListener('selectionchange', gone)
+    window.addEventListener('mousedown', off)
+    return () => {
+      document.removeEventListener('selectionchange', gone)
+      window.removeEventListener('mousedown', off)
+    }
+  }, [])
+  // ⌘ held: the name under the pointer underlined, if it leads somewhere.
+  const names = useRef<Set<string> | null>(null)
+  const shownPaths = list && !list.open ? [] : shown === 'file' || (shown === 'tree' && full) ? (file ? [file] : []) : (item ? rangesOf(item).map((v) => v.path) : [])
+  const pathsKey = shownPaths.join('\n')
+  useEffect(() => {
+    names.current = null
+    let live = true
+    void Promise.all(pathsKey.split('\n').filter(Boolean).map((p) => namesIn(from, local, p))).then((all) => {
+      if (live) names.current = new Set(all.flatMap((s) => [...s]))
+    })
+    return () => {
+      live = false
+    }
+  }, [from, local, pathsKey])
+  const point = useRef<{ x: number; y: number } | null>(null)
+  const underline = () => {
+    const at = point.current
+    const w = cmd.current && at ? wordAt(at.x, at.y) : null
+    const leads = w && (!names.current || names.current.has(w.name))
+    setUnder(leads && w?.box ? w.box : null)
+  }
+  useEffect(() => {
+    const MOD = /Mac/.test(navigator.platform) ? 'Meta' : 'Control'
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== MOD) return
+      cmd.current = true
+      underline()
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== MOD) return
+      cmd.current = false
+      setUnder(null)
+    }
+    const blur = () => {
+      cmd.current = false
+      setUnder(null)
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // What's shown changes: to its top, unless lines are wanted.
   const was = useRef(key)
@@ -368,7 +547,7 @@ export function Viewer({
   // they're there. Beside the words, the page moves them to their link.
   const wanted = hot ? hotKey(hot) : ''
   useEffect(() => {
-    if (!wanted || !(full || window.innerWidth < 1000)) return
+    if (!wanted || !(full || window.innerWidth < 1000 || jumped.current)) return
     let tries = 0
     let frame = 0
     const go = () => {
@@ -380,7 +559,11 @@ export function Viewer({
       }
       const a = ln.getBoundingClientRect()
       const b = box.getBoundingClientRect()
-      if (a.top < b.top + 40 || a.top > b.bottom - 120) box.scrollTo({ top: box.scrollTop + a.top - b.top - 90, behavior: 'smooth' })
+      // Gone to, as to a definition: a third of the way down, at once.
+      if (jumped.current) {
+        jumped.current = false
+        box.scrollTo({ top: box.scrollTop + a.top - b.top - b.height / 3 })
+      } else if (a.top < b.top + 40 || a.top > b.bottom - 120) box.scrollTo({ top: box.scrollTop + a.top - b.top - 90, behavior: 'smooth' })
     }
     frame = requestAnimationFrame(go)
     return () => cancelAnimationFrame(frame)
@@ -395,9 +578,35 @@ export function Viewer({
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
     if (e.defaultPrevented) return
-    if (e.key === 'Escape') {
-      if (full && !handover) onFull(false)
+    // ⌘P finds a file or a name, even while writing.
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
+      e.preventDefault()
+      setWord(null)
+      setFinding('')
       return
+    }
+    if (finding !== null) return
+    if (e.key === 'Escape') {
+      if (word) setWord(null)
+      else if (list && !list.open && trail.length) goBack()
+      else if (full && !handover) onFull(false)
+      return
+    }
+    const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')
+    // The list of places: up and down, and in.
+    if (list && !list.open && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const n = list.places.places.length
+      const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+      if (by) {
+        e.preventDefault()
+        setList({ ...list, at: Math.max(0, Math.min(n - 1, list.at + by)) })
+        return
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        openPlace(list.at)
+        return
+      }
     }
     // Cmd+[ is the browser's Back; a key that needs AltGr still counts.
     if (e.metaKey || (e.ctrlKey && !e.altKey)) return
@@ -406,8 +615,14 @@ export function Viewer({
     if (!held && e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return
     const zoomTo = { 1: 'lines', 2: 'file', 3: 'tree' }[key] as Zoom | undefined
     const act = (): boolean => {
-      if ((key === '[' || key === ']') && !handover) onStep(key === '[' ? -1 : 1)
-      else if (zoomTo && zooms.length > 1 && zooms.some(([z]) => z === zoomTo)) onZoom(zoomTo)
+      if ((key === 'd' || key === 'u') && word && !word.say) (key === 'd' ? defined : used)(word)
+      else if ((key === '[' || key === ']') && list?.open) stepPlace(key === '[' ? -1 : 1)
+      else if (key === 'b' && trail.length) goBack()
+      else if ((key === '[' || key === ']') && !handover) onStep(key === '[' ? -1 : 1)
+      else if (zoomTo && zooms.length > 1 && zooms.some(([z]) => z === zoomTo)) {
+        leave()
+        onZoom(zoomTo)
+      }
       else if (key === 'f' && !handover) onFull(!full)
       else if (key === 'l') onCopy()
       else if (key === 'b' && back && shown === 'file') back.go()
@@ -443,7 +658,7 @@ export function Viewer({
         note={counted}
         named={works ? (path) => works[path] : undefined}
         file={(f: DebriefFile, name) => (
-          <button type="button" className="cv-file" title={f.path} aria-current={shown === 'file' && f.path === file} onClick={() => onFile(f.path)}>
+          <button type="button" className="cv-file" title={f.path} aria-current={shown === 'file' && f.path === file} onClick={() => { leave(); onFile(f.path) }}>
             <span className={`cv-file-n${f.yours ? ' yours' : ''}`}>{name}</span>
             <span className="cv-file-c"><span className="add-i">{plus(f.added)}</span> <span className="del-i">{minus(f.removed)}</span></span>
           </button>
@@ -474,22 +689,56 @@ export function Viewer({
             <div className="seg" role="group" aria-label="How close to look">
               {zooms.map(([z, label]) => {
                 const n = { lines: '1', file: '2', tree: '3' }[z]
-                return <button key={z} type="button" aria-pressed={shown === z} aria-keyshortcuts={n} onClick={() => onZoom(z)}>{label}<Key k={n} /></button>
+                return <button key={z} type="button" aria-pressed={!listing && shown === z} aria-keyshortcuts={n} onClick={() => { leave(); onZoom(z) }}>{label}<Key k={n} /></button>
               })}
             </div>
           )}
           <span className="vw-t">
-            {shown === 'file' && file && <><PathOf path={file} works={works} className="path" /> {meta && <span className="ct"><span className="add-i">{plus(meta.added)}</span> <span className="del-i">{minus(meta.removed)}</span></span>}</>}
-            {shown === 'tree' && change && !nothing && <>{counted(change.files)} <span className="ct"><span className="add-i">{plus(change.added)}</span> <span className="del-i">{minus(change.removed)}</span></span></>}
+            {!listing && shown === 'file' && file && <><PathOf path={file} works={works} className="path" /> {meta ? <span className="ct"><span className="add-i">{plus(meta.added)}</span> <span className="del-i">{minus(meta.removed)}</span></span> : change && <span className="wk">Not in this change</span>}</>}
+            {!listing && shown === 'tree' && change && !nothing && <>{counted(change.files)} <span className="ct"><span className="add-i">{plus(change.added)}</span> <span className="del-i">{minus(change.removed)}</span></span></>}
           </span>
-          {back && shown === 'file' && <button type="button" className="vb back" title={back.label} aria-keyshortcuts="b" onClick={back.go}>← {back.label}<Key k="b" /></button>}
+          {list?.open && <span className="vw-step">{list.at + 1} of {list.places.places.length}<Key k="[" /><Key k="]" /></span>}
+          {trail.length > 0 ? (
+            <button type="button" className="vb back" title={trail[trail.length - 1].label} aria-keyshortcuts="b" onClick={goBack}>← {list?.open && trail[trail.length - 1].list ? `All ${list.places.places.length} places` : trail[trail.length - 1].label}<Key k="b" /></button>
+          ) : back && shown === 'file' && <button type="button" className="vb back" title={back.label} aria-keyshortcuts="b" onClick={back.go}>← {back.label}<Key k="b" /></button>}
           {!handover && <button type="button" className="vb" aria-keyshortcuts="f" onClick={() => onFull(!full)}>{full ? 'Back to reading' : 'Full width'}<Key k="f" /></button>}
         </div>
       </div>
       <div className="vw-b">
         {full && <nav className="rail" aria-label="Files">{tree_}</nav>}
-        <div className="vw-s" ref={scroller}>
-          {shown === 'tree' && !full && (
+        <div
+          className={`vw-s${under ? ' to' : ''}`}
+          ref={scroller}
+          onScroll={() => under && setUnder(null)}
+          onMouseMove={(e) => {
+            point.current = { x: e.clientX, y: e.clientY }
+            if (cmd.current) underline()
+          }}
+          onMouseLeave={() => {
+            point.current = null
+            setUnder(null)
+          }}
+          onClickCapture={(e) => {
+            // ⌘-click: to where the name is defined.
+            if (!(e.metaKey || e.ctrlKey)) return
+            const w = wordAt(e.clientX, e.clientY)
+            if (!w) return
+            e.preventDefault()
+            e.stopPropagation()
+            setUnder(null)
+            defined(w, w.box ?? undefined)
+          }}
+          onMouseUp={() => {
+            requestAnimationFrame(() => {
+              const w = selectedWord()
+              setWord(w)
+            })
+          }}
+        >
+          {listing && list && (
+            <Places places={list.places} uses={list.uses} at={list.at} works={works} onOpen={openPlace} />
+          )}
+          {!listing && shown === 'tree' && !full && (
             <div className="ov">
               <nav aria-label="Files">{tree_}</nav>
               {ideas && ideas.some((i) => i.what) && (
@@ -502,15 +751,15 @@ export function Viewer({
               )}
             </div>
           )}
-          {shown === 'tree' && full && file && (
+          {!listing && shown === 'tree' && full && file && (
             <div className="hunks"><FileRows from={from} local={local} path={file} ranges={null} hot={hot} refs={refs} note={note} onHover={onHover} onPin={onPin} /></div>
           )}
-          {shown === 'file' && file && (
+          {!listing && shown === 'file' && file && (
             <div className="hunks">
               <FileRows key={file} from={from} local={local} path={file} ranges={null} hot={hot} refs={refs} note={note} onHover={onHover} onPin={onPin} />
             </div>
           )}
-          {shown === 'lines' && item && (
+          {!listing && shown === 'lines' && item && (
             <div className="hunks">
               {viewed.map((v) => (
                 <FileRows
@@ -545,12 +794,40 @@ export function Viewer({
             <button type="button" className="vb" aria-keyshortcuts="]" onClick={() => onStep(1)}>Next{stepsWord ? ` ${stepsWord}` : ''}<Key k="]" /></button>
           </div>
         ) : null}
+        <button type="button" className="vb" aria-keyshortcuts="Meta+P" onClick={() => setFinding('')}>Find a file or a name<kbd className="fk" aria-hidden="true" data-w={FIND_KEY}>{FIND_KEY}</kbd></button>
         <span className="grow" />
         <button type="button" className="vb" aria-keyshortcuts="l" onClick={onCopy}>{copied ? 'Copied' : 'Copy link'}<Key k="l" /></button>
       </div>
+      {finding !== null && (
+        <Finder
+          from={from}
+          local={local}
+          change={change}
+          works={works}
+          start={finding}
+          onClose={() => setFinding(null)}
+          onOpen={(path, line) => go(path, line)}
+        />
+      )}
+      {word && (
+        <WordActs
+          box={word.box}
+          say={word.say}
+          add={selAdd}
+          onDefined={() => defined(word)}
+          onUsed={() => used(word)}
+          onAdd={onAdd}
+        />
+      )}
+      {under && <span className="vw-under" aria-hidden="true" style={{ left: under.left, top: under.bottom - 2, width: under.width }} />}
     </aside>
   )
 }
+
+/** A name's places, as a list, or one of them open to step from. */
+type List = { places: CodePlaces; uses: boolean; at: number; open: boolean }
+/** Where to come back to: what was shown, or the list, and how far down. */
+type Back = { zoom?: Zoom; file?: string | null; list?: List | null; top: number; label: string }
 
 /** A path in the day's sitting, under its work's folder: the path, and the work's title. */
 export function splitWork(path: string, works?: Record<string, string>): { path: string; work: string | null } {

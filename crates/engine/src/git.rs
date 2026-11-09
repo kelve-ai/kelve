@@ -21,7 +21,7 @@ use serde::Serialize;
 use similar::{ChangeTag, TextDiff};
 
 use crate::read::text_of;
-use crate::walk::{MAX_BYTES, Skip, walk_with_folders};
+use crate::walk::{MAX_BYTES, Skip, by_name, walk_with_folders};
 
 /// The most files one change lists.
 pub const MAX_FILES: usize = 500;
@@ -440,6 +440,74 @@ fn branch_of(repo: &gix::Repository, head: ObjectId) -> String {
         .flatten()
         .map(|n| n.shorten().to_str_lossy().into_owned())
         .unwrap_or_else(|| short(head))
+}
+
+/// The files git had at a commit, for finding a file or a name beside a
+/// change: every path, and the text of each kelve reads (`text_of`: secrets
+/// masked), as it was then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AtCommit {
+    /// Each file's path, and its text: none for one kelve doesn't read, or
+    /// past `budget`.
+    pub files: Vec<(String, Option<String>)>,
+    /// Whether there were more than `most` files, or more text than `budget`.
+    pub more: bool,
+}
+
+/// Reads the files at `commit` in the repo `dir` is in: at most `most`
+/// files, and `budget` bytes of their text in all.
+pub fn files_at(
+    dir: &Path,
+    commit: &str,
+    most: usize,
+    budget: usize,
+) -> Result<AtCommit, GitError> {
+    let (repo, _) = open(dir)?;
+    let all = files_in(&repo, Some(tree_at(&repo, commit)?))?;
+    let mut more = all.len() > most;
+    let mut left = budget;
+    let mut files = Vec::with_capacity(all.len().min(most));
+    for (path, id) in all.into_iter().take(most) {
+        let text = if by_name(&path).is_some() {
+            None
+        } else {
+            let size = repo.find_header(id).map_or(u64::MAX, |h| h.size());
+            if size > MAX_BYTES {
+                None
+            } else if size > left as u64 {
+                more = true;
+                None
+            } else {
+                let text = blob(&repo, id).ok().and_then(|b| text_of(&path, &b).ok());
+                if let Some(t) = &text {
+                    left = left.saturating_sub(t.len());
+                }
+                text
+            }
+        };
+        files.push((path, text));
+    }
+    Ok(AtCommit { files, more })
+}
+
+/// One file at `commit`, as `files_at` reads it: none when it isn't there,
+/// or kelve doesn't read it.
+pub fn file_at(dir: &Path, commit: &str, path: &str) -> Result<Option<String>, GitError> {
+    if by_name(path).is_some() {
+        return Ok(None);
+    }
+    let (repo, _) = open(dir)?;
+    let Some(&id) = files_in(&repo, Some(tree_at(&repo, commit)?))?.get(path) else {
+        return Ok(None);
+    };
+    if repo.find_header(id).map_or(u64::MAX, |h| h.size()) > MAX_BYTES {
+        return Ok(None);
+    }
+    Ok(blob(&repo, id).ok().and_then(|b| text_of(path, &b).ok()))
+}
+
+fn tree_at(repo: &gix::Repository, spec: &str) -> Result<ObjectId, GitError> {
+    Ok(commit(repo, spec)?.tree_id().map_err(read_err)?.detach())
 }
 
 /// Reads a change in the repo `dir` is in.
@@ -1325,6 +1393,46 @@ mod tests {
         git(&dir, &["add", "."]);
         git(&dir, &["commit", "-q", "-m", "Start the ledger"]);
         dir
+    }
+
+    #[test]
+    fn files_at_a_commit_as_they_were_then_with_secrets_left_out() {
+        let dir = repo();
+        let (first, _) = head(&dir, "HEAD").unwrap();
+        std::fs::write(dir.join("src/ledger.rs"), "fn changed_later() {}\n").unwrap();
+        std::fs::write(dir.join(".env"), "KEY=abc\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-q", "-m", "Later"]);
+        let at = files_at(&dir, &first, 100, 1_000_000).unwrap();
+        assert!(!at.more);
+        let ledger = at.files.iter().find(|(p, _)| p == "src/ledger.rs").unwrap();
+        assert_eq!(
+            ledger.1.as_deref(),
+            Some("fn reserve() {}\n\nfn settle() {}\n")
+        );
+        assert!(
+            !at.files.iter().any(|(p, _)| p == ".env"),
+            "it wasn't there then"
+        );
+        let now = files_at(&dir, "HEAD", 100, 1_000_000).unwrap();
+        assert_eq!(
+            now.files
+                .iter()
+                .find(|(p, _)| p == ".env")
+                .map(|f| f.1.is_none()),
+            Some(true)
+        );
+        assert_eq!(
+            file_at(&dir, &first, "src/main.rs").unwrap().as_deref(),
+            Some("fn main() {}\n")
+        );
+        assert_eq!(file_at(&dir, &first, "src/gone.rs").unwrap(), None);
+        assert_eq!(file_at(&dir, "HEAD", ".env").unwrap(), None);
+        // Past what it reads, the rest is listed with no text.
+        let few = files_at(&dir, &first, 100, 10).unwrap();
+        assert!(few.more);
+        assert_eq!(few.files.len(), 4);
+        assert!(files_at(&dir, "no-such-commit", 100, 10).is_err());
     }
 
     #[test]

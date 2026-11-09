@@ -21,7 +21,7 @@ use kelve_core::views::{
 };
 use kelve_server::api::agent::{OpenIn, open};
 use kelve_server::api::debriefs::{
-    self as api, ForgetIn, IdeaIn, LookIn, PathIn, ReachIn, TeachIn,
+    self as api, FindIn, ForgetIn, IdeaIn, LookIn, NameIn, PathIn, ReachIn, TeachIn,
 };
 use kelve_server::auth::{Agent, Me};
 use kelve_server::state::Shared;
@@ -415,6 +415,110 @@ async fn a_debrief_reads_from_its_markdown_and_the_change_handed_over() {
         .await
         .is_err()
     );
+}
+
+#[tokio::test]
+async fn beside_a_debrief_a_file_or_a_name_is_found_and_where_its_defined_and_used() {
+    let app = common::kelve(None).await;
+    let (dir, h) = handed_over(&app).await;
+    let id = written(&app, h, &dir).await;
+    // Later work doesn't change what was handed over.
+    std::fs::write(dir.join("src/later.rs"), "pub fn again() {}\n").unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "Later"]);
+    let name = |name: &str, path: &str| {
+        Query(NameIn {
+            name: name.into(),
+            path: path.into(),
+        })
+    };
+    let find = |q: &str| Query(FindIn { q: q.into() });
+    let path = |p: &str| Query(PathIn { path: p.into() });
+
+    // A few letters: the change's files, then names, then the rest.
+    let f = api::find(State(app.clone()), Me, UrlPath(id), find("re"))
+        .await
+        .unwrap()
+        .0;
+    assert!(f.whole);
+    assert_eq!(
+        (f.found[0].path.as_str(), f.found[0].changed),
+        ("src/retry.rs", true)
+    );
+    assert!(f.found.iter().any(|h| h.path == "README.md" && !h.changed));
+    assert!(!f.found.iter().any(|h| h.path == "src/later.rs"));
+    let n = api::find(State(app.clone()), Me, UrlPath(id), find("again"))
+        .await
+        .unwrap()
+        .0;
+    let again = n.found.iter().find(|h| h.name.is_some()).unwrap();
+    assert_eq!(
+        (
+            again.name.as_deref(),
+            again.kind.as_deref(),
+            again.path.as_str(),
+            again.line
+        ),
+        (Some("again"), Some("function"), "src/retry.rs", Some(3))
+    );
+
+    // Where it's defined, and every place it's used.
+    let d = api::defined(
+        State(app.clone()),
+        Me,
+        UrlPath(id),
+        name("again", "src/fetch.rs"),
+    )
+    .await
+    .unwrap()
+    .0;
+    assert_eq!(d.places.len(), 1);
+    assert_eq!(
+        (d.places[0].path.as_str(), d.places[0].line),
+        ("src/retry.rs", 3)
+    );
+    let u = api::used(
+        State(app.clone()),
+        Me,
+        UrlPath(id),
+        name("again", "src/fetch.rs"),
+    )
+    .await
+    .unwrap()
+    .0;
+    let at: Vec<(&str, u32, bool)> = u
+        .places
+        .iter()
+        .map(|p| (p.path.as_str(), p.line, p.defines.is_some()))
+        .collect();
+    assert_eq!(at, [("src/retry.rs", 3, true), ("src/fetch.rs", 1, false)]);
+    let names = api::names(State(app.clone()), Me, UrlPath(id), path("src/fetch.rs"))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(names, ["again", "fetch"]);
+
+    // A file the work didn't change opens as it was handed over.
+    let readme = api::diff(State(app.clone()), Me, UrlPath(id), path("README.md"))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(readme.kind, "unchanged");
+    assert!(readme.shown);
+    assert_eq!(readme.lines.len(), 1);
+    assert_eq!(readme.lines[0].kind, DebriefLineKind::Context);
+    assert!(
+        api::diff(State(app.clone()), Me, UrlPath(id), path("src/later.rs"))
+            .await
+            .is_err()
+    );
+
+    // The same for work handed over with no debrief.
+    let hf = api::handover_find(State(app.clone()), Me, UrlPath(h), find("readme"))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(hf.found[0].path, "README.md");
 }
 
 #[tokio::test]

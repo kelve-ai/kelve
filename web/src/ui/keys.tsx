@@ -3,7 +3,7 @@
 // by the key's place, so what Option types there doesn't matter. Digits and
 // brackets stay out of it: Option+3 is how a UK keyboard types #.
 
-const MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
+export const MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
 const HELD = MAC ? '⌥' : 'Alt+'
 
 /** What a key means here: the letter, whichever way it was asked for, or null if it's nothing to us. */

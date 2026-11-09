@@ -4,7 +4,7 @@
 
 use axum::Json;
 use axum::extract::{Query, State};
-use kelve_core::views::{DebriefChangeView, DebriefDiffView, DebriefView};
+use kelve_core::views::{CodeFound, CodePlaces, DebriefChangeView, DebriefDiffView, DebriefView};
 use serde::Deserialize;
 
 use super::debriefs::{ForgetIn, IdeaIn, LeaveIn, LookIn, NotesIn, PathIn, TakeBackIn, TeachIn};
@@ -119,4 +119,40 @@ pub async fn diff(
     Query(p): Query<PathIn>,
 ) -> ApiResult<Json<DebriefDiffView>> {
     Ok(Json(sitting::diff(&app, &p.path).await?))
+}
+
+/// Finding a file or a name in today's work.
+pub async fn find(
+    State(app): State<Shared>,
+    _me: Me,
+    Query(p): Query<super::debriefs::FindIn>,
+) -> ApiResult<Json<CodeFound>> {
+    Ok(Json(sitting::find(&app, &p.q).await?))
+}
+
+/// Where a name is defined, in today's work.
+pub async fn defined(
+    State(app): State<Shared>,
+    _me: Me,
+    Query(p): Query<super::debriefs::NameIn>,
+) -> ApiResult<Json<CodePlaces>> {
+    Ok(Json(sitting::places(&app, &p.name, &p.path, false).await?))
+}
+
+/// Where a name is used, in today's work.
+pub async fn used(
+    State(app): State<Shared>,
+    _me: Me,
+    Query(p): Query<super::debriefs::NameIn>,
+) -> ApiResult<Json<CodePlaces>> {
+    Ok(Json(sitting::places(&app, &p.name, &p.path, true).await?))
+}
+
+/// The names in a file of today's work that lead somewhere.
+pub async fn names(
+    State(app): State<Shared>,
+    _me: Me,
+    Query(p): Query<PathIn>,
+) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(sitting::names(&app, &p.path).await?))
 }

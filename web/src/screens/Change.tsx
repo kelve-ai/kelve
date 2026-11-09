@@ -8,7 +8,7 @@ import type { DebriefChangeView } from '../api/types'
 import { exampleChange } from '../example/debriefs'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
-import { filesInOrder, Viewer } from './Viewer'
+import { filesInOrder, type Hot, Viewer } from './Viewer'
 
 const fileParam = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('file')
 
@@ -35,8 +35,11 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
   const [chosen, setChosen] = useState<string | null>(fileParam)
   const [copied, setCopied] = useState(false)
   const [asking, setAsking] = useState(false)
+  // A line gone to, as a name's definition: it has the bar.
+  const [hot, setHot] = useState<Hot | null>(null)
   const file = chosen ?? files[0]?.path ?? null
   const pick = (p: string) => {
+    setHot(null)
     setChosen(p)
     history.replaceState(null, '', `${location.hash.split('?')[0]}?file=${encodeURIComponent(p)}`)
   }
@@ -65,7 +68,7 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
         handover
         change={change}
         item={null}
-        hot={null}
+        hot={hot}
         refs={[]}
         zoom="file"
         file={file}
@@ -94,7 +97,10 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
           </div>
         }
         onZoom={() => {}}
-        onFile={(p) => pick(p)}
+        onFile={(p, line) => {
+          pick(p)
+          if (line) setHot({ path: p, from: line, to: line })
+        }}
         onFull={() => {}}
         onDrawer={() => {}}
         onStep={(by) => {
