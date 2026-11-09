@@ -34,19 +34,13 @@ pub async fn later(
     Ok(Json(crate::home::view(&app).await?))
 }
 
-/// A debrief of the agent's earlier work, asked for from home.
-#[derive(Debug, Deserialize)]
-pub struct EarlierIn {
-    pub key: String,
-}
-
-pub async fn earlier(
+/// Someone's first run: the work kelve chose for their first question and
+/// the skill it goes into, or what their recent work is in when none fits.
+pub async fn first_run(
     State(app): State<Shared>,
     _me: Me,
-    Json(asked): Json<EarlierIn>,
-) -> ApiResult<Json<Asked>> {
-    let id = crate::earlier::ask(&app, &asked.key).await?;
-    Ok(Json(Asked { id: id.to_string() }))
+) -> ApiResult<Json<Option<kelve_core::views::FirstRunView>>> {
+    Ok(Json(crate::first_run::view(&app).await?))
 }
 
 pub async fn one(

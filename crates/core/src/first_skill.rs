@@ -11,9 +11,21 @@ use crate::views::{FirstSkillView, PathStage, WorkChoice};
 /// calibrated.
 pub const ENOUGH_WORKING: u32 = 3;
 
+/// The kinds of work with a verified benchmark: kelve.ai's secret tasks,
+/// which a score is earned on. The one list of them: the first skill is
+/// always one of these, and only these have a track to a score.
+pub const VERIFIED: [WorkKind; 3] = [WorkKind::Rust, WorkKind::Python, WorkKind::TypeScript];
+
 /// Whether kelve.ai has secret tasks for a kind of work.
 pub fn has_tasks(work: WorkKind) -> bool {
-    work == WorkKind::Rust
+    VERIFIED.contains(&work)
+}
+
+/// The kinds with a verified benchmark, as a sentence lists them: "Rust,
+/// Python and TypeScript", or with `or`, "Rust, Python or TypeScript".
+pub fn verified_said(or: bool) -> String {
+    let labels: Vec<&str> = VERIFIED.iter().map(|w| w.label()).collect();
+    crate::text::listed(&labels, if or { "or" } else { "and" })
 }
 
 /// The kinds offered first, before "Something else".
@@ -200,6 +212,17 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
 
+    #[test]
+    fn the_first_skill_is_one_with_a_verified_benchmark() {
+        assert!(has_tasks(WorkKind::Rust));
+        assert!(has_tasks(WorkKind::Python));
+        assert!(has_tasks(WorkKind::TypeScript));
+        assert!(!has_tasks(WorkKind::Go));
+        assert!(!has_tasks(WorkKind::Docs));
+        assert_eq!(verified_said(true), "Rust, Python or TypeScript");
+        assert_eq!(verified_said(false), "Rust, Python and TypeScript");
+    }
+
     fn at(f: Facts) -> PathStage {
         stage(f)
     }
@@ -236,14 +259,14 @@ mod tests {
     }
 
     #[test]
-    fn only_kinds_of_work_can_be_chosen_rust_alone_has_tasks_for_now() {
+    fn only_kinds_of_work_can_be_chosen_three_have_tasks_for_now() {
         assert!(choosable("rust"));
         assert!(choosable("swift"));
         assert!(!choosable("everywhere"));
         assert!(!choosable("config"));
         assert!(!choosable("<script>"));
         let all = choices();
-        assert_eq!(all.iter().filter(|c| c.verified).count(), 1);
+        assert_eq!(all.iter().filter(|c| c.verified).count(), VERIFIED.len());
         assert_eq!(all[0].name, "rust");
         assert!(all[0].common);
     }

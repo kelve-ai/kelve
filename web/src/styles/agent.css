@@ -1,18 +1,7 @@
-/* Your agent (boards Onboarding, Customise, YourAgent and Settings): meeting
-   it, changing how it looks, its page, and settings' sections. Its name is
+/* Your agent (boards Customise, YourAgent and Settings): changing how it
+   looks, its page, and settings' sections; meeting it is home.css's. Its name is
    in pixels, like the character it names; everything else is the shell's. */
 
-/* ---------------------------------------------------------------- meeting your agent */
-.meet { display: flex; flex-direction: column; align-items: center; gap: 36px; padding: 8px 0 32px; text-align: center; }
-.meet-top { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.meet-top h1 { margin: 0; font-size: 52px; line-height: 56px; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; }
-.meet-top p { margin: 0; max-width: 580px; font-size: 19px; line-height: 29px; color: var(--soft); }
-.meet-looks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; width: 100%; max-width: 860px; }
-.meet-looks .pick { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 12px 20px; border-radius: 28px; border: 2px solid var(--rule); background: transparent; }
-.meet-looks .pick[aria-checked='true'] { border-color: var(--accent); }
-.meet-label { font-size: 15px; font-weight: 600; color: var(--ink); }
-.meet-go { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 12px; text-align: left; }
-.meet-go .field-at { width: 280px; max-width: 100%; }
 .field.big { font-size: 18px; padding: 12px 16px; border-radius: 12px; }
 
 /* A choice drawn as a picture: lifts as it's pointed at. */
@@ -130,7 +119,6 @@
 
 /* ---------------------------------------------------------------- on a phone */
 @media (max-width: 640px) {
-  .meet-top h1 { font-size: 38px; line-height: 44px; }
   .look { padding: 12px 16px 48px; gap: 32px; }
   .look-stage { height: 300px; }
   .look-stage .char { transform: scale(0.75); }

@@ -4,10 +4,9 @@
 //! Claude Code's own list of projects names, from git's own files, running
 //! nothing: what isn't committed yet, or the latest commits, as many as make
 //! a piece read in a few minutes. Never a whole branch against its base: a
-//! first debrief is a small, real piece of work, not days of it. Once the
-//! person picks what their agent gets better at first, the first debrief
-//! starts by itself, of the latest work, wherever it was; home lists the
-//! rest to pick from.
+//! first debrief is a small, real piece of work, not days of it. The first
+//! question starts by itself, of the latest work in a language kelve can
+//! score, wherever it was (`first_run`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -15,8 +14,6 @@ use std::sync::{LazyLock, Mutex};
 use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
-use kelve_core::Timestamp;
-use kelve_core::views::EarlierWork;
 use kelve_engine::git::{self, Change, Which};
 use serde::{Deserialize, Serialize};
 
@@ -49,8 +46,6 @@ const NEARBY_FOLDERS: usize = 200;
 const NEARBY_MS: i64 = 14 * 24 * 60 * 60 * 1000;
 /// How long what was found in a folder holds before it's read again (ms).
 const HOLDS_MS: i64 = 60_000;
-/// How long the agent's question is taken to be waiting for an answer (ms).
-pub const ASKED_MS: i64 = 30 * 60 * 1000;
 
 /// A piece of earlier work, as found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +61,12 @@ pub struct Found {
     pub at: i64,
     /// How many commits it is: none for what isn't committed yet.
     pub commits: usize,
+    /// The kind of work it's mostly in, by the lines it changed: what its
+    /// first skill would be.
+    pub kind: Option<kelve_core::skills::work::WorkKind>,
+    /// The language most of its lines are in, as a sentence names it:
+    /// "Nix" is none kelve knows, "shell". None when kelve can't tell.
+    pub language: Option<String>,
 }
 
 impl Found {
@@ -110,6 +111,44 @@ fn lines(change: &Change) -> u32 {
         .sum()
 }
 
+/// The files a change reads, with the lines each changed.
+fn changed_lines(change: &Change) -> impl Iterator<Item = (&str, u32)> {
+    change
+        .files
+        .iter()
+        .filter(|f| f.skip.is_none())
+        .map(|f| (f.path.as_str(), f.added + f.removed))
+}
+
+/// The kind of work a change is mostly in, by its lines.
+fn kind_of(change: &Change) -> Option<kelve_core::skills::work::WorkKind> {
+    kelve_core::skills::work::dominant(changed_lines(change))
+}
+
+/// The language most of a change's lines are in, as a sentence names it.
+fn language_of(change: &Change) -> Option<String> {
+    let mut lines: Vec<(&str, u32)> = Vec::new();
+    for (path, n) in changed_lines(change) {
+        let Some(lang) = kelve_core::code::language(path) else {
+            continue;
+        };
+        match lines.iter_mut().find(|(l, _)| *l == lang) {
+            Some((_, total)) => *total += n,
+            None => lines.push((lang, n)),
+        }
+    }
+    // Its code first, as with its kind: settings and docs only with no code.
+    let aside = |l: &str| matches!(l, "markdown" | "json" | "yaml" | "ini" | "properties");
+    let most = |code: bool| {
+        lines
+            .iter()
+            .filter(|(l, _)| aside(l) != code)
+            .max_by_key(|(l, n)| (*n, std::cmp::Reverse(*l)))
+            .map(|(l, _)| kelve_core::code::named(l))
+    };
+    most(true).or_else(|| most(false))
+}
+
 /// Enough changed to have choices in it, as a debrief's due is judged.
 fn big_enough(change: &Change) -> bool {
     lines(change) > kelve_core::due::LINES
@@ -149,14 +188,16 @@ pub fn in_folder(dir: &Path, now: i64) -> Vec<Found> {
         return Vec::new();
     };
     let project = project_of(&root);
-    let found = |which: Which, title: String, files: usize, at: i64, commits: usize| Found {
+    let found = |which: Which, title: String, change: &Change, at: i64, commits: usize| Found {
         root: root.clone(),
         project: project.clone(),
         which,
         title,
-        files,
+        files: change.files.len(),
         at,
         commits,
+        kind: kind_of(change),
+        language: language_of(change),
     };
     let mut out = Vec::new();
     if let Ok(change) = git::change(&root, &Which::Uncommitted)
@@ -166,7 +207,7 @@ pub fn in_folder(dir: &Path, now: i64) -> Vec<Found> {
         out.push(found(
             Which::Uncommitted,
             "What isn’t committed yet".into(),
-            change.files.len(),
+            &change,
             at,
             0,
         ));
@@ -204,13 +245,7 @@ pub fn in_folder(dir: &Path, now: i64) -> Vec<Found> {
         piece = Some((which, change, n));
     }
     if let Some((which, change, n)) = piece.filter(|(_, c, _)| big_enough(c)) {
-        out.push(found(
-            which,
-            newest.subject.clone(),
-            change.files.len(),
-            at,
-            n,
-        ));
+        out.push(found(which, newest.subject.clone(), &change, at, n));
     }
     out
 }
@@ -528,17 +563,6 @@ pub fn when_said(app: &Shared, at: i64) -> String {
     }
 }
 
-/// Earlier work as the page lists it.
-pub fn view(f: &Found) -> EarlierWork {
-    EarlierWork {
-        key: f.key(),
-        title: f.title.clone(),
-        sub: f.sub(),
-        project: f.project.clone(),
-        at: Timestamp(kelve_store::at(f.at)),
-    }
-}
-
 /// What kelve asked the agent to offer, as the person first opened kelve.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -559,15 +583,16 @@ async fn any_debrief(app: &Shared) -> ApiResult<bool> {
 }
 
 /// What the agent is told as the person opens kelve from where it works,
-/// before their first debrief: with what it gets better at first picked,
-/// kelve starts that debrief itself, of the latest work, there or wherever
-/// else kelve knows it worked, and the agent writes it now; before that,
-/// it tells them to pick, on home. Empty with no work found, or a debrief
-/// had. The folder is kept, to look in again from home.
-pub async fn offer(app: &Shared, dir: &str) -> ApiResult<String> {
+/// before their first question (`first_run`): kelve chooses the latest work
+/// in a language with a verified benchmark, there or wherever else kelve
+/// knows it worked, starts its first question, and the agent writes it now.
+/// When none of it is, kelve says so, and starts nothing. Empty with no work
+/// found, or a debrief had. The folder is kept, to look in again. With it,
+/// what was opened for the first question, when one was.
+pub async fn offer(app: &Shared, dir: &str) -> ApiResult<(String, Option<i64>)> {
     let dir = dir.trim();
     if dir.is_empty() || any_debrief(app).await? {
-        return Ok(String::new());
+        return Ok((String::new(), None));
     }
     let root = git::root_of(Path::new(dir)).unwrap_or_else(|| PathBuf::from(dir));
     let kept = root.display().to_string();
@@ -583,26 +608,57 @@ pub async fn offer(app: &Shared, dir: &str) -> ApiResult<String> {
         all.extend(found(app, &mut conn).await?);
     }
     latest_first(&mut all);
-    app.publish(kelve_core::views::ServerEvent::Debriefs);
-    let Some(f) = all.into_iter().next() else {
-        return Ok(String::new());
+    let mut chosen = crate::first_run::choose(&all);
+    let f = all
+        .iter()
+        .find(|f| f.kind.is_some_and(kelve_core::first_skill::has_tasks));
+    let Some(f) = f else {
+        app.update_settings(|s| {
+            s.first_run = Some(chosen.clone());
+            Ok(())
+        })
+        .await?;
+        app.publish(kelve_core::views::ServerEvent::Debriefs);
+        if all.is_empty() {
+            return Ok((String::new(), None));
+        }
+        return Ok((
+            format!(
+                "This is the person's first time in kelve. None of their recent work is in {}, the languages kelve can score so far, so it has no first question for them yet, and kelve says so in their browser. Tell them, in a sentence, that kelve asks its first question the next time you hand over work in one of those.",
+                kelve_core::first_skill::verified_said(true)
+            ),
+            None,
+        ));
     };
     let what = format!(
-        "“{title}” ({sub}, {when}), their latest work in {project}",
+        "“{title}” ({sub}, {when}), their latest {kind} work, in {project}",
         title = f.title,
         sub = f.sub().to_lowercase(),
         when = when_said(app, f.at),
+        kind = f.kind.map_or("", |k| k.label()),
         project = f.project,
     );
-    if app.settings().first_skill.is_none() {
-        return Ok(format!(
-            "This is the person's first time in kelve. Tell them, in a sentence, to pick there what you should get better at first: then kelve starts their first debrief, of {what}, and asks you to write it."
-        ));
-    }
-    let (opened, _) = start(app, &f).await?;
+    let (opened, debrief) = start(app, f).await?;
+    chosen.debrief = Some(debrief);
+    let skill = chosen.skill.clone();
+    app.update_settings(|s| {
+        // The first skill is the work's kind: nothing to pick first.
+        if s.first_skill.is_none() {
+            s.first_skill = skill;
+            s.first_since = now;
+        }
+        s.first_run = Some(chosen);
+        Ok(())
+    })
+    .await?;
+    app.publish(kelve_core::views::ServerEvent::Settings);
+    app.publish(kelve_core::views::ServerEvent::Debriefs);
     app.show_in_tab(opened);
-    Ok(format!(
-        "This is the person's first time in kelve, and kelve has started their first debrief, of {what}. Write it now, before anything else: next_job with for: {opened}, write it as the job says, then hand_in with the same for. Tell them, in a sentence, that you're writing it, and that they'll teach you from the choices in it."
+    Ok((
+        format!(
+            "This is the person's first time in kelve, and kelve has started their first question, on {what}. Write it now, before anything else: next_job with for: {opened}, write it as the job says, then hand_in with the same for. Tell them, in a sentence, that kelve is opening on one question about how you did that work."
+        ),
+        Some(opened),
     ))
 }
 
@@ -625,32 +681,4 @@ async fn start(app: &Shared, f: &Found) -> ApiResult<(i64, i64)> {
         .debrief
         .ok_or_else(|| ApiError::internal("a debrief asked for and not made"))?;
     Ok((id, debrief))
-}
-
-/// The person asked, from home, for a debrief of earlier work, by its key:
-/// kept as handed over, and a debrief asked for, which the agent writes as
-/// its next job. Only work in a folder kelve knows the agent works in.
-pub async fn ask(app: &Shared, key: &str) -> ApiResult<i64> {
-    let (_, dir) = key
-        .split_once('\n')
-        .ok_or_else(|| ApiError::bad_request("That isn't work kelve found."))?;
-    let dir = PathBuf::from(dir);
-    let known = {
-        let mut conn = app.db.acquire().await?;
-        folders(app, &mut conn).await?
-    };
-    if !known.contains(&dir) {
-        return Err(ApiError::bad_request(
-            "kelve doesn't know that folder. Ask your agent to debrief it where it works.",
-        ));
-    }
-    let now = Utc::now().timestamp_millis();
-    let f = in_folder_lately(dir.clone(), now)
-        .await
-        .into_iter()
-        .find(|f| f.key() == key)
-        .ok_or_else(|| {
-            ApiError::not_found("That work has changed since. Pick it again from home.")
-        })?;
-    Ok(start(app, &f).await?.1)
 }

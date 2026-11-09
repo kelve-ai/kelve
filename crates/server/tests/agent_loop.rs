@@ -196,6 +196,7 @@ Five tries [cover a minute of waiting](src/retry.rs:1-5), which most outages are
 - could have: the backoff crate
 - rests on: Jitter
 - ask: When is a crate worth it, rather than a few lines by hand?
+- draft: By hand while it fits on a screen; a crate once it needs more than a loop.
 - way: the way it's done here
 - way: the other way, next time
 - heading: Write the waiting by hand
@@ -786,6 +787,7 @@ async fn a_correction_while_the_agent_works_is_learned_from() {
                 "skill": "everywhere",
                 "section": "watchOutFor",
                 "heading": "Never retry what can't pass",
+                "ask": "Which failures are worth trying again?",
                 "body": "Retries are for failures that might pass.",
                 "evidence": "They said not to retry a 404.",
             }],
@@ -801,14 +803,18 @@ async fn a_correction_while_the_agent_works_is_learned_from() {
         !app.config.skills_dir.join("everywhere").exists(),
         "a correction waits in the pile"
     );
-    let v = kelve_server::teach::view(&app, "everywhere").await.unwrap();
-    let item = v
-        .items
-        .iter()
-        .find(|i| i.caught.is_some())
-        .expect("in the pile");
-    assert_eq!(item.heading, "Never retry what can't pass");
-    assert_eq!(item.sheet, "No, don't retry a 404: it will never pass.");
+    // It's a question in the pile: the learn job's, drafted from their words.
+    let page = kelve_server::teach::next(
+        &app,
+        &serde_json::from_value(json!({ "skill": "everywhere" })).unwrap(),
+    )
+    .await
+    .unwrap();
+    let q = page.question.expect("in the pile");
+    assert_eq!(q.question, "Which failures are worth trying again?");
+    assert_eq!(q.heading, "Never retry what can't pass");
+    assert_eq!(q.draft, "No, don't retry a 404: it will never pass.");
+    assert_eq!(q.from, kelve_core::views::QuestionFrom::Corrected);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -1,7 +1,8 @@
 // kelve's screens, by their address after `#/`:
 //   (nothing)                   home
 //   debrief/<id>                a debrief
-//   teach/<skill>               teaching a skill, a choice at a time
+//   teach/<skill>               going deeper in a skill: its pile, a question at a time
+//   q/<debrief>                 the one question at a hand-over
 //   change/<id>                 a debrief's change, file by file
 //   handover/<id>               work handed over with no debrief, file by file
 //   skills, skills/<name>       your skills, and one of them
@@ -14,7 +15,8 @@
 //   agent/score/new             getting a verified score
 //   agent/score/<id>            a verified score
 //   settings/<section>          settings: agent, account, checks, reading, privacy, about
-//   welcome                     meeting your agent, the first time
+//   welcome                     meeting your agent, once its first part holds
+//   first-run                   the first question, or what kelve needs for one
 // Work your agent handed over (#/o/<id>) is App's own: it leads to its debrief or handover.
 
 export const SECTIONS = ['agent', 'account', 'checks', 'reading', 'privacy', 'about'] as const
@@ -24,6 +26,7 @@ export type Route =
   | { screen: 'home' }
   | { screen: 'debrief'; id: string }
   | { screen: 'teach'; skill: string }
+  | { screen: 'question'; id: string }
   | { screen: 'change'; id: string }
   | { screen: 'handover'; id: string }
   | { screen: 'skills' }
@@ -38,6 +41,7 @@ export type Route =
   | { screen: 'score'; id: string }
   | { screen: 'settings'; section: Section }
   | { screen: 'welcome' }
+  | { screen: 'first-run' }
 
 /** The screen an address's parts name, or none: `home` is the example's own name for home. */
 export function routeOf(parts: string[]): Route | null {
@@ -46,6 +50,7 @@ export function routeOf(parts: string[]): Route | null {
   if ((a === '' || a === 'home') && none(b)) return { screen: 'home' }
   if (a === 'debrief' && b && none(c)) return { screen: 'debrief', id: b }
   if (a === 'teach' && b && none(c)) return { screen: 'teach', skill: b }
+  if (a === 'q' && b && none(c)) return { screen: 'question', id: b }
   if (a === 'change' && b && none(c)) return { screen: 'change', id: b }
   if (a === 'handover' && b && none(c)) return { screen: 'handover', id: b }
   if (a === 'skills' && none(b)) return { screen: 'skills' }
@@ -61,6 +66,7 @@ export function routeOf(parts: string[]): Route | null {
   if (a === 'settings' && none(b)) return { screen: 'settings', section: 'agent' }
   if (a === 'settings' && SECTIONS.includes(b as Section) && none(c)) return { screen: 'settings', section: b as Section }
   if (a === 'welcome' && none(b)) return { screen: 'welcome' }
+  if (a === 'first-run' && none(b)) return { screen: 'first-run' }
   return null
 }
 
@@ -79,6 +85,7 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
     case 'home':
     case 'debrief':
     case 'teach':
+    case 'question':
     case 'change':
     case 'handover':
       return 'home'
@@ -97,6 +104,16 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
     case 'settings':
       return 'settings'
     case 'welcome':
+    case 'first-run':
       return null
   }
+}
+
+/**
+ * Whether a screen is a focus moment (board LoopHeader): doing one thing,
+ * with no header, only "Home Esc" in the corner. The rest, where you look
+ * around, have the header at the top, scrolling away with the page.
+ */
+export function isFocus(route: Route): boolean {
+  return ['debrief', 'teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen)
 }

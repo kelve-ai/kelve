@@ -22,6 +22,9 @@ pub struct Candidate {
     pub debrief: Option<i64>,
     pub made_at: i64,
     pub decided_at: Option<i64>,
+    /// What the person corrected, as the question kelve puts to them: the
+    /// learn job's, or '' from before it asked one.
+    pub question: String,
 }
 
 /// A candidate to keep.
@@ -39,7 +42,7 @@ pub struct NewCandidate<'a> {
 }
 
 const CANDIDATE: &str = "select id, skill, work, section, heading, body, part, relation, state,
-     debrief, made_at, decided_at from candidates";
+     debrief, made_at, decided_at, question from candidates";
 
 pub async fn add(conn: &mut Conn, c: &NewCandidate<'_>) -> Result<i64> {
     let relation = if c.relation.is_empty() {
@@ -62,6 +65,16 @@ pub async fn add(conn: &mut Conn, c: &NewCandidate<'_>) -> Result<i64> {
     .bind(now())
     .fetch_one(&mut *conn)
     .await?)
+}
+
+/// Keeps what a correction asks, as the learn job put it.
+pub async fn set_question(conn: &mut Conn, id: i64, question: &str) -> Result<()> {
+    sqlx::query("update candidates set question = ? where id = ?")
+        .bind(question)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 pub async fn get(conn: &mut Conn, id: i64) -> Result<Option<Candidate>> {

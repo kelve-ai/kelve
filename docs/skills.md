@@ -49,17 +49,20 @@ What you correct and what you change each become a **candidate**: one proposed l
 
 ### 2. The debrief
 
-**You teach a skill at a time** (board DebriefPerSkill, `server::teach`). Your agent writes a debrief as it hands each piece of work over, as below, but you don't go through them one by one. Every choice waiting in them is gathered by the skill it would go in, and home's next thing is that skill: **Teach Rust** (↵), with any other skill waiting a line under it ("Teach Tests. One choice."). Its page, at `teach/<skill>`, goes a choice at a time:
+**One question at the hand-over** (round two: boards LoopHandOver, LoopGoDeeper and PartHintsAsk; `core::questions`, `server::teach`, `server::under_part`, `server::results`). Your agent writes a debrief as it hands each piece of work over, as below, and kelve asks you one question from it, the one that matters most, on a page of its own (`#/q/<debrief>`), and nothing else:
 
-- **Above, small and plain:** "Rust, 1 of 3"; one line on what your agent did since you last taught it, which opens to each piece of work (**Show**); the agent's question, about a habit that holds in any project in that kind of work; one line of why, whose links open the code beside; and two or three ways to take, a line each, numbered, the one the agent took marked **What I did**, with where it's seen in your code. `1`, `2` or `3` takes one: it starts the sheet, in your words, ending "because ", for the why to be yours.
-- **Below, the sheet:** the skill's own page, larger, past a rule. It's headed with the skill's file, `rust/SKILL.md`, then its last parts, faint; then the part, a heading and a body: the heading the agent suggests, which you can change, then what's new. A part left hanging, as on "because" with nothing after, is asked to be finished first. Once it goes in, the top of the page says it was sent, and how its check stands, in the same colours as everywhere. **Everything new on the sheet goes into the skill as it is:** what you write, a question you asked (its `?` left off) and what your agent wrote or found under it, grey until you change it. Delete what you don't want first. So you can ask your agent to write for you: "? Write the example" lands an example on the sheet.
-- **`⌘↵` adds it** (**Add to Rust**): the sheet becomes a part of the skill, in its section, under its heading, exactly as written, at once; no job rewrites it. The page turns to the next choice, with one line saying where the last went. There's no going back to it here: home's timeline has **Undo** for what was added today, and the choice waits again. **Not now** (`⌥L`) puts a choice off until tomorrow.
-- **When nothing's left:** "That's Rust for now.", and the next skill, ↵.
-- **A skill you haven't got yet** starts on its first sheet: "New skill", with its name and a line on what it's for, as the agent would set it up, and it's made when you add the sheet. The first skill is the kind of work you picked; later, a choice that fits none of your skills comes as a new one the agent names ("Start a Tests skill").
-- **Someone new** picks what their agent gets better at first on home, before anything else: "What should I get better at first?", with the kinds of work kelve saw in their latest work, and its pick marked. Picking it asks for the first debrief of that latest work at once ("Rust, first. I'm going through your latest work…"), then home says **Start your Rust skill**.
-- **Each skill is a pile** the agent adds to as it works: its choices, and what the person corrected while it worked or changed after it handed over, with their own words already written in as the start of the rule. The agent chooses the pile, by what it's about, not the kind of file that was open, and a short heading; it never rewrites their words, and nothing goes into a skill until they add it. A question or a request is never a correction.
-- **Home** names the pile to go through next ("Teach Rust ↵"), and the others on one line under it, each with its number ("Also SQL 1 [2] Start Tests [3]"): a number makes that pile the next. What checks found comes first ("Look again at your Rust parts"). The meter beside the agent has a bar for each part of the first skill, in the colour of what its checks found.
-- **The timeline** keeps its lines and pixel icons: what the agent added to which pile ("Added 2 choices to Rust"), each part added, with **Undo**, and each check. There are no debriefs of a piece of work on home, and work with nothing to teach adds nothing to it.
+- **What the question is about.** Where you corrected your agent while it worked, the question is about that, and its draft starts from your own words. With no correction, it's about the agent's most consequential choice, drafted from the reason it gave. Trivial work, a rename or a typo, gets no question, and kelve says nothing.
+- **The page.** What the agent did, in its own words and ink, its phrases leading to its lines, which open beside it; the question, in italics, kelve's and never saved; and the agent's draft of your answer, faint under the caret. **Tab** takes the draft, typing writes your own, **↵** ends it, and **Esc** lets the question go. The header steps aside, with one quiet way back: **Home**, Esc.
+- **The answer becomes a part** of the right skill at once: the agent's heading, in its ink, over your answer as you wrote it or took it. Its check starts by itself, as a job for the jobs session, and the page says how it's going ("Checking it now: 1 of 4 past tasks redone").
+- **One question under a part.** When kelve's own checks find the answer left hanging ("…because") or too short to act on, it asks one question under the part, and your agent drafts the answer, a small `question` job; the answer is the part's next paragraph, and the check starts once it's settled. On the skills page, a part a check found changed nothing, or that wasn't followed, has one question under it too: for a part about code with no example, "What does it look like in code?"; else the agent's, from what the check found. Nothing rewrites the part, and there's one question a part.
+- **One more?** **↵** brings the next question most worth teaching, from any pile, never a list. Stopping, with Esc or by leaving, leaves nothing waiting and nothing counted.
+- **Going deeper** in a skill (home's **Teach Rust ↵**, or the skills page) is the same page, its pile a question at a time.
+- **Which question next** is in plain code (`core::questions`): what you corrected first, in your own words; then choices that recur across tasks or touch the most code; then areas with a verified benchmark; then the newer. A question drops out when the code it's about has changed or gone, when a part already covers it, once it's been let go twice, or after two weeks unseen; near-duplicates in different pieces of work are one.
+- **What came of checks** is told at your next hand-over, in your agent's own words, in a line ("Your “Walk folders with walkdir” part held: better on 3 of 4 past tasks."), and home has it as its top line.
+- **Each skill is a pile**: the questions in the debriefs your agent wrote, and what you corrected while it worked or changed after it handed over, which the `learn` job keeps with the question it answers, your own words as its draft. Nothing in a pile is a to-do: it's never counted, and what isn't asked fades.
+- **Someone new** has nothing to set up first (board LoopFirstRun, `server::first_run`). Installed, kelve opens on its first question, on their latest commit in a language with a verified benchmark (Rust, Python and TypeScript for now: `core::first_skill::VERIFIED`, the one list). Its skill is that language: "It goes into Rust, your agent's first skill." When the latest commit isn't in one, the question is on the latest work that is, across their recent repositories, and the line above it says which. When none of it is, kelve says so plainly ("Hand over some Rust, Python or TypeScript") and starts nothing it can't score. Answered, the page asks them to start their agent on kelve's jobs, with the command and Copy, and ticks over as soon as kelve sees the session. The afternoon the part holds, home's top line says so, with **Meet your agent ↵**: the look and the name come then, not before.
+- **Home** (board LoopHome, `server::home`) only tells and opens: nothing is edited or done there. Under the agent's name, one line from its jobs session (board JobsSessionLine): what it's doing, "Ready for the next job", or, with jobs waiting and none doing them, what waits and the command that starts one, with Copy. Then the one skill closest to a verified score, or the one worked on last, as a track ("Rust: 1 part holds. 2 more for a verified score."), and the rest on one quiet line that opens Your agent ("Also SQL, Python"). Then the top line, a heading and a sentence ending in what ↵ opens: a part that held opens the part; one that changed nothing, the part and its question; three that hold, the score in Your agent; a score, Your agent; "Teach Rust", its questions, best first.
+- **The timeline** keeps its lines and pixel icons: work handed over, each part added, each check with a square for each past task redone, and verified scores, results and scores in the check's purple. Each line opens where it happened. There are no debriefs of a piece of work on home, and work with nothing to teach adds nothing to it.
 
 The debrief of each piece of work, below, is still kept, and its page is at `#/debrief/<id>`; home no longer leads there.
 
@@ -126,20 +129,6 @@ The address says what you're looking at, so it can be reloaded and shared: `#/de
 - **Once you send it, it's closed.** Work handed over after that goes after it, as "Since you read it", only when what's new has a choice worth teaching; otherwise nothing new appears.
 - **You choose how often,** in settings: **For work worth one** (the default), **For every handover**, or **Only when I ask**. To ask, use **Debrief it** on home, or tell your agent "debrief this".
 
-#### Once a day
-
-Teaching a skill at a time (above) takes the place of the day's debrief: home no longer offers **Debrief today's work** in the evening. What follows is how the day's sitting worked, and its page is still at `debrief/today`, for now.
-
-Debriefs come as they're ready, and in the evening what's still waiting comes together, as one (`core::sitting`, `server::sitting`).
-
-- **As they're ready, then once in the evening.** Each debrief is offered on home as it's ready, as before: the rules above keep them few, one for work worth teaching, rolled together by project, branch and day. From 5pm (`KELVE_EVENING_HOUR`), with debriefs from more than one piece of work still waiting, home's next thing becomes **Debrief today's work**: "5 choices I made in 3 pieces of work, the best first." It gives no time: it can be long, and you stop whenever you like. **Not today** (`x`) puts it off until tomorrow. Not on your first day, until you've sent a debrief.
-- **Its top is plain.** It says how many pieces of work and where: "Three pieces of work in fetch." Each choice below says which work it came from and leads to its lines.
-- **Today's debrief is the debrief page,** at `debrief/today`, with the code beside it. Its choices come from every debrief waiting, the most worth teaching first, and a line over each names the work it came from. Its top says you can stop whenever you like: the rest won't pile up.
-- **The most worth teaching first,** ranked in plain code, so it can be said why: what you corrected comes before the agent's own calls, then parts of your skills it didn't follow, then calls it says were yours; a choice with a question of its own, one about more lines, one in the kind of work your agent is getting better at first, and one new today rank higher; one a part of your skills says already ranks lower. The same choice in more than one piece of work ranks higher still.
-- **The same choice in two pieces of work is one,** with both pieces' code beside it: the agent's calls whose questions share most of their words, in the same kind of work, from different debriefs.
-- **Teaching is the same as in a debrief.** What you teach is kept in the debrief the choice came from, under the same key. Its end is a debrief's end: sending it sends each debrief you taught something in, or went through all of, to the same learning, and then offers to check what it became.
-- **What isn't reached fades** after three days: it's only in its debrief, which home's timeline still opens. One still worth teaching may come back once, ranked with new choices, never alone and never as a backlog. Nothing counts or says what you didn't reach.
-
 #### How your agent works with kelve
 
 kelve never starts your agent. It works through what your agent already has: kelve's hook, its MCP tools, and your skills.
@@ -187,9 +176,7 @@ When a download fails because of the network or the server, fetch now
 - rests on: Exponential backoff
 - skill: rust
 - ask: When does a retry crate earn its place over a loop by hand?
-- way: a loop by hand, under a screenful [as here](src/retry.rs:12-30)
-- way: a retry crate, whenever one does the job
-- way: look in the manifest for one first
+- draft: By hand while it's a few lines and a fixed number of tries; a crate once it needs jitter or a cap.
 - heading: Crates or code by hand
 - section: How you like it
 
@@ -201,16 +188,14 @@ When a download fails because of the network or the server, fetch now
 - rests on: HTTP status codes, Idempotence
 - skill: rust
 - ask: Which failures are worth trying again?
-- way: timeouts and server errors only [as here](src/fetch.rs:59-66)
-- way: a busy server's 429 too, waiting as it says
-- way: every failure, a few times
+- draft: Timeouts and server errors; a 4xx won't change by asking again, except a 429.
 - heading: Which failures to retry
 - section: Watch out for
 
 **Timeouts and server errors often clear up by themselves.** A 4xx
 [means the request itself is wrong](src/fetch.rs:59-66), but a 429 means the server is busy.
 
-The question, the ways and the heading are about a habit that holds in any project in that kind of work: kelve sends back a choice whose `ask`, `way` or `heading` names a type, function or constant the change defines, one of its files, a number its code writes, or the project's own name (`core::own`), with what to fix. What was done here goes in the why. A choice that would start a skill the person hasn't got gives `about:`, what it's for, starting "Use when".
+The question and the heading are about a habit that holds in any project in that kind of work: kelve sends back a choice whose `ask` or `heading` names a type, function or constant the change defines, one of its files, a number its code writes, or the project's own name (`core::own`), with what to fix. What was done here goes in the why. A choice that would start a skill the person hasn't got gives `about:`, what it's for, starting "Use when".
 
 ## What it used from your skills
 
@@ -222,7 +207,7 @@ The question, the ways and the heading are about a habit that holds in any proje
 ````
 
 - **What it did** is at most three sentences on what's different now, for someone who uses it. Nobody is asked to judge it: it's there to say what happened, and to lead to the code.
-- **Each choice is a `###` heading under `## How it went about it`,** saying what it chose, as a sentence, followed by a short list of fields, then why, in prose. Your agent chooses the calls most likely to become a rule that changes its next work: where you'd likely have gone another way, where it could as easily have gone the other way, where the same call comes up again, and where a diff shows which way it went. The most likely first. Usually one to three, and none for small work.
+- **Each question is a `###` heading under `## How it went about it`,** saying what it chose, as a sentence, followed by a short list of fields, then why, in prose, which kelve shows above the question. The first is the one kelve asks at the hand-over: about what you corrected while it worked (`from: what you said`), else the choice that mattered most; the rest go into their skills' piles, for later questions. Usually one to three, and none for small work.
   - `lines`: where it is in the change, as a path and line ranges;
   - `could have`: the other ways, each phrased to follow "I could have";
   - `rests on`: the ideas it uses;
@@ -235,7 +220,7 @@ The question, the ways and the heading are about a habit that holds in any proje
 - **kelve turns the fields into the page,** and never shows them as a list.
 - **kelve checks the file before it shows it:**
   - every choice's lines exist in the change;
-  - every choice has an `ask`, and at least one way into a rule, each a line long;
+  - every choice has an `ask` and a `draft` of the person's likely answer, at most 50 words: from their own words when they corrected the agent, else from the reason it gave;
   - every phrase's link is to a file the change touched;
   - the markdown uses only headings, paragraphs, lists, tables, code, bold, italics, code spans, links to sources, and the phrase links and `[[names]]` above.
 

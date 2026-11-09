@@ -8,9 +8,10 @@
 // of you, or by themselves; never past the week's runs, and not at all when
 // they're off, which the page says where a check would be offered.
 
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError, post } from '../api/client'
-import type { CheckRun, PartCheck, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
+import type { CheckRun, PartAskView, PartCheck, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
 import { Wait } from './SkillsWait'
 import { hrefOf, type Route } from '../routes'
 import { Btn, Dialog, NOT_A_LOGIN, Toast } from '../ui/kit'
@@ -244,6 +245,75 @@ function placeNotes(view: ReturnType<WriterHandle['view']>, margin: HTMLElement 
   margin.style.minHeight = bottom > 0 ? `${bottom}px` : ''
 }
 
+// ---------------------------------------------------------------- one question under a part
+
+/**
+ * The one question under a part (board PartHintsAsk): kelve's question in
+ * italics, never saved, and the agent's draft faint under it. Tab takes the
+ * draft, typing writes your own, ↵ ends it and Esc lets the question go.
+ */
+function PartAsk({ ask, onAnswer, onDismiss }: { ask: PartAskView; onAnswer: (text: string) => Promise<void>; onDismiss: () => Promise<void> }) {
+  const [text, setText] = useState('')
+  const [taken, setTaken] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const fit = () => {
+    const t = box.current
+    if (!t) return
+    t.style.height = 'auto'
+    t.style.height = `${t.scrollHeight}px`
+  }
+  useLayoutEffect(fit, [text])
+  const go = async (what: () => Promise<void>) => {
+    if (busy) return
+    setBusy(true)
+    box.current?.blur()
+    try {
+      await what()
+    } finally {
+      setBusy(false)
+    }
+  }
+  const ink = !text ? '' : taken && text === ask.draft ? ' taken' : ' mine'
+  return (
+    <div className="sk-qa">
+      <p className="sk-q">{ask.question}</p>
+      {!ask.draft && !text && <p className={`sk-coming ${ask.drafting ? 'drafting' : 'waiting'}`}>{ask.drafting ? 'Your agent is drafting an answer.' : 'Waiting for your agent to draft an answer.'}</p>}
+      <div className={`sk-a${ink}${!text && ask.draft ? ' drafted' : ''}`}>
+        {!text && ask.draft && <div className="sk-draft" aria-hidden="true"><Markdown text={ask.draft} size="small" /></div>}
+        <textarea
+          ref={box}
+          rows={1}
+          value={text}
+          aria-label={ask.question}
+          spellCheck
+          disabled={busy}
+          {...NOT_A_LOGIN}
+          onChange={(e) => {
+            setText(e.target.value)
+            if (!e.target.value) setTaken(false)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Tab' && !text && ask.draft) {
+              e.preventDefault()
+              setText(ask.draft)
+              setTaken(true)
+            } else if (e.key === 'Enter' && !e.shiftKey && !(text.split(/^\s*```/m).length % 2 === 0)) {
+              e.preventDefault()
+              if (text.trim()) void go(() => onAnswer(text))
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              void go(onDismiss)
+            }
+          }}
+        />
+        <span className="sk-ks" aria-hidden="true">{!text && ask.draft ? <kbd>Tab</kbd> : <kbd>↵</kbd>}<kbd>Esc</kbd></span>
+      </div>
+    </div>
+  )
+}
+
 /** A new skill, before it's named: nothing's written until it has a title. */
 const NEW = markdownOf({ front: ['name: ', 'description: '], title: '', body: '' })
 
@@ -262,7 +332,15 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   const named = useRef<HTMLTextAreaElement>(null)
   const what = useRef<HTMLTextAreaElement>(null)
   const aside = useRef<HTMLDivElement>(null)
+  // Where each question under a part sits in the editor, as it draws them.
+  const [slots, setSlots] = useState<Record<number, HTMLElement>>({})
+  const findSlots = useCallback(() => {
+    const found: Record<number, HTMLElement> = {}
+    for (const el of writer.current?.view()?.dom.querySelectorAll<HTMLElement>('[data-ask]') ?? []) found[Number(el.dataset.ask)] = el
+    setSlots((was) => (Object.keys(found).length === Object.keys(was).length && Object.entries(found).every(([k, el]) => was[Number(k)] === el) ? was : found))
+  }, [])
   const place = useCallback(() => {
+    findSlots()
     // Its title and what it's for wrap, as tall as their words.
     for (const w of [named.current, what.current]) {
       if (!w) continue
@@ -286,6 +364,52 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   useEffect(() => {
     if (server !== null && draft !== null && draft === saved.current && server !== draft) setDraft(null)
   }, [server, draft])
+
+  // The questions under parts, as the editor places them: once it's there, and as they change.
+  const [answeredHere, setAnsweredHere] = useState<number[]>([])
+  const asks = useMemo<Array<{ heading: string; id: number }>>(
+    () => (s?.sections ?? []).flatMap((sec) => sec.parts).filter((p) => p.ask && !answeredHere.includes(p.ask.id)).map((p) => ({ heading: p.heading, id: p.ask?.id ?? 0 })),
+    [s, answeredHere],
+  )
+  const asksKey = asks.map((a) => `${a.id}:${a.heading}`).join('|')
+  // Opened at a part, as home's flat result opens it (`?part=<id>`): the page
+  // goes to it, and its one question has the caret.
+  const wanted = useRef(new URLSearchParams(location.hash.split('?')[1] ?? '').get('part'))
+  useEffect(() => {
+    const id = Number(wanted.current)
+    const part = id ? (s?.sections ?? []).flatMap((sec) => sec.parts).find((p) => p.id === id) : undefined
+    if (!part) return
+    wanted.current = null
+    let tries = 0
+    let t = 0
+    const go = () => {
+      const note = margin.current?.querySelector<HTMLElement>(`[data-heading="${CSS.escape(headingKey(part.heading))}"]`)
+      if (note && !note.hidden) note.scrollIntoView({ block: 'center' })
+      const field = part.ask ? document.querySelector<HTMLTextAreaElement>(`[data-ask="${part.ask.id}"] textarea`) : null
+      if (field) field.focus({ preventScroll: true })
+      else if (tries++ < 40) t = window.setTimeout(go, 75)
+    }
+    go()
+    return () => window.clearTimeout(t)
+  }, [s])
+  useEffect(() => {
+    let tries = 0
+    let t = 0
+    const give = () => {
+      const v = writer.current?.view()
+      if (!v) {
+        if (tries++ < 100) t = window.setTimeout(give, 50)
+        return
+      }
+      void import('../ui/writerParts').then((m) => {
+        m.showAsks(v, asks)
+        window.setTimeout(findSlots, 0)
+      })
+    }
+    give()
+    return () => window.clearTimeout(t)
+    // `asks` follows `asksKey`.
+  }, [asksKey, findSlots])
 
   const text = draft ?? server ?? NEW
   const sheet = sheetOf(text)
@@ -329,6 +453,23 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   if (!isNew && !s) return <Wait error={skill.error} example={example} />
   const parts = s ? s.sections.flatMap((sec) => sec.parts).sort((a, b) => a.line - b.line) : []
   const edit = (next: Partial<Sheet>) => setDraft(markdownOf({ ...sheet, ...next }))
+  // The answer is the part's next paragraph: the part turns grey, not checked yet, and Check is there again.
+  const answerAsk = async (part: SkillPartView, ask: PartAskView, how: 'answer' | 'dismiss', words = '') => {
+    try {
+      if (example) {
+        if (how === 'answer') {
+          const at = text.indexOf(part.markdown)
+          if (at >= 0) setDraft(`${text.slice(0, at + part.markdown.length)}\n\n${words}${text.slice(at + part.markdown.length)}`)
+        }
+      } else {
+        await post(`/api/teach/part/${how}`, { id: ask.id, answer: words })
+      }
+      setAnsweredHere((a) => [...a, ask.id])
+      if (!example) skill.reload()
+    } catch (e) {
+      say({ text: said(e) })
+    }
+  }
 
   const run = async (go: () => Promise<Said>) => {
     try {
@@ -451,6 +592,15 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
           onChange={(body) => edit({ body })}
           onLayout={follow}
         />
+        {parts.map((part) => {
+          const ask = part.ask
+          const slot = ask && !answeredHere.includes(ask.id) ? slots[ask.id] : undefined
+          return ask && slot ? createPortal(
+            <PartAsk ask={ask} onAnswer={(w) => answerAsk(part, ask, 'answer', w)} onDismiss={() => answerAsk(part, ask, 'dismiss')} />,
+            slot,
+            `ask${ask.id}`,
+          ) : null
+        })}
         <div className="sk-margin" ref={margin}>
           {parts.map((part) => (
             <div key={part.key} className="sk-note" data-heading={headingKey(part.markdown.split('\n')[0].replace(/^###\s+/, ''))}>

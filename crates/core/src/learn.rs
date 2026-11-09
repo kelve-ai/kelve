@@ -340,6 +340,9 @@ pub struct Addition {
     /// The part it goes after; none for the end of its section.
     pub after: Option<String>,
     pub heading: String,
+    /// The question the correction answers, as kelve puts it to the person.
+    #[serde(default)]
+    pub ask: String,
     pub body: String,
     pub evidence: String,
 }
@@ -418,6 +421,7 @@ pub fn schema() -> Value {
             "section": { "type": "string", "enum": ["howYouLikeIt", "steps", "watchOutFor"] },
             "after": { "type": "string" },
             "heading": { "type": "string" },
+            "ask": { "type": "string" },
             "body": { "type": "string" },
             "evidence": { "type": "string" },
         },
@@ -617,11 +621,16 @@ pub fn read(value: &Value, given: &[Given<'_>]) -> Result<Learned, Vec<String>> 
                 "{what} goes after “{after}”, and {name} has no part with that heading. Give a heading exactly as written, or leave after empty."
             ));
         }
+        // What it asks is kelve's to put: a question, or nothing.
+        let ask = Some(text(a, "ask"))
+            .filter(|q| q.ends_with('?') && q.chars().count() <= 200)
+            .unwrap_or_default();
         learned.additions.push(Addition {
             skill: name,
             section: sec,
             after,
             heading,
+            ask,
             body,
             evidence,
         });

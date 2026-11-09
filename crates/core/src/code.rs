@@ -182,9 +182,47 @@ pub fn prose(path: &str) -> bool {
     }
 }
 
+/// A language as a sentence names it: "Rust", "shell", "C++". For saying
+/// what someone's work is in, never for colouring.
+pub fn named(language: &str) -> String {
+    match language {
+        "bash" => "shell".into(),
+        "cpp" => "C++".into(),
+        "csharp" => "C#".into(),
+        "fsharp" => "F#".into(),
+        "objectivec" => "Objective-C".into(),
+        "javascript" => "JavaScript".into(),
+        "typescript" => "TypeScript".into(),
+        "coffeescript" => "CoffeeScript".into(),
+        "livescript" => "LiveScript".into(),
+        "powershell" => "PowerShell".into(),
+        "ocaml" => "OCaml".into(),
+        "php" | "sql" | "css" | "hcl" | "json" | "yaml" | "xml" | "vhdl" => language.to_uppercase(),
+        "vbnet" => "VB.NET".into(),
+        "ini" | "properties" => "settings files".into(),
+        "dockerfile" => "Dockerfiles".into(),
+        "diff" => "patches".into(),
+        other => {
+            let mut c = other.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect())
+                .unwrap_or_default()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn languages_are_named_as_sentences_name_them() {
+        assert_eq!(named("rust"), "Rust");
+        assert_eq!(named("bash"), "shell");
+        assert_eq!(named("cpp"), "C++");
+        assert_eq!(named("sql"), "SQL");
+        assert_eq!(named("lua"), "Lua");
+    }
 
     #[test]
     fn a_files_name_says_its_language() {

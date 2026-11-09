@@ -1362,7 +1362,7 @@ mod tests {
         assert!(first.contains("there's no choice"), "{first}");
         assert_eq!(shape(&material, &json!({ "debrief": summary }), 1), Ok(()));
         let choice = format!(
-            "{summary}\n## How it went about it\n\n### Call new, not old\n- lines: src/a.rs 2-3\n- could have: kept old\n- skill: python\n- ask: When is a rewrite worth it, rather than a patch?\n- way: a rewrite when the old path is going [as here](src/a.rs:2-3)\n- way: a patch, until it hurts\n- heading: Rewrites or patches\n- section: How you like it\n\n[Old](src/a.rs:2-3) is going, and every caller that stayed on it would have to move later, one at a time.\n"
+            "{summary}\n## How it went about it\n\n### Call new, not old\n- lines: src/a.rs 2-3\n- could have: kept old\n- skill: python\n- ask: When is a rewrite worth it, rather than a patch?\n- draft: A rewrite when the old path is going; a patch until then.\n- way: a rewrite when the old path is going [as here](src/a.rs:2-3)\n- way: a patch, until it hurts\n- heading: Rewrites or patches\n- section: How you like it\n\n[Old](src/a.rs:2-3) is going, and every caller that stayed on it would have to move later, one at a time.\n"
         );
         let wrong = shape(&material, &json!({ "debrief": choice }), 0).unwrap_err();
         assert!(

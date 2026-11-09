@@ -66,6 +66,7 @@ When a request fails, it now [waits before trying again](src/retry.rs:1-4), twic
 - lines: src/retry.rs 1-4
 - rests on: Exponential backoff
 - ask: When is a crate worth it, rather than a few lines by hand?
+- draft: By hand while it's a few lines and a fixed number of tries; a crate once it needs more.
 - way: a few lines by hand, under a screenful [as here](src/retry.rs:1-4)
 - way: a crate whenever one does the job
 - way: look in the manifest for one first
@@ -79,6 +80,7 @@ It's [[Exponential backoff]], in its simplest form.
 ### Start from 200 milliseconds
 - lines: src/retry.rs 3
 - ask: How soon should something try again?
+- draft: After a fraction of a second, then longer each time.
 - way: a fraction of a second, then longer [as here](src/retry.rs:3)
 - way: a whole second from the start
 - heading: The first wait before a retry
@@ -110,8 +112,18 @@ export async function handOver(title: string): Promise<{ root: string }> {
   return { root }
 }
 
-/** The agent hands over its work and writes the debrief kelve asks for at once: the debrief's id, and where the work is. In the tests' kelve, or `w`. */
-export async function debriefed(title: string, w?: At): Promise<{ id: number; root: string }> {
+/** Words of letters alone, made up afresh, for questions only one test asks. */
+export function freshWords(): string {
+  return Array.from({ length: 2 }, () => Array.from({ length: 7 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('')).join(' ')
+}
+
+/**
+ * The agent hands over its work and writes the debrief kelve asks for at once:
+ * the debrief's id, and where the work is. In the tests' kelve, or `w`. With
+ * `fresh`, its questions are its own, so no part an earlier test added covers
+ * them, and they add to a pile.
+ */
+export async function debriefed(title: string, w?: At, fresh?: string): Promise<{ id: number; root: string }> {
   const agent = me(w)
   await agent.hello()
   const root = repo()
@@ -121,7 +133,18 @@ export async function debriefed(title: string, w?: At): Promise<{ id: number; ro
   const opened = await agent.open({ what: 'change', path: root, title, said: 'Each retry now waits twice as long as the last, rather than a fixed second.' })
   const id = opened.debrief?.debrief
   if (!opened.debrief?.due || !id) throw new Error(`No debrief was asked for: ${opened.debrief?.reason}`)
-  await doUntil(opened.id, 'debrief', () => ({ debrief: debriefOf(title) }), w)
+  // Words only this test has, so no part an earlier one added covers them,
+  // and no question in another piece of work is the same one.
+  // The second question's words are the first's backwards, so the two aren't one.
+  const other = fresh?.split(' ').map((w) => [...w].reverse().join('')).join(' ')
+  const text = fresh
+    ? debriefOf(title)
+        .replace('- heading: Crates or code by hand', `- heading: Libraries for ${fresh}`)
+        .replace('- ask: When is a crate worth it, rather than a few lines by hand?', `- ask: Which libraries for ${fresh}?`)
+        .replace('- heading: The first wait before a retry', `- heading: Pauses for ${other}`)
+        .replace('- ask: How soon should something try again?', `- ask: What pause for ${other}?`)
+    : debriefOf(title)
+  await doUntil(opened.id, 'debrief', () => ({ debrief: text }), w)
   openedAs.set(id, opened.id)
   return { id, root }
 }

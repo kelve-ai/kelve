@@ -60,10 +60,11 @@ test('every screen still being built says what it will show', async ({ page }) =
     await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
     await expect(page.getByText('This page is still being built.')).toBeVisible()
   }
-  // Meeting your agent has no places to go: only a way to skip.
+  // Meeting your agent is a focus moment: no header, only the way home.
   await page.goto('/#/welcome')
   await expect(page.getByRole('heading', { level: 1, name: 'Meet your agent' })).toBeVisible()
-  await page.getByRole('link', { name: 'Skip for now' }).click()
+  await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
   await expect(page.getByRole('region', { name: 'What happened' })).toBeVisible()
   // Anywhere else, there's no page.
   await page.goto('/#/nowhere')
@@ -94,7 +95,7 @@ test('nothing moves between the places and between settings’ sections', async 
       await expect(page.locator(wait).first()).toBeVisible()
     }
     // Home is one column in the middle of the page, so only the header has to stay put.
-    await go('home', '.hm-me')
+    await go('home', '.hm-who')
     const top = await header()
     for (const [path, wait] of [['skills', '.sk-item'], ['agent', '.ya-top']] as const) {
       await go(path, wait)
@@ -113,33 +114,33 @@ test('nothing moves between the places and between settings’ sections', async 
   }
 })
 
-test('on home, ↵ does the next thing even after a click, and x puts it off', async ({ page }) => {
+test('on home, ↵ opens what the top line says, even after a click, and nothing is done there', async ({ page }) => {
   await signIn(page)
-  await page.goto('/?example#/example/home?as=back')
-  const next = page.getByRole('region', { name: 'Next' })
-  await expect(next).toContainText('See what works')
-  // Clicking the Home tab leaves it focused: ↵ is still the next thing's.
-  await page.locator('.hd-nav a').first().click()
+  await page.goto('/?example#/example/home?as=flat')
+  const next = page.getByRole('region', { name: 'What’s new' })
+  await expect(next.getByRole('heading', { name: 'Your agent already does this' })).toBeVisible()
+  await expect(next.getByRole('link', { name: /Open the part and its question/ })).toBeVisible()
+  await expect(next.getByRole('button')).toHaveCount(0)
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#\/example\/skills\/rust/)
+  await expect(page).toHaveURL(/#\/example\/skills\/rust\?part=2/)
+  // Clicking the Home tab leaves it focused: ↵ is still the top line's.
+  await page.locator('.hd-nav a').first().click()
+  await expect(next.getByRole('heading', { name: 'Teach Rust' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/example\/teach\/rust/)
   // Reached by keyboard, a link does what it says.
-  await page.goto('/?example#/example/home?as=back')
-  await expect(next).toContainText('See what works')
+  await page.goto('/?example#/example/home?as=flat')
+  await expect(next).toBeVisible()
   await page.keyboard.press('Tab')
   await page.locator('.hd-nav a').nth(1).focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/example\/skills$/)
-  // x puts it off.
-  await page.goto('/?example#/example/home?as=back')
-  await page.locator('body').click({ position: { x: 5, y: 600 } })
-  await page.keyboard.press('x')
-  await expect(next).toHaveCount(0)
 })
 
-test('on home with nothing next, ↵ does nothing', async ({ page }) => {
+test('on home with nothing new, ↵ does nothing', async ({ page }) => {
   await signIn(page)
-  await page.goto('/?example#/example/home?as=clear')
-  await expect(page.getByRole('region', { name: 'Next' })).toHaveCount(0)
+  await page.goto('/?example#/example/home?as=many')
+  await expect(page.getByRole('region', { name: 'What’s new' })).toHaveCount(0)
   await page.locator('.hm-tl').click()
   const was = new URL(page.url()).hash
   await page.keyboard.press('Enter')
@@ -147,17 +148,49 @@ test('on home with nothing next, ↵ does nothing', async ({ page }) => {
   expect(new URL(page.url()).hash).toBe(was)
 })
 
-test('on home, the other piles are a line under the next, and a number makes one the next', async ({ page }) => {
+test('on home, one track has room, and the other skills are one quiet line that opens Your agent', async ({ page }) => {
   await signIn(page)
+  await page.goto('/?example#/example/home?as=many')
+  const skills = page.getByRole('region', { name: 'Your skills' })
+  await expect(skills.locator('.hm-tn')).toHaveText('Rust')
+  await expect(skills.getByRole('img', { name: '2 of 3 parts hold' })).toBeVisible()
+  await expect(skills.locator('.hm-bar i.h')).toHaveCount(2)
+  await expect(skills.getByText('2 parts hold. 1 more for a verified score.')).toBeVisible()
+  await skills.getByRole('link', { name: 'Also SQL, Python, TypeScript and Writing' }).click()
+  await expect(page).toHaveURL(/#\/example\/agent$/)
+})
+
+test('the jobs session is one line under the agent’s name, and never wraps', async ({ page }) => {
+  await signIn(page)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/?example#/example/home?as=no-session')
+  const who = page.getByRole('region', { name: 'Your agent' })
+  await expect(who.getByText('Nothing is doing kelve’s jobs, so your “Walk folders with walkdir” part waits to be checked.')).toBeVisible()
+  await expect(who.locator('.js-cmd')).toHaveText('/kelve-jobs')
+  await expect(who.getByRole('button', { name: 'Copy /kelve-jobs' })).toBeVisible()
+  for (const line of await who.locator('.js-line').all()) {
+    const box = (await line.boundingBox())!
+    expect(box.height, 'one line').toBeLessThan(30)
+  }
   await page.goto('/?example#/example/home')
-  const next = page.getByRole('region', { name: 'Next' })
-  await expect(next.getByRole('link', { name: /Teach Rust/ })).toBeVisible()
-  await expect(next.locator('.hm-piles')).toHaveText(/Also\s*SQL 1\s*2\s*Start Tests\s*3/)
-  await page.locator('.hd-nav a').first().click()
-  await page.keyboard.press('3')
-  await expect(next.getByRole('link', { name: /Start a Tests skill/ })).toBeVisible()
-  await expect(next.locator('.hm-piles')).toContainText('Rust 3')
-  // The meter's bars are its parts, in the colour of what checks found.
-  await expect(page.locator('.hm-meter .bars.parts i')).toHaveCount(6)
-  await expect(page.locator('.hm-meter .bars.parts i.st-not')).toHaveCount(1)
+  await expect(who.getByText('Checking “Walk folders with walkdir” on past work')).toBeVisible()
+  await page.goto('/?example#/example/home?as=held')
+  await expect(who.getByText('Ready for the next job')).toBeVisible()
+})
+
+test('a focus moment has no header: Esc lets a field go first, then goes home', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/welcome')
+  await expect(page.getByRole('heading', { level: 1, name: 'Meet your agent' })).toBeVisible()
+  await expect(page.getByRole('banner')).toHaveCount(0)
+  const name = page.getByLabel('Its name')
+  await expect(name).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(name).not.toBeFocused()
+  await expect(page).toHaveURL(/#\/example\/welcome$/)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/example\/home$/)
+  // Home is a place to look around: the header is at its top, and scrolls away.
+  await expect(page.getByRole('banner')).toBeVisible()
+  expect(await page.locator('.hd').evaluate((el) => getComputedStyle(el).position)).not.toMatch(/sticky|fixed/)
 })

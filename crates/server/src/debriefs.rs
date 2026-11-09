@@ -384,7 +384,7 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     shown(app, id, true).await
 }
 
-/// A debrief, as the day's sitting reads it: not counted as opened, as the
+/// A debrief, as the question loop reads it: not counted as opened, as the
 /// person hasn't.
 pub(crate) async fn view_unopened(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     shown(app, id, false).await
@@ -455,7 +455,6 @@ async fn shown(app: &Shared, id: i64, opened: bool) -> ApiResult<DebriefView> {
         check: None,
         follows: None,
         since: None,
-        sitting: None,
     };
     // Since you read it: the debrief this one follows, and the one after it.
     let link = |(id, title): (i64, String)| DebriefLink {
@@ -1422,7 +1421,7 @@ pub async fn send(app: &Shared, id: i64) -> ApiResult<DebriefView> {
 /// What a sent debrief taught, as the parts of skills it became, each with
 /// how its check is going; and checking those not checked yet, in the
 /// first skill that has any. `from` names the work each came from, by what
-/// it was taught under, when the day's sitting taught it.
+/// it was taught under.
 pub(crate) async fn became(
     app: &Shared,
     id: i64,

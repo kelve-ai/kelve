@@ -624,9 +624,13 @@ export function Viewer({
     }
     if (finding !== null) return
     if (e.key === 'Escape') {
+      // Used here, it doesn't go on to go home (Header's Corner): the pane
+      // at full width closes first.
       if (word) setWord(null)
       else if (list && !list.open && trail.length) goBack()
       else if (full && !handover) onFull(false)
+      else return
+      e.preventDefault()
       return
     }
     const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')

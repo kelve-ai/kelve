@@ -1,73 +1,32 @@
-// Teaching a skill, a choice at a time (board DebriefPerSkill): one page per
-// skill, added to as your agent works. Above, small and plain: the part you
-// sent last and how its check stands; what I did since you last taught it,
-// one line that opens; my question, a line of why, and my ways, one line
-// each, with their keys. Below, the sheet: the skill's own page, its last
-// parts, then what's new, a heading and a body. Everything new on the sheet
-// goes into the skill as it is, your words and what you asked me to write.
-// ⌘↵ adds it, and the page turns to the next. Code links open the code
-// beside, without moving the page.
+// The one-question loop (boards LoopHandOver, LoopGoDeeper, PartHintsAsk).
+// When your agent hands work over, kelve opens on one question about how it
+// went about it: what it did, in its own words, leading to its lines; the
+// question, in italics, kelve's and never saved; and the agent's draft of
+// your answer, faint. Tab takes the draft, typing writes your own, ↵ ends it,
+// and Esc lets it go. The answer settles into the right skill as a part, the
+// agent's heading over your words, and its check starts by itself. Then one
+// quiet offer, One more? ↵, the next question most worth teaching, from any
+// pile. Going deeper in a skill is the same page, its pile a question at a
+// time. Never a list, and never a count. The header steps aside: one quiet
+// way back, Home, Esc, in the corner.
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { post, postLeaving } from '../api/client'
-import type { DebriefChangeView, Direction, PartCheck, TaughtPart, TeachItem, TeachView } from '../api/types'
+import type { Extension } from '@codemirror/state'
+import { post } from '../api/client'
+import type { AnsweredView, DebriefChangeView, PartAskView, PartCheck, QuestionPage, QuestionView } from '../api/types'
 import { exampleChange } from '../example/debriefs'
-import { exampleTeach, laterIn, lookIn, addIn } from '../example/teach'
+import { answeredIn, exampleDeeper, exampleHandOver, exampleNext, exampleQuestionChange, type ExampleLoop } from '../example/teach'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
-import { Key, keyOf, MAC } from '../ui/keys'
-import { useToast, NOT_A_LOGIN } from '../ui/kit'
+import { useToast } from '../ui/kit'
 import { type Marking, MarkingContext, Prose } from '../ui/markdown'
-import type { WriterHandle } from '../ui/Writer'
-import { NotePage } from './Notebook'
+import { Writer } from '../ui/Writer'
+import { FirstRunInto, FirstRunJobs, FirstRunWork, useIsFirstRun } from './FirstRun'
 import { type Hot, hotKey, Viewer, type Zoom } from './Viewer'
 import '../styles/teach.css'
 
-const COMMIT = MAC ? '⌘↵' : 'Ctrl+↵'
-
-/** How a part sent stands, in a few words: its state's colour says it too. */
-const STANDS: Record<PartCheck, string> = {
-  notChecked: 'Not checked yet.',
-  waiting: 'Waiting for your agent to check it.',
-  checking: 'Your agent is checking it.',
-  works: 'It holds.',
-  held: 'It holds.',
-  noDifference: 'It changed nothing.',
-  failed: 'It didn’t hold.',
-}
-
-/** Words a rule can't end on: as `core::learn::unfinished` has them. */
-const DANGLING = new Set(['because', 'so', 'and', 'but', 'or', 'nor', 'when', 'if', 'unless', 'until', 'since', 'as', 'while', 'although', 'though', 'then', 'than', 'which', 'that', 'where', 'the', 'a'])
-
-/** The word a part was left hanging on, "because" with nothing after, outside code; or null. */
-export function unfinished(text: string): string | null {
-  let fence = false
-  let last = ''
-  for (const line of text.split('\n')) {
-    const plain = line.trimStart()
-    if (plain.startsWith('```') || plain.startsWith('~~~')) {
-      fence = !fence
-      last = ''
-      continue
-    }
-    if (!fence && plain.trim()) last = line
-  }
-  const word = /([\p{L}\p{N}'’]+)[\s,;:.…—–-]*$/u.exec(last)?.[1] ?? ''
-  return DANGLING.has(word.toLowerCase()) ? word : null
-}
-
-/** What's said of a part left hanging, as kelve says it. */
-const unfinishedSaid = (word: string) => `It ends on “${word}”, with nothing after. Finish it, or take “${word}” off.`
-
-/** The part sent last, and how its check stands: the page says so as it turns, and keeps saying it. */
-function Sent({ p, example }: { p: TaughtPart; example?: boolean }) {
-  return (
-    <p key={p.key} className={`tc-turn tc-st-${p.check}`} role="status">
-      <span className="tc-tick" aria-hidden="true" />
-      Sent to {p.skillTitle}: <b>{p.heading}</b>. {STANDS[p.check]} <a href={hrefOf(`skills/${p.skill}`, example)}>See it</a>
-    </p>
-  )
-}
+/** The page's `as`, in the example. */
+const asOf = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')
 
 /** A code link's target, as the viewer marks it: `src/a.rs:4-9`. */
 function hotOf(target: string): Hot | null {
@@ -76,342 +35,426 @@ function hotOf(target: string): Hot | null {
   return { path: m[1], from: Number(m[2]), to: Number(m[3] ?? m[2]) }
 }
 
-/** A way, as it starts what you write: its words as a sentence, and the why left for you. */
-export function starterOf(w: Direction): string {
-  const t = w.text.trim().replace(/[.;:,]+$/, '')
-  return `${t.charAt(0).toUpperCase()}${t.slice(1)}, because `
+/** A time, as the line above the question says it: "14:40". */
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+/** A day, as a line says it: "today", "yesterday", "on Tuesday", "on 3 November". */
+function dayOf(iso: string): string {
+  const d = new Date(iso)
+  const days = Math.round((new Date(new Date().toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000)
+  if (days <= 0) return 'today'
+  if (days === 1) return 'yesterday'
+  if (days < 7) return `on ${d.toLocaleDateString('en-GB', { weekday: 'long' })}`
+  return `on ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`
 }
 
-/** The question a choice asks, as the page heads it. */
-export function questionOf(i: TeachItem): string {
-  if (i.caught) return i.caught.heading
-  return i.choice?.ask ?? i.choice?.title ?? ''
+/** A day's work, as a line says it: "today’s", "yesterday’s", "Tuesday’s". */
+const daysWork = (iso: string) => `${dayOf(iso).replace(/^on /, '')}’s`
+
+/** Where a question came from, after its pile's name, going deeper. */
+function fromLine(q: QuestionView): ReactNode {
+  if (q.recurs > 1) return <>from a choice I make often: in {q.recurs} past tasks.</>
+  if (q.from === 'corrected') return <>from what you corrected{q.project ? <> in <b>{q.project}</b></> : null} {dayOf(q.at)}.</>
+  return <>from {daysWork(q.at)} work on <b>{q.work}</b>.</>
 }
 
-export function Teach({ skill, example }: { skill: string; example?: boolean }) {
-  const path = `/api/teach/${skill}`
-  const loaded = useLoad<TeachView>(example ? null : path, ['debriefs', 'skills', 'asks'])
-  const [mine, setMine] = useState<TeachView | null>(() => (example ? exampleTeach(skill, new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')) : null))
-  // What the server said last, as an action answered: until the next load.
-  useEffect(() => {
-    if (!example && loaded.data) setMine(loaded.data)
-  }, [loaded.data, example])
-  const v = mine
-  const [toast, say] = useToast(3600)
-  if (!v) {
-    if (loaded.error) return <p className="tc-error" role="alert">{loaded.error}</p>
-    return <div className="tc" aria-busy="true" />
+/** Where one more came from, beside its pile's name. */
+function pileLine(q: QuestionView): string {
+  if (q.recurs > 1) return `A choice I make often: in ${q.recurs} past tasks.`
+  if (q.from === 'corrected') return `From what you corrected${q.project ? ` in ${q.project}` : ''} ${dayOf(q.at)}.`
+  const d = daysWork(q.at)
+  return `From ${d.charAt(0)}${d.slice(1)} work on ${q.work}.`
+}
+
+/** How a part's check stands, in a line under it: the state's dot, and what's happening. */
+function checkLine(p: AnsweredView): { dot: string; words: string } {
+  const found = p.hint ? `: ${p.hint.charAt(0).toLowerCase()}${p.hint.slice(1).replace(/\.$/, '')}.` : '.'
+  const of = p.progress?.of ?? 0
+  const on = (n: number) => `${n} of ${of} past ${of === 1 ? 'task' : 'tasks'} redone`
+  const states: Record<PartCheck, () => { dot: string; words: string }> = {
+    checking: () => ({ dot: 'checking', words: p.progress ? (p.progress.done === 0 ? `Checking it now: ${on(0)}, with it and without.` : `Checking it now: ${on(p.progress.done)}.`) : 'Checking it now.' }),
+    waiting: () => ({ dot: 'waiting', words: p.progress ? `Waiting for your agent to check it: ${on(p.progress.done)}.` : 'Waiting for your agent to check it.' }),
+    works: () => ({ dot: 'holds', words: `It held${found}` }),
+    held: () => ({ dot: 'holds', words: 'It holds.' }),
+    // A flat result is a finding, never a mark against you.
+    noDifference: () => ({ dot: 'flat', words: `Your agent already does this${found}` }),
+    failed: () => ({ dot: 'not', words: `Your agent didn’t follow it${found}` }),
+    notChecked: () => ({ dot: 'taught', words: p.held ?? (p.ask ? 'Its check starts once you’ve answered.' : 'Not checked yet.') }),
   }
-  const item = v.items[0]
-  if (!item) return <Done v={v} example={example} />
+  return states[p.check]()
+}
+
+/**
+ * Where you answer: writing in the page, with the agent's draft faint under
+ * the caret until you write. Tab takes the draft, typing writes over it, ↵
+ * ends it, and Esc lets the question go.
+ */
+function Answer({ draft, coming, label, busy, start, onEnd, onLetGo, size = 'big' }: {
+  draft: string | null
+  /** With no draft yet: the agent is drafting it now, or it waits for one. */
+  coming?: 'drafting' | 'waiting'
+  label: string
+  busy: boolean
+  /** In the example: the answer as it's drawn. */
+  start?: { text: string; taken: boolean } | null
+  onEnd: (text: string, taken: boolean) => void
+  onLetGo: () => void
+  size?: 'big' | 'part'
+}) {
+  const [text, setText] = useState(start?.text ?? '')
+  const [taken, setTaken] = useState(start?.taken ?? false)
+  const latest = useRef({ draft, text, taken, busy, onEnd, onLetGo })
+  latest.current = { draft, text, taken, busy, onEnd, onLetGo }
+  // The keys, asked before the editor's own: given once, reading what's latest.
+  // They come with the editor, which is fetched as it's first needed.
+  const [keys, setKeys] = useState<Extension | null>(null)
+  useEffect(() => {
+    let on = true
+    void import('../ui/writerParts').then((m) => {
+      if (!on) return
+      setKeys(m.answerKeys(() => latest.current, () => setTaken(true)))
+    })
+    return () => {
+      on = false
+    }
+  }, [])
+  const empty = !text
+  const ink = empty ? '' : taken && text === draft ? ' taken' : ' mine'
   return (
-    <>
-      <Sheet key={`${item.debrief}:${item.key}`} v={v} item={item} skill={skill} example={example} set={setMine} say={say} />
-      {toast}
-    </>
+    <div className={`qp-a ${size}${ink}${busy ? ' busy' : ''}${empty && (draft || coming) ? ' drafted' : ''}`}>
+      <div className="qp-in">
+        {empty && draft && (
+          <div className="qp-draft" aria-hidden="true">
+            <Prose text={draft} />
+            <span className="qp-ks"><kbd>Tab</kbd><kbd>Esc</kbd></span>
+          </div>
+        )}
+        {/* Before the draft is here, the answer line says so; you can write your own straight away. */}
+        {empty && !draft && coming && (
+          <p className={`qp-coming ${coming}`} role="status">{coming === 'drafting' ? 'Your agent is drafting an answer.' : 'Waiting for your agent to draft an answer.'}</p>
+        )}
+        {keys && <Writer
+          value={start?.text ?? ''}
+          placeholder={draft || coming ? '' : 'Write your own.'}
+          label={label}
+          autoFocus
+          extensions={keys}
+          onChange={(t) => {
+            setText(t)
+            if (!t) setTaken(false)
+          }}
+        />}
+      </div>
+    </div>
   )
 }
 
-/** One choice: the brief above, the sheet below. */
-function Sheet({ v, item, skill, example, set, say }: {
-  v: TeachView
-  item: TeachItem
-  skill: string
-  example?: boolean
-  set: (v: TeachView) => void
-  say: (t: string) => void
+/** One question under a part (board PartHintsAsk): kelve's question, and the agent's draft once it's there. */
+function UnderPart({ ask, busy, onEnd, onLetGo }: {
+  ask: PartAskView
+  busy: boolean
+  onEnd: (text: string) => void
+  onLetGo: () => void
 }) {
-  const a = item.choice
-  const ways = a?.ways ?? []
-  const [open, setOpen] = useState(false)
-  const [took, setTook] = useState<number | null>(null)
-  const [heading, setHeading] = useState(item.heading)
-  // Beside the part as it's written: what's wrong with it before it goes in.
-  const [hint, setHint] = useState<string | null>(null)
+  return (
+    <div className="qp-qa">
+      <p className="qp-uq">{ask.question}</p>
+      <Answer key={ask.draft ? 'drafted' : 'coming'} size="part" draft={ask.draft} coming={ask.drafting ? 'drafting' : 'waiting'} label={ask.question} busy={busy} onEnd={(t) => onEnd(t)} onLetGo={onLetGo} />
+    </div>
+  )
+}
+
+/** A part the answer became: its file, the agent's heading in its ink, your words, and how its check stands. */
+function Part({ part, taken, settling, example, children }: {
+  part: AnsweredView
+  taken: boolean
+  settling: boolean
+  example?: boolean
+  children?: ReactNode
+}) {
+  // Its check, as it goes: what the jobs session says, as it says it.
+  const live = useLoad<AnsweredView>(example ? null : `/api/teach/part?skill=${encodeURIComponent(part.skill.name)}&key=${encodeURIComponent(part.key)}`, ['skills', 'asks'])
+  const fresh = live.data && live.data.key === part.key && live.data.body.length >= part.body.length ? live.data : null
+  const p = fresh ? { ...fresh, held: fresh.held ?? part.held } : part
+  const line = checkLine(p)
+  return (
+    <div className={`qp-part${settling ? ' settling' : ''}`}>
+      <p className="qp-fn">{p.file}</p>
+      <h2>{p.heading}</h2>
+      <div className={`qp-body${taken ? ' ag' : ''}`}><Prose text={p.body} /></div>
+      {children}
+      {!(p.ask && children) && (
+        <p className="qp-st" role="status">
+          <i className={`sd ${line.dot}`} aria-hidden="true" />
+          <span>{line.words}</span>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** A question asked this visit, and the part its answer became. */
+type Entry = { q: QuestionView; part: AnsweredView | null; taken: boolean }
+
+/** Going deeper in a skill: its pile, a question at a time. */
+export function Teach({ skill, example }: { skill: string; example?: boolean }) {
+  return <Loop deeper={skill} example={example} />
+}
+
+/** The question at a hand-over, by the debrief of the work. */
+export function Question({ id, example }: { id: string; example?: boolean }) {
+  return <Loop debrief={id} example={example} />
+}
+
+/** The entries a page starts with, in the example: what `as` draws. */
+function drawnEntries(d: ExampleLoop | null): Entry[] {
+  if (!d) return []
+  const done: Entry[] = d.answered.map((a) => ({ q: a.q, part: a.part, taken: a.taken }))
+  const q = d.page.question
+  if (d.phase === 'asking' && q && !done.some((e) => e.q.key === q.key)) done.push({ q, part: null, taken: false })
+  if (d.more) done.push({ q: d.more, part: null, taken: false })
+  return done
+}
+
+function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string; example?: boolean }) {
+  const local = !!example
+  const path = deeper ? `/api/teach/${encodeURIComponent(deeper)}` : `/api/q/${debrief}`
+  const loaded = useLoad<QuestionPage>(local ? null : path, ['debriefs'])
+  const drawn = useMemo<ExampleLoop | null>(() => (local ? (deeper ? exampleDeeper(deeper, asOf()) : exampleHandOver(asOf())) : null), [local, deeper])
+  const first = drawn?.page ?? loaded.data
+  const isFirst = useIsFirstRun(debrief, example)
+  const [entries, setEntries] = useState<Entry[]>(() => drawnEntries(drawn))
+  const [phase, setPhase] = useState<'asking' | 'more' | 'stopped'>(drawn?.phase ?? 'asking')
+  const [next, setNext] = useState<QuestionView | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
+  // The part that just settled, for its moment of light.
+  const [settled, setSettled] = useState<string | null>(null)
+  // How many times One more was taken: going deeper, each next question rises in.
+  const [turns, setTurns] = useState(0)
+  const [toast, say] = useToast(4200)
   const [hot, setHot] = useState<Hot | null>(null)
   const [zoom, setZoom] = useState<Zoom>('lines')
   const [file, setFile] = useState<string | null>(null)
   const [full, setFull] = useState(false)
-  const handle = useRef<WriterHandle | null>(null)
-  const text = useRef(item.sheet)
-  const placed = useRef(new Set<number>((a?.questions ?? []).filter((q) => q.placed).map((q) => q.id)))
-  const from = `/api/debriefs/${item.debrief}`
-  const local = !!example
-  const change = useLoad<DebriefChangeView>(!local && hot ? `${from}/change` : null, ['debriefs'])
-  const whole = local ? exampleChange(String(item.debrief)) : change.data
+  const home = hrefOf('', example)
 
-  // ---- keeping the sheet as you write
-  const section = item.section
-  const where = useRef({ heading })
-  where.current = { heading }
-  const saving = useRef<number | null>(null)
-  const save = useCallback((leaving = false) => {
-    if (saving.current) window.clearTimeout(saving.current)
-    saving.current = null
-    if (local) return
-    const body = { debrief: item.debrief, key: item.key, markdown: text.current, section, heading: where.current.heading, placed: [...placed.current] }
-    if (leaving) postLeaving(`/api/teach/${skill}/sheet`, body)
-    else void post(`/api/teach/${skill}/sheet`, body).catch(() => {})
-  }, [item.debrief, item.key, skill, local, section])
-  const keep = useCallback(() => {
-    if (saving.current) window.clearTimeout(saving.current)
-    saving.current = window.setTimeout(() => save(), 600)
-  }, [save])
+  // The first question, once it's there: while the agent writes it, the page waits for it.
   useEffect(() => {
-    const away = () => save(true)
-    window.addEventListener('pagehide', away)
-    return () => {
-      window.removeEventListener('pagehide', away)
-      if (saving.current) save(true)
-    }
-  }, [save])
+    if (local || entries.length || !first?.question) return
+    setEntries([{ q: first.question, part: null, taken: false }])
+  }, [local, first, entries.length])
 
-  // ---- taking a way, and the rest of the keys
-  const take = useCallback((n: number, tries = 0) => {
-    const w = ways[n]
-    if (!w) return
-    const view = handle.current?.view()
-    // The editor comes in a moment after the page: the way waits for it.
-    if (!view) {
-      if (tries < 100) window.setTimeout(() => take(n, tries + 1), 50)
+  const current = entries[entries.length - 1] as Entry | undefined
+  const asking = phase === 'asking' && !!current && !current.part
+  const underPart = current?.part?.ask ?? null
+
+  // A question shown is seen: two weeks unseen, it drops out.
+  const asked = asking && current ? current.q : null
+  useEffect(() => {
+    if (!asked || local) return
+    void post('/api/teach/seen', { debrief: asked.debrief, key: asked.key }).catch(() => {})
+  }, [asked, local])
+
+  // Once a part has settled, the next question is fetched, so One more is offered only when there is one.
+  const offer = phase === 'more' && !underPart
+  useEffect(() => {
+    if (!offer || next !== undefined) return
+    if (local) {
+      setNext(exampleNext(!!deeper, entries.map((e) => e.q.key)))
       return
     }
-    const words = starterOf(w)
-    const was = view.state.doc.toString()
-    const at = was.trim() ? `${was.trimEnd()}\n\n` : ''
-    view.dispatch({ changes: { from: 0, to: was.length, insert: at + words }, selection: { anchor: at.length + words.length }, userEvent: 'input' })
-    view.focus()
-    setTook(n)
-  }, [ways])
-  const add = useCallback(async () => {
-    if (busy) return
-    const markdown = handle.current?.value() ?? text.current
-    if (!markdown.trim()) return say('There’s nothing on the sheet yet. Take a way, or write what I should do next time.')
-    // Left hanging, "…because" with nothing after: finished first.
-    const word = unfinished(markdown)
-    if (word) {
-      setHint(unfinishedSaid(word))
-      const view = handle.current?.view()
-      if (view) {
-        view.dispatch({ selection: { anchor: view.state.doc.length } })
-        view.focus()
-      }
-      return
-    }
+    const not = entries.map((e) => ({ debrief: e.q.debrief, key: e.q.key }))
+    post<QuestionPage>('/api/teach/next', { skill: deeper ?? null, not })
+      .then((p) => setNext(p.question))
+      .catch(() => setNext(null))
+  }, [offer, next, entries, local, deeper])
+
+  const end = useCallback(async (text: string, taken: boolean) => {
+    if (!current || busy) return
     setBusy(true)
-    // What's added is the sheet as it is: a save still waiting would find the choice gone.
-    if (saving.current) window.clearTimeout(saving.current)
-    saving.current = null
     try {
-      const body = { debrief: item.debrief, key: item.key, markdown, section, heading, placed: [...placed.current] }
-      const next = local ? addIn(v, item, body) : await post<TeachView>(`/api/teach/${skill}/add`, body)
-      set(next)
+      const part = local
+        ? answeredIn(current.q, text, 0, text.trim().split(/\s+/).length >= 6 ? null : { id: 3, question: 'When does it apply? A part that says when, and why, usually holds.', draft: null, drafting: true })
+        : await post<AnsweredView>('/api/teach/answer', { debrief: current.q.debrief, key: current.q.key, answer: text })
+      setEntries((es) => es.map((e, i) => (i === es.length - 1 ? { ...e, part, taken } : e)))
+      setSettled(part.key)
+      setNext(undefined)
+      setPhase('more')
+      setHot(null)
     } catch (e) {
-      keep()
       say((e as Error).message)
     } finally {
       setBusy(false)
     }
-  }, [busy, item, section, heading, skill, local, v, set, say, keep])
-  // The example's part left hanging, as adding it would find it.
-  const adding = useRef(add)
-  adding.current = add
-  useEffect(() => {
-    if (!example || !/[?&]as=unfinished/.test(location.hash)) return
-    const t = window.setTimeout(() => void adding.current(), 300)
-    return () => window.clearTimeout(t)
-  }, [example])
-  const later = useCallback(async () => {
+  }, [current, busy, local, say])
+
+  const settlePart = useCallback(async (how: 'answer' | 'dismiss', text = '') => {
+    const part = current?.part
+    if (!part?.ask || busy) return
+    setBusy(true)
     try {
-      save()
-      set(local ? laterIn(v, item) : await post<TeachView>(`/api/teach/${skill}/later`, { debrief: item.debrief, key: item.key }))
+      const after: AnsweredView = local
+        ? { ...part, body: how === 'answer' ? `${part.body}\n\n${text}` : part.body, ask: null, check: 'checking', progress: { done: 0, of: 4 } }
+        : await post<AnsweredView>(`/api/teach/part/${how}`, { id: part.ask.id, answer: text })
+      setEntries((es) => es.map((e, i) => (i === es.length - 1 ? { ...e, part: after } : e)))
     } catch (e) {
       say((e as Error).message)
+    } finally {
+      setBusy(false)
     }
-  }, [item, skill, local, v, set, say, save])
+  }, [current, busy, local, say])
+
+  // Esc lets the question go: twice, and it drops out. With nothing answered, that's home.
+  const letGo = useCallback(() => {
+    if (!current) return
+    if (!local) void post('/api/teach/skip', { debrief: current.q.debrief, key: current.q.key }).catch(() => {})
+    if (entries.some((e) => e.part)) {
+      setEntries((es) => es.filter((e) => e.part))
+      setPhase('stopped')
+    } else location.hash = home
+  }, [current, local, entries, home])
+
+  const more = useCallback(() => {
+    if (!next) return
+    setEntries((es) => [...es, { q: next, part: null, taken: false }])
+    setNext(undefined)
+    setSettled(null)
+    setTurns((t) => t + 1)
+    setPhase('asking')
+  }, [next, deeper])
+
+  // The page's own keys, outside where you write: ↵ for one more, Esc to stop, then home.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-        e.preventDefault()
-        void add()
-        return
-      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]')) return
+      // Esc is used here first: the corner takes it home only when nothing here did.
       if (e.key === 'Escape') {
         if (hot) setHot(null)
-        return
-      }
-      const typing = e.target instanceof Element && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
-      const { key, held } = keyOf(e)
-      if (e.metaKey || e.ctrlKey) return
-      if (!typing && !held && /^[1-3]$/.test(key) && took === null && ways[Number(key) - 1]) {
+        else if (asking) letGo()
+        else if (offer && next) setPhase('stopped')
+        else return
         e.preventDefault()
-        take(Number(key) - 1)
-      } else if ((held || !typing) && key === 'z' && took !== null) {
+      } else if (e.key === 'Enter' && offer && next) {
         e.preventDefault()
-        setTook(null)
-      } else if (held && key === 'l') {
+        more()
+      } else if (e.key === 'Enter' && !current && first && !first.writing) {
         e.preventDefault()
-        void later()
+        location.hash = home
       }
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [add, later, take, took, ways, hot])
+  }, [hot, asking, offer, next, more, letGo, home, current, first])
 
-  // ---- code links open the code beside
+  // Code links open the lines beside.
   const marking = useMemo<Marking>(() => ({
     phrase: (target, words) => {
       const h = hotOf(target)
       if (!h) return words
       const on = !!hot && hotKey(hot) === hotKey(h)
       return (
-        <a className={`rf${on ? ' hot' : ''}`} href={`#${target}`} onClick={(e) => {
+        <a className={`cl${on ? ' hot' : ''}`} href={`#${target}`} onClick={(e) => {
           e.preventDefault()
           setZoom('lines')
-          setHot(h)
+          setFile(null)
+          setHot(on ? null : h)
         }}>{words}</a>
       )
     },
     term: (name) => name,
   }), [hot])
-  // In the sheet, a phrase that leads to code does the same.
-  const onSheet = (e: React.MouseEvent) => {
-    const r = (e.target as Element).closest?.('[data-ref]')
-    const h = r && hotOf(r.getAttribute('data-ref') ?? '')
-    if (h) setHot(h)
+
+  // What the code beside is of: the question the link is in.
+  const codeOf = hot ? (entries.find((e) => e.q.context.includes(`(${hot.path}:`)) ?? current ?? null) : null
+  const from = codeOf ? `/api/debriefs/${codeOf.q.debrief}` : ''
+  const change = useLoad<DebriefChangeView>(!local && codeOf ? `${from}/change` : null, ['debriefs'])
+  const whole = local && codeOf ? (exampleQuestionChange(codeOf.q.debrief) ?? exampleChange(String(codeOf.q.debrief))) : change.data
+
+  if (!first) {
+    return (
+      <div className="qp dt">
+        <Shell>{loaded.error ? <p className="qp-error" role="alert">{loaded.error}</p> : <div aria-busy="true" />}</Shell>
+      </div>
+    )
   }
 
-  const n = v.added + 1
-  const isNew = v.skill.new
-  const works = v.works
-  const viewItem = a ? { id: item.key, title: a.title, view: a.lines } : null
+  // At the hand-over, what you answered stays above the next question; going
+  // deeper, each question is a page of its own, and stopping shows what you added.
+  const shown = deeper && phase !== 'stopped' && entries.length ? entries.slice(-1) : entries
+  const top = shown[0]
+  const handOver = !deeper && !!first.work
+  // The first run's own question: the work kelve chose for it, where its
+  // answer goes, and once it's answered, the jobs step (board LoopFirstRun).
+  const firstRun = isFirst && !!debrief
   return (
-    <div className={`dt tc${hot ? ' tc-code' : ''}`}>
-      <main className="tc-page">
+    <div className={`qp dt${hot ? ' qp-code' : ''}`}>
+      <Shell>
         <MarkingContext.Provider value={marking}>
-          <section className="tc-brief" aria-label="My question">
-            <header className="tc-skh">
-              <b>{v.skill.title}</b>
-              {isNew && <span className="tc-new">New</span>}
-              <span className="tc-of">{n} of {v.of}</span>
-            </header>
-            {v.sent && <Sent p={v.sent} example={example} />}
-            <p className="tc-since">
-              <b>{isNew && works.length <= 1 ? 'From your latest work:' : `Since you last taught ${v.skill.title}:`}</b>{' '}
-              {works.length === 1 ? works[0].title : `${works.length} pieces of work`}.{' '}
-              <button type="button" className="tc-tog" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
-            </p>
-            {open && (
-              <ul className="tc-works">
-                {works.map((w) => (
-                  <li key={w.debrief}>
-                    <time dateTime={w.at}>{new Date(w.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</time>
-                    <div>
-                      <b>{w.title}</b>
-                      <Prose text={w.did} links="marked" />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <h2>{questionOf(item)}</h2>
-            {item.caught ? (
-              <p className="tc-why">{item.caught.kind === 'message' ? `You told me: “${item.caught.said}”` : `You changed it after I handed over: ${item.caught.said}`}</p>
-            ) : (
-              a && <div className="tc-why"><Prose text={a.why} links="marked" /></div>
-            )}
-            {ways.length > 0 && (took === null ? (
-              <ol className="tc-ways" aria-label="Ways into a rule">
-                {ways.map((w, i) => (
-                  <li key={i}>
-                    <button type="button" className="tc-way" onClick={() => take(i)}>
-                      <kbd className="tc-n" aria-hidden="true">{i + 1}</kbd>
-                      <span className="tc-wt"><Prose text={w.text} /></span>
-                      {i === 0 && <span className="tc-tag">What I did</span>}
-                    </button>
-                    {w.here && <span className="tc-here"><Prose text={w.here} links="marked" /></span>}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="tc-took">
-                You took <b>{ways[took]?.text}</b>
-                <button type="button" className="tc-again" onClick={() => setTook(null)}>Choose again<Key k="z" /></button>
-              </p>
-            ))}
-          </section>
-
-          <section className="tc-sheet" aria-label={`What goes into ${v.skill.title}`} onClick={onSheet}>
-            <div className="tc-shd">
-              <span className="tc-fn">{v.file}</span>
-              {isNew && <span className="tc-new">New skill</span>}
+          {/* The line above: the work handed over, or the pile and where the question came from. */}
+          {firstRun && debrief ? (
+            <FirstRunWork debrief={debrief} example={example} />
+          ) : handOver ? (
+            <p className="qp-wk">Your agent handed over <b>{first.work}</b>{first.at ? <> at {clock(first.at)}</> : null}.</p>
+          ) : top ? (
+            <p className="qp-wk"><b>{top.q.skill.title}</b>, {fromLine(top.q)}</p>
+          ) : null}
+          {!asking && <h1 className="sr-only">{handOver ? first.work : top ? `${top.q.skill.title}: what you taught` : 'Nothing to ask'}</h1>}
+          {first.writing && !entries.length && (
+            <p className="qp-wait" role="status"><i className="sd checking" aria-hidden="true" />Your agent is writing its question about this work.</p>
+          )}
+          {!first.writing && !entries.length && (
+            <div className="qp-none">
+              <p>{handOver ? 'Nothing in this one is worth a question.' : 'Nothing waits to be asked here for now.'}</p>
+              <p className="qp-more"><a href={home}><b>Home</b><kbd>↵</kbd></a></p>
             </div>
-            {isNew && (
-              <>
-                <h1 className="tc-skname">{v.title}</h1>
-                {v.about && <p className="tc-skdesc">{v.about}</p>}
-              </>
-            )}
-            {v.parts.length > 0 && (
-              <ul className="tc-was">
-                {v.parts.map((h) => <li key={h}>{h}</li>)}
-              </ul>
-            )}
-            <input {...NOT_A_LOGIN}
-              className="tc-head"
-              aria-label="The part’s heading"
-              value={heading}
-              onChange={(e) => {
-                setHeading(e.target.value)
-                keep()
-              }}
-            />
-            <div className="tc-doc">
-              <NotePage
-                a={a ?? null}
-                ask={a ? (a.ask ?? a.title) : undefined}
-                placed={placed.current}
-                title={questionOf(item)}
-                value={item.sheet}
-                placeholder="Write what I should do next time, and why."
-                acts={{
-                  ask: async (_n, question) => {
-                    const next = local ? lookIn(v, item, question) : await post<TeachView>(`/api/teach/${skill}/look`, { debrief: item.debrief, key: item.key, question })
-                    set(next)
-                  },
-                  forget: async (_n, research) => {
-                    if (!local) set(await post<TeachView>(`/api/teach/${skill}/forget`, { debrief: item.debrief, key: item.key, research }))
-                  },
-                  explain: async () => {},
-                  know: async () => {},
-                }}
-                handle={handle}
-                autoFocus={false}
-                onChange={(t) => {
-                  if (t !== text.current) setHint(null)
-                  text.current = t
-                  keep()
-                }}
-                onCommit={() => void add()}
-                onLeave={() => handle.current?.view()?.contentDOM.blur()}
-                ideas={[]}
-              />
-            </div>
-            {hint && <p className="tc-hint" role="alert">{hint}</p>}
-          </section>
+          )}
+          {shown.map((e, i) => {
+            const last = i === shown.length - 1
+            const later = i > 0 && !deeper
+            return (
+              <section key={`${e.q.debrief}:${e.q.key}`} className={`qp-q${later || (deeper && turns > 0) ? ' arriving' : ''}`} aria-label={e.q.question}>
+                {later && <p className="qp-pile"><b>{e.q.skill.title}</b><span>{pileLine(e.q)}</span></p>}
+                {!later && <div className="qp-ctx"><Prose text={e.q.context} links="marked" /></div>}
+                {e.part ? (
+                  <>
+                    <Part part={e.part} taken={e.taken} settling={settled === e.part.key} example={example}>
+                      {last && e.part.ask && (
+                        <UnderPart ask={e.part.ask} busy={busy} onEnd={(t) => void settlePart('answer', t)} onLetGo={() => void settlePart('dismiss')} />
+                      )}
+                    </Part>
+                    {firstRun && debrief && i === 0 && <FirstRunJobs debrief={debrief} example={example} />}
+                  </>
+                ) : last && phase === 'asking' ? (
+                  <>
+                    <h1 className="qp-qq">{e.q.question}</h1>
+                    <Answer
+                      key={`${e.q.debrief}:${e.q.key}`}
+                      draft={e.q.draft || null}
+                      label={e.q.question}
+                      busy={busy}
+                      start={drawn?.answer}
+                      onEnd={(t, taken) => void end(t, taken)}
+                      onLetGo={letGo}
+                    />
+                    {firstRun && debrief && i === 0 && <FirstRunInto debrief={debrief} example={example} />}
+                  </>
+                ) : null}
+              </section>
+            )
+          })}
+          {offer && next && (
+            <p className="qp-more arriving"><button type="button" onClick={more}><b>One more?</b><kbd>↵</kbd></button></p>
+          )}
         </MarkingContext.Provider>
-        <div className="tc-foot">
-          <button type="button" className="tc-main" disabled={busy} onClick={() => void add()}>{isNew ? `Start ${v.skill.title}` : `Add to ${v.skill.title}`}<kbd aria-hidden="true">{COMMIT}</kbd></button>
-          <button type="button" onClick={() => void later()}>Not now<kbd aria-hidden="true">{MAC ? '⌥L' : 'Alt+L'}</kbd></button>
-        </div>
-      </main>
-      {hot && (
+        {toast}
+      </Shell>
+      {hot && codeOf && (
         <Viewer
           from={from}
           local={local}
-          change={whole}
-          item={viewItem}
+          change={whole ?? undefined}
+          item={{ id: codeOf.q.key, title: codeOf.q.question, view: [{ path: hot.path, ranges: [{ from: hot.from, to: hot.to }] }] }}
           hot={hot}
           refs={[]}
           zoom={zoom}
@@ -424,7 +467,6 @@ function Sheet({ v, item, skill, example, set, say }: {
           onFile={(p, line) => {
             setZoom('file')
             setFile(p)
-            // The lines read stay marked, where they are, as the file opens around them.
             if (line && !(hot && hot.path === p && line >= hot.from && line <= hot.to)) setHot({ path: p, from: line, to: line })
           }}
           onFull={setFull}
@@ -440,41 +482,11 @@ function Sheet({ v, item, skill, example, set, say }: {
   )
 }
 
-/** Nothing left for this skill: what was added, and the next skill. */
-function Done({ v, example }: { v: TeachView; example?: boolean }) {
-  const next = v.others[0]
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.target instanceof Element && e.target.closest('input, textarea, button, a, [contenteditable="true"]')) return
-      e.preventDefault()
-      location.hash = hrefOf(next ? `teach/${next.skill.name}` : '', example)
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [next, example])
-  const added = v.added
-  const said: ReactNode = added === 0
-    ? 'Nothing to teach it from for now.'
-    : `${added === 1 ? 'One part' : `${added} parts`} added today. I’ll follow ${added === 1 ? 'it' : 'them'} from now on.`
+/** The page: one thing to do, under the corner's one quiet way back (Header's Corner). */
+function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="tc">
-      <main className="tc-page">
-        <section className="tc-done">
-          {v.sent && <Sent p={v.sent} example={example} />}
-          <h1>That’s {v.skill.title} for now.</h1>
-          <p>{said}</p>
-          {next ? (
-            <p className="tc-also">
-              <a href={hrefOf(`teach/${next.skill.name}`, example)}><b>{next.skill.new ? `Start a ${next.skill.title} skill` : `Teach ${next.skill.title}`}</b><Key k="↵" /></a>{' '}
-              <span>{next.count === 1 ? 'One choice.' : `${next.count} choices.`}</span>
-            </p>
-          ) : (
-            <p className="tc-also"><a href={hrefOf('', example)}><b>Back to home</b><Key k="↵" /></a></p>
-          )}
-          <p className="tc-also"><a href={hrefOf(`skills/${v.skill.name}`, example)}>See {v.skill.title}</a></p>
-        </section>
-      </main>
+    <div className="qp-page">
+      <div className="qp-col">{children}</div>
     </div>
   )
 }

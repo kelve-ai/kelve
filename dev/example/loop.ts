@@ -47,7 +47,7 @@ function linesOf(runs: Map<string, Array<[number, number]>>, path: string): stri
   return `${path} ${from}-${Math.min(to, from + 11)}`
 }
 
-type Decision = { path: string; title: string; from: string; could: string; restsOn: string; why: string }
+type Decision = { path: string; title: string; from: string; could: string; restsOn: string; why: string; ask: string; draft: string; heading: string }
 
 /** What the ledger example's change decided, file by file. */
 const LEDGER: Decision[] = [
@@ -58,6 +58,9 @@ const LEDGER: Decision[] = [
     could: 'wait the full ceiling each time; wait a fixed second',
     restsOn: 'Exponential backoff, Jitter',
     why: 'Clients that failed together would otherwise come back together, and knock the bank over again. A random wait spreads them out.',
+    ask: 'How long should a retry wait before it tries again?',
+    draft: 'A random time below a ceiling that doubles each try, so clients that failed together come back apart.',
+    heading: 'Retries wait a random time',
   },
   {
     path: 'src/bank/breaker.rs',
@@ -66,6 +69,9 @@ const LEDGER: Decision[] = [
     could: 'keep retrying every call; stop after any failure',
     restsOn: 'Circuit breaker',
     why: 'While the bank is down, every retry only adds to the queue. Letting one call through after a pause tells kelve when it is back.',
+    ask: 'When should calls to a failing service stop for a while?',
+    draft: 'After a few failures in a row: stop, then let one call through after a pause to see if it is back.',
+    heading: 'Stop calling a service that keeps failing',
   },
   {
     path: 'src/idempotency.rs',
@@ -74,6 +80,9 @@ const LEDGER: Decision[] = [
     could: 'check the key after the call; trust the shop not to send twice',
     restsOn: 'Idempotence, Advisory locks',
     why: 'Two copies of the same charge can arrive together. Whoever claims the key first goes to the bank; the other is told to ask again.',
+    ask: 'When should a request take its lock: before the call, or after?',
+    draft: 'Before anything leaves for the other side, so a second copy that arrives at once is told to ask again.',
+    heading: 'Lock first, then call',
   },
 ]
 
@@ -113,6 +122,9 @@ export function debrief(job: LoopJob) {
           could: 'spread it across the files that use it',
           restsOn: 'Separation of concerns',
           why: 'Everything that changed for this lives together, so the next change to it is made in one place.',
+          ask: 'Where should the code for one change live?',
+          draft: 'Together, in one place, so the next change to it is made in one place too.',
+          heading: 'One change, one place',
         }))
   const title = (work.title || 'The work handed over').slice(0, 100)
   // The first phrase about the code leads to it, inside the sentence: What
@@ -122,27 +134,42 @@ export function debrief(job: LoopJob) {
   const did = ledger.length
     ? `Calls to the bank that fail because the network dropped, or the bank was busy, ${link('now try again')}, waiting longer and by a random amount each time. While the bank is down, calls stop for a while. Every charge carries a key, so a retry can never charge twice.`
     : `${title}, as asked: the change is across ${work.files ?? runs.size} files, and ${link('each does only what was asked of it')}.`
-  const blocks = decisions.map((d, i) =>
-    [`### ${d.title}`, `- lines: ${linesOf(runs, d.path)}`, `- could have: ${d.could}`, `- rests on: ${d.restsOn}`, '- ask: When would you go another way here?', `- way: the way it's done here [as here](${linesOf(runs, d.path)?.replace(' ', ':')})`, `- way: ${d.could}`, `- heading: ${d.restsOn.split(', ')[0]}${i ? `, again (${i + 1})` : ''}`, '- section: How you like it', '', `${d.why} See [the lines](${linesOf(runs, d.path)?.replace(' ', ':')}).`].join('\n'),
+  // Each later question, for the skill's pile: its question, and a draft of
+  // the answer from the reason the agent gave.
+  const blocks = decisions.map((d) =>
+    [`### ${d.title}`, `- lines: ${linesOf(runs, d.path)}`, `- rests on: ${d.restsOn}`, `- ask: ${d.ask}`, `- draft: ${d.draft}`, `- heading: ${d.heading}`, '- section: How you like it', '', `${d.why} See [the lines](${linesOf(runs, d.path)?.replace(' ', ':')}).`].join('\n'),
   )
   const used = skillsGiven(job.material.skills).map((s) => `- ${s.name}: ${s.heading}: followed: it does what the part says.`)
   // How it went about it: the first decision's approach, in a line a person could argue with.
   const first = decisions[0]
+  const at = first ? (linesOf(runs, first.path)?.replace(' ', ':') ?? `${first.path}:1`) : ''
+  // What the person said while it worked: a correction makes the first question, in their words.
+  const said = unfenced(job.material.said).split('\n').map((l) => l.replace(/^They said: /, '').trim()).find((l) => /^(no|nope|not that|wait|actually|use|don't|never)\b/i.test(l))
   const approach = first
-    ? [
-        `### Write ${first.path} by hand, with no new dependency`,
-        `- lines: ${linesOf(runs, first.path)}`,
-        '- could have: pulled in a library for it',
-        `- rests on: ${first.restsOn}`,
-        '- ask: When does a library earn its place over a little code by hand?',
-        `- way: a little code by hand, under a screenful [as here](${linesOf(runs, first.path)?.replace(' ', ':') ?? `${first.path}:1`})`,
-        '- way: a library whenever one does the job',
-        '- way: look in the manifest for one first',
-        '- heading: Libraries or code by hand',
-        '- section: How you like it',
-        '',
-        `It's [a small amount of code](${linesOf(runs, first.path)?.replace(' ', ':') ?? `${first.path}:1`}), and the project adds no dependency it can do without. A library would bring its own ideas with it.`,
-      ].join('\n')
+    ? said
+      ? [
+          '### Do it the way you said',
+          '- from: what you said',
+          `- lines: ${linesOf(runs, first.path)}`,
+          `- rests on: ${first.restsOn}`,
+          '- ask: What should I do here next time?',
+          `- draft: ${said.replace(/^(no|nope|not that|wait|actually)[,:.]?\s+/i, '').replace(/^./, (c) => c.toUpperCase())}`,
+          '- heading: The way you said, every time',
+          '- section: Watch out for',
+          '',
+          `I wrote [it my own way](${at}), and you stopped me and said: ${said}`,
+        ].join('\n')
+      : [
+          `### Write ${first.path} by hand, with no new dependency`,
+          `- lines: ${linesOf(runs, first.path)}`,
+          `- rests on: ${first.restsOn}`,
+          '- ask: When does a library earn its place over a little code by hand?',
+          '- draft: By hand while it fits on a screen; a library once it would need more than that.',
+          '- heading: Libraries or code by hand',
+          '- section: How you like it',
+          '',
+          `I wrote it by hand: it's [a small amount of code](${at}), and the project adds no dependency it can do without. A library would bring its own ideas with it.`,
+        ].join('\n')
     : ''
   const ideas = [...new Set(decisions.flatMap((d) => d.restsOn.split(', ')))].map(
     (i) => `- **${i}:** ${IDEAS[i] ?? 'what the change is built around.'}`,
@@ -252,8 +279,15 @@ export function learn(job: LoopJob) {
   if (has) return { ...none, same: [{ skill: skill.name, part: heading, evidence }] }
   return {
     ...none,
-    additions: [{ skill: skill.name, section: 'watchOutFor', heading: heading.slice(0, 90), body, evidence }],
+    additions: [{ skill: skill.name, section: 'watchOutFor', heading: heading.slice(0, 90), ask: 'What should I do here next time?', body, evidence }],
   }
+}
+
+/** The answer to the one question under a part: an example in code, and the question when kelve had none. */
+export function question(job: LoopJob) {
+  const draft = '```rust\nfor entry in WalkDir::new(&root).max_depth(3) {\n    let entry = entry?;\n}\n```'
+  if (job.material.question) return { draft }
+  return { draft: 'Only where it changes what the code does: one level deep, it changes nothing.', question: 'This changed nothing on your past tasks. When should it apply?' }
 }
 
 /**

@@ -18,6 +18,7 @@ export function answer(job: Job): unknown {
     case 'learn': return loop.learn(job)
     case 'compare': return loop.compare(job)
     case 'draw': return loop.draw(job)
+    case 'question': return loop.question(job)
     default: throw new Error(`a job the example's agent doesn't know: ${job.kind}`)
   }
 }

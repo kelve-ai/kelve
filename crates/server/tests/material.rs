@@ -182,6 +182,7 @@ A call that fails because the network dropped [now tries again](src/retry.rs:{li
 - rests on: Exponential backoff
 - skill: everywhere
 - ask: When is a crate worth it, rather than a few lines by hand?
+- draft: By hand while it fits on a screen; a crate once it needs more than a loop.
 - way: the way it's done here
 - way: the other way, next time
 - heading: Write the waiting by hand

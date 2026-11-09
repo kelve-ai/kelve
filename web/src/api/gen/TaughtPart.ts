@@ -23,6 +23,6 @@ placed: boolean, check: PartCheck,
  */
 hint: string, progress: CheckProgress | null, 
 /**
- * Taught in the day's sitting: the work, or works, it came from.
+ * The work, or works, it came from, when that isn't the debrief's own.
  */
 from: string | null, };

@@ -1,0 +1,145 @@
+// Home, its jobs session line and the first run, as the example shows them
+// with no server (boards LoopHome, JobsSessionLine and LoopFirstRun).
+// `#/example/home?as=…` draws each state: `checking` (the default: a check
+// going, Teach Rust next), `held`, `flat`, `no-session`, `three`, `score`,
+// `many`, `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
+// after), `quiet` (a session gone quiet), `attention` and `new`.
+// `#/example/first-run?as=none` is the plain screen when nothing fits, and
+// `#/example/debrief/1?as=first|first-answered|first-checking` the first
+// question's page as the first run has it.
+
+import type { FirstRunView, HomeNext, HomeView, JobsSession, SkillProgress, TimelineItem } from '../api/types'
+
+/** A time today, or `days` before, at `hh:mm`, in this browser's time. */
+function at(hhmm: string, days = 0): string {
+  const [h, m] = hhmm.split(':').map(Number)
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  d.setHours(h, m, 0, 0)
+  return d.toISOString()
+}
+
+const item = (id: string, kind: TimelineItem['kind'], title: string, when: string, to: string, squares: TimelineItem['squares'] = []): TimelineItem =>
+  ({ id, kind, title, at: when, act: 'open', to, squares, note: null, edit: null })
+
+const HANDED = item('handed:1', 'pile', 'Handed over: skills from every folder', at('14:40'), 'debrief/1')
+const ADDED = item('added:1', 'skill', 'Added to Rust: walk folders with walkdir', at('14:52'), 'skills/rust')
+const HELD = item('checked:1', 'check', 'Checked in Rust: walk folders with walkdir, held', at('15:31'), 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
+const FLAT = item('checked:2', 'check', 'Checked in Rust: spawn_blocking for blocking work, your agent already does it', at('16:20'), 'skills/rust?part=2', ['same', 'same', 'same', 'same'])
+const CACHE = item('checked:3', 'check', 'Checked in Rust: one cache behind a static `Mutex`, held', at('11:05'), 'skills/rust?part=3', ['better', 'better', 'same', 'better'])
+const SCORE = item('score:1', 'score', 'Verified score for Rust: +18% over the same model without your skill', at('12:40'), 'agent')
+const SQL = item('added:2', 'skill', 'Added to SQL: an index goes in the migration', at('11:20', 1), 'skills/sql')
+
+const today = (...items: TimelineItem[]): HomeView['days'] => [{ label: 'Today', items }]
+
+const track = (holds: number, score: string | null = null): SkillProgress => ({
+  name: 'rust',
+  title: 'Rust',
+  holds,
+  of: 3,
+  score,
+  said: score ? `Verified: ${score}.` : holds === 0 ? 'None hold yet. 3 for a verified score.' : holds >= 3 ? `${holds} parts hold. Ready for a verified score.` : `${holds} ${holds === 1 ? 'part holds' : 'parts hold'}. ${3 - holds} more for a verified score.`,
+})
+
+const next = (id: string, kind: HomeNext['kind'], title: string, sub: string, go: string | null, to: string | null, squares: HomeNext['squares'] = []): HomeNext =>
+  ({ id, kind, title, sub, go, to, squares })
+
+const TEACH = next('teach:rust:3', 'teach', 'Teach Rust', 'Questions from your work, best first.', 'Open Rust’s questions', 'teach/rust')
+const HELD_NEXT = next('result:1', 'held', 'Your “Walk folders with walkdir” part held', 'Better in 3 of 4 past tasks, redone with it and without.', 'Open the part in Rust', 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
+
+/** Home, as the example draws it: `as` picks a state. */
+export function exampleHome(as: string | null): HomeView {
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, track: track(0), also: [], days: today(ADDED, HANDED), firstRun: null, latestResult: null }
+  switch (as) {
+    case 'held':
+      return { ...base, moving: 'happy', next: HELD_NEXT, track: track(1), days: today(HELD, ADDED, HANDED) }
+    case 'flat':
+      return {
+        ...base, track: track(1), days: today(FLAT, HELD, ADDED),
+        next: next('result:2', 'flat', 'Your agent already does this', 'Your “spawn_blocking for blocking work” part changed nothing: your agent did it anyway, with the part and without.', 'Open the part and its question', 'skills/rust?part=2', ['same', 'same', 'same', 'same']),
+      }
+    case 'no-session':
+    case 'quiet':
+      return { ...base, next: null }
+    case 'three':
+      return {
+        ...base, track: track(3), days: today(CACHE, HELD),
+        next: next('ready:rust:3', 'ready', '3 Rust parts hold', 'Your agent can get a verified score.', 'Open the score in Your agent', 'agent'),
+      }
+    case 'score':
+      return {
+        ...base, track: track(3, '+18%'), also: ['SQL'], days: today(SCORE, CACHE),
+        next: next('score:1', 'score', 'Your agent’s verified score: +18% on Rust tasks', 'Against the same model without your Rust skill.', 'Open it in Your agent', 'agent'),
+      }
+    case 'many':
+      return { ...base, next: null, track: track(2), also: ['SQL', 'Python', 'TypeScript', 'Writing'], days: [...today(HELD, ADDED, HANDED), { label: 'Yesterday', items: [SQL] }] }
+    case 'first-held':
+      return { ...base, name: 'Your agent', moving: 'happy', next: { ...HELD_NEXT, go: 'Meet your agent', to: 'welcome' }, track: track(1), days: today(HELD, ADDED) }
+    case 'met':
+      return { ...base, name: 'Ferris', next: null, track: track(1), days: today(HELD, ADDED) }
+    case 'attention':
+      return {
+        ...base, state: 'attention',
+        next: next('hook', 'hook', 'kelve’s hook is gone from Claude Code’s settings', 'Without it, your agent doesn’t hand its work over, so there’s nothing to ask about.', 'Open Settings', 'settings/agent'),
+      }
+    case 'working':
+      return { ...base, state: 'working', moving: 'work' }
+    case 'new':
+      return { ...base, state: 'empty', name: 'Your agent', moving: 'wave', next: null, track: null, days: [] }
+    default:
+      return base
+  }
+}
+
+const SESSION: JobsSession = {
+  active: true, agent: 'claude-code', model: 'Opus 4.7', folder: 'kelve', since: at('09:12'), lastSeen: at('15:30'),
+  now: null, today: [], waiting: 0, waits: null,
+}
+
+/** kelve's jobs session, as the example's home and first run draw it. */
+export function exampleJobs(as: string | null): JobsSession | null {
+  switch (as) {
+    case null:
+    case 'checking':
+    case 'first-checking':
+      return { ...SESSION, now: { job: 4, kind: 'compare', about: 'Checking “Walk folders with walkdir” on past work', at: at('15:20'), came: 'doing', why: null } }
+    case 'no-session':
+    case 'first-answered':
+      return { ...SESSION, active: false, agent: null, model: null, folder: null, since: null, lastSeen: null, waiting: 4, waits: 'your “Walk folders with walkdir” part waits to be checked' }
+    case 'quiet':
+      return { ...SESSION, active: false, lastSeen: at('11:40'), waiting: 2, waits: 'your “Walk folders with walkdir” part waits to be checked' }
+    case 'new':
+    case 'first':
+      return null
+    default:
+      return SESSION
+  }
+}
+
+/** The first run, as the example draws it. */
+export function exampleFirstRun(as: string | null): FirstRunView | null {
+  const work = { lead: 'Your latest commit,', title: 'skills: list skills from every folder', tail: ', 12 minutes ago.' }
+  switch (as) {
+    case 'first':
+      return { debrief: 1, skill: 'Rust', work, none: null, answered: false }
+    case 'first-passed':
+      return { debrief: 1, skill: 'Rust', work: { lead: 'From your latest Rust work,', title: 'skills: list skills from every folder', tail: ' in kelve, yesterday. Your latest commit, in shell, isn’t one kelve can score.' }, none: null, answered: false }
+    case 'first-answered':
+    case 'first-checking':
+      return { debrief: 1, skill: 'Rust', work, none: null, answered: true }
+    case 'none':
+      return {
+        debrief: null, skill: null, work: null, answered: false,
+        none: {
+          title: 'Hand over some Rust, Python or TypeScript',
+          lines: [
+            'kelve earns your agent verified scores in Rust, Python and TypeScript. Your recent work is in Lua, shell and Go, so there’s nothing yet to start from.',
+            'Next time your agent hands over work in one of those three, kelve asks its first question.',
+          ],
+          later: 'Later, any work can teach your agent, in any language. Only these three can earn a score for now.',
+        },
+      }
+    default:
+      return null
+  }
+}

@@ -14,7 +14,7 @@ test('work handed over goes to the kelve tab you have, with no new tab', async (
   await agent.hello()
   const before = context.pages().length
   const opened = await agent.open({ what: 'worktree', base: 'main', path: repo(), title: 'A piece of work', said: 'It does the thing.', debrief: true })
-  await expect(page).toHaveURL(new RegExp(`#/(o/${opened.id}|debrief/|change/|handover/)`))
+  await expect(page).toHaveURL(new RegExp(`#/(o/${opened.id}|q/|debrief/|change/|handover/)`))
   expect(context.pages()).toHaveLength(before)
 })
 
@@ -53,7 +53,7 @@ test('work handed over while you meet your agent waits for home, and keeps the n
   await signIn(page, undefined, { new: true })
   await page.goto('/#/welcome')
   await expect(page.getByRole('heading', { level: 1, name: 'Meet your agent' })).toBeVisible()
-  await page.getByLabel('Give it a name, if you like').fill('Pip')
+  await page.getByLabel('Its name').fill('Pip')
   // A look picked: the name's field no longer has the focus.
   await page.getByRole('radio', { name: 'Mint' }).click()
   await page.waitForTimeout(500)
@@ -62,12 +62,10 @@ test('work handed over while you meet your agent waits for home, and keeps the n
   const opened = await agent.open({ what: 'worktree', base: 'main', path: repo(), title: 'Work while meeting', said: 'It does a fourth thing.', debrief: true })
   await page.waitForTimeout(800)
   await expect(page).toHaveURL(/#\/welcome$/)
-  await expect(page.getByLabel('Give it a name, if you like')).toHaveValue('Pip')
-  await page.getByRole('button', { name: 'Start' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: /What should your agent get better at (first|next)\?/ })).toBeVisible()
-  await page.getByRole('link', { name: 'Ask me after its first piece of work' }).click()
+  await expect(page.getByLabel('Its name')).toHaveValue('Pip')
+  await page.getByRole('button', { name: 'Done' }).click()
   const toast = page.getByRole('status').filter({ hasText: 'Your agent handed work over while you were meeting it.' })
   await expect(toast).toBeVisible()
   await toast.getByRole('button', { name: 'See it' }).click()
-  await expect(page).toHaveURL(new RegExp(`#/(o/${opened.id}|debrief/|change/|handover/)`))
+  await expect(page).toHaveURL(new RegExp(`#/(o/${opened.id}|q/|debrief/|change/|handover/)`))
 })

@@ -255,6 +255,22 @@ async fn sections_of(
                     });
                 }
             }
+            // The one question under a part a check found changed nothing,
+            // or that wasn't followed (board PartHintsAsk).
+            let ask = match skill {
+                Some(s) => {
+                    crate::under_part::for_checked(
+                        app,
+                        &s.name,
+                        &s.root,
+                        &p.heading,
+                        check,
+                        row.is_some_and(|r| r.kept),
+                    )
+                    .await?
+                }
+                None => None,
+            };
             parts.push(SkillPartView {
                 key: PartKey::new(&name, &p.heading).to_string(),
                 heading: p.heading.clone(),
@@ -281,6 +297,8 @@ async fn sections_of(
                         )
                     }),
                 evidence,
+                ask,
+                id: row.map(|r| r.id),
             });
         }
         out.push(SkillSectionView {

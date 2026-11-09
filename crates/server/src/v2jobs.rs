@@ -15,6 +15,7 @@
 //! | [`LEARN`] | `v2.learn:debrief:<id>` when one is sent (payload `{debrief}`), `v2.learn:messages:<session>` for corrections (`{session}`), `v2.learn:edit:<handover>` for edits after handover (`{handover}`); read from the payload | the agent loop (`agent_loop::learn`): asks `learn`, turns the answer into candidates, and writes what was sent into the skills |
 //! | [`CHECK`] | the check's id | skills: asks `compare`, keeps the verdict |
 //! | [`DRAW`] | a fresh id per ask | your agent: asks `draw`, keeps the part or character |
+//! | [`QUESTION`] | the part's question's id, payload `{question}` | `under_part`: asks `question`, keeps the draft |
 
 use crate::pipeline;
 use crate::state::Shared;
@@ -33,6 +34,8 @@ pub const LEARN: &str = "v2.learn";
 pub const CHECK: &str = "v2.check";
 /// Ask the agent to draw a part or a character.
 pub const DRAW: &str = "v2.draw";
+/// Ask the agent to draft the answer to the one question under a part.
+pub const QUESTION: &str = "v2.question";
 
 /// Queues `kind` for `key` now, with `payload`. The same kind and key queued
 /// again replaces the payload instead of adding a second job. Keys are kept

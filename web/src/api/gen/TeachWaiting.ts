@@ -2,14 +2,10 @@
 import type { SkillTarget } from "./SkillTarget";
 
 /**
- * A skill with choices waiting to teach it from, on home and at the end of
- * teaching another.
+ * A skill with questions waiting in its pile, on home: the one to go
+ * deeper in next first. Never counted.
  */
 export type TeachWaiting = { skill: SkillTarget, 
-/**
- * How many choices wait.
- */
-count: number, 
 /**
  * The first one's question.
  */

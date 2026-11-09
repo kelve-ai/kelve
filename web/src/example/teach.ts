@@ -1,133 +1,171 @@
-// Teaching a skill, as the example shows it with no server (board
-// DebriefPerSkill): fetch retries failed downloads with a growing wait, and
-// three choices wait for Rust, one for a Tests skill the person hasn't got.
-// `#/example/teach/rust` is the page; `?as=new` a first skill, `?as=asked`
-// with a question answered on the sheet, `?as=wrote` with an example the
-// agent wrote for the skill, `?as=sent` a part sent and waiting for its
-// check, `?as=unfinished` a part left hanging on "because", `?as=done`
-// nothing left; `#/example/teach/tests` a skill the agent suggests. What's
-// done in them changes only the page.
+// The one-question loop, as the example shows it with no server (boards
+// LoopHandOver, LoopGoDeeper, PartHintsAsk). `#/example/q/7` is the question
+// at a hand-over, after a correction: `?as=choice` one without a correction,
+// drafted from the agent's reason; `?as=taken` the draft taken with Tab;
+// `?as=own` your own words; `?as=part` answered, a part of Rust being
+// checked, and One more; `?as=more` the next question, from another pile;
+// `?as=stopped` stopped; `?as=asked` one question under the part, drafting,
+// and `?as=asked-draft` with its draft; `?as=writing` while the agent writes
+// its question; `?as=none` with nothing worth asking. `#/example/teach/rust`
+// is going deeper in Rust, with `?as=taken`, `?as=part`, `?as=more` and
+// `?as=stopped`. What's done in them changes only the page.
 
-import type { DecisionView, TaughtPart, TeachItem, TeachView } from '../api/types'
-import { A1, CAUGHT, D1 } from './debriefs'
+import type { AnsweredView, DebriefChangeView, PartAskView, QuestionPage, QuestionView } from '../api/types'
 
-const at = (hhmm: string) => {
+const at = (hhmm: string, days = 0) => {
   const [h, m] = hhmm.split(':').map(Number)
   const d = new Date()
+  d.setDate(d.getDate() - days)
   d.setHours(h, m, 0, 0)
   return d.toISOString()
 }
 
-const CRATE = (): DecisionView => ({
-  ...A1(),
-  ask: 'When does a retry crate earn its place over a loop by hand?',
-  why: '**I wrote the waiting by hand**, [about 20 lines](src/retry.rs:26-31), rather than add `backoff`. Next time I’d as likely add the crate.',
-  ways: [
-    { text: 'a loop by hand, under a screenful', here: '[as here](src/retry.rs:26-31)' },
-    { text: 'a retry crate, whenever one does the job', here: null },
-    { text: 'look in the manifest for one first', here: null },
-  ],
-  heading: 'Crates or code by hand',
-  section: 'howYouLikeIt',
+const RUST = { name: 'rust', title: 'Rust', new: false }
+const SQL = { name: 'sql', title: 'SQL', new: false }
+
+/** The question after a correction (board LoopHandOver, The question). */
+const WALK = (): QuestionView => ({
+  debrief: 7, key: 'approach:Walk folders with walkdir', skill: RUST, file: 'rust/SKILL.md', from: 'corrected',
+  work: 'skills from every folder', project: 'kelve', at: at('14:40'), recurs: 1,
+  context: 'I listed `.kelve/skills` with [a function that calls itself over `read_dir`](src/skills.rs:88-100). You stopped me and said to use `walkdir`.',
+  question: 'How should I walk a folder?',
+  draft: 'With `walkdir` and a `max_depth`, never a function that calls itself over `read_dir`.',
+  heading: 'Walk folders with walkdir', section: 'watchOutFor',
 })
 
-const FAILURES = (): DecisionView => ({
-  ...D1(),
-  ask: 'Which failures are worth trying again?',
-  ways: [
-    { text: 'timeouts and server errors only', here: '[as here](src/fetch.rs:59-66)' },
-    { text: 'a busy server’s 429 too, waiting as it says', here: null },
-    { text: 'every failure, a few times', here: null },
-  ],
-  heading: 'Which failures to retry',
-  section: 'watchOutFor',
+/** One without a correction: the choice that mattered most, drafted from the agent's reason. */
+const RETRY = (): QuestionView => ({
+  debrief: 1, key: 'approach:Write the waiting by hand', skill: RUST, file: 'rust/SKILL.md', from: 'choice',
+  work: 'retry failed downloads', project: 'fetch', at: at('16:05'), recurs: 1,
+  context: 'I wrote the retry in `fetch.rs` [by hand](src/retry.rs:26-31): three tries, doubling the wait. I didn’t add the backoff crate, because the loop is 12 lines.',
+  question: 'When should a retry be a loop by hand, and when a crate?',
+  draft: 'By hand while it’s a few lines and a fixed number of tries. A crate once it needs jitter or a cap on the total wait.',
+  heading: 'Retries by hand or from a crate', section: 'howYouLikeIt',
 })
 
-const TESTS = (): DecisionView => ({
-  ...A1(),
-  n: 7,
-  title: 'Keep the retry tests beside the code',
-  ask: 'Where do a module’s tests live?',
-  why: 'I put them [beside the code](src/retry.rs:26-31), in a `tests` module, rather than in `tests/`.',
-  ways: [
-    { text: 'beside the code, in a `tests` module', here: '[as here](src/retry.rs:26-31)' },
-    { text: 'in `tests/`, through the public interface only', here: null },
-  ],
-  heading: 'Where tests live',
-  section: 'howYouLikeIt',
+/** One more, from another pile (board LoopHandOver, One more). */
+const INDEX = (): QuestionView => ({
+  debrief: 5, key: 'approach:Index the jobs table in its migration', skill: SQL, file: 'sql/SKILL.md', from: 'choice',
+  work: 'the jobs table', project: 'kelve', at: at('17:10', 1), recurs: 1,
+  context: 'I added the index [in the migration](src/retry.rs:26-31), beside the table, named for the query that needs it.',
+  question: 'Where should an index go: in the query, or in the migration?',
+  draft: 'In the migration, beside the table, named for the query that needs it.',
+  heading: 'Indexes live in migrations', section: 'howYouLikeIt',
 })
 
-const item = (choice: DecisionView, key: string, over: Partial<TeachItem> = {}): TeachItem => ({
-  debrief: 1, key, work: 'Retry failed downloads with a growing wait', choice, caught: null, sheet: '',
-  section: choice.section ?? 'howYouLikeIt', heading: choice.heading ?? choice.title, ...over,
+/** Going deeper in Rust: what was corrected first (board LoopGoDeeper). */
+const ERRORS = (): QuestionView => ({
+  debrief: 8, key: 'caught:41', skill: RUST, file: 'rust/SKILL.md', from: 'corrected',
+  work: 'graph errors', project: 'kelve-graph', at: at('11:20', 2), recurs: 1,
+  context: 'I returned `anyhow::Error` from `graph-api`. You said a library should say what went wrong in its own type.',
+  question: 'Should a library crate’s errors be `anyhow`, or an enum of its own?',
+  draft: 'An enum of its own, with a variant a cause. `anyhow` is for binaries.',
+  heading: 'A library crate’s errors are its own enum', section: 'watchOutFor',
 })
 
-const WORKS: TeachView['works'] = [
-  { debrief: 1, title: 'Retry failed downloads with a growing wait', did: 'When a download fails because of the network or the server, fetch now [tries again, up to 5 times](src/retry.rs:8-16), waiting longer each time.', files: 3, at: at('09:52') },
-  { debrief: 1, title: 'Read the timeout from the config file', did: 'fetch now [reads its timeout](src/fetch.rs:59-66) from the config file, in whole seconds.', files: 2, at: at('15:20') },
-]
-
-/** The skill's last parts, as the sheet shows them above what's new. */
-const PARTS = ['Errors are one enum, with a message for each', 'Bad arguments exit 1, failures exit 2']
-
-/** A part sent to Rust, and how its check stands. */
-const SENT = (heading: string, check: TaughtPart['check']): TaughtPart => ({
-  skill: 'rust', skillTitle: 'Rust', key: `rust/${heading}`, heading, placed: true, check, hint: '', progress: null, from: null,
+/** The next most worth teaching in Rust: a choice made often. */
+const BLOCKING = (): QuestionView => ({
+  debrief: 9, key: 'approach:Walk the repository in spawn_blocking', skill: RUST, file: 'rust/SKILL.md', from: 'choice',
+  work: 'reading skills', project: 'kelve', at: at('10:05', 1), recurs: 5,
+  context: 'I read skill files straight on the runtime in 3 of them, and moved the walk into `spawn_blocking` in 2.',
+  question: 'When should blocking file work leave the async runtime?',
+  draft: 'When it walks a folder, in `spawn_blocking`. One file read is fine on the runtime.',
+  heading: 'Blocking file work in spawn_blocking', section: 'howYouLikeIt',
 })
 
-const ASKED = 'Does Clippy catch a std guard held across `.await` by default?'
-const ANSWER = '#### What your agent found\n\n**Yes.** `await_holding_lock` warns by default when a guard from std’s `Mutex` or `RwLock` is alive at an `.await`, and `-D warnings` makes that fail the build.\n\nSources: [Clippy’s lints](https://rust-lang.github.io/rust-clippy/master/index.html#await_holding_lock)'
-const WROTE = '#### What your agent wrote\n\n```rust\nlet next = {\n    let mut seen = state.lock().unwrap_or_else(|p| p.into_inner());\n    seen.take()\n}; // the guard ends here\nsend(next).await;\n```'
+export type ExampleLoop = {
+  page: QuestionPage
+  /** Answered already, as `as` draws the page. */
+  answered: Array<{ q: QuestionView; part: AnsweredView; taken: boolean }>
+  /** One more, asked under what was answered. */
+  more?: QuestionView
+  /** What the page is doing: asking, offering one more, or stopped. */
+  phase: 'asking' | 'more' | 'stopped'
+  /** The answer as it's drawn: the draft taken, or your own words. */
+  answer: { text: string; taken: boolean } | null
+}
 
-export function exampleTeach(skill: string, as: string | null): TeachView {
-  if (skill === 'tests')
-    return {
-      skill: { name: 'tests', title: 'Tests', new: true }, file: 'tests/SKILL.md', title: 'Tests',
-      about: 'Use when writing or changing tests.',
-      parts: [], items: [item(TESTS(), 'approach:Keep the retry tests beside the code')], added: 0, of: 1, works: [WORKS[0]],
-      others: [{ skill: { name: 'rust', title: 'Rust', new: false }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' }], sent: null,
+/** A part as the example answers it: being checked, 0 of 4 past tasks redone. */
+export function answeredIn(q: QuestionView, body: string, done = 0, ask: PartAskView | null = null): AnsweredView {
+  return {
+    skill: q.skill, file: q.file, key: `${q.skill.name}#${q.heading.toLowerCase()}`, heading: q.heading, body,
+    check: ask ? 'notChecked' : 'checking', hint: '', progress: ask ? null : { done, of: 4 }, held: null, ask,
+  }
+}
+
+/** The page for the question at a hand-over, as `as` draws it. */
+export function exampleHandOver(as: string | null): ExampleLoop {
+  const walk = WALK()
+  const page = (question: QuestionView | null, writing = false): QuestionPage => ({ work: question?.work ?? 'skills from every folder', at: at('14:40'), writing, question })
+  const own = 'Use `walkdir` with a `max_depth`. A function that calls itself over `read_dir` is for nested data only.'
+  // The first run's question (board LoopFirstRun): on the latest commit, before anything's set up.
+  if (as?.startsWith('first')) {
+    const first = { ...walk, debrief: 1 }
+    if (as === 'first-answered' || as === 'first-checking') {
+      return { page: page(first), answered: [{ q: first, part: answeredIn(first, own, as === 'first-checking' ? 1 : 0), taken: false }], phase: 'more', answer: null }
     }
-  const isNew = as === 'new'
-  const crate = CRATE()
-  let first = item(crate, `approach:${crate.title}`)
-  if (as === 'asked') {
-    crate.questions = [{ id: 50, question: ASKED, state: 'ready', markdown: ANSWER, suggests: null, placed: false }]
-    first = item(crate, `approach:${crate.title}`, { sheet: `Use a retry crate only when a loop by hand runs past a screenful, because a crate brings its own ideas.\n\n? ${ASKED}` })
+    return { page: page(first), answered: [], phase: 'asking', answer: null }
   }
-  if (as === 'wrote') {
-    crate.questions = [{ id: 51, question: 'Write the example: the guard ended before an `.await`.', state: 'ready', markdown: WROTE, suggests: null, placed: false }]
-    first = item(crate, `approach:${crate.title}`, { sheet: 'End a lock’s guard in a block of its own before any `.await`, because a guard held across one can deadlock.\n\n? Write the example: the guard ended before an `.await`.' })
+  switch (as) {
+    case 'choice':
+      return { page: { ...page(RETRY()), at: at('16:05') }, answered: [], phase: 'asking', answer: null }
+    case 'writing':
+      return { page: page(null, true), answered: [], phase: 'asking', answer: null }
+    case 'none':
+      return { page: { work: 'renamed SkillRow to SkillItem', at: at('15:12'), writing: false, question: null }, answered: [], phase: 'asking', answer: null }
+    case 'taken':
+      return { page: page(walk), answered: [], phase: 'asking', answer: { text: walk.draft, taken: true } }
+    case 'own':
+      return { page: page(walk), answered: [], phase: 'asking', answer: { text: 'Use `walkdir` with a `max_depth`. A function that calls itself over `read_dir` is for nested data only', taken: false } }
+    case 'part':
+      return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, own), taken: false }], phase: 'more', answer: null }
+    case 'more':
+      return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, own, 1), taken: false }], more: INDEX(), phase: 'asking', answer: null }
+    case 'stopped':
+      return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, own, 2), taken: false }], phase: 'stopped', answer: null }
+    case 'asked':
+    case 'asked-draft': {
+      const short = 'Use `walkdir`.'
+      const question = 'When does it apply? A part that says when, and why, usually holds.'
+      const ask: PartAskView = as === 'asked'
+        ? { id: 3, question, draft: null, drafting: true }
+        : { id: 3, question, draft: 'When a walk goes more than one level down. For one level, `read_dir` is fine.', drafting: false }
+      return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, short, 0, ask), taken: false }], phase: 'more', answer: null }
+    }
+    default:
+      return { page: page(walk), answered: [], phase: 'asking', answer: null }
   }
-  if (as === 'unfinished') first = item(crate, `approach:${crate.title}`, { sheet: 'A loop by hand, under a screenful, because' })
-  const failures = FAILURES()
-  const caught = CAUGHT()
-  const items = as === 'done' ? [] : [first, item(failures, `approach:${failures.title}`), { ...item(failures, 'caught:41'), choice: null, caught, section: 'watchOutFor' as const, heading: 'A loop, not a function that calls itself' }]
+}
+
+/** The page going deeper in a skill, as `as` draws it. */
+export function exampleDeeper(skill: string, as: string | null): ExampleLoop {
+  const errors = ERRORS()
+  const page = (question: QuestionView | null): QuestionPage => ({ work: null, at: null, writing: false, question: question && { ...question, skill: { ...question.skill, name: skill, title: skill === 'rust' ? 'Rust' : question.skill.title } } })
+  switch (as) {
+    case 'taken':
+      return { page: page(errors), answered: [], phase: 'asking', answer: { text: errors.draft, taken: true } }
+    case 'part':
+      return { page: page(errors), answered: [{ q: errors, part: answeredIn(errors, errors.draft), taken: true }], phase: 'more', answer: null }
+    case 'more':
+      return { page: page(BLOCKING()), answered: [], phase: 'asking', answer: null }
+    case 'stopped':
+      return { page: page(errors), answered: [{ q: errors, part: answeredIn(errors, errors.draft, 2), taken: true }], phase: 'stopped', answer: null }
+    default:
+      return { page: page(errors), answered: [], phase: 'asking', answer: null }
+  }
+}
+
+/** One more, in the example: from another pile at a hand-over, the next in the skill going deeper. */
+export function exampleNext(deeper: boolean, not: string[]): QuestionView | null {
+  const next = deeper ? [ERRORS(), BLOCKING()] : [WALK(), INDEX(), BLOCKING()]
+  return next.find((q) => !not.includes(q.key)) ?? null
+}
+
+/** The work a question's lines are in, as the code beside shows it. */
+export function exampleQuestionChange(debrief: number): DebriefChangeView | null {
+  if (debrief !== 7) return null
   return {
-    skill: { name: 'rust', title: 'Rust', new: isNew }, file: 'rust/SKILL.md',
-    title: isNew ? 'Rust' : '', about: isNew ? 'Use when reading, writing or reviewing Rust.' : '',
-    parts: isNew ? [] : PARTS, items, added: as === 'done' ? 3 : 0, of: 3, works: isNew ? [WORKS[0]] : WORKS,
-    others: isNew ? [] : [{ skill: { name: 'tests', title: 'Tests', new: true }, count: 1, first: 'Where do a module’s tests live?' }],
-    sent: as === 'done' ? SENT('A loop, not a function that calls itself', 'checking') : as === 'sent' ? SENT('Which failures to retry', 'notChecked') : null,
+    id: '7', title: 'Skills from every folder', files: 1, added: 13, removed: 9,
+    folders: [{ name: 'src/', count: 1, open: true, files: [{ path: 'src/skills.rs', added: 13, removed: 9, decisions: [], yours: false, shown: true }] }],
   }
-}
-
-/** What adding a sheet does in the example: the page turns, and says it was sent. */
-export function addIn(v: TeachView, i: TeachItem, body: { heading: string }): TeachView {
-  return {
-    ...v, items: v.items.filter((x) => x !== i), added: v.added + 1,
-    skill: { ...v.skill, new: false }, title: '', about: '',
-    sent: { ...SENT(body.heading, 'notChecked'), skill: v.skill.name, skillTitle: v.skill.title },
-  }
-}
-
-/** Putting one off: it waits again tomorrow. */
-export function laterIn(v: TeachView, i: TeachItem): TeachView {
-  return { ...v, items: v.items.filter((x) => x !== i) }
-}
-
-/** A question asked on the sheet: it waits for an answer. */
-export function lookIn(v: TeachView, i: TeachItem, question: string): TeachView {
-  if (!i.choice) return v
-  const choice = { ...i.choice, questions: [...i.choice.questions, { id: Date.now(), question, state: 'asked' as const, markdown: null, suggests: null, placed: false }] }
-  return { ...v, items: v.items.map((x) => (x === i ? { ...x, choice } : x)) }
 }

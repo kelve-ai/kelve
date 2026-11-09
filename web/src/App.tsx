@@ -1,6 +1,6 @@
 // The app: the top of every page, and the screen for the address.
 //   #/, and the rest   kelve's screens under its header (routes.ts)
-//   #/o/<id>           work your agent handed over: its debrief, or the change file by file
+//   #/o/<id>           work your agent handed over: its one question, or the change file by file
 //   #/example          the app's own example, answered with no server
 //   #/states           every state of every screen, in development only
 
@@ -10,7 +10,6 @@ import { isSignedOut, listen, onSignedOut } from './api/client'
 import { SignedOut } from './screens/SignedOut'
 import { Screen } from './screens/Screen'
 import { routeOf } from './routes'
-import { met } from './screens/agent/looks'
 import { Header } from './Header'
 import { useLoad } from './useLoad'
 import { Loading } from './Loader'
@@ -101,25 +100,16 @@ function Shell() {
   const parts = useRoute()
   const [screen, a] = parts
   const route = routeOf(parts)
-  const settings = useLoad<Settings>('/api/settings', ['settings'])
   // Every page opens at its top, not where the last one was.
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [screen, a])
-  // Someone new meets their agent before anything else: home sends them there.
-  const meet = route?.screen === 'home' && !met.now && !!settings.data && !settings.data.hints.includes('met')
-  useEffect(() => {
-    // Only from home still: the address may have moved on while settings came.
-    if (meet && ['', '#', '#/'].includes(location.hash)) location.replace('#/welcome')
-  }, [meet])
   const moved = movedTo(screen, a)
   useEffect(() => {
     if (moved) location.replace(moved)
   }, [moved])
   const [handed, seen] = useHandedWhileMeeting(route?.screen === 'welcome', route?.screen === 'home')
   if (screen === 'o' && Number(a) > 0) return <HandedOver key={a} id={Number(a)} />
-  // Someone new meets their agent first: home, until they have.
-  if (route?.screen === 'home' && !settings.data) return <Loading />
   if (route) {
     return (
       <>
@@ -142,9 +132,9 @@ function Shell() {
   )
 }
 
-/** Where work handed over shows: its debrief, or the change file by file while it has none. */
+/** Where work handed over shows: its one question, or the change file by file while it has no debrief. */
 function handedOverAt(opened: Opened): string | null {
-  if (opened.debrief != null) return `#/debrief/${opened.debrief}`
+  if (opened.debrief != null) return `#/q/${opened.debrief}`
   if (opened.handover != null) return `#/handover/${opened.handover}`
   return null
 }

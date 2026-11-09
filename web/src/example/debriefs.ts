@@ -1,15 +1,13 @@
-// Home, debriefs and their change, as the example shows them with no server
-// (boards Home, Debrief and ChangeView): fetch retries failed downloads with
-// a growing wait. `#/example/home?as=working|empty|attention` draws home's
-// other states; `#/example/debrief/1` the debrief, `/2` a small one and `/3` a large one,
+// Debriefs and their change, as the example shows them with no server
+// (boards Debrief and ChangeView): fetch retries failed downloads with
+// a growing wait (home's is `home.ts`). `#/example/debrief/1` the debrief, `/2` a small one and `/3` a large one,
 // `?as=writing|queued|failed|sent` the debrief's other states, and
-// `#/example/debrief/today` the day's sitting (board SittingOnePage);
 // `#/example/change/1` its change. In kelve, `#/debrief/example` is the same
 // debrief, to try. What's done in them changes only what the page shows.
 
 import type {
   CaughtView, CodeFound, CodePlaces, DebriefChangeView, DebriefDiffView, DebriefFolder, DebriefLine, DebriefLineKind, DebriefView,
-  DecisionView, EarlierWork, HomeNext, HomeView, IdeaView, SendLine, TaughtPart, TeachingView, TimelineItem, UsedPart,
+  DecisionView, IdeaView, SendLine, TaughtPart, TeachingView, UsedPart,
 } from '../api/types'
 import { EXAMPLE_FIRST } from './agent'
 
@@ -20,133 +18,6 @@ function at(hhmm: string, days = 0): string {
   d.setDate(d.getDate() - days)
   d.setHours(h, m, 0, 0)
   return d.toISOString()
-}
-
-// ---------------------------------------------------------------- home
-
-const item = (id: string, kind: TimelineItem['kind'], title: string, when: string, act: TimelineItem['act'], to: string | null, squares: TimelineItem['squares'] = [], note: string | null = null): TimelineItem =>
-  ({ id, kind, title, at: when, act, to, squares, note, edit: act === 'undo' ? 1 : null })
-
-const DAYS: HomeView['days'] = [
-  {
-    label: 'Today',
-    items: [
-      item('pile:6:rust', 'pile', 'Added 2 choices to Rust', at('15:32'), 'open', 'teach/rust'),
-      item('pile:6:sql', 'pile', 'Added a choice to SQL', at('14:58'), 'open', 'teach/sql'),
-      item('added:1', 'skill', 'Added to Rust: bad arguments exit 1, failures exit 2', at('14:40'), 'undo', 'skills/rust'),
-      item('checked:3', 'check', 'Checked “Errors are one enum”: Works', at('12:02'), 'seeIt', 'skills/rust'),
-      item('pile:5:tests', 'pile', 'Started a pile for a new skill: Tests', at('11:48'), 'open', 'teach/tests'),
-    ],
-  },
-  {
-    label: 'Yesterday',
-    items: [
-      item('score:1', 'score', 'Beat a standard agent on 10 of 12 Rust tasks', at('16:30', 1), null, null, [...Array(10).fill('better'), 'same', 'worse']),
-      item('part:1', 'part', 'Made itself a party hat', at('14:02', 1), 'tryItOn', 'agent/look'),
-      item('made:2', 'skill', 'Started a new skill: Retrying network calls', at('11:20', 1), 'seeIt', 'skills/retrying-network-calls'),
-    ],
-  },
-]
-
-const DEBRIEF_NEXT: HomeNext = { id: 'teach:rust:3', kind: 'teach', title: 'Teach Rust', sub: '3 choices. The first: When does a retry crate earn its place over a loop by hand?', to: 'teach/rust', alt: 'Not now' }
-const TEACH: HomeView['teach'] = [
-  { skill: { name: 'rust', title: 'Rust', new: false }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' },
-  { skill: { name: 'sql', title: 'SQL', new: false }, count: 1, first: 'Where do you put an index, on the query or in the migration?' },
-  { skill: { name: 'tests', title: 'Tests', new: true }, count: 2, first: 'Where do a module’s tests live?' },
-]
-const FIRST_CHOICE: NonNullable<HomeView['pick']> = {
-  current: null,
-  suggested: 'rust',
-  kinds: [
-    { name: 'rust', label: 'Rust', verified: true, common: true },
-    { name: 'typescript', label: 'TypeScript', verified: false, common: true },
-    { name: 'python', label: 'Python', verified: false, common: true },
-    { name: 'go', label: 'Go', verified: false, common: true },
-    { name: 'javascript', label: 'JavaScript', verified: false, common: true },
-    { name: 'sql', label: 'SQL', verified: false, common: false },
-    { name: 'shell', label: 'Shell', verified: false, common: false },
-  ],
-}
-const METER = '2 of 6 parts hold.'
-const METER_PARTS: HomeView['meterParts'] = ['works', 'works', 'checking', 'notChecked', 'notChecked', 'noDifference']
-
-/** Home, as the example draws it: `as` picks a state. */
-/** The agent's earlier work, before a first debrief. */
-const EARLIER: EarlierWork[] = [
-  { key: 'against 8d1e2f0\n/home/sam/fetch', title: 'Retry failed downloads with a growing wait', sub: 'The latest 3 commits, 6 files', project: 'fetch', at: at('16:40', 1) },
-  { key: 'uncommitted\n/home/sam/notes-site', title: 'What isn’t committed yet', sub: 'Not committed yet, 2 files', project: 'notes-site', at: at('10:20') },
-  { key: 'commit 3f2a9c1\n/home/sam/notes-site', title: 'Move the build to Vite', sub: 'The latest commit, 11 files', project: 'notes-site', at: at('14:05', 3) },
-]
-
-export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, moving: 'idle', next: { ...DEBRIEF_NEXT }, days: DAYS, heldLine: 'Followed 4 things you taught it this week.', firstSkill: EXAMPLE_FIRST, meter: METER, meterParts: METER_PARTS, earlier: [], teach: TEACH, pick: null }
-  // Someone new (board DebriefPerSkill): what to get better at first, then the first debrief, then the first skill.
-  const fresh = { ...base, firstSkill: null, meter: null, meterParts: [], heldLine: null, teach: [] }
-  if (as === 'pick')
-    return {
-      ...fresh, state: 'empty', status: 'New here', moving: 'wave', days: [], earlier: EARLIER, pick: FIRST_CHOICE,
-      next: { id: 'pick-first', kind: 'pick', title: 'What should I get better at first?', sub: 'I looked at your latest work. Pick one, or type another.', to: null, alt: 'Not now' },
-    }
-  if (as === 'first-ready')
-    return {
-      ...fresh, firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 },
-      meter: 'Nothing taught yet.',
-      teach: [{ skill: { name: 'rust', title: 'Rust', new: true }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' }],
-      days: [{ label: 'Today', items: [item('pile:1:rust', 'pile', 'Started a pile for a new skill: Rust', at('11:08'), 'open', 'teach/rust')] }],
-      next: { id: 'teach:rust:3', kind: 'teach', title: 'Start your Rust skill', sub: '3 choices from your latest work. What you add becomes the skill.', to: 'teach/rust', alt: 'Not now' },
-    }
-  if (as === 'first-pick')
-    return {
-      ...base,
-      next: { id: 'first:agent/score/new:6:3', kind: 'first', title: 'Get a verified score for Rust', sub: 'Secret tasks, done by me and by a standard agent. Hidden tests check both. You see what goes first.', to: 'agent/score/new', alt: 'Not yet' },
-    }
-  if (as === 'back')
-    return {
-      ...base,
-      next: { id: 'back:1:1', kind: 'check', title: 'See what works', sub: '2 of the 3 Rust parts I checked change what I do. “A duration is a Duration, never a bare number” changed nothing: rewrite it, or let it go.', to: 'skills/rust', alt: 'Later' },
-    }
-  if (as === 'first-new')
-    return {
-      ...base, heldLine: null, state: 'empty', status: 'New here', moving: 'wave', days: [], next: null,
-      firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 },
-      meter: 'Nothing taught yet. Teach me about Rust in a debrief.', meterParts: [],
-    }
-  if (as === 'empty')
-    return {
-      ...base, firstSkill: null, meter: null, heldLine: null, state: 'empty', status: 'New here', moving: 'wave', days: [],
-      next: { id: 'example', kind: 'debrief', title: 'Try the example', sub: 'Give me something to do, as you usually would, and I’ll show you what I did here. Or see what that looks like first.', to: 'debrief/1', alt: 'Not now' },
-    }
-  if (as === 'offer' || as === 'earlier') {
-    const offer = as === 'offer'
-    return {
-      ...base, firstSkill: null, meter: null, heldLine: null, state: 'empty', status: 'New here', moving: 'wave', days: [], earlier: EARLIER,
-      next: offer
-        ? { id: `offer:${EARLIER[0].key}`, kind: 'earlier', title: 'Say yes where you talk to me', sub: 'I asked if I should debrief “Retry failed downloads with a growing wait”, the latest work in fetch. Say yes there, or here.', to: null, alt: 'Not now' }
-        : { id: `earlier:${EARLIER[0].key}`, kind: 'earlier', title: 'Debrief the latest work in fetch', sub: '“Retry failed downloads with a growing wait”, yesterday. I write it up in about a minute, then you teach me from the choices in it.', to: null, alt: 'Not now' },
-    }
-  }
-  if (as === 'first-writing')
-    return {
-      ...base, heldLine: null, state: 'working', status: 'Working', moving: 'work', workingSince: new Date(Date.now() - 48_000).toISOString(),
-      firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 }, meter: 'Nothing taught yet.', meterParts: [], teach: [],
-      days: [{ label: 'Today', items: [item('debrief:1', 'debrief', 'Writing up Retry failed downloads with a growing wait', at('11:08'), 'open', 'debrief/1')] }],
-      next: { id: 'writing-first', kind: 'debrief', title: 'Rust, first.', sub: 'I’m going through your latest work for choices worth a rule. About a minute.', to: null, alt: 'Not now' },
-    }
-  if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null, teach: [] }
-  // The day's sitting, from home (boards SittingOnePage and SittingParts).
-  if (as === 'next')
-    return {
-      ...base, status: 'All set',
-      next: { id: 'jobs:1', kind: 'jobs', title: 'Tell me to do kelve’s jobs', sub: 'Next time I work, I’ll look into your question. To start now, tell me: Do kelve’s jobs.', to: null, alt: 'Later' },
-    }
-  if (as === 'working')
-    return { ...base, state: 'working', status: 'Working', moving: 'work', workingSince: new Date(Date.now() - 252_000).toISOString() }
-  if (as === 'attention')
-    return {
-      ...base, state: 'attention', status: 'Needs you',
-      next: { id: 'hook', kind: 'hook', title: 'Put kelve’s hook back', sub: 'It’s gone from Claude Code’s settings, so I can’t send you debriefs.', to: null, alt: 'Not now' },
-    }
-  return base
 }
 
 // ---------------------------------------------------------------- the debrief
@@ -299,83 +170,12 @@ function base(id: string): DebriefView {
     did: 'When a download fails because of the network or the server, fetch now [tries again, up to 5 times](src/retry.rs:8-16), waiting longer each time. A missing page still stops it at once.',
     how: 'Every download now goes through `with_retries()`, in `src/retry.rs`. It asks `should_retry()` whether a failure might pass:\n\n- timeouts and dropped connections: **yes**\n- server errors, 5xx: **yes**\n- a wrong request, 4xx: **no**\n\nBefore each try it waits about 0.5, 1, 2, 4, then 8 seconds, plus up to half again at random. After 5 tries it gives up and reports the last error.',
     parts: [], approach: [A1(), D1(), D3(), A2()], reached: 0, caught: [CAUGHT()], skills: [RUST], suggested: null, used: USED(), firstSkill: EXAMPLE_FIRST, askedHow: false, ideas: IDEAS.map((i) => ({ ...i })), folders: MEDIUM_FOLDERS,
-    onSend: [], problems: [], sentAt: null, became: [], check: null, follows: null, since: null, sitting: null,
+    onSend: [], problems: [], sentAt: null, became: [], check: null, follows: null, since: null,
   }
-}
-
-// ---------------------------------------------------------------- the day's sitting
-
-/** The pieces of work in the day's sitting, by the folder their files are under. */
-const WORKS = [{ key: '1', title: 'Retry failed downloads' }, { key: '5', title: 'Show progress while downloading' }, { key: '6', title: 'Read the timeout from the config file' }]
-const RETRY_W = WORKS[0].title
-const PROGRESS_W = WORKS[1].title
-const TIMEOUT_W = WORKS[2].title
-
-/**
- * The day's sitting, as kelve would draw it (board SittingOnePage): five
- * choices from three pieces of work, the best first, two near-duplicates one.
- * `as`: `written`, on the first with what's written; `second`, on the
- * correction; `ending`, at the end, two things taught; `sent-checking` and
- * `sent-checked`, sent, its parts checked.
- */
-function exampleSitting(as: string | null): DebriefView {
-  const crate = decision(1, {
-    title: 'Wrote the waiting by hand, with no retry library', path: '1/src/retry.rs', code: CODE.d2, restsOn: ['Thundering herd'],
-    lines: [{ path: '1/src/retry.rs', ranges: [{ from: 26, to: 31 }] }, { path: '5/src/progress.rs', ranges: [{ from: 9, to: 13 }] }],
-    why: '**The waiting is [a few lines](1/src/retry.rs:26-31)**, and the project adds no dependency it can do without. I drew [the progress bar](5/src/progress.rs:9-13) by hand too, for the same reason.',
-    couldHave: ['used the backoff crate for one', 'indicatif for the other'],
-    teaching: teaching('1:approach:Wrote the waiting by hand, with no retry library', RUST),
-    ask: 'I wrote these by hand twice today. Where’s your line for adding a crate?',
-    hints: [
-      { kind: 'mistake', text: 'adding a crate for what a loop does? Next time I’d as likely add `backoff`.' },
-      { kind: 'default', text: 'how many lines before a crate earns its place? The bar was [5](5/src/progress.rs:9-13).' },
-    ],
-  })
-  const loop: CaughtView = { ...CAUGHT(), said: 'I’d written `wait_before()` as a function that called itself. [It’s a loop now](1/src/retry.rs:26-31).', teaching: teaching('1:caught:41', RUST, 'Prefer a loop to a function that calls itself, unless the data is itself nested.') }
-  const quiet = decision(2, {
-    title: 'Drew the bar only when someone’s watching', path: '5/src/main.rs', lines: [{ path: '5/src/main.rs', ranges: [{ from: 42, to: 46 }] }],
-    why: '**With `--quiet`, or when the output goes to [a file or a pipe](5/src/main.rs:42-46), there’s no bar**, so logs stay clean.',
-    teaching: teaching('5:approach:Drew the bar only when someone’s watching', RUST), ask: 'When should a command show progress?',
-  })
-  const failures = { ...D1(), n: 3, path: '1/src/fetch.rs', lines: [{ path: '1/src/fetch.rs', ranges: [{ from: 59, to: 66 }] }], why: D1().why.replace('](src/', '](1/src/'), hints: D1().hints.map((h) => ({ ...h, text: h.text.replace('](src/', '](1/src/') })), teaching: teaching('1:approach:Retry only failures that might pass next time', RUST) }
-  const env = decision(4, {
-    title: 'Let FETCH_TIMEOUT win over the config file', path: '6/src/config.rs', lines: [{ path: '6/src/config.rs', ranges: [{ from: 22, to: 25 }] }],
-    why: '**Something set for one run [beats](6/src/config.rs:22-25) what’s set for every run.** Most command-line tools work this way.',
-    teaching: teaching('6:approach:Let FETCH_TIMEOUT win over the config file', RUST), ask: 'Which should win: the environment, or a file?',
-  })
-  let v: DebriefView = {
-    ...base('today'), title: 'Today’s work', files: 9, added: 214, removed: 6, how: '', askedHow: true, folders: [],
-    did: 'Three pieces of work in fetch. These are the choices most worth teaching me from, the best first, each with the work it came from. Stop whenever you like: the rest won’t pile up.',
-    approach: [crate, quiet, failures, env], caught: [loop], used: [],
-    ideas: IDEAS.filter((i) => i.name === 'Thundering herd' || i.name === 'HTTP status codes').map((i) => ({ ...i })),
-    sitting: {
-      order: [
-        { id: 'a1', from: [RETRY_W, PROGRESS_W] }, { id: 'c41', from: [RETRY_W] }, { id: 'a2', from: [PROGRESS_W] },
-        { id: 'a3', from: [RETRY_W] }, { id: 'a4', from: [TIMEOUT_W] },
-      ],
-      works: WORKS,
-    },
-  }
-  const crateTaught = 'A crate is worth it when two callers need the same limit, or it would be over 50 lines.'
-  const loopTaught = 'A loop, not a function that calls itself, unless the data is itself nested.'
-  const taughtCrate = (x: DebriefView): DebriefView => ({ ...x, approach: x.approach.map((a) => (a.n === 1 && a.teaching ? { ...a, teaching: { ...a.teaching, taught: true, words: crateTaught } } : a)) })
-  if (as === 'written') v = { ...v, approach: v.approach.map((a) => (a.n === 1 ? { ...a, notes: 'A crate is worth it when:\n\n- two callers need the **same limit**\n- it would be over `50 lines`' } : a)) }
-  if (as === 'second') v = { ...taughtCrate(v), reached: 1 }
-  // Sam stopped after two: what wasn't reached isn't on the page's end, or counted.
-  if (as === 'ending' || as === 'sent-checking' || as === 'sent-checked') {
-    v = { ...taughtCrate(v), reached: 99, caught: v.caught.map((c) => ({ ...c, teaching: { ...c.teaching, taught: true, words: loopTaught } })) }
-    v = { ...v, approach: v.approach.filter((a) => a.n === 1), sitting: v.sitting && { ...v.sitting, order: v.sitting.order.slice(0, 2) } }
-  }
-  if (as === 'sent-checking' || as === 'sent-checked') {
-    v = sendIn(withOnSend(v))
-    return checkIn(v, v.check?.keys ?? [], as === 'sent-checking' ? 'checking' : 'done')
-  }
-  return withOnSend(v)
 }
 
 /** The example's debriefs: `1` medium, `2` small, `3` large; `example` the one to try in kelve. */
 export function exampleDebrief(id: string, as: string | null): DebriefView {
-  if (id === 'today') return exampleSitting(as)
   let v = base(id)
   if (id === '2') {
     v = {
@@ -523,16 +323,11 @@ export function sendIn(v: DebriefView): DebriefView {
 /** What a heading reads as, from what was taught: its first line, plainly. */
 const headingOf = (words: string) => (words.split('\n').find((l) => l.trim()) ?? '').replace(/[*`#]/g, '').replace(/\.$/, '').trim()
 
-/** A sent example: each thing taught, as a part of the Rust skill, not checked yet; from the day's sitting, with the work it came from. */
+/** A sent example: each thing taught, as a part of the Rust skill, not checked yet. */
 function becameIn(v: DebriefView): DebriefView {
-  const from = new Map<string, string>()
-  for (const o of v.sitting?.order ?? []) {
-    const key = o.id.startsWith('a') ? v.approach.find((a) => `a${a.n}` === o.id)?.teaching?.key : v.caught.find((c) => `c${c.id}` === o.id)?.teaching.key
-    if (key) from.set(key, o.from.length > 1 ? `${o.from.slice(0, -1).join(', ')} and ${o.from[o.from.length - 1]}` : o.from[0])
-  }
   const became: TaughtPart[] = teachings(v).filter((t) => t.taught && t.words.trim()).map((t) => {
     const heading = headingOf(t.words)
-    return { skill: 'rust', skillTitle: 'Rust', key: `rust#${heading.toLowerCase()}`, heading, placed: true, check: 'notChecked', hint: '', progress: null, from: from.get(t.key) ?? null }
+    return { skill: 'rust', skillTitle: 'Rust', key: `rust#${heading.toLowerCase()}`, heading, placed: true, check: 'notChecked', hint: '', progress: null, from: null }
   })
   const keys = became.map((p) => p.key)
   return { ...v, became, check: keys.length ? { skill: 'rust', keys, tasks: 2, runs: 4 * keys.length, when: 'ask', held: null } : null }
@@ -554,18 +349,6 @@ export function checkIn(v: DebriefView, keys: string[], phase: 'waiting' | 'chec
 // ---------------------------------------------------------------- the change
 
 export function exampleChange(id: string): DebriefChangeView {
-  if (id === 'today') {
-    const v = exampleSitting(null)
-    const under = (key: string, f: DebriefFolder): DebriefFolder => ({ ...f, name: `${key}/${f.name === 'the top folder' ? '' : f.name}`, open: true, files: f.files.map((x) => ({ ...x, path: `${key}/${x.path}`, decisions: [] })) })
-    return {
-      id, title: v.title, files: v.files, added: v.added, removed: v.removed,
-      folders: [
-        under('1', folder('src/', 3, true, [file('src/retry.rs', 31, 0), file('src/fetch.rs', 9, 0), file('src/args.rs', 1, 1, [], true)])),
-        under('5', folder('src/', 2, true, [file('src/progress.rs', 5, 0), file('src/main.rs', 5, 0)])),
-        under('6', folder('src/', 1, true, [file('src/config.rs', 4, 1)])),
-      ],
-    }
-  }
   const v = exampleDebrief(id, null)
   return { id, title: v.title, files: v.files, added: v.added, removed: v.removed, folders: v.folders.map((f) => ({ ...f, open: true })) }
 }
@@ -602,12 +385,24 @@ const FILES: Record<string, Omit<DebriefDiffView, 'path'>> = {
       { at: 26, n: 2, title: 'Wait twice as long each time, plus a little at random', status: 'yourCall', approach: true },
     ],
   },
+  // The hand-over question's own work (board LoopHandOver): the skills
+  // listed with a function that calls itself.
+  'src/skills.rs': {
+    lang: 'rust', kind: 'changed', shown: true,
+    lines: [
+      fold(87),
+      A(88, 'fn skill_dirs(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) -> io::Result<()> {'), A(89, '    if depth == 0 {'), A(90, '        return Ok(());'), A(91, '    }'),
+      A(92, '    for entry in fs::read_dir(dir)? {'), A(93, '        let path = entry?.path();'), A(94, '        if path.is_dir() {'), A(95, '            out.push(path.clone());'),
+      A(96, '            skill_dirs(&path, depth - 1, out)?;'), A(97, '        }'), A(98, '    }'), A(99, '    Ok(())'), A(100, '}'), fold(40),
+    ],
+    notes: [],
+  },
   'src/args.rs': {
     lang: 'rust', kind: 'your edit', shown: true,
     lines: [fold(12), ...CODE.d4, fold(2)],
     notes: [{ at: 5, n: 4, title: 'Bad arguments exit with 1, and only its own failures with 2', status: 'yourCall', approach: true }],
   },
-  // The day's sitting's other pieces of work (board SittingOnePage).
+  // Other pieces of work.
   'src/progress.rs': {
     lang: 'rust', kind: 'new', shown: true,
     lines: [
@@ -664,7 +459,7 @@ const FILES: Record<string, Omit<DebriefDiffView, 'path'>> = {
   },
 }
 
-/** A file of the example's change: those it has, else its lines as added. In the day's sitting, under its work's folder. */
+/** A file of the example's change: those it has, else its lines as added; under a work's folder, as the file there. */
 export function exampleDiff(path: string): DebriefDiffView {
   const under = /^\d+\/(.+)$/.exec(path)
   const f = FILES[path] ?? (under ? FILES[under[1]] : undefined)

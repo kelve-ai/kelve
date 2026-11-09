@@ -26,16 +26,13 @@ import { selectedWord } from './Explore'
 
 const params = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
 
-/** The day's sitting: today's debrief page, its choices from every piece of work waiting. */
-export const TODAY = 'today'
-
 /**
  * What the page does with what's in it: through kelve, or, in the example,
  * on the page alone.
  */
 type Act = {
   look: (n: number, question: string) => Promise<void>
-  /** How far they've gone through it, so it opens there again: in the day's sitting, by what each thing gone past is taught under. */
+  /** How far they've gone through it, so it opens there again. */
   reach: (reached: number, keys: string[]) => Promise<void>
   explain: (idea: string) => Promise<void>
   know: (idea: string) => Promise<void>
@@ -98,7 +95,8 @@ export function Debrief({ id, example }: { id: string; example?: boolean }) {
     : {
         look: (n, question) => through('look', { n, question })(),
         reach: async (reached, keys) => {
-          await post(`/api/debriefs/${id}/reach`, id === TODAY ? { keys } : { reached })
+          void keys
+          await post(`/api/debriefs/${id}/reach`, { reached })
         },
         explain: (idea) => through('explain', { idea })(),
         know: (idea) => through('know', { idea })(),
@@ -446,10 +444,10 @@ type Step = Item & {
   c?: CaughtView
 }
 
-/** What the first skill is about comes first: the rest can wait, or be left. In the day's sitting, kelve's order. */
+/** What the first skill is about comes first: the rest can wait, or be left. */
 function stepsOf(v: DebriefView): Step[] {
   const fs = v.firstSkill
-  const fsName = fs && !v.sitting ? (fs.skill ?? fs.work) : null
+  const fsName = fs ? (fs.skill ?? fs.work) : null
   const about = (a: DecisionView) => !!fsName && a.teaching?.skill.name === fsName
   const out: Step[] = v.caught.map((c) => ({
     ...itemFrom(`c${c.id}`, c.kind === 'edit' ? 'You changed this after I handed it over.' : `You corrected me: ${c.heading.replace(/\.$/, '')}.`, undefined, c.path ? [{ path: c.path, ranges: [] }] : [], [c.said]),
@@ -462,27 +460,11 @@ function stepsOf(v: DebriefView): Step[] {
     if (u.followed !== 'notFollowed' || !u.teaching) return
     out.push({ ...itemFrom(`u${i}`, `I didn’t follow this: ${u.heading}`, undefined, [], [u.how]), kind: 'used', why: u.how, could: '', ask: 'Was I right not to?', t: u.teaching })
   })
-  if (!v.sitting) return out
-  const at = new Map(v.sitting.order.map((o, i) => [o.id, i]))
-  return out.filter((s) => at.has(s.id)).sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0))
-}
-
-/** The work a choice in the day's sitting came from, and the others it was made in too. */
-function FromWork({ from }: { from: string[] }) {
-  if (!from.length) return null
-  const [mine, ...also] = from
-  return (
-    <p className="st-from st-work">
-      From <b>{mine}</b>
-      {also.length > 0 && <>, and the same in {also.map((w, i) => <span key={w}>{i ? (i === also.length - 1 ? ' and ' : ', ') : ''}<b>{w}</b></span>)}</>}
-    </p>
-  )
+  return out
 }
 
 /** Where it's fair to stop: past what the first skill is about, or the few that matter most. */
 function stopOf(v: DebriefView, steps: Step[]): { at: number; words: string } | null {
-  // The day's sitting says at its top that you can stop whenever you like.
-  if (v.sitting) return null
   const fs = v.firstSkill
   const fsName = fs ? (fs.skill ?? fs.work) : null
   const choices = steps.filter((s) => s.kind === 'choice')
@@ -1590,8 +1572,6 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     </div>
   )
 
-  // In the day's sitting: the work each choice came from, by its place on the page.
-  const works = new Map((v.sitting?.order ?? []).map((o) => [o.id, o.from]))
   const taught = allTaught(v)
   const answered = (s: Step) => !!(s.t?.taught || s.a?.questions.length)
   const noView = steps.filter((s) => !answered(s) && (s.c ? s.c.left : order.indexOf(s.id) < passed))
@@ -1672,7 +1652,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
               <section key={x} className={`st ${now ? 'now' : 'past'}`} data-item={x}>
                 <button type="button" className="colline" tabIndex={now ? -1 : 0} onClick={() => open(x)}><b>{s.title.replaceAll('`', '')}</b><span className="cs">{saidOf(s)}</span></button>
                 <div className="fullw"><div className="fullin">
-                  {works.has(x) ? <FromWork from={works.get(x) ?? []} /> : s.c?.from != null && <p className="st-from">From your last piece of work{s.c.from ? `: ${s.c.from}` : ''}</p>}
+                  {s.c?.from != null && <p className="st-from">From your last piece of work{s.c.from ? `: ${s.c.from}` : ''}</p>}
                   {s.a ? (
                     // A choice is one page: its question, why and ways into a rule are the start of it.
                     <>
@@ -1730,7 +1710,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
                       <span>{s.kind === 'caught' ? 'Only here, so I don’t carry it on.' : 'No view, so I carry on as I am.'}</span>
                     </div>
                   ))}
-                  {notReached > 0 && !v.sitting && <p className="fi">You didn’t get to {notReached === 1 ? 'the last one' : `${notReached} more`}. Nothing is taught from {notReached === 1 ? 'it' : 'them'}, and the work doesn’t change.</p>}
+                  {notReached > 0 && <p className="fi">You didn’t get to {notReached === 1 ? 'the last one' : `${notReached} more`}. Nothing is taught from {notReached === 1 ? 'it' : 'them'}, and the work doesn’t change.</p>}
                   {taught.length > 0 && !sent && <p className="fi">That’s {taught.length === 1 ? 'one thing' : `${taught.length} things`} a standard agent was never told.</p>}
                   {v.onSend.filter((o) => !o.text.startsWith('Nothing goes into') && !(sent && (o.kind === 'skill' || o.kind === 'newSkill') && v.became.some((p) => p.placed))).map((o) => (
                     <p key={o.text} className="fi">{o.text}{sent && o.action && o.to && o.to !== `debrief/${v.id}` && <> <a className="pa" href={hrefOf(o.to, example)}>{o.action}</a></>}</p>
@@ -1766,7 +1746,6 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
           {!sent && <button type="button" onClick={endHere}>End here<Key k="e" /></button>}
           {!sent && step?.c && <button type="button" onClick={onlyHere}>Only here<Key k="o" /></button>}
           {!sent && step?.t && <button type="button" onClick={changeSkill}>Change skill: {step.t.skill.title}<Key k="k" /></button>}
-          {v.sitting && step && <span className="cnt">{steps.indexOf(step) + 1} of {steps.length}</span>}
         </div>
       )}
 
@@ -1818,7 +1797,6 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
         }}
         copied={copied}
         note={note}
-        works={v.sitting ? Object.fromEntries(v.sitting.works.map((w) => [w.key, w.title])) : undefined}
         grip={<Grip width={codeWidth} set={(w) => setWidth('code', w)} label="The width of the code" />}
         selAdd={pick && step ? addLabel : null}
       />

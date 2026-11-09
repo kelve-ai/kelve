@@ -37,9 +37,9 @@ pub fn instructions(agent: &str) -> String {
 
 Handing your work over. When you've finished what they asked and it changed files, yours or a subagent's, hand your work over in kelve once, before you hand back to them, without being asked: hand_over, with the branch it'll merge into as base, in a worktree or not. Outside a git repository there's nothing to hand over. Give a short title and a line on what you changed and why. Not after each edit, not when you stop to ask them something, and not again for a commit, a push or a pull request: handing it over again brings the same work up to date. hand_over starts kelve if it isn't running; never start or open kelve another way.
 
-The debrief. When hand_over says a debrief is due, write it straight away, while you remember why you did each thing: next_job with for: the number hand_over gave, write it as the job says, then hand_in with the same for. When they say \"debrief this\", hand_over with debrief: true.
+The debrief. When hand_over says a debrief is due, write it straight away, while you remember why you did each thing: next_job with for: the number hand_over gave, write it as the job says, then hand_in with the same for. kelve then gives you the link to the one question it has for the person: pass it on, in a line. When hand_over says what came of checks since, pass that on first. When they say \"debrief this\", hand_over with debrief: true.
 
-kelve's other jobs, research, explanations, learning from what they corrected and checks of their skills, are done by kelve's jobs session: a session of their own agent they leave open for it, and nowhere else. When they say \"Do kelve's jobs as they come\", or type /kelve-jobs, this session becomes kelve's jobs session, as follows.
+kelve's other jobs, research, explanations, learning from what they corrected, drafts of answers under parts of their skills, and checks of their skills, are done by kelve's jobs session: a session of their own agent they leave open for it, and nowhere else. When they say \"Do kelve's jobs as they come\", or type /kelve-jobs, this session becomes kelve's jobs session, as follows.
 
 {procedure}
 
@@ -642,33 +642,66 @@ fn from_here(here: &str, path: &str) -> String {
 /// (`core::hook::opened_in`); and, once a day, when kelve's jobs wait with
 /// no jobs session doing them, to tell the person how to start one.
 fn opened_text(o: &Value, agent: &str) -> String {
-    let mut text = opened_alone(o);
-    if let Some(n) = o["jobsWaiting"].as_i64() {
+    let mut text = String::new();
+    // What came of checks since the last hand-over comes first, in the
+    // agent's own words.
+    if let Some(r) = o["results"].as_str().filter(|r| !r.trim().is_empty()) {
+        text.push_str(&format!(
+            "What came of checks since you last handed work over: {r} Pass that on to the person first, in your own words, in a line, as you hand back. "
+        ));
+    }
+    text.push_str(&opened_alone(o));
+    if o["jobsWaiting"].as_i64().is_some_and(|n| n > 0) {
         text.push(' ');
-        text.push_str(&start_jobs(n, agent));
+        text.push_str(&start_jobs(agent));
     }
     text
 }
 
-/// What the agent is told when kelve's jobs wait and no session is doing
-/// them: to tell the person, in a line, how to start one.
-fn start_jobs(n: i64, agent: &str) -> String {
-    let waiting = if n == 1 {
-        "1 of kelve's jobs is waiting".to_string()
-    } else {
-        format!("{n} of kelve's jobs are waiting")
-    };
-    let how = match kelve_core::hook::Agent::parse(agent)
+/// How the person starts kelve's jobs session, in their agent.
+fn how_to_start(agent: &str) -> String {
+    match kelve_core::hook::Agent::parse(agent)
         .and_then(|a| a.jobs_command().map(|c| (a.shown(), c)))
     {
         Some((shown, command)) => format!(
-            "type {command} in a new {shown} session they leave open, or tell any agent with kelve's tools \"Do kelve's jobs as they come\""
+            "type {command} in a new {shown} session and leave it open, or tell any agent with kelve's tools \"Do kelve's jobs as they come\""
         ),
         None => "tell a new session of their agent, with kelve's tools, \"Do kelve's jobs as they come\", and leave it open".into(),
-    };
+    }
+}
+
+/// What the agent is told when kelve's jobs wait and no session is doing
+/// them: to tell the person, in a line, how to start one. Never how many.
+fn start_jobs(agent: &str) -> String {
     format!(
-        "Also: {waiting}, and no session is doing kelve's jobs. After the rest, tell the person, in one line, how to start one: {how}. Don't do them here."
+        "Also: kelve's jobs are waiting, and no session is doing them. After the rest, tell the person, in one line, how to start one: {}. Don't do them here.",
+        how_to_start(agent)
     )
+}
+
+/// What the agent is told as it hands in a debrief: the link to the one
+/// question kelve has for the person, and, with no jobs session, that their
+/// answer won't be checked until they start one; or, with no question, to
+/// say nothing of kelve.
+fn after_debrief(a: &Value, agent: &str) -> String {
+    match a["question"].as_str() {
+        Some(link) => {
+            let mut t = format!(
+                " kelve has one question for the person about how you went about this work. After what you did, tell them, in a line: \"kelve has one question about how I went about it: {link}\"."
+            );
+            if a["noJobsSession"] == true {
+                t.push_str(&format!(
+                    " Then, in one more line: nothing is doing kelve's jobs, so their answer won't be checked yet; to start, {}.",
+                    how_to_start(agent)
+                ));
+            }
+            t
+        }
+        None if a["debrief"] == true => {
+            " kelve has no question about this work: say nothing of kelve to the person.".into()
+        }
+        None => String::new(),
+    }
 }
 
 fn opened_alone(o: &Value) -> String {
@@ -724,7 +757,7 @@ fn debrief_text(o: &Value) -> String {
         text.push_str(&format!(" A debrief of this work is due: {reason}"));
     }
     text.push_str(&format!(
-        " Write it now, before you hand back to them, while you remember why you did each thing: take the job with next_job, giving for: {id}, write it as the job says, and hand it in with hand_in, giving for: {id}. Then tell them, in a sentence, that the debrief is ready in kelve."
+        " Write it now, before you hand back to them, while you remember why you did each thing: take the job with next_job, giving for: {id}, write it as the job says, and hand it in with hand_in, giving for: {id}. kelve then gives you the link to its one question for them, if it has one."
     ));
     text
 }
@@ -908,24 +941,34 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
             {
                 Ok(a) if a["taken"] == "yes" && !more => said(
                     format!(
-                        "Taken. That was your last: stop here, and say that {} of kelve's jobs are left.",
-                        a["left"].as_i64().unwrap_or_default()
+                        "Taken.{} That was your last: stop here, and say that kelve's other jobs wait for its jobs session.",
+                        after_debrief(&a, agent)
                     ),
                     false,
                 ),
-                Ok(a) if a["taken"] == "yes" => match &a["next"] {
-                    Value::Null if a["preparing"] == true => {
-                        said(format!("Taken. {}", preparing(only)), false)
+                Ok(a) if a["taken"] == "yes" => {
+                    let then = after_debrief(&a, agent);
+                    match &a["next"] {
+                        Value::Null if a["preparing"] == true => {
+                            said(format!("Taken.{then} {}", preparing(only)), false)
+                        }
+                        Value::Null if !then.is_empty() => said(
+                            format!("Taken.{then} That was kelve's last job for now."),
+                            false,
+                        ),
+                        Value::Null => said(
+                            "Taken. That was kelve's last job for now. Tell the person, in a sentence, what you did.",
+                            false,
+                        ),
+                        next => said(
+                            format!(
+                                "Taken.{then} The next one:\n\n{}",
+                                job_text(next, &have_of(args))
+                            ),
+                            false,
+                        ),
                     }
-                    Value::Null => said(
-                        "Taken. That was kelve's last job for now. Tell the person, in a sentence, what you did.",
-                        false,
-                    ),
-                    next => said(
-                        format!("Taken. The next one:\n\n{}", job_text(next, &have_of(args))),
-                        false,
-                    ),
-                },
+                }
                 Ok(a) => {
                     let why = a["why"].as_str().unwrap_or_default();
                     if a["putAside"].as_bool().unwrap_or(false) {
@@ -1267,11 +1310,39 @@ mod tests {
             "debrief": { "due": false, "reason": "Nothing changed.", "again": false } });
         let told = opened_text(&waits, "claude-code");
         assert!(
-            told.contains("2 of kelve's jobs are waiting, and no session is doing kelve's jobs")
+            told.contains("kelve's jobs are waiting, and no session is doing them")
+                && !told.contains('2')
                 && told.contains("type /kelve-jobs in a new Claude Code session")
                 && told.ends_with("Don't do them here."),
             "{told}"
         );
+        // What came of checks since comes first, to pass on.
+        let results = json!({ "id": 7, "title": "Typo", "shown": false, "results": "Your “Walk folders” part held: better on 3 of 4 past tasks.",
+            "debrief": { "due": false, "reason": "Nothing changed.", "again": false } });
+        assert!(opened_text(&results, "claude-code").starts_with(
+            "What came of checks since you last handed work over: Your “Walk folders” part held"
+        ));
+        // A debrief taken: the link to its one question, and how to start
+        // a jobs session when none is doing them; or nothing of kelve.
+        let asked = after_debrief(
+            &json!({ "question": "http://kelve.localhost:4600/q/2", "noJobsSession": true, "debrief": true }),
+            "claude-code",
+        );
+        assert!(
+            asked.contains(
+                "kelve has one question about how I went about it: http://kelve.localhost:4600/q/2"
+            ),
+            "{asked}"
+        );
+        assert!(
+            asked.contains("their answer won't be checked yet") && asked.contains("/kelve-jobs"),
+            "{asked}"
+        );
+        assert!(
+            after_debrief(&json!({ "debrief": true }), "claude-code")
+                .contains("say nothing of kelve")
+        );
+        assert_eq!(after_debrief(&json!({}), "claude-code"), "");
         assert!(opened_text(&waits, "codex").contains("/prompts:kelve-jobs"));
         assert!(
             !opened_text(&waits, "copilot").contains("/kelve-jobs"),
