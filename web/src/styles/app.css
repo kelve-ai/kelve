@@ -98,6 +98,8 @@
   --ev-skill: #2e8a5a; --ev-skill-tint: #e3f2e8; --ev-skill-ink: #23704a;
   --ev-score: #b8801a; --ev-score-tint: #fbf0d8; --ev-score-ink: #8a5a12;
   --ev-part: #d6457f; --ev-part-tint: #fbe5ee; --ev-part-ink: #a1286a;
+  /* A part's state, the same on every screen: taught, being checked, holds, changed nothing, waiting. */
+  --state-unchecked: var(--key-edge-2); --state-checking: var(--ev-check); --state-holds: var(--ev-skill); --state-not: var(--ev-debrief-ink); --state-waiting: var(--accent);
   --ev-done: #6e6960; --ev-done-tint: #f1eee8; --ev-done-ink: #5e5952;
   /* A task's result: better, the same, worse. */
   --better: #2e8a5a; --same: #d6d0c5; --worse: #e58a3c;

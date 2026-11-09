@@ -1296,6 +1296,9 @@ pub struct HomeView {
     /// How far it's come, in a line beside it: "4 parts taught, 2 work. One
     /// more and you can test me."
     pub meter: Option<String>,
+    /// Each part of the skill it's getting better at first, as its checks
+    /// found it: the meter's bars, in the state colours.
+    pub meter_parts: Vec<PartCheck>,
     /// Before the first debrief: the agent's earlier work, latest first, to
     /// pick one to debrief from home.
     pub earlier: Vec<EarlierWork>,
@@ -1398,6 +1401,8 @@ pub enum TimelineKind {
     Failed,
     /// A piece of work in which parts the person taught held.
     Held,
+    /// The agent added to a skill's pile: choices, or what the person corrected.
+    Pile,
 }
 
 /// What a line on the timeline can do.

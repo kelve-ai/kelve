@@ -721,7 +721,14 @@ async fn a_correction_while_the_agent_works_is_learned_from() {
     let dir = repo();
     let dir_s = dir.display().to_string();
     let app = common::kelve(None).await;
-    let _opened = show(&app, &dir, "worktree", json!({})).await;
+    kelve_server::skills_home::write(
+        &app.config.skills_dir,
+        "writing",
+        "---\nname: writing\ndescription: Use when writing copy.\n---\n\n# Writing\n\n## How you like it\n\n### Short sentences\nIn plain words.\n",
+    )
+    .unwrap();
+    let opened = show(&app, &dir, "worktree", json!({})).await;
+    debriefed(&app, &opened).await;
     at(
         &app,
         MomentIn {
@@ -745,10 +752,6 @@ async fn a_correction_while_the_agent_works_is_learned_from() {
     )
     .await;
     common::jobs(&app).await;
-    // The debrief of what it handed over comes first; then learning.
-    let debrief = next_loop(&app, &common::caller()).await.unwrap();
-    assert_eq!(debrief.kind, "debrief");
-    common::put_aside(&app, debrief.job).await;
     let job = next_loop(&app, &common::caller())
         .await
         .expect("a learn job");
@@ -759,6 +762,53 @@ async fn a_correction_while_the_agent_works_is_learned_from() {
         said.contains("src/retry.rs"),
         "what it had just done: {said}"
     );
+    // Its pile goes by what it says, not the file that was open: every skill
+    // of theirs is given whole, and none is chosen for the kind of file.
+    let given: Vec<&str> = job.material["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["name"].as_str())
+        .collect();
+    assert!(
+        given.contains(&"writing") && given.contains(&"everywhere"),
+        "{given:?}"
+    );
+    assert!(!given.contains(&"rust"), "{given:?}");
+    // The agent chose the pile and a heading; the body is the person's own
+    // words, whatever it wrote, and nothing goes into the skill yet.
+    let taken = agent::hand_in(
+        &app,
+        &common::caller(),
+        job.job,
+        json!({
+            "additions": [{
+                "skill": "everywhere",
+                "section": "watchOutFor",
+                "heading": "Never retry what can't pass",
+                "body": "Retries are for failures that might pass.",
+                "evidence": "They said not to retry a 404.",
+            }],
+            "same": [],
+            "disagrees": [],
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(taken, HandedIn::Yes);
+    common::jobs(&app).await;
+    assert!(
+        !app.config.skills_dir.join("everywhere").exists(),
+        "a correction waits in the pile"
+    );
+    let v = kelve_server::teach::view(&app, "everywhere").await.unwrap();
+    let item = v
+        .items
+        .iter()
+        .find(|i| i.caught.is_some())
+        .expect("in the pile");
+    assert_eq!(item.heading, "Never retry what can't pass");
+    assert_eq!(item.sheet, "No, don't retry a 404: it will never pass.");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

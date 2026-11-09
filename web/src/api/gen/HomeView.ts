@@ -6,6 +6,7 @@ import type { FirstSkillView } from "./FirstSkillView";
 import type { HomeDay } from "./HomeDay";
 import type { HomeNext } from "./HomeNext";
 import type { HomeState } from "./HomeState";
+import type { PartCheck } from "./PartCheck";
 import type { TeachWaiting } from "./TeachWaiting";
 import type { Timestamp } from "./Timestamp";
 
@@ -49,6 +50,11 @@ firstSkill: FirstSkillView | null,
  * more and you can test me."
  */
 meter: string | null, 
+/**
+ * Each part of the skill it's getting better at first, as its checks
+ * found it: the meter's bars, in the state colours.
+ */
+meterParts: Array<PartCheck>, 
 /**
  * Before the first debrief: the agent's earlier work, latest first, to
  * pick one to debrief from home.

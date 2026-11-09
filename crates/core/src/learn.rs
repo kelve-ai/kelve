@@ -78,6 +78,7 @@ static ASKS: LazyLock<Regex> = LazyLock::new(|| {
         | \blet'?s\b | \blet\s+us\b
         | \bwould\s+be\s+(?:a\s+)?(?:better|good|nice|great|best)\b
         | ^\s*(?:please\s+)?(?:add|build|create|implement|write|plan|design|research|look\s+into|find\s+out)\b
+        | ^\s*(?:do|does|did|is|are|was|were|has|have|can|could|should|would|will|what|why|how|when|where|which|who)\b
         ")
 });
 
@@ -114,7 +115,8 @@ static POINTS: LazyLock<Regex> = LazyLock::new(|| {
 /// with a no, says what was just done was wrong, or says a rule while
 /// pointing at what was just done. A message that asks for something new,
 /// a question or a request, corrects only when it also says no to what was
-/// done ("Make it red, not blue"). The learn job decides whether there's
+/// done ("Make it red, not blue"); one opening as a question ("Do we…",
+/// "Is…", "What…") is asking too. The learn job decides whether there's
 /// anything to keep, and none is a good answer.
 pub fn corrects(text: &str) -> bool {
     let t = text.trim().replace('’', "'");
@@ -782,6 +784,10 @@ Every way a function can fail is a variant.
             "What if home showed one debrief a day?",
             "Actually, could we keep the list as it is and add a filter?",
             "Also add a test for the empty case",
+            // A question, however it goes on: never a correction.
+            "do we need the hook or does the hook need to be updated to say hand your work over",
+            "Is the hook still needed after this?",
+            "ok, what does the learn job do with this",
         ] {
             assert!(!corrects(asked), "{asked}");
         }

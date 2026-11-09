@@ -12,7 +12,7 @@ mod common;
 
 use axum::extract::State;
 use kelve_core::skills::SectionKind;
-use kelve_core::views::HomeAskKind;
+use kelve_core::views::{HomeAskKind, TimelineKind};
 use kelve_server::api::debriefs as api;
 use kelve_server::auth::Me;
 use kelve_server::state::Shared;
@@ -151,13 +151,20 @@ async fn every_piece_of_works_choices_teach_one_skill_a_choice_at_a_time() {
     assert_eq!(next.to.as_deref(), Some("teach/rust"));
     assert_eq!(home.teach.len(), 1);
     assert_eq!(home.teach[0].count, 4);
+    // What each piece of work added to the pile, on the timeline.
     let lines: Vec<_> = home
         .days
         .iter()
         .flat_map(|d| &d.items)
-        .filter_map(|i| i.note.clone())
+        .map(|i| (i.kind, i.title.as_str()))
         .collect();
-    assert_eq!(lines, ["2 for Rust", "2 for Rust"]);
+    assert_eq!(
+        lines,
+        [
+            (TimelineKind::Pile, "Started a pile for a new skill: Rust"),
+            (TimelineKind::Pile, "Started a pile for a new skill: Rust")
+        ]
+    );
 
     // The page: every choice, the larger first, from both pieces of work.
     let v = teach::view(&app, "rust").await.unwrap();

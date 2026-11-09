@@ -124,7 +124,12 @@ async fn gather(app: &Shared) -> ApiResult<Found> {
         let mut conn = app.db.acquire().await?;
         kelve_store::home::debriefs_since(&mut conn, since, MOST_DEBRIEFS).await?
     };
-    let ready: Vec<_> = rows.into_iter().filter(|d| d.state == "ready").collect();
+    // A sent debrief's choices were gone through; what the person corrected
+    // since can still wait in it, in its skill's pile.
+    let ready: Vec<_> = rows
+        .into_iter()
+        .filter(|d| d.state == "ready" || d.state == "sent")
+        .collect();
     let ids: Vec<i64> = ready.iter().map(|d| d.id).collect();
     let (done, sheets) = {
         let mut conn = app.db.acquire().await?;
@@ -210,7 +215,7 @@ async fn gather(app: &Shared) -> ApiResult<Found> {
             });
             any = true;
         }
-        for a in &v.approach {
+        for a in v.approach.iter().filter(|_| row.state == "ready") {
             let key = crate::debriefs::approach_key(&a.title);
             if !waits(&key) {
                 continue;
@@ -335,27 +340,20 @@ pub async fn waiting(app: &Shared) -> ApiResult<Vec<TeachWaiting>> {
 }
 
 /// For home: the skills with choices waiting, and what each piece of work
-/// gave each skill, in a few words: "2 for Rust".
-pub async fn home(app: &Shared) -> ApiResult<(Vec<TeachWaiting>, HashMap<i64, String>)> {
+/// added to each skill's pile, with how many.
+pub async fn home(
+    app: &Shared,
+) -> ApiResult<(Vec<TeachWaiting>, HashMap<i64, Vec<(SkillTarget, u32)>>)> {
     let found = gather(app).await?;
-    let mut by: BTreeMap<i64, BTreeMap<String, u32>> = BTreeMap::new();
+    let mut by: BTreeMap<i64, Vec<(SkillTarget, u32)>> = BTreeMap::new();
     for i in &found.items {
-        *by.entry(i.debrief)
-            .or_default()
-            .entry(i.skill.title.clone())
-            .or_default() += 1;
+        let piles = by.entry(i.debrief).or_default();
+        match piles.iter_mut().find(|(s, _)| s.name == i.skill.name) {
+            Some((_, n)) => *n += 1,
+            None => piles.push((i.skill.clone(), 1)),
+        }
     }
-    let notes = by
-        .into_iter()
-        .map(|(d, skills)| {
-            let said: Vec<String> = skills
-                .into_iter()
-                .map(|(t, n)| format!("{n} for {t}"))
-                .collect();
-            (d, said.join(", "))
-        })
-        .collect();
-    Ok((waiting_of(app, &found.items), notes))
+    Ok((waiting_of(app, &found.items), by.into_iter().collect()))
 }
 
 /// The skill on disk the person has by a name: their own, or a project's.
@@ -448,11 +446,17 @@ async fn view_with(app: &Shared, name: &str, last: Option<TeachAdded>) -> ApiRes
             work: i.work.clone(),
             choice: i.choice.clone(),
             caught: i.caught.clone(),
+            // A correction starts from the person's own words, as kelve kept them.
             sheet: i
                 .sheet
                 .as_ref()
                 .map(|s| s.markdown.clone())
-                .unwrap_or_default(),
+                .unwrap_or_else(|| {
+                    i.caught
+                        .as_ref()
+                        .map(|c| c.teaching.draft.clone())
+                        .unwrap_or_default()
+                }),
             section: i.section,
             heading: i.heading.clone(),
         })

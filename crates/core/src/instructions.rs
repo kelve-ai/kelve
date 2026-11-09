@@ -44,7 +44,7 @@ pub const NAMES: [&str; 6] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, COMPARE, DRAW];
 pub fn get(name: &str) -> Option<Instructions> {
     Some(match name {
         DEBRIEF => yours(DEBRIEF, 10, debrief()),
-        LEARN => yours(LEARN, 3, learn()),
+        LEARN => yours(LEARN, 4, learn()),
         RESEARCH => yours(RESEARCH, 5, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
         COMPARE => yours(COMPARE, 2, compare()),
@@ -191,7 +191,9 @@ fn learn() -> String {
 A part earns its place only when it tells an agent something it wouldn't do on its own: a default that isn't the model's, a step it skips, or a mistake it makes. Skills an agent writes from what it already believes make it worse, so add only what the person said or did, kept or changed: never what you think is good practice. Keep it general: no paths, names or values from the work it came from, and never a fix to particular lines. An example from their code is fine, shown as an example.
 
 Answer with:
-- additions: each a part for one of the skills given. skill: its name, exactly as given. section: howYouLikeIt for a default, steps for a step in a procedure, watchOutFor for a mistake to stop making. after: the heading of the part it belongs next to, exactly as written, or empty for the end of its section. heading: the rule itself, in a few words (\"Bad arguments exit 1, the tool's own failures exit 2\"). body: a sentence or two on why, so an agent applies it where the rule didn't name, and an example only where the words aren't enough; a step ends with how to check it's done. evidence: what showed it, in a line, in the person's own words where you can.
+Which skill a part goes in is about what it says, never which file was open: how something looks, reads or is worded goes in a skill for that (design, writing) when one is given, or in everywhere, whatever kind of file the agent had just edited; a rule about Rust goes in the Rust skill. A correction or an edit doesn't go straight into a skill: it waits in that skill's pile, for the person to keep, change or skip, so choosing the skill well is your part.
+
+- additions: each a part for one of the skills given. skill: its name, exactly as given. section: howYouLikeIt for a default, steps for a step in a procedure, watchOutFor for a mistake to stop making. after: the heading of the part it belongs next to, exactly as written, or empty for the end of its section. heading: the rule itself, in a few words (\"Bad arguments exit 1, the tool's own failures exit 2\"). body: from a correction, the person's own words, exactly as they said them, the message itself: never rewritten, shortened or improved, as kelve keeps their words as the start of the rule; from an edit, what they changed, in a line or two, with the example. A step ends with how to check it's done. evidence: what showed it, in a line, in the person's own words where you can.
 - same: where a part already says it: skill, the part's heading exactly as written, and evidence. The file doesn't change; kelve counts the evidence.
 - disagrees: where it contradicts a part: skill, the part's heading exactly as written, and the part that would replace it, as heading and body, with evidence. The person chooses: two parts that disagree are never both kept.
 - newSkill, only when steps for one task have come up in at least two separate pieces of work, or a line matters in one project alone, and no skill given is close: name, in lowercase letters, digits and hyphens; description, saying what it's for and when to use it (\"Use when a network call can fail.\"); kind, do for a procedure or project for one project's ways; and markdown, the whole `SKILL.md`: front matter with name and description, a `#` title, a line on what it's for, then its parts under `## How you like it`, `## Steps` or `## Watch out for`.

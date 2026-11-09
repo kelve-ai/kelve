@@ -15,16 +15,9 @@ import { ledger, secret, signIn, world } from '../world'
 /** A title no other test, or run, has. */
 const unique = (title: string) => `${title} ${Date.now().toString(36)}`
 
-/**
- * Every other debrief waiting is sent, as the tests share one kelve: with
- * one piece of work waiting, home offers its own debrief, not the day's.
- */
+/** Every earlier debrief is sent, as the tests share one kelve: only this one's choices wait. */
 async function onlyThisWaiting(page: import('@playwright/test').Page, id: number) {
-  const home = (await (await page.request.get('/api/home')).json()) as { days: Array<{ items: Array<{ kind: string; to: string | null }> }> }
-  for (const item of home.days.flatMap((d) => d.items)) {
-    const other = /^debrief\/(\d+)$/.exec(item.to ?? '')?.[1]
-    if (item.kind === 'debrief' && other && Number(other) !== id) await page.request.post(`/api/debriefs/${other}/send`)
-  }
+  for (let other = 1; other < id; other++) await page.request.post(`/api/debriefs/${other}/send`)
 }
 
 const toEnd = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End'
@@ -37,7 +30,7 @@ test('home’s next line is the debrief: you go through how it did the work, tea
   await onlyThisWaiting(page, id)
   // Home teaches a skill at a time (teach.spec.ts); the piece of work's own debrief opens from its line.
   await page.goto('/#/')
-  await page.locator('.hm-row').filter({ hasText: title }).getByRole('link', { name: 'Open' }).click()
+  await page.goto(`/#/debrief/${id}`)
   await expect(page).toHaveURL(new RegExp(`#/debrief/${id}`))
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
   await expect(page.getByText('What I did')).toHaveCount(0)
@@ -105,10 +98,9 @@ test('home’s next line is the debrief: you go through how it did the work, tea
   // Before your agent puts it in a skill, there's nothing to check yet.
   await expect(page.getByText(/^I’ll put it in your skill next time I work\. Then you can find out here/)).toBeVisible()
 
-  // Home: done, a line on the timeline.
+  // Home: no debrief of a piece of work, only piles.
   await page.getByRole('link', { name: 'Back to home' }).click()
-  const line = page.locator('.hm-row').filter({ hasText: title })
-  await expect(line.getByRole('link', { name: 'Open' })).toBeVisible()
+  await expect(page.locator('.hm-row').filter({ hasText: title })).toHaveCount(0)
   await expect(page.locator('.hm-next').filter({ hasText: title })).toHaveCount(0)
 })
 
@@ -265,16 +257,13 @@ test('a very big note stays quick to type in', async ({ page }) => {
   expect(Date.now() - before).toBeLessThan(2000)
 })
 
-test('a small change can be debriefed anyway, and the viewer shows each choice beside its lines', async ({ page }) => {
+test('a small change adds to no pile, and the viewer shows each choice beside its lines', async ({ page }) => {
   const small = unique('A typo in the README')
   await handOver(small)
   await signIn(page)
   await page.goto('/#/')
-  const row = page.locator('.hm-row').filter({ hasText: small })
-  await row.getByRole('button', { name: 'Debrief it' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: small })).toBeVisible()
-  await expect(page.getByText('Waiting for your agent')).toBeVisible()
-  await expect(page.getByText('It’ll be on home when it’s ready.')).toBeVisible()
+  await expect(page.locator('.hm-tl')).toBeVisible()
+  await expect(page.locator('.hm-row').filter({ hasText: small })).toHaveCount(0)
 
   const title = unique('Retries, file by file')
   const { id } = await debriefed(title)

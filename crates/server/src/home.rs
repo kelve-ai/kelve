@@ -10,8 +10,8 @@ use kelve_core::Timestamp;
 use kelve_core::character::Move;
 use kelve_core::skills::work::WorkKind;
 use kelve_core::views::{
-    ChecksWhen, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, ServerEvent, TimelineAct,
-    TimelineItem, TimelineKind,
+    ChecksWhen, FirstSkillView, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, PartCheck,
+    ServerEvent, TimelineAct, TimelineItem, TimelineKind,
 };
 
 use crate::error::ApiResult;
@@ -215,41 +215,6 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     let (teach, for_debriefs) = crate::teach::home(app).await?;
     let mut conn = app.db.acquire().await?;
     let skills_had = !crate::agent_loop::files::all(app, None).is_empty();
-    if let Some(t) = teach.first() {
-        let n = t.count;
-        let choices = if n == 1 {
-            "1 choice".to_string()
-        } else {
-            format!("{n} choices")
-        };
-        let (title, sub) = if t.skill.new && !skills_had {
-            (
-                format!("Start your {} skill", t.skill.title),
-                format!("{choices} from your latest work. What you add becomes the skill."),
-            )
-        } else if t.skill.new {
-            (
-                format!("Start a {} skill", t.skill.title),
-                format!(
-                    "{choices} for a skill you haven’t got yet. The first: {}",
-                    t.first
-                ),
-            )
-        } else {
-            (
-                format!("Teach {}", t.skill.title),
-                format!("{choices} from your work. The first: {}", t.first),
-            )
-        };
-        nexts.push(make(
-            format!("teach:{}:{n}", t.skill.name),
-            HomeAskKind::Teach,
-            title,
-            sub,
-            Some(format!("teach/{}", t.skill.name)),
-            "Not now",
-        ));
-    }
     // What checks found lately, when some of it changed nothing.
     for c in kelve_store::home::checked_since(&mut conn, now - BACK_MS)
         .await?
@@ -294,6 +259,40 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             sub,
             Some(format!("skills/{address}")),
             "Later",
+        ));
+    }
+    // A skill's pile to go through: the one to teach next (`teach`), under
+    // what checks found, which comes first.
+    if let Some(t) = teach.first() {
+        let n = t.count;
+        let choices = if n == 1 {
+            "1 choice".to_string()
+        } else {
+            format!("{n} choices")
+        };
+        let (title, sub) = if t.skill.new && !skills_had {
+            (
+                format!("Start your {} skill", t.skill.title),
+                format!("{choices} from your latest work. What you add becomes the skill."),
+            )
+        } else if t.skill.new {
+            (
+                format!("Start a {} skill", t.skill.title),
+                format!("{choices}. The first: {}", t.first),
+            )
+        } else {
+            (
+                format!("Teach {}", t.skill.title),
+                format!("{choices}. The first: {}", t.first),
+            )
+        };
+        nexts.push(make(
+            format!("teach:{}:{n}", t.skill.name),
+            HomeAskKind::Teach,
+            title,
+            sub,
+            Some(format!("teach/{}", t.skill.name)),
+            "Not now",
         ));
     }
     // Two versions of past work to pick between.
@@ -526,50 +525,29 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
 
     // What happened, a day at a time.
     let mut items: Vec<TimelineItem> = Vec::new();
+    // What the agent added to each skill's pile, a line for each: there are
+    // no debriefs of a piece of work to open, only piles to go through.
     for d in &debriefs {
-        let title = title_of(&d.title, &mut conn, d.handover).await?;
-        let (kind, title, when) = match d.state.as_str() {
-            "sent" => (TimelineKind::Done, title, d.sent_at.unwrap_or(d.updated_at)),
-            "failed" => (
-                TimelineKind::Failed,
-                format!("Couldn’t write up {title}"),
-                d.updated_at,
-            ),
-            "ready" => (TimelineKind::Debrief, title, d.updated_at),
-            _ => (
-                TimelineKind::Debrief,
-                format!("Writing up {title}"),
-                d.updated_at,
-            ),
-        };
-        items.push(TimelineItem {
-            id: format!("debrief:{}", d.id),
-            kind,
-            title,
-            at: at(when),
-            act: Some(TimelineAct::Open),
-            to: Some(format!("debrief/{}", d.id)),
-            squares: Vec::new(),
-            note: for_debriefs.get(&d.id).cloned(),
-            edit: None,
-        });
-    }
-    for h in &small {
-        items.push(TimelineItem {
-            id: format!("handover:{}", h.id),
-            kind: TimelineKind::Small,
-            title: if h.title.trim().is_empty() {
-                "A small change".into()
+        for (skill, n) in for_debriefs.get(&d.id).into_iter().flatten() {
+            let title = if skill.new {
+                format!("Started a pile for a new skill: {}", skill.title)
+            } else if *n == 1 {
+                format!("Added a choice to {}", skill.title)
             } else {
-                h.title.clone()
-            },
-            at: at(h.at),
-            act: Some(TimelineAct::DebriefIt),
-            to: None,
-            squares: Vec::new(),
-            note: None,
-            edit: None,
-        });
+                format!("Added {n} choices to {}", skill.title)
+            };
+            items.push(TimelineItem {
+                id: format!("pile:{}:{}", d.id, skill.name),
+                kind: TimelineKind::Pile,
+                title,
+                at: at(d.updated_at),
+                act: Some(TimelineAct::Open),
+                to: Some(format!("teach/{}", skill.name)),
+                squares: Vec::new(),
+                note: None,
+                edit: None,
+            });
+        }
     }
     let today_starts = now - BACK_MS;
     for e in &skills {
@@ -650,7 +628,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             ),
             at: at(h.at),
             act: Some(TimelineAct::SeeIt),
-            to: Some(format!("debrief/{}", h.debrief)),
+            to: Some("agent".into()),
             squares: Vec::new(),
             note: None,
             edit: None,
@@ -676,7 +654,10 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     items.truncate(MOST_LINES);
     let days = by_day(app, items);
 
-    let meter = first.as_ref().map(kelve_core::first_skill::meter);
+    let meter_parts = parts_of_first(app, first.as_ref()).await?;
+    let meter = first
+        .as_ref()
+        .map(|f| meter_line(&meter_parts).unwrap_or_else(|| kelve_core::first_skill::meter(f)));
     // The loop's reward, first: what the agent followed of what it was taught.
     let held = {
         let mut conn = app.db.acquire().await?;
@@ -708,9 +689,68 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         held_line,
         first_skill: first,
         meter,
+        meter_parts,
         earlier,
         teach,
         pick,
+    })
+}
+
+/// Each part of the skill the agent is getting better at first, as its
+/// checks found it: the meter's bars.
+async fn parts_of_first(app: &Shared, first: Option<&FirstSkillView>) -> ApiResult<Vec<PartCheck>> {
+    let Some(name) = first.and_then(|f| f.skill.clone()) else {
+        return Ok(Vec::new());
+    };
+    let mut conn = app.db.acquire().await?;
+    let Some(skill) = kelve_store::skills::by_name(&mut conn, "", &name).await? else {
+        return Ok(Vec::new());
+    };
+    let being_done = crate::skill_checks::being_done(&mut conn, skill.id).await?;
+    let held = crate::your_agent::held_of(&mut conn, skill.id).await?;
+    Ok(kelve_store::skills::parts(&mut conn, skill.id, false)
+        .await?
+        .iter()
+        .map(|p| {
+            crate::your_agent::check_of(
+                &p.state,
+                being_done.contains(&p.id),
+                held.get(&p.id).map_or(0, |h| h.0),
+            )
+        })
+        .collect())
+}
+
+/// What the meter says of its parts, in a line: how many hold. The bars beside
+/// it show the rest. None when nothing's taught yet.
+fn meter_line(parts: &[PartCheck]) -> Option<String> {
+    if parts.is_empty() {
+        return None;
+    }
+    let n = parts.len();
+    let holds = parts
+        .iter()
+        .filter(|p| matches!(p, PartCheck::Works | PartCheck::Held))
+        .count();
+    let unchecked = parts.iter().all(|p| matches!(p, PartCheck::NotChecked));
+    let taught = if n == 1 {
+        "1 part".to_string()
+    } else {
+        format!("{n} parts")
+    };
+    Some(if unchecked {
+        format!("{taught} taught, not checked yet.")
+    } else if n == 1 {
+        format!(
+            "1 part, which {}.",
+            if holds == 1 {
+                "holds"
+            } else {
+                "doesn't hold yet"
+            }
+        )
+    } else {
+        format!("{holds} of {n} parts hold.")
     })
 }
 

@@ -225,3 +225,16 @@
 .hm-pick-f button { all: unset; cursor: pointer; font-weight: 600; color: var(--accent-ink); }
 .hm-pick-f button:hover, .hm-pick-f button:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .hm-pick-none { color: var(--quiet); }
+
+/* Piles (board HomePilesSimple): the agent's additions to a skill's pile on
+   the timeline, the other piles on one line under the next, and the first
+   skill's parts on the meter, each in the colour of what its checks found. */
+.px-pile { background: var(--ev-score-tint); color: var(--ev-score); }
+.hm-piles a { margin-left: 18px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+.hm-piles a:hover, .hm-piles a:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.hm-piles kbd { margin-left: 6px; }
+.bars.parts i.st-unchecked { background: var(--state-unchecked); }
+.bars.parts i.st-waiting { background: var(--state-waiting); }
+.bars.parts i.st-checking { background: var(--state-checking); }
+.bars.parts i.st-holds { background: var(--state-holds); }
+.bars.parts i.st-not { background: var(--state-not); }

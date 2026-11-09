@@ -53,9 +53,11 @@ export function Teach({ skill, example }: { skill: string; example?: boolean }) 
   const path = `/api/teach/${skill}`
   const loaded = useLoad<TeachView>(example ? null : path, ['debriefs', 'skills', 'asks'])
   const [mine, setMine] = useState<TeachView | null>(() => (example ? exampleTeach(skill, new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')) : null))
-  // What the server said last, as an action answered: until the next load.
+  // What the server said last, as an action answered: kept through a reload
+  // of the same skill, which adding sets off, until the next action.
   useEffect(() => {
-    if (!example && loaded.data) setMine(loaded.data)
+    const d = loaded.data
+    if (!example && d) setMine((m) => (m?.last && !d.last && m.skill.name === d.skill.name ? { ...d, last: m.last } : d))
   }, [loaded.data, example])
   const v = mine
   const [toast, say] = useToast(3600)
@@ -149,16 +151,20 @@ function Sheet({ v, item, skill, example, set, say }: {
     const markdown = handle.current?.value() ?? text.current
     if (!markdown.trim()) return say('There’s nothing on the sheet yet. Take a way, or write what I should do next time.')
     setBusy(true)
+    // What's added is the sheet as it is: a save still waiting would find the choice gone.
+    if (saving.current) window.clearTimeout(saving.current)
+    saving.current = null
     try {
       const body = { debrief: item.debrief, key: item.key, markdown, section, heading, placed: [...placed.current] }
       const next = local ? addIn(v, item, body) : await post<TeachView>(`/api/teach/${skill}/add`, body)
       set(next)
     } catch (e) {
+      keep()
       say((e as Error).message)
     } finally {
       setBusy(false)
     }
-  }, [busy, item, section, heading, skill, local, v, set, say])
+  }, [busy, item, section, heading, skill, local, v, set, say, keep])
   const later = useCallback(async () => {
     try {
       save()
