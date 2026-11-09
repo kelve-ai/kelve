@@ -6,7 +6,7 @@
 // the latest debrief.
 
 import { type ReactNode, useEffect, useState } from 'react'
-import type { EarlierWork, FirstSkillChoice, HomeNext, HomeView, TimelineAct, TimelineItem } from '../api/types'
+import type { EarlierWork, FirstSkillChoice, HomeNext, HomeView, PartCheck, TeachWaiting, TimelineAct, TimelineItem } from '../api/types'
 import { changed, post } from '../api/client'
 import { exampleHome } from '../example/debriefs'
 import { hrefOf } from '../routes'
@@ -59,26 +59,28 @@ export function Home({ example }: { example?: boolean }) {
   const [fixed, setFixed] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const now = useNow(!!home?.workingSince)
-  // With nothing to do next, ↵ opens the latest debrief.
-  const nothingNext = !!home && !(home.next && !(fixed && home.next.kind === 'hook'))
-  const latest = nothingNext ? (home?.days.flatMap((d) => d.items).find((e) => e.to?.startsWith('debrief/')) ?? null) : null
-  const latestTo = latest?.to ?? null
+  // Another pile, picked by its number: the next line is that pile.
+  const [pile, setPile] = useState(0)
+  const piles = home?.teach ?? []
   useEffect(() => {
-    if (!latestTo) return
+    if (home?.next?.kind !== 'teach' || piles.length < 2) return
     const on = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || !homeKeys(e)) return
+      if (!homeKeys(e) || !/^[1-9]$/.test(e.key)) return
+      const at = Number(e.key) - 1
+      if (!piles[at]) return
       e.preventDefault()
-      location.hash = hrefOf(latestTo, example)
+      setPile(at)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [latestTo, example])
+  }, [home?.next?.kind, piles])
 
   if (!home) {
     if (loaded.error) return <p className="hm-error" role="alert">{loaded.error}</p>
     return <div className="hm" aria-busy="true" />
   }
-  const next = fixed && home.next?.kind === 'hook' ? null : home.next
+  const shown = fixed && home.next?.kind === 'hook' ? null : home.next
+  const next = shown?.kind === 'teach' && pile > 0 && piles[pile] ? pileNext(piles[pile], shown) : shown
 
   /** A debrief of the agent's earlier work, asked for here: its page says
    *  when the agent will write it. */
@@ -176,16 +178,6 @@ export function Home({ example }: { example?: boolean }) {
     void post('/api/settings', { hintSeen: 'example' }).then(() => changed('settings'), () => {})
   }
 
-  /** Debrief it: a debrief of work too small for one, written by your agent. */
-  const debriefIt = async (item: TimelineItem) => {
-    if (example) return say('In your own kelve, your agent writes this up.')
-    try {
-      const { id } = await post<{ id: string }>(`/api/handovers/${item.id.replace(/^handover:/, '')}/debrief`)
-      location.hash = hrefOf(`debrief/${id}`)
-    } catch (e) {
-      say((e as Error).message)
-    }
-  }
 
   const working = home.state === 'working'
   const status = fixed && home.state === 'attention' ? 'All set' : working && home.workingSince ? `Working, ${since(home.workingSince, now)}` : home.status
@@ -207,7 +199,7 @@ export function Home({ example }: { example?: boolean }) {
             <a className="hm-meter" href={hrefOf('agent', example)}>
               <span className="hm-meter-h">
                 <b>Better at {first.label}</b>
-                <PathBars done={first.done} />
+                {home.meterParts.length ? <PartBars parts={home.meterParts} /> : <PathBars done={first.done} />}
               </span>
               <span className="hm-meter-w">{home.meter}</span>
             </a>
@@ -220,12 +212,16 @@ export function Home({ example }: { example?: boolean }) {
               <Earlier work={home.earlier} shown={next.id.replace(/^(offer|earlier):/, '')} ask={(key) => askEarlier(key).catch((e: Error) => say(e.message))} />
             )}
             {next.kind === 'pick' && home.pick && <Pick choice={home.pick} busy={busy === 'pick-first'} choose={(w) => void choose(w)} />}
-            {next.kind === 'teach' && home.teach.slice(1).map((t) => (
-              <p className="hm-also hm-teach" key={t.skill.name}>
-                <a href={hrefOf(`teach/${t.skill.name}`, example)}><b>{t.skill.new ? `Start a ${t.skill.title} skill` : `Teach ${t.skill.title}`}</b></a>{' '}
-                <span>{t.count === 1 ? 'One choice.' : `${t.count} choices.`}</span>
+            {next.kind === 'teach' && piles.length > 1 && (
+              <p className="hm-also hm-piles">
+                Also
+                {piles.map((t, i) => i === pile ? null : (
+                  <a key={t.skill.name} href={hrefOf(`teach/${t.skill.name}`, example)} onClick={(e) => { e.preventDefault(); setPile(i) }}>
+                    {t.skill.new ? `Start ${t.skill.title}` : `${t.skill.title} ${t.count}`}<Key k={String(i + 1)} />
+                  </a>
+                ))}
               </p>
-            ))}
+            )}
           </Next>
         )}
       </div>
@@ -250,9 +246,8 @@ export function Home({ example }: { example?: boolean }) {
                       </span>
                     )}
                   </span>
-                  {e.act === 'debriefIt' && <button type="button" className="btn btn-g btn-sm" onClick={() => void debriefIt(e)}>{ACT[e.act]}</button>}
                   {e.act === 'undo' && <button type="button" className="btn btn-g btn-sm" onClick={() => void undo(e)}>{ACT[e.act]}</button>}
-                  {e.act && e.act !== 'debriefIt' && e.act !== 'undo' && e.to && <a className="btn btn-g btn-sm" href={hrefOf(e.to, example)}>{ACT[e.act]}{e === latest && <Key k="↵" />}</a>}
+                  {e.act && e.act !== 'undo' && e.to && <a className="btn btn-g btn-sm" href={hrefOf(e.to, example)}>{ACT[e.act]}</a>}
                   <time className="hm-when" dateTime={e.at}>{time(e.at)}</time>
                 </li>
               ))}
@@ -414,6 +409,32 @@ function day(at: string): string {
   const d = new Date(at)
   if (d.toDateString() === new Date().toDateString()) return 'Today'
   return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+/** The next line for another pile, picked by its number: what ↵ opens. */
+function pileNext(t: TeachWaiting, was: HomeNext): HomeNext {
+  const n = t.count
+  const choices = n === 1 ? '1 choice' : `${n} choices`
+  return {
+    ...was,
+    id: `teach:${t.skill.name}:${n}`,
+    title: t.skill.new ? `Start a ${t.skill.title} skill` : `Teach ${t.skill.title}`,
+    sub: `${choices}. The first: ${t.first}`,
+    to: `teach/${t.skill.name}`,
+  }
+}
+
+/** Each part of the first skill, a bar in the colour of what its checks found. */
+const STATE: Record<PartCheck, string> = { notChecked: 'unchecked', waiting: 'waiting', checking: 'checking', works: 'holds', held: 'holds', noDifference: 'not', failed: 'not' }
+const SAID: Record<string, string> = { unchecked: 'not checked yet', waiting: 'waiting to be checked', checking: 'being checked', holds: 'holds', not: 'changed nothing' }
+export function PartBars({ parts }: { parts: PartCheck[] }) {
+  const shown = parts.slice(0, 12).map((p) => STATE[p])
+  const said = Object.entries(SAID).map(([k, w]) => [shown.filter((s) => s === k).length, w] as const).filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ')
+  return (
+    <span className="bars parts" role="img" aria-label={said}>
+      {shown.map((s, i) => <i key={i} className={`st-${s}`} />)}
+    </span>
+  )
 }
 
 /** How far along the four steps a first skill is. */

@@ -136,15 +136,28 @@ test('on home, ↵ does the next thing even after a click, and x puts it off', a
   await expect(next).toHaveCount(0)
 })
 
-test('on home with nothing next, ↵ opens the latest debrief', async ({ page }) => {
+test('on home with nothing next, ↵ does nothing', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/home?as=clear')
   await expect(page.getByRole('region', { name: 'Next' })).toHaveCount(0)
-  // The latest debrief's Open says so.
-  const open = page.locator('.hm-row').filter({ has: page.locator('.btn', { hasText: 'Open' }) }).first().locator('.btn')
-  await expect(open.locator('kbd')).toHaveText('↵')
-  const to = await open.getAttribute('href')
-  await page.locator('.hd-nav a').first().click()
+  await page.locator('.hm-tl').click()
+  const was = new URL(page.url()).hash
   await page.keyboard.press('Enter')
-  await expect.poll(() => new URL(page.url()).hash).toBe(to)
+  await page.waitForTimeout(300)
+  expect(new URL(page.url()).hash).toBe(was)
+})
+
+test('on home, the other piles are a line under the next, and a number makes one the next', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/home')
+  const next = page.getByRole('region', { name: 'Next' })
+  await expect(next.getByRole('link', { name: /Teach Rust/ })).toBeVisible()
+  await expect(next.locator('.hm-piles')).toHaveText(/Also\s*SQL 1\s*2\s*Start Tests\s*3/)
+  await page.locator('.hd-nav a').first().click()
+  await page.keyboard.press('3')
+  await expect(next.getByRole('link', { name: /Start a Tests skill/ })).toBeVisible()
+  await expect(next.locator('.hm-piles')).toContainText('Rust 3')
+  // The meter's bars are its parts, in the colour of what checks found.
+  await expect(page.locator('.hm-meter .bars.parts i')).toHaveCount(6)
+  await expect(page.locator('.hm-meter .bars.parts i.st-not')).toHaveCount(1)
 })

@@ -71,11 +71,6 @@ test('the day’s page goes from the best choice to what the checks found', asyn
     await stand.work()
     await expect(page.getByRole('heading', { name: /changes what I do|made no difference/ })).toBeVisible({ timeout: 15_000 })
 
-    // Home: each piece keeps its own debrief.
-    await page.getByRole('link', { name: 'Back to home' }).click()
-    for (const title of ['Retries that back off', 'Retries that give up']) {
-      await expect(page.locator('.hm-row').filter({ hasText: title }).getByRole('link', { name: 'Open' })).toBeVisible()
-    }
   } finally {
     fresh.stop()
   }

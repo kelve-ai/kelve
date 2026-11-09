@@ -14,13 +14,9 @@ import { ledger, secret, signIn, world } from '../world'
 
 const unique = (title: string) => `${title} ${Date.now().toString(36)}`
 
-/** Every other debrief waiting is sent, as the tests share one kelve: only this one's choices wait. */
+/** Every earlier debrief is sent, as the tests share one kelve: only this one's choices wait. */
 async function onlyThisWaiting(page: import('@playwright/test').Page, id: number) {
-  const home = (await (await page.request.get('/api/home')).json()) as { days: Array<{ items: Array<{ kind: string; to: string | null }> }> }
-  for (const item of home.days.flatMap((d) => d.items)) {
-    const other = /^debrief\/(\d+)$/.exec(item.to ?? '')?.[1]
-    if (item.kind === 'debrief' && other && Number(other) !== id) await page.request.post(`/api/debriefs/${other}/send`)
-  }
+  for (let other = 1; other < id; other++) await page.request.post(`/api/debriefs/${other}/send`)
 }
 
 const sheetOf = (page: import('@playwright/test').Page) => page.locator('.tc-doc').getByRole('textbox')
@@ -33,7 +29,7 @@ test('home leads to teaching a skill: take a way, ask, and add it, a choice at a
   const next = page.getByRole('region', { name: 'Next' })
   await expect(next.getByRole('link', { name: /Rust/ })).toBeVisible()
   // What each piece of work gave the skill, on the timeline.
-  await expect(page.locator('.hm-for').first()).toContainText('for Rust')
+  await expect(page.locator('.hm-row').filter({ hasText: /Rust/ }).filter({ has: page.locator('.px-pile') }).first()).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/teach\/rust/)
 
@@ -98,10 +94,16 @@ test('home leads to teaching a skill: take a way, ask, and add it, a choice at a
 
   // Not now: nothing left for Rust today.
   // Not now takes Option, so a letter typed anywhere never puts one off.
+  const now = await page.locator('.tc-brief h2').textContent()
   await page.keyboard.press('l')
-  await expect(page.getByRole('heading', { level: 2, name: 'How soon should something try again?' })).toBeVisible()
-  await page.keyboard.press('Alt+l')
-  await expect(page.getByRole('heading', { level: 1, name: 'That’s Rust for now.' })).toBeVisible()
+  await expect(page.locator('.tc-brief h2')).toHaveText(now ?? '')
+  // Put off, one after another, until nothing's left for Rust today.
+  const done = page.getByRole('heading', { level: 1, name: 'That’s Rust for now.' })
+  for (let i = 0; i < 12 && !(await done.isVisible()); i++) {
+    await page.keyboard.press('Alt+l')
+    await page.waitForTimeout(300)
+  }
+  await expect(done).toBeVisible()
 
   // On home, what was added can be taken back, and its choice waits again.
   await page.goto('/#/')

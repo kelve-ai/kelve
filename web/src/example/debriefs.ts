@@ -1,8 +1,7 @@
 // Home, debriefs and their change, as the example shows them with no server
 // (boards Home, Debrief and ChangeView): fetch retries failed downloads with
 // a growing wait. `#/example/home?as=working|empty|attention` draws home's
-// other states, and `?as=today|later|one|sat` the day's sitting from home;
-// `#/example/debrief/1` the debrief, `/2` a small one and `/3` a large one,
+// other states; `#/example/debrief/1` the debrief, `/2` a small one and `/3` a large one,
 // `?as=writing|queued|failed|sent` the debrief's other states, and
 // `#/example/debrief/today` the day's sitting (board SittingOnePage);
 // `#/example/change/1` its change. In kelve, `#/debrief/example` is the same
@@ -32,11 +31,11 @@ const DAYS: HomeView['days'] = [
   {
     label: 'Today',
     items: [
-      item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20'), 'open', 'debrief/1', [], '1 for Rust'),
-      item('added:1', 'skill', 'Added to Rust: bad arguments exit 1, failures exit 2', at('10:42'), 'undo', 'skills/rust'),
-      item('debrief:1', 'debrief', 'Retry failed downloads with a growing wait', at('09:52'), 'open', 'debrief/1', [], '2 for Rust, 1 for Tests'),
-      item('handover:7', 'small', 'Fixed a typo in the README', at('09:40'), 'debriefIt', null),
-      item('debrief:4', 'done', 'Add a --quiet flag to fetch', at('09:15'), 'open', 'debrief/1'),
+      item('pile:6:rust', 'pile', 'Added 2 choices to Rust', at('15:32'), 'open', 'teach/rust'),
+      item('pile:6:sql', 'pile', 'Added a choice to SQL', at('14:58'), 'open', 'teach/sql'),
+      item('added:1', 'skill', 'Added to Rust: bad arguments exit 1, failures exit 2', at('14:40'), 'undo', 'skills/rust'),
+      item('checked:3', 'check', 'Checked “Errors are one enum”: Works', at('12:02'), 'seeIt', 'skills/rust'),
+      item('pile:5:tests', 'pile', 'Started a pile for a new skill: Tests', at('11:48'), 'open', 'teach/tests'),
     ],
   },
   {
@@ -49,29 +48,11 @@ const DAYS: HomeView['days'] = [
   },
 ]
 
-/** Home's one offer a day, and what happened, as board SittingOnePage draws them. */
-const TODAY_NEXT: HomeNext = { id: 'today:2026-11-08', kind: 'debrief', title: 'Debrief today’s work', sub: '5 choices I made in 3 pieces of work, the best first.', to: 'debrief/today', alt: 'Not today' }
-const SAT_TODAY: HomeView['days'][number] = {
-  label: 'Today',
-  items: [
-    item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20'), 'open', 'debrief/1'),
-    item('debrief:5', 'debrief', 'Show progress while downloading', at('11:40'), 'open', 'debrief/1'),
-    item('debrief:1', 'debrief', 'Retry failed downloads with a growing wait', at('09:52'), 'open', 'debrief/1'),
-    item('handover:7', 'small', 'Fixed a typo in the README', at('09:40'), 'debriefIt', null),
-  ],
-}
-const SAT_YESTERDAY: HomeView['days'][number] = {
-  label: 'Yesterday',
-  items: [
-    item('debrief:3', 'done', 'Read the timeout in whole seconds', at('14:05', 1), 'open', 'debrief/1'),
-    item('added:1', 'skill', 'Added to Rust: bad arguments exit 1, failures exit 2', at('13:58', 1), 'undo', 'skills/rust'),
-  ],
-}
-
-const DEBRIEF_NEXT: HomeNext = { id: 'teach:rust:3', kind: 'teach', title: 'Teach Rust', sub: '3 choices from your work. The first: When does a retry crate earn its place over a loop by hand?', to: 'teach/rust', alt: 'Not now' }
+const DEBRIEF_NEXT: HomeNext = { id: 'teach:rust:3', kind: 'teach', title: 'Teach Rust', sub: '3 choices. The first: When does a retry crate earn its place over a loop by hand?', to: 'teach/rust', alt: 'Not now' }
 const TEACH: HomeView['teach'] = [
   { skill: { name: 'rust', title: 'Rust', new: false }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' },
-  { skill: { name: 'tests', title: 'Tests', new: true }, count: 1, first: 'Where do a module’s tests live?' },
+  { skill: { name: 'sql', title: 'SQL', new: false }, count: 1, first: 'Where do you put an index, on the query or in the migration?' },
+  { skill: { name: 'tests', title: 'Tests', new: true }, count: 2, first: 'Where do a module’s tests live?' },
 ]
 const FIRST_CHOICE: NonNullable<HomeView['pick']> = {
   current: null,
@@ -86,7 +67,8 @@ const FIRST_CHOICE: NonNullable<HomeView['pick']> = {
     { name: 'shell', label: 'Shell', verified: false, common: false },
   ],
 }
-const METER = '6 parts taught, 3 work. Next, a score you can show anyone.'
+const METER = '2 of 6 parts hold.'
+const METER_PARTS: HomeView['meterParts'] = ['works', 'works', 'checking', 'notChecked', 'notChecked', 'noDifference']
 
 /** Home, as the example draws it: `as` picks a state. */
 /** The agent's earlier work, before a first debrief. */
@@ -97,9 +79,9 @@ const EARLIER: EarlierWork[] = [
 ]
 
 export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, moving: 'idle', next: { ...DEBRIEF_NEXT }, days: DAYS, heldLine: 'Followed 4 things you taught it this week.', firstSkill: EXAMPLE_FIRST, meter: METER, earlier: [], teach: TEACH, pick: null }
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, moving: 'idle', next: { ...DEBRIEF_NEXT }, days: DAYS, heldLine: 'Followed 4 things you taught it this week.', firstSkill: EXAMPLE_FIRST, meter: METER, meterParts: METER_PARTS, earlier: [], teach: TEACH, pick: null }
   // Someone new (board DebriefPerSkill): what to get better at first, then the first debrief, then the first skill.
-  const fresh = { ...base, firstSkill: null, meter: null, heldLine: null, teach: [] }
+  const fresh = { ...base, firstSkill: null, meter: null, meterParts: [], heldLine: null, teach: [] }
   if (as === 'pick')
     return {
       ...fresh, state: 'empty', status: 'New here', moving: 'wave', days: [], earlier: EARLIER, pick: FIRST_CHOICE,
@@ -110,7 +92,7 @@ export function exampleHome(as: string | null): HomeView {
       ...fresh, firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 },
       meter: 'Nothing taught yet.',
       teach: [{ skill: { name: 'rust', title: 'Rust', new: true }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' }],
-      days: [{ label: 'Today', items: [item('debrief:1', 'debrief', 'Your latest work: the retry branch in fetch', at('11:08'), 'open', 'debrief/1', [], '3 for Rust')] }],
+      days: [{ label: 'Today', items: [item('pile:1:rust', 'pile', 'Started a pile for a new skill: Rust', at('11:08'), 'open', 'teach/rust')] }],
       next: { id: 'teach:rust:3', kind: 'teach', title: 'Start your Rust skill', sub: '3 choices from your latest work. What you add becomes the skill.', to: 'teach/rust', alt: 'Not now' },
     }
   if (as === 'first-pick')
@@ -122,13 +104,12 @@ export function exampleHome(as: string | null): HomeView {
     return {
       ...base,
       next: { id: 'back:1:1', kind: 'check', title: 'See what works', sub: '2 of the 3 Rust parts I checked change what I do. “A duration is a Duration, never a bare number” changed nothing: rewrite it, or let it go.', to: 'skills/rust', alt: 'Later' },
-      meter: '8 parts taught, 5 work. Next, a score you can show anyone.',
     }
   if (as === 'first-new')
     return {
       ...base, heldLine: null, state: 'empty', status: 'New here', moving: 'wave', days: [], next: null,
       firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 },
-      meter: 'Nothing taught yet. Teach me about Rust in a debrief.',
+      meter: 'Nothing taught yet. Teach me about Rust in a debrief.', meterParts: [],
     }
   if (as === 'empty')
     return {
@@ -147,42 +128,12 @@ export function exampleHome(as: string | null): HomeView {
   if (as === 'first-writing')
     return {
       ...base, heldLine: null, state: 'working', status: 'Working', moving: 'work', workingSince: new Date(Date.now() - 48_000).toISOString(),
-      firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 }, meter: 'Nothing taught yet.', teach: [],
+      firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 }, meter: 'Nothing taught yet.', meterParts: [], teach: [],
       days: [{ label: 'Today', items: [item('debrief:1', 'debrief', 'Writing up Retry failed downloads with a growing wait', at('11:08'), 'open', 'debrief/1')] }],
       next: { id: 'writing-first', kind: 'debrief', title: 'Rust, first.', sub: 'I’m going through your latest work for choices worth a rule. About a minute.', to: null, alt: 'Not now' },
     }
   if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null, teach: [] }
   // The day's sitting, from home (boards SittingOnePage and SittingParts).
-  if (as === 'today') return { ...base, next: { ...TODAY_NEXT }, days: [SAT_TODAY, SAT_YESTERDAY] }
-  if (as === 'later')
-    return {
-      ...base, meter: '8 parts taught, 3 work.',
-      next: { ...TODAY_NEXT, id: 'today:2026-11-09', sub: '3 choices I made in 2 pieces of work, the best first.' },
-      days: [
-        { label: 'Today', items: [item('debrief:8', 'debrief', 'Stream large downloads to disk', at('11:05'), 'open', 'debrief/1'), item('debrief:7', 'debrief', 'Resume a download that was cut off', at('10:20'), 'open', 'debrief/1')] },
-        { label: 'Friday 6 November', items: [item('added:3', 'skill', 'Added to Rust: a crate is worth it when two callers need the same limit', at('16:52', 3), 'undo', 'skills/rust'), item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20', 3), 'open', 'debrief/1'), item('debrief:5', 'done', 'Show progress while downloading', at('11:40', 3), 'open', 'debrief/1')] },
-      ],
-    }
-  if (as === 'one')
-    return {
-      ...base,
-      next: { id: 'debrief:4', kind: 'debrief', title: 'Debrief Add a --quiet flag to fetch', sub: '1 choice you could teach me from. About a minute.', to: 'debrief/2', alt: 'Not this one' },
-      days: [{ label: 'Today', items: [item('handover:7', 'small', 'Fixed a typo in the README', at('09:40'), 'debriefIt', null), item('debrief:4', 'debrief', 'Add a --quiet flag to fetch', at('09:15'), 'open', 'debrief/2')] }, SAT_YESTERDAY],
-    }
-  if (as === 'sat')
-    return {
-      ...base, status: 'All set', next: null, meter: '8 parts taught, 3 work.',
-      days: [{
-        label: 'Today',
-        items: [
-          item('added:4', 'skill', 'Added to Rust: a crate is worth it when two callers need the same limit', at('16:52'), 'undo', 'skills/rust'),
-          item('added:5', 'skill', 'Added to Rust: a loop, not a function that calls itself', at('16:52'), 'undo', 'skills/rust'),
-          item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20'), 'open', 'debrief/1'),
-          item('debrief:5', 'done', 'Show progress while downloading', at('16:51'), 'open', 'debrief/1'),
-          item('debrief:1', 'done', 'Retry failed downloads with a growing wait', at('16:51'), 'open', 'debrief/1'),
-        ],
-      }, SAT_YESTERDAY],
-    }
   if (as === 'next')
     return {
       ...base, status: 'All set',

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { handOver } from '../debriefs'
+import { debriefed, handOver } from '../debriefs'
 import { me, open, repo, signIn } from '../world'
 
 test('work handed over with a debrief opens as it, and work with nothing to teach opens nothing', async ({ page }) => {
@@ -74,14 +74,15 @@ test('a tab out of sight lets its stream go, and catches up once it is back', as
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') })
       document.dispatchEvent(new Event('visibilitychange'))
     }, hidden)
+  const rows = page.locator('.hm-row')
+  const before = await rows.count()
   await sight(true)
-  // Work handed over while it's out of sight.
-  const title = `Fixed a typo out of sight ${Date.now().toString(36)}`
-  await handOver(title)
+  // Work handed over while it's out of sight, adding to a pile.
+  await debriefed(`Retries out of sight ${Date.now().toString(36)}`)
   // Out of sight, it hears nothing: it shows what it had.
   await page.waitForTimeout(1_000)
-  await expect(page.getByText(title)).toHaveCount(0)
+  await expect(rows).toHaveCount(before)
   // Back in sight, it listens again and fetches what it missed.
   await sight(false)
-  await expect(page.getByText(title).first()).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => rows.count(), { timeout: 30_000 }).toBeGreaterThan(before)
 })

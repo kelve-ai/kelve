@@ -473,7 +473,20 @@ pub async fn job(app: &Shared, job: &jobs::Job) -> pipeline::Result<Then> {
     let Some(signs) = signs(app, &from).await.map_err(super::fail)? else {
         return Ok(Then::Done);
     };
-    let (given, others) = given_for(app, &signs.root, &signs.kinds, &signs.chosen, &signs.about);
+    // A correction goes in the skill for what it says, not for the files that
+    // were open: every skill of theirs is given whole, with nothing chosen
+    // by the kind of file.
+    let (kinds, chosen) = match &from {
+        From::Messages(_) => (
+            Vec::new(),
+            files::all(app, None)
+                .into_iter()
+                .map(|s| (s.root, s.name))
+                .collect(),
+        ),
+        _ => (signs.kinds.clone(), signs.chosen.clone()),
+    };
+    let (given, others) = given_for(app, &signs.root, &kinds, &chosen, &signs.about);
     // The ask's key changes as the evidence does, so what's asked is never
     // an answer to less; an older ask for the same, not answered, goes.
     let (group, latest) = match &from {
@@ -625,8 +638,9 @@ async fn keep(
         None
     } else {
         let mut conn = app.db.acquire().await?;
+        // Or the latest of any: a correction waits in its skill's pile either way.
         sqlx::query_scalar::<_, i64>(
-            "select id from debriefs where root = ? and state != 'sent' order by updated_at desc limit 1",
+            "select id from debriefs where root = ? order by state = 'sent', updated_at desc limit 1",
         )
         .bind(&signs.root)
         .fetch_optional(&mut *conn)
@@ -643,6 +657,15 @@ async fn keep(
         let Some(g) = skill_of(&a.skill) else {
             continue;
         };
+        // A correction's part is the person's own words, whatever the agent
+        // wrote: the agent only chose the pile and the heading.
+        let theirs = match from {
+            From::Messages(_) => {
+                said_by_them(&raw, &format!("{} {} {}", a.heading, a.body, a.evidence))
+            }
+            _ => None,
+        };
+        let body = theirs.as_deref().unwrap_or(&a.body);
         let skill = if g.exists {
             files::sync(app, &g.root, &g.name).await?
         } else {
@@ -655,7 +678,7 @@ async fn keep(
                 work: &g.work,
                 section: section_kept(a.section),
                 heading: &a.heading,
-                body: &part_markdown(&a.heading, &a.body),
+                body: &part_markdown(&a.heading, body),
                 relation: "new",
                 debrief: show_in,
                 ..Default::default()
@@ -714,6 +737,33 @@ async fn keep(
     app.publish(kelve_core::views::ServerEvent::Debriefs);
     app.publish(kelve_core::views::ServerEvent::Asks);
     Ok(())
+}
+
+/// The person's own words among the messages kelve caught: the message the
+/// agent's addition shares most words with. None when there were no messages.
+fn said_by_them(raw: &[Evidence], addition: &str) -> Option<String> {
+    let words = |t: &str| -> std::collections::HashSet<String> {
+        t.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.len() > 2)
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let theirs = words(addition);
+    raw.iter()
+        .filter(|e| e.kind == "message")
+        .map(|e| message_of(&e.text))
+        .filter(|m| !m.is_empty())
+        .max_by_key(|m| words(m).intersection(&theirs).count())
+}
+
+/// What the person said, from a message's evidence ("They said: …").
+fn message_of(text: &str) -> String {
+    let said = text.strip_prefix("They said: ").unwrap_or(text);
+    said.split("\nThe agent had just edited:")
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string()
 }
 
 fn ev_of<'a>(from: &From, signs: &'a Signs, raw: &'a [Evidence]) -> Ev<'a> {

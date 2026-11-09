@@ -200,16 +200,20 @@ function Sheet({ v, item, skill, example, set, say }: {
       return
     }
     setBusy(true)
+    // What's added is the sheet as it is: a save still waiting would find the choice gone.
+    if (saving.current) window.clearTimeout(saving.current)
+    saving.current = null
     try {
       const body = { debrief: item.debrief, key: item.key, markdown, section, heading, placed: [...placed.current] }
       const next = local ? addIn(v, item, body) : await post<TeachView>(`/api/teach/${skill}/add`, body)
       set(next)
     } catch (e) {
+      keep()
       say((e as Error).message)
     } finally {
       setBusy(false)
     }
-  }, [busy, item, section, heading, skill, local, v, set, say])
+  }, [busy, item, section, heading, skill, local, v, set, say, keep])
   // The example's part left hanging, as adding it would find it.
   const adding = useRef(add)
   adding.current = add

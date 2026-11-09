@@ -233,17 +233,13 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     assert!(home.days.is_empty());
 
     let (dir, h) = handed_over(&app).await;
-    // Handed over with no debrief: a small change, to debrief anyway.
+    // Handed over with nothing to teach: it adds to no pile, so home has
+    // nothing to show of it.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(home.state, HomeState::Normal);
     assert!(home.next.is_none(), "nothing to do: no next line");
     assert_eq!(home.status, "All set");
-    assert_eq!(home.days[0].label, "Today");
-    let small = &home.days[0].items[0];
-    assert_eq!(
-        (small.kind, small.title.as_str()),
-        (TimelineKind::Small, "Retry failed downloads")
-    );
+    assert!(home.days.is_empty(), "{:?}", home.days);
 
     let id = written(&app, h, &dir).await;
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
@@ -261,22 +257,19 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     assert_eq!(next.to.as_deref(), Some("teach/rust"));
     assert_eq!(home.teach[0].skill.name, "rust");
     let next_teach = next.clone();
+    // On the timeline, what it added to the pile, not a debrief to open.
     let line = &home.days[0].items[0];
-    assert_eq!(line.kind, TimelineKind::Debrief);
-    assert_eq!(line.to.as_deref(), Some(format!("debrief/{id}").as_str()));
+    assert_eq!(line.kind, TimelineKind::Pile);
+    assert_eq!(line.title, "Started a pile for a new skill: Rust");
+    assert_eq!(line.to.as_deref(), Some("teach/rust"));
     assert!(
-        line.note
-            .as_deref()
-            .is_some_and(|n| n.ends_with("for Rust")),
-        "{line:?}"
+        home.days.iter().flat_map(|d| &d.items).all(|i| !matches!(
+            i.kind,
+            TimelineKind::Debrief | TimelineKind::Small | TimelineKind::Done
+        )),
+        "no debriefs on home"
     );
-    assert!(
-        home.days
-            .iter()
-            .flat_map(|d| &d.items)
-            .all(|i| i.kind != TimelineKind::Small),
-        "the work has its debrief"
-    );
+    let _ = id;
 
     // The person asks for more: their agent is at work, with a clock.
     {
@@ -769,7 +762,12 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
     assert_eq!(next.kind, HomeAskKind::Pick);
     assert!(home.pick.is_some());
     assert_eq!(home.status, "Waiting for you", "a question put to them");
-    assert_eq!(home.days[0].items[0].kind, TimelineKind::Done);
+    assert!(
+        home.days
+            .iter()
+            .flat_map(|d| &d.items)
+            .all(|i| i.kind != TimelineKind::Done)
+    );
     // Not now: the ask holds off for a week, not until the next handover.
     let home = api::later(State(app.clone()), Me, Json(api::LaterIn { ask: next.id }))
         .await
