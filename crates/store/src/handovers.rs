@@ -168,6 +168,22 @@ pub async fn new_files(conn: &mut Conn, id: i64) -> Result<Vec<HandedFile>> {
     .await?)
 }
 
+/// What a debrief is of, from every handover rolled into it, oldest first:
+/// each handover's files as `new_files` gives them, the newest for a path
+/// last.
+pub async fn debriefs_files(conn: &mut Conn, debrief: i64) -> Result<Vec<Vec<HandedFile>>> {
+    let ids: Vec<i64> =
+        sqlx::query_scalar("select id from handovers where debrief = ? order by at, id")
+            .bind(debrief)
+            .fetch_all(&mut *conn)
+            .await?;
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        out.push(new_files(conn, id).await?);
+    }
+    Ok(out)
+}
+
 /// How much of a file handed over is new.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewPart {

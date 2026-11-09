@@ -163,6 +163,31 @@ pub fn changed_of(handed: &[HandedFile]) -> Vec<Changed> {
         .collect()
 }
 
+/// What a debrief's lines are checked against: the files of every handover
+/// rolled into it, with the runs of lines each added, together for a path.
+async fn changed_in(app: &Shared, debrief: i64, handed: &[HandedFile]) -> ApiResult<Vec<Changed>> {
+    let all = {
+        let mut conn = app.db.acquire().await?;
+        handovers::debriefs_files(&mut conn, debrief).await?
+    };
+    let mut out: Vec<Changed> = Vec::new();
+    for files in all.iter().map(Vec::as_slice).chain(std::iter::once(handed)) {
+        for c in changed_of(files) {
+            match out.iter_mut().find(|o| o.path == c.path) {
+                Some(o) => {
+                    for r in c.ranges {
+                        if !o.ranges.contains(&r) {
+                            o.ranges.push(r);
+                        }
+                    }
+                }
+                None => out.push(c),
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// One file of the change, as it's shown: its heading, then its lines,
 /// each with whether it's unchanged context, which goes first when there's
 /// no room.
@@ -906,8 +931,10 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
         "cut": (!cut.is_empty()).then(|| cut.join(" ")),
         "firstSkill": app.settings().first_skill.as_deref().and_then(kelve_core::skills::work::WorkKind::of).map(|w| w.label()),
         "askedHow": d.asked_how,
-        // kelve's own, to check the answer: never given to the agent.
-        "changed": changed_of(&handed),
+        // kelve's own, to check the answer: never given to the agent. Every
+        // handover rolled into the debrief, so what it says of earlier work
+        // can stay.
+        "changed": changed_in(app, d.id, &handed).await?,
         "given": { "skills": skill_names, "lines": added + removed },
     }))
 }

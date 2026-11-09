@@ -437,3 +437,59 @@ async fn the_persons_own_commit_is_still_learned_from() {
     assert_eq!(edits(&app, handover).await, vec!["src/budget.rs"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn a_debrief_brought_up_to_date_by_one_commit_keeps_the_earlier_work() {
+    let dir = repo();
+    let app = common::kelve(None).await;
+    commit(&dir, "src/audit.rs", &code("audit"), "audit");
+    let one = hand_over(&app, &dir, "main", "Kept every entry, I chose.", "s1").await;
+    let id = handed(&one).debrief.expect("a debrief");
+    commit(&dir, "src/budget.rs", &code("budget"), "budget");
+    // The same session hands over only its latest commit.
+    let head = String::from_utf8(
+        std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let asked: OpenIn = serde_json::from_value(json!({
+        "what": "change",
+        "path": dir.display().to_string(),
+        "commit": head.trim(),
+        "title": "Budget",
+        "said": "A limit a month, I chose.",
+        "agent": "stand-in-agent",
+    }))
+    .unwrap();
+    let two = open(State(app.clone()), Agent, Json(asked))
+        .await
+        .unwrap()
+        .0;
+    at(
+        &app,
+        MomentIn {
+            what: "opened".into(),
+            session: "s1".into(),
+            cwd: dir.display().to_string(),
+            opened: Some(two.id),
+            ..MomentIn::default()
+        },
+    )
+    .await;
+    assert_eq!(handed(&two).debrief, Some(id));
+    // The earlier work's files still show, and what it says of them can stay.
+    for f in ["src/audit.rs", "src/budget.rs"] {
+        let file = kelve_server::debriefs::diff(&app, id, f).await.unwrap();
+        assert!(
+            file.lines.iter().any(|l| l
+                .text
+                .contains(f.trim_start_matches("src/").trim_end_matches(".rs"))),
+            "{f}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

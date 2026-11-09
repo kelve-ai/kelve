@@ -89,11 +89,22 @@ async fn load(app: &Shared, id: i64) -> ApiResult<Loaded> {
         Some(h) => handovers::get(&mut conn, h).await?,
         None => None,
     };
-    // Only what no other debrief covered: what this one is of.
-    let files = match &handover {
-        Some(h) => handovers::new_files(&mut conn, h.id).await?,
-        None => Vec::new(),
-    };
+    // Only what no other debrief covered: what this one is of, from every
+    // handover rolled into it, each file as the newest of them has it.
+    let mut by_path: BTreeMap<String, HandedFile> = BTreeMap::new();
+    for files in handovers::debriefs_files(&mut conn, id).await? {
+        for f in files {
+            by_path.insert(f.path.clone(), f);
+        }
+    }
+    if by_path.is_empty()
+        && let Some(h) = &handover
+    {
+        for f in handovers::new_files(&mut conn, h.id).await? {
+            by_path.insert(f.path.clone(), f);
+        }
+    }
+    let files: Vec<HandedFile> = by_path.into_values().collect();
     let yours = match &handover {
         Some(h) => kelve_store::candidates::edits_after(&mut conn, h.id)
             .await?
