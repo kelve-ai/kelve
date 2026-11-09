@@ -1,7 +1,7 @@
-// How what's asked of your agent gets started. A session the person works in
-// waits for kelve's jobs and does them as they come (`kelve wait`, which its
-// handover asks of it), so the line says it starts in a moment; with none
-// waiting, tell your agent "Do kelve's jobs", or leave a session doing them.
+// How what's asked of your agent gets started. kelve's jobs session, a session
+// of their agent the person leaves open for them, does them as they come
+// (`kelve wait`), so the line says it starts in a moment; with none, tell
+// your agent "Do kelve's jobs", or start one.
 
 import { useEffect, useState } from 'react'
 import { AS_THEY_COME } from '../agentNow'
@@ -38,8 +38,7 @@ export function JobsNow({ me, later, soon }: { me?: boolean; later: string; soon
 /**
  * The way to leave a session doing kelve's jobs as they come, by hand:
  * `/kelve-jobs` in Claude Code, or the words, copied with a click, for any
- * agent. The sessions the person works in do this themselves unless they've
- * turned it off, so it's one quiet line.
+ * agent. One quiet line.
  */
 export function AsTheyCome({ me }: { me?: boolean }) {
   const [copied, setCopied] = useState(false)

@@ -228,6 +228,67 @@ pub struct Kept {
     pub taken: bool,
 }
 
+/// kelve's jobs session: the one session of their own agent the person
+/// started to do kelve's jobs (`/kelve-jobs`, or "Do kelve's jobs as they
+/// come"), which `kelve wait` keeps up. Only it does them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct JobsSession {
+    /// Whether one is doing kelve's jobs now.
+    pub active: bool,
+    /// The latest, active or not: the agent as it names itself
+    /// (`claude-code`), the model it said, and the folder it runs in, by
+    /// name. None until one has been.
+    pub agent: Option<String>,
+    pub model: Option<String>,
+    pub folder: Option<String>,
+    /// When it started, and when kelve last heard from it.
+    pub since: Option<crate::Timestamp>,
+    pub last_seen: Option<crate::Timestamp>,
+    /// The job it's doing now, if any.
+    pub now: Option<JobDone>,
+    /// The jobs it did today, the latest first, with what came of each.
+    pub today: Vec<JobDone>,
+    /// How many of kelve's jobs wait for it.
+    #[ts(type = "number")]
+    pub waiting: i64,
+}
+
+/// A job kelve's jobs session took, and what came of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct JobDone {
+    #[ts(type = "number")]
+    pub job: i64,
+    /// `debrief`, `learn`, `research`, `explain`, `compare` or `draw`.
+    pub kind: String,
+    /// What it's for: "Checking “Exit 1 on a bad argument” on past work".
+    pub about: String,
+    /// When it was taken, for the job it's doing; else when it came to
+    /// what it did.
+    pub at: crate::Timestamp,
+    pub came: JobCame,
+    /// Why, for a job set aside, or one whose answers didn't fit.
+    pub why: Option<String>,
+}
+
+/// What came of a job kelve's jobs session took.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum JobCame {
+    /// It's doing it now.
+    Doing,
+    /// Handed in, and taken.
+    Done,
+    /// Set aside, as one it couldn't do properly.
+    SetAside,
+    /// Its answers didn't fit what the job asked, twice: put aside.
+    NotTaken,
+}
+
 /// The agent that last did kelve's work, as settings show it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1567,9 +1628,6 @@ pub struct AgentSettings {
     pub debriefs: DebriefsWhen,
     /// Whether the person's skills go in each agent's own skills folder too.
     pub skills_folder: bool,
-    /// Whether the sessions the person works in do kelve's jobs as they
-    /// come, one at a time (`kelve wait`).
-    pub jobs_in_sessions: bool,
     pub checks: ChecksWhen,
     /// How many check runs a week, at most.
     pub checks_a_week: u32,
@@ -1586,8 +1644,6 @@ pub struct AgentSettingsIn {
     pub debriefs: Option<DebriefsWhen>,
     #[ts(optional)]
     pub skills_folder: Option<bool>,
-    #[ts(optional)]
-    pub jobs_in_sessions: Option<bool>,
     #[ts(optional)]
     pub checks: Option<ChecksWhen>,
     #[ts(optional)]

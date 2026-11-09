@@ -33,7 +33,74 @@ pub async fn me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<MeView>> {
 /// Whether an agent is doing kelve's jobs as they come (`kelve wait`), for
 /// the lines that say how what's asked gets started.
 pub async fn as_they_come(State(app): State<Shared>, _me: Me) -> Json<serde_json::Value> {
-    Json(serde_json::json!({ "here": app.waiter_here() }))
+    Json(serde_json::json!({ "here": app.jobs_session_here() }))
+}
+
+/// kelve's jobs session: whether one is active, which agent and model, since
+/// when and when last heard from; the job it's doing, and those it did today
+/// with what came of each; and how many wait for it.
+pub async fn jobs_session(
+    State(app): State<Shared>,
+    _me: Me,
+) -> ApiResult<Json<kelve_core::views::JobsSession>> {
+    use kelve_core::views::{JobCame, JobDone, JobsSession};
+    let active = app.jobs_session_here();
+    let latest = app.jobs_session_latest();
+    let midnight = app
+        .config
+        .today()
+        .and_hms_opt(0, 0, 0)
+        .and_then(|d| d.and_local_timezone(app.config.offset).single())
+        .map_or(0, |d| d.timestamp_millis());
+    let mut conn = app.db.acquire().await?;
+    let waiting = kelve_store::asks::waiting_as_they_come(&mut conn).await?;
+    let taken = match &latest {
+        Some(s) => kelve_store::asks::taken_by(&mut conn, &s.key, midnight).await?,
+        None => Vec::new(),
+    };
+    drop(conn);
+    let at = |ms: i64| kelve_core::Timestamp(kelve_store::at(ms));
+    let mut now = None;
+    let mut today = Vec::new();
+    for t in taken {
+        let came = match (t.set_aside, t.state.as_str()) {
+            (true, _) => JobCame::SetAside,
+            (false, "taken") => JobCame::Doing,
+            (false, "answered") => JobCame::Done,
+            _ => JobCame::NotTaken,
+        };
+        let done = JobDone {
+            job: t.id,
+            kind: t.kind,
+            about: t.about,
+            at: at(t.at),
+            came,
+            why: t.why,
+        };
+        if came == JobCame::Doing {
+            if active && now.is_none() {
+                now = Some(done);
+            }
+        } else {
+            today.push(done);
+        }
+    }
+    let folder = latest.as_ref().and_then(|s| {
+        std::path::Path::new(&s.folder)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+    });
+    Ok(Json(JobsSession {
+        active,
+        agent: latest.as_ref().map(|s| s.agent.clone()),
+        model: latest.as_ref().and_then(|s| s.model.clone()),
+        folder,
+        since: latest.as_ref().map(|s| at(s.since)),
+        last_seen: latest.as_ref().map(|s| at(s.seen_at)),
+        now,
+        today,
+        waiting,
+    }))
 }
 
 /// The coding agents installed here: each command kelve knows, found on

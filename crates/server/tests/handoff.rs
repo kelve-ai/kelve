@@ -47,7 +47,7 @@ fn git(dir: &Path, args: &[&str], date: Option<&str>) {
 }
 
 #[tokio::test]
-async fn work_handed_over_and_not_shown_is_shown_once() {
+async fn work_committed_and_not_handed_over_is_asked_for_once() {
     let main = common::folder(&[("src/retry.rs", "pub fn again() {}\n")]);
     git(&main, &["init", "-q", "-b", "main"], None);
     git(&main, &["add", "."], None);
@@ -70,15 +70,15 @@ async fn work_handed_over_and_not_shown_is_shown_once() {
     let wt_s = wt.display().to_string();
     let main_s = main.display().to_string();
 
-    // Committed and not shown: the agent is told to show it, once.
+    // Committed and not handed over: the agent is told to hand it over, once.
     let commit = handed(
         &wt_s,
         "git -c user.name='Ada Lovelace' commit -qam 'Wait between tries' && git log -1",
     )
     .unwrap();
     let said = after(&app, "s", &commit).await.unwrap();
-    assert!(said.contains("show the person it in kelve"), "{said}");
-    assert!(said.contains("what: worktree"));
+    assert!(said.contains("hand your work over now"), "{said}");
+    assert!(said.contains("kelve's hand_over tool"));
     let push = handed(&wt_s, "git push -u origin fix 2>&1 | tail -3; echo pushed").unwrap();
     assert_eq!(
         after(&app, "s", &push).await.unwrap(),
@@ -126,14 +126,14 @@ async fn work_handed_over_and_not_shown_is_shown_once() {
     assert_eq!(after(&app, "s", &none).await.unwrap(), "");
     let pr = handed(&main_s, "gh pr create --head fix --fill").unwrap();
     let said = after(&app, "s", &pr).await.unwrap();
-    assert!(said.contains("show the person it in kelve"), "{said}");
+    assert!(said.contains("hand your work over now"), "{said}");
 
     let _ = std::fs::remove_dir_all(&wt);
     let _ = std::fs::remove_dir_all(&main);
 }
 
 #[tokio::test]
-async fn work_done_is_shown_once_and_the_same_thing_is_brought_up_to_date() {
+async fn finished_work_is_asked_for_once_a_piece_and_the_same_thing_is_brought_up_to_date() {
     let dir = common::folder(&[("src/retry.rs", "pub fn again() {}\n")]);
     git(&dir, &["init", "-q", "-b", "main"], None);
     git(&dir, &["add", "."], None);
@@ -160,20 +160,32 @@ async fn work_done_is_shown_once_and_the_same_thing_is_brought_up_to_date() {
     }
     assert_eq!(done(&app, "s").await.unwrap(), "");
 
-    // It edits, and its turn ends: it's asked to show the work if it's done,
-    // the same thing each time, and asked once.
+    // It edits, and its turn ends: it's asked to hand the work over if it's
+    // finished, the same thing each time, and asked once.
     std::fs::write(dir.join("src/retry.rs"), "pub fn again() { wait(); }\n").unwrap();
     edit("s").await;
     let said = done(&app, "s").await.unwrap();
     assert!(
-        said.contains("If you've finished what you were doing"),
+        said.contains("If you've finished what the person asked"),
         "{said}"
     );
-    assert!(said.contains("what: worktree, with the branch it'll merge into"));
-    assert_eq!(done(&app, "s").await.unwrap(), "", "once for its last edit");
+    assert!(said.contains("hand_over tool, once: the branch it'll merge into as base"));
+    assert!(said.contains("If you haven't finished, say so in a line"));
+    assert_eq!(done(&app, "s").await.unwrap(), "", "once");
+    // It said it isn't finished, and works on: more edits, more turns, and
+    // nothing more till it hands this work over.
+    for _ in 0..3 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        edit("s").await;
+        assert_eq!(
+            done(&app, "s").await.unwrap(),
+            "",
+            "once for the piece of work"
+        );
+    }
 
-    // It shows it, then commits, pushes and asks for it to be merged:
-    // nothing changed since it was shown, so nothing's opened again.
+    // It hands it over, then commits, pushes and asks for it to be merged:
+    // nothing changed since, so it isn't asked again.
     {
         let mut conn = app.db.acquire().await.unwrap();
         kelve_store::reader::open(&mut conn, "change", &dir_s, "", "since main", "Retries")
@@ -190,7 +202,8 @@ async fn work_done_is_shown_once_and_the_same_thing_is_brought_up_to_date() {
         assert_eq!(after(&app, "s", &handover).await.unwrap(), "", "{command}");
     }
 
-    // Edited again after it was shown: shown again, as the same thing.
+    // Edited again after it was handed over: a new piece of work, asked
+    // about once, handed over as the same thing.
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     std::fs::write(
         dir.join("src/retry.rs"),
@@ -202,7 +215,7 @@ async fn work_done_is_shown_once_and_the_same_thing_is_brought_up_to_date() {
         done(&app, "s")
             .await
             .unwrap()
-            .contains("brought up to date")
+            .contains("brings the same work up to date")
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -230,10 +243,10 @@ async fn work_outside_a_repository_has_nothing_to_hand_over() {
             .unwrap();
     }
 
-    // Its turn ends: it isn't told to show anything.
+    // Its turn ends: it isn't told to hand anything over.
     assert_eq!(done(&app, "t").await.unwrap(), "");
 
-    // Asked to, kelve shows neither its files nor the folder.
+    // Asked to, kelve takes neither its files nor the folder.
     for asked in [
         json!({ "what": "files", "paths": [dir.join("src/retry.py").display().to_string()], "agent": "stand-in-agent" }),
         json!({ "what": "worktree", "path": dir_s, "agent": "stand-in-agent" }),
@@ -305,7 +318,7 @@ async fn what_another_agent_writes_around_a_worktree_isnt_this_ones_work() {
     let pause = || tokio::time::sleep(std::time::Duration::from_millis(20));
 
     // Another agent edits the project's README while this one, in the
-    // worktree, runs a command: it isn't this agent's, so nothing to show.
+    // worktree, runs a command: it isn't this agent's, so nothing to hand over.
     say("prompt", "").await;
     pause().await;
     std::fs::write(main.join("README.md"), "# Ledger\n\nRetries.\n").unwrap();
@@ -317,7 +330,7 @@ async fn what_another_agent_writes_around_a_worktree_isnt_this_ones_work() {
     std::fs::write(wt.join("README.md"), "# Ledger\n\nWaits between tries.\n").unwrap();
     say("ran", "cat > README.md <<'EOF'").await;
     let said = say("end", "").await;
-    assert!(said.contains("show them it in kelve"), "{said}");
+    assert!(said.contains("hand your work over now"), "{said}");
 
     let _ = std::fs::remove_dir_all(&main);
 }

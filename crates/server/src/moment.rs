@@ -3,11 +3,11 @@
 //! then. As the person sends a message: what they said, kept short with
 //! secrets stripped, to catch what they corrected. As the agent reads or
 //! edits a file, or writes one through its shell: which files it touched,
-//! so kelve knows what work it did. As it opens something in kelve: that
+//! so kelve knows what work it did. As it hands work over in kelve: that
 //! its session did, and the handover made then is its session's. As it
 //! commits: what the person changed in work it handed over (`handover`).
-//! As it hands work over, or its turn ends: to show the work in kelve
-//! (`handoff`). Through it all, the person's skills, as they apply
+//! As it commits, or its turn ends: to hand the work over in kelve, once
+//! for each piece of work (`handoff`). Through it all, the person's skills, as they apply
 //! (`agent_loop::deliver`), and what checks of them found, once
 //! (`home::checks_for_agent`). For an agent that can't be given text at the
 //! moment (Antigravity), what's kept for it.
@@ -48,7 +48,7 @@ pub struct MomentIn {
     /// Work the command handed over, when it did.
     #[serde(default)]
     pub handover: Option<kelve_core::hook::Handover>,
-    /// What it opened in kelve, by its number.
+    /// What it handed over in kelve, by its number.
     #[serde(default)]
     pub opened: Option<i64>,
     /// For `prompt`: what the person sent, when the agent's event says.
@@ -86,7 +86,7 @@ pub async fn moment(
         return Ok(Json(MomentOut::default()));
     }
     let agent = m.agent.as_deref().unwrap_or_default().trim();
-    // It opened something in kelve: kept for its session, and nothing more.
+    // It handed work over in kelve: kept for its session, and nothing more.
     if m.what == "opened" {
         kept(&app, session, "opened", agent).await?;
         if let Some(id) = m.opened {
@@ -173,7 +173,8 @@ pub async fn moment(
             None => String::new(),
         },
         // The turn ends, or, for an agent that can't say so, the person
-        // writes again: work it did, to show if it's done.
+        // writes again: work it did, to hand over if it's finished. Never
+        // kelve's jobs: only kelve's jobs session does those.
         "end" | "prompt" => {
             if let Some(said) = m.prompt.as_deref().filter(|_| m.what == "prompt") {
                 kept_message(&app, session, agent, &cwd, said).await?;
@@ -182,17 +183,24 @@ pub async fn moment(
                 crate::agent_loop::learn::on_message(&app, session, &root, said).await?;
             }
             // The agent loop's: the skills the session starts with, as it
-            // does; and, as its turn ends, the jobs waiting for it.
-            let skills = match m.what.as_str() {
-                "prompt" => crate::agent_loop::deliver::at_prompt(&app, session, &cwd).await?,
-                _ => crate::agent_loop::deliver::waiting(&app, session).await?,
+            // does; and what checks found, for the agent to tell them.
+            let (skills, checks) = match m.what.as_str() {
+                "prompt" => (
+                    crate::agent_loop::deliver::at_prompt(&app, session, &cwd).await?,
+                    crate::home::checks_for_agent(&app).await?,
+                ),
+                _ => (String::new(), String::new()),
             };
-            // What checks found, for the agent to tell them, as they write.
-            let checks = match m.what.as_str() {
-                "prompt" => crate::home::checks_for_agent(&app).await?,
-                _ => String::new(),
+            // Work to hand over: as the turn ends, for an agent that says
+            // so; else as the person writes again.
+            let ends_turns = kelve_core::hook::Agent::parse(agent)
+                .is_some_and(kelve_core::hook::Agent::says_when_turns_end);
+            let hand_over = if m.what == "end" || !ends_turns {
+                crate::handoff::done(&app, session).await?
+            } else {
+                String::new()
             };
-            joined([checks, skills, crate::handoff::done(&app, session).await?])
+            joined([checks, skills, hand_over])
         }
         "failed" => {
             shell_writes(&app, session, read_root.as_deref(), before).await?;
@@ -207,7 +215,8 @@ pub async fn moment(
         }
         _ => String::new(),
     };
-    // Work handed over: shown in kelve, if it hasn't been.
+    // Work committed, pushed or put up for review: handed over in kelve, if
+    // it hasn't been.
     let text = match &m.handover {
         Some(h) => joined([text, crate::handoff::after(&app, session, h).await?]),
         None => text,

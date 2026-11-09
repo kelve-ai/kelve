@@ -922,9 +922,9 @@ async function story() {
   if (held) say(`  kelve’s hook, as the turn ends: ${held.split('\n')[0].slice(0, 160)}`)
 
   step('It hands the work over in kelve, and writes the debrief kelve asks for.')
-  const opened = await mcp.call('open', { what: 'change', path: '.', title: c.title, said: c.said })
+  const opened = await mcp.call('hand_over', { what: 'change', path: '.', title: c.title, said: c.said })
   const only = Number(/giving for: (\d+)/.exec(opened)?.[1] ?? 0) || undefined
-  say(`  open → ${opened.split('. ')[0]}.`)
+  say(`  hand_over → ${opened.split('. ')[0]}.`)
   await work(live, only)
 
   const me = person(await session())

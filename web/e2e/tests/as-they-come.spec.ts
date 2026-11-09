@@ -1,7 +1,8 @@
-// kelve's jobs as they come: an agent left open runs `kelve wait` in the
-// background, which ends when one of kelve's jobs is waiting, as something the
-// person asks for in the browser, saying how to do it; the agent takes it as
-// one doing jobs as they come. Its own kelve, so no other test's jobs wake it.
+// kelve's jobs session: a session of their agent the person leaves open runs
+// `kelve wait`, which ends when one of kelve's jobs is waiting, as something
+// the person asks for in the browser, saying how to do it; the session takes
+// it as one doing jobs as they come. Its own kelve, so no other test's jobs
+// wake it.
 
 import { spawn } from 'node:child_process'
 import { expect, test } from '@playwright/test'
@@ -38,7 +39,7 @@ test('kelve wait ends when you ask in the browser, the page says it starts in a 
     // Whatever the debrief left waiting is done first, so only what's asked below wakes it.
     for (let i = 0; i < 50 && (await doNext()); i++);
 
-    wait = spawn(fresh.kelve, ['wait', '--minutes', '1'], {
+    wait = spawn(fresh.kelve, ['wait', '--minutes', '1', '--agent', 'claude-code', '--model', 'stand-in'], {
       env: { ...process.env, KELVE_URL: fresh.base, KELVE_SECRET_FILE: fresh.secretFile, KELVE_DATA: fresh.dataDir, NO_COLOR: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -64,7 +65,7 @@ test('kelve wait ends when you ask in the browser, the page says it starts in a 
     expect(await ended).toBe(0)
     expect(said).toContain('1 of kelve’s jobs is waiting'.replace('’', "'"))
     expect(said).toContain('next_job, giving asTheyCome: true')
-    expect(said).toContain('run kelve wait in the background again')
+    expect(said).toContain('then run kelve wait again.')
     const job = await doNext()
     expect(job?.kind).toBe('research')
     // What it found lands in the page, in place of the line saying it would look.
@@ -75,11 +76,10 @@ test('kelve wait ends when you ask in the browser, the page says it starts in a 
   }
 })
 
-test('settings turn off kelve’s jobs in your sessions, and give /kelve-jobs and the words to do them by hand', async ({ page }) => {
+test('settings say how to start your jobs session, with /kelve-jobs or the words for any agent', async ({ page }) => {
   await signIn(page)
   await page.goto('/#/settings')
-  await expect(page.getByRole('switch', { name: 'Do kelve’s jobs in the sessions you work in' })).toBeChecked()
-  await expect(page.getByText('Or leave a session doing them', { exact: true })).toBeVisible()
-  await expect(page.getByText(/Type \/kelve-jobs in a Claude Code session you leave open/)).toBeVisible()
-  await expect(page.getByText('run `kelve wait` in the background, and each time it ends, do what it says.')).toBeVisible()
+  await expect(page.getByText('Your jobs session', { exact: true })).toBeVisible()
+  await expect(page.getByText(/type \/kelve-jobs in it, or tell it this/)).toBeVisible()
+  await expect(page.getByText('Do kelve’s jobs as they come.')).toBeVisible()
 })

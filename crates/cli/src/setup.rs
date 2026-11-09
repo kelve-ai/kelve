@@ -402,10 +402,11 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
                     chosen.shown,
                     chosen.agent.name()
                 ));
-                if chosen.agent.slash_command().is_some() {
-                    style::line(
-                        "✓ /kelve-jobs: type it in a Claude Code session you leave open, and it does kelve’s jobs as they come. It comes out with the hook.",
-                    );
+                if let Some(command) = chosen.agent.jobs_command() {
+                    style::line(&format!(
+                        "✓ {command}: type it in a {} session you leave open, and that session does kelve’s jobs as they come. It comes out with the hook.",
+                        chosen.shown
+                    ));
                 }
             }
             Err(e) => style::line(&e),

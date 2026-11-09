@@ -163,6 +163,18 @@ pub async fn writing(conn: &mut Conn, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// The agent set the debrief's job aside: it isn't being written, and waits.
+pub async fn not_writing(conn: &mut Conn, id: i64) -> Result<()> {
+    sqlx::query(
+        "update debriefs set state = 'waiting', updated_at = ? where id = ? and state = 'writing'",
+    )
+    .bind(now())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// The agent's debrief passed kelve's checks: kept, ready to read.
 pub async fn written(
     conn: &mut Conn,

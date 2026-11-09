@@ -44,16 +44,57 @@ pub struct App {
     working: std::sync::atomic::AtomicUsize,
     /// When a tab last said it's open, and what's handed over for one to show.
     tabs: std::sync::Mutex<Tabs>,
-    /// The agent doing kelve's jobs as they come, by the id its `kelve wait`
-    /// gives, and when it last asked whether any wait: one at a time.
-    waiter: std::sync::Mutex<Option<(String, std::time::Instant)>>,
+    /// kelve's jobs session, as `kelve wait` keeps it up: one at a time.
+    jobs: std::sync::Mutex<Jobs>,
     /// The repositories read for exploring the code beside a debrief.
     pub code: crate::code::Indexes,
 }
 
-/// How long after `kelve wait` last asked an agent is taken to be waiting
-/// for kelve's jobs: it asks every two seconds.
-const WAITER_GONE: std::time::Duration = std::time::Duration::from_secs(15);
+/// How long after kelve last heard from its jobs session it's taken to be
+/// doing kelve's jobs still: `kelve wait` asks every two seconds, and ends
+/// within minutes to be run again; between, the session does a job, which
+/// it may hold ten minutes without a word (`asks::LEASE_MS`) and calls kelve
+/// as it takes and hands in. A quarter of an hour covers that gap.
+const JOBS_SESSION_GONE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// kelve's jobs session: the one session the person started to do kelve's
+/// jobs, as `kelve wait` named it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobsSession {
+    /// Who it is, from the agent and its session or folder: the same each
+    /// time it runs `kelve wait`.
+    pub key: String,
+    pub agent: String,
+    pub model: Option<String>,
+    /// The folder it runs in.
+    pub folder: String,
+    /// When it started, and when kelve last heard from it, in ms since 1970.
+    pub since: i64,
+    pub seen_at: i64,
+    /// Its session of kelve's tools, once it took a job saying it's doing
+    /// them as they come: its later calls are its own too.
+    pub tools: Option<String>,
+}
+
+/// The jobs session, and the one before it, when a newer took its place:
+/// that one is told to stop.
+#[derive(Debug, Default)]
+struct Jobs {
+    session: Option<JobsSession>,
+    seen: Option<std::time::Instant>,
+    replaced: Option<String>,
+    /// The day kelve last had a working session tell the person how to
+    /// start one, when none was.
+    told_how: Option<chrono::NaiveDate>,
+}
+
+impl Jobs {
+    fn active(&self) -> Option<&JobsSession> {
+        self.session
+            .as_ref()
+            .filter(|_| self.seen.is_some_and(|at| at.elapsed() < JOBS_SESSION_GONE))
+    }
+}
 
 /// The tabs kelve has open in the person's browser, as far as it can tell. A
 /// tab out of sight closes its stream, as browsers allow so few of them, so
@@ -132,26 +173,35 @@ impl App {
             hand_off: OnceLock::new(),
             working: std::sync::atomic::AtomicUsize::new(0),
             tabs: std::sync::Mutex::default(),
-            waiter: std::sync::Mutex::default(),
+            jobs: std::sync::Mutex::default(),
             code: crate::code::Indexes::default(),
         }))
     }
 
-    /// An agent doing kelve's jobs as they come asked whether any wait, as
-    /// `id`: it's the one waiting, unless another is, and then it's told so.
-    /// A page that's open hears when one comes.
-    pub fn waiter_seen(&self, id: &str) -> bool {
+    /// A session's `kelve wait` asked whether any of kelve's jobs wait: it's
+    /// kelve's jobs session now, the newest taking the place of any before
+    /// it, unless it's the one a newer took the place of, which is told
+    /// another is (false). A page that's open hears when one comes.
+    pub fn jobs_session_seen(&self, who: JobsSession) -> bool {
         let (came, mine) = {
-            let mut seen = self.waiter.lock().unwrap_or_else(|p| p.into_inner());
-            let here = seen.as_ref().filter(|(_, at)| at.elapsed() < WAITER_GONE);
-            match here {
-                Some((other, _)) if other != id => (false, false),
-                Some(_) => {
-                    *seen = Some((id.to_string(), std::time::Instant::now()));
+            let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+            let active = jobs.active().cloned();
+            match active {
+                Some(now) if now.key == who.key => {
+                    jobs.session = Some(JobsSession {
+                        model: who.model.or(now.model),
+                        seen_at: who.seen_at,
+                        tools: now.tools.clone(),
+                        ..now
+                    });
+                    jobs.seen = Some(std::time::Instant::now());
                     (false, true)
                 }
-                None => {
-                    *seen = Some((id.to_string(), std::time::Instant::now()));
+                Some(_) if jobs.replaced.as_deref() == Some(who.key.as_str()) => (false, false),
+                active => {
+                    jobs.replaced = active.map(|a| a.key);
+                    jobs.session = Some(who);
+                    jobs.seen = Some(std::time::Instant::now());
                     (true, true)
                 }
             }
@@ -162,14 +212,53 @@ impl App {
         mine
     }
 
-    /// Whether an agent is doing kelve's jobs as they come: `kelve wait`
-    /// asked lately.
-    pub fn waiter_here(&self) -> bool {
-        self.waiter
+    /// kelve heard from its jobs session as it took or handed in a job,
+    /// through its session of kelve's tools, when it says.
+    pub fn jobs_session_heard(&self, tools: Option<&str>) {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+        if jobs.active().is_some() {
+            jobs.seen = Some(std::time::Instant::now());
+            if let Some(s) = jobs.session.as_mut() {
+                s.seen_at = kelve_store::now();
+                if let Some(t) = tools {
+                    s.tools = Some(t.to_string());
+                }
+            }
+        }
+    }
+
+    /// kelve's jobs session, when one is doing kelve's jobs now.
+    pub fn jobs_session(&self) -> Option<JobsSession> {
+        self.jobs
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .as_ref()
-            .is_some_and(|(_, at)| at.elapsed() < WAITER_GONE)
+            .active()
+            .cloned()
+    }
+
+    /// The latest jobs session, active or not, since kelve started.
+    pub fn jobs_session_latest(&self) -> Option<JobsSession> {
+        self.jobs
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .session
+            .clone()
+    }
+
+    /// Whether a jobs session is doing kelve's jobs now.
+    pub fn jobs_session_here(&self) -> bool {
+        self.jobs_session().is_some()
+    }
+
+    /// Whether to have a working session tell the person how to start a
+    /// jobs session: once a day, and only while none is.
+    pub fn tell_how_to_start_jobs(&self, today: chrono::NaiveDate) -> bool {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+        if jobs.active().is_some() || jobs.told_how == Some(today) {
+            return false;
+        }
+        jobs.told_how = Some(today);
+        true
     }
 
     /// Sets where sign-in links go, once.

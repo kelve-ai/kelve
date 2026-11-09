@@ -851,7 +851,6 @@ pub async fn settings(app: &Shared) -> ApiResult<AgentSettings> {
         connected: connected(app),
         debriefs: s.debriefs,
         skills_folder: s.skills_folder,
-        jobs_in_sessions: s.jobs_in_sessions,
         checks: s.checks,
         checks_a_week: s.checks_a_week,
         checks_this_week: this_week,
@@ -893,9 +892,6 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
             s.skills_folder = on;
             // The agent loop's: the links follow it.
             crate::agent_loop::links::follow_setting(app, on);
-        }
-        if let Some(on) = change_in.jobs_in_sessions {
-            s.jobs_in_sessions = on;
         }
         if let Some(c) = change_in.checks {
             s.checks = c;

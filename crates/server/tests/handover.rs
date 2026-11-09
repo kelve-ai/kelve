@@ -616,19 +616,21 @@ async fn an_agent_doing_jobs_as_they_come_leaves_the_debrief_to_the_one_that_han
             next(State(app), Agent, Json(asked)).await.unwrap().0
         }
     };
-    // `kelve wait` isn't woken for it, and the agent waiting takes nothing.
+    // `kelve wait` isn't woken for it, and the jobs session takes nothing:
+    // saying it's doing jobs as they come, or, as an older session's tools
+    // can't, naming nothing it's doing them for.
     let count = waiting(
         State(app.clone()),
         Agent,
-        axum::extract::Query(kelve_server::api::agent::WaiterIn {
-            waiter: "w1".into(),
-        }),
+        axum::extract::Query(jobs_session("waiting-agent", "/w/jobs")),
     )
     .await
     .unwrap()
     .0;
     assert_eq!(count["waiting"], 0);
     let taken = next_for(json!({ "agent": "waiting-agent", "asTheyCome": true })).await;
+    assert!(taken.is_none(), "{taken:?}");
+    let taken = next_for(json!({ "agent": "waiting-agent" })).await;
     assert!(taken.is_none(), "{taken:?}");
     // The agent that handed it over takes it, as open told it to.
     let taken = next_for(json!({ "agent": "stand-in-agent", "for": opened.id })).await;
@@ -637,26 +639,56 @@ async fn an_agent_doing_jobs_as_they_come_leaves_the_debrief_to_the_one_that_han
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Who `kelve wait` says is asking: an agent, in a folder.
+fn jobs_session(agent: &str, folder: &str) -> kelve_server::api::agent::WaiterIn {
+    kelve_server::api::agent::WaiterIn {
+        agent: agent.into(),
+        model: Some("stand-in-model".into()),
+        folder: folder.into(),
+        ..Default::default()
+    }
+}
+
+/// A job kept for the agent, of a kind.
+fn job_of(key: &str, kind: &str) -> kelve_store::asks::New {
+    kelve_store::asks::New {
+        key: key.into(),
+        kind: kind.into(),
+        about: format!("About {key}"),
+        opened: None,
+        material: "{}".into(),
+        schema: "{}".into(),
+        resume_kind: "none".into(),
+        resume_key: None,
+        resume_payload: "{}".into(),
+        priority: 2,
+        follows: None,
+    }
+}
+
 #[tokio::test]
-async fn an_agent_waiting_for_jobs_is_seen_and_the_page_hears_it_came() {
+async fn kelves_jobs_session_is_seen_the_page_hears_it_came_and_a_newer_takes_its_place() {
     let app = common::kelve(None).await;
     let mut events = app.events.subscribe();
-    assert!(!app.waiter_here());
+    assert!(!app.jobs_session_here());
     let said = kelve_server::api::me::as_they_come(State(app.clone()), kelve_server::auth::Me)
         .await
         .0;
     assert_eq!(said["here"], false);
-    // `kelve wait` asks whether jobs wait: it's there, and an open page hears.
-    let _ = kelve_server::api::agent::waiting(
-        State(app.clone()),
-        Agent,
-        axum::extract::Query(kelve_server::api::agent::WaiterIn {
-            waiter: "w1".into(),
-        }),
-    )
-    .await
-    .unwrap();
-    assert!(app.waiter_here());
+    let ask = |agent: &str, folder: &str| {
+        let app = app.clone();
+        let who = jobs_session(agent, folder);
+        async move {
+            kelve_server::api::agent::waiting(State(app), Agent, axum::extract::Query(who))
+                .await
+                .unwrap()
+                .0
+        }
+    };
+    // `kelve wait` asks whether jobs wait: it's kelve's jobs session, and an
+    // open page hears.
+    ask("claude-code", "/w/one").await;
+    assert!(app.jobs_session_here());
     assert_eq!(
         events.try_recv().ok(),
         Some(kelve_core::views::ServerEvent::Agent)
@@ -665,74 +697,151 @@ async fn an_agent_waiting_for_jobs_is_seen_and_the_page_hears_it_came() {
         .await
         .0;
     assert_eq!(said["here"], true);
-    // Asking again says nothing new.
-    let _ = kelve_server::api::agent::waiting(
-        State(app.clone()),
-        Agent,
-        axum::extract::Query(kelve_server::api::agent::WaiterIn {
-            waiter: "w1".into(),
-        }),
-    )
-    .await
-    .unwrap();
+    // Asking again, as each `kelve wait` ends and is run again, is the same
+    // session, and says nothing new.
+    ask("claude-code", "/w/one").await;
     assert!(events.try_recv().is_err());
-    // Another session's kelve wait is told one waits already, and isn't counted.
-    let other = kelve_server::api::agent::waiting(
-        State(app.clone()),
-        Agent,
-        axum::extract::Query(kelve_server::api::agent::WaiterIn {
-            waiter: "w2".into(),
-        }),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert_eq!(other["another"], true);
+    // A session the person starts later is kelve's jobs session now; the one
+    // before is told so when it asks again.
+    assert_ne!(ask("codex", "/w/two").await["another"], true);
+    assert_eq!(ask("claude-code", "/w/one").await["another"], true);
+    let session = app.jobs_session().unwrap();
+    assert_eq!(
+        (session.agent.as_str(), session.folder.as_str()),
+        ("codex", "/w/two")
+    );
 }
 
 #[tokio::test]
-async fn a_session_handing_over_is_told_to_wait_for_jobs_while_none_does() {
+async fn the_jobs_session_shows_what_its_doing_and_what_it_did_today() {
+    use kelve_server::agent::{self, Caller};
+    let app = common::kelve(None).await;
+    let view = |app: Shared| async move {
+        kelve_server::api::me::jobs_session(State(app), kelve_server::auth::Me)
+            .await
+            .unwrap()
+            .0
+    };
+    let none = view(app.clone()).await;
+    assert!(!none.active && none.agent.is_none() && none.today.is_empty());
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::asks::add(&mut conn, &job_of("check", "compare"))
+            .await
+            .unwrap();
+        kelve_store::asks::add(&mut conn, &job_of("learn", "learn"))
+            .await
+            .unwrap();
+    }
+    let _ = kelve_server::api::agent::waiting(
+        State(app.clone()),
+        Agent,
+        axum::extract::Query(jobs_session("claude-code", "/w/kelve-jobs")),
+    )
+    .await
+    .unwrap();
+    // Learning comes before the check, though asked for after it. The
+    // session sets it aside, then takes the check.
+    let caller = Caller {
+        agent: "claude-code".into(),
+        as_they_come: true,
+        ..common::caller()
+    };
+    let learn = agent::next(&app, &caller).await.unwrap().unwrap();
+    assert_eq!(learn.kind, "learn");
+    let why = "It needs the person's words, which aren't here.";
+    agent::set_aside(&app, &caller, learn.job, why)
+        .await
+        .unwrap();
+    let check = agent::next(&app, &caller).await.unwrap().unwrap();
+    assert_eq!(check.kind, "compare");
+    let seen = view(app.clone()).await;
+    assert!(seen.active);
+    assert_eq!(seen.agent.as_deref(), Some("claude-code"));
+    assert_eq!(seen.model.as_deref(), Some("stand-in-model"));
+    assert_eq!(seen.folder.as_deref(), Some("kelve-jobs"));
+    let now = seen.now.expect("doing the check");
+    assert_eq!(
+        (now.job, now.came),
+        (check.job, kelve_core::views::JobCame::Doing)
+    );
+    assert_eq!(seen.today.len(), 1);
+    assert_eq!(seen.today[0].came, kelve_core::views::JobCame::SetAside);
+    assert_eq!(seen.today[0].why.as_deref(), Some(why));
+    // Set aside, it waits for another agent, not this session, which is
+    // told why.
+    assert_eq!(seen.waiting, 0);
+    let other = Caller {
+        agent: "codex".into(),
+        session: Some("another".into()),
+        ..common::caller()
+    };
+    assert!(
+        agent::set_aside(&app, &other, check.job, " ")
+            .await
+            .is_err(),
+        "why is asked for"
+    );
+    let again = agent::next(&app, &other).await.unwrap().unwrap();
+    assert_eq!(again.job, learn.job);
+    assert_eq!(again.set_aside.as_deref(), Some(why));
+    // A kind kelve has no job of is turned away.
+    let lunch = Caller {
+        kind: Some("lunch".into()),
+        ..other
+    };
+    assert!(agent::next(&app, &lunch).await.is_err());
+}
+
+#[tokio::test]
+async fn with_jobs_waiting_and_no_jobs_session_the_agent_handing_over_says_how_to_start_one_once_a_day()
+ {
     let (dir, app, _) = handed_over().await;
-    let hand_over = |agent: &str| {
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::asks::add(&mut conn, &job_of("learn", "learn"))
+            .await
+            .unwrap();
+    }
+    let hand_over = || {
         serde_json::from_value::<OpenIn>(json!({
             "what": "worktree",
             "path": dir.display().to_string(),
             "base": "main",
             "title": "The work",
             "said": "It works.",
-            "agent": agent,
+            "agent": "claude-code",
         }))
         .unwrap()
     };
-    // Claude Code, with no session waiting: told to.
-    let o = open(State(app.clone()), Agent, Json(hand_over("claude-code")))
+    let o = open(State(app.clone()), Agent, Json(hand_over()))
         .await
         .unwrap()
         .0;
-    assert!(o.wait);
-    // An agent a finished background command doesn't wake: not.
-    let o = open(State(app.clone()), Agent, Json(hand_over("codex")))
+    assert!(o.jobs_waiting.is_some_and(|n| n >= 1), "{o:?}");
+    // Once a day.
+    let o = open(State(app.clone()), Agent, Json(hand_over()))
         .await
         .unwrap()
         .0;
-    assert!(!o.wait);
-    // Another session waits already: not.
-    assert!(app.waiter_seen("elsewhere"));
-    let o = open(State(app.clone()), Agent, Json(hand_over("claude-code")))
-        .await
-        .unwrap()
-        .0;
-    assert!(!o.wait);
+    assert_eq!(o.jobs_waiting, None);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
-async fn with_the_setting_off_no_session_is_told_to_wait() {
+async fn with_a_jobs_session_doing_them_no_one_is_told_how_to_start_one() {
     let (dir, app, _) = handed_over().await;
-    app.update_settings(|s| {
-        s.jobs_in_sessions = false;
-        Ok(())
-    })
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::asks::add(&mut conn, &job_of("learn", "learn"))
+            .await
+            .unwrap();
+    }
+    let _ = kelve_server::api::agent::waiting(
+        State(app.clone()),
+        Agent,
+        axum::extract::Query(jobs_session("claude-code", "/w/jobs")),
+    )
     .await
     .unwrap();
     let asked: OpenIn = serde_json::from_value(json!({
@@ -748,6 +857,6 @@ async fn with_the_setting_off_no_session_is_told_to_wait() {
         .await
         .unwrap()
         .0;
-    assert!(!o.wait);
+    assert_eq!(o.jobs_waiting, None);
     let _ = std::fs::remove_dir_all(&dir);
 }

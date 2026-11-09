@@ -200,11 +200,11 @@ pub async fn stop() -> anyhow::Result<()> {
     )
 }
 
-/// What handing work over came to, for the agent: "kelve is showing the
-/// person Retries."
+/// What handing work over came to, for the agent: "You've handed Retries
+/// over in kelve."
 pub(crate) fn opened_line(o: &serde_json::Value) -> String {
     format!(
-        "kelve is showing the person {}.",
+        "You've handed {} over in kelve.",
         o["title"].as_str().unwrap_or("your work")
     )
 }
@@ -235,14 +235,14 @@ mod tests {
     }
 
     #[test]
-    fn the_agent_is_told_what_kelve_shows() {
+    fn the_agent_is_told_what_it_handed_over() {
         assert_eq!(
             opened_line(&serde_json::json!({ "title": "Retries" })),
-            "kelve is showing the person Retries."
+            "You've handed Retries over in kelve."
         );
         assert_eq!(
             opened_line(&serde_json::json!({})),
-            "kelve is showing the person your work."
+            "You've handed your work over in kelve."
         );
     }
 }

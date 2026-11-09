@@ -180,6 +180,9 @@ pub struct Job {
     pub answer_shape: Value,
     /// How many more jobs are waiting after this one.
     pub waiting: i64,
+    /// Why the agent that last set it aside couldn't do it properly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_aside: Option<String>,
 }
 
 /// Who's asking: the agent, as it named itself to `kelve mcp`, and the
@@ -205,6 +208,16 @@ pub struct Caller {
     /// over (`asks::DEBRIEF_HELD_MS`).
     #[serde(default)]
     pub as_they_come: bool,
+    /// Its session, as `kelve mcp` names it, one for each of the agent's
+    /// sessions: a job it set aside isn't given it again for a while.
+    #[serde(default)]
+    pub session: Option<String>,
+    /// The kind of job it chose: `learn`, say. Only that kind comes.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// The job it chose, by its number: only that one comes, if it waits.
+    #[serde(default)]
+    pub choose: Option<i64>,
 }
 
 impl Caller {
@@ -265,20 +278,96 @@ pub async fn next_after(
     after: asks::After<'_>,
 ) -> ApiResult<Option<Job>> {
     hello(app, caller).await?;
+    let name = caller.name();
+    let jobs = app.jobs_session();
+    let taker = taker(app, caller, &name, jobs.as_ref())?;
     let mut conn = app.db.acquire().await?;
-    let Some(row) = asks::take_for(
-        &mut conn,
-        &caller.name(),
-        caller.only,
-        caller.as_they_come,
-        after,
-    )
-    .await?
-    else {
+    let Some(row) = asks::take_for(&mut conn, &taker, after).await? else {
         return Ok(None);
     };
     drop(conn);
     Ok(Some(job_of(app, row).await?))
+}
+
+/// Who's taking a job, as the store chooses one for them. kelve's jobs
+/// session says it's doing jobs as they come, and its later calls through
+/// the same session of kelve's tools are its own: what it takes is kept as
+/// its own, to show what it's doing and did. While one is active, an agent
+/// that names nothing it's doing jobs for leaves a debrief just asked for,
+/// as the jobs session does: an older session's tools can't say they're
+/// doing jobs as they come (`asTheyCome`), and the agent that handed work
+/// over names it, by its number, to write its debrief.
+fn taker<'a>(
+    app: &Shared,
+    caller: &'a Caller,
+    name: &'a str,
+    jobs: Option<&'a crate::state::JobsSession>,
+) -> ApiResult<asks::Taker<'a>> {
+    let kind = caller
+        .kind
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty());
+    if let Some(k) = kind
+        && !kelve_core::instructions::NAMES.contains(&k)
+    {
+        return Err(ApiError::bad_request(format!(
+            "kelve has no job of the kind {k}. Its kinds are {}.",
+            kelve_core::instructions::NAMES.join(", ")
+        )));
+    }
+    let tools = caller.session.as_deref().filter(|s| !s.is_empty());
+    let jobs_session =
+        jobs.filter(|j| caller.as_they_come || (tools.is_some() && j.tools.as_deref() == tools));
+    let as_they_come = jobs_session.is_some()
+        || caller.as_they_come
+        || (caller.only.is_none() && caller.choose.is_none() && jobs.is_some());
+    let session = match jobs_session {
+        Some(j) => {
+            app.jobs_session_heard(tools);
+            Some(j.key.as_str())
+        }
+        None => tools,
+    };
+    Ok(asks::Taker {
+        agent: name,
+        session,
+        only: caller.only,
+        as_they_come,
+        kind,
+        job: caller.choose,
+    })
+}
+
+/// Sets a job aside, as one the agent can't do properly, saying why: it
+/// waits for another agent, and isn't given this one's session again for a
+/// while. What it's for no longer shows as being written.
+pub async fn set_aside(app: &Shared, caller: &Caller, job: i64, why: &str) -> ApiResult<()> {
+    hello(app, caller).await?;
+    let why = kelve_core::text::clip(kelve_core::redact::redact(why).trim(), 300);
+    if why.is_empty() {
+        return Err(ApiError::bad_request(
+            "Say why you can't do it properly, in a line, so the next agent knows.",
+        ));
+    }
+    let name = caller.name();
+    let jobs = app.jobs_session();
+    let taker = taker(app, caller, &name, jobs.as_ref())?;
+    let mut conn = app.db.acquire().await?;
+    let row = asks::get(&mut conn, job).await?;
+    let set = match &row {
+        Some(_) => asks::set_aside(&mut conn, job, &taker, &why).await?,
+        None => false,
+    };
+    drop(conn);
+    let (true, Some(row)) = (set, row) else {
+        return Err(ApiError::conflict(
+            "That job isn't open any more. Take the next one with next_job.",
+        ));
+    };
+    crate::agent_loop::set_aside(app, &row).await;
+    app.publish(ServerEvent::Asks);
+    Ok(())
 }
 
 /// A job taken, as the agent is given it.
@@ -305,6 +394,7 @@ async fn job_of(app: &Shared, row: asks::Ask) -> ApiResult<Job> {
         ),
         answer_shape: serde_json::from_str(&row.schema).unwrap_or(Value::Null),
         waiting,
+        set_aside: row.aside_why,
     })
 }
 
@@ -402,6 +492,12 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
         .ok_or_else(|| {
             ApiError::conflict("That job isn't open any more. Take the next one with next_job.")
         })?;
+    if app
+        .jobs_session()
+        .is_some_and(|j| row.taken_by.as_deref() == Some(j.key.as_str()))
+    {
+        app.jobs_session_heard(None);
+    }
     let material: Value = serde_json::from_str(&row.material).unwrap_or(Value::Null);
     let shaped = shape(&row.kind, &material, &value, row.tries);
     if let Err(why) = shaped {

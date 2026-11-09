@@ -1,11 +1,13 @@
-//! Work shown as it's done: as the person's agent finishes its turn, having
-//! edited files kelve hasn't shown the person since, its hook says to show
-//! that work in kelve, if it's done and worth showing, which the agent
-//! decides; and when it commits, pushes or opens a pull request for work
-//! kelve hasn't shown, to show it then, once for each commit. Work shown
-//! since it was last edited is shown: a commit changes nothing in it. The
-//! agent shows its work as its branch since its base, committed or not, so
-//! showing it again brings the same thing up to date, never another.
+//! Work handed over as it's finished: as the person's agent ends its turn,
+//! having edited files it hasn't handed over in kelve since, its hook says
+//! to hand the work over, if it's finished, which the agent decides: once
+//! for each piece of work, from its first edit till it's handed over, so an
+//! agent that says it isn't finished hears no more of it while it works.
+//! And when it commits, pushes or opens a pull request for work it hasn't
+//! handed over, to hand it over then, once for each commit. Work handed over
+//! since it was last edited is handed over: a commit changes nothing in it.
+//! The agent hands over its branch since its base, committed or not, so
+//! handing it over again brings the same work up to date, never another.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -19,13 +21,14 @@ use crate::state::Shared;
 /// How many things opened lately are looked through for the work.
 const LATELY: i64 = 50;
 
-/// The commits the agent has been told to show, since kelve started: it's
+/// The commits the agent has been told to hand over, since kelve started: it's
 /// told once.
 static TOLD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
-/// The edit each session was last told, as a turn ended, to show the work
-/// of: it's told once for each.
-static TOLD_DONE: LazyLock<Mutex<HashMap<String, i64>>> = LazyLock::new(Default::default);
+/// Where each session was last told, as a turn ended, to hand its work
+/// over, and its last edit then: it's told once for each piece of work,
+/// till that's handed over.
+static TOLD_DONE: LazyLock<Mutex<HashMap<String, (String, i64)>>> = LazyLock::new(Default::default);
 
 /// A folder as the hook gives it, with a `~` for the home folder put right.
 pub fn at_home(path: &str) -> PathBuf {
@@ -38,20 +41,21 @@ pub fn at_home(path: &str) -> PathBuf {
     }
 }
 
-/// How the agent is told to show its work: the same thing each time, as
-/// it is now.
-const SHOW: &str = "with kelve's open tool, once, and a line on what you changed and why: what: worktree, with the branch it'll merge into as base, whether you're in a worktree or not and whether it's committed or not. It's the same thing in kelve each time you show it, brought up to date.";
+/// How the agent is told to hand its work over: the same each time, as it
+/// is now.
+const HOW: &str = "with kelve's hand_over tool, once: the branch it'll merge into as base, a short title, and a line on what you changed and why, whether you're in a worktree or not and whether it's committed or not. Handing it over again brings the same work up to date in kelve.";
 
-/// What kelve says after the agent handed work over: to show it in kelve,
-/// when kelve hasn't shown its commit, the branch named or else the one
-/// checked out, since it was made, nor anything there since `session` last
-/// edited it, and the agent hasn't been told already; else nothing.
+/// What kelve says after the agent committed, pushed or opened a pull
+/// request: to hand the work over in kelve, when its commit, the branch
+/// named or else the one checked out, wasn't handed over since it was made,
+/// nor anything there since `session` last edited it, and the agent hasn't
+/// been told already; else nothing.
 pub async fn after(app: &Shared, session: &str, handover: &Handover) -> ApiResult<String> {
     let Some(at) = handover.dir.as_deref().map(at_home) else {
         return Ok(String::new());
     };
-    // Shown since the agent last edited it there: committing it, pushing it
-    // or asking for it to be merged changes nothing the person hasn't seen.
+    // Handed over since the agent last edited it there: committing it,
+    // pushing it or asking for it to be merged changes nothing in kelve.
     let edit = {
         let mut conn = app.db.acquire().await?;
         kelve_store::moments::last_edit(&mut conn, session).await?
@@ -81,16 +85,17 @@ pub async fn after(app: &Shared, session: &str, handover: &Handover) -> ApiResul
         return Ok(String::new());
     }
     Ok(format!(
-        "You've handed this work over: show the person it in kelve now, {SHOW} Then carry on."
+        "You've committed or pushed work you haven't handed over in kelve: hand your work over now, {HOW} Then carry on."
     ))
 }
 
 /// What kelve says as the agent's turn ends, or, for an agent that can't say
 /// so, as the person writes again: when it edited files in a git repository
-/// and nothing has been opened in kelve in that folder since, to show the
-/// work if it's done and the person would want to see it, once for its last
-/// edit; else nothing. Outside a git repository there's no work to hand
-/// over.
+/// and hasn't handed work over in that folder since, to hand it over if it's
+/// finished, once for each piece of work; else nothing. The agent's answer,
+/// that it isn't finished, is the signal it isn't: kelve says no more till
+/// the work is handed over, and a commit, push or pull request asks again
+/// (`after`). Outside a git repository there's no work to hand over.
 pub async fn done(app: &Shared, session: &str) -> ApiResult<String> {
     let edit = {
         let mut conn = app.db.acquire().await?;
@@ -110,20 +115,32 @@ pub async fn done(app: &Shared, session: &str) -> ApiResult<String> {
     if !in_git {
         return Ok(String::new());
     }
-    if TOLD_DONE
+    // Told already of this piece of work: it's the same piece till it's
+    // handed over.
+    let told = TOLD_DONE
         .lock()
         .unwrap_or_else(|p| p.into_inner())
-        .insert(session.to_string(), edited)
-        == Some(edited)
+        .get(session)
+        .cloned();
+    if let Some((was, at)) = told
+        && overlap(Path::new(&was), Path::new(&root))
+        && !opened_since(app, &root, at).await?
     {
         return Ok(String::new());
     }
+    {
+        let mut told = TOLD_DONE.lock().unwrap_or_else(|p| p.into_inner());
+        if told.len() > 512 {
+            told.clear();
+        }
+        told.insert(session.to_string(), (root, edited));
+    }
     Ok(format!(
-        "You've changed files and haven't shown them in kelve since. If you've finished what you were doing and the person would want to see it, show them it in kelve now, {SHOW} If you haven't finished, or it isn't worth showing, carry on."
+        "You've changed files and haven't handed them over in kelve. If you've finished what the person asked, hand your work over now, {HOW} If you haven't finished, say so in a line and carry on: kelve won't ask again till you've handed this work over."
     ))
 }
 
-/// Whether anything was opened in kelve in `root`, or a folder around it,
+/// Whether work was handed over in kelve in `root`, or a folder around it,
 /// since `at`.
 async fn opened_since(app: &Shared, root: &str, at: i64) -> ApiResult<bool> {
     let lately = {
@@ -146,8 +163,8 @@ fn overlap(a: &Path, b: &Path) -> bool {
     a.starts_with(&b) || b.starts_with(&a)
 }
 
-/// Whether kelve showed the work at `commit` since it was made: something
-/// opened as a change or a worktree, whose head was that commit.
+/// Whether the work at `commit` was handed over since it was made: handed
+/// over as a change or a worktree, whose head was that commit.
 async fn shown(app: &Shared, commit: &str, made: i64) -> ApiResult<bool> {
     let lately = {
         let mut conn = app.db.acquire().await?;

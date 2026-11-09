@@ -101,10 +101,7 @@ function AgentSection({ example }: { example?: boolean }) {
       <Opt stack title="Debriefs" what={debriefs.what}>
         <Segmented label="Debriefs" options={DEBRIEFS} value={s.debriefs} onChange={(debriefs) => void set({ debriefs })} />
       </Opt>
-      <Opt title="Do kelve’s jobs in the sessions you work in" what={waiter ? 'A session is doing them now, as they come, without your asking.' : 'A Claude Code session that hands work over does what you ask for here as it comes, one session at a time.'}>
-        <Toggle label="Do kelve’s jobs in the sessions you work in" on={s.jobsInSessions} onChange={(jobsInSessions) => void set({ jobsInSessions })} />
-      </Opt>
-      <Opt stack title="Or leave a session doing them" what="Type /kelve-jobs in a Claude Code session you leave open. For another agent, give it this.">
+      <Opt stack title="Your jobs session" what={waiter ? 'A session of your agent is doing kelve’s jobs now, as they come.' : 'Start a session of your agent and leave it open for kelve’s jobs: type /kelve-jobs in it, or tell it this.'}>
         <CopyLine words text={AS_THEY_COME} />
       </Opt>
       <Opt title="Put your skills in each agent’s skills folder" what="So they work even when kelve isn’t running.">
