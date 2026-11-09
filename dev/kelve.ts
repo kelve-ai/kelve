@@ -97,7 +97,7 @@ const env = {
   KELVE_SECRET_FILE: join(home, 'secret'),
   KELVE_GRAPH_URL: graphUrl,
   KELVE_UTC_OFFSET_MINUTES: '0',
-  // Debriefs come as soon as they're written, not only in the evening.
+  // The day's debrief can come whenever you try it, not only in the evening.
   KELVE_EVENING_HOUR: '0',
   // The sandbox's own Claude Code settings, so kelve's hook never touches yours.
   KELVE_CLAUDE_DIR: join(home, 'claude'),

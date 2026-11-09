@@ -144,8 +144,6 @@ function Shell() {
 
 /** Where work handed over shows: its debrief, or the change file by file while it has none. */
 function handedOverAt(opened: Opened): string | null {
-  // Its debrief waits for the evening's: the work shows on home.
-  if (opened.debrief != null && opened.waits) return '#/'
   if (opened.debrief != null) return `#/debrief/${opened.debrief}`
   if (opened.handover != null) return `#/handover/${opened.handover}`
   return null

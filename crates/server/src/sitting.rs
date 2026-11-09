@@ -23,17 +23,6 @@ use crate::state::Shared;
 
 /// The sitting's address, in place of a debrief's number.
 pub const TODAY: &str = "today";
-
-/// Whether debriefs wait for the evening: once the person has sent one,
-/// work handed over during the day is offered for its debrief at the end of
-/// it, not as it comes. Their first comes straight away.
-pub async fn waits(app: &Shared) -> ApiResult<bool> {
-    if app.config.evening_now() {
-        return Ok(false);
-    }
-    let mut conn = app.db.acquire().await?;
-    Ok(kelve_store::sitting::any_sent(&mut conn).await?)
-}
 /// How far back debriefs waiting are read, in days: older choices have long
 /// faded, and only one can come back a day.
 const DAYS: i64 = 14;

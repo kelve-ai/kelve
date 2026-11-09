@@ -203,16 +203,15 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             "Not now",
         ));
     }
-    // The day's debrief: once a day, in the evening, its choices from every
-    // piece of work waiting, the best first. On the first day, and with one
-    // piece of work waiting, that piece's own debrief, as below. Until the
-    // evening, after the first day, debriefs wait for it.
+    // Each debrief is offered as it's ready, below. From the evening, with
+    // more than one piece of work's debrief still waiting, the day's debrief
+    // takes their place: their choices together, the best first. Not on the
+    // first day, until a debrief has been sent.
     drop(conn);
     let sitting = crate::sitting::summary(app).await?;
-    let waits = crate::sitting::waits(app).await?;
     let mut conn = app.db.acquire().await?;
     let first_day = !kelve_store::sitting::any_sent(&mut conn).await?;
-    let once_a_day = !first_day && !waits && sitting.works.len() >= 2;
+    let once_a_day = !first_day && app.config.evening_now() && sitting.works.len() >= 2;
     if once_a_day {
         let n = sitting.left;
         let pieces = sitting.works.len();
@@ -236,12 +235,8 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     // A debrief to go through.
     for d in debriefs.iter().filter(|d| d.state == "ready") {
         let ready = kelve_store::home::research_ready(&mut conn, d.id).await?;
-        // Its choices are the day's: waiting for the evening, in its sitting,
-        // ended today, or faded.
-        if !ready
-            && !first_day
-            && (waits || once_a_day || sitting.ended || !sitting.works.contains(&d.id))
-        {
+        // Its choices are the day's: in its sitting, ended today, or faded.
+        if !ready && !first_day && (once_a_day || sitting.ended || !sitting.works.contains(&d.id)) {
             continue;
         }
         let left = crate::debriefs::left(app, d.id).await?;

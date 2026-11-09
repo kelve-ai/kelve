@@ -292,7 +292,7 @@ async fn home_offers_one_debrief_a_day_of_every_piece_of_work_waiting() {
 }
 
 #[tokio::test]
-async fn after_the_first_day_debriefs_wait_for_the_evening() {
+async fn before_the_evening_each_debrief_comes_as_its_ready() {
     let mut config = kelve_server::config::test_config();
     // It's never the evening in this test.
     config.evening = 24;
@@ -308,23 +308,15 @@ async fn after_the_first_day_debriefs_wait_for_the_evening() {
         1_000,
     )
     .await;
-
-    // The first day: the first debrief comes straight away.
-    assert!(!sitting::waits(&app).await.unwrap());
-    let first = next(&app).await.unwrap();
-    assert_eq!(
-        first.to.as_deref(),
-        Some(format!("debrief/{progress}").as_str())
-    );
-
-    // After it, the day's work waits for the evening: nothing on home asks
-    // for a debrief, neither the day's nor a piece of work's own.
     not_the_first_day(&app).await;
-    assert!(sitting::waits(&app).await.unwrap());
-    assert!(
-        next(&app)
-            .await
-            .is_none_or(|n| n.kind != HomeAskKind::Debrief)
+
+    // Two pieces of work waiting, but it isn't the evening: the newest
+    // piece's own debrief, not the day's.
+    let n = next(&app).await.unwrap();
+    assert_eq!(n.title, "Debrief Show progress while downloading");
+    assert_eq!(
+        n.to.as_deref(),
+        Some(format!("debrief/{progress}").as_str())
     );
 }
 

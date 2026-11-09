@@ -32,9 +32,4 @@ handover: number | null,
 /**
  * And its debrief, once there is one: where the app shows it.
  */
-debrief: number | null, 
-/**
- * Its debrief waits for the day's, in the evening: the app shows home,
- * where the work has come, rather than the debrief.
- */
-waits: boolean, };
+debrief: number | null, };

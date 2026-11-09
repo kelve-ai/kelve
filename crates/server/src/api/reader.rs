@@ -91,8 +91,7 @@ pub async fn one(
 }
 
 /// What was handed over, with the handover kept for it and its debrief, if
-/// there are: where the web app shows it, unless the debrief waits for the
-/// evening.
+/// there are: where the web app shows it.
 async fn view_of(app: &Shared, open: &Open) -> ApiResult<Opened> {
     let mut view = open.view();
     if open.row.kind == "change" {
@@ -102,10 +101,6 @@ async fn view_of(app: &Shared, open: &Open) -> ApiResult<Opened> {
         {
             view.handover = Some(handover);
             view.debrief = debrief;
-        }
-        drop(conn);
-        if view.debrief.is_some() {
-            view.waits = crate::sitting::waits(app).await?;
         }
     }
     Ok(view)

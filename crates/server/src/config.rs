@@ -33,9 +33,9 @@ pub struct Config {
     pub endpoints: Endpoints,
     /// The person's time zone, as an offset from UTC: what "today" means.
     pub offset: FixedOffset,
-    /// The hour, in the person's time zone, from which the day's work is
-    /// offered for its debrief (`KELVE_EVENING_HOUR`, else 17): until then,
-    /// work handed over waits for it.
+    /// The hour, in the person's time zone, from which debriefs still waiting
+    /// from more than one piece of work become the day's debrief
+    /// (`KELVE_EVENING_HOUR`, else 17).
     pub evening: u32,
     /// Claude Code's folder, whose settings hold the hook that gives it the
     /// person's skills (`KELVE_CLAUDE_DIR`, else Claude Code's own
@@ -62,8 +62,9 @@ pub struct Config {
 /// kelve's hosted service.
 pub const REAL_GRAPH: &str = "https://graph.kelve.ai";
 
-/// The hour the day's work is offered for its debrief, unless set: 5pm, at
-/// the end of a working day rather than in the middle of it.
+/// The hour from which debriefs still waiting become the day's debrief,
+/// unless set: 5pm, at the end of a working day rather than in the middle
+/// of it.
 pub const EVENING: u32 = 17;
 
 impl std::fmt::Debug for Config {
@@ -251,8 +252,8 @@ impl Config {
         chrono::Utc::now().with_timezone(&self.offset).date_naive()
     }
 
-    /// Whether it's the evening yet, in the person's time zone: when the
-    /// day's work is offered for its debrief.
+    /// Whether it's the evening yet, in the person's time zone: when debriefs
+    /// still waiting become the day's debrief.
     pub fn evening_now(&self) -> bool {
         chrono::Utc::now().with_timezone(&self.offset).hour() >= self.evening
     }

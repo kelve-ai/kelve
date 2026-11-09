@@ -29,7 +29,6 @@ impl Open {
             agent: (!self.row.agent.is_empty()).then(|| self.row.agent.clone()),
             debrief: None,
             handover: None,
-            waits: false,
         }
     }
 
