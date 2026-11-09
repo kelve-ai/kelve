@@ -962,8 +962,7 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                     true,
                 );
             };
-            let body =
-                json!({ "job": job, "run": run, "agent": agent, "model": model, "path": here, "session": session });
+            let body = json!({ "job": job, "run": run, "agent": agent, "model": model, "path": here, "session": session });
             match kelve
                 .send(kelve.post("/api/agent/progress").json(&body))
                 .await
