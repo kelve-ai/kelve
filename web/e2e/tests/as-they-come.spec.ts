@@ -13,7 +13,7 @@ import { secret, signIn, world } from '../world'
 const caller = { agent: 'claude-code', model: 'stand-in', plan: 'pro', asTheyCome: true }
 
 test('kelve wait ends when you ask in the browser, and the agent left open does it', async ({ page, browserName }) => {
-  const port = Number(process.env.E2E_WAIT_PORT ?? 4691) + (browserName === 'webkit' ? 2 : 0)
+  const port = Number(process.env.E2E_WAIT_PORT ?? 4683) + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.wait-${browserName}.log` })
   const call = async <T>(path: string, body: unknown): Promise<T> => {
     const res = await fetch(`${fresh.base}${path}`, {
