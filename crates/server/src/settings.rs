@@ -79,7 +79,7 @@ impl Default for Settings {
             debriefs: DebriefsWhen::default(),
             skills_folder: true,
             checks: ChecksWhen::default(),
-            checks_a_week: 20,
+            checks_a_week: 100,
             first_skill: None,
             first_since: 0,
             put_off: Vec::new(),

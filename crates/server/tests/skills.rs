@@ -849,7 +849,7 @@ async fn never_offers_no_checks_and_says_so() {
         off.message,
         "Checks are off. To check new parts, turn them on in Settings, under Skill checks."
     );
-    assert_eq!(runs_used(&app).await, (0, 20));
+    assert_eq!(runs_used(&app).await, (0, 100));
 }
 
 #[tokio::test]

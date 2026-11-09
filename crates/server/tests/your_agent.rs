@@ -496,20 +496,20 @@ async fn settings_for_your_agent_and_for_checks() {
         s,
         json!({
             "connected": [], "debriefs": "worthOne", "skillsFolder": true,
-            "checks": "ask", "checksAWeek": 20, "checksThisWeek": 0,
+            "checks": "ask", "checksAWeek": 100, "checksThisWeek": 0,
         })
     );
     let s = k
         .json(
             "POST",
             "/api/settings/agent",
-            Some(json!({ "debriefs": "onlyAsked", "skillsFolder": false, "checks": "never", "checksAWeek": 40 })),
+            Some(json!({ "debriefs": "onlyAsked", "skillsFolder": false, "checks": "never", "checksAWeek": 200 })),
         )
         .await;
     assert_eq!(s["debriefs"], "onlyAsked");
     assert_eq!(s["skillsFolder"], false);
     assert_eq!(s["checks"], "never");
-    assert_eq!(s["checksAWeek"], 40);
+    assert_eq!(s["checksAWeek"], 200);
     assert_eq!(
         k.app.settings().debriefs,
         kelve_core::due::DebriefsWhen::OnlyAsked,
@@ -518,7 +518,7 @@ async fn settings_for_your_agent_and_for_checks() {
     let (_, why) = k
         .refused("POST", "/api/settings/agent", json!({ "checksAWeek": 0 }))
         .await;
-    assert!(why.contains("between 1 and 100"), "{why}");
+    assert!(why.contains("between 1 and 200"), "{why}");
 
     // Connected: the agents whose settings hold kelve's hook. Disconnecting
     // takes it out, and leaves the rest of their settings be.

@@ -1027,10 +1027,10 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
         })?;
     }
     if let Some(n) = change_in.checks_a_week
-        && !(1..=100).contains(&n)
+        && !(1..=200).contains(&n)
     {
         return Err(ApiError::bad_request(
-            "Choose between 1 and 100 check runs a week.",
+            "Choose between 1 and 200 check runs a week.",
         ));
     }
     app.update_settings(|s| {

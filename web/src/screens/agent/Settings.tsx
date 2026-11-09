@@ -42,6 +42,16 @@ const CHECKS: Array<{ value: ChecksWhen; label: string; what: string }> = [
   { value: 'never', label: 'Never', what: 'Parts of your skills stay not checked.' },
 ]
 
+/** The most runs a check of one part takes, as kelve keeps them for it (`skill_checks::RUNS_A_PART`): a screen, then a pair on up to six tasks. */
+const RUNS_A_PART = 13
+
+/** How many parts a week's runs check, at most: "seven parts". */
+const partsIn = (runs: number) => {
+  const n = Math.floor(runs / RUNS_A_PART)
+  const words = ['no parts', 'one part', 'two parts', 'three parts', 'four parts', 'five parts', 'six parts', 'seven parts', 'eight parts', 'nine parts']
+  return words[n] ?? `${n} parts`
+}
+
 /** The settings for your agent and for checks, and a way to change them. */
 function useAgentSettings(example?: boolean) {
   const loaded = useAgentLoad<AgentSettings>('/api/settings/agent', example ? EXAMPLE_SETTINGS : undefined, ['settings'])
@@ -127,10 +137,10 @@ function ChecksSection({ example }: { example?: boolean }) {
         <Segmented label="When to run checks" options={CHECKS} value={s.checks} onChange={(checks) => void set({ checks })} />
       </Opt>
       {s.checks !== 'never' && (
-        <Opt title="Runs a week, at most" what={`${s.checksThisWeek} of ${s.checksAWeek} used this week.`}>
+        <Opt title="Runs a week, at most" what={`About ${partsIn(s.checksAWeek)} a week at most, as a check takes up to ${RUNS_A_PART} runs. ${s.checksThisWeek} of ${s.checksAWeek} used this week.`}>
           <Segmented
             label="Runs a week, at most"
-            options={['20', '40', '80'].map((n) => ({ value: n, label: n }))}
+            options={['40', '100', '200'].map((n) => ({ value: n, label: n }))}
             value={String(s.checksAWeek)}
             onChange={(n) => void set({ checksAWeek: Number(n) })}
           />
