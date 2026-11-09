@@ -1,7 +1,7 @@
 //! A first debrief of work the agent did before kelve: found from git's own
-//! files in the folder it opened kelve from, offered through the agent the
-//! first time the person opens kelve, suggested on home, and asked for from
-//! there.
+//! files in the folder it opened kelve from, and in those Claude Code's own
+//! list of projects names, offered through the agent the first time the
+//! person opens kelve, suggested on home, and asked for from there.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -15,7 +15,19 @@ use kelve_engine::git::Which;
 use kelve_server::earlier;
 
 fn git(dir: &Path, args: &[&str]) {
-    let ran = std::process::Command::new("git")
+    git_at(dir, args, None);
+}
+
+/// Git, with its commits made at a time (seconds since 1970).
+fn git_at(dir: &Path, args: &[&str], at: Option<i64>) {
+    let mut command = std::process::Command::new("git");
+    if let Some(at) = at {
+        let date = format!("@{at} +0000");
+        command
+            .env("GIT_AUTHOR_DATE", &date)
+            .env("GIT_COMMITTER_DATE", &date);
+    }
+    let ran = command
         .args([
             "-c",
             "user.name=Test",
@@ -240,4 +252,153 @@ async fn with_nothing_found_the_agent_says_what_it_said_before_and_home_says_why
         "{}",
         next.sub
     );
+}
+
+/// A folder's path as Claude Code names its folder for it.
+fn claude_name(dir: &Path) -> String {
+    dir.display()
+        .to_string()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+/// Claude Code's folder for a project, with a transcript in it that kelve
+/// never reads.
+fn claude_worked(claude_dir: &Path, dir: &Path) -> std::path::PathBuf {
+    let it = claude_dir.join("projects").join(claude_name(dir));
+    std::fs::create_dir_all(&it).unwrap();
+    std::fs::write(it.join("a1.jsonl"), "{\"not\": \"read\"}\n").unwrap();
+    it
+}
+
+/// Seconds since 1970, `hours` ago.
+fn hours_ago(hours: i64) -> i64 {
+    Utc::now().timestamp() - hours * 3600
+}
+
+#[test]
+fn a_project_in_claude_codes_list_is_found_as_the_folder_it_names() {
+    let base = common::folder(&[
+        ("my-app/README.md", "# App\n"),
+        ("my/notes.md", "Not this one\n"),
+        ("my-app/.claude/worktrees/bold_pine/README.md", "# App\n"),
+    ]);
+    let app = base.join("my-app");
+    assert_eq!(
+        earlier::claude_folder(&claude_name(&app)),
+        Some(app.clone())
+    );
+    let worktree = app.join(".claude/worktrees/bold_pine");
+    assert_eq!(
+        earlier::claude_folder(&claude_name(&worktree)),
+        Some(worktree)
+    );
+    assert_eq!(
+        earlier::claude_folder(&claude_name(&base.join("gone"))),
+        None
+    );
+    assert_eq!(earlier::claude_folder("not-a-path"), None);
+}
+
+#[test]
+fn claude_codes_projects_are_taken_latest_first_and_only_where_theres_a_repository() {
+    let older = fetch();
+    let newer = fetch();
+    let plain = common::folder(&[("notes.md", "Notes\n")]);
+    let claude = common::folder(&[(".keep", "")]);
+    let at = |hours: i64| {
+        std::time::SystemTime::now() - std::time::Duration::from_secs(hours as u64 * 3600)
+    };
+    for (dir, hours) in [(&older, 48), (&newer, 2), (&plain, 1)] {
+        let it = claude.join("projects").join(claude_name(dir));
+        std::fs::create_dir_all(&it).unwrap();
+        std::fs::File::open(&it)
+            .unwrap()
+            .set_modified(at(hours))
+            .unwrap();
+    }
+    // One that's gone since.
+    std::fs::create_dir_all(claude.join("projects/-nowhere-at-all")).unwrap();
+
+    assert_eq!(
+        earlier::claude_worked_in(&claude, 5),
+        vec![newer.clone(), older]
+    );
+    assert_eq!(earlier::claude_worked_in(&claude, 1), vec![newer]);
+    assert!(earlier::claude_worked_in(&common::folder(&[(".keep", "")]), 5).is_empty());
+}
+
+#[tokio::test]
+async fn the_latest_work_wherever_claude_code_worked_is_offered_and_the_rest_listed() {
+    // fetch: a commit two days ago.
+    let fetch = fetch();
+    std::fs::write(fetch.join("retry.rs"), lines(30, "retry")).unwrap();
+    git(&fetch, &["add", "."]);
+    git_at(
+        &fetch,
+        &["commit", "-qm", "Retry failed downloads"],
+        Some(hours_ago(48)),
+    );
+
+    // sorter: a branch in a worktree of its own, an hour ago.
+    let base = common::folder(&[("sorter/README.md", "# Sorter\n")]);
+    let sorter = base.join("sorter");
+    git(&sorter, &["init", "-q", "-b", "main"]);
+    git(&sorter, &["add", "."]);
+    git_at(&sorter, &["commit", "-qm", "Start"], Some(hours_ago(72)));
+    let worktree = base.join("calm-oak");
+    git(
+        &sorter,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "by-size",
+            &worktree.display().to_string(),
+        ],
+    );
+    std::fs::write(worktree.join("size.rs"), lines(30, "size")).unwrap();
+    git(&worktree, &["add", "."]);
+    git_at(
+        &worktree,
+        &["commit", "-qm", "Sort by size"],
+        Some(hours_ago(1)),
+    );
+
+    let app = common::kelve(None).await;
+    let claude = app.config.claude_dir.clone();
+    claude_worked(&claude, &fetch);
+    claude_worked(&claude, &worktree);
+    claude_worked(&claude, &base.join("gone"));
+
+    // A new install: home already suggests the latest work, named for its
+    // project rather than its worktree, and lists the rest.
+    let home = kelve_server::home::view(&app).await.unwrap();
+    assert_eq!(home.earlier.len(), 2, "{:?}", home.earlier);
+    assert_eq!(home.earlier[0].title, "Sort by size");
+    assert_eq!(home.earlier[0].project, "sorter");
+    assert_eq!(home.earlier[0].sub, "The by-size branch, 1 file");
+    assert_eq!(home.earlier[1].title, "Retry failed downloads");
+    assert_eq!(home.earlier[1].project, "fetch");
+    assert_eq!(
+        home.next.unwrap().title,
+        "Debrief the latest work in sorter"
+    );
+
+    // "Open kelve" from fetch: the agent offers the latest, where it was.
+    let text = earlier::offer(&app, &fetch.display().to_string())
+        .await
+        .unwrap();
+    assert!(text.contains("“Sort by size”"), "{text}");
+    assert!(
+        text.contains(&format!("path: {}", worktree.display())),
+        "{text}"
+    );
+    assert!(text.contains("base: main"), "{text}");
+
+    // Either can be picked from home.
+    let id = earlier::ask(&app, &home.earlier[1].key).await.unwrap();
+    assert!(id > 0);
 }
