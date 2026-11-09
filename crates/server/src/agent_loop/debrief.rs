@@ -739,7 +739,7 @@ async fn keep_task(app: &Shared, h: &Handover, debrief: Option<i64>, root: &Path
     if start.is_empty() {
         return Ok(());
     }
-    let request = request_of(app, &h.session).await?;
+    let request = task_request(app, h, root, &start).await?;
     let mut conn = app.db.acquire().await?;
     store::keep_task(
         &mut conn,
@@ -754,6 +754,76 @@ async fn keep_task(app: &Shared, h: &Handover, debrief: Option<i64>, root: &Path
     )
     .await?;
     Ok(())
+}
+
+/// What a past task asks for: what the person asked that produced the work.
+/// For committed work, only what they said between its first commit and its
+/// last, as what they said after was about other things; with nothing said
+/// then, as for work from before kelve was installed, what its commits say
+/// they did. What isn't committed takes what they've said since its
+/// session's last debrief.
+async fn task_request(app: &Shared, h: &Handover, root: &Path, start: &str) -> ApiResult<String> {
+    if h.uncommitted || h.head.is_empty() {
+        return request_of(app, &h.session).await;
+    }
+    let (root, start_id, head_id) = (root.to_path_buf(), start.to_string(), h.head.clone());
+    let (span, commits) = tokio::task::spawn_blocking(move || {
+        let at = |spec: &str| kelve_engine::git::head(&root, spec).map(|(_, at)| at);
+        let span = at(&start_id).zip(at(&head_id));
+        (span, commits_between(&root, &start_id, &head_id))
+    })
+    .await
+    .unwrap_or((None, Vec::new()));
+    let said: Vec<String> = match span {
+        Some((from, to)) if !h.session.is_empty() => {
+            let mut conn = app.db.acquire().await?;
+            let since = store::last_sent(&mut conn, &h.session).await?.unwrap_or(0);
+            handovers::messages(&mut conn, &h.session, since.max(from))
+                .await?
+                .into_iter()
+                .filter(|m| m.at <= to + SAID_AFTER_MS)
+                .map(|m| m.text)
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    if !said.is_empty() {
+        return Ok(said.join("\n\n"));
+    }
+    Ok(commits.join("\n\n"))
+}
+
+/// How long after a work's last commit what the person says still counts as
+/// asking for it: a commit is often made as they answer.
+const SAID_AFTER_MS: i64 = 60_000;
+
+/// What a change's commits say they did, oldest first: each one's subject and
+/// body, from `head` back to, not including, `start`.
+fn commits_between(root: &Path, start: &str, head: &str) -> Vec<String> {
+    let Ok(history) = kelve_engine::git::history(root, "", 200) else {
+        return Vec::new();
+    };
+    let short = |id: &str, full: &str| !id.is_empty() && full.starts_with(id);
+    let mut out = Vec::new();
+    let mut taking = false;
+    for c in history {
+        if short(&c.id, head) {
+            taking = true;
+        }
+        if short(&c.id, start) {
+            break;
+        }
+        if taking {
+            let body = c.body.trim();
+            out.push(if body.is_empty() {
+                c.subject.clone()
+            } else {
+                format!("{}\n\n{body}", c.subject)
+            });
+        }
+    }
+    out.reverse();
+    out
 }
 
 /// What the person asked for in this piece of work: their messages in the
@@ -798,9 +868,26 @@ pub async fn in_session(app: &Shared, opened: i64, session: &str) -> ApiResult<(
             .bind(session)
             .fetch_all(&mut *app.db.acquire().await?)
             .await?;
-    let request = request_of(app, session).await?;
-    let mut conn = app.db.acquire().await?;
     for (h,) in handovers {
+        // What was asked for this work, by the same rule as when its past
+        // task was kept: what was said while it was done, or its commits.
+        let (row, start): (Option<Handover>, Option<String>) = {
+            let mut conn = app.db.acquire().await?;
+            let row = handovers::get(&mut conn, h).await?;
+            let start = sqlx::query_scalar("select start from past_tasks where handover = ?")
+                .bind(h)
+                .fetch_optional(&mut *conn)
+                .await?;
+            (row, start)
+        };
+        let request = match (row, start) {
+            (Some(row), Some(start)) => {
+                let root = Path::new(&row.root).to_path_buf();
+                task_request(app, &row, &root, &start).await?
+            }
+            _ => request_of(app, session).await?,
+        };
+        let mut conn = app.db.acquire().await?;
         if let Some(d) = store::debrief_of_handover(&mut conn, h).await? {
             store::debrief_session(&mut conn, d, session).await?;
             if !request.is_empty() {

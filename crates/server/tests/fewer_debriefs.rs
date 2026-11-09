@@ -493,3 +493,34 @@ async fn a_debrief_brought_up_to_date_by_one_commit_keeps_the_earlier_work() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn a_past_task_asks_for_what_its_commits_did_not_what_was_said_after() {
+    let dir = repo();
+    let app = common::kelve(None).await;
+    commit(
+        &dir,
+        "src/audit.rs",
+        &code("audit"),
+        "audit: keep every entry\n\nNothing is ever deleted from the ledger.",
+    );
+    // Said after the work was committed: about something else.
+    let mut said = moment_in("prompt", "s1", &dir, None);
+    said.prompt = Some("open kelve and tell me what you think of it".into());
+    at(&app, said).await;
+    let one = hand_over(&app, &dir, "main", "Kept every entry, I chose.", "s1").await;
+    let id = handed(&one).debrief.expect("a debrief");
+    let task = {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::checks::task_of_debrief(&mut conn, id)
+            .await
+            .unwrap()
+            .expect("a past task")
+    };
+    assert!(
+        task.request.contains("audit: keep every entry") && !task.request.contains("open kelve"),
+        "{}",
+        task.request
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
