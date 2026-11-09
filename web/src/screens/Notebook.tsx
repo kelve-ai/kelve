@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { type Extension, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { AskedView, DecisionView, IdeaView, TeachingView } from '../api/types'
+import { AsTheyCome } from '../ui/AsTheyCome'
 import { Prose } from '../ui/markdown'
 import { Writer, type WriterHandle } from '../ui/Writer'
 import '../styles/notebook.css'
@@ -88,7 +89,7 @@ function AnswerBody({ a, calls }: { a: Asked; calls: Calls }) {
       <div className="nb-found">
         <p className="nb-from">{a.state === 'ready' ? 'Explained in this code' : 'From the debrief'}</p>
         <Prose text={meaning} />
-        {a.explaining && <p className="nb-said">I’ll explain it in this code next time I work. To start now, tell me <span className="say-cmd">Do kelve’s jobs</span>.</p>}
+        {a.explaining && <p className="nb-said">I’ll explain it in this code next time I work. To start now, tell me <span className="say-cmd">Do kelve’s jobs</span>. <AsTheyCome me /></p>}
         <div className="nb-ans-acts">
           {a.state !== 'ready' && !a.explaining && <button type="button" className="nb-q-a" onClick={() => calls.explain(a.idea ?? '')}>Explain it in this code</button>}
           <button type="button" className="nb-q-a" onClick={() => calls.know(a.idea ?? '')}>I know this</button>
@@ -101,7 +102,7 @@ function AnswerBody({ a, calls }: { a: Asked; calls: Calls }) {
     return <p className="nb-said">I couldn’t look into this. <button type="button" className="nb-q-a" onClick={() => calls.forget(a)}>Take it away</button>, and ask again.</p>
   }
   if (!a.markdown) {
-    return <p className="nb-said">I’ll look into this next time I work. To start now, tell me <span className="say-cmd">Do kelve’s jobs</span>. <button type="button" className="nb-q-a" onClick={() => calls.forget(a)}>Never mind</button></p>
+    return <p className="nb-said">I’ll look into this next time I work. To start now, tell me <span className="say-cmd">Do kelve’s jobs</span>. <AsTheyCome me /> <button type="button" className="nb-q-a" onClick={() => calls.forget(a)}>Never mind</button></p>
   }
   return (
     <div className="nb-found">

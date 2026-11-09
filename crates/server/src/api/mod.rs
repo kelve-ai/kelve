@@ -3,8 +3,9 @@
 //! or kelve's own command line on this computer (`Agent`), which `kelve
 //! mcp` speaks for the person's coding agent. It can hand work over and
 //! learn whether the person sees it, take kelve's jobs and
-//! hand in their answers, see what's kept for it, and read the person's
-//! skills. It never reads what kelve keeps beyond a job's material.
+//! hand in their answers, see what's kept for it and how many wait, and
+//! read the person's skills. It never reads what kelve keeps beyond a job's
+//! material.
 
 pub mod agent;
 pub mod agent_loop;
@@ -65,6 +66,7 @@ pub fn router() -> Router<Shared> {
         .route("/agent/next", post(agent::next))
         .route("/agent/answer", post(agent::answer))
         .route("/agent/kept", get(agent::kept))
+        .route("/agent/waiting", get(agent::waiting))
         .route("/agent/hook", post(agent::hook_changed))
         .route("/agent/moment", post(crate::moment::moment))
         .route("/agent/skills", get(agent_loop::skills))

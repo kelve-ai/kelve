@@ -88,6 +88,20 @@ enum Command {
     },
     /// What's kept for your agent to do
     Kept,
+    /// Wait for kelve's jobs, for an agent you leave open to do them
+    ///
+    /// Ends when any are waiting, saying how many and how to do them, or
+    /// after an hour with none. Your agent runs it in the background, and
+    /// does them as it ends. Give an agent you leave open this:
+    ///
+    ///   Do kelve's jobs as they come: run `kelve wait` in the background,
+    ///   and each time it ends, do what it says.
+    #[command(verbatim_doc_comment)]
+    Wait {
+        /// How long to wait for a job, in minutes.
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=1440))]
+        minutes: u64,
+    },
     /// What kelve has for your agent now: what its hook runs
     ///
     /// Reads the event your agent gives it, and prints your skills as they
@@ -219,6 +233,7 @@ async fn main() -> std::process::ExitCode {
             ..
         } => jobs::done(job, &agent, model.as_deref(), only).await,
         Command::Kept => jobs::kept().await,
+        Command::Wait { minutes } => jobs::wait(minutes).await,
         Command::Setup { remove: true, .. } => skills_setup::remove().await,
         Command::Setup { agent, .. } => setup::setup(agent.as_deref()).await,
         Command::Hook {

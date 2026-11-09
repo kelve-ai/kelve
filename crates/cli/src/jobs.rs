@@ -1,5 +1,8 @@
 //! `kelve job`, `kelve job done` and `kelve kept`: kelve's work, for an agent
-//! that can't speak MCP, as JSON on the command line.
+//! that can't speak MCP, as JSON on the command line. And `kelve wait`, for an
+//! agent left open to do kelve's jobs as they come: it ends when there are
+//! some, and a background command that ends wakes the agent, as Claude
+//! Code's does, so it does them then, and costs nothing while none come.
 
 use std::io::Read;
 use std::time::Duration;
@@ -78,4 +81,116 @@ pub async fn kept() -> anyhow::Result<()> {
         _ => anstream::println!("Nothing's kept for your agent."),
     }
     Ok(())
+}
+
+/// How often `kelve wait` asks kelve whether jobs are waiting: a local call
+/// that costs nothing, and soon enough for someone who asked in the browser.
+const EVERY: Duration = Duration::from_secs(2);
+
+/// How long `kelve wait` keeps asking while kelve doesn't answer, as it
+/// restarts on a new version, before it says what's wrong.
+const UNANSWERED: Duration = Duration::from_secs(60);
+
+/// What `kelve wait` says when jobs are waiting. The agent reads it as it
+/// wakes, so it says the whole way to do them: each in a subagent of its
+/// own, which takes one, so the agent's own conversation stays short however
+/// long it's left open.
+pub fn waiting_line(n: i64) -> String {
+    let (waiting, start) = if n == 1 {
+        ("1 of kelve's jobs is waiting".to_string(), "a subagent")
+    } else {
+        (
+            format!("{n} of kelve's jobs are waiting"),
+            "a subagent for each",
+        )
+    };
+    format!(
+        "{waiting}. Start {start}, told: take one of kelve's jobs with next_job, giving asTheyCome: true; do it as it says; hand it in with hand_in, giving more: false. When they're done, run kelve wait in the background again."
+    )
+}
+
+/// What `kelve wait` says when none came in time.
+pub fn none_line(minutes: u64) -> String {
+    let within = if minutes == 60 {
+        "an hour".to_string()
+    } else if minutes == 1 {
+        "a minute".to_string()
+    } else {
+        format!("{minutes} minutes")
+    };
+    format!("None of kelve's jobs came in {within}. Run kelve wait in the background again.")
+}
+
+/// `kelve wait`: waits until at least one of kelve's jobs is waiting for an
+/// agent doing them as they come, and says how many and what to do; or, when
+/// none came within `minutes`, says to run it again.
+pub async fn wait(minutes: u64) -> anyhow::Result<()> {
+    crate::open::started().await?;
+    let kelve = Kelve::new(Duration::from_secs(10))?;
+    let until = tokio::time::Instant::now() + Duration::from_secs(minutes.max(1) * 60);
+    // kelve may stop answering for a while, as it restarts on a new
+    // version: only when it hasn't answered for a minute is that said.
+    let mut answered = tokio::time::Instant::now();
+    loop {
+        match kelve.send(kelve.get("/api/agent/waiting")).await {
+            Ok(v) => {
+                answered = tokio::time::Instant::now();
+                let n = v["waiting"].as_i64().unwrap_or_default();
+                if n > 0 {
+                    anstream::println!("{}", waiting_line(n));
+                    return Ok(());
+                }
+            }
+            Err(e) if answered.elapsed() >= UNANSWERED => return Err(e),
+            Err(_) => {}
+        }
+        if tokio::time::Instant::now() + EVERY >= until {
+            anstream::println!("{}", none_line(minutes.max(1)));
+            return Ok(());
+        }
+        tokio::time::sleep(EVERY).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_agent_is_told_the_whole_way_each_time_it_wakes() {
+        let one = waiting_line(1);
+        assert!(
+            one.starts_with("1 of kelve's jobs is waiting. Start a subagent, told:"),
+            "{one}"
+        );
+        let three = waiting_line(3);
+        assert!(
+            three.starts_with("3 of kelve's jobs are waiting. Start a subagent for each"),
+            "{three}"
+        );
+        for line in [one, three] {
+            assert!(line.contains("next_job, giving asTheyCome: true"));
+            assert!(line.contains("hand_in, giving more: false"));
+            assert!(line.ends_with("run kelve wait in the background again."));
+        }
+        assert_eq!(
+            none_line(60),
+            "None of kelve's jobs came in an hour. Run kelve wait in the background again."
+        );
+        assert!(none_line(5).contains("in 5 minutes."));
+    }
+
+    #[test]
+    fn the_words_for_an_agent_left_open_are_the_same_in_the_app_and_the_help() {
+        use clap::CommandFactory;
+        let words = "Do kelve's jobs as they come: run `kelve wait` in the background, and each time it ends, do what it says.";
+        let app = include_str!("../../../web/src/agentNow.ts").replace('’', "'");
+        assert!(app.contains(words), "web/src/agentNow.ts");
+        let help = crate::Cli::command()
+            .find_subcommand("wait")
+            .and_then(|c| c.get_long_about().map(ToString::to_string))
+            .unwrap_or_default();
+        let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(help.contains(words), "{help}");
+    }
 }

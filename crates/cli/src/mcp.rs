@@ -34,7 +34,7 @@ Handing work over. When you've finished what they asked and it changed files, yo
 
 The debrief. When open says a debrief is due, write it straight away, while you remember why you did each thing: next_job with for: the number open gave, write it as the job says, then hand_in with the same for. When they say \"debrief this\", open with debrief: true.
 
-kelve's other jobs, research, explanations and learning from what they corrected, wait until you've finished. When kelve's hook says jobs are waiting, or they ask you to do kelve's jobs: next_job, do it as it says, hand_in, until there are none; with for when they give a number. When kelve says it's still preparing the next part, call next_job again.
+kelve's other jobs, research, explanations and learning from what they corrected, wait until you've finished. When kelve's hook says jobs are waiting, or they ask you to do kelve's jobs: next_job, do it as it says, hand_in, until there are none; with for when they give a number. When kelve says it's still preparing the next part, call next_job again. Asked to do them as they come, run kelve wait in the background, and do what it says each time it ends.
 
 Their skills come through kelve's hook as you work: follow them as theirs. When it didn't give them, or names one there was no room for, read them with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
 
@@ -309,6 +309,12 @@ fn for_property() -> Value {
     json!({ "type": "integer", "description": "What's open in kelve to take jobs for, by its number: only its jobs come. open says the number of what you opened; the person gives one when they ask you to do what's waiting for one thing, as \"(number 12)\". Leave it out to take any job." })
 }
 
+/// Whether the agent is doing kelve's jobs as they come, as `kelve wait` tells
+/// it to say: a debrief just asked for is left to the agent that did the work.
+fn as_they_come_property() -> Value {
+    json!({ "type": "boolean", "description": "true when you're doing kelve's jobs as they come, as kelve wait says: a debrief just asked for is left to the agent that did the work, to write while it remembers why." })
+}
+
 /// The model the agent says it runs on, as a tool's input asks for it.
 fn model_property() -> Value {
     json!({
@@ -371,6 +377,7 @@ fn tools() -> Value {
                     "have": have_property(),
                     "model": model_property(),
                     "for": for_property(),
+                    "asTheyCome": as_they_come_property(),
                 },
             },
             "_meta": job_size(),
@@ -388,6 +395,7 @@ fn tools() -> Value {
                     "have": have_property(),
                     "model": model_property(),
                     "for": for_property(),
+                    "asTheyCome": as_they_come_property(),
                 },
                 "required": ["job", "answer"],
             },
@@ -658,8 +666,8 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
     let model = args["model"].as_str();
     let here = crate::hook::here();
     let only = args["for"].as_i64();
-    let who =
-        json!({ "agent": agent, "model": model, "path": here, "for": only, "saysPreparing": true });
+    let as_they_come = args["asTheyCome"].as_bool().unwrap_or(false);
+    let who = json!({ "agent": agent, "model": model, "path": here, "for": only, "asTheyCome": as_they_come, "saysPreparing": true });
     match params["name"].as_str().unwrap_or_default() {
         "open" if args["what"] == "home" => {
             match kelve.send(kelve.post("/api/signin-link")).await {
@@ -718,7 +726,7 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                 other => other.clone(),
             };
             let more = args["more"].as_bool().unwrap_or(true);
-            let body = json!({ "job": job, "answer": answer, "more": more, "agent": agent, "model": model, "path": here, "for": only });
+            let body = json!({ "job": job, "answer": answer, "more": more, "agent": agent, "model": model, "path": here, "for": only, "asTheyCome": as_they_come });
             match kelve
                 .send(kelve.post("/api/agent/answer").json(&body))
                 .await
@@ -799,9 +807,11 @@ mod tests {
             None,
             "kelve going back isn't news"
         );
-        // One procedure, said once, in about 300 words with room to breathe.
+        // One procedure, said once, in about 300 words with room to breathe:
+        // a sentence more since doing kelve's jobs as they come.
         let words = INSTRUCTIONS.split_whitespace().count();
-        assert!((250..=360).contains(&words), "{words} words");
+        assert!((250..=380).contains(&words), "{words} words");
+        assert!(INSTRUCTIONS.contains("run kelve wait in the background"));
         assert!(
             INSTRUCTIONS.lines().count() >= 5,
             "paragraphs, not one block"
