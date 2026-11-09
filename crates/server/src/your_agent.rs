@@ -19,13 +19,15 @@ use kelve_core::character::{
 };
 use kelve_core::first_skill;
 use kelve_core::hook::Agent;
+use kelve_core::hosted::HeldPart;
 use kelve_core::instructions::DRAW;
+use kelve_core::skills::SectionKind;
 use kelve_core::skills::{SkillKind, WorkKind};
 use kelve_core::time::Timestamp;
 use kelve_core::views::{
     AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, ConnectedAgent, DrawIn,
     DrawingState, DrawingView, FirstSkillChoice, FirstSkillIn, FirstSkillView, KnowsRow, MadeView,
-    PartCheck, ServerEvent, YourAgentView,
+    PartCheck, ServerEvent, SkillTrack, YourAgentView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -643,6 +645,203 @@ pub async fn knows(app: &Shared) -> ApiResult<Vec<KnowsRow>> {
     Ok(rows.into_iter().map(|(_, r)| r).collect())
 }
 
+/// Whether a part holds: its check found it changes what the agent does,
+/// or the agent followed it in the person's own work, enough.
+pub(crate) fn holds(check: PartCheck) -> bool {
+    matches!(check, PartCheck::Works | PartCheck::Held)
+}
+
+/// One of the person's own skills, as its way to a verified score reads
+/// it: each part that holds, with its section and what's under it, and the
+/// kinds of work it held on.
+struct Holding {
+    skill: kelve_store::skills::Skill,
+    title: String,
+    parts: Vec<(HeldPart, Vec<WorkKind>)>,
+}
+
+/// Every skill of the person's own (a project's stay with the project),
+/// with its parts that hold.
+async fn holding(app: &Shared) -> ApiResult<Vec<Holding>> {
+    let mut conn = app.db.acquire().await?;
+    let mut out = Vec::new();
+    for skill in kelve_store::skills::all(&mut conn, "made").await? {
+        if !skill.root.is_empty() || skill.kind == "project" {
+            continue;
+        }
+        let being_done = crate::skill_checks::being_done(&mut conn, skill.id).await?;
+        let held = held_of(&mut conn, skill.id).await?;
+        // The kind of each piece of work a part held in: what most of its
+        // files are.
+        let mut files: BTreeMap<(i64, i64), Vec<WorkKind>> = BTreeMap::new();
+        for (part, handover, path) in kelve_store::skills::held_in(&mut conn, skill.id).await? {
+            let kinds = files.entry((part, handover)).or_default();
+            kinds.extend(kelve_core::skills::work::kind_of(&path));
+        }
+        let text = crate::skills_home::read(&app.config.skills_dir, &skill.name)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let written = kelve_core::skills::Skill::parse(&text).parts();
+        let mut parts = Vec::new();
+        for p in kelve_store::skills::parts(&mut conn, skill.id, false).await? {
+            let check = check_of(
+                &p.state,
+                being_done.contains(&p.id),
+                held.get(&p.id).map_or(0, |h| h.0),
+            );
+            if !holds(check) {
+                continue;
+            }
+            let Some(w) = written.iter().find(|w| w.key == p.key) else {
+                continue;
+            };
+            let on: Vec<WorkKind> = files
+                .iter()
+                .filter(|((part, _), _)| *part == p.id)
+                .map(|(_, kinds)| kelve_core::skills::work::one_kind(kinds))
+                .filter(|k| *k != WorkKind::Everywhere)
+                .collect();
+            parts.push((
+                HeldPart {
+                    section: w
+                        .section
+                        .as_deref()
+                        .and_then(SectionKind::of)
+                        .unwrap_or(SectionKind::HowYouLikeIt),
+                    heading: w.heading.clone(),
+                    body: w.body.clone(),
+                },
+                on,
+            ));
+        }
+        out.push(Holding {
+            title: title(app, &skill),
+            skill,
+            parts,
+        });
+    }
+    Ok(out)
+}
+
+/// The parts that hold on a kind of work, whichever skill they're in: the
+/// kind's own skill's, and any other's that held in work of that kind.
+/// What a verified run on it takes, and nothing more.
+fn held_on(all: &[Holding], kind: WorkKind) -> Vec<HeldPart> {
+    let mut out: Vec<HeldPart> = Vec::new();
+    for h in all {
+        let its_own = h.skill.kind == "like" && h.skill.work == kind.name();
+        for (part, on) in &h.parts {
+            let fits = its_own || on.contains(&kind);
+            let key = kelve_core::skills::normalise(&part.heading);
+            if fits
+                && !out
+                    .iter()
+                    .any(|o| kelve_core::skills::normalise(&o.heading) == key)
+            {
+                out.push(part.clone());
+            }
+        }
+    }
+    out
+}
+
+/// The parts that hold on a kind of work: what a verified run on it takes.
+pub async fn held_parts(app: &Shared, kind: WorkKind) -> ApiResult<Vec<HeldPart>> {
+    Ok(held_on(&holding(app).await?, kind))
+}
+
+/// The kinds of work with a verified score, as kelve keeps its runs, each
+/// with its latest gain, "+18%".
+async fn scored_kinds(app: &Shared) -> ApiResult<Vec<(String, String)>> {
+    let mut conn = app.db.acquire().await?;
+    Ok(kelve_store::hosted::scored_since(&mut conn, 0, 200)
+        .await?
+        .into_iter()
+        .filter_map(|r| {
+            let s = serde_json::from_str::<kelve_core::hosted::ScoreView>(r.score_view.as_deref()?)
+                .ok()
+                .filter(|s| s.verified)?;
+            Some((r.kind, crate::home::gain_said(s.gain)))
+        })
+        .collect())
+}
+
+/// Each of the person's own skills on its way to a verified score (core's
+/// `SkillTrack`): those with verified tasks first, the closest to a score
+/// first, then the rest by title.
+pub async fn tracks(app: &Shared) -> ApiResult<Vec<SkillTrack>> {
+    let all = holding(app).await?;
+    let scored = scored_kinds(app).await?;
+    let needs = first_skill::HOLDS_FOR_SCORE;
+    let mut out: Vec<SkillTrack> = all
+        .iter()
+        .map(|h| {
+            let work = (h.skill.kind == "like")
+                .then(|| WorkKind::of(&h.skill.work))
+                .flatten()
+                .filter(|w| first_skill::has_tasks(*w));
+            let holds = match work {
+                Some(w) => held_on(&all, w).len(),
+                None => h.parts.len(),
+            };
+            let holds = u32::try_from(holds).unwrap_or(u32::MAX);
+            // The latest first, as kelve keeps its runs.
+            let score = work.and_then(|w| {
+                scored
+                    .iter()
+                    .find(|(k, _)| k == w.name())
+                    .map(|(_, g)| g.clone())
+            });
+            let is_scored = score.is_some();
+            SkillTrack {
+                skill: h.skill.name.clone(),
+                title: h.title.clone(),
+                work: work.map(|w| w.name().to_string()),
+                holds,
+                needs,
+                ready: work.is_some() && holds >= needs,
+                scored: is_scored,
+                score,
+                line: first_skill::track_line(holds, work.is_some(), is_scored),
+            }
+        })
+        .collect();
+    // The kind of work chosen first has its track from the start, before
+    // anything's taught in it.
+    if let Some(work) = app.settings().first_skill.as_deref().and_then(WorkKind::of)
+        && !out
+            .iter()
+            .any(|t| t.work.as_deref() == Some(work.name()) || t.skill == work.name())
+    {
+        let tasks = first_skill::has_tasks(work);
+        let holds = if tasks {
+            u32::try_from(held_on(&all, work).len()).unwrap_or(u32::MAX)
+        } else {
+            0
+        };
+        out.push(SkillTrack {
+            skill: work.name().to_string(),
+            title: work.label().to_string(),
+            work: tasks.then(|| work.name().to_string()),
+            holds,
+            needs,
+            ready: tasks && holds >= needs,
+            scored: false,
+            score: None,
+            line: first_skill::track_line(holds, tasks, false),
+        });
+    }
+    out.sort_by(|a, b| {
+        b.work
+            .is_some()
+            .cmp(&a.work.is_some())
+            .then(b.holds.min(needs).cmp(&a.holds.min(needs)))
+            .then_with(|| a.title.cmp(&b.title))
+    });
+    Ok(out)
+}
+
 /// What the agent is getting better at first, and how far along that is.
 pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
     let settings = app.settings();
@@ -756,6 +955,8 @@ pub async fn choose_first(app: &Shared, change: FirstSkillIn) -> ApiResult<First
 pub async fn page(app: &Shared) -> ApiResult<YourAgentView> {
     Ok(YourAgentView {
         character: view(app),
+        tracks: tracks(app).await?,
+        person: first_name(&app.config.agents_home),
         knows: knows(app).await?,
         first_skill: first_skill(app).await?,
         followed: {
@@ -861,6 +1062,53 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_takes_what_held_on_its_kind_whichever_skill_its_in() {
+        let skill = |name: &str, kind: &str, work: &str| kelve_store::skills::Skill {
+            id: 1,
+            name: name.into(),
+            kind: kind.into(),
+            work: work.into(),
+            root: String::new(),
+            state: "made".into(),
+            draft: None,
+            why: None,
+            made_at: 0,
+            updated_at: 0,
+        };
+        let part = |heading: &str| HeldPart {
+            section: SectionKind::HowYouLikeIt,
+            heading: heading.into(),
+            body: String::new(),
+        };
+        let all = vec![
+            Holding {
+                skill: skill("rust", "like", "rust"),
+                title: "Rust".into(),
+                parts: vec![(part("Errors are one enum"), Vec::new())],
+            },
+            Holding {
+                skill: skill("everywhere", "like", "everywhere"),
+                title: "Everywhere".into(),
+                parts: vec![
+                    (part("Small commits"), vec![WorkKind::Rust]),
+                    (part("Plain words"), vec![WorkKind::Words]),
+                    (part("errors are ONE enum"), vec![WorkKind::Rust]),
+                ],
+            },
+        ];
+        let rust: Vec<String> = held_on(&all, WorkKind::Rust)
+            .into_iter()
+            .map(|p| p.heading)
+            .collect();
+        assert_eq!(rust, ["Errors are one enum", "Small commits"]);
+        let words: Vec<String> = held_on(&all, WorkKind::Words)
+            .into_iter()
+            .map(|p| p.heading)
+            .collect();
+        assert_eq!(words, ["Plain words"]);
+    }
 
     #[test]
     fn a_first_name_comes_from_git_config() {

@@ -12,6 +12,20 @@ export type ScoreView = { id: string,
  */
 run: string, 
 /**
+ * The kind of work, the agent and the model it ran, by ID: `rust`,
+ * `claude-code`, `claude-opus-5-5`. A skill has a score for each model.
+ */
+kind: string, agent: string, model: string, 
+/**
+ * The gain, as the score says it: "+18%" is 18, the mean gain in
+ * hidden checks passed, rounded.
+ */
+percent: number, 
+/**
+ * The bank, as people read it: "kelve Rust tasks v3".
+ */
+bankSaid: string, 
+/**
  * Its own link, `kelve.ai/s/<id>`.
  */
 link: string, 

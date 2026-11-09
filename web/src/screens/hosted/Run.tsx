@@ -15,7 +15,7 @@ import { Character } from '../../ui/Character'
 import { Btn, useToast, NOT_A_LOGIN } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import { useAgentLoad } from '../agent/looks'
-import { Squares, count, saidOf, send, shortLink, tally, timesIn, useHosted } from './common'
+import { Squares, count, pctOf, saidOf, send, shortLink, tally, timesIn, useHosted } from './common'
 
 export { timesIn }
 
@@ -210,7 +210,7 @@ export function AddressInPlace({ value, onChange, onDone, check }: { value: stri
 
 /** What a shared verified score offers to post: the person changes it and posts it, never kelve. */
 function readyLine(s: ScoreView, page: string) {
-  return `I taught my agent how I work. Now it’s better at ${s.kindName} than a standard agent, ${timesIn(s.superiority)}, on tasks it had never seen. ${shortLink(page)}`
+  return `I taught my agent how I work. Now it’s ${pctOf(s.percent)} on verified ${s.kindName} tasks, with ${s.agentName} on ${s.modelName}. ${shortLink(page)}`
 }
 
 function Result({ score: start, example }: { score: ScoreView; example?: boolean }) {
@@ -305,10 +305,12 @@ function Result({ score: start, example }: { score: ScoreView; example?: boolean
         <div>
           {score.verified ? (
             <h1 className="hs-result">
-              <span className="hs-headline">Better at {score.kindName} than a standard agent</span>
+              <span className="hs-headline">
+                On verified {score.kindName} tasks, with {score.agentName} on {score.modelName}
+              </span>
               <span className="hs-big hs-times">
-                <b>{timesIn(score.superiority)}</b>
-                <span>on tasks neither had seen</span>
+                <b>{pctOf(score.percent)}</b>
+                <span>{monthOf(score.at)}</span>
               </span>
             </h1>
           ) : (

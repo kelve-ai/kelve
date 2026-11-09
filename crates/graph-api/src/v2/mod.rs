@@ -270,6 +270,18 @@ pub struct ModelOffer {
     pub provider: String,
     /// "Anthropic".
     pub provider_name: String,
+    /// Whose API keys pay for a run on it besides its provider's own: an
+    /// OpenRouter key, `openrouter`, pays for nearly every model. Its
+    /// provider's key always does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_paid_by: Vec<String>,
+}
+
+impl ModelOffer {
+    /// Whether an API key from `provider` pays for a run on it.
+    pub fn paid_by(&self, provider: &str) -> bool {
+        self.provider == provider || self.also_paid_by.iter().any(|p| p == provider)
+    }
 }
 
 /// What a verified run can be: the kinds of work, and the agents and
@@ -301,6 +313,10 @@ pub struct RunRequest {
     /// API key, and in tokens for a subscription.
     #[serde(default)]
     pub credential: Credential,
+    /// Whose API key pays, when it isn't the model's provider's own: one of
+    /// the model's `also_paid_by`, `openrouter`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paid_by: Option<String>,
 }
 
 // Never the skills.
@@ -312,8 +328,54 @@ impl std::fmt::Debug for RunRequest {
             .field("model", &self.model)
             .field("skills", &self.skills.len())
             .field("credential", &self.credential)
+            .field("paid_by", &self.paid_by)
             .finish()
     }
+}
+
+/// Asking what a run would take, before any skills go: the kind of work,
+/// the agent and model both runs use, and what pays. Nothing of the
+/// person's is in it.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuoteRequest {
+    pub kind: String,
+    pub agent: String,
+    pub model: String,
+    #[serde(default)]
+    pub credential: Credential,
+    /// Whose API key pays, when it isn't the model's provider's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paid_by: Option<String>,
+}
+
+/// What a run would take, worked out as an estimate is, before any skills
+/// go: so the person sees what it costs before they choose to start it.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Quote {
+    pub kind: String,
+    pub agent: String,
+    pub model: String,
+    pub tasks: u32,
+    /// How many times each task is expected to run with the person's
+    /// skills.
+    pub runs_per_task: u32,
+    /// About how long it takes, in minutes.
+    pub minutes: u32,
+    /// Whose key pays for it: `anthropic`, `openrouter`.
+    pub provider: String,
+    pub provider_name: String,
+    /// About what it costs on the person's own key, in US dollars: only the
+    /// runs with their skills. Nothing for a subscription.
+    pub dollars: f64,
+    #[serde(default)]
+    pub credential: Credential,
+    /// For a subscription: about how many tokens of the plan it uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u64>,
+    /// The runs the account has left today.
+    pub runs_left: u32,
 }
 
 /// A file of the skills that goes, as the service read it.

@@ -11,11 +11,17 @@ use super::{
 /// stand-in agent does.
 pub const EXPERT: &str = "standin-expert";
 
-/// What the stand-ins offer.
+/// What the stand-ins offer: every way to pay has models to pay for. A
+/// model's provider pays for it, and an OpenRouter key for nearly any; the
+/// open models only through OpenRouter, in OpenCode.
 pub fn the_offer() -> Offer {
     let model = |model: &str, name: &str| {
-        let (provider, provider_name) = if model.starts_with("gpt") {
+        let (provider, provider_name) = if model.starts_with("gpt") || model.starts_with("o5") {
             ("openai", "OpenAI")
+        } else if model.starts_with("gemini") {
+            ("google", "Google")
+        } else if model.contains('/') {
+            ("openrouter", "OpenRouter")
         } else {
             ("anthropic", "Anthropic")
         };
@@ -24,6 +30,11 @@ pub fn the_offer() -> Offer {
             name: name.into(),
             provider: provider.into(),
             provider_name: provider_name.into(),
+            also_paid_by: if provider == "openrouter" {
+                Vec::new()
+            } else {
+                vec!["openrouter".into()]
+            },
         }
     };
     Offer {
@@ -57,13 +68,36 @@ pub fn the_offer() -> Offer {
                 models: vec![
                     model("claude-sonnet-5-6", "Sonnet 5.6"),
                     model("claude-opus-5-5", "Opus 5.5"),
+                    model("claude-haiku-5", "Haiku 5"),
                 ],
                 credentials: vec![Credential::ApiKey, Credential::Subscription],
             },
             AgentOffer {
                 agent: "codex".into(),
                 name: "Codex".into(),
-                models: vec![model("gpt-5.5", "GPT-5.5")],
+                models: vec![
+                    model("gpt-5.5", "GPT-5.5"),
+                    model("gpt-5.5-mini", "GPT-5.5 mini"),
+                ],
+                credentials: vec![Credential::ApiKey],
+            },
+            AgentOffer {
+                agent: "gemini-cli".into(),
+                name: "Gemini CLI".into(),
+                models: vec![
+                    model("gemini-3-pro", "Gemini 3 Pro"),
+                    model("gemini-3-flash", "Gemini 3 Flash"),
+                ],
+                credentials: vec![Credential::ApiKey],
+            },
+            AgentOffer {
+                agent: "opencode".into(),
+                name: "OpenCode".into(),
+                models: vec![
+                    model("qwen/qwen4-coder", "Qwen 4 Coder"),
+                    model("deepseek/deepseek-v4", "DeepSeek V4"),
+                    model("moonshotai/kimi-k3", "Kimi K3"),
+                ],
                 credentials: vec![Credential::ApiKey],
             },
         ],
@@ -106,3 +140,36 @@ fn greet_name() -> ExampleTask {
 pub fn takes_key(key: &str) -> bool {
     key.starts_with("sk-test")
 }
+
+/// Whether a run's skills hold the expert skill: a folder of its own, or,
+/// as a run sends only the parts that held in one skill, a part named for
+/// it.
+pub fn expert(files: &[super::tar::File]) -> bool {
+    files.iter().any(|f| {
+        f.path.split('/').next() == Some(EXPERT)
+            || String::from_utf8_lossy(&f.bytes).contains(EXPERT)
+    })
+}
+
+/// A provider's name as people read it, for whoever pays: `openrouter` is
+/// OpenRouter.
+pub fn provider_name(provider: &str) -> String {
+    match provider {
+        "anthropic" => "Anthropic",
+        "openai" => "OpenAI",
+        "google" => "Google",
+        "openrouter" => "OpenRouter",
+        other => other,
+    }
+    .into()
+}
+
+/// A score's image as the stand-in has it: a small blank PNG, so what asks
+/// for one gets a picture.
+pub const IMAGE: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x06, 0x08, 0x02, 0x00, 0x00, 0x00, 0x78, 0x8c, 0xe8,
+    0xd6, 0x00, 0x00, 0x00, 0x12, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xfd, 0xeb, 0x3b,
+    0x41, 0xc4, 0x30, 0x54, 0x15, 0x01, 0x00, 0x3e, 0xf3, 0xd2, 0x61, 0x07, 0x3b, 0x78, 0xda, 0x00,
+    0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];

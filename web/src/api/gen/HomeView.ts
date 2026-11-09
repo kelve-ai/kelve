@@ -5,7 +5,7 @@ import type { HomeDay } from "./HomeDay";
 import type { HomeNext } from "./HomeNext";
 import type { HomeState } from "./HomeState";
 import type { ResultLine } from "./ResultLine";
-import type { SkillProgress } from "./SkillProgress";
+import type { SkillTrack } from "./SkillTrack";
 
 /**
  * Home (board LoopHome): the agent, with the jobs session's one line under
@@ -30,7 +30,7 @@ next: HomeNext | null,
 /**
  * The one skill closest to a verified score, or the one worked on last.
  */
-track: SkillProgress | null, 
+track: SkillTrack | null, 
 /**
  * The person's other skills, by name, for one quiet line that opens
  * Your agent: "Also SQL, Python".

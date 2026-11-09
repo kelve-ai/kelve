@@ -500,6 +500,49 @@
         ]
       }
     },
+    "/v2/runs/quote": {
+      "post": {
+        "tags": [],
+        "summary": "What a run would take, worked out as an estimate is, before any skills\ngo: what it costs, how many tasks and how long.",
+        "operationId": "quote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quote"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A kind, agent or model it can't run, or a key that can't pay for it, and why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "key": []
+          }
+        ]
+      }
+    },
     "/v2/runs/{id}": {
       "get": {
         "tags": [],
@@ -669,6 +712,44 @@
             }
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "key": []
+          }
+        ]
+      }
+    },
+    "/v2/scores/{id}/image": {
+      "get": {
+        "tags": [],
+        "summary": "A score's image, 1200 by 630, for its owner, whether it's shared or\nnot: the poster that shows in a feed, for them to copy or save.",
+        "operationId": "image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1343,6 +1424,13 @@
           "provider_name"
         ],
         "properties": {
+          "also_paid_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Whose API keys pay for a run on it besides its provider's own: an\nOpenRouter key, `openrouter`, pays for nearly every model. Its\nprovider's key always does."
+          },
           "model": {
             "type": "string",
             "description": "The model's ID at its provider: `claude-sonnet-5-6`."
@@ -1470,6 +1558,110 @@
           }
         }
       },
+      "Quote": {
+        "type": "object",
+        "description": "What a run would take, worked out as an estimate is, before any skills\ngo: so the person sees what it costs before they choose to start it.",
+        "required": [
+          "kind",
+          "agent",
+          "model",
+          "tasks",
+          "runs_per_task",
+          "minutes",
+          "provider",
+          "provider_name",
+          "dollars",
+          "runs_left"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/Credential"
+          },
+          "dollars": {
+            "type": "number",
+            "format": "double",
+            "description": "About what it costs on the person's own key, in US dollars: only the\nruns with their skills. Nothing for a subscription."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "About how long it takes, in minutes.",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "description": "Whose key pays for it: `anthropic`, `openrouter`."
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "runs_left": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The runs the account has left today.",
+            "minimum": 0
+          },
+          "runs_per_task": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times each task is expected to run with the person's\nskills.",
+            "minimum": 0
+          },
+          "tasks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For a subscription: about how many tokens of the plan it uses.",
+            "minimum": 0
+          }
+        }
+      },
+      "QuoteRequest": {
+        "type": "object",
+        "description": "Asking what a run would take, before any skills go: the kind of work,\nthe agent and model both runs use, and what pays. Nothing of the\nperson's is in it.",
+        "required": [
+          "kind",
+          "agent",
+          "model"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/Credential"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "paid_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose API key pays, when it isn't the model's provider's own."
+          }
+        }
+      },
       "RunRequest": {
         "type": "object",
         "description": "A verified run asked for: the kind of work, the agent and model both\nruns use, and every skill the person's agent has, as a tar of skill\nfolders (`rust/SKILL.md`, `rust/references/errors.md`), secrets and\npaths stripped by kelve before it's made.",
@@ -1492,6 +1684,13 @@
           },
           "model": {
             "type": "string"
+          },
+          "paid_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose API key pays, when it isn't the model's provider's own: one of\nthe model's `also_paid_by`, `openrouter`."
           },
           "skills": {
             "type": "string",

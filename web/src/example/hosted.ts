@@ -9,7 +9,7 @@
 // difference, 4 paused for the plan's limit. What's sent is answered by the
 // same address, read (`send`).
 
-import type { EstimateView, ExampleTaskView, HandleView, HostedView, OfferView, RunView, ScoreSquare, ScoreView, TaskSquare } from '../api/types'
+import type { AgentChoice, EstimateView, ExampleTaskView, HandleView, HostedView, ModelChoice, ModelPick, OfferView, Payer, PayerChoice, QuoteView, RunView, ScoreSquare, ScoreView, TaskSquare } from '../api/types'
 
 const AT = '2026-11-03T14:20:00.000Z'
 
@@ -35,8 +35,10 @@ function score(id: string, run: string, kindName: string, modelName: string, pat
   const worse = sq.filter((s) => s === 'worse').length
   const gain = Math.round((better * 18) / sq.length)
   const superiority = Math.min(1, Math.max(0, 0.5 + (better - worse) / sq.length / 2))
+  const kind = kindName.toLowerCase()
   return {
-    id, run, link: `https://kelve.ai/s/${id}`, shown, kindName, agentName: 'Claude Code', modelName, bank: `${kindName.toLowerCase()}-1`, squares: sq, better, worse, of: sq.length,
+    id, run, kind, agent: 'claude-code', model: `claude-${modelName.toLowerCase().replace(/[ .]/g, '-')}`, percent: gain, bankSaid: `kelve ${kindName} tasks v1`,
+    link: `https://kelve.ai/s/${id}`, shown, kindName, agentName: 'Claude Code', modelName, bank: `${kind}-1`, squares: sq, better, worse, of: sq.length,
     gain, gainLow: gain - 9, gainHigh: gain + 9, superiority, p: verified ? 0.01 : 0.4, byChance: sq.length * 0.07, placeboGain: 6, clearsPlacebo: gain - 9 > 6, costRatio: 1.18,
     basicsPassed: sq.length * 3, basicsPossible: sq.length * 3, scoredOn: 'allChecks', verified, judgeCounted: true, superseded: false, at: AT,
     ...extra,
@@ -48,10 +50,77 @@ function run(id: string, state: RunView['state'], pattern: string, s: ScoreView 
   return { run: id, state, kindName: 'Rust', agentName: 'Claude Code', modelName: 'Sonnet 5.6', squares: sq, minutesLeft: state === 'running' ? 15 : null, pausedUntil: paused ? '2026-11-05T16:00:00.000Z' : null, why: null, score: s }
 }
 
+/** A model kelve.ai offers, paid by its provider and by OpenRouter. */
+const model = (id: string, name: string, provider: string, providerName: string): ModelChoice => ({ model: id, name, provider, providerName, alsoPaidBy: provider === 'openrouter' ? [] : ['openrouter'] })
+
+/** The agents and models on offer, as the board has them. */
+const AGENTS: AgentChoice[] = [
+  { agent: 'claude-code', name: 'Claude Code', credentials: ['subscription', 'apiKey'], models: [model('claude-opus-5-5', 'Opus 5.5', 'anthropic', 'Anthropic'), model('claude-sonnet-5-5', 'Sonnet 5.5', 'anthropic', 'Anthropic'), model('claude-haiku-5', 'Haiku 5', 'anthropic', 'Anthropic')] },
+  { agent: 'codex', name: 'Codex', credentials: ['apiKey'], models: [model('gpt-5.5', 'GPT-5.5', 'openai', 'OpenAI'), model('gpt-5.5-mini', 'GPT-5.5 mini', 'openai', 'OpenAI'), model('gpt-5.2', 'GPT-5.2', 'openai', 'OpenAI'), model('gpt-5.2-mini', 'GPT-5.2 mini', 'openai', 'OpenAI'), model('o5', 'o5', 'openai', 'OpenAI'), model('o5-mini', 'o5 mini', 'openai', 'OpenAI')] },
+  { agent: 'gemini-cli', name: 'Gemini CLI', credentials: ['apiKey'], models: [model('gemini-3-pro', 'Gemini 3 Pro', 'google', 'Google'), model('gemini-3-flash', 'Gemini 3 Flash', 'google', 'Google')] },
+  { agent: 'opencode', name: 'OpenCode', credentials: ['apiKey'], models: ['DeepSeek V4', 'Qwen 4 Coder', 'Kimi K3', 'GLM-5', 'Llama 5 Maverick', 'Mistral Devstral 2'].map((n) => model(n.toLowerCase().replace(/ /g, '-'), n, 'openrouter', 'OpenRouter')) },
+]
+
+const FAMILY: Record<string, string> = { anthropic: 'Claude', openai: 'GPT', google: 'Gemini', openrouter: 'Open models' }
+
+/** Every way to pay with what it pays for, as `core::hosted::payers` works it out: Opus, the agent's own model, first. */
+function payers(kept: Payer[]): PayerChoice[] {
+  const ways: Payer[] = ['subscription', 'anthropic', 'openAi', 'google', 'openRouter']
+  const provider: Record<Payer, string> = { subscription: 'anthropic', anthropic: 'anthropic', openAi: 'openai', google: 'google', openRouter: 'openrouter' }
+  return ways.map((payer) => {
+    const models: ModelPick[] = []
+    for (const a of AGENTS) {
+      for (const m of a.models) {
+        const pays = payer === 'subscription' ? a.credentials.includes('subscription') && m.provider === 'anthropic' : m.provider === provider[payer] || m.alsoPaidBy.includes(provider[payer])
+        if (pays) models.push({ model: m.model, name: m.name, family: FAMILY[m.provider], agents: [{ agent: a.agent, name: a.name }], yours: m.model === 'claude-opus-5-5' })
+      }
+    }
+    // The open models only with GPT and Claude's own few, as the board lists them.
+    const listed = payer === 'openRouter' ? models.filter((m) => !['gpt-5.2', 'gpt-5.2-mini', 'o5-mini'].includes(m.model)) : models
+    return { payer, kept: kept.includes(payer), models: listed }
+  })
+}
+
+/** What a run costs, for the example's way to pay. */
+function quoteFor(as: string | null): QuoteView {
+  const base = { kindName: 'Rust', tasks: 24, runsPerTask: 4, minutes: 40, agentRuns: 96, runsLeft: 2 }
+  switch (as) {
+    case 'pays-openai':
+      return { ...base, agentName: 'Codex', modelName: 'GPT-5.5', payer: 'openAi', providerName: 'OpenAI', dollars: 11 }
+    case 'pays-openrouter':
+      return { ...base, agentName: 'Claude Code', modelName: 'Opus 5.5', payer: 'openRouter', providerName: 'OpenRouter', dollars: 15 }
+    case 'filtering':
+      return { ...base, agentName: 'OpenCode', modelName: 'Qwen 4 Coder', payer: 'openRouter', providerName: 'OpenRouter', dollars: 6 }
+    default:
+      return { ...base, agentName: 'Claude Code', modelName: 'Opus 5.5', payer: 'subscription', providerName: 'Anthropic', dollars: 0 }
+  }
+}
+
+/** Exactly what goes for a Rust run: the three parts that hold, as one skill. */
+const RUST_GOES = `---
+name: rust
+description: "How its person likes Rust done: what held in their own work. Use when reading, writing or reviewing Rust."
+---
+
+# Rust
+
+## How you like it
+
+### Errors are one enum, with a message for each
+
+One \`Error\` enum for the crate, made with \`thiserror\`, each variant with a message a person can act on.
+
+### Paths are PathBuf, never String
+
+### A duration is a Duration, never a bare number
+`
+
 export function hostedAnswers(as: string | null): Record<string, unknown> {
   const out = as === 'signed-out' || as === 'signing-in' || as === 'sign-in'
   // No address yet: the result screen asks for one in its sentence.
-  const fresh = as === 'no-page'
+  // Your agent's states (board LoopYourAgent) have no page until it's live.
+  const loop = ['new', 'one-holds', 'three-hold', 'pays-subscription', 'pays-openai', 'pays-openrouter', 'filtering', 'running', 'score'].includes(as ?? '')
+  const fresh = as === 'no-page' || loop
   const account: HostedView = {
     available: true,
     signedIn: !out,
@@ -59,29 +128,20 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
     handle: out || fresh ? null : 'sam',
     page: out || fresh ? null : 'https://kelve.ai/@sam',
     public: !out && !fresh,
-    runs: out ? null : { left: as === 'no-runs' ? 0 : 1, aDay: 1, more: MORE },
-    going: as === 'going' ? '2' : null,
+    runs: out ? null : { left: as === 'no-runs' ? 0 : loop ? 2 : 1, aDay: loop ? 3 : 1, more: MORE },
+    going: as === 'going' || as === 'running' ? '2' : null,
     keys: out ? [] : [{ provider: 'anthropic', name: 'Anthropic', kind: 'apiKey' }],
     problem: null,
   }
-  const local = as === 'subscription'
+  const local = as === 'subscription' || loop
   const offer: OfferView = {
     kinds: [
-      { kind: 'rust', name: 'Rust', about: 'Command-line tools, libraries, and fixing bugs in code that already exists.', tasks: 12, examples: [GREET] },
-      { kind: 'words', name: 'Words', about: 'The words in an app: buttons, errors, settings and empty screens.', tasks: 10, examples: [] },
+      { kind: 'rust', name: 'Rust', about: 'Command-line tools, libraries, and fixing bugs in code that already exists.', tasks: 24, examples: [GREET], skills: [{ path: 'rust/SKILL.md', bytes: RUST_GOES.length }], parts: 3, preview: RUST_GOES, digest: 'example' },
+      { kind: 'words', name: 'Words', about: 'The words in an app: buttons, errors, settings and empty screens.', tasks: 10, examples: [], skills: [], parts: 0, preview: '', digest: 'example-words' },
     ],
-    agents: [
-      { agent: 'claude-code', name: 'Claude Code', models: [{ model: 'claude-sonnet-5-6', name: 'Sonnet 5.6', provider: 'anthropic', providerName: 'Anthropic' }, { model: 'claude-opus-5-5', name: 'Opus 5.5', provider: 'anthropic', providerName: 'Anthropic' }] },
-      { agent: 'codex', name: 'Codex', models: [{ model: 'gpt-5.5', name: 'GPT-5.5', provider: 'openai', providerName: 'OpenAI' }] },
-    ],
-    skills: [
-      { path: 'everywhere/SKILL.md', bytes: 1640 },
-      { path: 'rust/SKILL.md', bytes: 2458 },
-      { path: 'rust/references/errors.md', bytes: 1126 },
-      { path: 'words/SKILL.md', bytes: 1946 },
-    ],
-    digest: 'example',
-    runs: { left: as === 'no-runs' ? 0 : 1, aDay: 1, more: MORE },
+    agents: AGENTS,
+    payers: payers(as === 'pays-openai' ? ['openAi'] : []),
+    runs: { left: as === 'no-runs' ? 0 : loop ? 2 : 1, aDay: loop ? 3 : 1, more: MORE },
     accepts: local ? ['subscription', 'apiKey'] : ['apiKey'],
   }
   const estimate: EstimateView = {
@@ -100,27 +160,37 @@ export function hostedAnswers(as: string | null): Record<string, unknown> {
     accepts: offer.accepts,
     kept: local ? [] : ['apiKey'],
     paying: offer.accepts[0],
-    skills: offer.skills,
+    skills: offer.kinds[0].skills,
   }
   const taken = as === 'taken'
   const check: HandleView = taken
     ? { handle: 'alex', available: false, why: 'Someone has that one.', instead: ['alex-agent', 'alexbuilds'] }
-    : { handle: fresh ? 'sams-agent' : 'sam', available: true, why: 'You can have that one.', instead: [] }
+    : { handle: as === 'no-page' ? 'sams-agent' : 'sam', available: true, why: 'You can have that one.', instead: [] }
   const verified = score('s9', '1', 'Rust', 'Sonnet 5.6', 'bbbbbbbbbbsw', false)
+  const DEC = '2026-12-04T10:00:00.000Z'
+  const opus = score('s1', '1', 'Rust', 'Opus 5.5', 'bbbbbbbbbbsw', true, true, { percent: 18 })
+  const scores: ScoreView[] = loop
+    ? as === 'score'
+      ? [{ ...opus, shown: false }]
+      : []
+    : [
+        opus,
+        score('s4', '9', 'Rust', 'Sonnet 5.5', 'bbbbbbbsssss', true, true, { percent: 12 }),
+        score('s5', '10', 'Rust', 'GPT-5.5', 'bbbbbbssssss', false, true, { percent: 9, agent: 'codex', agentName: 'Codex', model: 'gpt-5.5', at: DEC }),
+        score('s2', '5', 'SQL', 'Opus 5.5', 'bbbbbbbssw', true, true, { percent: 9, at: DEC }),
+      ]
+  const going = run('2', 'running', 'bbsbwbsbbsbbsbrqqqqqqqqq', null)
   return {
     '/api/hosted': account,
-    '/api/hosted/scores': [
-      score('s1', '1', 'Rust', 'Sonnet 5.6', 'bbbbbbbbbbsw', true),
-      score('s2', '5', 'Words', 'Sonnet 5.5', 'bbbbbbbssw', true),
-      score('s3', '6', 'Rust', 'Opus 5.5', 'bbbbbbbsssww', false),
-    ],
+    '/api/hosted/scores': scores,
+    '/api/hosted/runs/quote': quoteFor(as),
     '/api/hosted/offer': offer,
     '/api/hosted/runs': estimate,
     '/api/hosted/handle/check': check,
     '/api/hosted/handle': { ...account, handle: 'sam', page: 'https://kelve.ai/@sam' },
     '/api/hosted/page': { ...account, handle: 'sam', page: 'https://kelve.ai/@sam', public: true },
     '/api/hosted/runs/1': run('1', 'finished', 'bbbbbbbbbbsw', verified),
-    '/api/hosted/runs/2': run('2', 'running', 'bbsbwbrqqqqq', null),
+    '/api/hosted/runs/2': as === 'running' ? { ...going, modelName: 'Opus 5.5' } : run('2', 'running', 'bbsbwbrqqqqq', null),
     '/api/hosted/runs/2/confirm': run('2', 'queued', 'qqqqqqqqqqqq', null),
     '/api/hosted/runs/3': run('3', 'finished', 'bssssswsssss', score('s8', '3', 'Rust', 'Sonnet 5.6', 'bssssswsssss', false, false)),
     '/api/hosted/runs/7': run('7', 'finished', 'bbbbbbsssssw', score('s10', '7', 'Rust', 'Sonnet 5.6', 'bbbbbbsssssw', false, true, { gain: 11, gainLow: 3, gainHigh: 19, superiority: 0.68, placeboGain: 9, clearsPlacebo: false })),

@@ -8,7 +8,7 @@
 // `#/example/debrief/1?as=first|first-answered|first-checking` the first
 // question's page as the first run has it.
 
-import type { FirstRunView, HomeNext, HomeView, JobsSession, SkillProgress, TimelineItem } from '../api/types'
+import type { FirstRunView, HomeNext, HomeView, JobsSession, SkillTrack, TimelineItem } from '../api/types'
 
 /** A time today, or `days` before, at `hh:mm`, in this browser's time. */
 function at(hhmm: string, days = 0): string {
@@ -32,13 +32,16 @@ const SQL = item('added:2', 'skill', 'Added to SQL: an index goes in the migrati
 
 const today = (...items: TimelineItem[]): HomeView['days'] => [{ label: 'Today', items }]
 
-const track = (holds: number, score: string | null = null): SkillProgress => ({
-  name: 'rust',
+const track = (holds: number, score: string | null = null): SkillTrack => ({
+  skill: 'rust',
   title: 'Rust',
+  work: 'rust',
   holds,
-  of: 3,
+  needs: 3,
+  ready: holds >= 3,
+  scored: score !== null,
   score,
-  said: score ? `Verified: ${score}.` : holds === 0 ? 'None hold yet. 3 for a verified score.' : holds >= 3 ? `${holds} parts hold. Ready for a verified score.` : `${holds} ${holds === 1 ? 'part holds' : 'parts hold'}. ${3 - holds} more for a verified score.`,
+  line: score ? (holds === 1 ? '1 part holds' : `${holds} parts hold`) : holds === 0 ? 'None hold yet. 3 for a verified score.' : holds >= 3 ? `${holds} parts hold. Ready for a verified score.` : `${holds} ${holds === 1 ? 'part holds' : 'parts hold'}. ${3 - holds} more for a verified score.`,
 })
 
 const next = (id: string, kind: HomeNext['kind'], title: string, sub: string, go: string | null, to: string | null, squares: HomeNext['squares'] = []): HomeNext =>

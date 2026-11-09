@@ -6,7 +6,7 @@
 // time, each line with its pixel icon. Nothing is edited or done here.
 
 import { Fragment, type ReactNode, useEffect } from 'react'
-import type { HomeNext, HomeView, ScoreSquare, SkillProgress, TimelineAct, TimelineItem } from '../api/types'
+import type { HomeNext, HomeView, ScoreSquare, SkillTrack, TimelineAct, TimelineItem } from '../api/types'
 import { post } from '../api/client'
 import { exampleHome, exampleJobs } from '../example/home'
 import { hrefOf } from '../routes'
@@ -111,17 +111,17 @@ export function Home({ example }: { example?: boolean }) {
 }
 
 /** A skill's way to a verified score: its parts that hold, of the three a score needs. */
-function Track({ t }: { t: SkillProgress }) {
+function Track({ t }: { t: SkillTrack }) {
   const scored = t.score != null
   return (
     <div className="hm-trk">
       <span className="hm-tn">
         {t.title}
-        <span className="hm-bar" role="img" aria-label={scored ? `Verified, ${t.score}` : `${t.holds} of ${t.of} parts hold`}>
-          {Array.from({ length: t.of }, (_, i) => <i key={i} className={scored || i < t.holds ? 'h' : ''} style={{ animationDelay: `${0.3 + 0.14 * i}s` }} />)}
+        <span className="hm-bar" role="img" aria-label={scored ? `Verified, ${t.score}` : `${Math.min(t.holds, t.needs)} of ${t.needs} parts hold`}>
+          {Array.from({ length: t.needs }, (_, i) => <i key={i} className={scored || i < t.holds ? 'h' : ''} style={{ animationDelay: `${0.3 + 0.14 * i}s` }} />)}
         </span>
       </span>
-      <span className="hm-tw">{t.said}</span>
+      <span className="hm-tw">{scored ? `Verified: ${t.score}.` : t.line}</span>
     </div>
   )
 }

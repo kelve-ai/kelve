@@ -119,6 +119,19 @@ impl Client {
         &self,
         build: impl Fn() -> reqwest::RequestBuilder,
     ) -> Result<Option<T>> {
+        match self.send_bytes(build).await? {
+            Some(body) => serde_json::from_slice(&body)
+                .map(Some)
+                .map_err(|_| Error::Unreadable),
+            None => Ok(None),
+        }
+    }
+
+    /// As [`Client::send_as`], for an answer that isn't JSON: its bytes.
+    pub(crate) async fn send_bytes(
+        &self,
+        build: impl Fn() -> reqwest::RequestBuilder,
+    ) -> Result<Option<Vec<u8>>> {
         let mut wait = FIRST_WAIT;
         for attempt in 1..=ATTEMPTS {
             let last = attempt == ATTEMPTS;
@@ -133,10 +146,7 @@ impl Client {
             };
             let status = res.status();
             if status.is_success() {
-                let body = capped(res).await?;
-                return serde_json::from_slice(&body)
-                    .map(Some)
-                    .map_err(|_| Error::Unreadable);
+                return capped(res).await.map(Some);
             }
             if status == reqwest::StatusCode::NOT_FOUND {
                 return Ok(None);

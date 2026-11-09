@@ -16,6 +16,32 @@ pub const ENOUGH_WORKING: u32 = 3;
 /// always one of these, and only these have a track to a score.
 pub const VERIFIED: [WorkKind; 3] = [WorkKind::Rust, WorkKind::Python, WorkKind::TypeScript];
 
+/// How many parts must hold in a skill for a verified score: the gate to
+/// one (research/round-two-2026-11-09.md, 4).
+pub const HOLDS_FOR_SCORE: u32 = 3;
+
+/// What a skill's track says beside it: how many parts hold, and how many
+/// more a verified score takes; a skill with no verified tasks says only
+/// what holds. `scored` once it has a score.
+pub fn track_line(holds: u32, has_tasks: bool, scored: bool) -> String {
+    let hold = match holds {
+        0 => "None hold yet.".to_string(),
+        1 => "1 part holds.".to_string(),
+        n => format!("{n} parts hold."),
+    };
+    if !has_tasks {
+        return hold;
+    }
+    if scored {
+        return hold.trim_end_matches('.').to_string();
+    }
+    match HOLDS_FOR_SCORE.saturating_sub(holds) {
+        0 => format!("{hold} Ready for a verified score."),
+        n if holds == 0 => format!("{hold} {n} for a verified score."),
+        n => format!("{hold} {n} more for a verified score."),
+    }
+}
+
 /// Whether kelve.ai has secret tasks for a kind of work.
 pub fn has_tasks(work: WorkKind) -> bool {
     VERIFIED.contains(&work)
@@ -103,6 +129,38 @@ pub fn done(stage: PathStage) -> u32 {
         PathStage::Check => 1,
         PathStage::Score | PathStage::Proven | PathStage::NoClear => 2,
         PathStage::Scored => 3,
+    }
+}
+
+#[cfg(test)]
+mod track_tests {
+    use super::track_line;
+
+    #[test]
+    fn a_track_says_what_holds_and_how_many_more_a_score_takes() {
+        assert_eq!(
+            track_line(0, true, false),
+            "None hold yet. 3 for a verified score."
+        );
+        assert_eq!(
+            track_line(1, true, false),
+            "1 part holds. 2 more for a verified score."
+        );
+        assert_eq!(
+            track_line(2, true, false),
+            "2 parts hold. 1 more for a verified score."
+        );
+        assert_eq!(
+            track_line(3, true, false),
+            "3 parts hold. Ready for a verified score."
+        );
+        assert_eq!(
+            track_line(5, true, false),
+            "5 parts hold. Ready for a verified score."
+        );
+        assert_eq!(track_line(3, true, true), "3 parts hold");
+        assert_eq!(track_line(2, false, false), "2 parts hold.");
+        assert_eq!(track_line(0, false, false), "None hold yet.");
     }
 }
 

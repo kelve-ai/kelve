@@ -12,8 +12,8 @@ use kelve_core::Timestamp;
 use kelve_core::character::Move;
 use kelve_core::skills::work::WorkKind;
 use kelve_core::views::{
-    CheckVerdict, ChecksWhen, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, PartCheck,
-    ScoreSquare, ServerEvent, SkillProgress, TimelineAct, TimelineItem, TimelineKind,
+    CheckVerdict, ChecksWhen, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, ScoreSquare,
+    ServerEvent, SkillTrack, TimelineAct, TimelineItem, TimelineKind,
 };
 
 use crate::error::ApiResult;
@@ -153,7 +153,7 @@ fn address(skill: i64, name: &str, root: &str) -> String {
 }
 
 /// A verified score's gain, as a percentage: "+18%".
-fn gain_said(gain: f64) -> String {
+pub(crate) fn gain_said(gain: f64) -> String {
     let n = gain.round();
     if n >= 0.0 {
         format!("+{n:.0}%")
@@ -162,135 +162,50 @@ fn gain_said(gain: f64) -> String {
     }
 }
 
-/// How far a skill is to a verified score, in a line.
-pub fn progress_said(holds: u32, score: Option<&str>) -> String {
-    let of = kelve_core::first_skill::ENOUGH_WORKING;
-    if let Some(s) = score {
-        return format!("Verified: {s}.");
-    }
-    match holds {
-        0 => format!("None hold yet. {of} for a verified score."),
-        n if n >= of => format!("{n} parts hold. Ready for a verified score."),
-        n => {
-            let more = of - n;
-            format!(
-                "{n} {} {}. {more} more for a verified score.",
-                if n == 1 { "part" } else { "parts" },
-                if n == 1 { "holds" } else { "hold" },
-            )
-        }
-    }
-}
-
-/// How many of a skill's parts hold: changed what the agent does on past
-/// tasks, or followed in real work.
-async fn holds_of(conn: &mut kelve_store::Conn, skill: i64) -> ApiResult<u32> {
-    let being_done = crate::skill_checks::being_done(conn, skill).await?;
-    let held = crate::your_agent::held_of(conn, skill).await?;
-    Ok(kelve_store::skills::parts(conn, skill, false)
-        .await?
-        .iter()
-        .filter(|p| {
-            matches!(
-                crate::your_agent::check_of(
-                    &p.state,
-                    being_done.contains(&p.id),
-                    held.get(&p.id).map_or(0, |h| h.0),
-                ),
-                PartCheck::Works | PartCheck::Held
-            )
-        })
-        .count() as u32)
-}
-
-/// Each skill with a verified benchmark, with its progress to a score, the
-/// one to show on home first: the closest to a score, then the one worked
-/// on last. The person's other skills, by title, the latest first.
-async fn tracks(app: &Shared) -> ApiResult<(Option<SkillProgress>, Vec<String>)> {
-    let mut conn = app.db.acquire().await?;
-    let skills = kelve_store::home::skills_worked(&mut conn).await?;
-    let scored = kelve_store::hosted::scored_since(&mut conn, 0, 50).await?;
-    let mut best: Option<(u32, usize, SkillProgress)> = None;
-    let mut titles: Vec<(usize, String)> = Vec::new();
-    for (i, s) in skills.iter().enumerate() {
-        let title = titled(&s.name);
-        let kind = (s.kind == "like")
-            .then(|| WorkKind::of(&s.work))
-            .flatten()
-            .filter(|k| kelve_core::first_skill::has_tasks(*k));
-        let Some(kind) = kind else {
-            // What holds everywhere isn't a skill to name beside the others.
-            if s.work != "everywhere" {
-                titles.push((i, title));
-            }
-            continue;
-        };
-        let holds = holds_of(&mut conn, s.id).await?;
-        let score = scored
+/// The skill with verified tasks closest to a score, as Your agent tracks
+/// it (`your_agent::tracks`): a scored one is past it, so counts as there;
+/// then the one worked on last. The person's other skills, by title, the
+/// latest first.
+async fn tracks(app: &Shared) -> ApiResult<(Option<SkillTrack>, Vec<String>)> {
+    let all = crate::your_agent::tracks(app).await?;
+    let worked = {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::home::skills_worked(&mut conn).await?
+    };
+    let latest = |t: &SkillTrack| {
+        worked
             .iter()
-            .filter(|r| r.kind == kind.name())
-            .find_map(|r| {
-                serde_json::from_str::<kelve_core::hosted::ScoreView>(r.score_view.as_deref()?).ok()
-            })
-            .filter(|v| v.verified)
-            .map(|v| gain_said(v.gain));
-        let of = kelve_core::first_skill::ENOUGH_WORKING;
-        let p = SkillProgress {
-            name: address(s.id, &s.name, &s.root),
-            title: kind.label().to_string(),
-            holds: holds.min(of),
-            of,
-            said: progress_said(holds, score.as_deref()),
-            score,
-        };
-        // Closest to a score: a scored one is past it, so counts as there.
-        let near = if p.score.is_some() { of } else { holds.min(of) };
-        let better = best
-            .as_ref()
-            .is_none_or(|(n, at, _)| near > *n || (near == *n && i < *at));
-        if better {
-            if let Some((_, at, was)) = best.take() {
-                titles.push((at, was.title));
-            }
-            best = Some((near, i, p));
+            .position(|w| w.root.is_empty() && w.name == t.skill)
+            .unwrap_or(usize::MAX)
+    };
+    let near = |t: &SkillTrack| {
+        if t.scored {
+            t.needs
         } else {
-            titles.push((i, p.title));
+            t.holds.min(t.needs)
         }
-    }
-    // The first skill, before it has a part: its track from the start.
-    let first = app
-        .settings()
-        .first_skill
-        .as_deref()
-        .and_then(WorkKind::of)
-        .filter(|k| kelve_core::first_skill::has_tasks(*k));
-    if best.is_none()
-        && let Some(k) = first.filter(|k| !titles.iter().any(|(_, t)| t == k.label()))
-    {
-        let of = kelve_core::first_skill::ENOUGH_WORKING;
-        best = Some((
-            0,
-            usize::MAX,
-            SkillProgress {
-                name: k.name().to_string(),
-                title: k.label().to_string(),
-                holds: 0,
-                of,
-                score: None,
-                said: progress_said(0, None),
-            },
-        ));
-    }
-    titles.sort_by_key(|(i, _)| *i);
+    };
+    let track = all
+        .iter()
+        .filter(|t| t.work.is_some())
+        .min_by_key(|t| (std::cmp::Reverse(near(t)), latest(t)))
+        .cloned();
+    // What holds everywhere isn't a skill to name beside the others.
+    let everywhere = |t: &SkillTrack| {
+        worked
+            .iter()
+            .any(|w| w.name == t.skill && w.work == "everywhere")
+    };
+    let mut others: Vec<&SkillTrack> = all
+        .iter()
+        .filter(|t| track.as_ref().is_none_or(|k| k.skill != t.skill) && !everywhere(t))
+        .collect();
+    others.sort_by_key(|t| latest(t));
     let mut also: Vec<String> = Vec::new();
-    for (_, t) in titles {
-        if !also.contains(&t) {
-            also.push(t);
+    for t in others {
+        if !also.contains(&t.title) && track.as_ref().is_none_or(|k| k.title != t.title) {
+            also.push(t.title.clone());
         }
-    }
-    let track = best.map(|(_, _, p)| p);
-    if let Some(t) = &track {
-        also.retain(|a| *a != t.title);
     }
     Ok((track, also))
 }
@@ -536,12 +451,9 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         ));
     }
     // Enough parts hold for a verified score.
-    if let Some(t) = track
-        .as_ref()
-        .filter(|t| t.score.is_none() && t.holds >= t.of)
-    {
+    if let Some(t) = track.as_ref().filter(|t| t.ready && !t.scored) {
         nexts.push(make(
-            format!("ready:{}:{}", t.name, t.holds),
+            format!("ready:{}:{}", t.skill, t.holds),
             HomeAskKind::Ready,
             format!("{} {} parts hold", t.holds, t.title),
             "Your agent can get a verified score.".into(),
@@ -843,24 +755,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_track_says_how_far_it_is_to_a_verified_score() {
-        assert_eq!(
-            progress_said(0, None),
-            "None hold yet. 3 for a verified score."
-        );
-        assert_eq!(
-            progress_said(1, None),
-            "1 part holds. 2 more for a verified score."
-        );
-        assert_eq!(
-            progress_said(2, None),
-            "2 parts hold. 1 more for a verified score."
-        );
-        assert_eq!(
-            progress_said(4, None),
-            "4 parts hold. Ready for a verified score."
-        );
-        assert_eq!(progress_said(3, Some("+18%")), "Verified: +18%.");
+    fn a_score_is_said_as_its_gain() {
         assert_eq!(gain_said(17.6), "+18%");
         assert_eq!(gain_said(-2.2), "-2%");
     }

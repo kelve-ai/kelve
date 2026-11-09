@@ -966,10 +966,10 @@ async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
     // Rust's track: the part that held is one of the three a score needs.
     let track = home.track.clone().unwrap();
     assert_eq!(
-        (track.title.as_str(), track.holds, track.of),
+        (track.title.as_str(), track.holds, track.needs),
         ("Rust", 1, 3)
     );
-    assert_eq!(track.said, "1 part holds. 2 more for a verified score.");
+    assert_eq!(track.line, "1 part holds. 2 more for a verified score.");
     // On the timeline too, each with what it found.
     let lines: Vec<&str> = home
         .days

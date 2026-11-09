@@ -68,10 +68,8 @@ test('change how it looks, and keep it', async ({ page }) => {
   await signIn(page)
   try {
     await page.goto('/#/agent')
-    await expect(page.getByRole('heading', { level: 2, name: /What (else )?it knows/ })).toBeVisible()
-    // Its page on kelve.ai, or how to get one.
-    await expect(page.getByRole('region', { name: /^(Your page|Every score)$/ })).toBeVisible()
-    await page.getByRole('link', { name: 'Change how it looks' }).click()
+    await expect(page.getByRole('region', { name: 'Your agent' })).toBeVisible()
+    await page.getByRole('link', { name: 'Change its look' }).click()
     await expect(page).toHaveURL(/#\/agent\/look$/)
     const parts = page.getByRole('group', { name: 'Parts' })
     await parts.getByRole('button', { name: 'Hat' }).click()

@@ -312,6 +312,31 @@ pub async fn held_counts(conn: &mut Conn, skill: i64) -> Result<Vec<(i64, i64, i
     .await?)
 }
 
+/// The files of the work each part of a skill held in, by part id: the
+/// handovers of past tasks its check found it changed, and of real work
+/// where the agent followed it. What a verified run reads the kind of work
+/// a part held on from.
+pub async fn held_in(conn: &mut Conn, skill: i64) -> Result<Vec<(i64, i64, String)>> {
+    Ok(sqlx::query_as(
+        "select distinct w.part, f.handover, f.path
+           from (select c.part as part, t.handover as handover
+                   from checks c join past_tasks t on t.id = c.task
+                   join parts p on p.id = c.part
+                  where p.skill = ? and c.verdict = 'works' and t.handover is not null
+                 union
+                 select h.part, d.handover
+                   from part_held h join debriefs d on d.id = h.debrief
+                   join parts p on p.id = h.part
+                  where p.skill = ? and h.followed = 1 and d.handover is not null) w
+           join handover_files f on f.handover = w.handover
+          order by w.part, f.handover, f.path",
+    )
+    .bind(skill)
+    .bind(skill)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// What each part of a skill did in real work lately, by part id: how often
 /// it was followed since a time, and whether the latest piece of work that
 /// tested it followed it, with that work's title.

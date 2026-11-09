@@ -3,11 +3,22 @@ import type { CharacterView } from "./CharacterView";
 import type { FirstSkillView } from "./FirstSkillView";
 import type { FollowedPart } from "./FollowedPart";
 import type { KnowsRow } from "./KnowsRow";
+import type { SkillTrack } from "./SkillTrack";
 
 /**
  * Your agent: its character, what it knows, and how it scores.
  */
 export type YourAgentView = { character: CharacterView, 
+/**
+ * Each of the person's own skills on its way to a verified score: those
+ * with a track first, the closest to a score first.
+ */
+tracks: Array<SkillTrack>, 
+/**
+ * The person's first name, as their git config has it: the address
+ * their agent's page is offered at, `kelve.ai/@nathan`.
+ */
+person: string | null, 
 /**
  * A row for each skill: a square for each part, by what its check found.
  */

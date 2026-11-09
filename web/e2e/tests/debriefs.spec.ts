@@ -598,10 +598,11 @@ test('one kind of work first: chosen, and on Your agent, step by step', async ({
   await page.getByRole('button', { name: 'Start with Rust' }).click()
   await expect(page).toHaveURL(/#\/$/)
   await page.getByRole('navigation', { name: 'kelve' }).getByRole('link', { name: 'Your agent' }).click()
-  await expect(page.getByRole('heading', { level: 2, name: 'Better at Rust' })).toBeVisible()
-  for (const step of ['You teach it', 'It changes what it does', 'It beats a standard agent']) await expect(page.getByRole('heading', { level: 3, name: step })).toBeVisible()
+  // Your agent: Rust's track, from the start, toward a verified score.
+  await expect(page).toHaveURL(/#\/agent$/)
+  const rust = page.locator('.ya-rows li').filter({ hasText: 'Rust' }).first()
+  await expect(rust).toContainText(/for a verified score\.$/)
   await expect(page.getByRole('heading', { level: 3, name: 'Fits you' })).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 2, name: 'What else it knows' })).toBeVisible()
 })
 
 test('lines selected in the code go into your notes, from beside them, and moving the mouse changes nothing', async ({ page }) => {

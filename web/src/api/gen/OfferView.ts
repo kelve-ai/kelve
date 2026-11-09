@@ -2,23 +2,17 @@
 import type { AgentChoice } from "./AgentChoice";
 import type { CredentialKind } from "./CredentialKind";
 import type { KindChoice } from "./KindChoice";
+import type { PayerChoice } from "./PayerChoice";
 import type { RunsLeft } from "./RunsLeft";
-import type { SkillFileView } from "./SkillFileView";
 
 /**
  * What a verified run can be, and what of yours would go.
  */
 export type OfferView = { kinds: Array<KindChoice>, agents: Array<AgentChoice>, 
 /**
- * Every file of your skills, as it would go: secrets and paths taken
- * out.
+ * Every way to pay, with what each pays for, in the order offered.
  */
-skills: Array<SkillFileView>, 
-/**
- * A digest of those files: asking for an estimate gives it back, so the
- * skills that go are the ones shown here.
- */
-digest: string, runs: RunsLeft, 
+payers: Array<PayerChoice>, runs: RunsLeft, 
 /**
  * What can pay for a run: an API key always; your subscription only
  * where the service allows it.

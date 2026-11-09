@@ -1,324 +1,845 @@
-// Your agent (boards PathOne, FollowedLine and GrowTakeDown): its character
-// and name, with the brush to change how it looks, and its page's address
-// under the name once it has one; what it knows, as its checks found it, and
-// what it followed of that this week; then the path to proof, in three steps:
-// what you teach, what its checks found it changes, and the latest score,
-// with the offer of a page once there's a score to show on it. Then what else
-// it knows, and every score with whether it's shared (hosted/YourPage).
+// Your agent (board LoopYourAgent): who the agent is and its proof. Its
+// character and name, with "Change its look"; every skill as a row with its
+// track of parts that hold, out of 3; and under them one thing at a time:
+// how a score is earned, a skill ready for one, the verified run's step
+// (what pays, then the model, the agent following quietly, then what it
+// costs and what goes), the run going, and a score arriving, with only
+// "Give your agent a page" or "Not now". Once the page is live, each score
+// is a row of its own, a model a row: Copy image, Save image, On your page.
 
-import { useEffect, useState, type ReactNode } from 'react'
-import type { HandleView, HostedView, ScoreView, YourAgentView } from '../../api/types'
-import { EXAMPLE_AGENT } from '../../example/agent'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ApiError } from '../../api/client'
+import type { HandleView, HostedView, KindChoice, ModelPick, OfferView, Payer, PayerChoice, QuoteView, RunView, ScoreView, SkillTrack, YourAgentView } from '../../api/types'
+import { exampleAgent } from '../../example/agent'
 import { Loading } from '../../Loader'
 import { hrefOf } from '../../routes'
 import { Character } from '../../ui/Character'
-import { Btn, useToast } from '../../ui/kit'
-import { KEY_ORDER, PART_WORDS } from '../../ui/partWords'
+import { NOT_A_LOGIN, useToast } from '../../ui/kit'
 import { madeOf } from '../../ui/pixels'
 import { useLoad } from '../../useLoad'
-import { SignInSheet, Squares, monthOf, saidOf, scoreLine, send, shortLink, useHosted } from '../hosted/common'
+import { SignInSheet, monthOf, pctOf, send, shortLink, useHosted } from '../hosted/common'
 import { AddressInPlace, addressOf } from '../hosted/Run'
-import { YourPage } from '../hosted/YourPage'
 import { useAgentLoad } from './looks'
 
-/** The squares' key, drawn once: a square and its word for each state the squares show. */
-function SquaresKey({ shown }: { shown: Set<string> }) {
-  return (
-    <ul className="ya-key" aria-label="What the squares mean">
-      {KEY_ORDER.filter((k) => shown.has(k)).map((k) => <li key={k}><i className={`psq ${k}`} aria-hidden="true" />{PART_WORDS[k]}</li>)}
-    </ul>
-  )
+/** The example's state, from `?as=` in its address. */
+const exampleAs = (example?: boolean) => (example ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') : null)
+
+/** Kept in this browser only: a convenience, never anything that must last. */
+function remembered(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+function remember(key: string) {
+  try {
+    localStorage.setItem(key, '1')
+  } catch {
+    // Nothing kept: it's asked again next time.
+  }
 }
 
-const BRUSH = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L11 15.8 8 16l.2-3 10.2-10.4Z" />
-    <path d="M7 17c-2 0-3.5 1.4-3.5 3.5H7a3 3 0 0 0 0-6" />
-  </svg>
-)
+/** "3 parts hold". */
+const holdWords = (n: number) => (n === 0 ? 'None hold yet' : n === 1 ? '1 part holds' : `${n} parts hold`)
 
-const CHEV = (
-  <svg className="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M9 6l6 6-6 6" />
-  </svg>
-)
-
-/** How many things, in words. */
-const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`)
-
-/** What it knows, as its checks found it: a standard agent does anything that changed nothing anyway. */
-function knowsLine(parts: string[]): string {
-  const total = parts.length
-  if (total === 0) return 'So far it’s a standard agent. Teach it something in a debrief, and it isn’t.'
-  const none = parts.filter((x) => x === 'noDifference' || x === 'failed').length
-  if (none === 0) return `It knows ${things(total)} a standard agent was never told.`
-  const works = parts.filter((x) => x === 'works' || x === 'held').length
-  if (none === total) return total === 1 ? 'You taught it 1 thing, and its check found it changes nothing: a standard agent does it anyway.' : `You taught it ${things(total)}, and checks found none of them change what it does: a standard agent does them anyway.`
-  return `You taught it ${things(total)}. Checks found ${works} ${works === 1 ? 'changes' : 'change'} what it does, and ${none} changed nothing.`
+/** A skill's scores, one a model: the latest on each agent and model, verified ones first, the biggest gain first. */
+function scoresOf(all: ScoreView[], work: string | null): ScoreView[] {
+  if (!work) return []
+  const latest = new Map<string, ScoreView>()
+  for (const s of [...all].sort((a, b) => b.at.localeCompare(a.at))) {
+    if (s.kind !== work) continue
+    const k = `${s.agent}/${s.model}`
+    if (!latest.has(k)) latest.set(k, s)
+  }
+  return [...latest.values()].sort((a, b) => Number(b.verified) - Number(a.verified) || b.percent - a.percent)
 }
 
-/** What its checks found of what you taught it in one kind of work. */
-function changesLine(parts: string[]): string {
-  const count = (...of: string[]) => parts.filter((x) => of.includes(x)).length
-  const onPast = count('works')
-  const held = count('held')
-  const none = count('noDifference', 'failed')
-  const checking = count('checking', 'waiting')
-  const unchecked = count('notChecked')
-  const said: string[] = []
-  if (onPast > 0) said.push(`${onPast} ${onPast === 1 ? 'changes' : 'change'} what it does on your past tasks`)
-  if (held > 0) said.push(`${held} held in your own work`)
-  if (checking > 0) said.push(`${checking} ${checking === 1 ? 'is' : 'are'} being checked`)
-  if (unchecked > 0) said.push(`${unchecked} ${unchecked === 1 ? 'isn’t' : 'aren’t'} checked yet`)
-  if (none > 0) said.push(`${none} changed nothing`)
-  const line = said.join(', ').replace(/, ([^,]*)$/, ', and $1')
-  const anyway = none === 0 ? '' : ` A standard agent does ${none === 1 ? 'that one' : 'those'} anyway. A part with an example of what to do usually holds.`
-  return `${line.charAt(0).toUpperCase()}${line.slice(1)}.${anyway}`
-}
+/** What a score's image is saved as: `kelve-rust-opus-5-5.png`. */
+const fileOf = (s: ScoreView) => `kelve-${addressOf(s.kindName)}-${addressOf(s.modelName)}.png`
 
-/** A step on the way to proof. */
-function PathStep({ n, done, title, action, children }: { n: number; done: number; title: string; action?: ReactNode; children: ReactNode }) {
-  const state = n <= done ? 'done' : n === done + 1 ? 'now' : 'later'
-  return (
-    <div className={`ya-step ${state}`}>
-      <span className="n" aria-hidden="true">{n}</span>
-      <div>
-        <h3>{title}</h3>
-        {children}
-      </div>
-      {action}
-    </div>
-  )
-}
+/** Whether the person asked for less motion. */
+const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/**
- * The page's address under the agent's name, once it has one; or, with
- * `offer`, at the score's step, the offer of one, chosen in place.
- */
-function Address({ h, offer, reload, example }: { h: HostedView; offer?: boolean; reload: () => void; example?: boolean }) {
-  const [open, setOpen] = useState(false)
-  const [signing, setSigning] = useState(false)
-  const [typed, setTyped] = useState<string | null>(null)
-  const [check, setCheck] = useState<HandleView | null>(null)
-  const [said, setSaid] = useState<string>()
-  const [toast, say] = useToast()
-  const agent = useAgentLoad<YourAgentView>('/api/your-agent', example ? EXAMPLE_AGENT : undefined, ['settings'])
-  const value = typed ?? addressOf(agent.data?.character.name ?? 'Sam’s agent')
+/** A gain that counts up to itself the first time it's shown: the score arriving, quietly. */
+function Rising({ to, run }: { to: number; run: boolean }) {
+  const [n, setN] = useState(run && !still() ? 0 : to)
   useEffect(() => {
-    if (!open || !value.trim()) return
-    let gone = false
-    const t = window.setTimeout(() => {
-      send<HandleView>('/api/hosted/handle/check', { handle: value }).then((c) => !gone && setCheck(c), (e: Error) => !gone && setSaid(e.message))
-    }, 250)
-    return () => {
-      gone = true
-      window.clearTimeout(t)
+    if (!run || still()) {
+      setN(to)
+      return
     }
-  }, [open, value])
-  const give = async () => {
-    try {
-      await send<HostedView>('/api/hosted/handle', { handle: value })
-      await send<HostedView>('/api/hosted/page', { public: true })
-      setOpen(false)
-      reload()
-      say('Shared at kelve.ai/@' + value.trim().toLowerCase())
-    } catch (e) {
-      setSaid((e as Error).message)
+    let frame = 0
+    const start = performance.now()
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - start) / 900)
+      setN(Math.round(to * (1 - (1 - k) ** 3)))
+      if (k < 1) frame = requestAnimationFrame(tick)
     }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [to, run])
+  return <>{pctOf(n)}</>
+}
+
+/** Whether a key press belongs to something focused, which handles its own keys. */
+const own = (e: KeyboardEvent) => !!(e.target as HTMLElement).closest('input, textarea, select, [contenteditable], button, a, .scrim')
+
+export function YourAgent({ example, start }: { example?: boolean; start?: boolean }) {
+  const as = exampleAs(example)
+  const page = useAgentLoad<YourAgentView>('/api/your-agent', example ? exampleAgent(as) : undefined, ['settings', 'skills', 'asks'])
+  const hosted = useHosted()
+  const h = hosted.data
+  const scores = useLoad<ScoreView[]>(h?.signedIn ? '/api/hosted/scores' : null, ['settings'])
+  const [toast, say] = useToast()
+  // The verified run's step, open for a kind of work.
+  const [step, setStep] = useState<string | null>(null)
+  const [signing, setSigning] = useState<string | null>(as === 'sign-in' ? 'rust' : null)
+  const [offerGone, setOfferGone] = useState<string[]>([])
+  const [justLive, setJustLive] = useState(false)
+  const p = page.data
+  const list = useMemo(() => scores.data ?? [], [scores.data])
+  const tracks = useMemo(() => p?.tracks ?? [], [p?.tracks])
+  const live = !!(h?.public && h.handle)
+
+  // Opening the step: signed in to kelve.ai first.
+  const open = useCallback(
+    (work: string) => {
+      if (h && !h.signedIn && !example) setSigning(work)
+      else setStep(work)
+    },
+    [h, example],
+  )
+  // From home's ↵, or the example: the step open from the start.
+  const opened = useRef(false)
+  useEffect(() => {
+    if (opened.current || !p) return
+    const first = tracks.find((t) => t.ready)?.work ?? tracks.find((t) => t.work)?.work
+    if (as?.startsWith('pays') || as === 'filtering') {
+      opened.current = true
+      setStep(first ?? 'rust')
+    } else if (start && first && h) {
+      opened.current = true
+      open(first)
+    }
+  }, [p, h, as, start, tracks, open])
+
+  if (!p) return <Loading error={page.error} />
+  const c = p.character
+  // The newest verified score not yet offered a page, while there's none.
+  const hero = live ? undefined : [...list].sort((a, b) => b.at.localeCompare(a.at)).find((s) => s.verified && !offerGone.includes(s.id) && !remembered(`kelve:page-offer:${s.id}`))
+  const going = h?.going ?? null
+  const ready = tracks.find((t) => t.ready && !scoresOf(list, t.work).some((s) => s.verified))
+
+  const notNow = (s: ScoreView) => {
+    remember(`kelve:page-offer:${s.id}`)
+    setOfferGone((g) => [...g, s.id])
   }
-  if (offer && h.handle) return null
-  if (h.handle && h.page && h.public) {
-    const copy = () => void navigator.clipboard?.writeText(h.page ?? '').then(() => say('Link copied'), () => {})
-    return (
-      <p className="ya-addr">
-        <span className="mono">{shortLink(h.page)}</span>
-        <button type="button" className="ya-q" onClick={copy}>Copy</button>
-        <a className="ya-q" href={h.page} target="_blank" rel="noreferrer">See it as others do</a>
-        <a className="ya-q" href={hrefOf('agent/address', example)}>Change</a>
-        {toast}
-      </p>
+  const takeDown = () =>
+    void send<HostedView>('/api/hosted/page', { public: false }).then(
+      () => {
+        hosted.reload()
+        say('Your page is down. Its address stays yours.')
+      },
+      (e: Error) => say(e.message),
     )
-  }
-  if (!h.available) return null
-  // Taken down: it keeps its address, so sharing again is one step.
-  if (h.handle && !h.public) {
-    const again = () =>
-      send<HostedView>('/api/hosted/page', { public: true }).then(
-        () => {
-          reload()
-          say(`Shared at kelve.ai/@${h.handle}.`)
-        },
-        (e: Error) => setSaid(e.message),
-      )
-    return (
-      <p className="ya-addr">
-        <button type="button" className="ya-give" onClick={() => void again()}>Share your page again</button>
-        <span>at <span className="mono">kelve.ai/@{h.handle}</span></span>
-        {said && <span className="hs-alert" role="alert">{said}</span>}
-        {toast}
-      </p>
+
+  let moment: ReactNode = null
+  if (step) {
+    moment = (
+      <RunStep
+        key={step}
+        work={step}
+        holds={tracks.find((t) => t.work === step)?.holds ?? 0}
+        as={as}
+        onClose={() => setStep(null)}
+        onStarted={() => {
+          setStep(null)
+          hosted.reload()
+        }}
+      />
     )
-  }
-  // Offered at the score's step, once there's a score to show on it.
-  if (!offer) return null
-  if (!open) {
-    return (
-      <p className="ya-addr">
-        <button type="button" className="ya-give" onClick={() => (h.signedIn ? setOpen(true) : setSigning(true))}>Give your agent a page</button>
-        <span>Only its name and look show there, and the scores you share.</span>
-        {signing && <SignInSheet onClose={() => setSigning(false)} onDone={() => { setSigning(false); setOpen(true) }} />}
-      </p>
+  } else if (going) {
+    moment = <Running id={going} example={example} holds={(r) => tracks.find((t) => t.title === r.kindName)?.holds ?? 0} />
+  } else if (hero) {
+    moment = (
+      <PageOffer
+        key={hero.id}
+        score={hero}
+        h={h}
+        person={p.person}
+        example={example}
+        onNotNow={() => notNow(hero)}
+        onLive={(address) => {
+          remember(`kelve:page-offer:${hero.id}`)
+          setJustLive(true)
+          hosted.reload()
+          scores.reload()
+          say(`Your agent’s page is live at ${address}`)
+        }}
+      />
     )
+  } else if (ready) {
+    moment = <Ready track={ready} flat={scoresOf(list, ready.work)[0]} onGo={() => ready.work && open(ready.work)} />
+  } else if (!live && !tracks.some((t) => t.scored)) {
+    moment = <p className="ya-none">Three parts that hold in one skill earn a verified score.</p>
   }
-  const fresh = check && check.handle === value.trim().replace(/^@/, '').toLowerCase()
+
   return (
-    <div className="ya-addr open">
-      <p><AddressInPlace value={value} onChange={setTyped} onDone={() => void give()} check={check} /></p>
-      {said && <p className="hs-alert" role="alert">{said}</p>}
-      <p>
-        <Btn kind="primary" size="small" disabled={!(fresh && check.available)} onClick={() => void give()}>Share</Btn>
-        <button type="button" className="ya-q" onClick={() => setOpen(false)}>Not now</button>
-      </p>
+    <div className="ya">
+      <section className="ya-top" aria-label="Your agent">
+        <Character size={120} look={c.look} made={madeOf(c.made)} label={c.name} />
+        <div>
+          <h1 className={c.named ? undefined : 'ph'}>{c.named ? c.name : 'Your agent'}</h1>
+          <div className="ya-sub">
+            {live && h?.page && (
+              <a className={`live${justLive ? ' ya-arrive' : ''}`} href={h.page} target="_blank" rel="noreferrer">
+                <i className="sd holds" aria-hidden="true" />
+                <span className="addr">{shortLink(h.page)}</span>
+              </a>
+            )}
+            <a href={hrefOf('agent/look', example)}>Change its look</a>
+            {live && (
+              <button type="button" onClick={takeDown}>
+                Take the page down
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <Tracks tracks={tracks} scores={list} live={live} example={example} say={say} onAnother={open} onShown={scores.reload} />
+
+      {moment && <div className="ya-sc">{moment}</div>}
+      {signing && (
+        <SignInSheet
+          onClose={() => setSigning(null)}
+          onDone={() => {
+            setStep(signing)
+            setSigning(null)
+          }}
+        />
+      )}
       {toast}
     </div>
   )
 }
 
-export function YourAgent({ example }: { example?: boolean }) {
-  const page = useAgentLoad<YourAgentView>('/api/your-agent', example ? EXAMPLE_AGENT : undefined, ['settings', 'skills', 'asks'])
-  const hosted = useHosted()
-  const h = hosted.data
-  const scores = useLoad<ScoreView[]>(h?.signedIn ? '/api/hosted/scores' : null, ['settings'])
-  const [showFollowed, setShowFollowed] = useState(false)
-  const p = page.data
-  if (!p) return <Loading error={page.error} />
-  const c = p.character
-  const total = p.knows.reduce((n, k) => n + k.parts.length, 0)
-  const first = p.firstSkill
-  const firstName = first ? (first.skill ?? first.work) : null
-  const others = p.knows.filter((k) => k.name !== firstName)
-  const rowOf = first ? p.knows.find((k) => k.name === firstName) : undefined
-  const titleOf = (skill: string) => p.knows.find((k) => k.name === skill)?.title ?? skill
-  const followed = p.followed.length
-  const list = [...(scores.data ?? [])].sort((a, b) => b.at.localeCompare(a.at))
-  const theirs = first ? list.filter((s) => s.kindName === first.label) : []
-  const latest = theirs[0]
-  // What's shown in a step counts it done: a verified score finishes the path.
-  const done = first ? Math.max(first.done, latest?.verified ? 3 : 0) : 0
-  const all = p.knows.flatMap((k) => k.parts)
+/** Every skill a row with its track; a skill with scores, a row for each model under it. */
+function Tracks({ tracks, scores, live, example, say, onAnother, onShown }: {
+  tracks: SkillTrack[]
+  scores: ScoreView[]
+  live: boolean
+  example?: boolean
+  say: (text: string) => void
+  onAnother: (work: string) => void
+  onShown: () => void
+}) {
+  if (tracks.length === 0) return null
   return (
-    <div className="you-agent">
-      <section className="ya-top" aria-label="Your agent">
-        <Character size={240} look={c.look} made={madeOf(c.made)} label={c.name} />
-        <div className="ya-name">
-          <div className="ya-title">
-            <h1>{c.name}</h1>
-            <Btn icon href={hrefOf('agent/look', example)} label="Change how it looks">{BRUSH}</Btn>
-          </div>
-          {h && <Address h={h} reload={hosted.reload} example={example} />}
-          <p className="ya-big">
-            {knowsLine(all)}
-            {followed > 0 && (
-              <>
-                {' It followed '}
-                <button type="button" className="ya-fol" aria-expanded={showFollowed} onClick={() => setShowFollowed(!showFollowed)}>
-                  {followed === total ? (followed === 1 ? 'it' : `all ${followed}`) : `${followed} of ${total === 1 ? 'it' : 'them'}`} this week
-                </button>
-                .
-              </>
-            )}
-          </p>
-        </div>
-      </section>
+    <ul className="ya-rows">
+      {tracks.flatMap((t) => {
+        const ss = scoresOf(scores, t.work)
+        const bar = (
+          <span className="bar" aria-hidden="true">
+            {t.work && [0, 1, 2].map((i) => <i key={i} className={i < Math.min(t.holds, t.needs) ? 'h' : undefined} />)}
+          </span>
+        )
+        if (ss.length === 0) {
+          return [
+            <li key={t.skill}>
+              <b>{t.title}</b>
+              {bar}
+              <span>{t.line}</span>
+              <span className="ac" />
+            </li>,
+          ]
+        }
+        const more = live && t.work
+        return [
+          <li key={t.skill} className="head">
+            <b>{t.title}</b>
+            {bar}
+            <span>{holdWords(t.holds)}</span>
+            <span className="ac" />
+          </li>,
+          ...ss.map((s, i) => <ScoreRow key={s.id} s={s} last={!more && i === ss.length - 1} live={live} example={example} say={say} onShown={onShown} />),
+          ...(more
+            ? [
+                <li key={`${t.skill}:more`} className="sc more last">
+                  <span>
+                    <button type="button" onClick={() => t.work && onAnother(t.work)}>
+                      Score {t.title} on another model
+                    </button>
+                  </span>
+                </li>,
+              ]
+            : []),
+        ]
+      })}
+    </ul>
+  )
+}
 
-      {followed > 0 && (showFollowed || location.hash.includes('followed')) && (
-        <section className="ya-followed" aria-labelledby="followed">
-          <h2 id="followed">What it followed this week</h2>
-          <div className="ya-frows">
-            {p.followed.map((f) => (
-              <a key={`${f.skill}#${f.heading}`} className="ya-frow" href={hrefOf(`skills/${encodeURIComponent(f.skill)}`, example)}>
-                <b>{f.heading}</b>
-                <small>In {f.works.join(', ')}</small>
-                <em>{titleOf(f.skill)}</em>
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {first ? (
-        <section className="ya-path" aria-labelledby="better">
-          <div className="ya-path-h">
-            <h2 id="better">Better at {first.label}</h2>
-            <a className="fs-q" href={hrefOf('agent/first', example)}>Change this</a>
-          </div>
-          <PathStep n={1} done={done} title="You teach it">
-            <p>{first.taught === 0 ? `Nothing about ${first.label} yet. It comes from your debriefs.` : `${first.taught === 1 ? '1 thing' : `${first.taught} things`} about ${first.label}, in your own words, from your debriefs.`}</p>
-            {rowOf && rowOf.parts.length > 0 && <span className="psqs">{rowOf.parts.map((x, i) => <i key={i} className={`psq ${x}`} role="img" aria-label={PART_WORDS[x]} title={PART_WORDS[x]} />)}</span>}
-          </PathStep>
-          <PathStep n={2} done={done} title="It changes what it does">
-            <p>{first.taught === 0 ? 'Each thing you teach is checked on your past tasks.' : changesLine(rowOf?.parts ?? [])}</p>
-          </PathStep>
-          <PathStep
-            n={3}
-            done={done}
-            title="It beats a standard agent"
-            action={latest ? <a className="ya-q" href={hrefOf('agent/score/new', example)}>Run it again</a> : first.stage === 'score' ? <Btn kind="primary" href={hrefOf('agent/score/new', example)}>Get a verified score</Btn> : undefined}
-          >
-            {latest ? (
-              <a className="ya-sc" href={hrefOf(`agent/score/${encodeURIComponent(latest.run)}`, example)}>
-                <span className="says">{scoreLine(latest)}</span>
-                <Squares squares={latest.squares} small label={saidOf(latest.squares)} />
-                <span className="meta">{latest.modelName}, {monthOf(latest.at)}.{latest.shown && h?.page ? ` Shared at ${shortLink(h.page)}.` : ' Private.'}</span>
-              </a>
-            ) : (
-              <p>{!first.hasTasks
-                ? `There are no verified tasks for ${first.label} yet, so your own picks are the proof.`
-                : first.stage === 'score'
-                  ? 'You keep picking yours. Now test it on tasks nobody has seen.'
-                  : 'A verified score on tasks nobody has seen, to show anyone. Worth it once you keep picking yours.'}</p>
-            )}
-            {latest && !latest.verified && latest.judgeCounted && (
-              <p className="ya-sc-even">Your own checks say it’s working. Teach it more, and try again on the next model.</p>
-            )}
-            {latest && h && <Address h={h} offer reload={hosted.reload} example={example} />}
-          </PathStep>
-        </section>
-      ) : (
-        <section className="ya-path" aria-label="What it gets better at">
-          <div className="ya-path-h">
-            <h2>What should it get better at first?</h2>
-            <a className="fs-q" href={hrefOf('agent/first', example)}>Pick one</a>
-          </div>
-        </section>
-      )}
-
-      <section className="ya-knows" aria-labelledby="knows">
-        <h2 id="knows">{first ? 'What else it knows' : 'What it knows'}</h2>
-        {others.length === 0 ? (
-          <p className="ya-line">{first ? 'What you teach about anything else still goes in a skill, and your agent still uses it.' : 'Nothing yet. It comes from each debrief you go through.'}</p>
-        ) : (
+/** A score, as a row under its skill: the gain, the agent and model, the month, and once the page is live what to do with it. */
+function ScoreRow({ s, last, live, example, say, onShown }: { s: ScoreView; last: boolean; live: boolean; example?: boolean; say: (text: string) => void; onShown: () => void }) {
+  const [shown, setShown] = useState(s.shown)
+  useEffect(() => setShown(s.shown), [s.shown])
+  // New since this browser last showed it: it arrives, once.
+  const [fresh] = useState(() => !example && !remembered(`kelve:score-seen:${s.id}`))
+  useEffect(() => remember(`kelve:score-seen:${s.id}`), [s.id])
+  const image = `/api/hosted/scores/${encodeURIComponent(s.id)}/image`
+  const copy = () => {
+    if (example) return say('The example has no images to copy.')
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return say('This browser can’t copy images. Save it instead.')
+    // Asked for in the click, so the browser lets it be copied once it comes.
+    const png = fetch(image, { credentials: 'same-origin' }).then((r) => {
+      if (!r.ok) throw new Error('kelve.ai didn’t give the image. Try again in a minute.')
+      return r.blob()
+    })
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).then(
+      () => say('Image copied'),
+      () => say('The image couldn’t be copied. Save it instead.'),
+    )
+  }
+  const toggle = () => {
+    const on = !shown
+    setShown(on)
+    send<ScoreView>(`/api/hosted/scores/${encodeURIComponent(s.id)}`, { shown: on }).then(
+      () => {
+        onShown()
+        say(on ? 'On your page' : 'Off your page')
+      },
+      (e: Error) => {
+        setShown(!on)
+        say(e.message)
+      },
+    )
+  }
+  return (
+    <li className={['sc', last && 'last', fresh && 'ya-arrive'].filter(Boolean).join(' ')}>
+      <span className={s.verified ? 'pct' : 'pct flat'}>{pctOf(s.percent)}</span>
+      <span className="m">
+        {s.agentName} on {s.modelName}
+        {!s.verified && <small>{s.judgeCounted ? 'No clear difference' : 'Not verified'}</small>}
+      </span>
+      <span className="d">{monthOf(s.at)}</span>
+      <span className="ac">
+        {live && (
           <>
-            <SquaresKey shown={new Set(others.flatMap((k) => k.parts))} />
-            <div className="ya-rows">
-              {others.map((k) => {
-                const works = k.parts.filter((x) => x === 'works').length
-                return (
-                  <a key={k.name} className="ya-row" href={hrefOf(`skills/${encodeURIComponent(k.name)}`, example)} aria-label={`${k.title}, ${k.parts.length} ${k.parts.length === 1 ? 'part' : 'parts'}, ${works} ${works === 1 ? 'works' : 'work'}`}>
-                    <span className={k.kind === 'project' ? 'mono' : undefined}>{k.title}</span>
-                    <span className="psqs">
-                      {k.parts.map((x, i) => <i key={i} className={`psq ${x}`} role="img" aria-label={PART_WORDS[x]} title={PART_WORDS[x]} />)}
-                    </span>
-                    {CHEV}
-                  </a>
-                )
-              })}
-            </div>
+            <button type="button" className="b" onClick={copy}>
+              Copy image
+            </button>
+            <a href={example ? undefined : image} download={fileOf(s)} onClick={example ? () => say('The example has no images to save.') : undefined}>
+              Save image
+            </a>
+            <button type="button" className={shown ? 'on' : undefined} aria-pressed={shown} onClick={toggle}>
+              {shown ? (
+                <>
+                  <i className="sd holds" aria-hidden="true" />
+                  On your page
+                </>
+              ) : (
+                'Not on your page'
+              )}
+            </button>
           </>
         )}
-      </section>
+      </span>
+    </li>
+  )
+}
 
-      <YourPage example={example} onChange={() => { hosted.reload(); scores.reload() }} />
+/** A skill ready for a verified score, or one whose run found no clear difference: one way on. */
+function Ready({ track, flat, onGo }: { track: SkillTrack; flat?: ScoreView; onGo: () => void }) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || own(e)) return
+      e.preventDefault()
+      onGo()
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [onGo])
+  return (
+    <div className="ya-run">
+      <p className="hn">{flat ? `No clear difference on ${track.title} yet` : `${track.title} is ready for a verified score`}</p>
+      <p className="hs">
+        {flat
+          ? `With your skills, ${flat.agentName} on ${flat.modelName} did about as well as without them. Teach it more, then score it again.`
+          : `Your agent and the same agent and model without your skills do the same secret ${track.title} tasks. Hidden tests check both.`}
+      </p>
+      <p className="hgo">
+        <button type="button" onClick={onGo}>
+          <b>{flat ? 'Score it again' : 'Get a verified score'}</b>
+          <kbd aria-hidden="true">↵</kbd>
+        </button>
+      </p>
     </div>
+  )
+}
+
+/** How often the run is asked how it stands, while it goes. */
+const EVERY = 2_000
+
+/** The run going: real progress, and what it runs as. */
+function Running({ id, example, holds }: { id: string; example?: boolean; holds: (r: RunView) => number }) {
+  const run = useLoad<RunView>(`/api/hosted/runs/${encodeURIComponent(id)}`, ['settings'])
+  const r = run.data
+  const { reload } = run
+  const going = r?.state === 'queued' || r?.state === 'running'
+  useEffect(() => {
+    if (!going || example) return
+    const t = window.setInterval(reload, EVERY)
+    return () => window.clearInterval(t)
+  }, [going, example, reload])
+  if (!r) {
+    return run.error ? (
+      <p className="ya-none">{run.error}</p>
+    ) : (
+      <p className="run">
+        <i className="sd checking" aria-hidden="true" />
+        Starting the verified run…
+      </p>
+    )
+  }
+  const done = r.squares.filter((s) => s !== 'waiting' && s !== 'running').length
+  const n = holds(r)
+  const what = `verified ${r.kindName} tasks with ${r.agentName} on ${r.modelName}`
+  const paused = r.pausedUntil ? new Date(r.pausedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null
+  const line =
+    r.state === 'queued'
+      ? `Waiting for room to run ${what}. You can leave this page.`
+      : paused
+        ? `Paused: your Claude plan reached its limit. The ${what} go on by themselves at ${paused}.`
+        : `Running ${what}: ${done} of ${r.squares.length}, with your ${n === 1 ? 'part' : `${n} parts`} and without them.`
+  return (
+    <p className="run" role="status" aria-live="polite">
+      <i className="sd checking" aria-hidden="true" />
+      {line}
+    </p>
+  )
+}
+
+/** A score arrived: what it is, and a page offered, or not now. Giving one chooses its address, in place: the person's name. */
+function PageOffer({ score: s, h, person, example, onNotNow, onLive }: {
+  score: ScoreView
+  h?: HostedView
+  person: string | null
+  example?: boolean
+  onNotNow: () => void
+  onLive: (address: string) => void
+}) {
+  const [choosing, setChoosing] = useState(false)
+  const [typed, setTyped] = useState<string | null>(null)
+  const [check, setCheck] = useState<HandleView | null>(null)
+  const [said, setSaid] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  // The first time it's shown, the gain rises to itself.
+  const [fresh] = useState(() => !example && !remembered(`kelve:score-risen:${s.id}`))
+  useEffect(() => remember(`kelve:score-risen:${s.id}`), [s.id])
+  const value = typed ?? addressOf(person ?? h?.handle ?? '')
+  useEffect(() => {
+    if (!choosing || !value.trim()) return
+    let gone = false
+    const t = window.setTimeout(() => {
+      send<HandleView>('/api/hosted/handle/check', { handle: value }).then(
+        (c) => !gone && setCheck(c),
+        (e: Error) => !gone && setSaid(e.message),
+      )
+    }, 250)
+    return () => {
+      gone = true
+      window.clearTimeout(t)
+    }
+  }, [choosing, value])
+  const give = useCallback(async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      if (!h?.handle) await send<HostedView>('/api/hosted/handle', { handle: value })
+      const up = await send<HostedView>('/api/hosted/page', { public: true })
+      await send<ScoreView>(`/api/hosted/scores/${encodeURIComponent(s.id)}`, { shown: true })
+      onLive(shortLink(up.page ?? `kelve.ai/@${value}`))
+    } catch (e) {
+      setSaid((e as Error).message)
+      setBusy(false)
+    }
+  }, [busy, h?.handle, value, s.id, onLive])
+  // An address kept from before the page was taken down: one step.
+  const go = useCallback(() => (h?.handle ? void give() : setChoosing(true)), [h?.handle, give])
+  const ok = !!check && check.handle === value.trim().replace(/^@/, '').toLowerCase() && check.available
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (e.key === 'Enter' && !own(e)) {
+        e.preventDefault()
+        if (!choosing) go()
+        else if (ok) void give()
+      } else if (e.key === 'Escape' && !(e.target as HTMLElement).closest('.scrim')) {
+        e.preventDefault()
+        if (choosing) setChoosing(false)
+        else onNotNow()
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [choosing, ok, go, give, onNotNow])
+  return (
+    <div className={fresh ? 'ya-won' : undefined}>
+      <p className="ya-score">
+        <em>
+          <Rising to={s.percent} run={fresh} />
+        </em>{' '}
+        on verified {s.kindName} tasks
+      </p>
+      <p className="ver">
+        With {s.agentName} on {s.modelName}, against the same agent and model without your {s.kindName} skill. {s.bankSaid || `kelve ${s.kindName} tasks`}, {monthOf(s.at)}.
+      </p>
+      {choosing && (
+        <>
+          <p className="ya-addr">
+            <AddressInPlace value={value} onChange={setTyped} onDone={() => void give()} check={check} />
+          </p>
+          <p className="hint">Your page shows your agent, its name and the scores you put on it. Nothing of your work.</p>
+        </>
+      )}
+      {said && (
+        <p className="hs-alert" role="alert">
+          {said}
+        </p>
+      )}
+      {choosing ? (
+        <p className="acts">
+          <button type="button" disabled={!ok || busy} onClick={() => void give()}>
+            <b>Give it this page</b>
+            <kbd aria-hidden="true">↵</kbd>
+          </button>
+          <button type="button" onClick={() => setChoosing(false)}>
+            Not now
+          </button>
+        </p>
+      ) : (
+        <p className="acts">
+          <button type="button" disabled={busy} onClick={go}>
+            <b>Give your agent a page</b>
+            <kbd aria-hidden="true">↵</kbd>
+          </button>
+          <button type="button" onClick={onNotNow}>
+            Not now
+          </button>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** How each way to pay is offered, what its key is called, and how a kept one starts. */
+const PAYS: Record<Payer, { label: string; small: string; field: string; kept: string; your: string }> = {
+  subscription: { label: 'Your Claude subscription', small: 'from claude setup-token', field: 'The token claude setup-token gave you', kept: 'sk-ant-oat01-', your: 'your Claude subscription' },
+  anthropic: { label: 'An Anthropic key', small: '', field: 'Your Anthropic API key', kept: 'sk-ant-api03-', your: 'an Anthropic key' },
+  openAi: { label: 'An OpenAI key', small: '', field: 'Your OpenAI API key', kept: 'sk-', your: 'an OpenAI key' },
+  google: { label: 'A Google key', small: '', field: 'Your Google API key', kept: 'AIza', your: 'a Google key' },
+  openRouter: { label: 'An OpenRouter key', small: 'nearly every model', field: 'Your OpenRouter API key', kept: 'sk-or-', your: 'an OpenRouter key' },
+}
+
+/** More models than this, and they're filtered, by family, in two columns. */
+const LONG = 8
+
+/** The example's way to pay, for each of its states. */
+const EXAMPLE_PAYS: Record<string, Payer> = { 'pays-subscription': 'subscription', 'pays-openai': 'openAi', 'pays-openrouter': 'openRouter', filtering: 'openRouter' }
+
+/**
+ * The verified run's step: what pays first, then the model, a plain
+ * choice, the person's own agent's model first; the agent it runs in
+ * follows, quietly, changeable; then what it costs, what goes, and Start.
+ */
+function RunStep({ work, holds, as, onClose, onStarted }: { work: string; holds: number; as: string | null; onClose: () => void; onStarted: (r: RunView) => void }) {
+  const hosted = useHosted()
+  const offer = useLoad<OfferView>(hosted.data?.signedIn ? '/api/hosted/offer' : null, ['settings'])
+  const o = offer.data
+  const kind = o?.kinds.find((k) => k.kind === work)
+  const [payer, setPayer] = useState<Payer | null>(as ? (EXAMPLE_PAYS[as] ?? null) : null)
+  const [model, setModel] = useState<string | null>(null)
+  const [agentAt, setAgentAt] = useState(0)
+  const [key, setKey] = useState(as === 'filtering' ? 'sk-or-v1-0000000000' : '')
+  const [filter, setFilter] = useState(as === 'filtering' ? 'qwen' : '')
+  const [quote, setQuote] = useState<QuoteView | null>(null)
+  const [quoteSaid, setQuoteSaid] = useState<string>()
+  const [seeing, setSeeing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string>()
+  const keyIn = useRef<HTMLInputElement>(null)
+  // What pays first: the one chosen, else one kelve keeps, else the first that pays for anything.
+  const choice: PayerChoice | undefined = o
+    ? (o.payers.find((p) => p.payer === payer) ?? o.payers.find((p) => p.kept && p.models.length > 0) ?? o.payers.find((p) => p.models.length > 0) ?? o.payers[0])
+    : undefined
+  const models = useMemo(() => choice?.models ?? [], [choice])
+  const long = models.length > LONG
+  const needle = filter.trim().toLowerCase()
+  // A long list by family, the family of the agent's own model first, it at its top.
+  const grouped = long ? [...new Set(models.map((m) => m.family))].flatMap((f) => models.filter((m) => m.family === f)) : models
+  const shown = long && needle ? grouped.filter((m) => `${m.name} ${m.family} ${m.model}`.toLowerCase().includes(needle)) : grouped
+  const pick: ModelPick | undefined = shown.find((m) => m.model === model) ?? shown[0]
+  const agent = pick ? pick.agents[agentAt % pick.agents.length] : undefined
+  const left = o?.runs.left ?? 0
+  const payerNow = choice?.payer
+  const modelNow = pick?.model
+  const agentNow = agent?.agent
+
+  // What it costs, worked out as soon as what pays and the model are chosen: nothing of yours goes for it.
+  useEffect(() => {
+    if (!payerNow || !modelNow || !agentNow) {
+      setQuote(null)
+      return
+    }
+    let gone = false
+    setQuoteSaid(undefined)
+    const t = window.setTimeout(() => {
+      send<QuoteView>('/api/hosted/runs/quote', { kind: work, agent: agentNow, model: modelNow, payer: payerNow }).then(
+        (q) => !gone && setQuote(q),
+        (e: Error) => {
+          if (gone) return
+          setQuote(null)
+          setQuoteSaid(e.message)
+        },
+      )
+    }, 150)
+    return () => {
+      gone = true
+      window.clearTimeout(t)
+    }
+  }, [work, payerNow, modelNow, agentNow])
+
+  const startRun = useCallback(() => {
+    if (!choice || !pick || !agent || !kind || busy || left === 0 || !quote) return
+    if (!choice.kept && !key.trim()) {
+      setSaid(choice.payer === 'subscription' ? 'Paste the token claude setup-token gave you first.' : `Paste ${PAYS[choice.payer].your.replace(/^an? /, 'your ')} first.`)
+      keyIn.current?.focus()
+      return
+    }
+    setBusy(true)
+    setSaid(undefined)
+    send<RunView>('/api/hosted/runs/start', { kind: work, agent: agent.agent, model: pick.model, payer: choice.payer, key: key.trim() || undefined, digest: kind.digest }).then(
+      (r) => onStarted(r),
+      (e: Error) => {
+        setSaid(e.message)
+        setBusy(false)
+        if (e instanceof ApiError && e.status === 400 && /key|token/i.test(e.message)) keyIn.current?.focus()
+        offer.reload()
+      },
+    )
+  }, [choice, pick, agent, kind, busy, left, quote, key, work, onStarted, offer])
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      const t = e.target as HTMLElement
+      if (t.closest('textarea, [contenteditable], .scrim')) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      } else if (e.key === 'Enter' && !t.closest('button, a, .filt')) {
+        e.preventDefault()
+        startRun()
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [onClose, startRun])
+
+  const kindName = kind?.name ?? work
+  if (!o) {
+    return (
+      <div className="key">
+        <h2>Get a verified score for {kindName}</h2>
+        {offer.error ? (
+          <>
+            <p className="hs-alert" role="alert">
+              {offer.error}
+            </p>
+            <p className="acts">
+              <button type="button" onClick={offer.reload}>
+                <b>Try again</b>
+              </button>
+              <button type="button" onClick={onClose}>
+                Not now
+              </button>
+            </p>
+          </>
+        ) : (
+          <p className="lede2">Asking kelve.ai what it can run…</p>
+        )}
+      </div>
+    )
+  }
+  const parts = kind?.parts ?? holds
+  return (
+    <div className="key ya-step-in" role="region" aria-labelledby="ya-key-h">
+      <h2 id="ya-key-h">Get a verified score for {kindName}</h2>
+      <p className="lede2">Your agent with your skills, against the same agent and model without them, on secret tasks. Hidden tests check both.</p>
+
+      <p className="lab" id="ya-pays">
+        What pays?
+      </p>
+      <ul className="opts" role="radiogroup" aria-labelledby="ya-pays">
+        {o.payers.map((p) => (
+          <li key={p.payer} role="none" className={p.payer === choice?.payer ? 'on' : undefined}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={p.payer === choice?.payer}
+              onClick={() => {
+                setPayer(p.payer)
+                setModel(null)
+                setAgentAt(0)
+                setKey('')
+                setFilter('')
+                setSaid(undefined)
+              }}
+            >
+              <span>{PAYS[p.payer].label}</span>
+              <small>{PAYS[p.payer].small}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {choice && (
+        <>
+          <input
+            {...NOT_A_LOGIN}
+            ref={keyIn}
+            className={`keyin${key ? ' mine' : choice.kept ? ' kept' : ''}`}
+            type="password"
+            spellCheck={false}
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder={choice.kept ? `${PAYS[choice.payer].kept}••••••••••••••••` : PAYS[choice.payer].field}
+            aria-label={choice.kept ? `${PAYS[choice.payer].field}. kelve keeps one: paste another to use it instead.` : PAYS[choice.payer].field}
+          />
+          <p className="hint">kelve keeps it sealed, and sends it only with a run you start. Forget it any time in Settings, Account.</p>
+        </>
+      )}
+
+      <p className="lab" id="ya-models">
+        Which model?
+      </p>
+      {models.length === 0 ? (
+        <p className="ya-none">kelve.ai can’t run a model on {choice ? PAYS[choice.payer].your : 'that'} yet. Choose another way to pay.</p>
+      ) : (
+        <>
+          {long && (
+            <input
+              {...NOT_A_LOGIN}
+              className={`filt${filter ? ' mine' : ''}`}
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value)
+                setModel(null)
+                setAgentAt(0)
+              }}
+              placeholder="Filter models"
+              aria-label="Filter models"
+              spellCheck={false}
+            />
+          )}
+          <ul className={long && !needle ? 'opts cols' : 'opts'} role="radiogroup" aria-labelledby="ya-models">
+            {shown.flatMap((m, i) => {
+              const head = long && !needle && (i === 0 || shown[i - 1].family !== m.family)
+              return [
+                ...(head
+                  ? [
+                      <li key={`g:${m.family}`} className="grp" role="presentation">
+                        {m.family}
+                      </li>,
+                    ]
+                  : []),
+                <li key={m.model} role="none" className={m.model === pick?.model ? 'on' : undefined}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={m.model === pick?.model}
+                    onClick={() => {
+                      setModel(m.model)
+                      setAgentAt(0)
+                    }}
+                  >
+                    <span>{m.name}</span>
+                    <small>{m.yours ? 'your agent’s model' : ''}</small>
+                  </button>
+                </li>,
+              ]
+            })}
+            {shown.length === 0 && (
+              <li className="grp" role="presentation">
+                No model has that in its name.
+              </li>
+            )}
+          </ul>
+          {agent && pick && (
+            <p className="runsin">
+              Runs in {agent.name}.
+              {pick.agents.length > 1 && (
+                <button type="button" onClick={() => setAgentAt((n) => n + 1)}>
+                  Another agent
+                </button>
+              )}
+            </p>
+          )}
+          <p className={`cost${quote ? '' : ' waiting'}`} aria-live="polite">
+            {quoteSaid
+              ? quoteSaid
+              : !quote
+                ? 'Working out what it costs…'
+                : quote.payer === 'subscription'
+                  ? `About ${quote.agentRuns} runs of your agent on your Claude plan`
+                  : `${quote.dollars < 1 ? 'Under $1' : `About $${Math.round(quote.dollars)}`} on your ${quote.providerName} key`}
+          </p>
+          {quote && (
+            <p className="tasks">
+              {quote.tasks} {quote.kindName} tasks, each run {quote.runsPerTask} times with your parts and without them. It takes about {quote.minutes} minutes.
+            </p>
+          )}
+          <Goes kind={kind} parts={parts} kindName={kindName} seeing={seeing} onSee={() => setSeeing(!seeing)} />
+        </>
+      )}
+      {said && (
+        <p className="hs-alert" role="alert">
+          {said}
+        </p>
+      )}
+      <p className="acts">
+        {models.length > 0 && (
+          <button type="button" disabled={busy || left === 0 || !quote || parts === 0} onClick={startRun}>
+            <b>{busy ? 'Starting the run…' : 'Start the run'}</b>
+            <kbd aria-hidden="true">↵</kbd>
+          </button>
+        )}
+        <button type="button" onClick={onClose}>
+          Not now
+        </button>
+        {models.length > 0 && <span>{left === 0 ? 'No runs left today. More come at midnight UTC.' : `${left} ${left === 1 ? 'run' : 'runs'} left today`}</span>}
+      </p>
+    </div>
+  )
+}
+
+/** What goes, said in a line, and shown exactly on asking. */
+function Goes({ kind, parts, kindName, seeing, onSee }: { kind?: KindChoice; parts: number; kindName: string; seeing: boolean; onSee: () => void }) {
+  if (parts === 0) return <p className="goes">None of your {kindName} parts hold yet, so nothing would go. Teach your agent, and come back when three hold.</p>
+  return (
+    <>
+      <p className="goes">
+        Only your {parts} {kindName} {parts === 1 ? 'part that holds goes' : 'parts that hold go'}, with secrets and paths taken out, and kelve.ai deletes them after the run.{' '}
+        <button type="button" aria-expanded={seeing} onClick={onSee}>
+          {seeing ? 'Hide what goes' : 'See exactly what goes'}
+        </button>
+      </p>
+      {seeing && kind && (
+        <pre className="ya-goes" aria-label={`Exactly what goes: ${kind.skills.map((f) => f.path).join(', ')}`}>
+          {kind.preview}
+        </pre>
+      )}
+    </>
   )
 }
