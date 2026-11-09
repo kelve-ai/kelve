@@ -688,6 +688,10 @@ async fn keep(
             &a.evidence,
         )
         .await?;
+        if !a.ask.is_empty() {
+            let mut conn = app.db.acquire().await?;
+            candidates::set_question(&mut conn, id, &a.ask).await?;
+        }
         if agreed && let Err(e) = files::apply(app, id).await {
             tracing::info!(error = %e.message, "a part the person sent wasn't added");
         }

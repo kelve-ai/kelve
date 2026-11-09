@@ -569,6 +569,7 @@ fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), 
         LEARN => crate::agent_loop::learn::shape(material, value),
         kelve_core::instructions::COMPARE => crate::skill_checks::shape(material, value),
         kelve_core::instructions::DRAW => crate::your_agent::shape(value),
+        kelve_core::instructions::QUESTION => crate::under_part::shape(material, value),
         _ => Ok(()),
     }
 }

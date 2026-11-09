@@ -6,9 +6,9 @@
 // `as=running` while they're checked, `as=comparing` once the runs are done,
 // and `as=quiet` when the agent took them and went quiet.
 
-import type { PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
+import type { PartAskView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
-type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string }
+type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; ask?: PartAskView }
 type Section = { title: string; parts: Part[] }
 
 const KINDS: Record<string, 'howYouLikeIt' | 'steps' | 'watchOutFor'> = {
@@ -42,6 +42,7 @@ function skill(id: string, name: string, title: string, intro: string, descripti
         missed: p.missed ? 1 : 0,
         real: p.missed ? { line: `Missed last time, in ${p.missed}`, missed: true } : p.real ? { line: p.real, missed: false } : null,
         evidence: [],
+        ask: p.ask ?? null,
       }
     })
     return { title: sec.title, kind: KINDS[sec.title] ?? null, parts }
@@ -113,10 +114,23 @@ function rust(as: string | null): SkillView {
             '### Fix every warning in the code itself\n\nNever add `#[allow]` to quiet one. If the lint is wrong, say why in a comment.',
           ],
         },
-        { md: '### Never unwrap outside tests\n\nReturn the error instead.', check: 'noDifference', hint: 'The same on both past tasks, with or without it' },
+        {
+          md: '### Never unwrap outside tests\n\nReturn the error instead.', check: 'noDifference', hint: 'The same on both past tasks, with or without it',
+          // One question under it (board PartHintsAsk): `as=drafting` before its draft, `as=no-agent` with no agent to draft it.
+          ask: ASK(),
+        },
       ],
     },
   ])
+}
+
+/** The one question under the part that changed nothing, as the example's `as` draws it. */
+function ASK(): PartAskView {
+  const as = typeof location === 'undefined' ? null : new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')
+  const question = 'This changed nothing when the error came from a test. When should it apply?'
+  if (as === 'drafting') return { id: 7, question, draft: null, drafting: true }
+  if (as === 'no-agent') return { id: 7, question, draft: null, drafting: false }
+  return { id: 7, question, draft: 'Only where input comes from outside: a file, a request or an argument. `unwrap` in a test, or on a constant, is fine.', drafting: false }
 }
 
 const EVERYWHERE = skill('everywhere', 'everywhere', 'Everywhere', 'How work is done in any project.', 'How Sam likes work done, in any project. Use always.', 'like', 'everywhere', [
@@ -232,7 +246,7 @@ function suggested(): SuggestedSkill {
     }
     if (l.startsWith('### ') && at) {
       const md = `${l}\n\n${lines[i + 2]}`
-      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, real: null, evidence: [] })
+      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, real: null, evidence: [], ask: null })
     }
   })
   return {

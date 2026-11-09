@@ -1,6 +1,6 @@
 // The app: the top of every page, and the screen for the address.
 //   #/, and the rest   kelve's screens under its header (routes.ts)
-//   #/o/<id>           work your agent handed over: its debrief, or the change file by file
+//   #/o/<id>           work your agent handed over: its one question, or the change file by file
 //   #/example          the app's own example, answered with no server
 //   #/states           every state of every screen, in development only
 
@@ -142,9 +142,9 @@ function Shell() {
   )
 }
 
-/** Where work handed over shows: its debrief, or the change file by file while it has none. */
+/** Where work handed over shows: its one question, or the change file by file while it has no debrief. */
 function handedOverAt(opened: Opened): string | null {
-  if (opened.debrief != null) return `#/debrief/${opened.debrief}`
+  if (opened.debrief != null) return `#/q/${opened.debrief}`
   if (opened.handover != null) return `#/handover/${opened.handover}`
   return null
 }

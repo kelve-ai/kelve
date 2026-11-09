@@ -1,5 +1,5 @@
-// Work your agent hands over: it opens as its debrief, or file by file while
-// there's none, its code coloured as Highlighting says. kelve opens nothing
+// Work your agent hands over: it opens on its one question, or file by file
+// while there's no debrief, its code coloured as Highlighting says. kelve opens nothing
 // else. And a tab out of sight lets its stream go, and catches up.
 
 import { execFileSync } from 'node:child_process'
@@ -9,10 +9,10 @@ import { expect, type Page, test } from '@playwright/test'
 import { debriefed, handOver } from '../debriefs'
 import { me, open, repo, signIn } from '../world'
 
-test('work handed over with a debrief opens as it, and work with nothing to teach opens nothing', async ({ page }) => {
+test('work handed over with a debrief opens on its question, and work with nothing to teach opens nothing', async ({ page }) => {
   await open(page, { what: 'change', path: repo(), title: 'Retries that back off', said: 'Each retry now waits twice as long as the last.', debrief: true }, { work: false })
-  // Never a reader: its debrief.
-  await expect(page).toHaveURL(/#\/debrief\/\d+/)
+  // Never a reader: its one question.
+  await expect(page).toHaveURL(/#\/q\/\d+/)
   await expect(page.getByText('Retries that back off').first()).toBeVisible()
   // A typo has nothing to teach: it's kept on home, and the page stays where it is.
   const at = page.url()
@@ -78,7 +78,8 @@ test('a tab out of sight lets its stream go, and catches up once it is back', as
   const before = await rows.count()
   await sight(true)
   // Work handed over while it's out of sight, adding to a pile.
-  await debriefed(`Retries out of sight ${Date.now().toString(36)}`)
+  const token = Date.now().toString(36)
+  await debriefed(`Retries out of sight ${token}`, undefined, `seen ${token.replace(/[0-9]/g, '')}`)
   // Out of sight, it hears nothing: it shows what it had.
   await page.waitForTimeout(1_000)
   await expect(rows).toHaveCount(before)

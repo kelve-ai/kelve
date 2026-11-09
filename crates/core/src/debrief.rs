@@ -55,6 +55,8 @@ pub const MOST_WAYS: usize = 3;
 pub const MOST_WAY_WORDS: usize = 18;
 /// The longest heading a choice gives the part it would make, in characters.
 pub const MOST_PART_HEADING: usize = 60;
+/// The most words in a choice's draft answer: a sentence or two.
+pub const MOST_DRAFT_WORDS: usize = 50;
 /// Phrases that fit any work, so say nothing about this one: refused in
 /// What it did, a why, research and an explanation.
 pub const GENERIC: [&str; 8] = [
@@ -193,6 +195,11 @@ pub struct Decision {
     /// skill is for, as its description says it ("Use when …").
     #[serde(default)]
     pub about: Option<String>,
+    /// The answer the person would likely give its question, as kelve
+    /// shows it faint under it: from their own words when they corrected
+    /// the agent, else from the reason the agent gave.
+    #[serde(default)]
+    pub draft: Option<String>,
     /// Why, in markdown.
     pub why: String,
     /// The line its heading is on, from 1.
@@ -942,6 +949,7 @@ fn decision(
     let mut heading = None;
     let mut section = None;
     let mut about = None;
+    let mut draft = None;
     let mut has_lines = false;
     for (key, value, n) in &d.fields {
         if key == "way" {
@@ -989,6 +997,7 @@ fn decision(
                 )),
             },
             "about" => about = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
+            "draft" => draft = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
             other if HintKind::of(other).is_some() => {
                 if let Some(kind) = HintKind::of(other)
                     && !value.trim().is_empty()
@@ -1000,7 +1009,7 @@ fn decision(
                 }
             }
             other => problems.push(format!(
-                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part, skill, about, ask, way, heading, section, mistake, default and step."
+                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part, skill, about, ask, draft, way, heading, section, mistake, default and step."
             )),
         }
     }
@@ -1028,7 +1037,8 @@ fn decision(
                 )),
                 Some(_) => {}
             }
-            if ways.len() < LEAST_WAYS || ways.len() > MOST_WAYS {
+            // Ways are no longer asked for: a debrief kept with them still reads.
+            if !ways.is_empty() && (ways.len() < LEAST_WAYS || ways.len() > MOST_WAYS) {
                 problems.push(format!(
                     "{name} gives {} ways into a rule. Give {LEAST_WAYS} or {MOST_WAYS}, each as `- way:`, the one you took first, so there's a choice.",
                     ways.len()
@@ -1050,6 +1060,16 @@ fn decision(
                 if let Some(l) = w.here.as_deref().and_then(code_link_of) {
                     problems.extend(in_change(&l, name, change));
                 }
+            }
+            match &draft {
+                None => problems.push(format!(
+                    "{name} has no `- draft:`. Draft, in a sentence or two, the answer the person would likely give its question: from their own words when they corrected you, else from the reason you gave."
+                )),
+                Some(t) if md::words(t) > MOST_DRAFT_WORDS => problems.push(format!(
+                    "{name}'s draft is {} words, and the most is {MOST_DRAFT_WORDS}. Say the answer in a sentence or two.",
+                    md::words(t)
+                )),
+                Some(_) => {}
             }
             match &heading {
                 None => problems.push(format!(
@@ -1107,7 +1127,7 @@ fn decision(
                     problems.extend(in_change(&l, name, change));
                 }
             }
-            if could_have.is_empty() && ways.len() < LEAST_WAYS {
+            if could_have.is_empty() && ways.len() < LEAST_WAYS && draft.is_none() {
                 problems.push(format!(
                     "{name} doesn't say what else it could have done. Add `- could have:` with the other ways, each as it follows “I could have”, separated by semicolons."
                 ));
@@ -1186,6 +1206,7 @@ fn decision(
             heading,
             section,
             about,
+            draft,
             why,
             line: d.line,
         }),
@@ -1765,14 +1786,14 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
             path: "a.rs".into(),
             ranges: vec![Range::new(1, 9)],
         }];
-        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- could have: used a crate\n- ask: When is a crate worth it?\n- way: a few lines by hand\n- way: a crate for anything past a loop\n- heading: Crates or code by hand\n- section: How you like it\n\n[A few lines](a.rs:1-2) do the whole job here, and the project adds no dependency it can do without.\n";
+        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- could have: used a crate\n- ask: When is a crate worth it?\n- draft: A few lines by hand, until it needs more than a loop.\n- way: a few lines by hand\n- way: a crate for anything past a loop\n- heading: Crates or code by hand\n- section: How you like it\n\n[A few lines](a.rs:1-2) do the whole job here, and the project adds no dependency it can do without.\n";
         let d = read(text, &change).expect("a summary and a choice are enough");
         assert!(d.how.is_empty() && d.decisions.is_empty());
         assert_eq!(
             d.approach[0].ask.as_deref(),
             Some("When is a crate worth it?")
         );
-        let silent = text.replace("- ask: When is a crate worth it?\n", "");
+        let silent = text.replace("- ask: When is a crate worth it?\n- draft: A few lines by hand, until it needs more than a loop.\n", "");
         assert!(read(&silent, &change).unwrap_err()[0].contains("doesn't ask anything"));
         // What was kept reads as it is, from before this was asked.
         assert!(read_kept(&silent).is_ok());
@@ -1780,7 +1801,7 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
 
     /// A debrief with one choice in how it went about it, whose fields and
     /// why the content checks read.
-    const CHOICE: &str = "---\nkelve: debrief/1\ntitle: Retry failed downloads\n---\n\n## What it did\n\nWhen a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.\n\n## How it went about it\n\n### Write the waiting by hand, with no retry library\n- lines: a.rs 1-2\n- could have: used the backoff crate; used tokio-retry\n- skill: rust\n- ask: When is a crate worth it, rather than a few lines by hand?\n- way: by hand, under a screenful of code [as here](a.rs:1-2)\n- way: a crate whenever one does it\n- way: look in `Cargo.toml` for one first\n- heading: Crates or code by hand\n- section: How you like it\n\n**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without. A crate would bring its own ideas with it.\n";
+    const CHOICE: &str = "---\nkelve: debrief/1\ntitle: Retry failed downloads\n---\n\n## What it did\n\nWhen a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.\n\n## How it went about it\n\n### Write the waiting by hand, with no retry library\n- lines: a.rs 1-2\n- could have: used the backoff crate; used tokio-retry\n- skill: rust\n- ask: When is a crate worth it, rather than a few lines by hand?\n- draft: A few lines by hand, until it needs more than a loop.\n- way: by hand, under a screenful of code [as here](a.rs:1-2)\n- way: a crate whenever one does it\n- way: look in `Cargo.toml` for one first\n- heading: Crates or code by hand\n- section: How you like it\n\n**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without. A crate would bring its own ideas with it.\n";
 
     fn choice_change() -> Vec<Changed> {
         vec![Changed {
@@ -1824,6 +1845,34 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
                 "{not_one}: {found:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_question_has_a_draft_of_its_answer_and_needs_no_ways() {
+        let given = Given::default();
+        let d = read_given(CHOICE, &choice_change(), &given).unwrap();
+        assert_eq!(
+            d.approach[0].draft.as_deref(),
+            Some("A few lines by hand, until it needs more than a loop.")
+        );
+        let none = CHOICE.replace(
+            "- draft: A few lines by hand, until it needs more than a loop.\n",
+            "",
+        );
+        assert!(given_problems(&none, &given)[0].contains("has no `- draft:`"));
+        let long = CHOICE.replace(
+            "- draft: A few lines",
+            &format!("- draft: {}A few lines", "and then ".repeat(25)),
+        );
+        assert!(given_problems(&long, &given)[0].contains("the most is 50"));
+        let no_ways = CHOICE
+            .replace(
+                "- way: by hand, under a screenful of code [as here](a.rs:1-2)\n",
+                "",
+            )
+            .replace("- way: a crate whenever one does it\n", "")
+            .replace("- way: look in `Cargo.toml` for one first\n", "");
+        assert!(read_given(&no_ways, &choice_change(), &given).is_ok());
     }
 
     #[test]

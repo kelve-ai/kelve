@@ -1,112 +1,130 @@
-/* Teaching a skill, a choice at a time (board DebriefPerSkill). Two parts, one
-   column, in the middle of the page: above, small and plain, what I did, my
-   question and my ways; below, past a rule, the sheet, the skill's own page,
-   larger, and blended into the page rather than boxed. The code opens beside,
-   on a link: the column glides aside for it, as wide as it was, so nothing in
-   it moves but the whole. */
+/* The one-question loop (boards LoopHandOver, LoopGoDeeper, PartHintsAsk):
+   one column in the middle of the page, with no header, and one quiet way
+   back in the corner. What the agent did, in its ink; the question, kelve's,
+   in italics; the draft faint under the caret. The answer settles into a
+   part, and the next question rises in under it. The code opens beside, on
+   a link: the column steps aside for it, as wide as it was. */
 
-.tc.tc { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100vh - 60px); }
-.tc-page { box-sizing: border-box; min-width: 0; padding: 30px clamp(20px, 5vw, 64px) 120px; display: flex; flex-direction: column; }
-.tc-page > section { width: 100%; max-width: 760px; margin: 0 auto; }
-/* Wide: the page scrolls under the header, and the code beside fills the
-   rest of the window, its foot and ⌘P in sight. */
+.qp {
+  /* The agent's ink, and its draft, fainter still. */
+  --qp-agent: var(--quiet);
+  --qp-draft: var(--mute);
+  --qp-link: rgba(var(--accent-rgb), 0.5);
+  display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100vh; background: var(--page);
+}
+:root[data-theme='dark'] .qp { --qp-draft: var(--dim); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .qp { --qp-draft: var(--dim); }
+}
 @media (min-width: 1000px) {
-  .app:has(> .app-own > .tc) { height: 100vh; min-height: 0; display: flex; flex-direction: column; }
-  .app:has(> .app-own > .tc) > .app-own { flex: 1; min-height: 0; }
-  .tc.tc { --tc-w: min(760px, calc(54vw - 2 * clamp(20px, 5vw, 64px))); height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .tc.tc.tc-code { grid-template-columns: minmax(0, 1fr) 46%; }
-  .tc-page { min-height: 0; padding-bottom: 0; overflow-x: hidden; overflow-y: auto; }
-  .tc-page > section { width: var(--tc-w); max-width: none; }
-  .tc.tc .vw:not(.full) { position: static; height: auto; min-height: 0; min-width: 0; }
+  .qp.qp-code { grid-template-columns: minmax(0, 1fr) min(600px, 44vw); }
+  .qp.qp-code .qp-col { margin-left: max(0px, calc((100% - 780px) / 2 - 80px)); }
+  .qp .vw:not(.full) { position: sticky; top: 0; height: 100vh; }
 }
-.tc-error { margin: 60px auto; max-width: 600px; color: var(--ink-2); }
+.qp-page { min-width: 0; }
+.qp-fx { height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 40px; font-size: 14px; color: var(--placeholder); }
+.qp-fx a { color: var(--quiet); font-weight: 500; text-decoration: none; }
+.qp-fx a:hover { color: var(--ink); }
+.qp kbd { font-family: var(--mono); font-size: 11.5px; font-weight: 400; color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+.qp-col { box-sizing: border-box; width: 100%; max-width: 780px; margin: 0 auto; padding: 54px 40px 170px; }
+.qp-error { margin: 60px 0; color: var(--ink-2); }
 
-/* Above: the brief */
-.tc-skh { display: flex; align-items: baseline; gap: 10px; font-size: 14px; color: var(--quiet); }
-.tc-skh b { color: var(--ink-2); font-weight: 650; }
-.tc-of { margin-left: auto; font-variant-numeric: tabular-nums; }
-.tc-new { font-size: 11.5px; font-weight: 600; color: var(--ev-skill-ink, #23704a); background: var(--ev-skill-tint, #e3f2e8); border-radius: 5px; padding: 0 6px; }
-.tc-turn { margin: 12px 0 0; font-size: 14.5px; line-height: 22px; color: var(--quiet); animation: tc-lit 2.4s ease-out; border-radius: 6px; }
-.tc-turn b { color: var(--ink-2); font-weight: 600; }
-.tc-turn a { margin-left: 6px; color: var(--quiet); text-decoration: underline; text-underline-offset: 3px; }
-/* A part sent: its state's colour, as everywhere. */
-.tc-tick { display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: var(--state-unchecked); vertical-align: 0; }
-.tc-st-waiting .tc-tick { background: var(--state-waiting); }
-.tc-st-checking .tc-tick { background: var(--state-checking); animation: tc-blink 1.2s ease-in-out infinite; }
-.tc-st-works .tc-tick, .tc-st-held .tc-tick { background: var(--state-holds); }
-.tc-st-noDifference .tc-tick, .tc-st-failed .tc-tick { background: var(--state-not); }
-@keyframes tc-blink { 50% { opacity: 0.35; } }
-@keyframes tc-lit { from { background: rgba(224, 168, 60, 0.18); } to { background: transparent; } }
-.tc-since { margin: 8px 0 0; font-size: 14px; line-height: 22px; color: var(--quiet); }
-.tc-since b { color: var(--ink-2); font-weight: 600; }
-.tc-tog { all: unset; cursor: pointer; margin-left: 4px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; }
-.tc-tog:hover, .tc-tog:focus-visible { text-decoration-color: currentColor; }
-.tc-works { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; line-height: 23px; color: var(--ink-2); }
-.tc-works li { display: grid; grid-template-columns: 52px minmax(0, 1fr); }
-.tc-works time { font-family: var(--mono); font-size: 12px; color: var(--quiet); padding-top: 1px; }
-.tc-works b { font-weight: 600; color: var(--ink); }
-.tc-works .pcol p { margin: 2px 0 0; }
-.tc-brief h2 { margin: 26px 0 6px; font-size: 24px; line-height: 31px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
-.tc-why, .tc-why .pcol p { margin: 0; font-size: 15.5px; line-height: 25px; color: var(--ink-2); }
-.tc-ways { list-style: none; margin: 10px 0 0; padding: 0; }
-.tc-ways li { display: flex; align-items: baseline; gap: 12px; margin: 0 -10px; border-radius: 8px; }
-.tc-ways li:hover { background: var(--well-2); }
-.tc-way { all: unset; box-sizing: border-box; flex: 1; min-width: 0; cursor: pointer; display: flex; align-items: baseline; gap: 12px; padding: 7px 0 7px 10px; font-size: 15.5px; line-height: 24px; color: var(--ink-2); }
-.tc-way:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.tc-n { all: unset; flex: none; width: 20px; height: 20px; line-height: 18px; text-align: center; border: 1px solid var(--key-edge); border-radius: 5px; font-family: var(--mono); font-size: 11.5px; color: var(--quiet); transform: translateY(-1px); }
-.tc-wt .pcol, .tc-wt .pcol p { display: inline; margin: 0; }
-.tc-tag { flex: none; font-size: 12px; color: var(--quiet); background: var(--well-2); border-radius: 6px; padding: 0 7px; }
-.tc-ways li:hover .tc-tag { background: var(--well); }
-.tc-here { flex: none; padding-right: 10px; font-size: 13.5px; color: var(--quiet); white-space: nowrap; }
-.tc-here .pcol, .tc-here .pcol p { display: inline; margin: 0; }
-.tc-took { margin: 10px 0 0; font-size: 15px; line-height: 24px; color: var(--quiet); }
-.tc-took b { color: var(--ink-2); font-weight: 600; }
-.tc-again { all: unset; cursor: pointer; margin-left: 10px; font-size: 13.5px; color: var(--quiet); }
-.tc-again:hover, .tc-again:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.tc a.rf { color: inherit; text-decoration: underline; text-decoration-color: var(--under, rgba(200, 69, 44, 0.5)); text-decoration-thickness: 1.5px; text-underline-offset: 4px; cursor: pointer; }
-.tc a.rf.hot { color: var(--accent-ink); }
+/* Above the question: the work, then what the agent did, in its ink. */
+.qp-wk { margin: 0 0 30px; font-size: 14px; line-height: 21px; color: var(--quiet); }
+.qp-wk b { color: var(--ink-2); font-weight: 600; }
+.qp-ctx, .qp-ctx .pcol p { margin: 0; font-size: 17.5px; line-height: 29px; color: var(--qp-agent); }
+.qp-ctx { margin: 0 0 26px; }
+.qp-ctx .pcol p + p { margin-top: 10px; }
+.qp-ctx code, .qp-body code, .qp-draft code { font-family: var(--mono); font-size: 0.84em; padding: 1px 5px; border-radius: 5px; background: var(--well); color: inherit; }
+.qp .qp-ctx .pcol p code { color: inherit; }
+.qp .qp-draft .pcol p code { color: inherit; background: none; box-shadow: inset 0 0 0 1px var(--rule); }
+.qp .qp-body .pcol p code { color: inherit; }
+a.cl { color: inherit; text-decoration: underline; text-decoration-color: var(--qp-link); text-decoration-thickness: 1.5px; text-underline-offset: 5px; cursor: pointer; border-radius: 3px; transition: background-color 0.15s, color 0.15s; }
+a.cl:hover, a.cl:focus-visible { text-decoration-color: var(--accent); outline: none; }
+a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); }
 
-/* Below: the sheet, the skill's own page */
-.tc-sheet { margin-top: 46px !important; padding-top: 30px; border-top: 1px solid var(--rule); }
-.tc-shd { display: flex; align-items: baseline; gap: 10px; margin: 0 0 24px; font-size: 13px; color: var(--quiet); }
-.tc-fn { font-family: var(--mono); }
-.tc-skname { margin: 0 0 6px; font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
-.tc-skdesc { margin: 0 0 26px; font-size: 19px; line-height: 31px; color: var(--quiet); }
-.tc-was { margin: 0 0 14px; padding-left: 24px; font-size: 19.5px; line-height: 33px; color: var(--quiet); }
-.tc-was li { margin: 0 0 4px; }
-.tc-head { all: unset; box-sizing: border-box; display: block; width: 100%; margin: 6px 0 4px; font-size: 20.5px; line-height: 32px; font-weight: 650; color: var(--ink); }
-.tc-head::placeholder { color: var(--placeholder, var(--quiet)); font-weight: 500; }
-.tc-doc .wr { font-size: 20.5px; line-height: 35px; }
-.tc-doc .nb-choice .wr .nb-agent-first::before { display: none; }
-.tc-doc .wr .cm-content { min-height: 32vh; }
-/* Beside the part as it's written: what to do before it goes in. */
-.tc-hint { margin: 12px 0 0; font-size: 15px; line-height: 23px; color: var(--accent-ink); }
-.tc-sheet:has(.tc-hint) .tc-doc .wr .cm-content { min-height: 0; }
+/* The question: kelve's, in italics, never saved. */
+.qp-qq { margin: 0 0 14px; font-size: 30px; line-height: 40px; font-style: italic; font-weight: 500; letter-spacing: -0.01em; color: var(--ink-2); text-wrap: balance; }
 
-/* The foot, and the end */
-.tc-foot { position: sticky; bottom: 0; z-index: 5; display: flex; justify-content: center; gap: 26px; margin-top: auto; padding: 30px 0 18px; font-size: 14.5px; background: linear-gradient(to bottom, transparent, var(--page) 26px); }
-.tc-foot button { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 6px; font-weight: 500; color: var(--ink-2); }
-.tc-foot button:hover, .tc-foot button:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.tc-foot .tc-main { font-weight: 650; color: var(--ink); }
-.tc-foot button:disabled { opacity: 0.6; cursor: default; }
-.tc-foot kbd { all: unset; font-family: var(--mono); font-size: 11.5px; color: var(--quiet); }
-.tc-done { margin-top: 60px !important; }
-.tc-done h1 { margin: 18px 0 10px; font-size: 34px; line-height: 41px; letter-spacing: -0.02em; }
-.tc-done p { margin: 0 0 6px; font-size: 17px; line-height: 27px; color: var(--ink-2); }
-.tc-also { margin-top: 14px !important; font-size: 16px; color: var(--quiet) !important; }
-.tc-also a { color: inherit; text-decoration: none; }
-.tc-also a b { color: var(--ink); font-weight: 650; }
-.tc-also a:hover b, .tc-also a:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
-.tc-also kbd { all: unset; margin-left: 8px; font-family: var(--mono); font-size: 12px; color: var(--quiet); }
+/* The answer: writing in the page, the draft faint under the caret. */
+.qp-a { position: relative; margin: 0 0 8px; }
+.qp-a.busy { opacity: 0.6; transition: opacity 0.2s; }
+.qp-in { position: relative; }
+.qp .qp-a .wr .cm-editor, .qp .qp-a .wr-coming { font: 400 22px/36px var(--sans); }
+.qp-a .wr .cm-content { min-height: 36px; caret-color: var(--accent); }
+.qp .qp-a.taken .wr .cm-editor, .qp .qp-a.taken .wr-coming { color: var(--qp-agent); }
+.qp .qp-a.taken .wr .wr-ic { color: var(--qp-agent); }
+.qp-draft { pointer-events: none; color: var(--qp-draft); }
+.qp-draft .pcol, .qp-draft .pcol p { display: inline; margin: 0; font-size: 22px; line-height: 36px; color: inherit; }
+.qp-draft .pcol:has(pre) { display: block; }
+/* With a draft and nothing written, the draft holds the place, and the caret sits at its start. */
+.qp-a.drafted .wr { position: absolute; inset: 0 0 auto 0; }
+.qp-draft pre { margin: 4px 0 6px; padding: 14px 16px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--rule); background: none; font-size: 15px; line-height: 24px; color: inherit; }
+.qp-draft pre * { color: inherit !important; font-style: normal !important; }
+/* The caret sits before the draft: the draft starts a hair after it. */
+.qp-draft .pcol { padding-left: 3px; }
+.qp-ks { display: inline-flex; gap: 6px; margin-left: 12px; vertical-align: 3px; white-space: nowrap; }
+.qp .qp-ks kbd { font-size: 11px; line-height: 16px; color: var(--quiet); border-color: var(--key-edge); }
 
-@media (max-width: 899px) {
-  .tc.tc-code { grid-template-columns: minmax(0, 1fr); }
-  .tc.tc-code .vw { position: fixed; inset: auto 0 0 0; height: 55vh; z-index: 9; border-left: 0; border-top: 1px solid var(--rule); }
-  .tc-brief h2 { font-size: 21px; line-height: 28px; }
-  .tc-skname { font-size: 32px; line-height: 40px; }
-  .tc-doc .wr, .tc-head { font-size: 18.5px; line-height: 31px; }
-  .tc-here { display: none; }
+/* A part the answer became: the agent's heading in its ink, the answer as written. */
+.qp-part { margin: 6px 0 0; }
+.qp-fn { margin: 0 0 12px; font-family: var(--mono); font-size: 13px; color: var(--quiet); }
+.qp-part h2 { margin: 0 0 6px; font-size: 24px; line-height: 32px; font-weight: 650; letter-spacing: -0.01em; color: var(--qp-agent); }
+.qp-body .pcol p, .qp-body .pcol li { margin: 0 0 12px; font-size: 20px; line-height: 33px; color: var(--ink); }
+.qp-body .pcol pre { margin: 4px 0 14px; }
+.qp-body.ag .pcol p, .qp-body.ag .pcol li, .qp-body.ag code { color: var(--qp-agent); }
+/* It settles in: the words where they were, the part around them, a warm light that fades. */
+.qp-part.settling { animation: qp-settle 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.qp-part.settling .qp-fn, .qp-part.settling h2 { animation: qp-in 0.36s 0.06s ease-out both; }
+.qp-part.settling .qp-body { animation: qp-lit 2.4s ease-out; border-radius: 6px; }
+@keyframes qp-settle { from { transform: translateY(8px); } to { transform: none; } }
+@keyframes qp-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes qp-lit { from { background: var(--accent-tint); box-shadow: 0 0 0 6px var(--accent-tint); } to { background: transparent; box-shadow: 0 0 0 6px transparent; } }
+
+/* How its check stands: the state's dot, and what's happening. */
+.qp-st { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font-size: 15px; line-height: 23px; color: var(--quiet); }
+.qp-st span { min-width: 0; }
+.sd { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.sd.taught { box-shadow: inset 0 0 0 2px var(--state-unchecked); }
+.sd.checking { background: var(--state-checking); animation: qp-pulse 1.6s ease-in-out infinite; }
+.sd.waiting { box-shadow: inset 0 0 0 2px var(--state-waiting); }
+.sd.holds { background: var(--state-holds); }
+.sd.not { background: var(--state-not); }
+.sd.flat { background: var(--state-unchecked); }
+@keyframes qp-pulse { 50% { opacity: 0.25; } }
+
+/* One question under a part, kelve's, and its answer, the part's next paragraph. */
+.qp-qa { margin: 4px 0 0; }
+.qp-uq { margin: 0 0 6px; font-size: 20px; line-height: 33px; font-style: italic; color: var(--quiet); }
+.qp .qp-a.part .wr .cm-editor, .qp .qp-a.part .wr-coming, .qp .qp-a.part .qp-draft .pcol p { font-size: 20px; line-height: 33px; }
+.qp-coming { margin: 0; font-size: 20px; line-height: 33px; padding-left: 3px; pointer-events: none; }
+.qp-coming.drafting { color: var(--ev-check-ink); animation: qp-breathe 1.8s ease-in-out infinite; }
+.qp-coming.waiting { color: var(--ev-score-ink); }
+@keyframes qp-breathe { 50% { opacity: 0.6; } }
+
+/* While the agent writes its question, and when there's none. */
+.qp-wait { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 22px; line-height: 36px; color: var(--quiet); }
+.qp-none p { margin: 0; font-size: 22px; line-height: 36px; color: var(--ink-2); }
+
+/* One quiet offer: the next question, never a list. */
+.qp-more { margin: 46px 0 0; font-size: 18px; color: var(--quiet); }
+.qp-more button, .qp-more a { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 8px; color: var(--quiet); border-radius: 6px; }
+.qp-more b { color: var(--ink); font-weight: 650; }
+.qp-more button:focus-visible, .qp-more a:focus-visible { outline: 2px solid var(--key-edge-2); outline-offset: 4px; }
+.qp-pile { display: flex; gap: 14px; align-items: baseline; margin: 52px 0 12px; font-size: 14px; color: var(--quiet); }
+.qp-pile b { color: var(--ink-2); font-weight: 650; }
+/* The next question rises in, under what you answered. */
+.arriving { animation: qp-arrive 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes qp-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 700px) {
+  .qp-fx { padding: 0 16px; }
+  .qp-col { padding: 26px 16px 120px; }
+  .qp-qq { font-size: 25px; line-height: 34px; }
+  .qp .qp-a .wr .cm-editor, .qp .qp-a .wr-coming, .qp .qp-draft .pcol p { font-size: 19px; line-height: 31px; }
+  .qp-ks { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .tc-turn, .tc-st-checking .tc-tick { animation: none; } .tc.tc { transition: none; } }
-.tc-again kbd, .tc-foot kbd[data-w] { all: unset; margin-left: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--quiet); }
-.tc-doc .nb-choice .wr .nb-faint { color: var(--quiet); }
+
+@media (prefers-reduced-motion: reduce) {
+  .qp-part.settling, .qp-part.settling .qp-fn, .qp-part.settling h2, .qp-part.settling .qp-body, .arriving, .sd.checking, .qp-coming.drafting { animation: none; }
+}

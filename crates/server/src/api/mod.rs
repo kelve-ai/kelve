@@ -15,7 +15,6 @@ pub mod me;
 pub mod problems;
 pub mod reader;
 pub mod settings;
-pub mod sitting;
 pub mod skills;
 pub mod stream;
 pub mod teach;
@@ -80,33 +79,19 @@ pub fn router() -> Router<Shared> {
         .route("/home", get(debriefs::home))
         .route("/home/later", post(debriefs::later))
         .route("/home/earlier", post(debriefs::earlier))
-        // Teaching a skill a choice at a time.
+        // The one-question loop: the question at the hand-over, going
+        // deeper in a skill's pile, and the one question under a part.
         .route("/teach", get(teach::waiting))
         .route("/teach/undo", post(teach::undo))
+        .route("/teach/next", post(teach::next))
+        .route("/teach/seen", post(teach::seen))
+        .route("/teach/skip", post(teach::skip))
+        .route("/teach/answer", post(teach::answer))
+        .route("/teach/part", get(teach::part))
+        .route("/teach/part/answer", post(teach::part_answer))
+        .route("/teach/part/dismiss", post(teach::part_dismiss))
         .route("/teach/{skill}", get(teach::one))
-        .route("/teach/{skill}/sheet", post(teach::sheet))
-        .route("/teach/{skill}/add", post(teach::add))
-        .route("/teach/{skill}/later", post(teach::later))
-        .route("/teach/{skill}/look", post(teach::look))
-        .route("/teach/{skill}/forget", post(teach::forget))
-        // The day's sitting: today's debrief page, with a debrief's calls.
-        .route("/debriefs/today", get(sitting::one))
-        .route("/debriefs/today/teach", post(sitting::teach))
-        .route("/debriefs/today/leave", post(sitting::leave))
-        .route("/debriefs/today/take-back", post(sitting::take_back))
-        .route("/debriefs/today/reach", post(sitting::reach))
-        .route("/debriefs/today/look", post(sitting::look_into))
-        .route("/debriefs/today/explain", post(sitting::explain))
-        .route("/debriefs/today/know", post(sitting::know))
-        .route("/debriefs/today/send", post(sitting::send))
-        .route("/debriefs/today/notes", post(sitting::keep_notes))
-        .route("/debriefs/today/forget", post(sitting::forget_question))
-        .route("/debriefs/today/change", get(sitting::change))
-        .route("/debriefs/today/diff", get(sitting::diff))
-        .route("/debriefs/today/find", get(sitting::find))
-        .route("/debriefs/today/defined", get(sitting::defined))
-        .route("/debriefs/today/used", get(sitting::used))
-        .route("/debriefs/today/names", get(sitting::names))
+        .route("/q/{debrief}", get(teach::handed_over))
         .route("/debriefs/{id}", get(debriefs::one))
         .route("/debriefs/{id}/teach", post(debriefs::teach))
         .route("/debriefs/{id}/leave", post(debriefs::leave))

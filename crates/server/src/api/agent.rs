@@ -85,6 +85,10 @@ pub struct Opened {
     /// for the agent to tell the person how to start one: once a day.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub jobs_waiting: Option<i64>,
+    /// What came of checks since the last hand-over, in a line, for the
+    /// agent to pass on before the rest.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub results: Option<String>,
 }
 
 /// The longest title an agent may give the work.
@@ -182,12 +186,14 @@ pub async fn open(
     };
     let jobs_waiting =
         (waiting > 0 && app.tell_how_to_start_jobs(app.config.today())).then_some(waiting);
+    let results = crate::results::tell(&app).await?;
     Ok(Json(Opened {
         id,
         title: open.row.title.clone(),
         shown,
         debrief,
         jobs_waiting,
+        results,
     }))
 }
 
@@ -299,6 +305,34 @@ pub struct Answered {
     /// of what the agent asked for by its number: it asks again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub preparing: bool,
+    /// A debrief taken: the link to its one question, for the agent to give
+    /// the person, or none when there's nothing worth asking.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
+    /// A debrief taken with a question, and no session doing kelve's jobs:
+    /// the answer won't be checked until one is started.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_jobs_session: bool,
+    /// The job taken was a debrief: with no question, kelve says nothing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub debrief: bool,
+}
+
+/// The link to a hand-over's question, when its debrief, just taken, has
+/// one: as the agent gives it to the person.
+async fn question_of(app: &Shared, kind: &str, key: &str) -> Option<String> {
+    if kind != kelve_core::instructions::DEBRIEF {
+        return None;
+    }
+    let debrief: i64 = key
+        .strip_prefix("debrief:")?
+        .split(':')
+        .next()?
+        .parse()
+        .ok()?;
+    let page = crate::teach::handed_over(app, debrief).await.ok()?;
+    page.question
+        .map(|_| format!("{}/q/{debrief}", app.config.url))
 }
 
 /// The most kelve waits, as an answer comes in, for work running then to
@@ -331,6 +365,9 @@ pub async fn answer(
         resume_key: answered.as_ref().and_then(|a| a.resume_key.as_deref()),
     };
     let handed_in = agent::hand_in(&app, &given.caller, given.job, given.answer).await?;
+    let mut question = None;
+    let mut no_jobs_session = false;
+    let mut debrief = false;
     let (next, preparing) = match handed_in {
         HandedIn::Yes => {
             // The work the answer was for runs before the next job is
@@ -354,6 +391,12 @@ pub async fn answer(
                     break;
                 }
             }
+            // A debrief taken: its question, as the person will see it.
+            if let Some(a) = &answered {
+                debrief = a.kind == kelve_core::instructions::DEBRIEF;
+                question = question_of(&app, &a.kind, &a.key).await;
+                no_jobs_session = question.is_some() && !app.jobs_session_here();
+            }
             if !given.more {
                 let mut conn = app.db.acquire().await?;
                 let left = kelve_store::asks::waiting(&mut conn).await?;
@@ -362,6 +405,9 @@ pub async fn answer(
                     next: None,
                     left: Some(left),
                     preparing: false,
+                    question,
+                    no_jobs_session,
+                    debrief,
                 }));
             }
             // Work running in the background as the answer came may ask
@@ -382,6 +428,9 @@ pub async fn answer(
         next,
         left: None,
         preparing,
+        question,
+        no_jobs_session,
+        debrief,
     }))
 }
 

@@ -261,31 +261,20 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     }
     // A skill's pile to go through: the one to teach next (`teach`), under
     // what checks found, which comes first.
+    // Never counted: one question at a time, and stopping leaves nothing waiting.
     if let Some(t) = teach.first() {
-        let n = t.count;
-        let choices = if n == 1 {
-            "1 choice".to_string()
-        } else {
-            format!("{n} choices")
-        };
         let (title, sub) = if t.skill.new && !skills_had {
             (
                 format!("Start your {} skill", t.skill.title),
-                format!("{choices} from your latest work. What you add becomes the skill."),
+                format!("{} What you answer becomes the skill.", t.first),
             )
         } else if t.skill.new {
-            (
-                format!("Start a {} skill", t.skill.title),
-                format!("{choices}. The first: {}", t.first),
-            )
+            (format!("Start a {} skill", t.skill.title), t.first.clone())
         } else {
-            (
-                format!("Teach {}", t.skill.title),
-                format!("{choices}. The first: {}", t.first),
-            )
+            (format!("Teach {}", t.skill.title), t.first.clone())
         };
         nexts.push(make(
-            format!("teach:{}:{n}", t.skill.name),
+            format!("teach:{}:{}", t.skill.name, t.first),
             HomeAskKind::Teach,
             title,
             sub,
@@ -511,13 +500,12 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     // What the agent added to each skill's pile, a line for each: there are
     // no debriefs of a piece of work to open, only piles to go through.
     for d in &debriefs {
-        for (skill, n) in for_debriefs.get(&d.id).into_iter().flatten() {
+        for (skill, _) in for_debriefs.get(&d.id).into_iter().flatten() {
+            // Never counted: what's in a pile is asked a question at a time.
             let title = if skill.new {
                 format!("Started a pile for a new skill: {}", skill.title)
-            } else if *n == 1 {
-                format!("Added a choice to {}", skill.title)
             } else {
-                format!("Added {n} choices to {}", skill.title)
+                format!("More to ask in {}", skill.title)
             };
             items.push(TimelineItem {
                 id: format!("pile:{}:{}", d.id, skill.name),
@@ -675,6 +663,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         meter_parts,
         earlier,
         teach,
+        latest_result: crate::results::latest(app).await?,
         pick,
     })
 }

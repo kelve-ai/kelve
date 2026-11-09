@@ -1,7 +1,8 @@
 // kelve's screens, by their address after `#/`:
 //   (nothing)                   home
 //   debrief/<id>                a debrief
-//   teach/<skill>               teaching a skill, a choice at a time
+//   teach/<skill>               going deeper in a skill: its pile, a question at a time
+//   q/<debrief>                 the one question at a hand-over
 //   change/<id>                 a debrief's change, file by file
 //   handover/<id>               work handed over with no debrief, file by file
 //   skills, skills/<name>       your skills, and one of them
@@ -24,6 +25,7 @@ export type Route =
   | { screen: 'home' }
   | { screen: 'debrief'; id: string }
   | { screen: 'teach'; skill: string }
+  | { screen: 'question'; id: string }
   | { screen: 'change'; id: string }
   | { screen: 'handover'; id: string }
   | { screen: 'skills' }
@@ -46,6 +48,7 @@ export function routeOf(parts: string[]): Route | null {
   if ((a === '' || a === 'home') && none(b)) return { screen: 'home' }
   if (a === 'debrief' && b && none(c)) return { screen: 'debrief', id: b }
   if (a === 'teach' && b && none(c)) return { screen: 'teach', skill: b }
+  if (a === 'q' && b && none(c)) return { screen: 'question', id: b }
   if (a === 'change' && b && none(c)) return { screen: 'change', id: b }
   if (a === 'handover' && b && none(c)) return { screen: 'handover', id: b }
   if (a === 'skills' && none(b)) return { screen: 'skills' }
@@ -79,6 +82,7 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
     case 'home':
     case 'debrief':
     case 'teach':
+    case 'question':
     case 'change':
     case 'handover':
       return 'home'

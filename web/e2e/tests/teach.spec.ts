@@ -1,117 +1,109 @@
-// Teaching a skill a choice at a time, as people use it (board DebriefPerSkill):
-// home's next line is the skill; its page asks one question, with ways to take
-// and the code beside; what's on the sheet goes into the skill as written, with
-// what you asked your agent to write; the page turns; and what was added can be
-// taken back from home. Someone new picks what their agent gets better at first,
-// and their first skill starts from their latest work. The stand-in agent writes
-// the debriefs and research, as kelve asks (e2e/debriefs.ts).
+// The one-question loop, as people use it (boards LoopHandOver, LoopGoDeeper,
+// PartHintsAsk): work handed over opens on one question, its lines beside on
+// a link; Tab takes the draft and ↵ makes it a part of the skill, its check
+// asked for by itself; One more is the next question, never a list; Esc lets
+// a question go and stops; going deeper in a skill is the same page; a part
+// left hanging gets one question under it, whose answer is its next
+// paragraph; and someone new starts their first skill from their latest
+// work. The stand-in agent writes the debriefs, as kelve asks
+// (e2e/debriefs.ts).
 
-import { expect, test } from '@playwright/test'
-import { debriefed, researched } from '../debriefs'
+import { expect, type Page, test } from '@playwright/test'
+import { debriefed } from '../debriefs'
 import { agent } from '../agent'
 import { startKelve } from '../stack'
 import { ledger, secret, signIn, world } from '../world'
 
 const unique = (title: string) => `${title} ${Date.now().toString(36)}`
 
-/** Every earlier debrief is sent, as the tests share one kelve: only this one's choices wait. */
-async function onlyThisWaiting(page: import('@playwright/test').Page, id: number) {
+/** Every earlier debrief is sent, as the tests share one kelve: only this one's questions wait. */
+async function onlyThisWaiting(page: Page, id: number) {
   for (let other = 1; other < id; other++) await page.request.post(`/api/debriefs/${other}/send`)
 }
 
-const sheetOf = (page: import('@playwright/test').Page) => page.locator('.tc-doc').getByRole('textbox')
+/** The answer line, where you write. */
+const answerOf = (page: Page) => page.locator('.qp-a').last().getByRole('textbox')
 
-test('home leads to teaching a skill: take a way, ask, and add it, a choice at a time', async ({ page }) => {
-  const { id } = await debriefed(unique('Retries, taught'))
+test('work handed over opens on one question: take the draft, it becomes a part, then one more or stop', async ({ page }) => {
+  const title = unique('Retries, asked')
+  const { id } = await debriefed(title)
+  await signIn(page)
+  await onlyThisWaiting(page, id)
+  await page.goto(`/#/q/${id}`)
+
+  // What the agent did, the question, and the draft, with no header: one quiet way back.
+  await expect(page.getByText(`Your agent handed over ${title}`, { exact: false })).toBeVisible()
+  await expect(page.locator('.qp-qq')).toHaveText('When is a crate worth it, rather than a few lines by hand?')
+  await expect(page.locator('.qp-draft')).toContainText('By hand while it')
+  await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
+  await expect(page.locator('.qp-fx').getByRole('link', { name: 'Home' })).toBeVisible()
+
+  // Its lines open beside; Esc closes them.
+  await page.locator('.qp-ctx').getByRole('link', { name: 'a few lines' }).click()
+  const code = page.getByRole('complementary', { name: 'The code' })
+  await expect(code.locator('.ln.hot').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(code).toHaveCount(0)
+
+  // Tab takes the draft; ↵ makes it a part of Rust, under the agent's heading, checked unasked.
+  await answerOf(page).click()
+  await page.keyboard.press('Tab')
+  await expect(answerOf(page)).toContainText('By hand while it')
+  await page.keyboard.press('Enter')
+  const part = page.locator('.qp-part')
+  await expect(part.getByRole('heading', { level: 2, name: 'Crates or code by hand' })).toBeVisible()
+  await expect(part.locator('.qp-fn')).toHaveText('rust/SKILL.md')
+  await expect(part.locator('.qp-st')).toBeVisible()
+  const skill = (await (await page.request.get('/api/skills/rust')).json()) as { markdown: string }
+  expect(skill.markdown).toContain('### Crates or code by hand')
+  expect(skill.markdown).toContain('By hand while it')
+
+  // One more: the next question, never counted.
+  const more = page.getByRole('button', { name: /One more\?/ })
+  await expect(more).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(/\d+ (more|questions|choices)/)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.qp-qq')).toHaveText('How soon should something try again?')
+  // Esc lets it go, and stops: what was added stays, and nothing waits.
+  await answerOf(page).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.qp-qq')).toHaveCount(0)
+  await expect(more).toHaveCount(0)
+  await expect(part.getByRole('heading', { level: 2, name: 'Crates or code by hand' })).toBeVisible()
+  // Esc again is home.
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/$/)
+})
+
+test('going deeper is the same page: your own words, and one question under a part left hanging', async ({ page }) => {
+  const { id } = await debriefed(unique('Retries, deeper'))
   await signIn(page)
   await onlyThisWaiting(page, id)
   await page.goto('/#/')
   const next = page.getByRole('region', { name: 'Next' })
   await expect(next.getByRole('link', { name: /Rust/ })).toBeVisible()
-  // What each piece of work gave the skill, on the timeline.
-  await expect(page.locator('.hm-row').filter({ hasText: /Rust/ }).filter({ has: page.locator('.px-pile') }).first()).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/teach\/rust/)
+  await expect(page.locator('.qp-wk')).toContainText('Rust')
+  const question = await page.locator('.qp-qq').textContent()
+  expect(question).toBeTruthy()
 
-  // Above: my question, a line of why, and my ways, what I did marked.
-  await expect(page.getByRole('heading', { level: 2, name: 'When is a crate worth it, rather than a few lines by hand?' })).toBeVisible()
-  const ways = page.getByRole('list', { name: 'Ways into a rule' })
-  await expect(ways.getByRole('button')).toHaveCount(3)
-  await expect(ways.getByText('What I did')).toBeVisible()
-  // Below: the sheet, headed with the skill's file, then the part's heading.
-  await expect(page.getByText('rust/SKILL.md')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'The part’s heading' })).toHaveValue('Crates or code by hand')
-
-  // A link opens the code beside, with the page's words as they were; Esc closes it.
-  const question = page.getByRole('heading', { level: 2 })
-  const width = (await question.boundingBox())!.width
-  await page.locator('.tc-here').getByRole('link', { name: 'as here' }).first().click()
-  const code = page.getByRole('complementary', { name: 'The code' })
-  await expect(code.locator('.ln.hot').first()).toBeVisible()
-  expect((await question.boundingBox())!.width).toBe(width)
-  // Close sits with Full width, and ⌘P is there in the half-width pane too.
-  await expect(code.getByRole('button', { name: 'Close' })).toBeVisible()
-  await expect(code.getByRole('button', { name: 'Find a file or a name' })).toBeInViewport()
-  // The whole file opens around the lines read, leaving them where they were,
-  // or as near as the file's start allows.
-  const hot = code.locator('.ln.hot').first()
-  const was = Math.round((await hot.boundingBox())!.y)
-  await code.locator('.hunk-h').getByRole('button', { name: 'Whole file' }).click()
-  await expect(code.getByRole('button', { name: 'Whole file' }).first()).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(async () => {
-    const y = Math.round((await code.locator('.ln.hot').first().boundingBox())!.y)
-    const top = await code.locator('.vw-s').evaluate((e) => e.scrollTop)
-    return y === was || (top === 0 && y <= was)
-  }).toBe(true)
-  await page.keyboard.press('Escape')
-  await expect(code).toHaveCount(0)
-
-  // 2 takes the second way: it starts the sheet, in your words, with the why left for you.
-  await expect(sheetOf(page)).toBeVisible()
-  await page.keyboard.press('2')
-  const sheet = sheetOf(page)
-  await expect(sheet).toContainText('A crate whenever one does the job, because')
-  await expect(page.getByText('You took')).toBeVisible()
-  await page.keyboard.type('two callers need the same limit.')
-  // ? asks: your agent writes it, and it lands on the sheet.
+  // Typing writes over the draft; left hanging, kelve asks one question under it.
+  await answerOf(page).click()
+  await page.keyboard.type('A crate once two callers need it, because')
   await page.keyboard.press('Enter')
+  const part = page.locator('.qp-part')
+  await expect(part.locator('.qp-body')).toContainText('A crate once two callers need it, because')
+  await expect(part.locator('.qp-uq')).toHaveText('It ends on “because”. What comes after it?')
+  await expect(page.getByRole('button', { name: /One more\?/ })).toHaveCount(0)
+  // The answer is the part's next paragraph; nothing rewrites the part.
+  await answerOf(page).click()
+  await page.keyboard.type('Before that, a few lines are easier to read than a dependency.')
   await page.keyboard.press('Enter')
-  await page.keyboard.type('? Write the example of a crate worth adding')
-  await page.keyboard.press('Enter')
-  await page.waitForTimeout(700)
-  await researched(id, 1, '#### What your agent wrote\n\n```toml\n[dependencies]\ngovernor = "0.6"\n```\n')
-  await expect(sheet).toContainText('governor', { timeout: 10_000 })
-
-  // ⌘↵ adds it: the page turns, and says it was sent, and that it isn't checked yet.
-  await page.keyboard.press('ControlOrMeta+Enter')
-  await expect(page.locator('.tc-turn')).toContainText('Sent to Rust: Crates or code by hand. Not checked yet.')
-  await expect(page.getByRole('heading', { level: 2, name: 'How soon should something try again?' })).toBeVisible()
+  await expect(part.locator('.qp-uq')).toHaveCount(0)
+  await expect(part.locator('.qp-body')).toContainText('easier to read than a dependency')
   const skill = (await (await page.request.get('/api/skills/rust')).json()) as { markdown: string }
-  expect(skill.markdown).toContain('### Crates or code by hand')
-  expect(skill.markdown).toContain('two callers need the same limit.')
-  expect(skill.markdown).toContain('governor')
-  expect(skill.markdown).not.toContain('? Write the example')
-
-  // Not now: nothing left for Rust today.
-  // Not now takes Option, so a letter typed anywhere never puts one off.
-  const now = await page.locator('.tc-brief h2').textContent()
-  await page.keyboard.press('l')
-  await expect(page.locator('.tc-brief h2')).toHaveText(now ?? '')
-  // Put off, one after another, until nothing's left for Rust today.
-  const done = page.getByRole('heading', { level: 1, name: 'That’s Rust for now.' })
-  for (let i = 0; i < 12 && !(await done.isVisible()); i++) {
-    await page.keyboard.press('Alt+l')
-    await page.waitForTimeout(300)
-  }
-  await expect(done).toBeVisible()
-
-  // On home, what was added can be taken back, and its choice waits again.
-  await page.goto('/#/')
-  const added = page.locator('.hm-row', { hasText: 'Added to Rust: Crates or code by hand' })
-  await added.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByText('Taken back. It waits to be taught again.')).toBeVisible()
-  const after = (await (await page.request.get('/api/skills/rust')).json()) as { markdown?: string }
-  expect(after.markdown ?? '').not.toContain('Crates or code by hand')
+  expect(skill.markdown).toContain('A crate once two callers need it, because\n\nBefore that, a few lines are easier to read than a dependency.')
 })
 
 test('someone new picks what their agent gets better at first, and starts that skill from their latest work', async ({ page, browserName }) => {
@@ -136,22 +128,15 @@ test('someone new picks what their agent gets better at first, and starts that s
     await expect(next.getByRole('link', { name: /Start your Rust skill/ })).toBeVisible({ timeout: 10_000 })
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/#\/teach\/rust/)
-    // A skill they haven't got: the sheet starts it, saying only when it's used.
-    await expect(page.getByText('New skill')).toBeVisible()
-    await expect(page.getByRole('heading', { level: 1, name: 'Rust' })).toBeVisible()
-    await expect(page.getByText('Use when reading, writing or reviewing Rust.')).toBeVisible()
-    await expect(sheetOf(page)).toBeVisible()
-    await page.keyboard.press('1')
-    await expect(sheetOf(page)).toContainText(', because')
-    // Left hanging on "because": it asks for the rest before it goes in.
-    await page.keyboard.press('ControlOrMeta+Enter')
-    await expect(page.getByRole('alert')).toContainText('It ends on “because”, with nothing after.')
-    await page.keyboard.type('a little code is easier to read than a dependency.')
-    await expect(page.getByRole('alert')).toHaveCount(0)
-    await page.keyboard.press('ControlOrMeta+Enter')
-    await expect(page.locator('.tc-turn')).toContainText('Sent to Rust')
+    // One question, with the agent's draft: taken, it starts the skill.
+    await expect(page.locator('.qp-qq')).toBeVisible()
+    await answerOf(page).click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    const heading = (await page.locator('.qp-part h2').textContent()) ?? ''
+    expect(heading).toBeTruthy()
     const skill = (await (await page.request.get(`${fresh.base}/api/skills/rust`)).json()) as { markdown: string }
-    expect(skill.markdown).toContain('a little code is easier to read than a dependency.')
+    expect(skill.markdown).toContain(`### ${heading}`)
   } finally {
     fresh.stop()
   }

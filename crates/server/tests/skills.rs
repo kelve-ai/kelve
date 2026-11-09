@@ -642,6 +642,20 @@ async fn a_part_the_agent_still_got_wrong_failed_with_clearer_words_and_a_check_
         PartCheck::NotChecked
     );
     assert_eq!(part(&view, "Never unwrap").check, PartCheck::Failed);
+    // Under the part that wasn't followed, one question, whose answer the
+    // agent is asked to draft: the only job left.
+    let ask = part(&view, "Never unwrap")
+        .ask
+        .clone()
+        .expect("one question under it");
+    assert!(ask.draft.is_none());
+    assert_eq!(ask.question, kelve_core::questions::Reason::Missed.asked());
+    common::jobs(&app).await;
+    let job = kelve_server::agent::next(&app, &common::caller())
+        .await
+        .unwrap()
+        .expect("the draft's job");
+    assert_eq!(job.kind, "question");
     assert!(
         kelve_server::agent::next(&app, &common::caller())
             .await

@@ -267,8 +267,9 @@ test('a small change adds to no pile, and the viewer shows each choice beside it
 
   const title = unique('Retries, file by file')
   const { id } = await debriefed(title)
-  // Handed over, the tab you have goes to it by itself.
-  await expect(page).toHaveURL(new RegExp(`#/debrief/${id}`))
+  // Handed over, the tab you have goes to its question by itself; its debrief is still there.
+  await expect(page).toHaveURL(new RegExp(`#/q/${id}`))
+  await page.goto(`/#/debrief/${id}`)
   const code = page.getByRole('complementary', { name: 'The code' })
   await code.getByRole('button', { name: 'All files' }).click()
   await code.getByRole('navigation', { name: 'Files' }).getByRole('button', { name: /retry\.rs/ }).click()

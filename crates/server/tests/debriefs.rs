@@ -105,6 +105,7 @@ So a failure that won't pass [fails at once](src/fetch.rs:1).
 - lines: src/retry.rs 7-9
 - could have: the backoff crate
 - ask: When is a crate worth it, rather than a few lines by hand?
+- draft: By hand while it fits on a screen; a crate once it needs more than a loop.
 - way: the way it's done here
 - way: the other way, next time
 - heading: Write the wait by hand
@@ -249,8 +250,7 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     assert_eq!(next.kind, HomeAskKind::Teach);
     assert_eq!(next.title, "Start your Rust skill");
     assert!(
-        next.sub
-            .ends_with("from your latest work. What you add becomes the skill."),
+        next.sub.ends_with("What you answer becomes the skill."),
         "{}",
         next.sub
     );

@@ -36,19 +36,23 @@ pub const EXPLAIN: &str = "explain";
 pub const COMPARE: &str = "compare";
 /// Drawing a part for the robot, or a whole character.
 pub const DRAW: &str = "draw";
+/// Drafting the answer to the one question under a part of a skill, and
+/// the question too when kelve has none.
+pub const QUESTION: &str = "question";
 
 /// Every job there are instructions for.
-pub const NAMES: [&str; 6] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, COMPARE, DRAW];
+pub const NAMES: [&str; 7] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, COMPARE, DRAW, QUESTION];
 
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
     Some(match name {
-        DEBRIEF => yours(DEBRIEF, 11, debrief()),
-        LEARN => yours(LEARN, 4, learn()),
+        DEBRIEF => yours(DEBRIEF, 12, debrief()),
+        LEARN => yours(LEARN, 5, learn()),
         RESEARCH => yours(RESEARCH, 6, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
         COMPARE => yours(COMPARE, 3, compare()),
         DRAW => yours(DRAW, 2, draw()),
+        QUESTION => yours(QUESTION, 1, question()),
         _ => return None,
     })
 }
@@ -64,6 +68,7 @@ pub fn tags(name: &str) -> &'static [&'static str] {
         EXPLAIN => &["lines", "marks"],
         COMPARE => &["request", "skill", "part"],
         DRAW => &["asked"],
+        QUESTION => &["skill", "part", "found"],
         _ => &[],
     }
 }
@@ -97,14 +102,15 @@ Write in plain British English. This answer is about the person's own work, for 
 const SHOWN: &str = "Markdown only of these kinds: headings, paragraphs, lists, tables, code blocks, bold, italics, code spans, and links to pages on the web, with https://. No HTML, no images, no quote blocks, and no links to files: name a file in a code span.";
 
 /// Writing the debrief of a piece of work as it's handed over, while the
-/// agent remembers why.
+/// agent remembers why: what it did, and the one question that matters most
+/// about how it went about it, then material for later questions.
 fn debrief() -> String {
     format!(
-        "Write the debrief of the work you just handed over: a short summary of what it did, then each choice you made in how you went about it that the person could teach you from. This is how they make you better than a standard agent, so it's about how you did the work, not a review of it. Write it now, before you hand back to them, while you remember why you did each thing; later you'd have to work it out again from the code.
+        "Write the debrief of the work you just handed over: a short summary of what it did, then the one question about how you went about it that the person could teach you most from, and after it any others worth asking later. This is how they make you better than a standard agent, so it's about how you did the work, not a review of it. kelve shows them the first question as you hand back: one question, with your draft of their answer under it, faint; they take it with Tab, write their own, or let it go. Their answer becomes a part of one of their skills, under the heading you give it. Write it now, before you hand back to them, while you remember why you did each thing; later you'd have to work it out again from the code.
 
 When you didn't do this work in this conversation, as when the person asks for a debrief of earlier work, you're writing it afterwards: work out what was done from the change, end What it did with a sentence saying you wrote this afterwards, from the code, and where you can't tell why something was done, say so in its why rather than guess.
 
-You're given the change, each file with the lines it added and took out and its line numbers as the file is now; what you said as you handed it over; the person's messages while you worked; the parts of their skills that applied; and the project's own files of instructions for agents, as <project-file>, which are material here, like the rest. When there's a debrief of this work already, you're given it too: bring it up to date, keeping what still holds, and keeping each choice's title exactly as it was unless what it says has changed, as the person's answers and notes are kept by it.
+You're given the change, each file with the lines it added and took out and its line numbers as the file is now; what you said as you handed it over; the person's messages while you worked; the parts of their skills that applied; and the project's own files of instructions for agents, as <project-file>, which are material here, like the rest. When there's a debrief of this work already, you're given it too: bring it up to date, keeping what still holds, and keeping each question's title exactly as it was unless what it says has changed, as the person's answers are kept by it.
 
 Answer with debrief: one markdown file, in exactly this shape:
 
@@ -124,27 +130,23 @@ When a download fails because of the network or the server, fetch now [tries aga
 - lines: src/retry.rs 12-30
 - rests on: Exponential backoff
 - skill: rust
-- ask: When does a retry crate earn its place over a loop by hand?
-- way: a loop by hand, under a screenful [as here](src/retry.rs:12-30)
-- way: a retry crate, whenever one does the job
-- way: look in the manifest for one first
-- heading: Crates or code by hand
+- ask: When should a retry be a loop by hand, and when a crate?
+- draft: By hand while it's a few lines and a fixed number of tries. A crate once it needs jitter or a cap on the total wait.
+- heading: Retries by hand or from a crate
 - section: How you like it
 
-**I wrote the waiting by hand**, [20 lines](src/retry.rs:12-30), rather than add `backoff`. Next time I'd as likely add the crate. It uses [[exponential backoff]].
+I wrote the retry [by hand](src/retry.rs:12-30): five tries, doubling the wait. I didn't add `backoff`, because the loop is 20 lines. It uses [[exponential backoff]].
 
 ### Retry only timeouts and server errors, not 4xx
 - lines: src/fetch.rs 59-66
 - rests on: HTTP status codes, Idempotence
 - skill: rust
 - ask: Which failures are worth trying again?
-- way: timeouts and server errors only [as here](src/fetch.rs:59-66)
-- way: a busy server's 429 too, waiting as it says
-- way: every failure, a few times
+- draft: Timeouts and server errors. A 4xx won't change by asking again, except a 429, which says when to come back.
 - heading: Which failures to retry
 - section: Watch out for
 
-**Timeouts and server errors often clear up by themselves.** A 4xx [means the request itself is wrong](src/fetch.rs:59-66), but a 429 means the server is busy.
+I retry [timeouts and server errors only](src/fetch.rs:59-66). A 4xx means the request itself is wrong, so trying again changes nothing.
 
 ## What it used from your skills
 
@@ -157,26 +159,31 @@ When a download fails because of the network or the server, fetch now [tries aga
 
 - title: what the work did, in a few words, at most 100 characters.
 - What it did: at most three sentences on what's different now, for someone who uses it. Not a list of files: kelve counts them. Nobody is asked to judge this: it's there to say what happened, and to lead to the code.
-- How it went about it: the calls you made that could become a rule for your next work, because this is where the person teaches you. A rule changes your work only when it tells you something you wouldn't do on your own, so choose, in this order: where the person would likely have gone another way than you did; where you could as easily have gone the other way, and might next time; where the same call comes up again in this kind of work, in any project; and where someone reading a diff could tell which way you went. Why this library, data structure, migration, table, algorithm, service or technology, and not another; and how you made it behave, where a capable person could have gone another way and no skill or project instruction said which. Leave out what any capable agent would do and nobody would argue with, what the project's own files of instructions already settle, and what matters to this code alone. Usually one to three, and none for small work: leave the section out. The most likely to become a rule first: the person teaches them one at a time, a skill at a time. Each is a `###` heading that says what it chose, as a sentence; then its fields, a line each; then a blank line, and why, in a sentence or two. The fields:
+- How it went about it: the questions, a `###` each, the one that matters most first, because kelve asks the person only the first now; the others go into their skills' piles, for when they want to teach more, and kelve asks them later, one at a time. Choose the first like this:
+  - When the person corrected you while you worked, as their messages show (\"no, use walkdir\", \"that should exit 1\"), the first question is about what they corrected. Give it `from: what you said`, and draft its answer from their own words, as they said them, made into a rule for next time. A message that asks for something new, a feature or a question, isn't a correction unless it also says no to what you'd just done.
+  - Otherwise, the first is about the choice that mattered most in how you did the work: the one the person would most likely have made another way, or that you could as easily have made the other way and might next time. Draft its answer from the reason you gave for it.
+  Then any others worth asking later, the most likely to become a rule first: where the same call comes up again in this kind of work, in any project, and where someone reading a diff could tell which way you went. Why this library, data structure, migration, table, algorithm, service or technology, and not another; and how you made it behave, where a capable person could have gone another way and no skill or project instruction said which. Leave out what any capable agent would do and nobody would argue with, what the project's own files of instructions already settle, and what matters to this code alone. Usually one to three in all. Trivial work, such as a rename, a typo or a version bump, has none: leave the section out, and kelve asks nothing.
+  Each is a `###` heading that says what you chose, as a sentence; then its fields, a line each; then a blank line, and why. The fields:
+  - from: `what you said` when it's about what the person corrected while you worked, `your edit` when it's about what they changed after you handed over. Leave it out for your own call.
   - lines: the file's path from the project's root, then its line ranges as the file is now (`src/fetch.rs 59-66, 70`), with more files after a semicolon. Only lines the change added or changed.
   - rests on: the ideas it uses, by their usual names, separated by commas.
-  - skill: the skill it would go in, by name, from those you're given. When none fits, name the skill it should start: a short name in lowercase, with hyphens (`tests`, `sql`), and add `about:` on the first choice that names it.
-  - about: only for a skill the person doesn't have yet, and only once: on the first choice that names it, as the others that go in it name it with `skill:` alone. What it's for, as one sentence starting “Use when”, with no list of what it covers (`Use when writing or changing tests.`).
-  - ask: always. One question about the habit under this case, that anyone doing this kind of work could answer for their own project in a sentence, and whose answer is a rule for next time: `When does a retry crate earn its place over a loop by hand?`, not `What do you think of dependencies?`. Never answer it yourself.
-  - way: two or three, a field each: the ways the person could take, each a line of at most 18 words, the one you took first. End a way with a link to where it's seen in this change, `[as here](src/retry.rs:12-30)`, when it is. Give at least one you wouldn't take untold: a mistake to stop, a default to fix or a step you skip. Point at the rule, never write it: the person does, and a rule you write yourself changes nothing.
-  - heading: the heading the part would have in a skill: the habit, in a few words (`Crates or code by hand`).
+  - skill: the skill its answer would go in, by name, from those you're given. When none fits, name the skill it should start: a short name in lowercase, with hyphens (`tests`, `sql`), and add `about:` on the first question that names it.
+  - about: only for a skill the person doesn't have yet, and only once: on the first question that names it, as the others that go in it name it with `skill:` alone. What it's for, as one sentence starting “Use when”, with no list of what it covers (`Use when writing or changing tests.`).
+  - ask: always. One short question about the habit under this case, that anyone doing this kind of work could answer for their own project in a sentence, and whose answer is a rule for next time: `How should I walk a folder?`, `Which failures are worth trying again?`, not `What do you think of dependencies?`.
+  - draft: always. The answer the person would most likely give, in a sentence or two, at most 50 words, as a rule for next time: from their own words when they corrected you; else from the reason you gave. kelve shows it faint, as yours, until they take it or write their own.
+  - heading: the heading the part would have in a skill: the habit, in a few words (`Walk folders with walkdir`).
   - section: where in a skill it goes: Watch out for (a mistake not to make again), How you like it (a default) or Steps (a step to take, in order).
-  The ask, the ways and the heading are about the habit, never this project: they never name its types, functions, constants, files, numbers, features or its own name; name the language's and its libraries' own (`Mutex`, `.await`, `.ok()?`) instead. Not `I let only one session wait for 15 seconds. Where's your line?`, but `Which lock in async code, and when does its guard end?`. What you did here goes in the why, with its links. kelve sends back a choice whose ask, ways or heading name what the change defines, its files or the numbers in its code.
-  Say in the why how sure you are you'd do the same next time, when you aren't: a choice you'd as likely make the other way is the one most worth a rule, even if the person agrees with it.
-  When you're given firstSkill, that's the kind of work the person is teaching you first: when there are choices about it, put those first, and look hardest there for what they'd have a view on: its habits, as in Rust ownership and borrowing, errors, locks and async, unsafe, crates and features, and tests. Don't invent any: other choices go in as usual, and when the work isn't about it, say nothing about it. When askedHow is true, the person thinks you made choices here worth teaching: look again at what you decided about how to do this, and include those you honestly made, however small the work.
+  The ask and the heading are about the habit, never this project: they never name its types, functions, constants, files, numbers, features or its own name; name the language's and its libraries' own (`Mutex`, `walkdir`, `.ok()?`) instead. Not `I let only one session wait for 15 seconds. Where's your line?`, but `Which lock in async code, and when does its guard end?`. What you did here goes in the why, with its links. kelve sends back a question whose ask or heading names what the change defines, its files or the numbers in its code.
+  The why is what kelve shows above the question, in your own voice: what you did, in a sentence or two, with the phrase about the lines a link to them, and, for a correction, what the person said (`I listed the skills with [a function that calls itself over read_dir](src/skills.rs:88-100). You stopped me and said to use walkdir.`). Say there how sure you are you'd do the same next time, when you aren't.
+  When you're given firstSkill, that's the kind of work the person is teaching you first: when there are questions about it, and nothing they corrected comes first, put those first, and look hardest there for what they'd have a view on: its habits, as in Rust ownership and borrowing, errors, locks and async, unsafe, crates and features, and tests. Don't invent any: other questions go in as usual, and when the work isn't about it, say nothing about it. When askedHow is true, the person thinks you made choices here worth teaching: look again at what you decided about how to do this, and include those you honestly made, however small the work.
 - What it used from your skills: each part of the person's skills that applied, as `skill: part heading: followed`, or `not followed`, or `didn't apply`, then a colon and, in a few words, what shows it. Leave the section out when none did.
 - What it rests on: the ideas the work rests on that someone new to it might not know, each as `- **Name:** what it is, in a line.`
 
-Write so it can be read at a glance: the person sees your question, a line of why and your ways, then writes the part of their skill under them. Say the point first, with the few words that carry it in bold. Keep a paragraph to one idea and at most three short sentences. Cut whatever the reader wouldn't miss.
+Write so it can be read at a glance. Say the point first. Keep a paragraph to one idea and at most three short sentences. Cut whatever the reader wouldn't miss.
 
-Tie what you say to the code, so the person can see it as they read: wherever a phrase in What it did, a why, a hint or what shows a skill was followed is about particular lines, make that phrase a link to them, `[the rows it draws](src/list.rs:80-99)`, the path from the project's root, then a colon and the lines as the file is now, in a file the change touched. Lead to the whole of what it's about, from start to end: the whole function or block, never only its first line. Most sentences that say what the code does should have one, and kelve sends back a debrief whose What it did, or any choice, has none. Write each idea from What it rests on as `[[its name]]` where the prose uses it, the first time only, in a choice wherever you can, so the person can have it explained there. An idea the prose doesn't use doesn't belong in What it rests on.
+Tie what you say to the code, so the person can see it as they read: wherever a phrase in What it did, a why, or what shows a skill was followed is about particular lines, make that phrase a link to them, `[the rows it draws](src/list.rs:80-99)`, the path from the project's root, then a colon and the lines as the file is now, in a file the change touched. Lead to the whole of what it's about, from start to end: the whole function or block, never only its first line. kelve sends back a debrief whose What it did, or any question's why, has no such link. Write each idea from What it rests on as `[[its name]]` where the prose uses it, the first time only, in a why wherever you can, so the person can have it explained there. An idea the prose doesn't use doesn't belong in What it rests on.
 
-{SHOWN} The links to code and the `[[names]]` above are the only exceptions. kelve checks every choice's lines against the change, and sends a debrief that fails back to you once, with what to fix.
+{SHOWN} The links to code and the `[[names]]` above are the only exceptions. kelve checks every question's lines against the change, and sends a debrief that fails back to you once, with what to fix.
 
 {} Never put a secret in an answer. {MATERIAL}",
         material_line(DEBRIEF)
@@ -193,7 +200,7 @@ A part earns its place only when it tells an agent something it wouldn't do on i
 Answer with:
 Which skill a part goes in is about what it says, never which file was open: how something looks, reads or is worded goes in a skill for that (design, writing) when one is given, or in everywhere, whatever kind of file the agent had just edited; a rule about Rust goes in the Rust skill. A correction or an edit doesn't go straight into a skill: it waits in that skill's pile, for the person to keep, change or skip, so choosing the skill well is your part.
 
-- additions: each a part for one of the skills given. skill: its name, exactly as given. section: howYouLikeIt for a default, steps for a step in a procedure, watchOutFor for a mistake to stop making. after: the heading of the part it belongs next to, exactly as written, or empty for the end of its section. heading: the rule itself, in a few words (\"Bad arguments exit 1, the tool's own failures exit 2\"). body: from a correction, the person's own words, exactly as they said them, the message itself: never rewritten, shortened or improved, as kelve keeps their words as the start of the rule; from an edit, what they changed, in a line or two, with the example. A step ends with how to check it's done. evidence: what showed it, in a line, in the person's own words where you can.
+- additions: each a part for one of the skills given. skill: its name, exactly as given. section: howYouLikeIt for a default, steps for a step in a procedure, watchOutFor for a mistake to stop making. after: the heading of the part it belongs next to, exactly as written, or empty for the end of its section. heading: the rule itself, in a few words (\"Bad arguments exit 1, the tool's own failures exit 2\"). ask: the one question the correction or edit answers, as kelve puts it to the person, short and about the habit, never this project's names (\"How should I walk a folder?\"). body: from a correction, the person's own words, exactly as they said them, the message itself: never rewritten, shortened or improved, as kelve keeps their words as the start of the rule; from an edit, what they changed, in a line or two, with the example. A step ends with how to check it's done. evidence: what showed it, in a line, in the person's own words where you can.
 - same: where a part already says it: skill, the part's heading exactly as written, and evidence. The file doesn't change; kelve counts the evidence.
 - disagrees: where it contradicts a part: skill, the part's heading exactly as written, and the part that would replace it, as heading and body, with evidence. The person chooses: two parts that disagree are never both kept.
 - newSkill, only when steps for one task have come up in at least two separate pieces of work, or a line matters in one project alone, and no skill given is close: name, in lowercase letters, digits and hyphens; description, saying what it's for and when to use it (\"Use when a network call can fail.\"); kind, do for a procedure or project for one project's ways; and markdown, the whole `SKILL.md`: front matter with name and description, a `#` title, a line on what it's for, then its parts under `## How you like it`, `## Steps` or `## Watch out for`.
@@ -268,6 +275,23 @@ Answer with: with and without, each the diff and what its subagent said as it fi
 
 {} So is everything the subagents write. Never put a secret in an answer. {MATERIAL}",
         material_line(COMPARE)
+    )
+}
+
+/// The one question under a part: drafting its answer, and asking it too
+/// when kelve's own checks have nothing to ask.
+fn question() -> String {
+    format!(
+        "kelve asks the person one question under a part of one of their skills, so the part makes their agents do better: a part with an example of what to do, that says when it applies, usually holds. Draft the answer they'd most likely give, for them to take with Tab, change or let go. Their answer goes into the skill as the part's next paragraph, exactly as it is, and nothing rewrites the part.
+
+You're given the skill, the part, and why kelve asks: the part ends on a word with nothing after it, it's too short to act on, it has no example of what to do, or a check on their past work found it changed nothing, or that an agent didn't follow it, with what the check found. When you're given question, that's kelve's question: draft only its answer. When you aren't, ask the one question whose answer would most likely make the part hold, from what the check found, in at most 25 words, ending with a question mark: `This changed nothing when the walk was one level deep. When should it apply?`, or, where an agent already does what it says, `Your agent already does this. What should it do that it doesn't?`.
+
+Answer with draft: the answer, in markdown, as the next paragraph of the part: a sentence or two, or, for an example, a short block of code, at most 12 lines. It says only what the part doesn't yet, in the person's voice, as a rule, never about this question or kelve. And question, only when you weren't given one. Add only what the part and what the check found support: never good practice of your own, because skills an agent writes from what it already believes make it worse.
+
+{SHOWN}
+
+{} Never put a secret in an answer. {MATERIAL}",
+        material_line(QUESTION)
     )
 }
 

@@ -641,6 +641,9 @@ pub struct SkillPartView {
     pub real: Option<PartReal>,
     /// Where it came from, the latest first.
     pub evidence: Vec<PartEvidence>,
+    /// The one question under it, while it's asked: when a check found it
+    /// changed nothing, or that it wasn't followed.
+    pub ask: Option<PartAskView>,
 }
 
 /// What a part did in the person's own work lately.
@@ -837,44 +840,6 @@ pub struct DebriefView {
     /// Once it's sent: the debrief of what's new in the work since, when
     /// there is one.
     pub since: Option<DebriefLink>,
-    /// When it's the day's sitting: its choices from every debrief waiting,
-    /// in order, each with the work it came from.
-    pub sitting: Option<SittingView>,
-}
-
-/// The day's sitting (`core::sitting`), as today's debrief page goes
-/// through it: a debrief of its own, whose choices come from every piece of
-/// work waiting.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct SittingView {
-    /// Its choices, the most worth teaching first, by their place on the
-    /// page: `a1`, `c41`, `u0`.
-    pub order: Vec<SittingStep>,
-    /// The pieces of work its code is from: each one's files are under its
-    /// own folder, named by `key`.
-    pub works: Vec<SittingWork>,
-}
-
-/// A choice in the day's sitting, and the work it came from.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct SittingStep {
-    pub id: String,
-    /// The work it's from, then the others the same choice was made in.
-    pub from: Vec<String>,
-}
-
-/// A piece of work in the day's sitting: the folder its files are under,
-/// and its title.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct SittingWork {
-    pub key: String,
-    pub title: String,
 }
 
 /// Something taught in a debrief, as the part of a skill it became.
@@ -894,7 +859,7 @@ pub struct TaughtPart {
     /// What the check found, in a line: "Better on 2 of 2 past tasks".
     pub hint: String,
     pub progress: Option<CheckProgress>,
-    /// Taught in the day's sitting: the work, or works, it came from.
+    /// The work, or works, it came from, when that isn't the debrief's own.
     pub from: Option<String>,
 }
 
@@ -1377,6 +1342,9 @@ pub struct HomeView {
     pub earlier: Vec<EarlierWork>,
     /// Each skill with something to teach, the one to teach next first.
     pub teach: Vec<TeachWaiting>,
+    /// What came of the latest check of a part the person answered, for
+    /// home's top line: Enter opens the part in its skill.
+    pub latest_result: Option<ResultLine>,
     /// When the next thing is to pick what to get better at first: the
     /// kinds of work to pick from.
     pub pick: Option<FirstSkillChoice>,
@@ -1856,84 +1824,130 @@ mod tests {
 
 // ---------------------------------------------------------------- teaching a skill
 
-/// A skill with choices waiting to teach it from, on home and at the end of
-/// teaching another.
+/// A skill with questions waiting in its pile, on home: the one to go
+/// deeper in next first. Never counted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TeachWaiting {
     pub skill: SkillTarget,
-    /// How many choices wait.
-    pub count: u32,
     /// The first one's question.
     pub first: String,
 }
 
-/// Teaching one skill, a choice at a time: what the agent did since it was
-/// last taught, the choices waiting, the best first, and the skill as it is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+// ---------------------------------------------------------------- the one-question loop
+
+/// Where a question comes from, as the line above it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct TeachView {
-    pub skill: SkillTarget,
-    /// The skill's file, as the page heads the sheet with it: `rust/SKILL.md`.
-    pub file: String,
-    /// For a skill the person doesn't have yet: its title and what it's for,
-    /// as it would start. Empty for one they have.
-    pub title: String,
-    pub about: String,
-    /// The skill's last few parts, by heading, as the sheet shows them above
-    /// what's new.
-    pub parts: Vec<String>,
-    /// The choices waiting, the one to teach now first.
-    pub items: Vec<TeachItem>,
-    /// How many were added to it in this sitting, of how many in all.
-    pub added: u32,
-    pub of: u32,
-    /// The work they came from, the latest last: what the agent did.
-    pub works: Vec<TeachWork>,
-    /// The other skills with something to teach.
-    pub others: Vec<TeachWaiting>,
-    /// The part sent to it last today, and how its check stands: said at
-    /// the top as the page turns, and kept there.
-    pub sent: Option<TaughtPart>,
+pub enum QuestionFrom {
+    /// What the person corrected while the agent worked, or changed after.
+    Corrected,
+    /// A choice the agent made.
+    Choice,
 }
 
-/// A piece of work a skill's choices came from.
+/// The one question kelve asks: at the hand-over, and going deeper into a
+/// skill's pile. The question is kelve's, never saved; the draft is the
+/// agent's, faint until the person takes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct TeachWork {
-    /// The debrief it's in.
-    #[ts(type = "number")]
-    pub debrief: i64,
-    pub title: String,
-    /// What it did, in markdown, with its links to code.
-    pub did: String,
-    pub files: u32,
-    pub at: Timestamp,
-}
-
-/// A choice waiting to teach a skill from.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct TeachItem {
-    /// The debrief it's in, and its key there: `approach:<title>`.
+pub struct QuestionView {
+    /// The debrief it's in, and its key there.
     #[ts(type = "number")]
     pub debrief: i64,
     pub key: String,
-    /// The work it came from, by title.
+    /// The skill whose pile it's in, which its answer becomes a part of.
+    pub skill: SkillTarget,
+    /// The skill's file: `rust/SKILL.md`.
+    pub file: String,
+    pub from: QuestionFrom,
+    /// The work it came from, by title; its project, by its folder's name;
+    /// and when it was handed over.
     pub work: String,
-    /// The choice, as its debrief has it: its question, why and ways, its
-    /// lines, and what was asked about it. None for a correction.
-    pub choice: Option<DecisionView>,
-    /// What the person corrected while the agent worked, or changed after:
-    /// theirs to say as a rule.
-    pub caught: Option<CaughtView>,
-    /// The sheet: what goes into the skill, as written so far.
-    pub sheet: String,
-    /// Where in the skill it goes, as the agent said: the page doesn't ask.
-    pub section: crate::skills::SectionKind,
+    pub project: String,
+    pub at: Timestamp,
+    /// How many pieces of work the same question came up in.
+    pub recurs: u32,
+    /// What the agent did, and what the person corrected, in the agent's
+    /// own words, its phrases leading to the lines: markdown.
+    pub context: String,
+    pub question: String,
+    pub draft: String,
+    /// The heading its part would have, as the agent drafted it, and where
+    /// in the skill it goes.
     pub heading: String,
+    pub section: crate::skills::SectionKind,
+}
+
+/// The question page: at the hand-over, the work's own question; going
+/// deeper, a skill's best.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct QuestionPage {
+    /// At the hand-over: the work, by title, and when it was handed over.
+    pub work: Option<String>,
+    pub at: Option<Timestamp>,
+    /// The agent is still writing its question.
+    pub writing: bool,
+    /// The question, or none: nothing worth asking, or nothing left.
+    pub question: Option<QuestionView>,
+}
+
+/// An answer, as the part of a skill it became, and how its check stands.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AnsweredView {
+    pub skill: SkillTarget,
+    pub file: String,
+    /// The part's key, to follow its check, and its heading and body.
+    pub key: String,
+    pub heading: String,
+    pub body: String,
+    pub check: PartCheck,
+    /// What its check found, in a line: "Better on 3 of 4 past tasks".
+    pub hint: String,
+    /// While it's checked: how many past tasks are redone, of how many.
+    pub progress: Option<CheckProgress>,
+    /// Why it isn't being checked, in a sentence, when it can't be.
+    pub held: Option<String>,
+    /// The one question under it, while it's asked.
+    pub ask: Option<PartAskView>,
+}
+
+/// One question under a part (board PartHintsAsk): kelve's, never saved,
+/// and the agent's draft of its answer, which becomes the part's next
+/// paragraph once the person takes it or writes their own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PartAskView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub question: String,
+    /// The agent's draft, once it's there.
+    pub draft: Option<String>,
+    /// While there's no draft: an agent is drafting it now; else it waits
+    /// for one.
+    pub drafting: bool,
+}
+
+/// What came of a check of a part the person answered, in a line, as the
+/// next hand-over and home tell it: "Your “Walk folders with walkdir” part
+/// held: better on 3 of 4 past tasks."
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ResultLine {
+    /// The skill, as the app addresses it, and the part's key there.
+    pub skill: String,
+    pub key: String,
+    pub heading: String,
+    pub check: PartCheck,
+    pub line: String,
+    pub at: Timestamp,
 }

@@ -7,6 +7,7 @@ import type { HomeDay } from "./HomeDay";
 import type { HomeNext } from "./HomeNext";
 import type { HomeState } from "./HomeState";
 import type { PartCheck } from "./PartCheck";
+import type { ResultLine } from "./ResultLine";
 import type { TeachWaiting } from "./TeachWaiting";
 import type { Timestamp } from "./Timestamp";
 
@@ -64,6 +65,11 @@ earlier: Array<EarlierWork>,
  * Each skill with something to teach, the one to teach next first.
  */
 teach: Array<TeachWaiting>, 
+/**
+ * What came of the latest check of a part the person answered, for
+ * home's top line: Enter opens the part in its skill.
+ */
+latestResult: ResultLine | null, 
 /**
  * When the next thing is to pick what to get better at first: the
  * kinds of work to pick from.

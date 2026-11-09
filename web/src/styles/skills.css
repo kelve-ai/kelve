@@ -121,3 +121,31 @@ ul.sk-error { padding-left: 18px; }
 @media (prefers-reduced-motion: reduce) {
   .sk-dot-spin { animation: none; }
 }
+
+/* One question under a part (board PartHintsAsk): kelve's, in italics, never
+   saved, and the answer under it, faint as the agent drafted it, the part's
+   next paragraph once it's taken or written. Flush left, in the part's own
+   column, between its last line and the next heading. */
+.sk-ask-slot { padding: 2px 0 10px; cursor: auto; }
+.sk-qa { font-size: 17px; line-height: 28px; }
+.sk-q { margin: 0 0 4px; font-style: italic; color: var(--quiet); }
+.sk-q code { font-style: normal; }
+.sk-coming { margin: 0 0 2px; }
+.sk-coming.drafting { color: var(--ev-check-ink); animation: sk-pulse 1.8s ease-in-out infinite; }
+.sk-coming.waiting { color: var(--ev-score-ink); }
+@keyframes sk-pulse { 50% { opacity: 0.6; } }
+.sk-a { position: relative; display: flex; align-items: flex-start; gap: 12px; }
+.sk-a textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 28px; font: 400 17px/28px var(--sans); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); resize: none; }
+.sk-a.taken textarea { color: var(--quiet); }
+.sk-draft { flex: 1; min-width: 0; pointer-events: none; color: var(--mute); }
+/* With a draft and nothing written, the draft holds the place, and the caret sits at its start. */
+.sk-a.drafted textarea { position: absolute; inset: 0 auto auto 0; width: calc(100% - 80px); }
+:root[data-theme='dark'] .sk-draft { color: var(--dim); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sk-draft { color: var(--dim); } }
+.sk-draft .md, .sk-draft .md p { margin: 0; font-size: 17px; line-height: 28px; color: inherit; }
+.sk-draft .md code { color: inherit; background: none; box-shadow: inset 0 0 0 1px var(--rule); }
+.sk-draft pre { margin: 2px 0 6px; padding: 10px 14px; border-radius: 8px; background: none; box-shadow: inset 0 0 0 1.5px var(--rule); font-size: 13.5px; line-height: 22px; }
+.sk-draft pre * { color: inherit !important; }
+.sk-ks { flex: none; display: inline-flex; gap: 6px; padding-top: 5px; }
+.sk-ks kbd { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; }
+@media (prefers-reduced-motion: reduce) { .sk-coming.drafting { animation: none; } }

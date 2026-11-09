@@ -152,11 +152,13 @@ test('on home, the other piles are a line under the next, and a number makes one
   await page.goto('/?example#/example/home')
   const next = page.getByRole('region', { name: 'Next' })
   await expect(next.getByRole('link', { name: /Teach Rust/ })).toBeVisible()
-  await expect(next.locator('.hm-piles')).toHaveText(/Also\s*SQL 1\s*2\s*Start Tests\s*3/)
+  await expect(next.locator('.hm-piles')).toHaveText(/Also\s*SQL\s*2\s*Start Tests\s*3/)
   await page.locator('.hd-nav a').first().click()
   await page.keyboard.press('3')
   await expect(next.getByRole('link', { name: /Start a Tests skill/ })).toBeVisible()
-  await expect(next.locator('.hm-piles')).toContainText('Rust 3')
+  // Never counted.
+  await expect(next.locator('.hm-piles')).toContainText('Rust')
+  await expect(next.locator('.hm-piles')).not.toContainText(/\d+ /)
   // The meter's bars are its parts, in the colour of what checks found.
   await expect(page.locator('.hm-meter .bars.parts i')).toHaveCount(6)
   await expect(page.locator('.hm-meter .bars.parts i.st-not')).toHaveCount(1)

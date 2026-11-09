@@ -217,7 +217,7 @@ export function Home({ example }: { example?: boolean }) {
                 Also
                 {piles.map((t, i) => i === pile ? null : (
                   <a key={t.skill.name} href={hrefOf(`teach/${t.skill.name}`, example)} onClick={(e) => { e.preventDefault(); setPile(i) }}>
-                    {t.skill.new ? `Start ${t.skill.title}` : `${t.skill.title} ${t.count}`}<Key k={String(i + 1)} />
+                    {t.skill.new ? `Start ${t.skill.title}` : t.skill.title}<Key k={String(i + 1)} />
                   </a>
                 ))}
               </p>
@@ -413,13 +413,11 @@ function day(at: string): string {
 
 /** The next line for another pile, picked by its number: what ↵ opens. */
 function pileNext(t: TeachWaiting, was: HomeNext): HomeNext {
-  const n = t.count
-  const choices = n === 1 ? '1 choice' : `${n} choices`
   return {
     ...was,
-    id: `teach:${t.skill.name}:${n}`,
+    id: `teach:${t.skill.name}:${t.first}`,
     title: t.skill.new ? `Start a ${t.skill.title} skill` : `Teach ${t.skill.title}`,
-    sub: `${choices}. The first: ${t.first}`,
+    sub: t.first,
     to: `teach/${t.skill.name}`,
   }
 }

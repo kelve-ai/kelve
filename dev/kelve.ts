@@ -98,7 +98,6 @@ const env = {
   KELVE_GRAPH_URL: graphUrl,
   KELVE_UTC_OFFSET_MINUTES: '0',
   // The day's debrief can come whenever you try it, not only in the evening.
-  KELVE_EVENING_HOUR: '0',
   // The sandbox's own Claude Code settings, so kelve's hook never touches yours.
   KELVE_CLAUDE_DIR: join(home, 'claude'),
   // And a home of its own for other agents' hooks.
