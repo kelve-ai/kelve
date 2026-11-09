@@ -1,11 +1,13 @@
 // kelve.ai from the app, against the stand-in service (board LoopYourAgent):
 // three Rust parts that hold make Rust ready; signing in from Your agent;
-// the run's step, what pays first, then the model, the agent following, what
-// it costs and exactly what goes, only the parts that held; the run going,
-// and its score arriving as a percentage with its agent, model and month;
-// giving the agent a page, its address chosen in place; each score's row
-// with its image and whether it's on the page; another model's score; and
-// the account in settings, down to deleting it.
+// the run's step, what pays first, only what kelve.ai runs, then the model,
+// the agent following, what it costs and exactly what goes, only the parts
+// that held; the run going, with Cancel, and its score arriving as a
+// percentage with its agent, model and month; "Not now", and the page
+// offered again; giving the agent a page, its address chosen in place; each
+// score's row with its image and whether it's on the page; a run that
+// stopped, and trying again; another model's score; and the account in
+// settings, down to deleting it.
 
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
@@ -79,18 +81,20 @@ test('three parts hold, then a verified run from what pays and the model, to a s
   const step = page.getByRole('region', { name: 'Get a verified score for Rust' })
   await expect(step).toBeVisible()
   const pays = step.getByRole('radiogroup', { name: 'What pays?' })
-  for (const way of ['Your Claude subscription', 'An Anthropic key', 'An OpenAI key', 'A Google key', 'An OpenRouter key']) await expect(pays.getByRole('radio', { name: new RegExp(way) })).toBeVisible()
+  for (const way of ['Your Claude subscription', 'An Anthropic key', 'An OpenAI key', 'An OpenRouter key']) await expect(pays.getByRole('radio', { name: new RegExp(way) })).toBeVisible()
+  // No Google key while kelve.ai runs no Gemini.
+  await expect(pays.getByRole('radio')).toHaveCount(4)
   // The stand-in runs locally, so a subscription pays too: Claude models, in Claude Code.
   await expect(pays.getByRole('radio', { name: /Your Claude subscription/ })).toHaveAttribute('aria-checked', 'true')
   const models = step.getByRole('radiogroup', { name: 'Which model?' })
   await expect(models.getByRole('radio', { name: /Sonnet 5\.6/ })).toHaveAttribute('aria-checked', 'true')
   await expect(step.getByText('Runs in Claude Code.')).toBeVisible()
   await expect(step.getByText('About 36 runs of your agent on your Claude plan')).toBeVisible()
-  // OpenRouter pays for nearly every model: filtered as it's typed, an open model runs in OpenCode.
+  // OpenRouter pays for the Claude and GPT models kelve.ai runs, and nothing else; GPT runs in Codex.
   await pays.getByRole('radio', { name: /An OpenRouter key/ }).click()
-  await step.getByLabel('Filter models').fill('qwen')
-  await expect(models.getByRole('radio')).toHaveCount(1)
-  await expect(step.getByText('Runs in OpenCode.')).toBeVisible()
+  await expect(models.getByRole('radio')).toHaveCount(5)
+  await models.getByRole('radio', { name: /^GPT-5\.5$/ }).click()
+  await expect(step.getByText('Runs in Codex.')).toBeVisible()
   await expect(step.getByText('About $60 on your OpenRouter key')).toBeVisible()
   // An Anthropic key, on Opus.
   await pays.getByRole('radio', { name: /An Anthropic key/ }).click()
@@ -118,8 +122,13 @@ test('three parts hold, then a verified run from what pays and the model, to a s
   await key.fill('sk-test-e2e')
   await key.press('Enter')
 
+  // The key is shown masked, never as a password a browser would offer to save.
+  await expect(key).toHaveAttribute('type', 'text')
+  await expect(key).toHaveValue(/^sk-test-•+$/)
+
   // Going: real progress, and what it runs as.
   await expect(page.getByText(/^Running verified Rust tasks with Claude Code on Opus 5\.5: \d+ of 12, with your 3 parts and without them\.$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel the run' })).toBeVisible()
   const run = await going(page)
   await standIn({ pause: { run, minutes: 90 } })
   await expect(page.getByText(/^Paused: your Claude plan reached its limit\./)).toBeVisible({ timeout: 15_000 })
@@ -129,11 +138,19 @@ test('three parts hold, then a verified run from what pays and the model, to a s
   await expect(page.locator('.ya-score')).toHaveText('+15% on verified Rust tasks', { timeout: 15_000 })
   await expect(page.getByText(/^With Claude Code on Opus 5\.5, against the same agent and model without your Rust skill\. kelve Rust tasks v1, /)).toBeVisible()
   await expect(rows.getByText('Claude Code on Opus 5.5')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Not now' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy image' })).toHaveCount(0)
 
+  // Not now: the score stays a row, another model can be scored, and the page is offered beside its look.
+  await page.getByRole('button', { name: 'Not now' }).click()
+  await expect(page.locator('.ya-score')).toHaveCount(0)
+  await expect(rows.getByRole('button', { name: 'Score Rust on another model' })).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.ya-score')).toHaveCount(0)
+  await page.locator('.ya-sub').getByRole('button', { name: 'Give your agent a page' }).click()
+  await expect(page.locator('.ya-score')).toHaveText('+15% on verified Rust tasks')
+
   // A page: its address chosen in place, checked as it's typed.
-  await page.getByRole('button', { name: 'Give your agent a page' }).click()
+  await page.locator('.ya-sc').getByRole('button', { name: 'Give your agent a page' }).click()
   const address = page.getByLabel('Your agent’s page’s address')
   await address.fill('alex')
   await expect(page.getByRole('status').filter({ hasText: 'Someone has that one.' })).toBeVisible()
@@ -156,12 +173,21 @@ test('three parts hold, then a verified run from what pays and the model, to a s
   await rows.getByRole('button', { name: 'Not on your page' }).click()
   await expect(rows.getByRole('button', { name: 'On your page' })).toHaveAttribute('aria-pressed', 'true')
 
-  // Another model: the same step, the key kept; a row of its own.
+  // Another model: the same step, the key kept. A run kelve.ai can't finish says so, and why.
   await rows.getByRole('button', { name: 'Score Rust on another model' }).click()
   await expect(pays.getByRole('radio', { name: /An Anthropic key/ })).toHaveAttribute('aria-checked', 'true')
   await models.getByRole('radio', { name: /Sonnet 5\.6/ }).click()
   await expect(step.getByText('About $60 on your Anthropic key')).toBeVisible()
   await step.getByRole('button', { name: 'Start the run' }).click()
+  await standIn({ fail: await going(page) })
+  const stopped = page.getByRole('region', { name: 'The run stopped' })
+  await expect(stopped.getByText('The verified Rust run stopped')).toBeVisible({ timeout: 15_000 })
+  await expect(stopped).toContainText('kept failing on kelve.ai’s side')
+  // Trying again: the same step, and this time it finishes, a row of its own.
+  await stopped.getByRole('button', { name: 'Try again' }).click()
+  await models.getByRole('radio', { name: /Sonnet 5\.6/ }).click()
+  await step.getByRole('button', { name: 'Start the run' }).click()
+  await expect(stopped).toHaveCount(0)
   await standIn({ finish: await going(page) })
   await expect(rows.getByText('Claude Code on Sonnet 5.6')).toBeVisible({ timeout: 15_000 })
   await expect(rows.getByText('Claude Code on Opus 5.5')).toBeVisible()
@@ -186,11 +212,11 @@ test('three parts hold, then a verified run from what pays and the model, to a s
 })
 
 test('every kelve.ai screen keeps no one out', async ({ page }) => {
-  // 34 screens, each read whole for what keeps people out: webkit needs longer than one test's minute.
+  // 30 screens, each read whole for what keeps people out: webkit needs longer than one test's minute.
   test.setTimeout(150_000)
   const { AxeBuilder } = await import('@axe-core/playwright')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const path of ['agent', 'agent?as=new', 'agent?as=three-hold', 'agent?as=pays-subscription', 'agent?as=pays-openrouter', 'agent?as=filtering', 'agent?as=running', 'agent?as=score', 'agent?as=sign-in', 'agent/address?as=taken', 'agent/score/2', 'agent/score/4', 'agent/score/1', 'agent/score/3', 'settings/account', 'settings/account?as=going', 'settings/account?as=signed-out']) {
+  for (const path of ['agent', 'agent?as=new', 'agent?as=three-hold', 'agent?as=pays-subscription', 'agent?as=pays-openrouter', 'agent?as=filtering', 'agent?as=running', 'agent?as=stopped', 'agent?as=score', 'agent?as=taken', 'agent?as=not-now', 'agent?as=sign-in', 'settings/account', 'settings/account?as=going', 'settings/account?as=signed-out']) {
     for (const theme of ['light', 'dark']) {
       await page.goto(`/?${theme}${path}#/example/${path}${path.includes('?') ? '&' : '?'}theme=${theme}`)
       await expect(page.locator('main h1, main h2').first()).toBeVisible()

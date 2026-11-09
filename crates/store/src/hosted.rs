@@ -100,6 +100,17 @@ pub async fn going(conn: &mut Conn) -> Result<Option<Run>> {
     .await?)
 }
 
+/// The latest run that started, when it stopped without a score: kelve.ai
+/// failed it, or no longer has it. Once another starts, it's gone.
+pub async fn stopped(conn: &mut Conn) -> Result<Option<Run>> {
+    let latest: Option<Run> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{RUN} where state != 'estimated' order by at desc, rowid desc limit 1"
+    )))
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(latest.filter(|r| r.state == "failed"))
+}
+
 /// Every run that's confirmed and not finished, as kelve last knew: those
 /// to ask kelve.ai about.
 pub async fn all_going(conn: &mut Conn) -> Result<Vec<Run>> {

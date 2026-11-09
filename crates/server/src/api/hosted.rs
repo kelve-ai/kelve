@@ -18,9 +18,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use kelve_core::hosted::{
-    AgentChoice, CredentialKind, EstimateView, ExampleCheckView, ExampleTaskView, HandleView,
-    HostedView, KindChoice, ModelChoice, OfferView, Payer, QuoteIn, QuoteView, RunView, ScoreView,
-    StartIn, TaskSquare, credential_problem, provider_name,
+    AgentChoice, CredentialKind, ExampleCheckView, ExampleTaskView, HandleView, HostedView,
+    KindChoice, ModelChoice, OfferView, Payer, QuoteIn, QuoteView, RunView, ScoreView, StartIn,
+    TaskSquare, credential_problem, provider_name,
 };
 use kelve_core::views::{HostedSignIn, ServerEvent};
 use kelve_graph_api::v2::client::Client;
@@ -667,210 +667,6 @@ pub async fn score_image(
         .into_response())
 }
 
-#[derive(Debug, Deserialize)]
-pub struct RunIn {
-    kind: String,
-    agent: String,
-    model: String,
-    /// What pays: what they chose, or else what kelve keeps already, or
-    /// else the first the agent takes.
-    #[serde(default)]
-    credential: Option<CredentialKind>,
-    /// The digest of the skills the offer showed: what goes is what was
-    /// shown, or nothing goes.
-    #[serde(default)]
-    digest: String,
-}
-
-/// Sends the person's skills to kelve.ai for a run, and has what it will
-/// take back. Nothing runs until they confirm it. The skills leave here, so
-/// they must be the ones the offer showed (`digest`).
-pub async fn estimate(
-    State(app): State<Shared>,
-    _me: Me,
-    Json(ask): Json<RunIn>,
-) -> ApiResult<Json<EstimateView>> {
-    let c = hosted::signed_in(&app).await?;
-    let offer = c.offer().await.map_err(said)?;
-    let kind = offer.kinds.iter().find(|k| k.kind == ask.kind);
-    let agent = offer.agents.iter().find(|a| a.agent == ask.agent);
-    let model = agent.and_then(|a| a.models.iter().find(|m| m.model == ask.model));
-    let (Some(kind), Some(agent), Some(model)) = (kind, agent, model) else {
-        return Err(ApiError::bad_request(
-            "kelve.ai doesn’t run that kind of work, agent or model. Choose from what it offers.",
-        ));
-    };
-    let files = hosted::run_files(&app, &kind.kind).await?;
-    if files.is_empty() {
-        return Err(ApiError::bad_request(format!(
-            "None of your parts hold on {} yet, so there’s nothing to score. Teach your agent, and come back when three hold.",
-            kind.name
-        )));
-    }
-    // Every file shown before it goes: what goes is what was shown.
-    if hosted::digest_of(&files) != ask.digest {
-        return Err(ApiError::bad_request(
-            "Your skills changed since you looked; look again.",
-        ));
-    }
-    let skills = tar::write(&files).map_err(ApiError::bad_request)?;
-    if skills.len() > v2::MOST_SKILLS {
-        return Err(ApiError::bad_request(
-            "Your skills come to more than a megabyte. Make them shorter, then try again.",
-        ));
-    }
-    let accepts = hosted::accepts([agent]);
-    let mut kept = Vec::new();
-    for kind in &accepts {
-        if hosted::provider_key(&app, &model.provider, *kind)
-            .await?
-            .is_some()
-        {
-            kept.push(*kind);
-        }
-    }
-    // Estimated for what will pay, so confirming it never finds it was
-    // estimated for something else.
-    let paying = ask
-        .credential
-        .filter(|k| accepts.contains(k))
-        .or_else(|| accepts.iter().copied().find(|k| kept.contains(k)))
-        .unwrap_or(accepts[0]);
-    let e = c
-        .estimate_paying(
-            &kind.kind,
-            &agent.agent,
-            &model.model,
-            &skills,
-            paying.into(),
-            None,
-        )
-        .await
-        .map_err(said)?;
-    tracing::info!(kind = %e.kind, model = %e.model, "sent the parts that held to kelve.ai for an estimate");
-    {
-        let mut conn = app.db.acquire().await?;
-        kelve_store::hosted::add(
-            &mut conn,
-            &kelve_store::hosted::Run {
-                id: e.run.clone(),
-                kind: kind.kind.clone(),
-                kind_name: kind.name.clone(),
-                agent: agent.agent.clone(),
-                agent_name: agent.name.clone(),
-                model: model.model.clone(),
-                model_name: model.name.clone(),
-                provider: e.provider.clone(),
-                provider_name: e.provider_name.clone(),
-                state: "estimated".into(),
-                score: None,
-                score_view: None,
-                at: 0,
-            },
-        )
-        .await?;
-    }
-    Ok(Json(EstimateView {
-        run: e.run,
-        kind_name: kind.name.clone(),
-        agent_name: agent.name.clone(),
-        model_name: model.name.clone(),
-        tasks: e.tasks,
-        runs_per_task: e.runs_per_task,
-        minutes: e.minutes,
-        provider: e.provider,
-        provider_name: e.provider_name,
-        dollars: e.dollars,
-        agent_runs: e.tasks.saturating_mul(e.runs_per_task),
-        runs_left: e.runs_left,
-        accepts,
-        kept,
-        paying,
-        skills: e
-            .skills
-            .into_iter()
-            .map(|f| kelve_core::hosted::SkillFileView {
-                path: f.path,
-                bytes: u32::try_from(f.bytes).unwrap_or(u32::MAX),
-            })
-            .collect(),
-    }))
-}
-
-#[derive(Default, Deserialize)]
-pub struct ConfirmIn {
-    #[serde(default)]
-    key: Option<String>,
-    /// What pays: an API key unless they chose their subscription.
-    #[serde(default)]
-    kind: CredentialKind,
-}
-
-// Never the key.
-impl std::fmt::Debug for ConfirmIn {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ConfirmIn").finish_non_exhaustive()
-    }
-}
-
-/// Starts a run the person confirmed, paid for on their own key for the
-/// model's provider: the one they paste, which kelve then keeps sealed,
-/// or the one it kept. The key goes to kelve.ai for this run and nowhere
-/// else.
-pub async fn confirm(
-    State(app): State<Shared>,
-    _me: Me,
-    Path(id): Path<String>,
-    confirm: Option<Json<ConfirmIn>>,
-) -> ApiResult<Json<RunView>> {
-    let c = hosted::signed_in(&app).await?;
-    let run = kept_run(&app, &id).await?;
-    let Json(confirm) = confirm.unwrap_or_default();
-    let kind = confirm.kind;
-    let offer = c.offer().await.map_err(said)?;
-    let agents = offer.agents.iter().filter(|a| a.agent == run.agent);
-    if !hosted::accepts(agents).contains(&kind) {
-        return Err(ApiError::bad_request(
-            "kelve.ai takes an API key for this run. Paste one to start it.",
-        )
-        .with(serde_json::json!({ "key": true })));
-    }
-    let pasted = confirm
-        .key
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty());
-    if let Some(problem) = pasted.as_deref().and_then(|k| credential_problem(kind, k)) {
-        return Err(ApiError::bad_request(problem).with(serde_json::json!({ "key": true })));
-    }
-    let key = match &pasted {
-        Some(k) => k.clone(),
-        None => hosted::provider_key(&app, &run.provider, kind)
-            .await?
-            .ok_or_else(|| {
-                ApiError::bad_request(format!(
-                    "Paste your {} to start the run.",
-                    called(kind, &run.provider)
-                ))
-                .with(serde_json::json!({ "key": true }))
-            })?,
-    };
-    let status = match c.confirm_paying(&id, &key, kind.into()).await {
-        Ok(s) => s,
-        Err(v2::client::Error::Refused { status: 422, said }) => {
-            // The key, most likely: ask for it again.
-            return Err(ApiError::bad_request(said).with(serde_json::json!({ "key": true })));
-        }
-        Err(e) => return Err(said(e)),
-    };
-    if let Some(k) = &pasted {
-        hosted::keep_provider_key(&app, &run.provider, kind, Some(k)).await?;
-    }
-    tracing::info!(run = %id, "started a verified run the person confirmed");
-    crate::counts::count(&app, "scores.started").await;
-    app.publish(ServerEvent::Settings);
-    Ok(Json(run_view(&app, &c, &run, status).await?))
-}
-
 /// How a run stands, task by task, and its score once it's finished.
 pub async fn run(
     State(app): State<Shared>,
@@ -951,6 +747,7 @@ async fn run_view(
     Ok(RunView {
         run: run.id.clone(),
         state,
+        kind: run.kind.clone(),
         kind_name: run.kind_name.clone(),
         agent_name: run.agent_name.clone(),
         model_name: run.model_name.clone(),

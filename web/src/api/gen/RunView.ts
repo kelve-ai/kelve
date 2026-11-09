@@ -8,7 +8,11 @@ import type { Timestamp } from "./Timestamp";
  * A run, as its page shows it: how it stands, task by task, and its score
  * once it's finished.
  */
-export type RunView = { run: string, state: RunState, kindName: string, agentName: string, modelName: string, squares: Array<TaskSquare>, 
+export type RunView = { run: string, state: RunState, 
+/**
+ * The kind of work it runs, by ID: `rust`.
+ */
+kind: string, kindName: string, agentName: string, modelName: string, squares: Array<TaskSquare>, 
 /**
  * About how long is left, while it runs.
  */

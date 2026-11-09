@@ -10,8 +10,6 @@ import { FirstSkill } from './agent/FirstSkill'
 import { Welcome } from './agent/Welcome'
 import { YourAgent } from './agent/YourAgent'
 import { AccountSection } from './hosted/Account'
-import { Address } from './hosted/Address'
-import { Run } from './hosted/Run'
 import { isSkillsRoute, SkillsScreens } from './Skills'
 import { Debrief } from './Debrief'
 import { FirstRun } from './FirstRun'
@@ -85,12 +83,8 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
           <Welcome example={example} />
         ) : route.screen === 'first-run' ? (
           <FirstRun example={example} />
-        ) : route.screen === 'address' ? (
-          <Address example={example} />
         ) : route.screen === 'score-new' ? (
           <YourAgent example={example} start />
-        ) : route.screen === 'score' ? (
-          <Run id={route.id} example={example} />
         ) : (
           <YourAgent example={example} />
         )}

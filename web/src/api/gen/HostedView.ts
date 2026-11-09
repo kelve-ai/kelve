@@ -35,6 +35,11 @@ runs: RunsLeft | null,
  */
 going: string | null, 
 /**
+ * The latest run, by its ID, when it stopped without a score, so Your
+ * agent says so rather than showing nothing.
+ */
+stopped: string | null, 
+/**
  * The model providers' keys kept for runs.
  */
 keys: Array<ProviderKey>, 

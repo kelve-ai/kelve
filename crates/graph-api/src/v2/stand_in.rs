@@ -72,6 +72,8 @@ struct Run {
     /// Waiting for a plan's limit to reset, until then: it doesn't move on
     /// till it's passed.
     paused_until: Option<Timestamp>,
+    /// Why kelve.ai stopped it, once it failed.
+    why: Option<String>,
 }
 
 /// The stand-in's hosted service: what tests see of it, and change.
@@ -151,6 +153,17 @@ impl Hosted {
             r.paused_until = None;
         }
         while step(&mut held, run) {}
+    }
+
+    /// Fails a run that's going, as kelve.ai would if it couldn't finish
+    /// it, saying why.
+    pub fn fail(&self, run: &str, why: &str) {
+        if let Some(r) = lock(&self.held).runs.get_mut(run)
+            && matches!(r.state, RunState::Queued | RunState::Running)
+        {
+            r.state = RunState::Failed;
+            r.why = Some(why.into());
+        }
     }
 
     /// Pauses a run that's going until `until`, as if the person's Claude
@@ -742,6 +755,7 @@ async fn estimate(
             verdicts,
             score: None,
             paused_until: None,
+            why: None,
         },
     );
     (StatusCode::CREATED, Json(estimate)).into_response()
@@ -778,7 +792,7 @@ fn status_of(held: &Held, id: &str) -> Option<RunStatus> {
         tasks: r.tasks.clone(),
         minutes_left: matches!(r.state, RunState::Queued | RunState::Running)
             .then(|| u32::try_from(left * 2).unwrap_or(u32::MAX)),
-        why: None,
+        why: r.why.clone(),
         paused: paused(r).map(Paused::plan_limit),
         result,
         score: r.score.clone(),
@@ -1033,6 +1047,8 @@ struct Control {
     runs_a_day: Option<u32>,
     /// Pauses a run, as if the person's Claude plan reached its limit.
     pause: Option<Pause>,
+    /// Fails this run, as if kelve.ai couldn't finish it.
+    fail: Option<String>,
 }
 
 /// A run to pause, for so many minutes: none lets it go on at once.
@@ -1053,6 +1069,12 @@ async fn control(State(held): Shared, Json(c): Json<Control>) -> StatusCode {
     }
     if let Some(n) = c.runs_a_day {
         hosted.runs_a_day(n);
+    }
+    if let Some(run) = &c.fail {
+        hosted.fail(
+            run,
+            "The runs with your skills kept failing on kelve.ai’s side.",
+        );
     }
     if let Some(p) = &c.pause {
         let until = (p.minutes > 0)
@@ -1287,7 +1309,8 @@ mod tests {
             .unwrap();
         assert_eq!((q.provider.as_str(), q.tasks), ("anthropic", 12));
         assert!(q.dollars > 0.0);
-        // An OpenRouter key pays for Claude too, and for open models alone.
+        // An OpenRouter key pays for Claude too, and for GPT; an Anthropic
+        // key never pays for GPT.
         let q = client
             .quote(&ask("claude-opus-5-5", "claude-code", Some("openrouter")))
             .await
@@ -1295,15 +1318,15 @@ mod tests {
         assert_eq!(q.provider_name, "OpenRouter");
         assert!(
             client
-                .quote(&ask("qwen/qwen4-coder", "opencode", Some("anthropic")))
+                .quote(&ask("gpt-5.5", "codex", Some("anthropic")))
                 .await
                 .is_err()
         );
         let e = client
             .estimate_paying(
                 "rust",
-                "gemini-cli",
-                "gemini-3-pro",
+                "codex",
+                "gpt-5.5",
                 &skills(&["rust"]),
                 Credential::ApiKey,
                 Some("openrouter"),
