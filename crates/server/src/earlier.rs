@@ -1,15 +1,17 @@
 //! Work the person's agent did before kelve, for a first debrief now rather
 //! than at its next handover (docs/skills.md). Looked for in the folder the
-//! agent opened kelve from and the folders its hook saw it work in, from
-//! git's own files, running nothing: what isn't committed yet, the branch
-//! checked out, or the last few commits, each big enough to have choices in
-//! it. As the person says "Open kelve" for the first time, kelve's answer
-//! has their agent offer to debrief the latest; home suggests it too, and
-//! lists the rest to pick from.
+//! agent opened kelve from, the folders its hook saw it work in, and those
+//! Claude Code's own list of projects names, from git's own files, running
+//! nothing: what isn't committed yet, the branch checked out, or the last
+//! few commits, each big enough to have choices in it. As the person says
+//! "Open kelve" for the first time, kelve's answer has their agent offer to
+//! debrief the latest, wherever it was; home suggests it too, and lists the
+//! rest to pick from.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
+use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 use kelve_core::Timestamp;
@@ -22,8 +24,11 @@ use crate::state::Shared;
 
 /// The commits looked at on the line checked out.
 const COMMITS: usize = 3;
-/// The folders looked in.
+/// The folders looked in of those the agent opened kelve from or its hook
+/// saw.
 const FOLDERS: i64 = 3;
+/// The folders looked in of those Claude Code worked in lately.
+const CLAUDE_FOLDERS: usize = 5;
 /// The most pieces of work listed.
 const MOST: usize = 6;
 /// How long what was found in a folder holds before it's read again (ms).
@@ -126,6 +131,20 @@ fn written_at(root: &Path, change: &Change) -> Option<i64> {
         .map(|t| DateTime::<Utc>::from(t).timestamp_millis())
 }
 
+/// A repository's project, by its folder's name: a worktree's is the
+/// checkout it was made from, not the worktree's own folder.
+fn project_of(root: &Path) -> String {
+    let main = git::repository(root)
+        .map(PathBuf::from)
+        .filter(|common| common.file_name().is_some_and(|n| n == ".git"))
+        .and_then(|common| common.parent().map(Path::to_path_buf));
+    main.as_deref()
+        .unwrap_or(root)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// The earlier work in the repository a folder is in, latest first: what
 /// isn't committed yet; then the branch checked out, when it isn't the
 /// base; or else the last few commits. Only what's big enough to have
@@ -134,10 +153,7 @@ pub fn in_folder(dir: &Path, now: i64) -> Vec<Found> {
     let Some(root) = git::root_of(dir) else {
         return Vec::new();
     };
-    let project = root
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let project = project_of(&root);
     let found =
         |which: Which, title: String, files: usize, at: i64, branch: Option<String>| Found {
             root: root.clone(),
@@ -226,8 +242,120 @@ async fn in_folder_lately(dir: PathBuf, now: i64) -> Vec<Found> {
     f
 }
 
+/// A folder's name as Claude Code writes it into the name of its own folder
+/// for a project: every character but an ASCII letter or digit as `-`, one
+/// for each UTF-16 unit, as its JavaScript does.
+fn claude_name(name: &str) -> String {
+    name.chars()
+        .flat_map(|c| {
+            let n = if c.is_ascii_alphanumeric() {
+                0
+            } else {
+                c.len_utf16()
+            };
+            std::iter::repeat_n('-', n).chain((n == 0).then_some(c))
+        })
+        .collect()
+}
+
+/// The folder a project in Claude Code's list is, from its folder's name:
+/// the project's path with `/`, `.` and more written as `-`, so each `-`
+/// may be any of them, and the folders on disk say which. None when no
+/// folder fits, as when it's been deleted, or its name was too long to
+/// keep whole.
+pub fn claude_folder(name: &str) -> Option<PathBuf> {
+    let rest = name.strip_prefix('-')?;
+    folder_under(Path::new("/"), rest, 0)
+}
+
+/// The folder under `dir` whose path from it, named as Claude Code names
+/// it, is `rest`: a whole match before a folder to look in.
+fn folder_under(dir: &Path, rest: &str, depth: usize) -> Option<PathBuf> {
+    if rest.is_empty() || depth > 64 {
+        return None;
+    }
+    let mut deeper = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let named = claude_name(&name);
+        let path = entry.path();
+        if rest == named {
+            if path.is_dir() {
+                return Some(path);
+            }
+        } else if let Some(after) = rest.strip_prefix(&named).and_then(|r| r.strip_prefix('-'))
+            && path.is_dir()
+        {
+            deeper.push((path, after.to_string()));
+        }
+    }
+    deeper
+        .into_iter()
+        .find_map(|(path, after)| folder_under(&path, &after, depth + 1))
+}
+
+/// The repositories Claude Code worked in lately, the latest first, at most
+/// `most`: from its own list of projects (`projects/` in its folder), by
+/// each one's name and when it last changed, as a session began there,
+/// never what's in it. Not by when what's in it changed: that can be
+/// many transcripts touched at once, long after. A worktree is a
+/// repository of its own; a folder that's gone, or isn't in a repository,
+/// is passed over.
+pub fn claude_worked_in(claude_dir: &Path, most: usize) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(claude_dir.join("projects")) else {
+        return Vec::new();
+    };
+    let mut named: Vec<(SystemTime, String)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            Some((e.metadata().ok()?.modified().ok()?, name))
+        })
+        .collect();
+    named.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let mut out: Vec<PathBuf> = Vec::new();
+    for (_, name) in named {
+        if out.len() >= most {
+            break;
+        }
+        if let Some(root) = claude_folder(&name).and_then(|dir| git::root_of(&dir))
+            && !out.contains(&root)
+        {
+            out.push(root);
+        }
+    }
+    out
+}
+
+/// The repositories Claude Code worked in lately, by its folder, with when
+/// they were read (ms).
+type ClaudeLately = HashMap<PathBuf, (i64, Vec<PathBuf>)>;
+
+/// What Claude Code's list said lately: home asks often.
+static CLAUDE: LazyLock<Mutex<ClaudeLately>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+async fn claude_worked_in_lately(claude_dir: PathBuf, now: i64) -> Vec<PathBuf> {
+    if let Ok(read) = CLAUDE.lock()
+        && let Some((at, roots)) = read.get(&claude_dir)
+        && now - at < HOLDS_MS
+    {
+        return roots.clone();
+    }
+    let dir = claude_dir.clone();
+    let roots = tokio::task::spawn_blocking(move || claude_worked_in(&dir, CLAUDE_FOLDERS))
+        .await
+        .unwrap_or_default();
+    if let Ok(mut read) = CLAUDE.lock() {
+        read.insert(claude_dir, (now, roots.clone()));
+    }
+    roots
+}
+
 /// The folders kelve knows the agent works in: the one it first opened
-/// kelve from, then those its hook saw it work in lately.
+/// kelve from, then those its hook saw it work in lately, then those Claude
+/// Code worked in lately.
 async fn folders(app: &Shared, conn: &mut kelve_store::Conn) -> ApiResult<Vec<PathBuf>> {
     let mut out: Vec<PathBuf> = Vec::new();
     let first = app.settings().first_folder.clone();
@@ -240,7 +368,25 @@ async fn folders(app: &Shared, conn: &mut kelve_store::Conn) -> ApiResult<Vec<Pa
         }
     }
     out.truncate(FOLDERS as usize);
+    let now = Utc::now().timestamp_millis();
+    for root in claude_worked_in_lately(app.config.claude_dir.clone(), now).await {
+        if !out.contains(&root) {
+            out.push(root);
+        }
+    }
     Ok(out)
+}
+
+/// Earlier work, latest first, each piece once: a commit or a branch seen
+/// from two worktrees of one repository is the same work.
+fn latest_first(all: &mut Vec<Found>) {
+    all.sort_by_key(|f| std::cmp::Reverse(f.at));
+    let mut keys = HashSet::new();
+    let mut seen = HashSet::new();
+    all.retain(|f| {
+        keys.insert(f.key())
+            && (f.which == Which::Uncommitted || seen.insert((f.title.clone(), f.at)))
+    });
 }
 
 /// The earlier work in every folder kelve knows the agent works in, latest
@@ -251,7 +397,7 @@ pub async fn found(app: &Shared, conn: &mut kelve_store::Conn) -> ApiResult<Vec<
     for dir in folders(app, conn).await? {
         all.extend(in_folder_lately(dir, now).await);
     }
-    all.sort_by_key(|f| std::cmp::Reverse(f.at));
+    latest_first(&mut all);
     all.truncate(MOST);
     Ok(all)
 }
@@ -304,8 +450,9 @@ async fn any_debrief(app: &Shared) -> ApiResult<bool> {
 
 /// What the agent is told as the person opens kelve from where it works:
 /// on the first time, with no debrief yet, to offer one of the latest
-/// earlier work there, and how to show it if they say yes. Empty
-/// otherwise. The folder is kept, to look in again from home.
+/// earlier work, there or wherever else kelve knows it worked, and how to
+/// show it if they say yes. Empty otherwise. The folder is kept, to look in
+/// again from home.
 pub async fn offer(app: &Shared, dir: &str) -> ApiResult<String> {
     let dir = dir.trim();
     if dir.is_empty() || app.settings().offered.is_some() || any_debrief(app).await? {
@@ -313,7 +460,13 @@ pub async fn offer(app: &Shared, dir: &str) -> ApiResult<String> {
     }
     let root = git::root_of(Path::new(dir)).unwrap_or_else(|| PathBuf::from(dir));
     let now = Utc::now().timestamp_millis();
-    let latest = in_folder_lately(root.clone(), now).await.into_iter().next();
+    let mut all = in_folder_lately(root.clone(), now).await;
+    {
+        let mut conn = app.db.acquire().await?;
+        all.extend(found(app, &mut conn).await?);
+    }
+    latest_first(&mut all);
+    let latest = all.into_iter().next();
     let kept = root.display().to_string();
     let offered = latest.as_ref().map(|f| Offered {
         at: now,
