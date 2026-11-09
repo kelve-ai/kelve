@@ -227,14 +227,14 @@ test('a ? turns red and asks: the answer lands under it, you can call it off, an
   await page.keyboard.press('Enter')
   await expect(page.getByText('I’ll look into this next time I work')).toBeVisible()
   await page.waitForTimeout(700)
-  await researched(id, 1, '#### What your agent found\n\nStart from **half a second**: a blip passes, and nobody waits long.\n\n| Option | For | Against |\n|---|---|---|\n| **Half a second** | Rides out a blip | A little slower |\n| A second | Kinder to the server | Feels slow |\n\n**It suggests** half a second to start.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n')
+  await researched(id, 1, '#### What your agent found\n\nStart from **half a second**: a blip passes, and nobody waits long.\n\n- **Half a second**: rides out a blip, but a little slower.\n- A second: kinder to the server, but feels slow.\n\n**It suggests** half a second to start.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n')
   // It lands as markdown in the page, under the question, in your agent's ink, with its mark once.
   const doc2 = page_(page)
   await expect(doc2).toContainText('half a second', { timeout: 10_000 })
   await expect(doc2).not.toContainText('What your agent found')
   const suggests = page.locator('.st.now .cm-line.nb-agent', { hasText: /It suggests/ })
   await expect(suggests).toBeVisible()
-  await expect(page.locator('.st.now .nb-table.nb-agent')).toContainText('Rides out a blip')
+  await expect(page.locator('.st.now .cm-line.nb-agent', { hasText: 'rides out a blip' })).toBeVisible()
   // Its words aren't yours until you change them.
   await suggests.click({ clickCount: 3, position: { x: 20, y: 12 } })
   await page.keyboard.press('ControlOrMeta+Enter')
@@ -704,7 +704,8 @@ test('the first debrief is of work the agent did before kelve, straight away', a
   const fresh = await startKelve(port, world().graph, { log: `e2e/.earlier-${browserName}.log` })
   try {
     // The example project, its change the last commit: work the agent did
-    // before kelve. "Open kelve", from there: kelve has it offer to debrief it.
+    // before kelve. "Open kelve", from there: the agent says to pick what it
+    // gets better at first, and the debrief of it starts then.
     const root = ledger()
     const res = await fetch(`${fresh.base}/api/agent/first`, {
       method: 'POST',
@@ -712,19 +713,16 @@ test('the first debrief is of work the agent did before kelve, straight away', a
       body: JSON.stringify({ path: root }),
     })
     const { text } = (await res.json()) as { text: string }
+    expect(text).toContain('pick there what you should get better at first')
     expect(text).toContain('“Calls to the bank that are safe to retry”')
-    expect(text).toContain('debrief: true')
     await signIn(page, fresh)
     await page.goto(`${fresh.base}/#/`)
     // Picking what to get better at first comes first (teach.spec.ts); put off here.
     const next = page.getByRole('region', { name: 'Next' })
     await expect(next.getByRole('button', { name: 'What should I get better at first?' })).toBeVisible()
     await page.keyboard.press('x')
-    // Home says what was asked, and the rest is a line away.
-    await expect(next.getByRole('button', { name: /Say yes where you talk to me/ })).toBeVisible()
-    await expect(next.getByText('the latest work in ledger')).toBeVisible()
-    await next.getByRole('button', { name: 'pick something else' }).click()
-    await expect(next.getByRole('list', { name: 'Earlier work' }).getByRole('button', { name: /A ledger that never charges twice/ })).toBeVisible()
+    // Home suggests the latest work itself.
+    await expect(next.getByRole('button', { name: /Debrief the latest work in ledger/ })).toBeVisible()
     // Yes, here: the debrief waits for the agent, which writes it as its next job.
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/#\/debrief\/\d+/)
@@ -732,7 +730,7 @@ test('the first debrief is of work the agent did before kelve, straight away', a
     await expect(page.getByRole('heading', { level: 1, name: 'Calls to the bank that are safe to retry' })).toBeVisible()
     // Home has nothing earlier to offer now.
     await page.goto(`${fresh.base}/#/`)
-    await expect(page.getByRole('button', { name: /Say yes where you talk to me/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Debrief the latest work in ledger/ })).toHaveCount(0)
   } finally {
     fresh.stop()
   }

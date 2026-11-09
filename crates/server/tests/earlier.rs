@@ -1,7 +1,8 @@
 //! A first debrief of work the agent did before kelve: found from git's own
 //! files in the folder it opened kelve from, and in those Claude Code's own
-//! list of projects names, offered through the agent the first time the
-//! person opens kelve, suggested on home, and asked for from there.
+//! list of projects names, as the latest commits, a few minutes' reading,
+//! never a whole branch; started by kelve itself once what the agent gets
+//! better at first is picked, and listed on home to pick from.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,7 +11,6 @@ mod common;
 use std::path::Path;
 
 use chrono::Utc;
-use kelve_core::views::HomeAskKind;
 use kelve_engine::git::Which;
 use kelve_server::earlier;
 use kelve_server::state::Shared;
@@ -79,12 +79,13 @@ fn the_latest_work_big_enough_is_found_and_a_typo_isnt() {
     git(&dir, &["add", "."]);
     git(&dir, &["commit", "-qm", "Retry failed downloads"]);
 
+    // The latest commits, as one piece: the typo with it, as it's small.
     let found = earlier::in_folder(&dir, now());
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].title, "Retry failed downloads");
     assert_eq!(found[0].project, "fetch");
-    assert!(matches!(found[0].which, Which::Commit(_)));
-    assert_eq!(found[0].sub(), "A commit, 1 file");
+    assert!(matches!(found[0].which, Which::Against(_)));
+    assert_eq!(found[0].sub(), "The latest 2 commits, 2 files");
 
     // What isn't committed comes first, as the latest.
     std::fs::write(dir.join("progress.rs"), lines(25, "progress")).unwrap();
@@ -96,9 +97,12 @@ fn the_latest_work_big_enough_is_found_and_a_typo_isnt() {
 }
 
 #[test]
-fn work_on_a_branch_is_the_branch_against_its_base() {
+fn work_on_a_branch_is_its_latest_commits_never_the_whole_branch() {
     let dir = fetch();
     git(&dir, &["checkout", "-q", "-b", "retry"]);
+    std::fs::write(dir.join("big.rs"), lines(500, "big")).unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "A big start"]);
     std::fs::write(dir.join("retry.rs"), lines(15, "retry")).unwrap();
     git(&dir, &["add", "."]);
     git(&dir, &["commit", "-qm", "Retry, first go"]);
@@ -106,11 +110,20 @@ fn work_on_a_branch_is_the_branch_against_its_base() {
     git(&dir, &["add", "."]);
     git(&dir, &["commit", "-qm", "Retry with a growing wait"]);
 
+    // The two latest: with the big one too, it's more than a bite.
     let found = earlier::in_folder(&dir, now());
     assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].which, Which::Against("main".into()));
+    assert_ne!(found[0].which, Which::Against("main".into()));
     assert_eq!(found[0].title, "Retry with a growing wait");
-    assert_eq!(found[0].sub(), "The retry branch, 2 files");
+    assert_eq!(found[0].sub(), "The latest 2 commits, 2 files");
+
+    // The latest commit alone, however big, when it's all there is to it.
+    std::fs::write(dir.join("huge.rs"), lines(600, "huge")).unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "A huge one"]);
+    let found = earlier::in_folder(&dir, now());
+    assert!(matches!(found[0].which, Which::Commit(_)), "{found:?}");
+    assert_eq!(found[0].sub(), "The latest commit, 1 file");
 }
 
 #[test]
@@ -120,8 +133,8 @@ fn nothing_is_found_outside_a_repository_or_in_one_with_nothing_big() {
     assert!(earlier::in_folder(&fetch(), now()).is_empty());
 }
 
-#[tokio::test]
-async fn the_agent_offers_it_once_and_home_suggests_it_until_then_lists_the_rest() {
+/// fetch, with two commits since its start: the latest, "Add a --quiet flag".
+fn fetch_worked() -> std::path::PathBuf {
     let dir = fetch();
     std::fs::write(dir.join("retry.rs"), lines(30, "retry")).unwrap();
     git(&dir, &["add", "."]);
@@ -129,26 +142,68 @@ async fn the_agent_offers_it_once_and_home_suggests_it_until_then_lists_the_rest
     std::fs::write(dir.join("quiet.rs"), lines(25, "quiet")).unwrap();
     git(&dir, &["add", "."]);
     git(&dir, &["commit", "-qm", "Add a --quiet flag"]);
+    dir
+}
+
+#[tokio::test]
+async fn before_the_first_skill_is_picked_the_agent_says_to_pick_and_home_lists_the_work() {
+    let dir = fetch_worked();
     let app = common::kelve(None).await;
-    // Picked already: what's tested is what comes after.
-    picked(&app).await;
 
     // Before the person opens kelve from where the agent works, home knows
-    // no folder: the example, as before.
+    // no folder.
     let home = kelve_server::home::view(&app).await.unwrap();
-    assert_eq!(home.next.as_ref().unwrap().id, "example");
     assert!(home.earlier.is_empty());
 
-    // "Open kelve", from a folder in the project: the agent's told what to
-    // offer, and how to show it if they say yes.
+    // "Open kelve", from a folder in the project: the agent says to pick
+    // what it gets better at first, and nothing starts yet.
     let text = earlier::offer(&app, &dir.join(".").display().to_string())
         .await
         .unwrap();
+    assert!(
+        text.contains("pick there what you should get better at first"),
+        "{text}"
+    );
     assert!(text.contains("“Add a --quiet flag”"), "{text}");
-    assert!(text.contains("debrief: true"), "{text}");
-    assert!(text.contains("what: change"), "{text}");
-    assert!(text.contains(&format!("path: {}", dir.display())), "{text}");
-    assert!(text.contains("commit: "), "{text}");
+    assert!(text.contains("the latest 2 commits"), "{text}");
+    assert!(!text.contains("next_job"), "{text}");
+
+    // Home lists it, to start from as the first skill is picked.
+    let home = kelve_server::home::view(&app).await.unwrap();
+    assert_eq!(home.earlier.len(), 1, "{:?}", home.earlier);
+    assert_eq!(home.earlier[0].title, "Add a --quiet flag");
+    let id = earlier::ask(&app, &home.earlier[0].key).await.unwrap();
+    assert!(id > 0);
+    let job = kelve_server::agent::next(&app, &common::caller())
+        .await
+        .unwrap()
+        .expect("the debrief's job");
+    assert!(job.about.contains("Add a --quiet flag"), "{}", job.about);
+    assert!(job.instructions.contains("you wrote this afterwards"));
+    // A debrief had: nothing more to say.
+    assert_eq!(
+        earlier::offer(&app, &dir.display().to_string())
+            .await
+            .unwrap(),
+        ""
+    );
+}
+
+#[tokio::test]
+async fn with_the_first_skill_picked_opening_kelve_starts_the_first_debrief() {
+    let dir = fetch_worked();
+    let app = common::kelve(None).await;
+    picked(&app).await;
+
+    let text = earlier::offer(&app, &dir.display().to_string())
+        .await
+        .unwrap();
+    assert!(
+        text.contains("kelve has started their first debrief"),
+        "{text}"
+    );
+    assert!(text.contains("“Add a --quiet flag”"), "{text}");
+    assert!(text.contains("next_job with for: "), "{text}");
     // Only once.
     assert_eq!(
         earlier::offer(&app, &dir.display().to_string())
@@ -156,52 +211,11 @@ async fn the_agent_offers_it_once_and_home_suggests_it_until_then_lists_the_rest
             .unwrap(),
         ""
     );
-
-    // Home says what was asked, while it waits, and lists the rest.
-    let home = kelve_server::home::view(&app).await.unwrap();
-    let next = home.next.clone().unwrap();
-    assert_eq!(next.kind, HomeAskKind::Earlier);
-    assert_eq!(next.title, "Say yes where you talk to me");
-    assert!(
-        next.sub
-            .contains("“Add a --quiet flag”, the latest work in fetch"),
-        "{}",
-        next.sub
-    );
-    assert_eq!(home.earlier.len(), 2);
-    assert_eq!(home.earlier[1].title, "Retry failed downloads");
-
-    // Put off, home suggests the latest itself, then the example.
-    kelve_server::home::put_off(&app, &next.id).await.unwrap();
-    let home = kelve_server::home::view(&app).await.unwrap();
-    let next = home.next.clone().unwrap();
-    assert_eq!(next.title, "Debrief the latest work in fetch");
-    assert!(
-        next.sub.starts_with("“Add a --quiet flag”, today."),
-        "{}",
-        next.sub
-    );
-    kelve_server::home::put_off(&app, &next.id).await.unwrap();
-    let home = kelve_server::home::view(&app).await.unwrap();
-    assert_eq!(home.next.unwrap().id, "example");
-
-    // Picked from home: a debrief asked for, which the agent writes as its
-    // next job, and no more earlier work offered.
-    let id = earlier::ask(&app, &home.earlier[1].key).await.unwrap();
-    assert!(id > 0);
-    let home = kelve_server::home::view(&app).await.unwrap();
-    assert!(home.earlier.is_empty());
-    assert_eq!(home.next.unwrap().kind, HomeAskKind::Jobs);
     let job = kelve_server::agent::next(&app, &common::caller())
         .await
         .unwrap()
         .expect("the debrief's job");
-    assert!(
-        job.about.contains("Retry failed downloads"),
-        "{}",
-        job.about
-    );
-    assert!(job.instructions.contains("you wrote this afterwards"));
+    assert!(job.about.contains("Add a --quiet flag"), "{}", job.about);
 
     // While the agent writes it, home says so, for the skill picked first.
     let moment: kelve_server::moment::MomentIn = serde_json::from_value(serde_json::json!({
@@ -219,7 +233,6 @@ async fn the_agent_offers_it_once_and_home_suggests_it_until_then_lists_the_rest
     let next = home.next.unwrap();
     assert_eq!(next.id, "writing-first");
     assert_eq!(next.title, "Rust, first.");
-    assert!(next.to.is_none());
 }
 
 #[tokio::test]
@@ -387,24 +400,17 @@ async fn the_latest_work_wherever_claude_code_worked_is_offered_and_the_rest_lis
     assert_eq!(home.earlier.len(), 2, "{:?}", home.earlier);
     assert_eq!(home.earlier[0].title, "Sort by size");
     assert_eq!(home.earlier[0].project, "sorter");
-    assert_eq!(home.earlier[0].sub, "The by-size branch, 1 file");
+    assert_eq!(home.earlier[0].sub, "The latest commit, 1 file");
     assert_eq!(home.earlier[1].title, "Retry failed downloads");
     assert_eq!(home.earlier[1].project, "fetch");
-    assert_eq!(
-        home.next.unwrap().title,
-        "Debrief the latest work in sorter"
-    );
 
-    // "Open kelve" from fetch: the agent offers the latest, where it was.
+    // "Open kelve" from fetch: the first debrief starts, of the latest,
+    // where it was.
     let text = earlier::offer(&app, &fetch.display().to_string())
         .await
         .unwrap();
     assert!(text.contains("“Sort by size”"), "{text}");
-    assert!(
-        text.contains(&format!("path: {}", worktree.display())),
-        "{text}"
-    );
-    assert!(text.contains("base: main"), "{text}");
+    assert!(text.contains("their latest work in sorter"), "{text}");
 
     // Either can be picked from home.
     let id = earlier::ask(&app, &home.earlier[1].key).await.unwrap();

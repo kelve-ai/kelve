@@ -2,10 +2,11 @@
 //! than at its next handover (docs/skills.md). Looked for in the folder the
 //! agent opened kelve from, the folders its hook saw it work in, and those
 //! Claude Code's own list of projects names, from git's own files, running
-//! nothing: what isn't committed yet, the branch checked out, or the last
-//! few commits, each big enough to have choices in it. As the person says
-//! "Open kelve" for the first time, kelve's answer has their agent offer to
-//! debrief the latest, wherever it was; home suggests it too, and lists the
+//! nothing: what isn't committed yet, or the latest commits, as many as make
+//! a piece read in a few minutes. Never a whole branch against its base: a
+//! first debrief is a small, real piece of work, not days of it. Once the
+//! person picks what their agent gets better at first, the first debrief
+//! starts by itself, of the latest work, wherever it was; home lists the
 //! rest to pick from.
 
 use std::collections::{HashMap, HashSet};
@@ -22,8 +23,12 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ApiError, ApiResult};
 use crate::state::Shared;
 
-/// The commits looked at on the line checked out.
-const COMMITS: usize = 3;
+/// The most commits read as one piece of work: the latest, from the one
+/// checked out back.
+const COMMITS: usize = 5;
+/// The most lines the latest commits change, read as one piece: a few
+/// minutes' reading. The latest commit alone is offered however big.
+const BITE: u32 = 400;
 /// The folders looked in of those the agent opened kelve from or its hook
 /// saw.
 const FOLDERS: i64 = 3;
@@ -59,8 +64,8 @@ pub struct Found {
     pub files: usize,
     /// When it was done (ms).
     pub at: i64,
-    /// The branch it's on, for work on one.
-    pub branch: Option<String>,
+    /// How many commits it is: none for what isn't committed yet.
+    pub commits: usize,
 }
 
 impl Found {
@@ -77,22 +82,10 @@ impl Found {
         } else {
             format!("{} files", self.files)
         };
-        match (&self.which, &self.branch) {
-            (Which::Uncommitted, _) => format!("Not committed yet, {files}"),
-            (Which::Against(_), Some(b)) => format!("The {b} branch, {files}"),
-            _ => format!("A commit, {files}"),
-        }
-    }
-
-    /// What the agent gives `open` to show it with a debrief asked for.
-    fn open_args(&self) -> String {
-        let path = self.root.display();
-        match &self.which {
-            Which::Uncommitted => format!("what: change, path: {path}"),
-            Which::Against(base) | Which::Since(base) => {
-                format!("what: change, path: {path}, base: {base}")
-            }
-            Which::Commit(id) => format!("what: change, path: {path}, commit: {id}"),
+        match self.commits {
+            0 => format!("Not committed yet, {files}"),
+            1 => format!("The latest commit, {files}"),
+            n => format!("The latest {n} commits, {files}"),
         }
     }
 }
@@ -122,15 +115,6 @@ fn big_enough(change: &Change) -> bool {
     lines(change) > kelve_core::due::LINES
 }
 
-/// The branch the work on others is read against: the first of the usual
-/// names the repository has.
-fn base_of(root: &Path) -> Option<String> {
-    ["main", "master", "trunk", "develop"]
-        .into_iter()
-        .find(|b| git::head(root, b).is_some())
-        .map(str::to_string)
-}
-
 /// The latest time a file in a change was written: when work not yet
 /// committed was done.
 fn written_at(root: &Path, change: &Change) -> Option<i64> {
@@ -157,24 +141,23 @@ fn project_of(root: &Path) -> String {
 }
 
 /// The earlier work in the repository a folder is in, latest first: what
-/// isn't committed yet; then the branch checked out, when it isn't the
-/// base; or else the last few commits. Only what's big enough to have
+/// isn't committed yet, then the latest commits on the line checked out, as
+/// many as stay a few minutes' reading. Only what's big enough to have
 /// choices in it. However old: the offer says when it was done.
 pub fn in_folder(dir: &Path, now: i64) -> Vec<Found> {
     let Some(root) = git::root_of(dir) else {
         return Vec::new();
     };
     let project = project_of(&root);
-    let found =
-        |which: Which, title: String, files: usize, at: i64, branch: Option<String>| Found {
-            root: root.clone(),
-            project: project.clone(),
-            which,
-            title,
-            files,
-            at,
-            branch,
-        };
+    let found = |which: Which, title: String, files: usize, at: i64, commits: usize| Found {
+        root: root.clone(),
+        project: project.clone(),
+        which,
+        title,
+        files,
+        at,
+        commits,
+    };
     let mut out = Vec::new();
     if let Ok(change) = git::change(&root, &Which::Uncommitted)
         && big_enough(&change)
@@ -185,46 +168,49 @@ pub fn in_folder(dir: &Path, now: i64) -> Vec<Found> {
             "What isn’t committed yet".into(),
             change.files.len(),
             at,
-            None,
+            0,
         ));
     }
-    let latest = git::history(&root, "", COMMITS + 2).unwrap_or_default();
-    let base = base_of(&root);
-    let branch = git::branch(&root).filter(|b| base.as_deref().is_some_and(|base| base != b));
-    if let (Some(b), Some(base)) = (branch, base) {
-        let which = Which::Against(base);
-        if let Ok(change) = git::change(&root, &which)
-            && big_enough(&change)
-            && let Some((_, at)) = git::head(&root, "HEAD")
-        {
-            let title = latest
-                .first()
-                .map(|c| c.subject.clone())
-                .unwrap_or_else(|| format!("The {b} branch"));
-            out.push(found(which, title, change.files.len(), at, Some(b)));
-        }
+    // The latest commits, back to a merge, which would bring a whole
+    // branch with it.
+    let latest: Vec<git::Commit> = git::history(&root, "", COMMITS)
+        .unwrap_or_default()
+        .into_iter()
+        .take_while(|c| !c.subject.starts_with("Merge "))
+        .collect();
+    let Some((newest, at)) = latest
+        .first()
+        .and_then(|c| Some((c, git::head(&root, &c.id)?.1)))
+    else {
         return out;
-    }
-    for c in latest
-        .iter()
-        .filter(|c| !c.subject.starts_with("Merge "))
-        .take(COMMITS)
-    {
-        let Some((_, at)) = git::head(&root, &c.id) else {
-            continue;
+    };
+    // The most of them that stay a bite, and at least the latest.
+    let mut piece: Option<(Which, Change, usize)> = None;
+    for n in 1..=latest.len() {
+        let which = if n == 1 {
+            Which::Commit(newest.id.clone())
+        } else {
+            match git::head(&root, &format!("{}^", latest[n - 1].id)) {
+                Some((parent, _)) => Which::Against(parent),
+                None => break,
+            }
         };
-        let which = Which::Commit(c.id.clone());
-        if let Ok(change) = git::change(&root, &which)
-            && big_enough(&change)
-        {
-            out.push(found(
-                which,
-                c.subject.clone(),
-                change.files.len(),
-                at,
-                None,
-            ));
+        let Ok(change) = git::change(&root, &which) else {
+            break;
+        };
+        if n > 1 && lines(&change) > BITE {
+            break;
         }
+        piece = Some((which, change, n));
+    }
+    if let Some((which, change, n)) = piece.filter(|(_, c, _)| big_enough(c)) {
+        out.push(found(
+            which,
+            newest.subject.clone(),
+            change.files.len(),
+            at,
+            n,
+        ));
     }
     out
 }
@@ -572,57 +558,80 @@ async fn any_debrief(app: &Shared) -> ApiResult<bool> {
         .is_empty())
 }
 
-/// What the agent is told as the person opens kelve from where it works:
-/// on the first time, with no debrief yet, to offer one of the latest
-/// earlier work, there or wherever else kelve knows it worked, and how to
-/// show it if they say yes. Empty otherwise. The folder is kept, to look in
-/// again from home.
+/// What the agent is told as the person opens kelve from where it works,
+/// before their first debrief: with what it gets better at first picked,
+/// kelve starts that debrief itself, of the latest work, there or wherever
+/// else kelve knows it worked, and the agent writes it now; before that,
+/// it tells them to pick, on home. Empty with no work found, or a debrief
+/// had. The folder is kept, to look in again from home.
 pub async fn offer(app: &Shared, dir: &str) -> ApiResult<String> {
     let dir = dir.trim();
-    if dir.is_empty() || app.settings().offered.is_some() || any_debrief(app).await? {
+    if dir.is_empty() || any_debrief(app).await? {
         return Ok(String::new());
     }
     let root = git::root_of(Path::new(dir)).unwrap_or_else(|| PathBuf::from(dir));
+    let kept = root.display().to_string();
+    app.update_settings(|s| {
+        s.first_folder.get_or_insert(kept);
+        Ok(())
+    })
+    .await?;
     let now = Utc::now().timestamp_millis();
-    let mut all = in_folder_lately(root.clone(), now).await;
+    let mut all = in_folder_lately(root, now).await;
     {
         let mut conn = app.db.acquire().await?;
         all.extend(found(app, &mut conn).await?);
     }
     latest_first(&mut all);
-    let latest = all.into_iter().next();
-    let kept = root.display().to_string();
-    let offered = latest.as_ref().map(|f| Offered {
-        at: now,
-        key: f.key(),
-        title: f.title.clone(),
-        project: f.project.clone(),
-    });
-    app.update_settings(|s| {
-        s.first_folder.get_or_insert(kept);
-        s.offered = offered.clone();
-        Ok(())
-    })
-    .await?;
     app.publish(kelve_core::views::ServerEvent::Debriefs);
-    let Some(f) = latest else {
+    let Some(f) = all.into_iter().next() else {
         return Ok(String::new());
     };
-    Ok(format!(
-        "This is the person's first time in kelve, and they've had no debrief yet. The latest work in {project} that one could be of is “{title}” ({sub}, {when}). Ask them, in a sentence, whether you should debrief it now: say what it is, that they'd teach you from the choices made in it, and that it takes you about a minute. If they say yes, show it with open, giving {args}, title: {title} and debrief: true, and write the debrief as open says. If they say no, leave it: kelve suggests it on home too.",
-        project = f.project,
+    let what = format!(
+        "“{title}” ({sub}, {when}), their latest work in {project}",
         title = f.title,
         sub = f.sub().to_lowercase(),
         when = when_said(app, f.at),
-        args = f.open_args(),
+        project = f.project,
+    );
+    if app.settings().first_skill.is_none() {
+        return Ok(format!(
+            "This is the person's first time in kelve. Tell them, in a sentence, to pick there what you should get better at first: then kelve starts their first debrief, of {what}, and asks you to write it."
+        ));
+    }
+    let (opened, _) = start(app, &f).await?;
+    app.show_in_tab(opened);
+    Ok(format!(
+        "This is the person's first time in kelve, and kelve has started their first debrief, of {what}. Write it now, before anything else: next_job with for: {opened}, write it as the job says, then hand_in with the same for. Tell them, in a sentence, that you're writing it, and that they'll teach you from the choices in it."
     ))
+}
+
+/// Starts a debrief of earlier work: kept as handed over, and a debrief
+/// asked for, which the agent writes as its next job. What was opened, and
+/// the debrief.
+async fn start(app: &Shared, f: &Found) -> ApiResult<(i64, i64)> {
+    let id =
+        crate::api::reader::open_at(app, &f.root.display().to_string(), &words(&f.which)).await?;
+    let open = crate::reader::opened(app, id).await?;
+    let handover = crate::handover::record(app, &open, "", &f.title, "")
+        .await?
+        .ok_or_else(|| {
+            ApiError::not_found(
+                "kelve couldn't read that work. Ask your agent to debrief it where it works.",
+            )
+        })?;
+    let handed = crate::agent_loop::debrief::on_handover(app, &open, handover, true).await?;
+    let debrief = handed
+        .debrief
+        .ok_or_else(|| ApiError::internal("a debrief asked for and not made"))?;
+    Ok((id, debrief))
 }
 
 /// The person asked, from home, for a debrief of earlier work, by its key:
 /// kept as handed over, and a debrief asked for, which the agent writes as
 /// its next job. Only work in a folder kelve knows the agent works in.
 pub async fn ask(app: &Shared, key: &str) -> ApiResult<i64> {
-    let (change, dir) = key
+    let (_, dir) = key
         .split_once('\n')
         .ok_or_else(|| ApiError::bad_request("That isn't work kelve found."))?;
     let dir = PathBuf::from(dir);
@@ -643,17 +652,5 @@ pub async fn ask(app: &Shared, key: &str) -> ApiResult<i64> {
         .ok_or_else(|| {
             ApiError::not_found("That work has changed since. Pick it again from home.")
         })?;
-    let id = crate::api::reader::open_at(app, &dir.display().to_string(), change).await?;
-    let open = crate::reader::opened(app, id).await?;
-    let handover = crate::handover::record(app, &open, "", &f.title, "")
-        .await?
-        .ok_or_else(|| {
-            ApiError::not_found(
-                "kelve couldn't read that work. Ask your agent to debrief it where it works.",
-            )
-        })?;
-    let handed = crate::agent_loop::debrief::on_handover(app, &open, handover, true).await?;
-    handed
-        .debrief
-        .ok_or_else(|| ApiError::internal("a debrief asked for and not made"))
+    Ok(start(app, &f).await?.1)
 }

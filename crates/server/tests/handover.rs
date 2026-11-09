@@ -673,6 +673,7 @@ async fn kelves_jobs_session_is_seen_the_page_hears_it_came_and_a_newer_takes_it
     assert!(!app.jobs_session_here());
     let said = kelve_server::api::me::as_they_come(State(app.clone()), kelve_server::auth::Me)
         .await
+        .unwrap()
         .0;
     assert_eq!(said["here"], false);
     let ask = |agent: &str, folder: &str| {
@@ -695,6 +696,7 @@ async fn kelves_jobs_session_is_seen_the_page_hears_it_came_and_a_newer_takes_it
     );
     let said = kelve_server::api::me::as_they_come(State(app.clone()), kelve_server::auth::Me)
         .await
+        .unwrap()
         .0;
     assert_eq!(said["here"], true);
     // Asking again, as each `kelve wait` ends and is run again, is the same

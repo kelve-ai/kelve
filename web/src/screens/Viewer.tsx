@@ -307,7 +307,7 @@ export async function linesOf(from: string, local: boolean, h: Hot): Promise<{ c
 }
 
 export function Viewer({
-  from, local, handover, change, item, hot, refs, zoom, file, full, drawer, addLabel, canAdd, ideas, ideaActs, back, head, grip,
+  from, local, handover, change, item, hot, refs, zoom, file, full, drawer, addLabel, canAdd, ideas, ideaActs, back, head, close, grip,
   onZoom, onFile, onFull, onDrawer, onStep, onHover, onPin, onAdd, onCopy, copied, note, works, selAdd,
 }: {
   from: string
@@ -330,6 +330,8 @@ export function Viewer({
   ideaActs?: (i: IdeaView) => ReactNode
   back?: { label: string; go: () => void } | null
   head?: ReactNode
+  /** The way to close the viewer, at the end of the row that says how close to look. */
+  close?: ReactNode
   /** The line to drag, to make it wider or narrower. */
   grip?: ReactNode
   onZoom: (z: Zoom) => void
@@ -534,11 +536,45 @@ export function Viewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // From these lines to the whole file: where the lines read were on screen,
+  // to keep them there as the file opens above and below them.
+  const held = useRef<number | null>(null)
+  const hold = () => {
+    const box = scroller.current
+    const ln = box?.querySelector<HTMLElement>('.ln.hot')
+    held.current = shown === 'lines' && box && ln ? ln.getBoundingClientRect().top - box.getBoundingClientRect().top : null
+  }
+  const zoomTo = (z: Zoom) => {
+    if (z === 'file') hold()
+    onZoom(z)
+  }
+  const fileAt = (path: string, line?: number) => {
+    hold()
+    onFile(path, line)
+  }
+
   // What's shown changes: to its top, unless lines are wanted.
   const was = useRef(key)
   useEffect(() => {
     if (was.current !== key) {
       was.current = key
+      const at = held.current
+      held.current = null
+      if (at !== null) {
+        // Once the file's drawn, its lines read where they were.
+        let tries = 0
+        const put = () => {
+          const box = scroller.current
+          const ln = box?.querySelector<HTMLElement>('.ln.hot')
+          if (!box || !ln) {
+            if (tries++ < 30) requestAnimationFrame(put)
+            return
+          }
+          box.scrollTop += ln.getBoundingClientRect().top - box.getBoundingClientRect().top - at
+        }
+        requestAnimationFrame(put)
+        return
+      }
       scroller.current?.scrollTo({ top: 0 })
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       if (!calm) scroller.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' })
@@ -614,15 +650,15 @@ export function Viewer({
     const { key, held } = keyOf(e)
     // While writing, a letter alone is a letter: with Option, it's still this.
     if (!held && e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return
-    const zoomTo = { 1: 'lines', 2: 'file', 3: 'tree' }[key] as Zoom | undefined
+    const zoomKey = { 1: 'lines', 2: 'file', 3: 'tree' }[key] as Zoom | undefined
     const act = (): boolean => {
       if ((key === 'd' || key === 'u') && word && !word.say) (key === 'd' ? defined : used)(word)
       else if ((key === '[' || key === ']') && list?.open) stepPlace(key === '[' ? -1 : 1)
       else if (key === 'b' && trail.length) goBack()
       else if ((key === '[' || key === ']') && !handover) onStep(key === '[' ? -1 : 1)
-      else if (zoomTo && zooms.length > 1 && zooms.some(([z]) => z === zoomTo)) {
+      else if (zoomKey && zooms.length > 1 && zooms.some(([z]) => z === zoomKey)) {
         leave()
-        onZoom(zoomTo)
+        zoomTo(zoomKey)
       }
       else if (key === 'f' && !handover) onFull(!full)
       else if (key === 'l') onCopy()
@@ -690,7 +726,7 @@ export function Viewer({
             <div className="seg" role="group" aria-label="How close to look">
               {zooms.map(([z, label]) => {
                 const n = { lines: '1', file: '2', tree: '3' }[z]
-                return <button key={z} type="button" aria-pressed={!listing && shown === z} aria-keyshortcuts={n} onClick={() => { leave(); onZoom(z) }}>{label}<Key k={n} /></button>
+                return <button key={z} type="button" aria-pressed={!listing && shown === z} aria-keyshortcuts={n} onClick={() => { leave(); zoomTo(z) }}>{label}<Key k={n} /></button>
               })}
             </div>
           )}
@@ -703,6 +739,7 @@ export function Viewer({
             <button type="button" className="vb back" title={trail[trail.length - 1].label} aria-keyshortcuts="b" onClick={goBack}>← {list?.open && trail[trail.length - 1].list ? `All ${list.places.places.length} places` : trail[trail.length - 1].label}<Key k="b" /></button>
           ) : back && shown === 'file' && <button type="button" className="vb back" title={back.label} aria-keyshortcuts="b" onClick={back.go}>← {back.label}<Key k="b" /></button>}
           {!handover && <button type="button" className="vb" aria-keyshortcuts="f" onClick={() => onFull(!full)}>{full ? 'Back to reading' : 'Full width'}<Key k="f" /></button>}
+          {close}
         </div>
       </div>
       <div className="vw-b">
@@ -777,7 +814,7 @@ export function Viewer({
                   onKind={(f) => (
                     <>
                       <span className="wd">{f.kind === 'your edit' ? 'Your edit' : f.kind === 'new' ? 'New file' : f.kind === 'deleted' ? 'Deleted' : 'Changed'}</span>
-                      <button type="button" className="vb whole" aria-keyshortcuts="2" onClick={() => onFile(v.path, v.ranges[0]?.from)}>Whole file<Key k="2" /></button>
+                      <button type="button" className="vb whole" aria-keyshortcuts="2" onClick={() => fileAt(v.path, v.ranges[0]?.from)}>Whole file<Key k="2" /></button>
                     </>
                   )}
                 />

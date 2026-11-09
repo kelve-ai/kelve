@@ -15,7 +15,7 @@ key: string,
  */
 title: string, 
 /**
- * "The retry branch, 6 files".
+ * "The latest 3 commits, 6 files".
  */
 sub: string, 
 /**

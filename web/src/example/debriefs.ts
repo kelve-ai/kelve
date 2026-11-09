@@ -91,9 +91,9 @@ const METER = '6 parts taught, 3 work. Next, a score you can show anyone.'
 /** Home, as the example draws it: `as` picks a state. */
 /** The agent's earlier work, before a first debrief. */
 const EARLIER: EarlierWork[] = [
-  { key: 'against main\n/home/sam/fetch', title: 'Retry failed downloads with a growing wait', sub: 'The retry branch, 6 files', project: 'fetch', at: at('16:40', 1) },
+  { key: 'against 8d1e2f0\n/home/sam/fetch', title: 'Retry failed downloads with a growing wait', sub: 'The latest 3 commits, 6 files', project: 'fetch', at: at('16:40', 1) },
   { key: 'uncommitted\n/home/sam/notes-site', title: 'What isn’t committed yet', sub: 'Not committed yet, 2 files', project: 'notes-site', at: at('10:20') },
-  { key: 'commit 3f2a9c1\n/home/sam/notes-site', title: 'Move the build to Vite', sub: 'A commit, 11 files', project: 'notes-site', at: at('14:05', 3) },
+  { key: 'commit 3f2a9c1\n/home/sam/notes-site', title: 'Move the build to Vite', sub: 'The latest commit, 11 files', project: 'notes-site', at: at('14:05', 3) },
 ]
 
 export function exampleHome(as: string | null): HomeView {
@@ -461,7 +461,7 @@ export function exampleDebrief(id: string, as: string | null): DebriefView {
   if (as === 'nothing') v = { ...v, approach: [], caught: [], used: [] }
   // What's new since the person read another debrief of the same work.
   if (as === 'since') v = { ...v, title: 'Cap the wait at 30 seconds', files: 1, added: 6, removed: 1, follows: { id: '1', title: 'Retry failed downloads with a growing wait' } }
-  if (as === 'notebook') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here. `fetch` has **no dependencies**, though, and I like that.\n\n? Does a crate do anything these 20 lines don’t\n\nA few lines by hand while one thing retries. Once two callers need it, use a crate.', questions: [{ id: 501, question: 'Does a crate do anything these 20 lines don’t', state: 'ready', markdown: '**A few lines hold up while one thing retries.** A crate starts to pay once several calls share a limit on how long they may try.\n\n| Way | For | Against |\n|---|---|---|\n| **By hand** | Nothing added | Yours to get right |\n| A crate | Limits and jitter done | One more thing to update |', suggests: null, placed: false }] })) }
+  if (as === 'notebook') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here. `fetch` has **no dependencies**, though, and I like that.\n\n? Does a crate do anything these 20 lines don’t\n\nA few lines by hand while one thing retries. Once two callers need it, use a crate.', questions: [{ id: 501, question: 'Does a crate do anything these 20 lines don’t', state: 'ready', markdown: '**A few lines hold up while one thing retries.** A crate starts to pay once several calls share a limit on how long they may try.\n\n- **By hand**: nothing added, but yours to get right.\n- A crate: limits and jitter done, but one more thing to update.', suggests: null, placed: false }] })) }
   // Part of the way through, as the gallery shows it.
   if (as === 'going' || as === 'writing-on' || as === 'asking' || as === 'stop' || as === 'ending') {
     const learnt = 'A loop, not a function that calls itself, unless the data is itself nested.'

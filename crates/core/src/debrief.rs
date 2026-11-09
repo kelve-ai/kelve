@@ -23,7 +23,7 @@ use crate::text::re;
 pub const FORMAT: &str = "debrief/1";
 /// The longest title, in characters.
 pub const MOST_TITLE: usize = 100;
-/// The most words in research's short answer, before its table.
+/// The most words in research's short answer, before its ways.
 pub const MOST_ANSWER_WORDS: usize = 80;
 /// The most words in research as a whole, outside code.
 pub const MOST_RESEARCH_WORDS: usize = 300;
@@ -805,8 +805,30 @@ fn read_against(
             ));
         }
     }
+    // A new skill is named once with what it's for: the choices after that
+    // go in it by `skill:` alone.
+    let named_new: Vec<String> = drafts
+        .iter()
+        .filter(|d| d.approach)
+        .filter_map(|d| {
+            let field = |k: &str| {
+                d.fields
+                    .iter()
+                    .find(|(key, v, _)| key == k && !v.trim().is_empty())
+                    .map(|(_, v, _)| v.trim().trim_matches('`').to_string())
+            };
+            field("about").and(field("skill"))
+        })
+        .collect();
+    let with_new: Option<Vec<String>> = given
+        .skills
+        .map(|s| s.iter().cloned().chain(named_new).collect());
+    let given = &Given {
+        skills: with_new.as_deref(),
+        ..given.clone()
+    };
     let mut decisions = Vec::new();
-    let mut approach = Vec::new();
+    let mut approach: Vec<Decision> = Vec::new();
     for d in drafts {
         let into = if d.approach {
             &mut approach
@@ -837,6 +859,19 @@ fn read_against(
                 ));
             }
         }
+    }
+
+    // Each choice that goes in a new skill knows what it's for, as the first
+    // to name it said.
+    let abouts: Vec<(Option<String>, String)> = approach
+        .iter()
+        .filter_map(|d| d.about.clone().map(|a| (d.skill.clone(), a)))
+        .collect();
+    for d in approach.iter_mut().filter(|d| d.about.is_none()) {
+        d.about = abouts
+            .iter()
+            .find(|(s, _)| s.is_some() && *s == d.skill)
+            .map(|(_, a)| a.clone());
     }
 
     // The page shows decisions part by part, and numbers them as it shows them,
@@ -1242,10 +1277,8 @@ fn idea_item(line: &str) -> Option<Idea> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Way {
     pub name: String,
-    /// One thing for it.
-    pub for_it: String,
-    /// One thing against it.
-    pub against: String,
+    /// What's for it and against it, in a line.
+    pub says: String,
     /// Whether it's the one suggested: its name in bold.
     pub suggested: bool,
 }
@@ -1272,17 +1305,25 @@ pub struct Research {
 
 const FOUND: &str = "#### What your agent found";
 
-/// A table row's cells.
-fn cells(line: &str) -> Vec<String> {
-    let t = line.trim();
-    let t = t.strip_prefix('|').unwrap_or(t);
-    let t = t.strip_suffix('|').unwrap_or(t);
-    t.split('|').map(|c| c.trim().to_string()).collect()
+/// A list item's words, without its mark: `- **Retry 429**: …` is
+/// `**Retry 429**: …`. None for a line that isn't one.
+fn list_item(line: &str) -> Option<&str> {
+    let t = line.trim_start();
+    t.strip_prefix("- ")
+        .or_else(|| t.strip_prefix("* "))
+        .map(str::trim)
+}
+
+/// Whether a line starts a table: research answers in lists, which are
+/// easy to change as markdown, and tables aren't.
+fn is_table(line: &str) -> bool {
+    line.trim_start().starts_with('|')
 }
 
 /// Reads research on a decision, in its fixed shape: a short answer, a
-/// table of the ways it compared (`| Option | For | Against |`), the one it
-/// suggests (`**It suggests** …`), and where it looked (`Sources: …`).
+/// list of the ways it compared (`- **Retry 429**: does what the server
+/// asked, for a few more lines.`), the one it suggests (`**It suggests**
+/// …`), and where it looked (`Sources: …`).
 pub fn research(text: &str) -> Result<Research, Vec<String>> {
     let mut problems = md::problems(text, 1);
     let lines = md::lines(text);
@@ -1294,89 +1335,82 @@ pub fn research(text: &str) -> Result<Research, Vec<String>> {
             "Research starts with `{FOUND}`, or `{WROTE}` when you were asked to write something. Add it as the first line."
         )),
     }
-    let table_at = body
-        .iter()
-        .position(|l| !l.code && l.text.trim_start().starts_with('|'));
+    if body.iter().any(|l| !l.code && is_table(l.text)) {
+        problems.push("Research compares ways in a list, never a table: the person changes it as markdown. Give each way a line, `- **The way**: one thing for it, and one against.`".into());
+    }
+    let ends_answer = |l: &&&md::Line| {
+        !l.code
+            && (list_item(l.text).is_some()
+                || is_table(l.text)
+                || l.text.trim_start().starts_with("**It suggests**")
+                || l.text.trim_start().to_lowercase().starts_with("sources:"))
+    };
     let answer: Vec<&str> = body
         .iter()
         .skip(1)
-        .take_while(|l| l.code || !l.text.trim_start().starts_with('|'))
-        .take_while(|l| !l.text.trim_start().starts_with("**It suggests**"))
+        .take_while(|l| !ends_answer(l))
         .map(|l| l.text)
         .collect();
     let answer = answer.join("\n");
     if answer.trim().is_empty() {
-        problems.push("Research gives no short answer. Say what you found, in a sentence or two, before the table.".into());
+        problems.push("Research gives no short answer. Say what you found, in a sentence or two, before the ways.".into());
     } else if md::words(&answer) > MOST_ANSWER_WORDS {
         problems.push(format!(
-            "The short answer has {} words, and the most is {MOST_ANSWER_WORDS}. Say what you found in a sentence or two; the table holds the rest.",
+            "The short answer has {} words, and the most is {MOST_ANSWER_WORDS}. Say what you found in a sentence or two; the ways hold the rest.",
             md::words(&answer)
         ));
     }
 
+    // The ways it compared, a list item each, the one it suggests in bold.
+    // The answer lands on the person's page as text: a list is for when ways
+    // are worth comparing.
     let mut ways = Vec::new();
-    match table_at {
-        // The answer lands on the person's page as text: a table is for when
-        // ways are worth comparing side by side.
-        None => {}
-        Some(at) => {
-            let rows: Vec<Vec<String>> = body[at..]
-                .iter()
-                .take_while(|l| !l.code && l.text.trim_start().starts_with('|'))
-                .map(|l| cells(l.text))
-                .collect();
-            let head: Vec<String> = rows
-                .first()
-                .map(|r| r.iter().map(|c| plain(c)).collect())
-                .unwrap_or_default();
-            if head != ["option", "for", "against"] {
-                problems.push("The table's heading row is `| Option | For | Against |`.".into());
+    for item in body
+        .iter()
+        .skip(1)
+        .skip_while(|l| !ends_answer(l))
+        .take_while(|l| l.code || !l.text.trim_start().starts_with("**It suggests**"))
+        .filter(|l| !l.code)
+        .filter_map(|l| list_item(l.text))
+    {
+        let bold = item.starts_with("**");
+        let (name, says) = if bold {
+            match item[2..].split_once("**") {
+                Some((name, rest)) => (name.trim_end_matches(':'), rest),
+                None => (item, ""),
             }
-            for (i, row) in rows.iter().enumerate().skip(2) {
-                let [name, for_it, against] = row.as_slice() else {
-                    problems.push(format!(
-                        "Row {} of the table has {} cells. Give each way its name, one thing for it and one against.",
-                        i - 1,
-                        row.len()
-                    ));
-                    continue;
-                };
-                if name.is_empty() || for_it.is_empty() || against.is_empty() {
-                    problems.push(format!(
-                        "Row {} of the table leaves a cell empty. Give each way its name, one thing for it and one against.",
-                        i - 1
-                    ));
-                    continue;
-                }
-                let bold = name.starts_with("**") && name.ends_with("**") && name.len() > 4;
-                ways.push(Way {
-                    name: if bold {
-                        name[2..name.len() - 2].to_string()
-                    } else {
-                        name.clone()
-                    },
-                    for_it: for_it.clone(),
-                    against: against.clone(),
-                    suggested: bold,
-                });
-            }
-            if ways.len() < 2 && rows.len() >= 2 {
-                problems.push("The table compares fewer than two ways. Give at least two, the one there now among them.".into());
-            }
-            if ways.len() > MOST_OPTIONS {
-                problems.push(format!(
-                    "The table compares {} ways, and the most is {MOST_OPTIONS}. Keep the ones that matter.",
-                    ways.len()
-                ));
-            }
+        } else {
+            item.split_once(':').unwrap_or((item, ""))
+        };
+        let says = says.trim_start_matches(':').trim();
+        if name.trim().is_empty() || says.is_empty() {
+            problems.push(format!(
+                "“{}” doesn't say what's for it and against it. Write each way as `- **The way**: one thing for it, and one against.`",
+                crate::text::clip(item, 40)
+            ));
+            continue;
         }
+        ways.push(Way {
+            name: name.trim().to_string(),
+            says: says.to_string(),
+            suggested: bold,
+        });
+    }
+    if ways.len() == 1 {
+        problems.push("Research compares one way. Give at least two, the one there now among them, or leave the list out when the short answer says it.".into());
+    }
+    if ways.len() > MOST_OPTIONS {
+        problems.push(format!(
+            "Research compares {} ways, and the most is {MOST_OPTIONS}. Keep the ones that matter.",
+            ways.len()
+        ));
     }
 
     let suggests = body
         .iter()
         .find(|l| !l.code && l.text.trim_start().starts_with("**It suggests**"))
         .map(|l| l.text.trim().to_string());
-    if suggests.is_none() && table_at.is_some() {
+    if suggests.is_none() && !ways.is_empty() {
         problems.push(
             "Research compares ways and doesn't say which it suggests. Add a line starting `**It suggests**`."
                 .into(),
@@ -1402,7 +1436,7 @@ pub fn research(text: &str) -> Result<Research, Vec<String>> {
     }
     if md::words(text) > MOST_RESEARCH_WORDS {
         problems.push(format!(
-            "Research has {} words, and the most is {MOST_RESEARCH_WORDS}. Keep to the answer, the table, the suggestion and the sources.",
+            "Research has {} words, and the most is {MOST_RESEARCH_WORDS}. Keep to the answer, the ways, the suggestion and the sources.",
             md::words(text)
         ));
     }
@@ -1428,7 +1462,7 @@ const WROTE: &str = "#### What your agent wrote";
 
 /// What the person asked their agent to write for them, as their skill
 /// would hold it: markdown under its heading, in a few words or a block of
-/// code, with no table or sources of its own.
+/// code, with no ways or sources of its own.
 fn wrote(
     text: &str,
     body: &[&md::Line],
@@ -1913,6 +1947,45 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
     }
 
     #[test]
+    fn a_new_skill_is_named_once_with_what_its_for() {
+        let rust = ["rust".to_string()];
+        let given = Given {
+            skills: Some(&rust),
+            ..Given::default()
+        };
+        let first = CHOICE.replace(
+            "- skill: rust",
+            "- skill: tests\n- about: Use when writing or changing tests.",
+        );
+        let choice = CHOICE.split("## How it went about it\n").nth(1).unwrap();
+        let second = choice
+            .replace(
+                "### Write the waiting by hand, with no retry library",
+                "### Keep the tests beside the code",
+            )
+            .replace("- skill: rust", "- skill: tests")
+            .replace("Crates or code by hand", "Where tests live")
+            .replace(
+                "When is a crate worth it, rather than a few lines by hand?",
+                "Where should a module's tests live, beside it or apart?",
+            );
+        let both = format!("{}\n{second}", first.trim_end());
+        let d = read_given(&both, &choice_change(), &given).expect("named once, with about");
+        assert_eq!(d.approach.len(), 2);
+        assert_eq!(
+            d.approach[1].about.as_deref(),
+            Some("Use when writing or changing tests.")
+        );
+        // Named with no about anywhere, it's still sent back.
+        let none = both.replace("\n- about: Use when writing or changing tests.", "");
+        assert!(
+            given_problems(&none, &given)
+                .iter()
+                .any(|p| p.contains("`skill: tests`, which isn't one of the skills given"))
+        );
+    }
+
+    #[test]
     fn a_choices_skill_is_one_of_those_given() {
         let rust = ["rust".to_string(), "everywhere".to_string()];
         let given = Given {
@@ -2166,10 +2239,8 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
 Retry **429** too. It means the server is busy, not that the request
 is wrong, and it usually says when to come back.
 
-| Option | For | Against |
-|---|---|---|
-| Leave 429 alone | Nothing to change | A busy server stops the download |
-| **Retry 429, as Retry-After says** | Does what the server asked | A few more lines |
+- Leave 429 alone: nothing to change, but a busy server stops the download.
+- **Retry 429, as Retry-After says**: does what the server asked, for a few more lines.
 
 **It suggests** retrying 429, waiting at least as long as `Retry-After`.
 
@@ -2186,7 +2257,10 @@ Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://
         assert!(!r.ways[0].suggested);
         assert_eq!(r.ways[1].name, "Retry 429, as Retry-After says");
         assert!(r.ways[1].suggested);
-        assert_eq!(r.ways[1].against, "A few more lines");
+        assert_eq!(
+            r.ways[1].says,
+            "does what the server asked, for a few more lines."
+        );
         assert!(r.suggests.starts_with("**It suggests** retrying 429"));
         assert_eq!(
             r.sources,
@@ -2203,6 +2277,11 @@ Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://
         );
     }
 
+    /// The ways in the spec's research, as its list has them.
+    fn new_list() -> &'static str {
+        "- Leave 429 alone: nothing to change, but a busy server stops the download.\n- **Retry 429, as Retry-After says**: does what the server asked, for a few more lines.\n"
+    }
+
     #[test]
     fn research_keeps_its_shape() {
         let no_head = RESEARCH.replace("#### What your agent found\n", "");
@@ -2212,13 +2291,13 @@ Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://
                 .iter()
                 .any(|p| p.contains("starts with `#### What your agent found`"))
         );
-        let no_table = RESEARCH
+        let no_list = RESEARCH
             .lines()
-            .filter(|l| !l.starts_with('|'))
+            .filter(|l| !l.starts_with("- "))
             .collect::<Vec<_>>()
             .join("\n");
-        // A short answer can say it all: no table, and nothing to suggest.
-        let plain = no_table
+        // A short answer can say it all: no ways, and nothing to suggest.
+        let plain = no_list
             .lines()
             .filter(|l| !l.starts_with("**It suggests**"))
             .collect::<Vec<_>>()
@@ -2230,31 +2309,35 @@ Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://
         assert!(wrote.answer.starts_with("```rust") && wrote.sources.is_empty());
         assert!(research("#### What your agent wrote\n").is_err());
         let one = RESEARCH.replace(
-            "| Leave 429 alone | Nothing to change | A busy server stops the download |\n",
+            "- Leave 429 alone: nothing to change, but a busy server stops the download.\n",
             "",
         );
         assert!(
             research(&one)
                 .unwrap_err()
                 .iter()
-                .any(|p| p.contains("fewer than two ways"))
+                .any(|p| p.contains("compares one way"))
         );
-        let short_row = RESEARCH.replace(
-            "| Leave 429 alone | Nothing to change | A busy server stops the download |",
-            "| Leave 429 alone | Nothing to change |",
+        let bare = RESEARCH.replace(
+            "- Leave 429 alone: nothing to change, but a busy server stops the download.",
+            "- Leave 429 alone",
         );
         assert!(
-            research(&short_row)
+            research(&bare)
                 .unwrap_err()
                 .iter()
-                .any(|p| p.contains("has 2 cells"))
+                .any(|p| p.contains("for it and against it"))
         );
-        let heading = RESEARCH.replace("| Option | For | Against |", "| Way | Pro | Con |");
+        // Never a table: it's awkward to change as markdown.
+        let table = RESEARCH.replace(
+            new_list(),
+            "| Option | For | Against |\n|---|---|---|\n| Leave 429 alone | Nothing to change | A busy server stops the download |\n| **Retry 429** | Does what the server asked | A few more lines |\n",
+        );
         assert!(
-            research(&heading)
+            research(&table)
                 .unwrap_err()
                 .iter()
-                .any(|p| p.contains("heading row"))
+                .any(|p| p.contains("never a table"))
         );
         let no_pick = RESEARCH.replace("**It suggests** retrying", "Retrying");
         assert!(
