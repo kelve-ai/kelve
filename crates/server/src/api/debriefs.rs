@@ -3,10 +3,13 @@
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
-use kelve_core::views::{DebriefChangeView, DebriefDiffView, DebriefView, HomeView};
+use kelve_core::views::{
+    CodeFound, CodePlaces, DebriefChangeView, DebriefDiffView, DebriefView, HomeView,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Me;
+use crate::code;
 use crate::debriefs;
 use crate::error::ApiResult;
 use crate::state::Shared;
@@ -281,4 +284,118 @@ pub async fn handover_diff(
     Query(p): Query<PathIn>,
 ) -> ApiResult<Json<DebriefDiffView>> {
     Ok(Json(debriefs::handover_diff(&app, id, &p.path).await?))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FindIn {
+    #[serde(default)]
+    pub q: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NameIn {
+    pub name: String,
+    /// The file it was asked from: what's nearest it comes first.
+    #[serde(default)]
+    pub path: String,
+}
+
+/// Finding a file or a name, beside a debrief.
+pub async fn find(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Query(p): Query<FindIn>,
+) -> ApiResult<Json<CodeFound>> {
+    let c = code::of_debrief(&app, id).await?;
+    Ok(Json(code::run(c, move |c| code::find(c, &p.q)).await?))
+}
+
+/// Where a name is defined, beside a debrief.
+pub async fn defined(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Query(p): Query<NameIn>,
+) -> ApiResult<Json<CodePlaces>> {
+    let c = code::of_debrief(&app, id).await?;
+    Ok(Json(
+        code::run(c, move |c| code::defined(c, &p.name, &p.path)).await?,
+    ))
+}
+
+/// Where a name is used, beside a debrief.
+pub async fn used(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Query(p): Query<NameIn>,
+) -> ApiResult<Json<CodePlaces>> {
+    let c = code::of_debrief(&app, id).await?;
+    Ok(Json(
+        code::run(c, move |c| code::used(c, &p.name, &p.path)).await?,
+    ))
+}
+
+/// The names in a file that lead somewhere, beside a debrief.
+pub async fn names(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Query(p): Query<PathIn>,
+) -> ApiResult<Json<Vec<String>>> {
+    let c = code::of_debrief(&app, id).await?;
+    Ok(Json(
+        code::run(c, move |c| code::names_in(c, &p.path)).await?,
+    ))
+}
+
+/// Finding a file or a name, in work handed over with no debrief.
+pub async fn handover_find(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Query(p): Query<FindIn>,
+) -> ApiResult<Json<CodeFound>> {
+    let c = code::of_handover(&app, id).await?;
+    Ok(Json(code::run(c, move |c| code::find(c, &p.q)).await?))
+}
+
+/// Where a name is defined, in work handed over with no debrief.
+pub async fn handover_defined(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Query(p): Query<NameIn>,
+) -> ApiResult<Json<CodePlaces>> {
+    let c = code::of_handover(&app, id).await?;
+    Ok(Json(
+        code::run(c, move |c| code::defined(c, &p.name, &p.path)).await?,
+    ))
+}
+
+/// Where a name is used, in work handed over with no debrief.
+pub async fn handover_used(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Query(p): Query<NameIn>,
+) -> ApiResult<Json<CodePlaces>> {
+    let c = code::of_handover(&app, id).await?;
+    Ok(Json(
+        code::run(c, move |c| code::used(c, &p.name, &p.path)).await?,
+    ))
+}
+
+/// The names in a file that lead somewhere, in work handed over with no debrief.
+pub async fn handover_names(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<i64>,
+    Query(p): Query<PathIn>,
+) -> ApiResult<Json<Vec<String>>> {
+    let c = code::of_handover(&app, id).await?;
+    Ok(Json(
+        code::run(c, move |c| code::names_in(c, &p.path)).await?,
+    ))
 }

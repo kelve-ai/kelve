@@ -17,6 +17,7 @@ pub mod hosted;
 pub mod instructions;
 pub mod learn;
 pub mod md;
+pub mod names;
 pub mod problems;
 pub mod redact;
 pub mod sitting;

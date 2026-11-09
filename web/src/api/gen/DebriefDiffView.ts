@@ -12,7 +12,8 @@ export type DebriefDiffView = { path: string,
  */
 lang: string | null, 
 /**
- * `new`, `changed`, `deleted` or `your edit`.
+ * `new`, `changed`, `deleted` or `your edit`, or `unchanged` for a file
+ * the work didn't change, from the repository as it was handed over.
  */
 kind: string, 
 /**

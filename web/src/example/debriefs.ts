@@ -9,7 +9,7 @@
 // debrief, to try. What's done in them changes only what the page shows.
 
 import type {
-  CaughtView, DebriefChangeView, DebriefDiffView, DebriefFolder, DebriefLine, DebriefLineKind, DebriefView,
+  CaughtView, CodeFound, CodePlaces, DebriefChangeView, DebriefDiffView, DebriefFolder, DebriefLine, DebriefLineKind, DebriefView,
   DecisionView, EarlierWork, HomeNext, HomeView, IdeaView, SendLine, TaughtPart, TeachingView, TimelineItem, UsedPart,
 } from '../api/types'
 import { EXAMPLE_FIRST } from './agent'
@@ -578,13 +578,15 @@ const FILES: Record<string, Omit<DebriefDiffView, 'path'>> = {
   'src/fetch.rs': {
     lang: 'rust', kind: 'changed', shown: true,
     lines: [
-      fold(35), C(36, 'pub enum FetchError {'), C(37, '    Timeout,'), C(38, '    Connection(io::Error),'), C(39, '    Status(u16),'), A(40, '    GaveUp,'), C(41, '}'), fold(17),
+      fold(17), C(18, '/// One request, one answer: no retrying here.'), C(19, 'pub fn download(url: &str) -> Result<Body, FetchError> {'),
+      C(20, '    let response = http::get(url).map_err(FetchError::Connection)?;'), C(21, '    Ok(response.into_body())'), C(22, '}'), fold(13),
+      C(36, 'pub enum FetchError {'), C(37, '    Timeout,'), C(38, '    Connection(io::Error),'), C(39, '    Status(u16),'), A(40, '    GaveUp,'), C(41, '}'), fold(17),
       ...CODE.d1, fold(412),
       C(479, 'impl fmt::Display for FetchError {'), C(480, '    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {'), C(481, '        match self {'),
       A(482, '            FetchError::GaveUp => write!(f, "fetch tried 5 times and gave up. Check your connection, then try again."),'),
       C(483, '            FetchError::Timeout => write!(f, "The server took too long to answer."),'), fold(157),
     ],
-    notes: [{ at: 9, n: 1, title: 'Retry only failures that might pass next time', status: 'researchReady', approach: false }],
+    notes: [{ at: 15, n: 1, title: 'Retry only failures that might pass next time', status: 'researchReady', approach: false }],
   },
   'src/retry.rs': {
     lang: 'rust', kind: 'new', shown: true,
@@ -637,6 +639,25 @@ const FILES: Record<string, Omit<DebriefDiffView, 'path'>> = {
     ],
     notes: [],
   },
+  'src/clock.rs': {
+    lang: 'rust', kind: 'new', shown: true,
+    lines: [
+      A(1, '//! Time, and a little randomness, with no crate.'), A(2, ''), A(3, 'use std::time::{SystemTime, UNIX_EPOCH};'), A(4, ''),
+      A(5, '/// A number from `low` up to, but not including, `high`.'), A(6, 'pub fn random_between(low: u64, high: u64) -> u64 {'),
+      A(7, '    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();'), A(8, '    low + now.subsec_nanos() as u64 % (high - low).max(1)'), A(9, '}'), fold(9),
+    ],
+    notes: [],
+  },
+  // A file the work didn't change, for going to a name defined in it.
+  'src/http.rs': {
+    lang: 'rust', kind: 'unchanged', shown: true,
+    lines: [
+      C(1, '//! One request over HTTP, and its answer.'), C(2, ''), C(3, 'use std::io;'), C(4, ''), C(5, 'use crate::fetch::Response;'), C(6, ''),
+      C(7, '/// Sends a GET request for `url` and waits for the whole answer.'), C(8, 'pub fn get(url: &str) -> io::Result<Response> {'),
+      C(9, '    let stream = connect(url)?;'), C(10, '    Response::read_from(stream)'), C(11, '}'),
+    ],
+    notes: [],
+  },
   'README.md': {
     lang: 'markdown', kind: 'changed', shown: true,
     lines: [fold(41), C(42, '## Options'), C(43, ''), L(44, 'removed', 'fetch gives up on the first failure.'), A(44, 'When a download fails because of the network or the server, fetch tries'), A(45, 'again, up to 5 times, waiting longer each time.'), C(46, ''), fold(20)],
@@ -650,4 +671,81 @@ export function exampleDiff(path: string): DebriefDiffView {
   const f = FILES[path] ?? (under ? FILES[under[1]] : undefined)
   if (f) return { path, ...f }
   return { path, lang: null, kind: 'new', shown: true, lines: [A(1, `// ${path}`), fold(40)], notes: [] }
+}
+
+// ---------------------------------------------------------------- exploring the example's code
+
+/** What the example's Rust defines, found as kelve finds it (`core::names`), for the few lines it has. */
+const DEFINES = /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async|const|unsafe)\s+)*(fn|struct|enum|trait|type|const|static|mod)\s+([A-Za-z_]\w*)/
+const DEFINES_WHAT: Record<string, string> = { fn: 'function', struct: 'type', enum: 'type', trait: 'type', type: 'type', const: 'constant', static: 'constant', mod: 'module' }
+
+const liveLines = (f: Omit<DebriefDiffView, 'path'>) => f.lines.filter((l) => l.kind !== 'removed' && l.kind !== 'fold' && l.n !== null)
+
+function exampleDefs(): Array<{ name: string; kind: string; line: number; path: string }> {
+  return Object.entries(FILES).flatMap(([path, f]) => liveLines(f).flatMap((l) => {
+    const m = DEFINES.exec(l.text)
+    return m ? [{ name: m[2], kind: DEFINES_WHAT[m[1]], line: l.n ?? 0, path }] : []
+  }))
+}
+
+/** The places the letters match, in order, case aside: none if they don't all. */
+function lettersIn(query: string, text: string): number[] | null {
+  // A file's own name first, then its whole path.
+  const own = text.lastIndexOf('/') + 1
+  return (own > 0 && lettersFrom(query, text, own)) || lettersFrom(query, text, 0)
+}
+
+function lettersFrom(query: string, text: string, start: number): number[] | null {
+  const t = text.toLowerCase()
+  const out: number[] = []
+  let from = start
+  for (const c of query.toLowerCase().replace(/\s/g, '')) {
+    const i = t.indexOf(c, from)
+    if (i < 0) return null
+    out.push(i)
+    from = i + 1
+  }
+  return out
+}
+
+const inChange = (path: string) => FILES[path]?.kind !== 'unchanged'
+
+export function exampleFind(query: string): CodeFound {
+  const files = Object.keys(FILES).flatMap((path) => {
+    const hits = lettersIn(query, path)
+    const f = FILES[path]
+    const added = f.lines.filter((l) => l.kind === 'added' || l.kind === 'yours').length
+    const removed = f.lines.filter((l) => l.kind === 'removed').length
+    return hits ? [{ path, name: null, kind: null, line: null, changed: inChange(path), added, removed, hits }] : []
+  })
+  const names = exampleDefs().flatMap((d) => {
+    const hits = lettersIn(query, d.name)
+    return hits ? [{ path: d.path, name: d.name, kind: d.kind, line: d.line, changed: inChange(d.path), added: 0, removed: 0, hits }] : []
+  })
+  // Letters in a file's own name first, as kelve ranks them.
+  const own = (f: { path: string; hits: number[] }) => Number(f.hits[0] <= f.path.lastIndexOf('/'))
+  files.sort((a, b) => own(a) - own(b))
+  return { found: [...files.filter((f) => f.changed), ...names, ...files.filter((f) => !f.changed)], whole: true }
+}
+
+export function examplePlaces(name: string, path: string, uses: boolean): CodePlaces {
+  const under = /^(\d+\/)/.exec(path)?.[1] ?? ''
+  const defs = exampleDefs().filter((d) => d.name === name)
+  const at = (text: string) => [...text.matchAll(new RegExp(`(?<![\\w$])${name.replace(/[$]/g, '\\$')}(?![\\w$])`, 'g'))].map((m) => m.index ?? 0)
+  const places = Object.entries(FILES).flatMap(([p, f]) => liveLines(f).flatMap((l) => {
+    const d = defs.find((x) => x.path === p && x.line === l.n)
+    if (!uses && !d) return []
+    const where = at(l.text)
+    if (!where.length) return []
+    return [{ path: `${under}${p}`, line: l.n ?? 0, text: l.text, lang: f.lang, kind: f.kind, defines: d?.kind ?? null, at: where }]
+  }))
+  places.sort((a, b) => Number(!a.defines) - Number(!b.defines) || Number(a.kind === 'unchanged') - Number(b.kind === 'unchanged') || a.path.localeCompare(b.path) || a.line - b.line)
+  return { name, places, total: places.length, files: new Set(places.map((p) => p.path)).size, whole: true }
+}
+
+export function exampleNames(path: string): string[] {
+  const own = FILES[path] ?? FILES[path.replace(/^\d+\//, '')]
+  if (!own) return []
+  const defined = new Set(exampleDefs().map((d) => d.name))
+  return [...new Set(liveLines(own).flatMap((l) => l.text.match(/[A-Za-z_]\w*/g) ?? []))].filter((w) => defined.has(w)).sort()
 }

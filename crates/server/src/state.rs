@@ -44,6 +44,8 @@ pub struct App {
     working: std::sync::atomic::AtomicUsize,
     /// When a tab last said it's open, and what's handed over for one to show.
     tabs: std::sync::Mutex<Tabs>,
+    /// The repositories read for exploring the code beside a debrief.
+    pub code: crate::code::Indexes,
 }
 
 /// The tabs kelve has open in the person's browser, as far as it can tell. A
@@ -123,6 +125,7 @@ impl App {
             hand_off: OnceLock::new(),
             working: std::sync::atomic::AtomicUsize::new(0),
             tabs: std::sync::Mutex::default(),
+            code: crate::code::Indexes::default(),
         }))
     }
 

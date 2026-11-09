@@ -8,6 +8,7 @@ pub mod agent;
 pub mod agent_loop;
 pub mod api;
 pub mod auth;
+pub mod code;
 pub mod config;
 pub mod counts;
 pub mod crypto;

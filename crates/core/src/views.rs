@@ -1147,7 +1147,8 @@ pub struct DebriefDiffView {
     pub path: String,
     /// Its language, for colouring it.
     pub lang: Option<String>,
-    /// `new`, `changed`, `deleted` or `your edit`.
+    /// `new`, `changed`, `deleted` or `your edit`, or `unchanged` for a file
+    /// the work didn't change, from the repository as it was handed over.
     pub kind: String,
     /// Whether kelve shows it: not when it's a secret, a lockfile or not text.
     pub shown: bool,
@@ -1156,6 +1157,73 @@ pub struct DebriefDiffView {
     pub lines: Vec<DebriefLine>,
     /// The decisions in it, each beside its first line.
     pub notes: Vec<DiffNote>,
+}
+
+/// What finding a file or a name beside a debrief found, best first: this
+/// change's files, then the names defined in it and the repository, then the
+/// repository's other files.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CodeFound {
+    pub found: Vec<CodeHit>,
+    /// Whether the rest of the repository was searched, not only the change.
+    pub whole: bool,
+}
+
+/// A file or a name, found.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CodeHit {
+    pub path: String,
+    /// The name, for a name defined there; none for a file.
+    pub name: Option<String>,
+    /// What the name is: `function`, `type`, `constant`, `variable` or `module`.
+    pub kind: Option<String>,
+    /// The line it's defined on, from 1.
+    pub line: Option<u32>,
+    /// Whether the file is in the change, and what changed in it.
+    pub changed: bool,
+    pub added: u32,
+    pub removed: u32,
+    /// Where the letters matched, by character, in the name or else the path.
+    pub hits: Vec<u32>,
+}
+
+/// The places a name is, as a list to step through: where it's defined,
+/// then where it's used.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CodePlaces {
+    pub name: String,
+    pub places: Vec<CodePlace>,
+    /// How many places there are in all, listed or not, and in how many files.
+    pub total: u32,
+    pub files: u32,
+    /// Whether the rest of the repository was searched, not only the change.
+    pub whole: bool,
+}
+
+/// A line a name is in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CodePlace {
+    pub path: String,
+    pub line: u32,
+    /// The line, as it reads.
+    pub text: String,
+    /// Its file's language, for colouring it.
+    pub lang: Option<String>,
+    /// Its file, as the change view says it: `new`, `changed`, `deleted`,
+    /// `your edit`, or `unchanged` for one the work didn't change.
+    pub kind: String,
+    /// What it defines here, when it's where the name is defined.
+    pub defines: Option<String>,
+    /// Where the name is in the line, by character.
+    pub at: Vec<u32>,
 }
 
 /// A decision, in the change view's margin.

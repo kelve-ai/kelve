@@ -88,6 +88,57 @@
 .nt-w{color:var(--soft)}
 .vw-add{flex:none;padding:8px 20px;border-top:1px solid var(--rule);display:flex;justify-content:flex-end}
 .noshow{margin:0;padding:24px 20px;font-size:15px;line-height:23px;color:var(--soft)}
+/* Exploring the code (boards CodeFind, CodeDefinition and CodeUses): ⌘P's
+   box over the pane, written in as a page is, a name's places as a list, and
+   what you can do with a name, beside it */
+.qf-scr{position:absolute;inset:0;z-index:20;background:rgba(var(--shadow),.10)}
+.qf{position:absolute;z-index:21;left:16px;right:16px;top:12px;max-height:calc(100% - 40px);display:flex;flex-direction:column;border-radius:14px;background:var(--page);box-shadow:0 0 0 1px var(--rule),0 24px 60px -20px rgba(var(--shadow),.45);overflow:hidden}
+.qf-in{all:unset;box-sizing:border-box;flex:none;width:100%;padding:16px 20px 14px;font-size:19px;line-height:28px;color:var(--ink);border-bottom:1px solid var(--rule);caret-color:var(--accent)}
+.qf-in::placeholder{color:var(--quiet)}
+.qf-l{overflow-y:auto;overscroll-behavior:contain;padding:6px 0;min-height:0}
+.qf-r{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:14px;padding:7px 20px;font-size:14.5px;line-height:21px;cursor:pointer}
+.qf-r.on{background:var(--well)}
+.qf-r .w{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
+.qf-r b{font-weight:inherit;color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:1.5px;text-underline-offset:4px}
+.qf-r .fn{font-weight:600;color:var(--ink)}
+.qf-r .dir{margin-left:8px;font-size:13px;color:var(--quiet)}
+.qf-r .nm{font-family:var(--mono);font-size:13.5px;color:var(--ink)}
+.qf-r .where{margin-left:10px;font-size:13px;color:var(--quiet)}
+.qf-r .ct{font-family:var(--mono);font-size:12px;white-space:nowrap}
+.qf-r .kd{font-size:12.5px;color:var(--quiet);white-space:nowrap}
+.qf-sep{height:1px;margin:6px 20px;background:var(--rule)}
+.qf-none{margin:0;padding:16px 20px 18px;font-size:14.5px;line-height:22px;color:var(--ink-2)}
+.qf-ft{flex:none;display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 20px 12px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--quiet)}
+.qf-ft kbd,.ul-keys kbd{all:unset;font-family:var(--mono);font-size:11px;font-weight:500;margin-right:5px}
+.qf-ft .only{flex-basis:100%;color:var(--ink-2)}
+.wa{position:fixed;z-index:30;display:flex;align-items:center;gap:4px;padding:5px;border-radius:11px;background:var(--page);box-shadow:0 0 0 1px var(--rule),0 12px 30px -12px rgba(var(--shadow),.35);white-space:nowrap}
+.wa button{all:unset;cursor:pointer;padding:5px 10px;border-radius:7px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink)}
+.wa button:hover,.wa button:focus-visible{background:var(--well)}
+.wa kbd{all:unset;font-family:var(--mono);font-size:11px;font-weight:500;color:var(--quiet);margin-left:6px}
+.wa .sp{width:1px;align-self:stretch;margin:4px 2px;background:var(--rule)}
+.wa.say{margin:0;width:min(420px,calc(100vw - 24px));white-space:normal;padding:10px 14px;font-size:13.5px;line-height:20px;color:var(--ink-2)}
+.vw-under{position:fixed;z-index:30;height:1.5px;background:var(--accent);pointer-events:none}
+.vw-s.to{cursor:pointer}
+/* ⌘P works while writing too, so its key shows then as well, and plainly enough to read */
+.vw kbd.fk{opacity:1}
+.vw-step{font-size:12.5px;font-weight:600;color:var(--ink);white-space:nowrap}
+.ul{padding:18px 0 40px}
+.ul-h{margin:0 18px;font-size:16px;line-height:24px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+.ul-h code{font-family:var(--mono);font-size:.88em;font-weight:500;padding:1px 6px;border-radius:6px;background:var(--well)}
+.ul-s{margin:4px 18px 6px;font-size:13px;line-height:20px;color:var(--quiet)}
+.ul-f{display:flex;align-items:baseline;gap:10px;padding:16px 18px 6px 14px}
+.ul-f .p{font-family:var(--mono);font-size:12px;line-height:18px;color:var(--ink-2);overflow-wrap:anywhere;min-width:0}
+.ul-f .wd{font-size:12.5px;color:var(--quiet)}
+.ul-r{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:48px minmax(0,1fr) auto;width:100%;font-family:var(--mono);font-size:13px;line-height:24px;font-weight:450;color:var(--code);box-shadow:inset 3px 0 0 transparent}
+.ul-r .num{text-align:right;padding-right:14px;font-size:11.5px;color:var(--line-n)}
+.ul-r .x{margin:0;font:inherit;color:inherit;white-space:pre;overflow:hidden;text-overflow:ellipsis;padding-right:10px}
+.ul-r .df{padding-right:16px;font-family:var(--sans);font-size:12px;font-weight:600;color:var(--quiet)}
+.ul-r:hover{background:var(--well)}
+.ul-r.on{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
+.ul-r.on .num{color:var(--accent-ink);font-weight:600}
+mark.nm{color:inherit;background:var(--accent-tint);border-radius:3px;box-shadow:0 0 0 1px var(--accent-edge)}
+.ul-more{margin:14px 18px 0;font-size:13px;line-height:20px;color:var(--quiet)}
+.ul-keys{display:flex;gap:16px;margin:20px 18px 0;font-size:12.5px;color:var(--quiet)}
 .hand{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:18px clamp(20px,3vw,40px) 16px;border-bottom:1px solid var(--rule)}
 .hand-t{display:flex;flex-direction:column;gap:4px;margin-right:auto}
 .hand h1{margin:0;font-size:26px;line-height:32px;font-weight:700;letter-spacing:-.02em}
