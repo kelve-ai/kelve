@@ -799,6 +799,30 @@ pub async fn tracks(app: &Shared) -> ApiResult<Vec<SkillTrack>> {
             }
         })
         .collect();
+    // The kind of work chosen first has its track from the start, before
+    // anything's taught in it.
+    if let Some(work) = app.settings().first_skill.as_deref().and_then(WorkKind::of)
+        && !out
+            .iter()
+            .any(|t| t.work.as_deref() == Some(work.name()) || t.skill == work.name())
+    {
+        let tasks = first_skill::has_tasks(work);
+        let holds = if tasks {
+            u32::try_from(held_on(&all, work).len()).unwrap_or(u32::MAX)
+        } else {
+            0
+        };
+        out.push(SkillTrack {
+            skill: work.name().to_string(),
+            title: work.label().to_string(),
+            work: tasks.then(|| work.name().to_string()),
+            holds,
+            needs,
+            ready: tasks && holds >= needs,
+            scored: false,
+            line: first_skill::track_line(holds, tasks, false),
+        });
+    }
     out.sort_by(|a, b| {
         b.work
             .is_some()

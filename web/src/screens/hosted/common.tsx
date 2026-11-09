@@ -33,6 +33,9 @@ export function timesIn(superiority: number): string {
   return 'about as often as not'
 }
 
+/** A score's gain as it's said everywhere: "+18%". */
+export const pctOf = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}%`
+
 /** "November 2026". */
 export const monthOf = (at: string) => new Date(at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 

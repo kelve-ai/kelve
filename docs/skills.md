@@ -447,12 +447,12 @@ Checks cost runs of your agent, so kelve batches them, says roughly what a check
 
 **Verified.** On kelve's hosted service, on shared tasks nobody sees in advance. This is the number you can show anyone.
 
-1. You choose a kind of work, an agent and a model.
-2. Your skills go to the service, with secrets and paths stripped first.
+1. Once three parts hold in a skill with verified tasks, you choose what pays (your Claude subscription, or an Anthropic, OpenAI, Google or OpenRouter key), then the model, your agent's own first; the agent follows from the model. You see what it costs before anything goes.
+2. The parts that held on that kind of work go to the service, as one skill named for it, with secrets and paths stripped first.
 3. The service runs the standard agent and the agent with your skills, on the same model, on secret tasks of that kind. Hidden tests check each run, and a fixed judge scores the rest.
-4. It publishes the result, dated: how often yours did better ("on any of these tasks, yours does better about 3 times in 4"), the gain in expert points with its interval, the tasks made better and worse, what the runs cost against the standard agent's, and whether the gain clears what a placebo skill gains on the bank. The squares are a picture, not the verdict: a test over every task is.
+4. It publishes the result, dated, as a percentage with the agent and model it ran on ("+18% on verified Rust tasks, with Claude Code on Opus 5.5, November 2026"): the gain in expert points, with its interval, the tasks made better and worse, what the runs cost against the standard agent's, and whether the gain clears what a placebo skill gains on the bank. The squares are a picture, not the verdict: a test over every task is.
 
-**A score is of your agent, not of a skill.** All your skills go, as your agent has them, and kelve's hook hands them over in the run as it does at home. The kind of work you choose only picks the tasks. So what you call your skills changes nothing: two people with differently named skills run the same tasks, scored the same way. It also tests what matters: whether your skills reach the agent and help, not whether one file reads well.
+**A score is of what held, on one agent and model.** Not every skill goes, nor skills by name: the parts that held on that kind of work (checked on your past tasks in Rust files, say, or followed in your own Rust work), whatever skill they're in, as one skill named for the kind, so kelve's hook hands it over in the run as the agent works on that kind of file. So what you call your skills changes nothing, unrelated skills don't distract the run, and no more of yours goes than it needs. It's shown, exactly, before it goes. A skill can have a score on several models, each its own, with its model and date.
 
 **What you're told about the tasks:** everything but the tasks themselves. For each kind of work:
 - what the tasks are like, for example "Rust: command-line tools, libraries, and fixing bugs in code that already exists";
@@ -559,7 +559,7 @@ kelve's hosted service already runs the shared graph, at `graph.kelve.ai`, from 
 
 **A run, step by step:**
 
-1. kelve sends all your skills, with secrets and paths stripped, with the kind of work, agent and model you chose. The service checks them as it does an entry today, and turns away skills that name tasks from the bank.
+1. kelve sends the parts that held on the kind of work, as one skill, with secrets and paths stripped, with the kind of work, agent and model you chose, and what pays. The service checks them as it does an entry today, and turns away skills that name tasks from the bank.
 2. Each task runs in its own sealed container: the agent, run without anyone at the keyboard, with your skills in its skills folder and kelve's hook handing them over as at home, the task's starting folder, and a limit on time and spend. It can reach the model provider and nothing else.
 3. When the agent's done, the hidden tests are put in for the first time, in a fresh container, and run. The judge scores what the tests can't.
 4. Each task runs more than once, to smooth out chance. The gain is how many tasks your agent did better than the standard one, and the hidden tests each passed.

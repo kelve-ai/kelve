@@ -17,7 +17,7 @@ import { Character } from '../../ui/Character'
 import { NOT_A_LOGIN, useToast } from '../../ui/kit'
 import { madeOf } from '../../ui/pixels'
 import { useLoad } from '../../useLoad'
-import { SignInSheet, monthOf, send, shortLink, useHosted } from '../hosted/common'
+import { SignInSheet, monthOf, pctOf, send, shortLink, useHosted } from '../hosted/common'
 import { AddressInPlace, addressOf } from '../hosted/Run'
 import { useAgentLoad } from './looks'
 
@@ -39,9 +39,6 @@ function remember(key: string) {
     // Nothing kept: it's asked again next time.
   }
 }
-
-/** A gain as the score says it: "+18%". */
-export const pctOf = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}%`
 
 /** "3 parts hold". */
 const holdWords = (n: number) => (n === 0 ? 'None hold yet' : n === 1 ? '1 part holds' : `${n} parts hold`)
@@ -687,7 +684,7 @@ function RunStep({ work, holds, as, onClose, onStarted }: { work: string; holds:
       </p>
       <ul className="opts" role="radiogroup" aria-labelledby="ya-pays">
         {o.payers.map((p) => (
-          <li key={p.payer} className={p.payer === choice?.payer ? 'on' : undefined}>
+          <li key={p.payer} role="none" className={p.payer === choice?.payer ? 'on' : undefined}>
             <button
               type="button"
               role="radio"
@@ -757,7 +754,7 @@ function RunStep({ work, holds, as, onClose, onStarted }: { work: string; holds:
                       </li>,
                     ]
                   : []),
-                <li key={m.model} className={m.model === pick?.model ? 'on' : undefined}>
+                <li key={m.model} role="none" className={m.model === pick?.model ? 'on' : undefined}>
                   <button
                     type="button"
                     role="radio"

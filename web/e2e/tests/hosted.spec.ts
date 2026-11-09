@@ -1,12 +1,16 @@
-// kelve.ai from the app, against the stand-in service: signing in from Your
-// agent, a verified run from what goes to its score, sharing it at its own
-// link and taking it down, choosing the page's address and publishing the
-// page, the page and its scores on Your agent, and the account in settings,
-// down to deleting it.
+// kelve.ai from the app, against the stand-in service (board LoopYourAgent):
+// three Rust parts that hold make Rust ready; signing in from Your agent;
+// the run's step, what pays first, then the model, the agent following, what
+// it costs and exactly what goes, only the parts that held; the run going,
+// and its score arriving as a percentage with its agent, model and month;
+// giving the agent a page, its address chosen in place; each score's row
+// with its image and whether it's on the page; another model's score; and
+// the account in settings, down to deleting it.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { me, noSkills, signIn, world } from '../world'
 
 /** Tells the stand-in service something, as a test can. */
@@ -15,29 +19,53 @@ async function standIn(what: Record<string, unknown>) {
   expect(res.ok).toBeTruthy()
 }
 
-/** The person's skills: one the stand-in's runs come out better with. */
-function skills() {
-  const dir = world().skillsDir
-  for (const [name, text] of [
-    ['rust', '---\nname: rust\ndescription: How you like Rust.\n---\n# Rust\n'],
-    ['standin-expert', '---\nname: standin-expert\ndescription: Does it well.\n---\n'],
-  ]) {
-    mkdirSync(join(dir, name), { recursive: true })
-    writeFileSync(join(dir, name, 'SKILL.md'), text)
-  }
+/** Runs SQL on the test kelve's own store, as its checks would change it: what it prints. */
+function sql(statement: string): string {
+  const { dataDir } = world()
+  const db = readdirSync(dataDir).find((f) => f.endsWith('.db'))
+  if (!db) throw new Error('kelve has no store yet')
+  return execFileSync('sqlite3', ['-cmd', '.timeout 5000', join(dataDir, db), statement]).toString().trim()
+}
+
+/**
+ * The person's Rust skill, three parts of it holding: one the stand-in's
+ * runs come out better with, and one not checked, which never goes.
+ */
+async function rustHolds(page: Page) {
+  const dir = join(world().skillsDir, 'rust')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'SKILL.md'),
+    '---\nname: rust\ndescription: How Sam likes Rust. Use when writing Rust.\n---\n\n# Rust\n\n## How you like it\n\n### Errors are one enum\n\nWith a message for each.\n\n### Paths are PathBuf\n\nNever a String.\n\n### standin-expert\n\nThe way the expert does it.\n\n### Not checked yet\n\nNothing shows it holds.\n',
+  )
+  // kelve reads it as it's written; then its checks found three hold.
+  await page.goto('/#/skills/rust')
+  await expect(page.getByText('Not checked yet').first()).toBeVisible()
+  await expect.poll(() => sql("select count(*) from parts p join skills s on s.id = p.skill where s.name = 'rust' and p.removed_at is null")).toBe('4')
+  sql("update parts set state = 'works' where heading != 'Not checked yet' and skill = (select id from skills where name = 'rust')")
+}
+
+/** The run going now, as kelve knows it. */
+async function going(page: Page): Promise<string> {
+  let id = ''
+  await expect.poll(async () => (id = await page.evaluate(async () => ((await (await fetch('/api/hosted')).json()) as { going: string | null }).going ?? ''))).not.toBe('')
+  return id
 }
 
 // The skills it wrote go with it: other specs share this kelve.
 test.afterEach(() => noSkills())
 
-test('signing in and a verified run, to a score shared at its own link, then on your page', async ({ page }) => {
+test('three parts hold, then a verified run from what pays and the model, to a score on a page', async ({ page }) => {
   await me().hello()
   await signIn(page)
-  skills()
+  await rustHolds(page)
   // Each browser's run is the day's first.
   await standIn({ runs_a_day: 100 })
 
   await page.goto('/#/agent')
+  const rows = page.locator('.ya-rows')
+  await expect(rows.getByText('3 parts hold. Ready for a verified score.')).toBeVisible()
+  await expect(page.getByText('Rust is ready for a verified score')).toBeVisible()
   await page.getByRole('button', { name: 'Get a verified score' }).click()
   const sheet = page.getByRole('dialog', { name: 'Sign in to kelve.ai' })
   await expect(sheet).toContainText('Your work never leaves')
@@ -47,116 +75,100 @@ test('signing in and a verified run, to a score shared at its own link, then on 
   await expect(back.getByRole('heading', { name: 'You’re signed in' })).toBeVisible()
   await back.close()
 
-  // Signed in, the run comes first: an address is only for a page.
-  await expect(page).toHaveURL(/#\/agent\/score\/new$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Get a verified score' })).toBeVisible()
-  // A retired task of the kind, as an example: never a live one.
-  await page.getByRole('button', { name: 'See an example task' }).click()
-  const example = page.getByRole('region', { name: 'An example task' })
-  await expect(example).toContainText('Add a --name option to greet')
-  await expect(example.getByRole('listitem').filter({ hasText: 'src/main.rs' })).toBeVisible()
-  await expect(example).not.toContainText('tests/cli.rs')
-  await expect(example).toContainText('Hidden test')
-  await expect(example).toContainText('The judge')
-  await page.getByRole('button', { name: 'Hide the example' }).click()
-  await expect(example).toHaveCount(0)
-  await page.getByRole('button', { name: 'See exactly what goes' }).click()
-  await expect(page.getByText('standin-expert/SKILL.md')).toBeVisible()
-  await expect(page.getByText('Secrets and paths are taken out first.')).toBeVisible()
-  await page.getByRole('button', { name: 'Start the run' }).click()
+  // Signed in, the run's step: what pays first.
+  const step = page.getByRole('region', { name: 'Get a verified score for Rust' })
+  await expect(step).toBeVisible()
+  const pays = step.getByRole('radiogroup', { name: 'What pays?' })
+  for (const way of ['Your Claude subscription', 'An Anthropic key', 'An OpenAI key', 'A Google key', 'An OpenRouter key']) await expect(pays.getByRole('radio', { name: new RegExp(way) })).toBeVisible()
+  // The stand-in runs locally, so a subscription pays too: Claude models, in Claude Code.
+  await expect(pays.getByRole('radio', { name: /Your Claude subscription/ })).toHaveAttribute('aria-checked', 'true')
+  const models = step.getByRole('radiogroup', { name: 'Which model?' })
+  await expect(models.getByRole('radio', { name: /Sonnet 5\.6/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(step.getByText('Runs in Claude Code.')).toBeVisible()
+  await expect(step.getByText('About 36 runs of your agent on your Claude plan')).toBeVisible()
+  // OpenRouter pays for nearly every model: filtered as it's typed, an open model runs in OpenCode.
+  await pays.getByRole('radio', { name: /An OpenRouter key/ }).click()
+  await step.getByLabel('Filter models').fill('qwen')
+  await expect(models.getByRole('radio')).toHaveCount(1)
+  await expect(step.getByText('Runs in OpenCode.')).toBeVisible()
+  await expect(step.getByText('About $60 on your OpenRouter key')).toBeVisible()
+  // An Anthropic key, on Opus.
+  await pays.getByRole('radio', { name: /An Anthropic key/ }).click()
+  await models.getByRole('radio', { name: /Opus 5\.5/ }).click()
+  await expect(step.getByText('About $120 on your Anthropic key')).toBeVisible()
+  await expect(step.getByText('12 Rust tasks, each run 3 times with your parts and without them. It takes about 20 minutes.')).toBeVisible()
+  // Only the parts that held go, as one skill: exactly what goes, shown.
+  await expect(step.getByText(/^Only your 3 Rust parts that hold go/)).toBeVisible()
+  await step.getByRole('button', { name: 'See exactly what goes' }).click()
+  const goes = step.getByLabel(/^Exactly what goes: rust\/SKILL\.md$/)
+  await expect(goes).toContainText('### standin-expert')
+  await expect(goes).not.toContainText('Not checked yet')
 
-  // What pays: the stand-in runs locally, so a subscription can too, and
-  // it's estimated for that until another is chosen.
-  const start = page.getByRole('form', { name: 'Start the run' })
-  await expect(start.getByText('Your Claude subscription (from claude setup-token)')).toBeVisible()
-  await expect(start.getByText(/of your agent on your Claude plan\./)).toBeVisible()
-  await start.getByText('An API key', { exact: true }).click()
-  await expect(start.getByText('About $60 on your Anthropic key.')).toBeVisible()
-  const key = start.getByLabel('Your Anthropic API key')
+  // The key: asked for, told apart from a token, turned away when the provider won't take it.
+  const start = step.getByRole('button', { name: 'Start the run' })
+  await start.click()
+  await expect(step.getByRole('alert')).toContainText('Paste your Anthropic key first.')
+  const key = step.getByLabel('Your Anthropic API key')
   await key.fill('sk-ant-oat01-not-a-key')
-  await start.getByRole('button', { name: 'Start the run' }).click()
-  await expect(start.getByRole('alert')).toContainText('That’s a subscription token, not an API key.')
+  await start.click()
+  await expect(step.getByRole('alert')).toContainText('That’s a subscription token, not an API key.')
   await key.fill('sk-ant-api03-wrong')
-  await start.getByRole('button', { name: 'Start the run' }).click()
-  await expect(start.getByRole('alert')).toContainText('Anthropic didn’t accept that key.')
+  await start.click()
+  await expect(step.getByRole('alert')).toContainText('Anthropic didn’t accept that key.')
   await key.fill('sk-test-e2e')
-  await start.getByRole('button', { name: 'Start the run' }).click()
+  await key.press('Enter')
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Your agent is doing Rust tasks' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Cancel the run' })).toBeVisible()
-  const run = decodeURIComponent(page.url().split('/').pop() ?? '')
-  // Paused for the Claude plan's limit: the page says so, and when it goes on.
+  // Going: real progress, and what it runs as.
+  await expect(page.getByText(/^Running verified Rust tasks with Claude Code on Opus 5\.5: \d+ of 12, with your 3 parts and without them\.$/)).toBeVisible()
+  const run = await going(page)
   await standIn({ pause: { run, minutes: 90 } })
-  await expect(page.getByText('Paused: your Claude plan reached its limit. It goes on by itself at')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/^Paused: your Claude plan reached its limit\./)).toBeVisible({ timeout: 15_000 })
   await standIn({ finish: run })
 
-  await expect(page.getByText('Better at Rust than a standard agent')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByLabel('Your score')).toContainText('times in')
-  await expect(page.getByText(/^Verified on Sonnet 5\.6, /)).toBeVisible()
-  await expect(page.getByText(/Better on 10 tasks, the same on 1, worse on 1\./)).toBeVisible()
+  // The score arrives: a percentage, with its agent, model and month, and only two choices.
+  await expect(page.locator('.ya-score')).toHaveText('+15% on verified Rust tasks', { timeout: 15_000 })
+  await expect(page.getByText(/^With Claude Code on Opus 5\.5, against the same agent and model without your Rust skill\. kelve Rust tasks v1, /)).toBeVisible()
+  await expect(rows.getByText('Claude Code on Opus 5.5')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Not now' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy image' })).toHaveCount(0)
 
-  // Shared in one step, the address chosen in the sentence: it's filled in
-  // from the agent's name, checked as it's typed, and taken as it's shared.
+  // A page: its address chosen in place, checked as it's typed.
+  await page.getByRole('button', { name: 'Give your agent a page' }).click()
   const address = page.getByLabel('Your agent’s page’s address')
   await address.fill('alex')
   await expect(page.getByRole('status').filter({ hasText: 'Someone has that one.' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'alex-agent' })).toBeVisible()
   await address.fill('sam')
   await expect(page.getByText('You can have that one.')).toBeVisible()
-  await page.getByRole('button', { name: 'Share', exact: true }).click()
-  await expect(page.getByText(/^Shared at .*\/@sam\.$/)).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open your page' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Post on X' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Teach it what it still gets wrong →' })).toBeVisible()
-  await page.getByRole('button', { name: 'Take it down' }).click()
-  await expect(page.getByText('Taken down.', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Share it again' }).click()
-  await expect(page.getByText(/^Share it at kelve\.ai\/@sam/)).toBeVisible()
-  await page.getByRole('button', { name: 'Share', exact: true }).click()
-  await expect(page.getByText(/^Shared at .*\/@sam\.$/)).toBeVisible()
+  await page.getByRole('button', { name: 'Give it this page' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /^Your agent’s page is live at .*\/@sam$/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /\/@sam$/ })).toBeVisible()
 
-  // Your agent: the address under its name, the score in step 4, and every
-  // score with one switch each.
-  await page.goto('/#/agent')
-  await expect(page.getByText(/\/@sam$/).first()).toBeVisible()
-  const scores = page.getByRole('region', { name: 'Every score' })
-  await expect(scores.getByRole('link', { name: 'Rust' })).toBeVisible()
-  const shared = scores.getByRole('switch', { name: /Rust on Sonnet 5\.6, shared/ })
-  await expect(shared).toHaveAttribute('aria-checked', 'true')
-  await shared.click()
-  await expect(shared).toHaveAttribute('aria-checked', 'false')
-  await shared.click()
-  await expect(shared).toHaveAttribute('aria-checked', 'true')
-  // Everything down at once: the page, and every score's link.
-  await page.getByRole('button', { name: 'Take everything down' }).click()
-  await page.getByRole('button', { name: 'Take everything down' }).click()
-  await expect(shared).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByRole('button', { name: 'Share your page again' })).toBeVisible()
+  // Live: each score a row with its image and whether it's on the page.
+  const onPage = rows.getByRole('button', { name: 'On your page' })
+  await expect(onPage).toHaveAttribute('aria-pressed', 'true')
+  const save = rows.getByRole('link', { name: 'Save image' })
+  await expect(save).toHaveAttribute('download', 'kelve-rust-opus-5-5.png')
+  const href = (await save.getAttribute('href')) ?? ''
+  expect(await page.evaluate(async (at) => (await fetch(at)).headers.get('content-type'), href)).toBe('image/png')
+  await expect(rows.getByRole('button', { name: 'Copy image' })).toBeVisible()
+  await onPage.click()
+  await expect(rows.getByRole('button', { name: 'Not on your page' })).toHaveAttribute('aria-pressed', 'false')
+  await rows.getByRole('button', { name: 'Not on your page' }).click()
+  await expect(rows.getByRole('button', { name: 'On your page' })).toHaveAttribute('aria-pressed', 'true')
 
-  // Another run, with scores already. Gone from its page, it can be got back
-  // to from Your agent and from settings.
-  await page.getByRole('link', { name: 'Get another score' }).click()
-  await page.getByRole('button', { name: 'Start the run' }).click()
-  const again = page.getByRole('form', { name: 'Start the run' })
-  await again.getByText('An API key', { exact: true }).click()
-  await again.getByRole('button', { name: 'Start the run' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Your agent is doing Rust tasks' })).toBeVisible()
-  const second = decodeURIComponent(page.url().split('/').pop() ?? '')
-  await page.goto('/#/agent')
-  await page.getByRole('link', { name: 'See how it’s going' }).click()
-  await expect(page).toHaveURL(new RegExp(`#/agent/score/${second}$`))
-  await page.goto('/#/settings/account')
-  await page.getByRole('link', { name: 'See how it’s going' }).click()
-  await expect(page).toHaveURL(new RegExp(`#/agent/score/${second}$`))
-  // It finishes with no one on its page: Your agent knows, and so does home.
-  await page.goto('/#/settings/agent')
-  await standIn({ finish: second })
-  await page.goto('/#/agent')
-  await page.reload()
-  await expect(page.getByRole('link', { name: 'Get another score' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'See how it’s going' })).toHaveCount(0)
-  await page.goto('/#/')
-  await expect(page.getByRole('region', { name: 'What happened' }).getByText('A verified run on Rust tasks, on Sonnet 5.6')).toHaveCount(2)
+  // Another model: the same step, the key kept; a row of its own.
+  await rows.getByRole('button', { name: 'Score Rust on another model' }).click()
+  await expect(pays.getByRole('radio', { name: /An Anthropic key/ })).toHaveAttribute('aria-checked', 'true')
+  await models.getByRole('radio', { name: /Sonnet 5\.6/ }).click()
+  await expect(step.getByText('About $60 on your Anthropic key')).toBeVisible()
+  await step.getByRole('button', { name: 'Start the run' }).click()
+  await standIn({ finish: await going(page) })
+  await expect(rows.getByText('Claude Code on Sonnet 5.6')).toBeVisible({ timeout: 15_000 })
+  await expect(rows.getByText('Claude Code on Opus 5.5')).toBeVisible()
+
+  // The page down; its address stays.
+  await page.getByRole('button', { name: 'Take the page down' }).click()
+  await expect(page.getByRole('link', { name: /\/@sam$/ })).toHaveCount(0)
 
   // The account in settings: the key kept, then forgotten; then the account deleted.
   await page.goto('/#/settings/account')
@@ -167,18 +179,18 @@ test('signing in and a verified run, to a score shared at its own link, then on 
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.getByRole('button', { name: 'Delete my account and page' }).click()
   await expect(page.getByRole('button', { name: 'Sign in to kelve.ai' })).toBeVisible()
+  sql("update parts set state = 'unchecked' where skill = (select id from skills where name = 'rust')")
 })
 
 test('every kelve.ai screen keeps no one out', async ({ page }) => {
-  // 28 screens, each read whole for what keeps people out: webkit needs longer than one test's minute.
+  // 34 screens, each read whole for what keeps people out: webkit needs longer than one test's minute.
   test.setTimeout(150_000)
   const { AxeBuilder } = await import('@axe-core/playwright')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const path of ['agent', 'agent?as=going', 'agent?as=signed-out', 'agent?as=sign-in', 'agent/address?as=taken', 'agent/score/new?as=confirm', 'agent/score/new?as=subscription', 'agent/score/2', 'agent/score/4', 'agent/score/1', 'agent/score/3', 'settings/account', 'settings/account?as=going', 'settings/account?as=signed-out']) {
+  for (const path of ['agent', 'agent?as=new', 'agent?as=three-hold', 'agent?as=pays-subscription', 'agent?as=pays-openrouter', 'agent?as=filtering', 'agent?as=running', 'agent?as=score', 'agent?as=sign-in', 'agent/address?as=taken', 'agent/score/2', 'agent/score/4', 'agent/score/1', 'agent/score/3', 'settings/account', 'settings/account?as=going', 'settings/account?as=signed-out']) {
     for (const theme of ['light', 'dark']) {
       await page.goto(`/?${theme}${path}#/example/${path}${path.includes('?') ? '&' : '?'}theme=${theme}`)
       await expect(page.locator('main h1, main h2').first()).toBeVisible()
-      if (path.endsWith('as=subscription')) await page.getByRole('button', { name: 'Start the run' }).click()
       if (path.endsWith('as=taken')) await expect(page.getByText('Someone has that one.')).toBeVisible()
       const found = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       const said = found.violations.map((v) => `${path} ${theme} ${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join('; ')})`)
