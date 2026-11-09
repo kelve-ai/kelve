@@ -13,6 +13,7 @@ import { highlight, useColours } from '../ui/highlight'
 import { Key, keyOf } from '../ui/keys'
 import { useLoad } from '../useLoad'
 import { FIND_KEY, Finder, namesIn, nowhere, Places, placesOf, selectedWord, type Word, WordActs, wordAt } from './Explore'
+import { NOT_A_LOGIN } from '../ui/kit'
 
 export type Zoom = 'lines' | 'file' | 'tree'
 /** A run of lines in a file. */
@@ -648,7 +649,7 @@ export function Viewer({
   ) : (
     <>
       <label className="sr-only" htmlFor="v-find">Find a file</label>
-      <input id="v-find" ref={findRef} className="field" placeholder="Find a file" aria-keyshortcuts="/" value={find} onChange={(e) => setFind(e.target.value)} />
+      <input {...NOT_A_LOGIN} id="v-find" ref={findRef} className="field" placeholder="Find a file" aria-keyshortcuts="/" value={find} onChange={(e) => setFind(e.target.value)} />
       {words && <p className="fnd">{counted(files.filter((f) => f.path.toLowerCase().includes(words)).length)}</p>}
       <FileTree
         files={files.filter((f) => !words || f.path.toLowerCase().includes(words))}

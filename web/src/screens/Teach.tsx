@@ -15,7 +15,7 @@ import { exampleTeach, laterIn, lookIn, addIn } from '../example/teach'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
 import { Key, keyOf, MAC } from '../ui/keys'
-import { useToast } from '../ui/kit'
+import { useToast, NOT_A_LOGIN } from '../ui/kit'
 import { type Marking, MarkingContext, Prose } from '../ui/markdown'
 import type { WriterHandle } from '../ui/Writer'
 import { NotePage } from './Notebook'
@@ -316,7 +316,7 @@ function Sheet({ v, item, skill, example, set, say }: {
             <ul className="tc-was">
               {(v.sections.find((s) => s.kind === section)?.last ?? []).map((h) => <li key={h}>{h}</li>)}
             </ul>
-            <input
+            <input {...NOT_A_LOGIN}
               className="tc-head"
               aria-label="The part’s heading"
               value={heading}

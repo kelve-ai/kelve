@@ -373,6 +373,10 @@ fn print_of(id: i64, idea: &str, decisions: &[DecisionView]) -> String {
 
 /// A debrief, as its page shows it.
 pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
+    // A debrief an agent took and stopped writing isn't being written.
+    let mut conn = app.db.acquire().await?;
+    kelve_store::asks::let_go_of_lapsed(&mut conn).await?;
+    drop(conn);
     shown(app, id, true).await
 }
 

@@ -406,6 +406,24 @@ pub async fn aside(
     Ok(Json(serde_json::json!({ "setAside": true })))
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProgressIn {
+    pub job: i64,
+    pub run: agent::Run,
+    #[serde(flatten)]
+    pub caller: Caller,
+}
+
+/// A run of a job started, or finished, as the agent says.
+pub async fn progress(
+    State(app): State<Shared>,
+    _agent: Agent,
+    Json(given): Json<ProgressIn>,
+) -> ApiResult<Json<Value>> {
+    agent::progress(&app, &given.caller, given.job, given.run).await?;
+    Ok(Json(serde_json::json!({ "kept": true })))
+}
+
 /// What's kept for the agent, the most wanted first.
 pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Vec<Kept>>> {
     let mut conn = app.db.acquire().await?;

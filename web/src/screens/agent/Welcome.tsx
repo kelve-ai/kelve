@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { changed, post } from '../../api/client'
 import type { CharacterView } from '../../api/types'
 import { Character, useMyCharacter } from '../../ui/Character'
-import { Btn } from '../../ui/kit'
+import { Btn, NOT_A_LOGIN } from '../../ui/kit'
 import { FirstSkill } from './FirstSkill'
 import { NOTHING_MADE } from '../../ui/pixels'
 import { met, STARTS } from './looks'
@@ -69,7 +69,7 @@ export function Welcome({ example }: { example?: boolean }) {
       >
         <div className="field-at">
           <label htmlFor="agent-name">Give it a name, if you like</label>
-          <input id="agent-name" className="field big" value={name} placeholder={placeholder} maxLength={24} onChange={(e) => setName(e.target.value)} aria-describedby={said ? 'agent-name-said' : undefined} />
+          <input {...NOT_A_LOGIN} id="agent-name" className="field big" value={name} placeholder={placeholder} maxLength={24} onChange={(e) => setName(e.target.value)} aria-describedby={said ? 'agent-name-said' : undefined} />
         </div>
         <Btn kind="primary" size="large" type="submit" disabled={saving}>Start</Btn>
       </form>

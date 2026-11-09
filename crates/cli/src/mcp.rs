@@ -33,7 +33,7 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 pub fn instructions(agent: &str) -> String {
     let procedure = kelve_core::hook::jobs_procedure(agent);
     format!(
-        "kelve turns what the person you're working with knows into skills their agents use, and shows them what their agent did and why. Its tools: hand_over, open, next_job, hand_in, set_aside, skills and update.
+        "kelve turns what the person you're working with knows into skills their agents use, and shows them what their agent did and why. Its tools: hand_over, open, next_job, hand_in, set_aside, progress, skills and update.
 
 Handing your work over. When you've finished what they asked and it changed files, yours or a subagent's, hand your work over in kelve once, before you hand back to them, without being asked: hand_over, with the branch it'll merge into as base, in a worktree or not. Outside a git repository there's nothing to hand over. Give a short title and a line on what you changed and why. Not after each edit, not when you stop to ask them something, and not again for a commit, a push or a pull request: handing it over again brings the same work up to date. hand_over starts kelve if it isn't running; never start or open kelve another way.
 
@@ -474,6 +474,19 @@ fn tools() -> Value {
                     "model": model_property(),
                 },
                 "required": ["job", "why"],
+            },
+        },
+        {
+            "name": "progress",
+            "title": "Say how far a job has got",
+            "description": "Says a run of a job you hold started, or finished, as a check's instructions ask: the person sees how far it's got, and the job stays yours while you say so.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "job": { "type": "integer", "description": "The job's number, as next_job gave it." },
+                    "run": { "type": "string", "enum": ["started", "finished"], "description": "started as a run starts, finished as it finishes." },
+                },
+                "required": ["job", "run"],
             },
         },
         {
@@ -942,6 +955,23 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                 Err(e) => said(format!("{e:#}"), true),
             }
         }
+        "progress" => {
+            let (Some(job), Some(run)) = (args["job"].as_i64(), args["run"].as_str()) else {
+                return said(
+                    "Say which job, by its number, and whether a run started or finished.",
+                    true,
+                );
+            };
+            let body =
+                json!({ "job": job, "run": run, "agent": agent, "model": model, "path": here, "session": session });
+            match kelve
+                .send(kelve.post("/api/agent/progress").json(&body))
+                .await
+            {
+                Ok(_) => said("Kept.", false),
+                Err(e) => said(format!("{e:#}"), true),
+            }
+        }
         "skills" => {
             let name = args["name"]
                 .as_str()
@@ -1060,6 +1090,7 @@ mod tests {
                 "next_job",
                 "hand_in",
                 "set_aside",
+                "progress",
                 "skills",
                 "update"
             ]

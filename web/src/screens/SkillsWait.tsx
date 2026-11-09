@@ -1,4 +1,4 @@
-// What the skills pages and Fits you show while what they show is on its
+// What the skills pages show while what they show is on its
 // way, or, when it couldn't be fetched, why, with a way back.
 
 import { Loading } from '../Loader'

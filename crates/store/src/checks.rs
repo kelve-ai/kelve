@@ -1,6 +1,5 @@
 //! The person's past work, and what's redone on it (docs/skills.md): skill
-//! checks, each part redone with and without it on a past task, and Fits
-//! you, the person's agent against a standard one, picked blind.
+//! checks, each part redone with and without it on a past task.
 
 use crate::{Conn, Result, now};
 
@@ -202,127 +201,6 @@ pub async fn stop(conn: &mut Conn, part: i64) -> Result<u64> {
     Ok(done.rows_affected())
 }
 
-/// A Fits you pick: one past task redone both ways, shown side by side.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
-pub struct Pick {
-    pub id: i64,
-    pub task: i64,
-    /// Which side the person's agent was shown on: `left` or `right`.
-    pub skills_on: String,
-    /// `left`, `right` or `same`, once picked.
-    pub picked: Option<String>,
-    /// The kind of work the task was mostly in, as a skill's name: `rust`.
-    /// None for picks made before kelve kept it.
-    pub kind: Option<String>,
-    pub made_at: i64,
-    pub picked_at: Option<i64>,
-}
-
-/// How each side came out, with how close each came to what was kept.
-#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
-pub struct Closeness {
-    pub skills_close: Option<f64>,
-    pub standard_close: Option<f64>,
-}
-
-/// A pick to show, its sides as chosen, on a task of a kind of work: its id.
-pub async fn add_pick(
-    conn: &mut Conn,
-    task: i64,
-    skills_on: &str,
-    kind: Option<&str>,
-) -> Result<i64> {
-    Ok(sqlx::query_scalar(
-        "insert into fits_picks (task, skills_on, kind, made_at) values (?, ?, ?, ?) returning id",
-    )
-    .bind(task)
-    .bind(skills_on)
-    .bind(kind)
-    .bind(now())
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
-/// How many picks were made since `since` (ms): each cost two runs of the
-/// agent, as a part's check does.
-pub async fn picks_since(conn: &mut Conn, since: i64) -> Result<i64> {
-    Ok(
-        sqlx::query_scalar("select count(*) from fits_picks where made_at >= ?")
-            .bind(since)
-            .fetch_one(&mut *conn)
-            .await?,
-    )
-}
-
-/// The person picked the side they'd rather keep, or neither.
-pub async fn pick(conn: &mut Conn, id: i64, picked: &str) -> Result<bool> {
-    let done = sqlx::query(
-        "update fits_picks set picked = ?, picked_at = ? where id = ? and picked is null",
-    )
-    .bind(picked)
-    .bind(now())
-    .bind(id)
-    .execute(&mut *conn)
-    .await?;
-    Ok(done.rows_affected() > 0)
-}
-
-/// How close each side came to what the person kept, from 0 to 1.
-pub async fn close(conn: &mut Conn, id: i64, skills: f64, standard: f64) -> Result<()> {
-    sqlx::query("update fits_picks set skills_close = ?, standard_close = ? where id = ?")
-        .bind(skills.clamp(0.0, 1.0))
-        .bind(standard.clamp(0.0, 1.0))
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// The picks, the newest first.
-pub async fn picks(conn: &mut Conn, most: i64) -> Result<Vec<Pick>> {
-    Ok(sqlx::query_as(
-        "select id, task, skills_on, picked, kind, made_at, picked_at from fits_picks
-          order by made_at desc, id desc limit ?",
-    )
-    .bind(most)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
-pub async fn closeness(conn: &mut Conn, id: i64) -> Result<Option<Closeness>> {
-    Ok(
-        sqlx::query_as("select skills_close, standard_close from fits_picks where id = ?")
-            .bind(id)
-            .fetch_optional(&mut *conn)
-            .await?,
-    )
-}
-
-/// Fits you so far: how many times the person picked their own agent's
-/// work, the standard agent's, and neither.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Tally {
-    pub skills: i64,
-    pub standard: i64,
-    pub same: i64,
-}
-
-pub async fn tally(conn: &mut Conn) -> Result<Tally> {
-    let (skills, standard, same): (i64, i64, i64) = sqlx::query_as(
-        "select coalesce(sum(picked = skills_on), 0),
-                coalesce(sum(picked != skills_on and picked != 'same'), 0),
-                coalesce(sum(picked = 'same'), 0)
-           from fits_picks where picked is not null",
-    )
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok(Tally {
-        skills,
-        standard,
-        same,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used)]
@@ -425,49 +303,5 @@ mod tests {
                 .state,
             "failed"
         );
-    }
-
-    #[tokio::test]
-    async fn fits_you_counts_the_picks_by_which_side_was_whose() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let t = add_task(
-            &mut conn,
-            &NewTask {
-                request: "Add a --quiet flag.",
-                root: "/w",
-                start: "3f2a9c1",
-                kept: Some("9b8c7d6"),
-                ..NewTask::default()
-            },
-        )
-        .await
-        .expect("kept");
-        let a = add_pick(&mut conn, t, "left", Some("rust"))
-            .await
-            .expect("made");
-        let b = add_pick(&mut conn, t, "right", None).await.expect("made");
-        let c = add_pick(&mut conn, t, "left", Some("rust"))
-            .await
-            .expect("made");
-        let d = add_pick(&mut conn, t, "right", None).await.expect("made");
-        assert_eq!(tally(&mut conn).await.expect("read"), Tally::default());
-        assert!(pick(&mut conn, a, "left").await.expect("picked"));
-        assert!(!pick(&mut conn, a, "right").await.expect("asked"), "once");
-        assert!(pick(&mut conn, b, "right").await.expect("picked"));
-        assert!(pick(&mut conn, c, "right").await.expect("picked"));
-        assert!(pick(&mut conn, d, "same").await.expect("picked"));
-        assert_eq!(
-            tally(&mut conn).await.expect("read"),
-            Tally {
-                skills: 2,
-                standard: 1,
-                same: 1
-            }
-        );
-        close(&mut conn, a, 0.9, 1.4).await.expect("kept");
-        let c = closeness(&mut conn, a).await.expect("read").expect("there");
-        assert_eq!((c.skills_close, c.standard_close), (Some(0.9), Some(1.0)));
-        assert_eq!(picks(&mut conn, 10).await.expect("read").len(), 4);
     }
 }

@@ -28,13 +28,9 @@ taught: number, works: number,
  */
 held: number, checking: number, stage: PathStage, 
 /**
- * How many of the four steps are done.
+ * How many of the three steps are done.
  */
 done: number, 
-/**
- * Blind picks since it was chosen.
- */
-picked: number, of: number, 
 /**
  * Whether kelve.ai has tasks for it.
  */

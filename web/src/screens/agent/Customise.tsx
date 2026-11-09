@@ -12,7 +12,7 @@ import { EXAMPLE_DRAWINGS } from '../../example/agent'
 import { Header } from '../../Header'
 import { hrefOf } from '../../routes'
 import { Character, useMyCharacter } from '../../ui/Character'
-import { Btn, Segmented, Spinner, useToast } from '../../ui/kit'
+import { Btn, Segmented, Spinner, useToast, NOT_A_LOGIN } from '../../ui/kit'
 import { defaultLook, library, type Made, madeOf } from '../../ui/pixels'
 import { MOVES, useAgentLoad } from './looks'
 
@@ -145,7 +145,7 @@ export function Customise({ example }: { example?: boolean }) {
           <Segmented label="See it move" options={MOVES.map((m) => ({ value: m.key, label: m.label }))} value={move} onChange={setMove} />
           <div className="field-at">
             <label htmlFor="look-name">Name, if you’d like one</label>
-            <input id="look-name" className="field big" value={name} placeholder={mine && !mine.named ? mine.name : 'Your agent'} maxLength={24} onChange={(e) => setName(e.target.value)} />
+            <input {...NOT_A_LOGIN} id="look-name" className="field big" value={name} placeholder={mine && !mine.named ? mine.name : 'Your agent'} maxLength={24} onChange={(e) => setName(e.target.value)} />
           </div>
           {said && <p className="warn" role="alert">{said}</p>}
         </section>
@@ -219,7 +219,7 @@ export function Customise({ example }: { example?: boolean }) {
               }}
             >
               <label htmlFor="look-ask" className="sr-only">What to draw</label>
-              <input id="look-ask" className="field" value={asked} placeholder="A party hat" maxLength={200} onChange={(e) => setAsked(e.target.value)} />
+              <input {...NOT_A_LOGIN} id="look-ask" className="field" value={asked} placeholder="A party hat" maxLength={200} onChange={(e) => setAsked(e.target.value)} />
               <Btn type="submit" disabled={!asked.trim()}>Ask your agent</Btn>
             </form>
             {going.length > 0 && <ul className="drews">{going.map((d) => <DrawingLine key={d.id} d={d} />)}</ul>}

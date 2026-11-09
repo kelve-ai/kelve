@@ -58,7 +58,7 @@ export function Example() {
         ? { version: '0.2.1', newer: { version: '0.3.0', line: 'Your agent can update kelve for you, once you say yes.' } }
         : { version: '0.2.1', newer: null }
       fixture.answers['/api/update'] = update
-      // Your skills, and Fits you.
+      // Your skills.
       Object.assign(fixture.answers, skillsExample(as))
       answerFromExample(fixture)
       setF(fixture)

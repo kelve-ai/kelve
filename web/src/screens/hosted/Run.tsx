@@ -12,7 +12,7 @@ import type { HandleView, HostedView, RunView, ScoreView, YourAgentView } from '
 import { EXAMPLE_AGENT } from '../../example/agent'
 import { hrefOf } from '../../routes'
 import { Character } from '../../ui/Character'
-import { Btn, useToast } from '../../ui/kit'
+import { Btn, useToast, NOT_A_LOGIN } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import { useAgentLoad } from '../agent/looks'
 import { Squares, count, saidOf, send, shortLink, tally, timesIn, useHosted } from './common'
@@ -126,9 +126,9 @@ const monthOf = (at: string) => new Date(at).toLocaleDateString('en-GB', { month
  * What the score says under its headline, short: what it ran on and when,
  * the gain and how sure it is, and what a placebo skill would have gained.
  * With no clear difference, why that isn't the verdict on the person's way of
- * working, with their own picks when there are any.
+ * working.
  */
-function gainOf(s: ScoreView, fits: YourAgentView['fits']) {
+function gainOf(s: ScoreView) {
   const n = (x: number) => Math.round(x)
   const when = `${s.modelName}, ${monthOf(s.at)}.`
   if (s.verified) {
@@ -142,8 +142,7 @@ function gainOf(s: ScoreView, fits: YourAgentView['fits']) {
   if (!s.judgeCounted) {
     return <><b>Not verified.</b> The judge that scores what tests can’t got too many known answers wrong in this run. That isn’t about your skills. Try another run.</>
   }
-  const yours = fits && fits.of > 0 ? <> And your way is working: you picked your agent in {fits.picked} of {fits.of} blind tests.</> : null
-  return <><b>Run on {when}</b> These tasks test what any expert agrees on, not your way of working.{yours} Teach it more, and try again on the next model.</>
+  return <><b>Run on {when}</b> These tasks test what any expert agrees on, not your way of working. Teach it more, and try again on the next model.</>
 }
 
 /** An address as kelve.ai would take it, from the agent's name: "Sam’s agent" is `sams-agent`. */
@@ -171,7 +170,7 @@ export function AddressInPlace({ value, onChange, onDone, check }: { value: stri
     <>
       <span className={`hs-inplace ${tone}`}>
         <span className="pre" aria-hidden="true">kelve.ai/@</span>
-        <input
+        <input {...NOT_A_LOGIN}
           value={value}
           size={Math.max(value.length, 4)}
           onChange={(e) => onChange(e.target.value)}
@@ -179,7 +178,7 @@ export function AddressInPlace({ value, onChange, onDone, check }: { value: stri
             if (e.key === 'Enter' && tone === 'ok') onDone()
           }}
           maxLength={30}
-          autoComplete="off"
+         
           spellCheck={false}
           aria-label="Your agent’s page’s address"
           aria-describedby="hs-inplace-status"
@@ -321,7 +320,7 @@ function Result({ score: start, example }: { score: ScoreView; example?: boolean
               </span>
             </h1>
           )}
-          <p className="hs-gain">{gainOf(score, agent.data?.fits ?? null)}</p>
+          <p className="hs-gain">{gainOf(score)}</p>
         </div>
       </section>
       <div className="hs-sqs-at">
@@ -341,7 +340,7 @@ function Result({ score: start, example }: { score: ScoreView; example?: boolean
             </div>
             {score.verified && (
               <div className="hs-post">
-                <textarea className="hs-post-t" value={line} onChange={(e) => setPost(e.target.value)} rows={2} aria-label="A line to post" spellCheck />
+                <textarea {...NOT_A_LOGIN} className="hs-post-t" value={line} onChange={(e) => setPost(e.target.value)} rows={2} aria-label="A line to post" spellCheck />
                 <div className="hs-acts">
                   <a className="btn btn-g btn-sm" href={onX} target="_blank" rel="noreferrer">Post on X</a>
                   <a className="btn btn-g btn-sm" href={onLinkedIn} target="_blank" rel="noreferrer">Share on LinkedIn</a>

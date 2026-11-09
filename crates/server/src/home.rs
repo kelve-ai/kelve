@@ -114,7 +114,6 @@ fn waits_on_you(next: &HomeNext) -> bool {
             next.kind,
             HomeAskKind::Debrief
                 | HomeAskKind::Check
-                | HomeAskKind::Fits
                 | HomeAskKind::First
                 | HomeAskKind::Teach
                 | HomeAskKind::Pick
@@ -161,7 +160,6 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     } else {
         Vec::new()
     };
-    let fits_ready = kelve_store::checking::pairs_ready(&mut conn).await?;
     let heard = kelve_store::home::hook_heard(&mut conn).await?;
     let ever = !debriefs.is_empty()
         || !small.is_empty()
@@ -296,21 +294,6 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             "Later",
         ));
     }
-    // Two versions of past work to pick between.
-    if fits_ready > 0 {
-        nexts.push(make(
-            format!("fits:{fits_ready}"),
-            HomeAskKind::Fits,
-            "Pick the one you’d keep".into(),
-            if fits_ready == 1 {
-                "I redid one of your past tasks twice, once with your skills. You don’t know which is which.".into()
-            } else {
-                format!("I redid {fits_ready} of your past tasks twice, once with your skills. You don’t know which is which.")
-            },
-            Some("agent/fits".into()),
-            "Later",
-        ));
-    }
     // What they taught that goes against a part: theirs to choose.
     for (name, id) in kelve_store::candidates::against_waiting(&mut conn).await? {
         nexts.push(make(
@@ -349,8 +332,8 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             format!(
                 "first:{}:{}:{}",
                 n.to,
-                f.map_or(0, |f| f.picked),
-                f.map_or(0, |f| f.of)
+                f.map_or(0, |f| f.taught),
+                f.map_or(0, |f| f.works)
             ),
             HomeAskKind::First,
             n.title,

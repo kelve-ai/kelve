@@ -324,7 +324,7 @@ function TaughtCheck({ v, act, example, keys }: { v: DebriefView; act: Act; exam
     ) : (
       <>
         <p className="db-ck-state">I’ll check {them(going.length, 'it', 'them')} when I’m next free.</p>
-        <p className="db-ck-fine"><JobsNow me later="" soon="I’m doing kelve’s jobs as they come, so I’ll start in a moment." /> You can close this page: the results come to home, and I’ll tell you in your next session.</p>
+        <p className="db-ck-fine"><JobsNow me later="" soon="I’m doing kelve’s jobs as they come, so I’ll start in a moment." /></p>
       </>
     )
   } else if (waiting.length > 0 && c) {
@@ -354,8 +354,6 @@ function TaughtCheck({ v, act, example, keys }: { v: DebriefView; act: Act; exam
       )
     }
   } else if (checked.length > 0) {
-    const first = v.firstSkill
-    const test = first?.stage === 'pick'
     const skill = checked[0]
     body = (
       <div className="db-ck-res">
@@ -370,9 +368,7 @@ function TaughtCheck({ v, act, example, keys }: { v: DebriefView; act: Act; exam
           </p>
         )}
         <div className="db-ck-acts">
-          {test
-            ? <a className="db-ck-go" href={hrefOf('agent/fits', example)}><span>Test me on your own work</span></a>
-            : <a className="db-ck-go" href={hrefOf(`skills/${skill.skill}`, example)}><span>See your {skill.skillTitle} skill</span></a>}
+          <a className="db-ck-go" href={hrefOf(`skills/${skill.skill}`, example)}><span>See your {skill.skillTitle} skill</span></a>
         </div>
       </div>
     )

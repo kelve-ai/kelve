@@ -11,14 +11,7 @@ export type SkillsView = {
  */
 suggested: Array<SuggestedItem>, 
 /**
- * How you like it.
+ * The person's skills and their projects', one list by name: a skill
+ * can be called anything, and the agent finds it by what it's for.
  */
-like: Array<SkillItem>, 
-/**
- * How you do something.
- */
-doing: Array<SkillItem>, 
-/**
- * One project.
- */
-project: Array<SkillItem>, };
+skills: Array<SkillItem>, };

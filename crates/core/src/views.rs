@@ -197,7 +197,7 @@ pub enum ServerEvent {
     },
     /// The ideas the person knows (`marks.md`) changed.
     Spec,
-    /// The person's skills, their checks, or Fits you changed.
+    /// The person's skills, or their checks, changed.
     Skills,
     /// A debrief moved on: written, answered, researched, explained or sent;
     /// or a handover came in. Home and the debrief fetch again.
@@ -449,12 +449,9 @@ pub struct SkillItem {
 pub struct SkillsView {
     /// Skills kelve suggests, not made yet.
     pub suggested: Vec<SuggestedItem>,
-    /// How you like it.
-    pub like: Vec<SkillItem>,
-    /// How you do something.
-    pub doing: Vec<SkillItem>,
-    /// One project.
-    pub project: Vec<SkillItem>,
+    /// The person's skills and their projects', one list by name: a skill
+    /// can be called anything, and the agent finds it by what it's for.
+    pub skills: Vec<SkillItem>,
 }
 
 /// A suggested skill, in the list.
@@ -552,13 +549,28 @@ pub struct OfferedPart {
 pub struct CheckRun {
     /// The parts being checked.
     pub parts: u32,
-    /// Runs of the agent done, of how many.
+    /// Runs of the agent done, of how many, as the agent says them.
     pub done: u32,
     pub runs: u32,
-    /// No agent is doing any of it right now.
-    pub waiting: bool,
+    pub stage: CheckStage,
+    /// An agent took some of it, then said nothing for a while, so it
+    /// waits for an agent again.
+    pub quiet: bool,
     /// Whether any agent could: one has kelve's hook, or called kelve lately.
     pub agent: bool,
+}
+
+/// Where a check is: only what the agent says counts as under way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CheckStage {
+    /// No agent is at it: none has taken it, or one took it and said nothing.
+    Waiting,
+    /// An agent is redoing past tasks, and says as each run starts and finishes.
+    Checking,
+    /// Every run is done, and the agent is comparing them.
+    Comparing,
 }
 
 /// What saving a skill came to: saved, or what's wrong with it.
@@ -1374,8 +1386,6 @@ pub struct HomeView {
 pub enum HomeAskKind {
     Debrief,
     Check,
-    /// Fits you has two results to pick between.
-    Fits,
     /// kelve's hook is gone from an agent's settings.
     Hook,
     /// The agent stopped before it finished.
@@ -1661,14 +1671,8 @@ pub struct YourAgentView {
     pub character: CharacterView,
     /// A row for each skill: a square for each part, by what its check found.
     pub knows: Vec<KnowsRow>,
-    /// How often the person picked their agent, blind, on their past work.
-    pub fits: Option<FitsYou>,
     /// What it's getting better at first, and how far along that is.
     pub first_skill: Option<FirstSkillView>,
-    /// Fits you's results ready to pick between.
-    pub fits_ready: u32,
-    /// Whether there's past work Fits you can redo, or is redoing.
-    pub fits_open: bool,
     /// What it followed of what the person taught, this week: what home's
     /// line leads to. The latest first.
     pub followed: Vec<FollowedPart>,
@@ -1718,13 +1722,9 @@ pub enum PathStage {
     Teach,
     /// Taught, and not enough changes what the agent does yet.
     Check,
-    /// Enough does: time to pick between two results, blind.
-    Pick,
-    /// The person's picks didn't favour it.
-    NotShowing,
-    /// They did, and kelve.ai has tasks for it.
+    /// Enough does, and kelve.ai has tasks for it.
     Score,
-    /// They did, and there are no tasks for it: their picks are the proof.
+    /// Enough does, and there are no tasks for it: the checks are the proof.
     Proven,
     /// A verified run found no clear difference.
     NoClear,
@@ -1752,11 +1752,8 @@ pub struct FirstSkillView {
     pub held: u32,
     pub checking: u32,
     pub stage: PathStage,
-    /// How many of the four steps are done.
+    /// How many of the three steps are done.
     pub done: u32,
-    /// Blind picks since it was chosen.
-    pub picked: u32,
-    pub of: u32,
     /// Whether kelve.ai has tasks for it.
     pub has_tasks: bool,
     /// The latest verified run: tasks better, of how many, and the run.
@@ -1806,73 +1803,6 @@ pub struct KnowsRow {
     pub title: String,
     pub kind: SkillKind,
     pub parts: Vec<PartCheck>,
-}
-
-/// Fits you: blind picks between the person's agent and a standard one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FitsYou {
-    /// How many times they picked their own agent, of how many.
-    pub picked: u32,
-    pub of: u32,
-    /// Each test, oldest first: whether they picked their own.
-    pub tests: Vec<bool>,
-}
-
-/// Fits you's page: the next pair of results to pick between, blind, and
-/// the tally so far.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FitsView {
-    /// The next pair ready to pick between.
-    pub pick: Option<FitsPick>,
-    /// Pairs the agent is still redoing.
-    pub waiting: u32,
-    /// Past tasks there are to redo.
-    pub tasks: u32,
-    pub tally: FitsYou,
-    /// How close each agent's work came to what the person kept, on
-    /// average over the pairs picked, in percent.
-    pub closeness: Option<FitsCloseness>,
-}
-
-/// Two results of one past task, side by side, which is which hidden.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FitsPick {
-    #[ts(type = "number")]
-    pub id: i64,
-    /// What the person asked, as they asked it.
-    pub request: String,
-    /// Each side's change, as a diff.
-    pub left: String,
-    pub right: String,
-}
-
-/// A pick, once made: which side was the person's agent, and how close each
-/// came to what they kept, in percent.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FitsPicked {
-    /// `left` or `right`.
-    pub mine: String,
-    /// `left`, `right` or `same`.
-    pub picked: String,
-    pub skills_close: Option<u32>,
-    pub standard_close: Option<u32>,
-}
-
-/// How close each agent came to what the person kept, in percent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FitsCloseness {
-    pub skills: u32,
-    pub standard: u32,
 }
 
 #[cfg(test)]

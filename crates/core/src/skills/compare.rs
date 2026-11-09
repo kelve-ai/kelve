@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::views::PartCheck;
+use crate::views::{CheckStage, PartCheck};
 
 /// The most of a diff an answer may hand in, in characters.
 pub const MOST_DIFF: usize = 200_000;
@@ -509,6 +509,78 @@ fn sentence(text: &str) -> String {
     out
 }
 
+/// One check of a part on a past task, as the agent's job for it stands:
+/// what the skills page says of a check while it runs is worked out from
+/// these alone (`progress`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CheckJob {
+    /// The runs of the agent it takes: one for a first check, else two.
+    pub runs: u32,
+    /// kelve has what it found.
+    pub done: bool,
+    /// An agent holds its job, or has handed its answer in.
+    pub taken: bool,
+    /// The agent handed its answer in, and kelve is reading it.
+    pub answered: bool,
+    /// Runs the agent said it started, and finished.
+    pub started: u32,
+    pub finished: u32,
+    /// Taken so lately the agent hasn't had time to start a run.
+    pub fresh: bool,
+    /// The agent said something of it once, and then went quiet.
+    pub heard: bool,
+}
+
+impl CheckJob {
+    /// An agent is at it: a run started and not finished, or one about to.
+    fn going(&self) -> bool {
+        !self.done
+            && self.taken
+            && !self.answered
+            && self.finished < self.runs
+            && (self.started > 0 || self.fresh)
+    }
+
+    /// Every run is done, and the agent, or kelve, is comparing them.
+    fn comparing(&self) -> bool {
+        !self.done && self.taken && (self.answered || self.finished >= self.runs)
+    }
+}
+
+/// How far a check has got: its stage, the runs done of how many, and
+/// whether an agent took some of it and went quiet. Only what the agent
+/// said counts as under way: a job taken and set aside is waiting.
+pub fn progress(jobs: &[CheckJob]) -> (CheckStage, u32, u32, bool) {
+    let all: u32 = jobs.iter().map(|j| j.runs).sum();
+    let done: u32 = jobs
+        .iter()
+        .map(|j| {
+            if j.done || j.answered {
+                j.runs
+            } else if j.taken {
+                j.finished.min(j.runs)
+            } else {
+                0
+            }
+        })
+        .sum();
+    // Comparing once every run is done; while some are and others wait, the
+    // agent is between them, still checking.
+    let open: Vec<&CheckJob> = jobs.iter().filter(|j| !j.done).collect();
+    let stage = if !open.is_empty() && open.iter().all(|j| j.comparing()) {
+        CheckStage::Comparing
+    } else if open.iter().any(|j| j.going() || j.comparing()) {
+        CheckStage::Checking
+    } else {
+        CheckStage::Waiting
+    };
+    let quiet = stage == CheckStage::Waiting
+        && jobs
+            .iter()
+            .any(|j| !j.done && (j.heard || (j.taken && !j.answered && !j.fresh)));
+    (stage, done, all, quiet)
+}
+
 /// Whether one more past task would settle a part's check: one failure
 /// among two tasks says too little either way, since a run that happens
 /// not to follow a part happens about one time in ten even for a part that
@@ -593,6 +665,67 @@ index 1111111..2222222 100644
             followed: Some(followed),
             shows: "pub enum FetchError".into(),
         }
+    }
+
+    #[test]
+    fn a_check_is_under_way_only_while_the_agent_says_so() {
+        let job = |taken, started, finished| CheckJob {
+            runs: 2,
+            taken,
+            started,
+            finished,
+            ..CheckJob::default()
+        };
+        // Asked for, nobody's taken it.
+        assert_eq!(
+            progress(&[job(false, 0, 0), job(false, 0, 0)]),
+            (CheckStage::Waiting, 0, 4, false)
+        );
+        // Taken a moment ago: about to start.
+        let fresh = CheckJob {
+            fresh: true,
+            ..job(true, 0, 0)
+        };
+        assert_eq!(progress(&[fresh]).0, CheckStage::Checking);
+        // Taken and set aside: nothing said, so it waits, and says it went quiet.
+        assert_eq!(
+            progress(&[job(true, 0, 0)]),
+            (CheckStage::Waiting, 0, 2, true)
+        );
+        // Two runs going, one finished: the count moves.
+        assert_eq!(
+            progress(&[job(true, 2, 1), job(false, 0, 0)]),
+            (CheckStage::Checking, 1, 4, false)
+        );
+        // Both runs finished, the answer not in: comparing them.
+        assert_eq!(
+            progress(&[job(true, 2, 2)]),
+            (CheckStage::Comparing, 2, 2, false)
+        );
+        // One check's runs done, the next not taken yet: still checking.
+        assert_eq!(
+            progress(&[job(true, 2, 2), job(false, 0, 0)]),
+            (CheckStage::Checking, 2, 4, false)
+        );
+        // One check found, the other's job let go after it said something.
+        let found = CheckJob {
+            done: true,
+            ..job(false, 0, 0)
+        };
+        let let_go = CheckJob {
+            heard: true,
+            ..job(false, 0, 0)
+        };
+        assert_eq!(
+            progress(&[found, let_go]),
+            (CheckStage::Waiting, 2, 4, true)
+        );
+        // A first check is one run.
+        let first = CheckJob {
+            runs: 1,
+            ..job(true, 1, 1)
+        };
+        assert_eq!(progress(&[first]), (CheckStage::Comparing, 1, 1, false));
     }
 
     #[test]

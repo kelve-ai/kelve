@@ -1,7 +1,7 @@
-//! What the skills page and Fits you need of the store beside `skills` and
-//! `checks` (docs/skills.md): the projects whose skills kelve reads, checks
-//! started together, how close each run came to what the person kept, and
-//! Fits you's pairs with their changes.
+//! What the skills page needs of the store beside `skills` and `checks`
+//! (docs/skills.md): the projects whose skills kelve reads, checks started
+//! together, how close each run came to what the person kept, and how far
+//! the agent says a check has got.
 
 use crate::checks::PastTask;
 use crate::{Conn, Result, now};
@@ -149,37 +149,58 @@ pub async fn failures(conn: &mut Conn, part: i64) -> Result<Vec<(String, Option<
     .await?)
 }
 
-/// A check running for a skill's parts: how many parts, and how many of
-/// its checks are done, of how many. None when none is running.
-pub async fn running_for(conn: &mut Conn, skill: i64) -> Result<Option<(i64, i64, i64)>> {
-    let (parts, done, all): (i64, i64, i64) = sqlx::query_as(
-        "with b as (
-           select max(c.batch) as batch from checks c join parts p on p.id = c.part
-            where p.skill = ?1 and c.state in ('waiting', 'running')
-         )
-         select count(distinct c.part),
-                coalesce(sum(c.state not in ('waiting', 'running')), 0),
-                count(*)
-           from checks c join parts p on p.id = c.part, b
-          where p.skill = ?1 and c.batch = b.batch and c.state != 'stopped'",
-    )
-    .bind(skill)
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok((all > 0 && done < all).then_some((parts, done, all)))
-}
-
 /// The parts of a skill an agent is checking right now: those with a check
 /// not done whose job (`compare:check:<id>`, in `server::skill_checks`) an
-/// agent has taken or has just answered. A check asked for and not taken is
-/// only waiting.
+/// agent has handed in, or holds and says it's running, or took a moment
+/// ago. A check asked for and not taken, or taken and set aside, is only
+/// waiting.
 pub async fn being_done(conn: &mut Conn, skill: i64) -> Result<Vec<i64>> {
     Ok(sqlx::query_scalar(
         "select distinct c.part from checks c
            join parts p on p.id = c.part
            join asks a on a.key = 'compare:check:' || c.id
           where p.skill = ?1 and c.state in ('waiting', 'running')
-            and a.state in ('taken', 'answered')",
+            and (a.state = 'answered'
+                 or (a.state = 'taken' and (a.runs_started > 0 or a.taken_at >= ?2)))",
+    )
+    .bind(skill)
+    .bind(now() - crate::asks::START_MS)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// A check in a skill's running batch, with its agent's job as it stands.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct CheckJobRow {
+    pub part: i64,
+    /// `pair` or `first`.
+    pub kind: String,
+    /// The check's state: `waiting`, `running`, `done` or `failed`.
+    pub state: String,
+    /// Its job's state, when there's a job: `waiting`, `taken`, `answered`
+    /// or `dropped`.
+    pub job: Option<String>,
+    pub runs_started: i64,
+    pub runs_done: i64,
+    pub taken_at: Option<i64>,
+    pub heard_at: Option<i64>,
+}
+
+/// Every check in a skill's latest batch still running, with its job:
+/// none when no check of the skill is running.
+pub async fn jobs_for(conn: &mut Conn, skill: i64) -> Result<Vec<CheckJobRow>> {
+    Ok(sqlx::query_as(
+        "with b as (
+           select max(c.batch) as batch from checks c join parts p on p.id = c.part
+            where p.skill = ?1 and c.state in ('waiting', 'running')
+         )
+         select c.part, c.kind, c.state, a.state as job,
+                coalesce(a.runs_started, 0) as runs_started, coalesce(a.runs_done, 0) as runs_done,
+                a.taken_at, a.heard_at
+           from checks c join parts p on p.id = c.part join b on c.batch = b.batch
+           left join asks a on a.key = 'compare:check:' || c.id
+          where p.skill = ?1 and c.state != 'stopped'
+          order by c.id",
     )
     .bind(skill)
     .fetch_all(&mut *conn)
@@ -204,109 +225,6 @@ pub async fn unkeep(conn: &mut Conn, part: i64) -> Result<()> {
         .execute(&mut *conn)
         .await?;
     Ok(())
-}
-
-/// A Fits you pair as the page shows it.
-#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
-pub struct Pair {
-    pub id: i64,
-    pub task: i64,
-    pub skills_on: String,
-    pub picked: Option<String>,
-    pub skills_diff: Option<String>,
-    pub standard_diff: Option<String>,
-    pub skills_close: Option<f64>,
-    pub standard_close: Option<f64>,
-}
-
-const PAIR: &str = "select id, task, skills_on, picked, skills_diff, standard_diff, skills_close,
-     standard_close from fits_picks";
-
-pub async fn pair(conn: &mut Conn, id: i64) -> Result<Option<Pair>> {
-    Ok(
-        sqlx::query_as(sqlx::AssertSqlSafe(format!("{PAIR} where id = ?")))
-            .bind(id)
-            .fetch_optional(&mut *conn)
-            .await?,
-    )
-}
-
-/// The oldest pair whose changes are in, not picked yet.
-pub async fn next_pair(conn: &mut Conn) -> Result<Option<Pair>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{PAIR} where picked is null and skills_diff is not null order by made_at, id limit 1"
-    )))
-    .fetch_optional(&mut *conn)
-    .await?)
-}
-
-/// How many pairs are ready to pick between.
-pub async fn pairs_ready(conn: &mut Conn) -> Result<u32> {
-    let n: i64 = sqlx::query_scalar(
-        "select count(*) from fits_picks where picked is null and skills_diff is not null",
-    )
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok(u32::try_from(n).unwrap_or(u32::MAX))
-}
-
-/// How many pairs the agent is still redoing.
-pub async fn pairs_waiting(conn: &mut Conn) -> Result<i64> {
-    Ok(sqlx::query_scalar(
-        "select count(*) from fits_picks where picked is null and skills_diff is null",
-    )
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
-/// Each side's change, as the agent handed it in.
-pub async fn pair_diffs(conn: &mut Conn, id: i64, skills: &str, standard: &str) -> Result<()> {
-    sqlx::query("update fits_picks set skills_diff = ?, standard_diff = ? where id = ?")
-        .bind(skills)
-        .bind(standard)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// A pair the agent couldn't redo: gone, as nothing's to pick.
-pub async fn forget_pair(conn: &mut Conn, id: i64) -> Result<()> {
-    sqlx::query("delete from fits_picks where id = ? and picked is null")
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// Each pick so far, the oldest first: whether the person picked their own
-/// agent's work.
-pub async fn picked_own(conn: &mut Conn) -> Result<Vec<bool>> {
-    Ok(sqlx::query_scalar(
-        "select picked = skills_on from fits_picks where picked is not null
-          order by picked_at, id",
-    )
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
-/// How close each agent came to what the person kept, on average over the
-/// pairs picked: none till one is.
-pub async fn closeness_so_far(conn: &mut Conn) -> Result<Option<(f64, f64)>> {
-    let (skills, standard): (Option<f64>, Option<f64>) = sqlx::query_as(
-        "select avg(skills_close), avg(standard_close) from fits_picks
-          where picked is not null and skills_close is not null",
-    )
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok(skills.zip(standard))
-}
-
-/// The tasks already in a pair, picked or not: Fits you redoes each once.
-pub async fn tasks_paired(conn: &mut Conn) -> Result<Vec<i64>> {
-    Ok(sqlx::query_scalar("select distinct task from fits_picks")
-        .fetch_all(&mut *conn)
-        .await?)
 }
 
 #[cfg(test)]
@@ -363,17 +281,18 @@ mod tests {
 
         let one = ask_in(&mut conn, ids[0], a, 7).await.expect("check");
         let two = ask_in(&mut conn, ids[0], b, 7).await.expect("check");
+        let states = |rows: Vec<CheckJobRow>| rows.into_iter().map(|r| r.state).collect::<Vec<_>>();
         assert_eq!(
-            running_for(&mut conn, skill).await.expect("running"),
-            Some((1, 0, 2))
+            states(jobs_for(&mut conn, skill).await.expect("running")),
+            ["waiting", "waiting"]
         );
         assert_eq!(latest_verdicts(&mut conn, ids[0]).await.expect("v"), None);
         checks::check_done(&mut conn, one, "works", "Why.", None)
             .await
             .expect("done");
         assert_eq!(
-            running_for(&mut conn, skill).await.expect("running"),
-            Some((1, 1, 2))
+            states(jobs_for(&mut conn, skill).await.expect("running")),
+            ["done", "waiting"]
         );
         checks::check_done(
             &mut conn,
@@ -384,7 +303,12 @@ mod tests {
         )
         .await
         .expect("done");
-        assert_eq!(running_for(&mut conn, skill).await.expect("running"), None);
+        assert!(
+            jobs_for(&mut conn, skill)
+                .await
+                .expect("running")
+                .is_empty()
+        );
         assert_eq!(
             latest_verdicts(&mut conn, ids[0]).await.expect("v"),
             Some(vec!["works".to_string(), "failed".to_string()])
@@ -393,44 +317,5 @@ mod tests {
             failures(&mut conn, ids[0]).await.expect("failures"),
             vec![("Not followed.".to_string(), Some("### Better".to_string()))]
         );
-    }
-
-    #[tokio::test]
-    async fn fits_you_pairs_are_picked_once_their_changes_are_in() {
-        let pool = memory().await.expect("store");
-        let mut conn = pool.acquire().await.expect("conn");
-        let task = checks::add_task(
-            &mut conn,
-            &NewTask {
-                request: "Add a flag",
-                root: "/here",
-                start: "abc",
-                kept: Some("def"),
-                ..Default::default()
-            },
-        )
-        .await
-        .expect("task");
-        let id = checks::add_pick(&mut conn, task, "right", None)
-            .await
-            .expect("pick");
-        assert_eq!(pairs_waiting(&mut conn).await.expect("waiting"), 1);
-        assert_eq!(next_pair(&mut conn).await.expect("next"), None);
-        pair_diffs(&mut conn, id, "+mine", "+theirs")
-            .await
-            .expect("diffs");
-        checks::close(&mut conn, id, 0.8, 0.4).await.expect("close");
-        assert_eq!(
-            next_pair(&mut conn).await.expect("next").map(|p| p.id),
-            Some(id)
-        );
-        assert_eq!(closeness_so_far(&mut conn).await.expect("close"), None);
-        assert!(checks::pick(&mut conn, id, "right").await.expect("pick"));
-        assert_eq!(picked_own(&mut conn).await.expect("own"), [true]);
-        assert_eq!(
-            closeness_so_far(&mut conn).await.expect("close"),
-            Some((0.8, 0.4))
-        );
-        assert_eq!(tasks_paired(&mut conn).await.expect("paired"), [task]);
     }
 }

@@ -1,8 +1,7 @@
-/* Your skills (boards Skills, SkillsEmpty, SkillSuggested, SkillEdit,
-   CheckConfirm, CheckRunning) and Fits you: the list down the side, the
-   skill beside it with a note beside each part's heading, its SKILL.md with
-   marks beside its ### lines, the editor and its preview, and two results
-   side by side. Space does the grouping: hairlines, never boxes. */
+/* Your skills (boards Skills, SkillsEmpty, SkillSuggested, CheckConfirm,
+   CheckRunning): the list down the side, and the skill beside it, written in
+   place, with a note beside each part's heading. Space does the grouping:
+   hairlines, never boxes. */
 
 /* ---------------------------------------------------------------- the page */
 /* As wide as the list, the skill and its notes need, in the middle of the page. */
@@ -10,7 +9,6 @@
 .sk-side { flex: 1 1 200px; max-width: 220px; display: flex; flex-direction: column; gap: 20px; }
 .sk-side > .btn { align-self: flex-start; }
 .sk-group { display: flex; flex-direction: column; gap: 2px; }
-.sk-gh { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--quiet); padding: 0 12px 4px; }
 .sk-item {
   display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px;
   color: var(--ink-2); font-size: 15px; line-height: 22px;
@@ -21,7 +19,7 @@
 .sk-item.mono > span:first-child, h1.mono { font-family: var(--mono); }
 .sk-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--quiet); }
 .sk-meta.red { color: var(--accent-ink); }
-.sk-meta.sk-busy { color: var(--ev-check-ink); }
+.sk-meta.sk-busy { color: var(--state-checking); }
 .sk-meta.sk-fol { color: var(--ev-skill-ink); }
 
 .sk-doc { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 40px; }
@@ -30,7 +28,11 @@
 .sk-head > div:first-child { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .sk-head h1 { margin: 0; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .sk-intro { margin: 0; font-size: 19px; line-height: 30px; color: var(--ink-2); }
-.sk-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 6px; }
+/* Its title and what it's for, written in place: writing in the page, not a form. */
+.sk-title, .sk-what { all: unset; box-sizing: border-box; display: block; width: 100%; color: var(--ink); }
+.sk-title { font: inherit; letter-spacing: inherit; resize: none; overflow: hidden; white-space: pre-wrap; }
+.sk-what { font-size: 19px; line-height: 30px; color: var(--ink-2); resize: none; overflow: hidden; white-space: pre-wrap; }
+.sk-title::placeholder, .sk-what::placeholder { color: var(--placeholder); opacity: 1; }
 .sk-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sk-error { margin: 0; font-size: 14.5px; line-height: 21px; color: var(--accent-ink); }
 .sk-held { margin: 0; font-size: 15px; line-height: 23px; color: var(--ink-2); max-width: 560px; }
@@ -43,15 +45,29 @@ ul.sk-error { padding-left: 18px; }
 .sk-problems p { margin: 0 0 6px; font-weight: 600; color: var(--ink); }
 .sk-problems ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 
-/* The skill, rendered: its sections, and each part with its note. */
+/* What a suggested skill shows: its parts, each with its note. */
 .sk-body { display: flex; flex-direction: column; gap: 28px; }
 .sk-body .md .md-row.h2 h3 { font-size: 26px; line-height: 32px; letter-spacing: -0.02em; }
 .sk-body > .sk-row:not(.sk-part) { margin-top: 14px; }
 .sk-body > .sk-row:first-child { margin-top: 0; }
-.sk-part-l { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .sk-part .sk-note { padding-top: 4px; }
 
-/* A part's note: its state, a line on it, and what you can do. */
+/* The skill, written in place, and beside each part's heading its note. */
+/* Sections stand apart, as the parts under them do. */
+.sk-sheet .wr .wr-h2 { padding-top: 18px; }
+.sk-margin { position: relative; }
+.sk-margin > .sk-note { position: absolute; left: 0; right: 0; padding-top: 6px; }
+.sk-margin > .sk-note:not([data-at]) { visibility: hidden; }
+/* A check's line beside the title runs down into the margin, never pushing the skill down. */
+@media (min-width: 901px) {
+  .sk-aside { position: relative; }
+  .sk-aside > * { position: absolute; top: 0; left: 0; }
+  .sk-aside > .sk-running { right: 0; }
+}
+/* What needs you, above the skill. */
+.sk-needs { display: flex; flex-direction: column; gap: 28px; max-width: 720px; }
+
+/* A part's note: its state, and a line on it. */
 .sk-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 13.5px; line-height: 19px; }
 .sk-hint { color: var(--soft); }
 /* What it did in the person's own work: under its state, whatever the check said. */
@@ -64,44 +80,20 @@ ul.sk-error { padding-left: 18px; }
 .sk-running { gap: 10px; }
 
 .sk-st { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; line-height: 19px; font-weight: 600; color: var(--ink-2); }
+.sk-st.checking { color: var(--state-checking); }
 .sk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; box-sizing: border-box; background: transparent; }
-.sk-st.notChecked .sk-dot { border: 2px solid var(--quiet); }
-.sk-st.waiting .sk-dot { border: 2px solid var(--ev-check); }
-.sk-st.works .sk-dot { background: var(--better); }
-.sk-st.held .sk-dot { background: var(--better); box-shadow: inset 0 0 0 2px var(--page); border: 1px solid var(--better); }
-.sk-st.failed .sk-dot { background: var(--accent); }
-.sk-st.noDifference .sk-dot { background: var(--ochre); }
-.sk-dot-spin { width: 10px; height: 10px; border: 2px solid var(--ev-check-tint); border-top-color: var(--ev-check); animation: spin 0.8s linear infinite; }
-
-/* What a failed check found, and clearer words. */
-.sk-fix { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 12px; background: var(--well-2); }
-.sk-own { display: flex; flex-direction: column; gap: 10px; }
-.sk-own label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600; color: var(--ink); }
-.sk-ed, .sk-src-ed {
-  display: block; width: 100%; box-sizing: border-box; font: 450 14px/23px var(--mono); padding: 10px 12px; border: 1px solid var(--rule);
-  border-radius: 8px; background: transparent; color: var(--ink); resize: vertical; tab-size: 4;
-}
+.sk-st.notChecked .sk-dot { border: 2px solid var(--state-unchecked); }
+.sk-st.waiting .sk-dot { border: 2px solid var(--state-waiting); }
+.sk-st.works .sk-dot { background: var(--state-holds); }
+.sk-st.held .sk-dot { background: var(--state-holds); box-shadow: inset 0 0 0 2px var(--page); border: 1px solid var(--state-holds); }
+.sk-st.failed .sk-dot { background: var(--state-not); }
+.sk-st.noDifference .sk-dot { background: var(--state-not); }
+.sk-dot-spin { width: 10px; height: 10px; border: 2px solid var(--ev-check-tint); border-top-color: var(--state-checking); animation: spin 0.8s linear infinite; }
 
 /* Checking: the parts a check would redo work with. */
 .sk-offer { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .sk-offer li { display: flex; gap: 10px; align-items: center; font-size: 15.5px; line-height: 22px; font-weight: 600; color: var(--ink); }
-.sk-offer .sk-dot { border: 2px solid var(--quiet); }
-
-/* ---------------------------------------------------------------- SKILL.md, as kelve draws code */
-.sk-src { display: flex; flex-direction: column; font: 450 13.5px/24px var(--mono); color: var(--code); }
-.sk-ln { display: grid; grid-template-columns: 44px minmax(0, 1fr) 240px; align-items: start; }
-.sk-n { text-align: right; padding-right: 14px; font-size: 11.5px; color: var(--line-n, var(--quiet)); user-select: none; }
-.sk-l { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
-.sk-mk { padding-left: 40px; font-family: var(--sans); }
-.sk-mk .sk-st { line-height: 24px; }
-.sk-src .md-q { color: var(--quiet); }
-.sk-src .md-k { color: var(--c-const); font-weight: 500; }
-.sk-src .md-hm { color: var(--accent-edge-2); font-weight: 600; }
-.sk-src .md-h { color: var(--accent-ink); font-weight: 650; }
-.sk-src .md-b { color: var(--ink); font-weight: 600; }
-.sk-src .md-c { color: var(--c-keyword); }
-.sk-src .md-a { color: var(--c-def); }
-.sk-src .md-code { color: var(--c-string); }
+.sk-offer .sk-dot { border: 2px solid var(--state-unchecked); }
 
 /* ---------------------------------------------------------------- no skills yet */
 .sk-empty { max-width: 720px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; padding-top: 20px; }
@@ -109,55 +101,21 @@ ul.sk-error { padding-left: 18px; }
 .sk-empty p { margin: 0; font-size: 19px; line-height: 30px; color: var(--ink-2); }
 .sk-empty .sk-acts { padding-top: 6px; }
 
-/* ---------------------------------------------------------------- editing */
-.sk-edit { display: flex; flex-direction: column; gap: 24px; }
-.sk-edit-top { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; }
-.sk-edit-top > div:first-child { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.sk-edit h1 { margin: 0; font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -0.03em; }
-.sk-back { display: inline-flex; align-items: center; gap: 4px; font-size: 14.5px; }
-.sk-status { font-size: 14px; font-weight: 600; color: var(--better); margin-right: 6px; }
-.sk-status.dirty { color: var(--ochre); }
-.sk-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; }
-.sk-pane { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.sk-plabel { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-size: 13.5px; line-height: 20px; font-weight: 600; color: var(--quiet); }
-.sk-rule { font-weight: 400; color: var(--soft); }
-.sk-rule code { font-family: var(--mono); font-size: 0.95em; }
-.sk-src-ed { height: 760px; padding: 14px 16px; border-radius: 10px; }
-.sk-prev { height: 760px; overflow-y: auto; padding: 14px 4px 40px 0; }
-
-/* ---------------------------------------------------------------- Fits you */
-.fit { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; max-width: 1160px; }
-.fit h1 { margin: 0; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; }
-.fit-line { margin: 0; max-width: 680px; font-size: 19px; line-height: 30px; color: var(--ink-2); }
-.fit-ask { margin: 0; padding-left: 16px; border-left: 2px solid var(--rule); max-width: 760px; font-size: 17px; line-height: 27px; color: var(--ink-2); white-space: pre-wrap; }
-.fit-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; width: 100%; }
-.fit-sides h2 { margin: 0 0 10px; font-size: 22px; line-height: 28px; font-weight: 700; }
-.fit-diff { margin: 0; max-height: 560px; overflow: auto; padding: 12px 14px; border-radius: 10px; background: var(--well-2); font: 450 13px/21px var(--mono); color: var(--code); }
-.fit-diff span { display: block; white-space: pre; }
-.fit-diff .add { background: var(--added-tint); color: var(--added-ink); }
-.fit-diff .del { background: var(--removed-tint); color: var(--brown); }
-.fit-diff .h { color: var(--quiet); }
-.fit-diff .at { color: var(--c-def); }
-.fit-diff:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.fit-none { margin: 0; color: var(--quiet); }
-.fit-tally { margin: 0; font-size: 15px; color: var(--soft); }
-.fit-tally strong { color: var(--ink); }
-
 /* ---------------------------------------------------------------- on a phone */
 @media (max-width: 900px) {
   .sk-row { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
   .sk-head > div:last-child:empty { display: none; }
   /* A part's note comes first, above what it's about. */
   .sk-part > .sk-note { order: -1; padding-top: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-  .sk-split, .fit-sides { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .sk-src-ed { height: 480px; }
-  .sk-prev { height: auto; }
+  /* Beside the skill, only each part's dot, in a narrow margin; its word is read aloud. */
+  .sk-row.sk-sheet { grid-template-columns: minmax(0, 1fr) 12px; column-gap: 10px; }
+  .sk-margin > .sk-note > :not(.sk-st) { display: none; }
+  .sk-margin .sk-st { line-height: 30px; }
+  .sk-margin .sk-st > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (max-width: 760px) {
   .sk-side { max-width: none; }
-  .sk-head h1, .sk-empty h1, .fit h1 { font-size: 34px; line-height: 40px; }
-  .sk-ln { grid-template-columns: 36px minmax(0, 1fr) 24px; }
-  .sk-mk { padding-left: 8px; }
+  .sk-head h1, .sk-empty h1 { font-size: 34px; line-height: 40px; }
   .sk-stw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {

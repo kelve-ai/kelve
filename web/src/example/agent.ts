@@ -37,8 +37,8 @@ function parts(squares: string) {
 
 /** What Sam's agent is getting better at, part way along. */
 export const EXAMPLE_FIRST: FirstSkillView = {
-  work: 'rust', label: 'Rust', skill: 'rust', taught: 6, works: 3, held: 1, checking: 1, stage: 'pick', done: 2,
-  picked: 0, of: 0, hasTasks: true, better: 0, tasks: 0, run: null,
+  work: 'rust', label: 'Rust', skill: 'rust', taught: 6, works: 3, held: 1, checking: 1, stage: 'score', done: 2,
+  hasTasks: true, better: 0, tasks: 0, run: null,
 }
 
 export const EXAMPLE_AGENT: YourAgentView = {
@@ -51,9 +51,6 @@ export const EXAMPLE_AGENT: YourAgentView = {
     { name: 'fetch', title: 'fetch', kind: 'project', parts: parts('wwwnn') },
   ],
   firstSkill: EXAMPLE_FIRST,
-  fits: { picked: 9, of: 11, tests: [true, true, true, true, true, true, true, true, true, false, false] },
-  fitsReady: 0,
-  fitsOpen: true,
   followed: [
     { skill: 'rust', heading: 'Errors are one enum, with a message for each', works: ['Show progress while downloading', 'Read the timeout from the config file', 'Retry failed downloads with a growing wait'] },
     { skill: 'rust', heading: 'Paths are PathBuf, never String', works: ['Show progress while downloading', 'Retry failed downloads with a growing wait'] },

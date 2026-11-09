@@ -3,4 +3,4 @@
 /**
  * How far along the way to proving a first skill is.
  */
-export type PathStage = "teach" | "check" | "pick" | "notShowing" | "score" | "proven" | "noClear" | "scored";
+export type PathStage = "teach" | "check" | "score" | "proven" | "noClear" | "scored";

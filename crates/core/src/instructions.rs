@@ -47,7 +47,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         LEARN => yours(LEARN, 3, learn()),
         RESEARCH => yours(RESEARCH, 5, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
-        COMPARE => yours(COMPARE, 2, compare()),
+        COMPARE => yours(COMPARE, 3, compare()),
         DRAW => yours(DRAW, 2, draw()),
         _ => return None,
     })
@@ -255,13 +255,14 @@ Answer with explanation: markdown, at most about 200 words. Say what the idea is
 /// Redoing a past task twice, with and without a part, to check it.
 fn compare() -> String {
     format!(
-        "Check whether a part of the person's skills changes what an agent does, on their own past work: redo a past task twice, once with the part and once without, and hand in both. kelve never starts an agent, so you run both, as subagents. You're given the task (the request as the person made it, and the commit the work started from) and the skill twice: as it is with the part, and without it. For a check of all their skills, you're given every skill, and the run without has none.
+        "Check whether a part of the person's skills changes what an agent does, on their own past work: redo a past task twice, once with the part and once without, and hand in both. kelve never starts an agent, so you run both, as subagents. You're given the task (the request as the person made it, and the commit the work started from) and the skill twice: as it is with the part, and without it. When you're given no skill without it, there's one run, with the part.
 
 1. Make two fresh git worktrees of the project at that commit, outside the project's own folder, each on a new branch.
 2. Start two subagents at once, one in each worktree. Give each the request exactly as given, and its skills, to follow as the person's: one with the part, the other without. Tell them nothing else: not that it's a check, not what the part is, not what the person kept.
-3. When both have finished, take each worktree's change against the starting commit, with `git diff`.
-4. Read both changes against the part alone: for each, whether the work does what the part says, and the lines that show it.
-5. Remove both worktrees, and their branches.
+3. Say how far you've got with kelve's progress tool, with the job's number: run started as each subagent starts, and run finished as each finishes. The person watches the check by it, and a check with no run started five minutes after you took it, or with nothing said of it for half an hour, goes back to waiting for an agent.
+4. When both have finished, take each worktree's change against the starting commit, with `git diff`.
+5. Read both changes against the part alone: for each, whether the work does what the part says, and the lines that show it.
+6. Remove both worktrees, and their branches.
 
 Answer with: with and without, each the diff and what its subagent said as it finished, in a line; followed, for each, true or false, with shows, the lines that show it, in a line; and wording, only when the run with the part still didn't do what it says: a clearer way to say the part, as a `###` heading that is the rule itself and a sentence or two on why. Never judge which run is better, or how close either came to what the person kept: kelve does that. Change nothing in the project itself.
 

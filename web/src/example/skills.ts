@@ -1,11 +1,12 @@
 // The example's skills, as the skills pages fetch them: Sam's Rust, which
 // has a part of every state, Everywhere, Words, a procedure for adding a
-// flag, the fetch project's own, and a suggested skill; and Fits you. With
-// `as=empty` there are none; `as=confirm` draws Rust with three new parts
-// not checked yet, `as=running` while they're checked; `as=fits-start` and
-// `as=fits-waiting` draw Fits you before its first pair is ready.
+// flag, the fetch project's own, and a suggested skill. With `as=empty`
+// there are none; `as=confirm` draws Rust with three new parts not checked
+// yet; `as=waiting` and `as=no-agent` while they wait for an agent,
+// `as=running` while they're checked, `as=comparing` once the runs are done,
+// and `as=quiet` when the agent took them and went quiet.
 
-import type { FitsView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
+import type { PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
 type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string }
 type Section = { title: string; parts: Part[] }
@@ -75,16 +76,18 @@ const ASYNC = '### Never block inside async code\n\nA `std::fs` call in an `asyn
 function rust(as: string | null): SkillView {
   const intro = 'Rust that fails clearly and reads plainly, in any project.'
   const description = 'How Sam wants Rust written. Use when reading, writing or reviewing Rust.'
-  if (as === 'confirm' || as === 'running' || as === 'waiting' || as === 'no-agent') {
-    const now: Part = as === 'running' ? { md: '', check: 'checking', progress: [1, 2] } : as === 'confirm' ? { md: '' } : { md: '', check: 'waiting', progress: [0, 2] }
+  if (as === 'confirm' || as === 'running' || as === 'comparing' || as === 'quiet' || as === 'waiting' || as === 'no-agent') {
+    const now: Part = as === 'running' || as === 'comparing' ? { md: '', check: 'checking', progress: [1, 2] } : as === 'confirm' ? { md: '' } : { md: '', check: 'waiting', progress: [0, 2] }
     const view = skill('rust', 'rust', 'Rust', intro, description, 'like', 'rust', [
       {
         title: 'How you like it',
         parts: [{ md: ERRORS, check: 'works', hint: 'Better on 2 of 2 past tasks' }, { ...now, md: EXIT }, { ...now, md: DURATION }, { ...now, md: ASYNC }],
       },
     ])
-    if (as === 'running') view.running = { parts: 3, done: 6, runs: 12, waiting: false, agent: true }
-    if (as === 'waiting' || as === 'no-agent') view.running = { parts: 3, done: 0, runs: 12, waiting: true, agent: as === 'waiting' }
+    if (as === 'running') view.running = { parts: 3, done: 5, runs: 12, stage: 'checking', quiet: false, agent: true }
+    if (as === 'comparing') view.running = { parts: 3, done: 12, runs: 12, stage: 'comparing', quiet: false, agent: true }
+    if (as === 'quiet') view.running = { parts: 3, done: 4, runs: 12, stage: 'waiting', quiet: true, agent: true }
+    if (as === 'waiting' || as === 'no-agent') view.running = { parts: 3, done: 0, runs: 12, stage: 'waiting', quiet: false, agent: as === 'waiting' }
     return view
   }
   return skill('rust', 'rust', 'Rust', intro, description, 'like', 'rust', [
@@ -245,70 +248,18 @@ function suggested(): SuggestedSkill {
   }
 }
 
-const A = `diff --git a/src/fetch.rs b/src/fetch.rs
---- a/src/fetch.rs
-+++ b/src/fetch.rs
-@@ -1,9 +1,21 @@
--pub fn fetch(url: &str) -> Result<String, String> {
--    let res = get(url).map_err(|e| e.to_string())?;
-+#[derive(Debug)]
-+pub enum FetchError {
-+    Timeout,
-+    Status(u16),
-+}
-+
-+impl std::fmt::Display for FetchError {
-+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-+        match self {
-+            FetchError::Timeout => write!(f, "The server didn't answer in time. Try again."),
-+            FetchError::Status(code) => write!(f, "The server said {code}."),
-+        }
-+    }
-+}
-+
-+pub fn fetch(url: &str) -> Result<String, FetchError> {
-+    let res = get(url)?;
-     Ok(res.body)
- }
-`
-
-const B = `diff --git a/src/fetch.rs b/src/fetch.rs
---- a/src/fetch.rs
-+++ b/src/fetch.rs
-@@ -1,9 +1,9 @@
--pub fn fetch(url: &str) -> Result<String, String> {
--    let res = get(url).map_err(|e| e.to_string())?;
-+pub fn fetch(url: &str) -> Result<String, Box<dyn std::error::Error>> {
-+    let res = get(url)?;
-     Ok(res.body)
- }
-`
-
-function fits(as: string | null): FitsView {
-  const tests = [true, true, true, true, false, true, true, true, true, false, true]
-  return {
-    pick: as === 'fits-start' || as === 'fits-waiting' ? null : { id: 7, request: 'Make fetch’s errors say what went wrong, so the person running it knows what to do.', left: B, right: A },
-    waiting: as === 'fits-waiting' ? 3 : 0,
-    tasks: 6,
-    tally: { picked: tests.filter(Boolean).length, of: tests.length, tests },
-    closeness: { skills: 78, standard: 52 },
-  }
-}
-
-/** The example's answers for the skills pages and Fits you. */
+/** The example's answers for the skills pages. */
 export function skillsExample(as: string | null): Record<string, unknown> {
   const r = rust(as)
   const all = [EVERYWHERE, r, WORDS, FLAG, FETCH]
   const list: SkillsView =
     as === 'empty'
-      ? { suggested: [], like: [], doing: [], project: [] }
+      ? { suggested: [], skills: [] }
       : {
           suggested: [{ id: '41', title: 'Retrying network calls' }],
-          like: [EVERYWHERE, r, WORDS].map(item),
-          doing: [FLAG].map(item),
-          project: [FETCH].map(item),
+          skills: [FLAG, EVERYWHERE, FETCH, r, WORDS].map(item),
         }
-  const out: Record<string, unknown> = { '/api/skills': list, '/api/suggested/41': suggested(), '/api/fits': fits(as) }
+  const out: Record<string, unknown> = { '/api/skills': list, '/api/suggested/41': suggested() }
   for (const s of all) out[`/api/skills/${encodeURIComponent(s.id)}`] = s
   return out
 }

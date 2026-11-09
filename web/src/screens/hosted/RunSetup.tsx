@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, del } from '../../api/client'
 import type { CredentialKind, EstimateView, ExampleTaskView, OfferView, RunView } from '../../api/types'
 import { hrefOf } from '../../routes'
-import { Btn } from '../../ui/kit'
+import { Btn, NOT_A_LOGIN } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import { SignInSheet, count, send, size, useHosted } from './common'
 
@@ -264,7 +264,7 @@ function Confirm({ estimate: e, example, onBack, onPay }: { estimate: EstimateVi
           <legend>What pays for it</legend>
           {e.accepts.map((c) => (
             <label key={c}>
-              <input
+              <input {...NOT_A_LOGIN}
                 type="radio"
                 name="hs-pay"
                 checked={kind === c}
@@ -292,7 +292,7 @@ function Confirm({ estimate: e, example, onBack, onPay }: { estimate: EstimateVi
       {ask && (
         <div className="field-at">
           <label htmlFor="hs-provider-key">{k.field(e.providerName)}</label>
-          <input id="hs-provider-key" className="field" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(ev) => setKey(ev.target.value)} aria-describedby="hs-provider-key-hint" />
+          <input {...NOT_A_LOGIN} id="hs-provider-key" className="field" type="password" spellCheck={false} value={key} onChange={(ev) => setKey(ev.target.value)} aria-describedby="hs-provider-key-hint" />
           <small id="hs-provider-key-hint">{k.hint}</small>
         </div>
       )}

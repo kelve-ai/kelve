@@ -71,6 +71,19 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
   return <button type="button" className="sw" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
 }
 
+/**
+ * What every input, text area and editable text in kelve carries, so no
+ * password manager takes it for a login: the attributes 1Password, LastPass,
+ * Bitwarden, Dashlane and the browsers' own honour.
+ */
+export const NOT_A_LOGIN = {
+  autoComplete: 'off',
+  'data-1p-ignore': '',
+  'data-lpignore': 'true',
+  'data-bwignore': '',
+  'data-form-type': 'other',
+} as const
+
 /** A text field with its label above it, and a line under it when it needs one. */
 export function TextField({ label, value, onChange, placeholder, hint, multiline, maxLength, hideLabel, autoFocus }: {
   label: string
@@ -85,7 +98,7 @@ export function TextField({ label, value, onChange, placeholder, hint, multiline
   autoFocus?: boolean
 }) {
   const id = useId()
-  const props = { id, className: 'field', value, placeholder, maxLength, autoFocus, 'aria-describedby': hint ? `${id}-hint` : undefined }
+  const props = { id, className: 'field', value, placeholder, maxLength, autoFocus, 'aria-describedby': hint ? `${id}-hint` : undefined, ...NOT_A_LOGIN }
   return (
     <div className="field-at">
       <label htmlFor={id} className={hideLabel ? 'sr-only' : undefined}>{label}</label>

@@ -1,45 +1,34 @@
 // Your skills (boards Skills, SkillsEmpty, SkillSuggested, CheckConfirm and
-// CheckRunning): the list down the side in its four groups, and one skill
-// beside it, rendered with a note beside each part's heading, or as its
-// SKILL.md with each part's mark beside its `###` line. A part is a `###`
-// heading and everything under it. Under a part that needs it: what its check
-// found, and what you can do. Checks run as settings say: when you agree,
-// with what they take in front of you, or by themselves; never past the
-// week's runs, and not at all when they're off, which the page says where a
-// check would be offered. Editing is SkillEdit.tsx; Fits you is Fits.tsx.
+// CheckRunning): the list down the side, by name, and one skill beside it,
+// always editable in place as live markdown, its title and what it's for
+// included, saved as you type. Beside each part's `###` line, in the margin,
+// its state and what its check found. What needs you, such as clearer
+// wording a check found, is above it. One Check, for the skill's new parts;
+// checks run as settings say: when you agree, with what they take in front
+// of you, or by themselves; never past the week's runs, and not at all when
+// they're off, which the page says where a check would be offered.
 
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, post } from '../api/client'
 import type { CheckRun, PartCheck, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
 import { Wait } from './SkillsWait'
 import { hrefOf, type Route } from '../routes'
-import { Btn, Dialog, Segmented, Toast } from '../ui/kit'
+import { Btn, Dialog, NOT_A_LOGIN, Toast } from '../ui/kit'
 import { Markdown } from '../ui/markdown'
-import { Writer } from '../ui/Writer'
+import { Writer, type WriterHandle } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 import { JobsNow } from '../ui/AsTheyCome'
-import { Fits } from './Fits'
-import { SkillEdit } from './SkillEdit'
 import { PART_WORDS } from '../ui/partWords'
 
-export type SkillsRoute = Extract<Route, { screen: 'skills' | 'skill' | 'skill-edit' | 'skill-new' | 'skill-suggested' | 'fits' }>
+export type SkillsRoute = Extract<Route, { screen: 'skills' | 'skill' | 'skill-new' | 'skill-suggested' }>
 
-const OWN: Route['screen'][] = ['skills', 'skill', 'skill-edit', 'skill-new', 'skill-suggested', 'fits']
+const OWN: Route['screen'][] = ['skills', 'skill', 'skill-new', 'skill-suggested']
 
 /** Whether a screen is one of these. */
 export const isSkillsRoute = (route: Route): route is SkillsRoute => OWN.includes(route.screen)
 
 export function SkillsScreens({ route, example }: { route: SkillsRoute; example?: boolean }) {
-  switch (route.screen) {
-    case 'skill-edit':
-      return <SkillEdit name={route.name} example={example} />
-    case 'skill-new':
-      return <SkillEdit example={example} />
-    case 'fits':
-      return <Fits example={example} />
-    default:
-      return <SkillsPage route={route} example={example} />
-  }
+  return <SkillsPage route={route} example={example} />
 }
 
 /** Whether the address asks for something: `?check` opens the check's dialog. */
@@ -81,18 +70,24 @@ function useSaid(): [ReactNode, (s: Said | null) => void] {
   return [node, setNow]
 }
 
-function SkillsPage({ route, example }: { route: Extract<SkillsRoute, { screen: 'skills' | 'skill' | 'skill-suggested' }>; example?: boolean }) {
+function SkillsPage({ route, example }: { route: SkillsRoute; example?: boolean }) {
   const list = useLoad<SkillsView>('/api/skills', ['skills', 'asks'])
   if (!list.data) return <Wait error={list.error} example={example} />
-  const all = [...list.data.like, ...list.data.doing, ...list.data.project]
+  const all = list.data.skills
   if (route.screen === 'skills' && all.length === 0 && list.data.suggested.length === 0) return <Empty example={example} />
   // The skills page opens on your first skill, or what kelve suggests.
   const suggested = route.screen === 'skill-suggested' ? route.id : route.screen === 'skills' && all.length === 0 ? list.data.suggested[0]?.id : undefined
-  const current = route.screen === 'skill' ? route.name : suggested ? `suggested/${suggested}` : (all[0]?.id ?? '')
+  const current = route.screen === 'skill' ? route.name : route.screen === 'skill-new' ? 'new' : suggested ? `suggested/${suggested}` : (all[0]?.id ?? '')
   return (
     <div className="sk">
       <Side list={list.data} current={current} example={example} />
-      {suggested ? <Suggested key={suggested} id={suggested} example={example} /> : <SkillDoc key={current} id={current} example={example} />}
+      {suggested ? (
+        <Suggested key={suggested} id={suggested} example={example} />
+      ) : route.screen === 'skill-new' ? (
+        <SkillDoc key="new" names={all.map((s) => s.name)} example={example} />
+      ) : (
+        <SkillDoc key={current} id={current} example={example} />
+      )}
     </div>
   )
 }
@@ -111,48 +106,34 @@ function Empty({ example }: { example?: boolean }) {
   )
 }
 
-/** Your skills down the side, in their groups. */
+/** A skill's state in the list, in a few words, when it has one worth saying. */
+function metaOf(s: SkillItem): ReactNode {
+  if (s.checking) return <span className="sk-meta sk-busy"><i className="sk-dot sk-dot-spin" aria-hidden="true" />Checking</span>
+  if (s.waiting) return <span className="sk-meta">Waiting</span>
+  if (s.toChoose > 0) return <span className="sk-meta red">{s.toChoose} to choose</span>
+  if (s.failed > 0) return <span className="sk-meta red">{s.failed} failed</span>
+  if (s.followed) return <span className="sk-meta sk-fol">Followed</span>
+  return null
+}
+
+/** Your skills down the side: what kelve suggests, then each by name. */
 function Side({ list, current, example }: { list: SkillsView; current: string; example?: boolean }) {
-  const groups: Array<[string, SkillItem[]]> = [
-    ['How you like it', list.like],
-    ['How you do something', list.doing],
-    ['One project', list.project],
-  ]
   return (
     <nav className="sk-side" aria-label="Your skills">
-      {list.suggested.length > 0 && (
-        <div className="sk-group">
-          {list.suggested.map((s) => (
-            <a key={s.id} className="sk-item" href={hrefOf(`skills/suggested/${s.id}`, example)} aria-current={current === `suggested/${s.id}` ? 'page' : undefined}>
-              <span>{s.title}</span>
-              <span className="sk-meta red">New</span>
-            </a>
-          ))}
-        </div>
-      )}
-      {groups
-        .filter(([, items]) => items.length > 0)
-        .map(([name, items]) => (
-          <div key={name} className="sk-group">
-            <span className="sk-gh">{name}</span>
-            {items.map((s) => (
-              <a key={s.id} className={`sk-item${s.kind === 'project' ? ' mono' : ''}`} href={hrefOf(`skills/${s.id}`, example)} aria-current={current === s.id ? 'page' : undefined}>
-                <span>{s.title}</span>
-                {s.checking ? (
-                  <span className="sk-meta sk-busy"><i className="sk-dot sk-dot-spin" aria-hidden="true" />Checking</span>
-                ) : s.waiting ? (
-                  <span className="sk-meta">Waiting</span>
-                ) : s.toChoose > 0 ? (
-                  <span className="sk-meta red">{s.toChoose} to choose</span>
-                ) : s.failed > 0 ? (
-                  <span className="sk-meta red">{s.failed} failed</span>
-                ) : s.followed ? (
-                  <span className="sk-meta sk-fol">Followed</span>
-                ) : null}
-              </a>
-            ))}
-          </div>
+      <div className="sk-group">
+        {list.suggested.map((s) => (
+          <a key={s.id} className="sk-item" href={hrefOf(`skills/suggested/${s.id}`, example)} aria-current={current === `suggested/${s.id}` ? 'page' : undefined}>
+            <span>{s.title}</span>
+            <span className="sk-meta red">New</span>
+          </a>
         ))}
+        {list.skills.map((s) => (
+          <a key={s.id} className={`sk-item${s.kind === 'project' ? ' mono' : ''}`} href={hrefOf(`skills/${s.id}`, example)} aria-current={current === s.id ? 'page' : undefined}>
+            <span>{s.title}</span>
+            {metaOf(s)}
+          </a>
+        ))}
+      </div>
       <Btn kind="quiet" size="small" href={hrefOf('skills/new', example)}>New skill</Btn>
     </nav>
   )
@@ -168,63 +149,186 @@ export function PartState({ check, hide }: { check: PartCheck; hide?: boolean })
   )
 }
 
-/** The line under a part's state: what its check found, or how far it's got. */
+/** The line under a part's state: what its check found. While it's checked, the line at the top says how far. */
 function hintOf(part: SkillPartView): string {
-  if (part.check === 'waiting') return part.progress?.done ? `${part.progress.done} of ${part.progress.of} past ${part.progress.of === 1 ? 'task' : 'tasks'} redone` : ''
-  if (part.check === 'checking') return part.progress ? `${part.progress.done} of ${part.progress.of} past ${part.progress.of === 1 ? 'task' : 'tasks'} redone` : ''
+  if (part.check === 'waiting' || part.check === 'checking') return ''
   if (part.check === 'noDifference' && part.kept) return 'You kept it anyway'
   return part.hint
 }
 
-/** A piece of a skill's text: a part, or what's between parts, shown but never checked. */
-type Chunk = { part?: SkillPartView; text: string }
+/** A skill's file in three: its front matter's lines, its `#` title, and the rest. */
+type Sheet = { front: string[]; title: string; body: string }
 
-/**
- * A skill's body cut into its parts and what's between them, by the lines
- * each part is on. Its front matter, title and the lines under it are left
- * out: the page's heading shows them.
- */
-export function chunks(markdown: string, parts: SkillPartView[]): Chunk[] {
-  const lines = markdown.split('\n')
-  let at = 0
-  if (lines[0]?.trim() === '---') {
-    const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
-    at = end < 0 ? 0 : end + 1
+function sheetOf(markdown: string): Sheet {
+  let rest = markdown
+  let front: string[] = []
+  const m = rest.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)
+  if (m) {
+    front = m[1].split(/\r?\n/)
+    rest = rest.slice(m[0].length)
   }
-  let code = false
-  for (; at < lines.length; at++) {
-    if (/^\s*(```|~~~)/.test(lines[at])) code = !code
-    if (!code && /^#{2,3}\s/.test(lines[at])) break
-  }
-  const out: Chunk[] = []
-  const other = (from: number, to: number) => {
-    const text = lines.slice(from, to).join('\n')
-    if (text.trim()) out.push({ text })
-  }
-  for (const part of [...parts].sort((a, b) => a.line - b.line)) {
-    const start = part.line - 1
-    if (start < at) continue
-    other(at, start)
-    out.push({ part, text: part.markdown })
-    at = start + part.markdown.split('\n').length
-  }
-  other(at, lines.length)
-  return out
+  rest = rest.replace(/^\s*\n/, '')
+  const t = rest.match(/^# (.*)(\r?\n|$)/)
+  const title = t ? t[1].trim() : ''
+  if (t) rest = rest.slice(t[0].length)
+  return { front, title, body: rest.replace(/^(\s*\n)+/, '') }
 }
 
-function SkillDoc({ id, example }: { id: string; example?: boolean }) {
-  const at = `/api/skills/${encodeURIComponent(id)}`
-  const skill = useLoad<SkillView>(id ? at : null, ['skills', 'asks'])
-  const [view, setView] = useState<'doc' | 'md'>('doc')
+/** A front matter value, by its key. */
+const valueOf = (front: string[], key: string) => front.find((l) => l.startsWith(`${key}:`))?.slice(key.length + 1).trim() ?? ''
+
+function withValue(front: string[], key: string, value: string): string[] {
+  const line = `${key}: ${value}`
+  return front.some((l) => l.startsWith(`${key}:`)) ? front.map((l) => (l.startsWith(`${key}:`) ? line : l)) : [...front, line]
+}
+
+function markdownOf(s: Sheet): string {
+  const body = s.body.replace(/\s+$/, '')
+  return `---\n${s.front.join('\n')}\n---\n\n# ${s.title}\n${body ? `\n${body}\n` : ''}`
+}
+
+/** A name for a new skill from its title: lowercase words joined by hyphens, and not one you have. */
+function nameFor(title: string, taken: string[]): string {
+  const base =
+    title
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60)
+      .replace(/-+$/, '') || 'my-skill'
+  let name = base
+  for (let n = 2; taken.includes(name); n++) name = `${base}-${n}`
+  return name
+}
+
+/** A heading as a part's `###` line has it, to find the line again. */
+const headingKey = (h: string) => h.trim().replace(/\s+/g, ' ').toLowerCase()
+
+/**
+ * Puts each part's note beside its `###` line in the editor: as far down as
+ * its line, and never over the note above.
+ */
+function placeNotes(view: ReturnType<WriterHandle['view']>, margin: HTMLElement | null, above: HTMLElement | null) {
+  if (!view || !margin) return
+  const doc = view.state.doc
+  const lines = new Map<string, number>()
+  let code = false
+  for (let i = 1; i <= doc.lines; i++) {
+    const l = doc.line(i)
+    if (/^\s*(```|~~~)/.test(l.text)) code = !code
+    const h = !code && /^###\s+(.*)$/.exec(l.text)
+    if (h && !lines.has(headingKey(h[1]))) lines.set(headingKey(h[1]), l.from)
+  }
+  const base = margin.getBoundingClientRect().top
+  const notes = [...margin.querySelectorAll<HTMLElement>('[data-heading]')]
+    .map((el) => ({ el, at: lines.get(el.dataset.heading ?? '') }))
+    .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+  // Below what sits above the margin and runs down into it: a check's line.
+  let bottom = above ? above.getBoundingClientRect().bottom - base : -Infinity
+  for (const { el, at } of notes) {
+    if (at === undefined) {
+      el.hidden = true
+      continue
+    }
+    el.hidden = false
+    // Where the line is drawn, when it is; else where the editor reckons it is.
+    const node = view.domAtPos(at).node
+    const line = (node instanceof Element ? node : node.parentElement)?.closest('.cm-line')
+    const drawn = line && line.textContent?.trim() ? line.getBoundingClientRect().top : view.lineBlockAt(at).top + view.documentTop
+    const top = Math.max(drawn - base, bottom + 12)
+    el.style.top = `${top}px`
+    el.dataset.at = ''
+    bottom = top + el.offsetHeight
+  }
+  margin.style.minHeight = bottom > 0 ? `${bottom}px` : ''
+}
+
+/** A new skill, before it's named: nothing's written until it has a title. */
+const NEW = markdownOf({ front: ['name: ', 'description: '], title: '', body: '' })
+
+function SkillDoc({ id, names, example }: { id?: string; names?: string[]; example?: boolean }) {
+  const [made, setMade] = useState<string | null>(null)
+  const at = `/api/skills/${encodeURIComponent(made ?? id ?? '')}`
+  const skill = useLoad<SkillView>(id || made ? at : null, ['skills', 'asks'])
   const [confirm, setConfirm] = useState(() => asked('check'))
   const [toast, say] = useSaid()
-  const [editing, setEditing] = useState<{ key: string; draft: string } | null>(null)
+  const [draft, setDraft] = useState<string | null>(null)
+  const [problems, setProblems] = useState<string[]>([])
+  // What was last saved: the server's text, as long as it's still that, is ours.
+  const saved = useRef<string | null>(null)
+  const writer = useRef<WriterHandle>(null)
+  const margin = useRef<HTMLDivElement>(null)
+  const named = useRef<HTMLTextAreaElement>(null)
+  const what = useRef<HTMLTextAreaElement>(null)
+  const aside = useRef<HTMLDivElement>(null)
+  const place = useCallback(() => {
+    // Its title and what it's for wrap, as tall as their words.
+    for (const w of [named.current, what.current]) {
+      if (!w) continue
+      w.style.height = 'auto'
+      w.style.height = `${w.scrollHeight}px`
+    }
+    placeNotes(writer.current?.view() ?? null, margin.current, aside.current?.firstElementChild instanceof HTMLElement ? aside.current.firstElementChild : null)
+  }, [])
+  // The notes follow the editor as it changes and grows.
+  const follow = useCallback(() => window.setTimeout(place, 0), [place])
+  useLayoutEffect(place)
+  useEffect(() => {
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [place])
+
   const s = skill.data
-  if (!id) return <Wait error="There’s no skill here." example={example} />
-  if (!s) return <Wait error={skill.error} example={example} />
-  const parts = s.sections.flatMap((sec) => sec.parts)
-  // A part a check can take now: none when checks are off or the week's runs are used.
-  const offered = (part: SkillPartView) => s.offer.parts.some((o) => o.heading === part.heading)
+  const server = s?.markdown ?? null
+  // The skill changed by something else, such as clearer wording, while
+  // nothing of yours is waiting to be saved: it shows as it is now.
+  useEffect(() => {
+    if (server !== null && draft !== null && draft === saved.current && server !== draft) setDraft(null)
+  }, [server, draft])
+
+  const text = draft ?? server ?? NEW
+  const sheet = sheetOf(text)
+  const isNew = !id && !made
+
+  // Saved as you type, once it's said nothing for a moment. A new skill is
+  // made once it has a title; it keeps the name its title gave it.
+  useEffect(() => {
+    if (draft === null || draft === server || example) return
+    const t = window.setTimeout(() => {
+      void (async () => {
+        try {
+          let r: SkillSaved
+          let markdown = draft
+          if (isNew) {
+            if (!sheet.title.trim()) return
+            markdown = markdownOf({ ...sheet, front: withValue(sheet.front, 'name', nameFor(sheet.title, names ?? [])) })
+            r = await post<SkillSaved>('/api/skills', { markdown })
+          } else {
+            r = await post<SkillSaved>(at, { markdown })
+          }
+          setProblems(r.saved ? [] : r.problems)
+          if (!r.saved) return
+          saved.current = markdown
+          if (isNew) {
+            setDraft(markdown)
+            setMade(r.id)
+            // The address follows, without opening the skill again under the person's caret.
+            history.replaceState(null, '', hrefOf(`skills/${r.id}`, example))
+          } else skill.reload()
+        } catch (e) {
+          setProblems([said(e)])
+        }
+      })()
+    }, 700)
+    return () => window.clearTimeout(t)
+    // `sheet` and `names` follow `draft`.
+  }, [draft, server, example, isNew, at])
+
+  if (id === '') return <Wait error="There’s no skill here." example={example} />
+  if (!isNew && !s) return <Wait error={skill.error} example={example} />
+  const parts = s ? s.sections.flatMap((sec) => sec.parts).sort((a, b) => a.line - b.line) : []
+  const edit = (next: Partial<Sheet>) => setDraft(markdownOf({ ...sheet, ...next }))
 
   const run = async (go: () => Promise<Said>) => {
     try {
@@ -236,12 +340,10 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
   }
   const undoOf = (c: SkillChanged): Said['undo'] =>
     c.before != null && c.after != null ? () => post(`${at}/undo`, { before: c.before, after: c.after }).then(() => skill.reload()) : undefined
-  const act = (part: SkillPartView, what: 'keep' | 'wording' | 'own' | 'remove', markdown?: string) =>
+  const reword = (part: SkillPartView) =>
     run(async () => {
-      const c = await post<SkillChanged>(`${at}/part`, { key: part.key, act: what, markdown })
-      setEditing(null)
-      const undo = what === 'keep' ? () => post(`${at}/part`, { key: part.key, act: 'unkeep' }).then(() => skill.reload()) : undoOf(c)
-      return { text: c.said, undo }
+      const c = await post<SkillChanged>(`${at}/part`, { key: part.key, act: 'wording' })
+      return { text: c.said, undo: undoOf(c) }
     })
   const settle = (candidate: number, what: 'use' | 'keep') =>
     run(async () => {
@@ -250,61 +352,85 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
     })
   const stop = () => run(async () => ({ text: (await post<SkillChanged>(`${at}/check/stop`)).said }))
 
-  const note = (part: SkillPartView) => (
-    <div className="sk-note">
-      <PartState check={part.check} />
-      {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
-      {part.real && (
-        <span className={`sk-real${part.real.missed ? ' missed' : ''}`}>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d={part.real.missed ? 'M5 12h14' : 'M4 12.5l5 5 11-11'} />
-          </svg>
-          {part.real.line}
-        </span>
-      )}
-      {part.evidence.find((e) => e.debrief) && (
-        <a className="sk-taught" href={hrefOf(`debrief/${part.evidence.find((e) => e.debrief)?.debrief}`, example)}>You taught this</a>
-      )}
-      {part.check === 'notChecked' && !editing && offered(part) && (
-        <button type="button" className="pa" onClick={() => setConfirm(true)}>Check it</button>
-      )}
-      {((part.check === 'noDifference' && !part.kept) || part.check === 'failed') && (
-        <button type="button" className="pa" onClick={() => void act(part, 'remove')}>Remove</button>
-      )}
-      {part.check === 'noDifference' && !part.kept && (
-        <button type="button" className="pa" onClick={() => void act(part, 'keep')}>Keep it anyway</button>
-      )}
-    </div>
-  )
+  // What needs you, above the skill: what goes against a part, what wouldn't
+  // fit, and clearer wording for a part your agent still didn't follow.
+  const needs: ReactNode[] = []
+  for (const w of s?.waiting ?? []) {
+    needs.push(
+      <div key={`w${w.id}`} className="sk-need">
+        <p>{w.against ? `You taught something that goes against “${w.against}”:` : 'This wouldn’t fit: the skill is at its limit. Take out a part, then add it.'}</p>
+        <Markdown text={w.against ? w.markdown.replace(/^###[^\n]*\n/, '') : w.markdown} />
+        <div className="pacts">
+          <button type="button" className="pa strong" onClick={() => void settle(w.id, 'use')}>{w.against ? 'Use what you taught' : 'Add it'}</button>
+          <button type="button" className="pa" onClick={() => void settle(w.id, 'keep')}>{w.against ? 'Keep this' : 'Leave it out'}</button>
+        </div>
+      </div>,
+    )
+  }
+  for (const part of parts) {
+    if (part.check !== 'failed' || !part.failed) continue
+    needs.push(
+      <div key={`f${part.key}`} className="sk-need">
+        <p>“{part.heading}”</p>
+        <Markdown text={part.failed.what} size="small" />
+        <Markdown text={part.failed.wording} />
+        <div className="pacts">
+          <button type="button" className="pa strong" onClick={() => void reword(part)}>Use this wording</button>
+        </div>
+      </div>,
+    )
+  }
 
+  const unchecked = s?.offer.parts.length ?? 0
+  const label = isNew ? 'A new skill' : sheet.title || s?.title || ''
   return (
     <div className="sk-doc">
       <div className="sk-row sk-head">
         <div>
-          <h1 className={s.kind === 'project' ? 'mono' : undefined}>{s.title}</h1>
-          {s.intro && <p className="sk-intro">{s.intro}</p>}
-          <div className="sk-tools">
-            <Segmented
-              label="Show the skill as"
-              value={view}
-              onChange={setView}
-              options={[
-                { value: 'doc', label: 'Rendered' },
-                { value: 'md', label: 'Markdown' },
-              ]}
+          <h1 className={s?.kind === 'project' ? 'mono' : undefined}>
+            <textarea
+              ref={named}
+              className="sk-title"
+              rows={1}
+              value={sheet.title}
+              placeholder="Name it"
+              aria-label="Title"
+              spellCheck
+              onChange={(e) => edit({ title: e.target.value.replace(/\s*\n\s*/g, ' ') })}
+              onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+              autoFocus={isNew && !example}
+              {...NOT_A_LOGIN}
             />
-            <a className="pa" href={hrefOf(`skills/${s.id}/edit`, example)}>Edit</a>
-          </div>
-          {s.offer.held && (
+          </h1>
+          <textarea
+            ref={what}
+            className="sk-what"
+            rows={1}
+            value={valueOf(sheet.front, 'description')}
+            placeholder="What it’s for, and when to use it"
+            aria-label="What it’s for"
+            spellCheck
+            onChange={(e) => edit({ front: withValue(sheet.front, 'description', e.target.value.replace(/\s*\n\s*/g, ' ')) })}
+            onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+            {...NOT_A_LOGIN}
+          />
+          {problems.length > 0 && <p className="sk-error" role="alert">{problems.join(' ')}</p>}
+          {s?.offer.held && (
             <p className="sk-held" role="note">
               {s.offer.held} <a href={hrefOf('settings/checks', example)}>Open settings</a>
             </p>
           )}
         </div>
-        <div>{s.running && <Running run={s.running} onStop={stop} />}</div>
+        <div className="sk-aside" ref={aside}>
+          {s?.running ? (
+            <Running run={s.running} onStop={stop} />
+          ) : unchecked > 0 ? (
+            <Btn size="small" onClick={() => setConfirm(true)}>{unchecked === 1 ? 'Check the new part' : `Check ${unchecked} new parts`}</Btn>
+          ) : null}
+        </div>
       </div>
 
-      {s.problems.length > 0 && (
+      {s && s.problems.length > 0 && problems.length === 0 && (
         <div className="sk-problems" role="note">
           <p>kelve can’t check this skill as it is:</p>
           <ul>
@@ -313,137 +439,63 @@ function SkillDoc({ id, example }: { id: string; example?: boolean }) {
         </div>
       )}
 
-      {s.waiting.filter((w) => !w.against).map((w) => (
-        <div key={w.id} className="sk-row sk-against">
-          <div>
-            <p>This wouldn’t fit: the skill is at its limit. Take out a part, then add it.</p>
-            <Markdown text={w.markdown} />
-            <div className="pacts">
-              <button type="button" className="pa strong" onClick={() => void settle(w.id, 'use')}>Add it</button>
-              <button type="button" className="pa" onClick={() => void settle(w.id, 'keep')}>Leave it out</button>
-            </div>
-          </div>
-          <div />
-        </div>
-      ))}
-      {view === 'doc' ? (
-        <div className="sk-body">
-          {chunks(s.markdown, parts).map((c, i) => {
-            const part = c.part
-            if (!part)
-              return (
-                <div key={i} className="sk-row">
-                  <Markdown text={c.text} />
-                  <div />
-                </div>
-              )
-            if (editing?.key === part.key)
-              return (
-                <div key={part.key} className="sk-row sk-part">
-                  <div className="sk-own">
-                    <Writer
-                      value={part.markdown}
-                      placeholder="What should your agent do?"
-                      label={`Your wording: ${part.heading}`}
-                      autoFocus
-                      onChange={(draft) => setEditing({ key: part.key, draft })}
-                      onCommit={() => editing.draft !== part.markdown && void act(part, 'own', editing.draft)}
-                      onLeave={() => setEditing(null)}
-                    />
-                    {editing.draft !== part.markdown && (
-                      <div className="ed-row"><button type="button" className="pa strong" onMouseDown={(e) => { e.preventDefault(); void act(part, 'own', editing.draft) }}>Save</button><span className="sc">Cmd+Enter</span></div>
-                    )}
-                  </div>
-                  {note(part)}
-                </div>
-              )
-            return (
-              <div key={part.key} className="sk-row sk-part">
-                <div className="sk-part-l">
-                  <div
-                    className="sk-part-words"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Edit ${part.heading}`}
-                    onClick={(e) => {
-                      const sel = window.getSelection()
-                      if ((sel && !sel.isCollapsed) || (e.target instanceof Element && e.target.closest('a, button'))) return
-                      setEditing({ key: part.key, draft: part.markdown })
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
-                      e.preventDefault()
-                      setEditing({ key: part.key, draft: part.markdown })
-                    }}
-                  >
-                    <Markdown text={part.markdown} />
-                  </div>
-                  {s.waiting.filter((w) => w.against === part.heading).map((w) => (
-                    <div key={w.id} className="sk-against">
-                      <p>You taught something that goes against this:</p>
-                      <Markdown text={w.markdown.replace(/^###[^\n]*\n/, '')} />
-                      <div className="pacts">
-                        <button type="button" className="pa strong" onClick={() => void settle(w.id, 'use')}>Use what you taught</button>
-                        <button type="button" className="pa" onClick={() => void settle(w.id, 'keep')}>Keep this</button>
-                      </div>
-                    </div>
-                  ))}
-                  {part.check === 'failed' && part.failed && (
-                    <div className="sk-fix">
-                      <Markdown text={part.failed.what} size="small" />
-                      <Markdown text={part.failed.wording} />
-                      <div className="sk-acts">
-                        <button type="button" className="pa strong" onClick={() => void act(part, 'wording')}>Use this wording</button>
-                        <button type="button" className="pa" onClick={() => setEditing({ key: part.key, draft: part.markdown })}>Write my own</button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                {note(part)}
-              </div>
-            )
-          })}
-        </div>
-      ) : (
-        <Source markdown={s.markdown} parts={parts} />
-      )}
+      {needs.length > 0 && <div className="sk-needs">{needs}</div>}
 
-      {confirm && <CheckDialog skill={s} onClose={() => setConfirm(false)} onDone={(r) => { setConfirm(false); skill.reload(); say(r) }} at={at} />}
+      <div className="sk-row sk-sheet">
+        <Writer
+          ref={writer}
+          value={sheet.body}
+          placeholder="What should your agent do? A part is a ### heading that says the rule, and a sentence or two on why."
+          label={`${label}, as you’d edit it`}
+          minLines={6}
+          onChange={(body) => edit({ body })}
+          onLayout={follow}
+        />
+        <div className="sk-margin" ref={margin}>
+          {parts.map((part) => (
+            <div key={part.key} className="sk-note" data-heading={headingKey(part.markdown.split('\n')[0].replace(/^###\s+/, ''))}>
+              <PartState check={part.check} />
+              {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
+              {part.real && (
+                <span className={`sk-real${part.real.missed ? ' missed' : ''}`}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={part.real.missed ? 'M5 12h14' : 'M4 12.5l5 5 11-11'} />
+                  </svg>
+                  {part.real.line}
+                </span>
+              )}
+              {/* How a part that changed nothing might be rewritten goes here, under what its check found (designs to come). */}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {confirm && s && <CheckDialog skill={s} onClose={() => setConfirm(false)} onDone={(r) => { setConfirm(false); skill.reload(); say(r) }} at={at} />}
       {toast}
     </div>
   )
 }
 
-/** A check under way, or only asked for, beside the skill's heading. */
+/** A check under way, or only asked for, beside the skill's title: one line that moves, as the agent says how far it's got. */
 function Running({ run, onStop }: { run: CheckRun; onStop: () => void }) {
-  const what = run.parts === 1 ? 'a new part' : `${run.parts} new parts`
-  if (run.waiting) {
-    return (
-      <div className="sk-note sk-running">
-        <span className="sk-st waiting" role="status">
-          <i className="sk-dot" aria-hidden="true" />
-          Waiting for your agent
-        </span>
-        <span className="sk-hint">
-          {run.done > 0 && `${run.done} of ${run.runs} runs done. `}
-          {run.agent
-            ? <JobsNow later={`It checks ${what} next time it does kelve’s jobs.`} soon={`Your agent is doing kelve’s jobs as they come, so it checks ${what} in a moment.`} />
-            : `No agent is connected, so nothing’s started. Connect one in Settings, and it checks ${what} when it does kelve’s jobs.`}
-        </span>
-        <Btn size="small" onClick={onStop}>Stop the check</Btn>
-      </div>
-    )
-  }
+  const runs = `${run.done} of ${run.runs} runs done`
+  const line =
+    run.stage === 'checking' ? `Your agent is checking, ${runs}` : run.stage === 'comparing' ? 'Runs done, your agent is comparing them' : run.done > 0 ? `Waiting for your agent, ${runs}` : 'Waiting for your agent'
   return (
     <div className="sk-note sk-running">
-      <span className="sk-st checking" role="status">
-        <i className="sk-dot sk-dot-spin" aria-hidden="true" />
-        Checking {what}
+      <span className={`sk-st ${run.stage === 'waiting' ? 'waiting' : 'checking'}`} role="status">
+        <i className={`sk-dot${run.stage === 'waiting' ? '' : ' sk-dot-spin'}`} aria-hidden="true" />
+        {line}
       </span>
-      <span className="sk-hint">
-        {run.done} of {run.runs} runs done. You can close this. kelve tells you when it’s done.
-      </span>
-      <Btn size="small" onClick={onStop}>Stop the check</Btn>
+      {run.stage === 'waiting' && (
+        <span className="sk-hint">
+          {run.quiet ? 'Your agent went quiet, so it’s waiting again. ' : ''}
+          {run.agent
+            ? <JobsNow later="It starts next time your agent does kelve’s jobs." soon="Your agent is doing kelve’s jobs as they come, so it starts in a moment." />
+            : 'No agent is connected, so nothing’s started. Connect one in Settings, and it starts when it does kelve’s jobs.'}
+        </span>
+      )}
+      <button type="button" className="pa" onClick={onStop}>Stop the check</button>
     </div>
   )
 }
@@ -508,85 +560,40 @@ function CheckDialog({ skill, at, onClose, onDone }: { skill: SkillView; at: str
   )
 }
 
-/** One line of SKILL.md, coloured as kelve colours markdown. */
-type Paint = { fm: number; code: boolean }
+/** A piece of a skill's text: a part, or what's between parts, shown but never checked. */
+type Chunk = { part?: SkillPartView; text: string }
 
-function inlineSpans(text: string, key: string): ReactNode[] {
-  const out: ReactNode[] = []
-  const re = /(\*\*[^*]+\*\*)|(`[^`]+`)|(\[[^\]]+\]\([^)]*\))/g
-  let last = 0
-  let m: RegExpExecArray | null
-  let n = 0
-  while ((m = re.exec(text))) {
-    if (m.index > last) out.push(text.slice(last, m.index))
-    const cls = m[1] ? 'md-b' : m[2] ? 'md-c' : 'md-a'
-    out.push(<span key={`${key}.${n++}`} className={cls}>{m[0]}</span>)
-    last = m.index + m[0].length
+/**
+ * A skill's body cut into its parts and what's between them, by the lines
+ * each part is on. Its front matter, title and the lines under it are left
+ * out: the page's heading shows them.
+ */
+export function chunks(markdown: string, parts: SkillPartView[]): Chunk[] {
+  const lines = markdown.split('\n')
+  let at = 0
+  if (lines[0]?.trim() === '---') {
+    const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
+    at = end < 0 ? 0 : end + 1
   }
-  if (last < text.length) out.push(text.slice(last))
+  let code = false
+  for (; at < lines.length; at++) {
+    if (/^\s*(```|~~~)/.test(lines[at])) code = !code
+    if (!code && /^#{2,3}\s/.test(lines[at])) break
+  }
+  const out: Chunk[] = []
+  const other = (from: number, to: number) => {
+    const text = lines.slice(from, to).join('\n')
+    if (text.trim()) out.push({ text })
+  }
+  for (const part of [...parts].sort((a, b) => a.line - b.line)) {
+    const start = part.line - 1
+    if (start < at) continue
+    other(at, start)
+    out.push({ part, text: part.markdown })
+    at = start + part.markdown.split('\n').length
+  }
+  other(at, lines.length)
   return out
-}
-
-function paint(line: string, ctx: Paint, key: string): ReactNode {
-  if (line.trim() === '---' && ctx.fm < 2 && !ctx.code) {
-    ctx.fm += 1
-    return <span className="md-q">{line}</span>
-  }
-  if (ctx.fm === 1) {
-    const k = line.indexOf(':')
-    if (k < 0) return line
-    return (
-      <>
-        <span className="md-k">{line.slice(0, k + 1)}</span>
-        {line.slice(k + 1)}
-      </>
-    )
-  }
-  if (/^\s*(```|~~~)/.test(line)) {
-    ctx.code = !ctx.code
-    return <span className="md-q">{line}</span>
-  }
-  if (ctx.code) return <span className="md-code">{line}</span>
-  const h = line.match(/^(#{1,6} )(.*)$/)
-  if (h)
-    return (
-      <>
-        <span className="md-hm">{h[1]}</span>
-        <span className="md-h">{h[2]}</span>
-      </>
-    )
-  const li = line.match(/^(\s*(?:[-*] |\d+\. ))(.*)$/)
-  if (li)
-    return (
-      <>
-        <span className="md-q">{li[1]}</span>
-        {inlineSpans(li[2], key)}
-      </>
-    )
-  return inlineSpans(line, key)
-}
-
-/** SKILL.md as it is, with each part's mark beside its `###` line, and only there. */
-function Source({ markdown, parts }: { markdown: string; parts: SkillPartView[] }) {
-  const ctx: Paint = { fm: 0, code: false }
-  const by = new Map(parts.map((p) => [p.line, p]))
-  return (
-    <div className="sk-src" role="region" aria-label="SKILL.md">
-      {markdown
-        .replace(/\n$/, '')
-        .split('\n')
-        .map((line, i) => {
-          const part = by.get(i + 1)
-          return (
-            <div key={i} className="sk-ln">
-              <span className="sk-n" aria-hidden="true">{i + 1}</span>
-              <span className="sk-l">{paint(line, ctx, String(i))}</span>
-              <span className="sk-mk">{part && <PartState check={part.check} hide />}</span>
-            </div>
-          )
-        })}
-    </div>
-  )
 }
 
 /** A skill kelve suggests: in full, made only if you say so. */
