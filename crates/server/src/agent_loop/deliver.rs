@@ -6,13 +6,8 @@
 //! remembering to load it, and never costs twice. What's said stays within
 //! what every agent takes from a hook at once (`core::hook::MOST`): a skill
 //! there's no room for is named, to read with kelve's `skills` tool.
-//!
-//! And, as the agent's turn ends, a line when kelve's jobs wait for it, so
-//! it does them before it goes quiet.
 
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{LazyLock, Mutex};
 
 use kelve_core::fence::fence_with;
 use kelve_core::skills::WorkKind;
@@ -176,36 +171,4 @@ pub async fn on_file(app: &Shared, session: &str, cwd: &str, file: &str) -> ApiR
         skills.push(s);
     }
     give(app, session, skills).await
-}
-
-/// What sessions were last told is waiting for them, by how many.
-static TOLD: LazyLock<Mutex<HashMap<String, i64>>> = LazyLock::new(Default::default);
-
-/// As the agent's turn ends: a line when kelve's jobs of the loop wait for
-/// it that it hasn't been told of, so it does them before going quiet. Only
-/// the jobs for its own work, or its repositories: never another project's.
-pub async fn waiting(app: &Shared, session: &str) -> ApiResult<String> {
-    let n = {
-        let mut conn = app.db.acquire().await?;
-        store::waiting_jobs_for(&mut conn, session).await?
-    };
-    let Ok(mut told) = TOLD.lock() else {
-        return Ok(String::new());
-    };
-    if n == 0 {
-        told.remove(session);
-        return Ok(String::new());
-    }
-    if told.get(session).is_some_and(|t| *t >= n) {
-        return Ok(String::new());
-    }
-    told.insert(session.to_string(), n);
-    if told.len() > 512 {
-        told.clear();
-    }
-    Ok(format!(
-        "kelve: {n} {} waiting for you: the person's debrief, research, an explanation or learning from what they changed. Before you hand back, take {} with kelve's next_job, do each as it says, and hand each in with hand_in, until there are none; then tell them, in a sentence, what you did.",
-        if n == 1 { "job is" } else { "jobs are" },
-        if n == 1 { "it" } else { "them" },
-    ))
 }

@@ -73,6 +73,35 @@ pub async fn taken(app: &Shared, row: &asks::Ask) {
     }
 }
 
+/// The agent set one of the loop's jobs aside: what it's for isn't being
+/// written, and waits for an agent again.
+pub async fn set_aside(app: &Shared, row: &asks::Ask) {
+    let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
+    let Ok(mut conn) = app.db.acquire().await else {
+        return;
+    };
+    let done = match row.kind.as_str() {
+        kelve_core::instructions::DEBRIEF => match payload["debrief"].as_i64() {
+            Some(id) => kelve_store::debriefs::not_writing(&mut conn, id).await,
+            None => Ok(()),
+        },
+        kelve_core::instructions::RESEARCH => match payload["research"].as_i64() {
+            Some(id) => kelve_store::debriefs::research_state(&mut conn, id, "waiting").await,
+            None => Ok(()),
+        },
+        kelve_core::instructions::EXPLAIN => match payload["explanation"].as_i64() {
+            Some(id) => kelve_store::debriefs::explain_state(&mut conn, id, "waiting").await,
+            None => Ok(()),
+        },
+        _ => Ok(()),
+    };
+    if let Err(e) = done {
+        tracing::warn!(error = %e, kind = %row.kind, "couldn't keep that the agent set a job aside");
+    }
+    drop(conn);
+    app.publish(kelve_core::views::ServerEvent::Debriefs);
+}
+
 /// The agent's answer to one of the loop's jobs wasn't in its shape: kept
 /// for the person to see, and, once it's put aside, failed, so home offers
 /// to ask again.

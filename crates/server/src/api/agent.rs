@@ -81,10 +81,10 @@ pub struct Opened {
     /// number, for the agent to write it now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debrief: Option<crate::agent_loop::debrief::Handed>,
-    /// Whether it's to wait for kelve's jobs as they come, in the
-    /// background, as no other session is (`kelve wait`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub wait: bool,
+    /// How many of kelve's jobs wait while no jobs session is doing them,
+    /// for the agent to tell the person how to start one: once a day.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jobs_waiting: Option<i64>,
 }
 
 /// The longest title an agent may give the work.
@@ -118,7 +118,7 @@ pub async fn open(
         }
         What::Other => {
             return Err(ApiError::bad_request(
-                "kelve shows only work you hand over, for its debrief: open with what: worktree and the branch it'll merge into as base. It doesn't open folders or files.",
+                "kelve takes only work you hand over, for its debrief: hand_over with the branch it'll merge into as base. It doesn't open folders or files.",
             ));
         }
     };
@@ -172,17 +172,22 @@ pub async fn open(
     // asks for one, and opens nothing.
     let worth = debrief.as_ref().is_some_and(|d| d.debrief.is_some());
     let shown = worth && (app.show_in_tab(id) || show(&app, id).await?);
-    // The session it's in waits for kelve's jobs, while none does: in Claude
-    // Code, where a background command that ends wakes the agent.
-    let wait = app.settings().jobs_in_sessions
-        && !app.waiter_here()
-        && asked.caller.agent.to_ascii_lowercase().contains("claude");
+    // Only kelve's jobs session does kelve's jobs: with none, and some
+    // waiting, the agent tells the person how to start one, once a day.
+    let waiting = if app.jobs_session_here() {
+        0
+    } else {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::asks::waiting_as_they_come(&mut conn).await?
+    };
+    let jobs_waiting =
+        (waiting > 0 && app.tell_how_to_start_jobs(app.config.today())).then_some(waiting);
     Ok(Json(Opened {
         id,
         title: open.row.title.clone(),
         shown,
         debrief,
-        wait,
+        jobs_waiting,
     }))
 }
 
@@ -380,6 +385,27 @@ pub async fn answer(
     }))
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AsideIn {
+    pub job: i64,
+    /// Why the agent can't do it properly, in a line.
+    #[serde(default)]
+    pub why: String,
+    #[serde(flatten)]
+    pub caller: Caller,
+}
+
+/// The agent sets a job aside, as one it can't do properly, saying why.
+pub async fn aside(
+    State(app): State<Shared>,
+    _agent: Agent,
+    Json(given): Json<AsideIn>,
+) -> ApiResult<Json<Value>> {
+    agent::set_aside(&app, &given.caller, given.job, &given.why).await?;
+    Ok(Json(serde_json::json!({ "setAside": true })))
+}
+
 /// What's kept for the agent, the most wanted first.
 pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Vec<Kept>>> {
     let mut conn = app.db.acquire().await?;
@@ -397,22 +423,66 @@ pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Ve
     ))
 }
 
-/// Which `kelve wait` asks.
+/// Which `kelve wait` asks: the agent, as it names itself, the model it
+/// said, and its session, where it has one to give, or the folder it runs in.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct WaiterIn {
+    pub agent: String,
+    pub model: Option<String>,
+    pub session: Option<String>,
+    pub folder: String,
+    /// What an older `kelve wait` gave in their place: its own process.
     pub waiter: String,
 }
 
-/// How many jobs wait for an agent doing them as they come: what `kelve
-/// wait` asks, till there's one.
+/// How many jobs wait for kelve's jobs session: what `kelve wait` asks,
+/// till there's one. The session asking is kelve's jobs session, the newest
+/// taking the place of any before it, which is told so when it asks again.
 pub async fn waiting(
     State(app): State<Shared>,
     _agent: Agent,
     axum::extract::Query(who): axum::extract::Query<WaiterIn>,
 ) -> ApiResult<Json<Value>> {
-    // One session waits at a time: another is told it needn't.
-    if !app.waiter_seen(&who.waiter) {
+    let plain = |t: &str, most: usize| -> String {
+        t.chars()
+            .filter(|c| !c.is_control())
+            .take(most)
+            .collect::<String>()
+            .trim()
+            .to_string()
+    };
+    let agent = plain(&who.agent, 60);
+    let by = who
+        .session
+        .as_deref()
+        .map(|s| plain(s, 120))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| plain(&who.folder, 500));
+    let key = if agent.is_empty() && by.is_empty() {
+        plain(&who.waiter, 120)
+    } else {
+        format!("{agent}|{by}")
+    };
+    let now = kelve_store::now();
+    let session = crate::state::JobsSession {
+        key,
+        agent: if agent.is_empty() {
+            "agent".into()
+        } else {
+            agent
+        },
+        model: who
+            .model
+            .as_deref()
+            .map(|m| plain(m, 100))
+            .filter(|m| !m.is_empty()),
+        folder: plain(&who.folder, 500),
+        since: now,
+        seen_at: now,
+        tools: None,
+    };
+    if !app.jobs_session_seen(session) {
         return Ok(Json(serde_json::json!({ "waiting": 0, "another": true })));
     }
     let mut conn = app.db.acquire().await?;

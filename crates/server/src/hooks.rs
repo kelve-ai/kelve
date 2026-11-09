@@ -15,6 +15,20 @@ pub fn file(agent: Agent, home: &Path, claude: &Path) -> PathBuf {
     }
 }
 
+/// Where an agent's `/kelve-jobs` goes, if it has one: Claude Code's in its
+/// own folder, the rest from the home folder.
+fn command_file(agent: Agent, home: &Path, claude: &Path) -> Option<(PathBuf, String)> {
+    let (path, says) = agent.slash_command()?;
+    let base = if agent == Agent::Claude { claude } else { home };
+    Some((base.join(path), says))
+}
+
+/// Whether a command file is kelve's own, as kelve wrote it now or before:
+/// one the person changed is theirs.
+fn kelves_command(text: &str, says: &str) -> bool {
+    text == says || text == kelve_core::hook::JOBS_COMMAND_BEFORE
+}
+
 /// Whether the agent's settings hold kelve's hook.
 pub fn installed(agent: Agent, home: &Path, claude: &Path) -> bool {
     let text = std::fs::read_to_string(file(agent, home, claude)).unwrap_or_default();
@@ -32,11 +46,14 @@ pub fn up_to_date(home: &Path, claude: &Path) {
             continue;
         }
         if holds(agent, &text) {
-            // Its command, when a kelve from before it had none: never
-            // over one the person changed.
-            if let Some((command, says)) = agent.slash_command() {
-                let command = claude.join(command);
-                if !command.exists() {
+            // Its command, when a kelve from before it had none, or said
+            // it otherwise: never over one the person changed.
+            if let Some((command, says)) = command_file(agent, home, claude) {
+                let was = std::fs::read_to_string(&command).ok();
+                if was
+                    .as_deref()
+                    .is_none_or(|w| w != says && kelves_command(w, &says))
+                {
                     let made = command
                         .parent()
                         .map_or(Ok(()), std::fs::create_dir_all)
@@ -94,8 +111,7 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
             }
             std::fs::write(&path, now).map_err(cant)?;
         }
-        if let Some((command, says)) = agent.slash_command() {
-            let command = claude.join(command);
+        if let Some((command, says)) = command_file(agent, home, claude) {
             if let Some(dir) = command.parent() {
                 std::fs::create_dir_all(dir).map_err(cant)?;
             }
@@ -122,11 +138,10 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
             let _ = std::fs::remove_file(home.join(script));
         }
         // kelve's own command only: one the person changed is theirs.
-        if let Some((command, says)) = agent.slash_command() {
-            let command = claude.join(command);
-            if std::fs::read_to_string(&command).is_ok_and(|t| t == says) {
-                let _ = std::fs::remove_file(command);
-            }
+        if let Some((command, says)) = command_file(agent, home, claude)
+            && std::fs::read_to_string(&command).is_ok_and(|t| kelves_command(&t, &says))
+        {
+            let _ = std::fs::remove_file(command);
         }
         Ok(format!("kelve's hook is out of {}.", shown(&path)))
     }
@@ -178,6 +193,14 @@ mod tests {
         // As kelve starts, a current hook with no command gets it.
         up_to_date(&home, &claude);
         assert!(command.exists());
+        // One an older kelve wrote is brought up to date.
+        std::fs::write(&command, kelve_core::hook::JOBS_COMMAND_BEFORE).unwrap();
+        up_to_date(&home, &claude);
+        assert!(
+            std::fs::read_to_string(&command)
+                .unwrap()
+                .contains("kelve's jobs session")
+        );
         // One the person changed stays, even as the hook comes out.
         std::fs::write(&command, "Mine.\n").unwrap();
         up_to_date(&home, &claude);
@@ -200,17 +223,50 @@ mod tests {
         for agent in Agent::ALL {
             set(agent, true, &home, &claude).unwrap();
             assert!(installed(agent, &home, &claude), "{}", agent.name());
-            if agent == Agent::Claude {
-                let command =
-                    std::fs::read_to_string(claude.join("commands/kelve-jobs.md")).unwrap();
-                assert!(
-                    command.contains("run `kelve wait` in the background"),
-                    "{command}"
-                );
+            // `/kelve-jobs`, where the agent has commands, makes a session
+            // kelve's jobs session.
+            match command_file(agent, &home, &claude) {
+                Some((command, _)) => {
+                    let says = std::fs::read_to_string(&command).unwrap();
+                    assert!(
+                        says.contains("kelve's jobs session")
+                            && says.contains("kelve wait --agent"),
+                        "{}: {says}",
+                        agent.name()
+                    );
+                    set(agent, false, &home, &claude).unwrap();
+                    assert!(!command.exists(), "{}'s command goes", agent.name());
+                }
+                None => set(agent, false, &home, &claude).map(|_| ()).unwrap(),
             }
-            set(agent, false, &home, &claude).unwrap();
             assert!(!installed(agent, &home, &claude), "{}", agent.name());
         }
+        let with: Vec<&str> = Agent::ALL
+            .iter()
+            .filter(|a| a.slash_command().is_some())
+            .map(|a| a.name())
+            .collect();
+        assert_eq!(
+            with,
+            [
+                "claude",
+                "codex",
+                "gemini",
+                "antigravity",
+                "droid",
+                "qwen",
+                "qoder",
+                "augment"
+            ]
+        );
+        assert_eq!(
+            claude.join("commands/kelve-jobs.md"),
+            command_file(Agent::Claude, &home, &claude).unwrap().0
+        );
+        assert_eq!(
+            home.join(".codex/prompts/kelve-jobs.md"),
+            command_file(Agent::Codex, &home, &claude).unwrap().0
+        );
         assert!(
             !home.join(".copilot/hooks/kelve.json").exists(),
             "kelve's own file goes"

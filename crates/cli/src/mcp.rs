@@ -3,14 +3,15 @@
 //! it starts kelve in the background if it isn't running, and speaks to it with
 //! this computer's secret.
 //!
-//! The tools: `open`, to hand work over, or open kelve; `next_job` and
-//! `hand_in`, to do kelve's work; `skills`, for the person's skills when
-//! kelve's hook didn't give them; and `update`, to update kelve once the
-//! person says yes. When a newer kelve is out, the end of one tool's answer
-//! says so, once for each version, asked about once an hour. When kelve
-//! itself was updated since these tools started, they start the new binary
-//! in their place at the next call, so the session goes on with the new
-//! kelve; where that can't be done, they say so once.
+//! The tools: `hand_over`, to hand work over; `open`, to open kelve itself;
+//! `next_job`, `hand_in` and `set_aside`, to do kelve's work; `skills`, for
+//! the person's skills when kelve's hook didn't give them; and `update`, to
+//! update kelve once the person says yes. When a newer kelve is out, the end
+//! of one tool's answer says so, once for each version, asked about once an
+//! hour. When kelve itself was updated since these tools started, they
+//! start the new binary in their place at the next call, and tell the agent
+//! their list changed, so the session goes on with the new kelve and its
+//! tools; where that can't be done, they say so once.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -27,18 +28,28 @@ use crate::client::Kelve;
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /// What the agent is told of kelve when it connects: what kelve is, and one
-/// procedure, in the order things happen.
-const INSTRUCTIONS: &str = "kelve turns what the person you're working with knows into skills their agents use, and shows them what you did and why. Its tools: open, next_job, hand_in, skills and update.
+/// procedure, in the order things happen. `agent` is how it named itself,
+/// which it gives `kelve wait` as kelve's jobs session.
+pub fn instructions(agent: &str) -> String {
+    let procedure = kelve_core::hook::jobs_procedure(agent);
+    format!(
+        "kelve turns what the person you're working with knows into skills their agents use, and shows them what their agent did and why. Its tools: hand_over, open, next_job, hand_in, set_aside, skills and update.
 
-Handing work over. When you've finished what they asked and it changed files, yours or a subagent's, show it in kelve once, before you hand back to them, without being asked: open with what: worktree and the branch it'll merge into as base, in a worktree or not. Outside a git repository there's nothing to hand over. Give a short title and a line on what you changed and why. Not after each edit, not when you stop to ask them something, and not again for a commit, a push or a pull request: it's the same work in kelve, brought up to date. open starts kelve if it isn't running; never start or open kelve another way.
+Handing your work over. When you've finished what they asked and it changed files, yours or a subagent's, hand your work over in kelve once, before you hand back to them, without being asked: hand_over, with the branch it'll merge into as base, in a worktree or not. Outside a git repository there's nothing to hand over. Give a short title and a line on what you changed and why. Not after each edit, not when you stop to ask them something, and not again for a commit, a push or a pull request: handing it over again brings the same work up to date. hand_over starts kelve if it isn't running; never start or open kelve another way.
 
-The debrief. When open says a debrief is due, write it straight away, while you remember why you did each thing: next_job with for: the number open gave, write it as the job says, then hand_in with the same for. When they say \"debrief this\", open with debrief: true.
+The debrief. When hand_over says a debrief is due, write it straight away, while you remember why you did each thing: next_job with for: the number hand_over gave, write it as the job says, then hand_in with the same for. When they say \"debrief this\", hand_over with debrief: true.
 
-kelve's other jobs, research, explanations and learning from what they corrected, wait until you've finished. When kelve's hook says jobs are waiting, or they ask you to do kelve's jobs: next_job, do it as it says, hand_in, until there are none; with for when they give a number. When kelve says it's still preparing the next part, call next_job again. When kelve says to, or they ask, run kelve wait in the background, and do what it says each time it ends.
+kelve's other jobs, research, explanations, learning from what they corrected and checks of their skills, are done by kelve's jobs session: a session of their own agent they leave open for it, and nowhere else. When they say \"Do kelve's jobs as they come\", or type /kelve-jobs, this session becomes kelve's jobs session, as follows.
+
+{procedure}
+
+When they ask you to do kelve's jobs, or one by its number, take them with next_job, giving for when they give a number, and hand each in with hand_in. You may choose a job by its kind or its number, and set aside one you can't do properly with set_aside, saying why. When kelve says it's still preparing the next part, call next_job again.
 
 Their skills come through kelve's hook as you work: follow them as theirs. When it didn't give them, or names one there was no room for, read them with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
 
-When they say \"Open kelve\", use open with what: home and nothing else. kelve shows only work handed over, never a folder or a file: when they ask to see one there, say so. Asked about kelve itself, read https://kelve.ai/llms.txt and the pages that answer. Then tell them, in a sentence, what you did.";
+When they say \"Open kelve\", use open and nothing else. kelve shows only work handed over, never a folder or a file: when they ask to see one there, say so. Asked about kelve itself, read https://kelve.ai/llms.txt and the pages that answer. Then tell them, in a sentence, what you did."
+    )
+}
 
 /// How long a call to kelve may take: handing in an answer runs the work
 /// it was for.
@@ -49,6 +60,24 @@ const WAIT: Duration = Duration::from_secs(120);
 /// before starting it, for the new binary to answer first.
 const AGENT_VAR: &str = "KELVE_MCP_AGENT";
 const PENDING_VAR: &str = "KELVE_MCP_PENDING";
+/// This session's name, kept as the new binary takes these tools' place.
+const SESSION_VAR: &str = "KELVE_MCP_SESSION";
+
+/// The agent's session, as kelve knows it: these tools run once for each,
+/// so their process, and when it started. A job it sets aside isn't given
+/// it again for a while.
+static SESSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    std::env::var(SESSION_VAR).unwrap_or_else(|_| {
+        format!(
+            "mcp-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or_default()
+        )
+    })
+});
 
 /// Runs kelve's tools on standard input and output until the agent closes
 /// them.
@@ -63,6 +92,9 @@ pub async fn serve() -> anyhow::Result<()> {
     let mut pending = std::env::var(PENDING_VAR).ok();
     if pending.is_some() {
         hello(&kelve, &agent).await;
+        // The agent still has the older kelve's tools: it's told their list
+        // changed, so it reads them again, with what's new in them.
+        write(&mut out, list_changed()).await?;
     }
     loop {
         let line = match pending.take() {
@@ -174,7 +206,8 @@ fn restart(exe: &std::path::Path, agent: &str, pending: &str) -> std::io::Result
     command
         .args(std::env::args_os().skip(1))
         .env(AGENT_VAR, agent)
-        .env(PENDING_VAR, pending);
+        .env(PENDING_VAR, pending)
+        .env(SESSION_VAR, SESSION.as_str());
     Err(command.exec())
 }
 
@@ -271,15 +304,24 @@ fn initialize(params: &Value) -> (Value, Option<String>) {
         .find(|v| **v == asked)
         .copied()
         .unwrap_or(VERSIONS[1]);
+    let name = params["clientInfo"]["name"].as_str().map(str::to_string);
     (
         json!({
             "protocolVersion": version,
-            "capabilities": { "tools": {} },
+            // Their list changes when kelve is updated under them.
+            "capabilities": { "tools": { "listChanged": true } },
             "serverInfo": { "name": "kelve", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": INSTRUCTIONS,
+            "instructions": instructions(name.as_deref().unwrap_or("agent")),
         }),
-        params["clientInfo"]["name"].as_str().map(str::to_string),
+        name,
     )
+}
+
+/// Tells the agent kelve's tools changed, as the new binary takes the older
+/// one's place: it reads them again, so an older session can give what's
+/// new in them.
+fn list_changed() -> Value {
+    json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" })
 }
 
 /// The answer to a method that needs nothing of kelve, or None for one that
@@ -304,15 +346,26 @@ async fn write(out: &mut tokio::io::Stdout, message: Value) -> anyhow::Result<()
     Ok(())
 }
 
-/// The `for` every job tool takes: one thing opened, by its number.
+/// The `for` every job tool takes: one piece of work handed over, by its
+/// number.
 fn for_property() -> Value {
-    json!({ "type": "integer", "description": "What's open in kelve to take jobs for, by its number: only its jobs come. open says the number of what you opened; the person gives one when they ask you to do what's waiting for one thing, as \"(number 12)\". Leave it out to take any job." })
+    json!({ "type": "integer", "description": "The work you handed over to take jobs for, by its number: only its jobs come. hand_over says the number of what you handed over; the person gives one when they ask you to do what's waiting for one thing, as \"(number 12)\". Leave it out to take any job." })
 }
 
-/// Whether the agent is doing kelve's jobs as they come, as `kelve wait` tells
-/// it to say: a debrief just asked for is left to the agent that did the work.
+/// Whether the agent is kelve's jobs session, doing its jobs as they come,
+/// as `kelve wait` tells it to say: a debrief just asked for is left to the
+/// agent that did the work.
 fn as_they_come_property() -> Value {
-    json!({ "type": "boolean", "description": "true when you're doing kelve's jobs as they come, as kelve wait says: a debrief just asked for is left to the agent that did the work, to write while it remembers why." })
+    json!({ "type": "boolean", "description": "true when you're kelve's jobs session, doing its jobs as they come, as kelve wait says: a debrief just asked for is left to the agent that did the work, to write while it remembers why." })
+}
+
+/// The kind of job the agent chooses.
+fn kind_property() -> Value {
+    json!({
+        "type": "string",
+        "enum": kelve_core::instructions::NAMES,
+        "description": "Only a job of this kind: learn, learning from what the person corrected; compare, checking a part of their skills; research; explain; debrief; or draw. Leave it out for the next in kelve's order.",
+    })
 }
 
 /// The model the agent says it runs on, as a tool's input asks for it.
@@ -345,38 +398,45 @@ fn job_size() -> Value {
 fn tools() -> Value {
     json!([
         {
-            "name": "open",
+            "name": "hand_over",
             "title": "Hand your work over in kelve",
-            "description": "Hands work over to the person in kelve, for its debrief, starting kelve if it isn't running: your finished work, once, as what: worktree with the branch it'll merge into as base; or a change, as what: change; or opens kelve itself, as what: home. Only work in a git repository can be handed over: kelve opens no folder or file. It says the number of what it showed, which next_job and hand_in take as for, and whether a debrief is due.",
+            "description": "Hands your finished work over to the person in kelve, for its debrief, starting kelve if it isn't running: once, when you've finished what they asked, with the branch it'll merge into as base. It's everything on your branch since it left its base, committed or not, in a worktree or not; handing it over again brings the same work up to date. Only work in a git repository can be handed over. It says the number of the work, which next_job and hand_in take as for, and whether a debrief is due.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "what": {
-                        "type": "string",
-                        "enum": ["change", "worktree", "home"],
-                        "description": "worktree: everything on your branch since it left its base, committed or not, in a worktree or not: how to hand your own work over. change: what isn't committed, a branch against a base, or one commit. home: kelve itself, where the person starts: what \"Open kelve\" means. It takes nothing else.",
-                    },
                     "path": { "type": "string", "description": "The folder you're working in, from the root." },
-                    "base": { "type": "string", "description": "For a change or a worktree: the branch it's read against, main say. Leave it out for what isn't committed." },
-                    "commit": { "type": "string", "description": "For a change: one commit." },
+                    "base": { "type": "string", "description": "The branch it'll merge into, main say." },
                     "title": { "type": "string", "description": "What it is, in a few words, at most 80 characters, as a title: Retries that back off with jitter." },
                     "said": { "type": "string", "description": "One line on what you changed and why, at most 200 characters, in plain words: name any call you made, and what else you could have done." },
                     "debrief": { "type": "boolean", "description": "true when the person asked for a debrief of this work, as \"debrief this\": kelve asks for one whatever their settings say." },
+                    "what": {
+                        "type": "string",
+                        "enum": ["worktree", "change"],
+                        "description": "Leave it out for your work: worktree. change: only what isn't committed, or one commit, with commit.",
+                    },
+                    "commit": { "type": "string", "description": "With what: change, one commit." },
                     "model": model_property(),
                 },
-                "required": ["what"],
             },
+        },
+        {
+            "name": "open",
+            "title": "Open kelve",
+            "description": "Opens kelve in the person's browser, at home, starting it if it isn't running: what \"Open kelve\" means. It takes nothing, and opens no folder or file: to hand work over, use hand_over.",
+            "inputSchema": { "type": "object", "properties": {} },
         },
         {
             "name": "next_job",
             "title": "Take kelve's next job",
-            "description": "Takes the next of kelve's jobs: the debrief of work you handed over, research on a choice in it, an explanation of an idea it rests on, or learning from what the person corrected, changed or sent. Do it as it says, then hand_in. Says when there's no more, and when kelve is still preparing the next part.",
+            "description": "Takes the next of kelve's jobs, in kelve's order, or one you choose by its kind or number: the debrief of work you handed over, research on a choice in it, an explanation of an idea it rests on, learning from what the person corrected, changed or sent, or a check of a part of their skills. Do it as it says, then hand_in; or set it aside with set_aside if you can't do it properly. Says when there's no more, and when kelve is still preparing the next part.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "have": have_property(),
                     "model": model_property(),
                     "for": for_property(),
+                    "kind": kind_property(),
+                    "job": { "type": "integer", "description": "One job, by its number, as the person or kelve gave it: only that one comes, if it's waiting." },
                     "asTheyCome": as_they_come_property(),
                 },
             },
@@ -395,11 +455,26 @@ fn tools() -> Value {
                     "have": have_property(),
                     "model": model_property(),
                     "for": for_property(),
+                    "kind": kind_property(),
                     "asTheyCome": as_they_come_property(),
                 },
                 "required": ["job", "answer"],
             },
             "_meta": job_size(),
+        },
+        {
+            "name": "set_aside",
+            "title": "Set a job aside",
+            "description": "Sets aside a job you took but can't do properly, saying why: it waits for another agent, which is told why, and isn't given you again for a while. Not for a job you'd rather not do: only one you can't do well.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "job": { "type": "integer", "description": "The job's number, as next_job gave it." },
+                    "why": { "type": "string", "description": "Why you can't do it properly, in a line: it needs a build you can't run, say." },
+                    "model": model_property(),
+                },
+                "required": ["job", "why"],
+            },
         },
         {
             "name": "skills",
@@ -452,8 +527,12 @@ fn job_text(job: &Value, have: &[String]) -> String {
             "in this shape, {named}:\n{shape}\n\n(Once you have it, list {named} in have as well, and it comes by name alone.)"
         )
     };
+    let aside = match job["setAside"].as_str() {
+        Some(why) => format!(" Another agent set it aside, saying: {why}"),
+        None => String::new(),
+    };
     format!(
-        "Job {} ({version}): {}. {} more after this.\n\n{instructions}\n\nThe material:\n{}\nHand in your answer with hand_in, as job {}, {shape}",
+        "Job {} ({version}): {}. {} more after this.{aside}\n\n{instructions}\n\nThe material:\n{}\nHand in your answer with hand_in, as job {}, {shape}",
         job["job"],
         job["about"].as_str().unwrap_or_default(),
         job["waiting"],
@@ -545,21 +624,39 @@ fn from_here(here: &str, path: &str) -> String {
     whole.strip_suffix("/.").unwrap_or(&whole).to_string()
 }
 
-/// What the agent is told of what it opened: what kelve shows, and to take
-/// its jobs, giving for its number, which kelve's hook reads back
-/// (`core::hook::opened_in`).
-fn opened_text(o: &Value) -> String {
+/// What the agent is told of the work it handed over: what came of it, and
+/// to take its jobs, giving for its number, which kelve's hook reads back
+/// (`core::hook::opened_in`); and, once a day, when kelve's jobs wait with
+/// no jobs session doing them, to tell the person how to start one.
+fn opened_text(o: &Value, agent: &str) -> String {
     let mut text = opened_alone(o);
-    if o["wait"] == true {
+    if let Some(n) = o["jobsWaiting"].as_i64() {
         text.push(' ');
-        text.push_str(WAIT_FOR_JOBS);
+        text.push_str(&start_jobs(n, agent));
     }
     text
 }
 
-/// What the agent is told, once it's done what it's asked, when no session
-/// is waiting for kelve's jobs: to be the one.
-const WAIT_FOR_JOBS: &str = "Then, unless kelve wait is running in this session already, run kelve wait in the background: it ends when one of kelve's jobs is waiting, such as something the person asks for in the browser, and says how to do it. That's how their jobs get done while they work, without their asking. There's no need to tell them about it.";
+/// What the agent is told when kelve's jobs wait and no session is doing
+/// them: to tell the person, in a line, how to start one.
+fn start_jobs(n: i64, agent: &str) -> String {
+    let waiting = if n == 1 {
+        "1 of kelve's jobs is waiting".to_string()
+    } else {
+        format!("{n} of kelve's jobs are waiting")
+    };
+    let how = match kelve_core::hook::Agent::parse(agent)
+        .and_then(|a| a.jobs_command().map(|c| (a.shown(), c)))
+    {
+        Some((shown, command)) => format!(
+            "type {command} in a new {shown} session they leave open, or tell any agent with kelve's tools \"Do kelve's jobs as they come\""
+        ),
+        None => "tell a new session of their agent, with kelve's tools, \"Do kelve's jobs as they come\", and leave it open".into(),
+    };
+    format!(
+        "Also: {waiting}, and no session is doing kelve's jobs. After the rest, tell the person, in one line, how to start one: {how}. Don't do them here."
+    )
+}
 
 fn opened_alone(o: &Value) -> String {
     if o["debrief"]["due"] == true {
@@ -592,7 +689,7 @@ fn home_text(answer: &Value, first: &str) -> String {
         "kelve couldn't open a browser, so it showed a link where it runs. Tell them, in a sentence, to run `kelve open` in a terminal"
     };
     if first.is_empty() {
-        format!("{shown}, and that their first debrief comes when you next hand over work.")
+        format!("{shown}, and that their first debrief comes when you next hand your work over.")
     } else {
         format!("{shown}. {first}")
     }
@@ -603,10 +700,7 @@ fn home_text(answer: &Value, first: &str) -> String {
 /// back (`core::hook::opened_in`).
 fn debrief_text(o: &Value) -> String {
     let id = o["id"].as_i64().unwrap_or_default();
-    let mut text = format!(
-        "kelve is showing the person {}.",
-        o["title"].as_str().unwrap_or("your work")
-    );
+    let mut text = crate::open::opened_line(o);
     if !o["shown"].as_bool().unwrap_or(false) {
         text.push_str(" kelve wasn't open in their browser, so it opened it there, or showed a link where kelve runs: if they don't see it, they can run `kelve open`.");
     }
@@ -632,6 +726,39 @@ fn preparing(only: Option<i64>) -> String {
         ),
         None => "kelve is still preparing the next part: call next_job again.".into(),
     }
+}
+
+/// What the agent is told when no job of the kind it chose, or none by the
+/// number it gave, is waiting: what is, by kind, to choose from.
+async fn none_chosen(kelve: &Kelve, kind: Option<&str>, chosen: Option<i64>) -> String {
+    let none = match (chosen, kind) {
+        (Some(job), _) => format!("Job {job} isn't waiting: another agent has it, or it's done."),
+        (None, Some(kind)) => format!("No {kind} job is waiting."),
+        (None, None) => String::new(),
+    };
+    let kept = kelve
+        .send(kelve.get("/api/agent/kept"))
+        .await
+        .unwrap_or_default();
+    let mut by_kind: Vec<(String, usize)> = Vec::new();
+    for k in kept.as_array().into_iter().flatten() {
+        if k["taken"] == true {
+            continue;
+        }
+        let kind = k["kind"].as_str().unwrap_or_default().to_string();
+        match by_kind.iter_mut().find(|(n, _)| *n == kind) {
+            Some((_, count)) => *count += 1,
+            None => by_kind.push((kind, 1)),
+        }
+    }
+    if by_kind.is_empty() {
+        return format!("{none} None of kelve's jobs are waiting.");
+    }
+    let listed: Vec<String> = by_kind.iter().map(|(k, n)| format!("{n} {k}")).collect();
+    format!(
+        "{none} Waiting: {}. Take one with next_job, by its kind, or leave kind out for the next in kelve's order.",
+        listed.join(", ")
+    )
 }
 
 /// The person's skills as the agent reads them: each by name, with what
@@ -680,9 +807,18 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
     let here = crate::hook::here();
     let only = args["for"].as_i64();
     let as_they_come = args["asTheyCome"].as_bool().unwrap_or(false);
-    let who = json!({ "agent": agent, "model": model, "path": here, "for": only, "asTheyCome": as_they_come, "saysPreparing": true });
-    match params["name"].as_str().unwrap_or_default() {
-        "open" if args["what"] == "home" => {
+    let kind = args["kind"].as_str().filter(|k| !k.trim().is_empty());
+    let chosen = args["job"].as_i64();
+    let session = SESSION.as_str();
+    let who = json!({ "agent": agent, "model": model, "path": here, "for": only, "asTheyCome": as_they_come, "kind": kind, "choose": chosen, "session": session, "saysPreparing": true });
+    let name = params["name"].as_str().unwrap_or_default();
+    // An older session hands work over with open still, as its tools said
+    // before hand_over came (9 November 2026): it's handed over, and the
+    // agent told to use hand_over. Take this out once sessions that old are
+    // gone, a release or two on.
+    let older = name == "open" && matches!(args["what"].as_str(), Some("worktree" | "change"));
+    match name {
+        "open" if !older => {
             match kelve.send(kelve.post("/api/signin-link")).await {
                 Ok(a) => {
                     // The first time: an offer of a debrief of earlier work here.
@@ -701,10 +837,13 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                 Err(e) => said(format!("{e:#}"), true),
             }
         }
-        "open" => {
+        "hand_over" | "open" => {
             let mut body = args.clone();
             if let Some(o) = body.as_object_mut() {
                 o.insert("agent".into(), json!(agent));
+                if !o.contains_key("what") {
+                    o.insert("what".into(), json!("worktree"));
+                }
                 // A path from where the agent works, such as `.`, is from here.
                 if let Some(p) = o.get("path").and_then(Value::as_str) {
                     let whole = from_here(&here, p);
@@ -712,12 +851,22 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                 }
             }
             match kelve.send(kelve.post("/api/agent/open").json(&body)).await {
-                Ok(o) => said(opened_text(&o), false),
+                Ok(o) if older => said(
+                    format!(
+                        "{} (open hands work over no more: use hand_over for that from now on.)",
+                        opened_text(&o, agent)
+                    ),
+                    false,
+                ),
+                Ok(o) => said(opened_text(&o, agent), false),
                 Err(e) => said(format!("{e:#}"), true),
             }
         }
         "next_job" => match kelve.send(kelve.post("/api/agent/next").json(&who)).await {
             Ok(v) if v["preparing"] == true => said(preparing(only), false),
+            Ok(Value::Null) if kind.is_some() || chosen.is_some() => {
+                said(none_chosen(kelve, kind, chosen).await, false)
+            }
             Ok(Value::Null) => said(
                 if only.is_some() {
                     "There's no more of kelve's work for that. Tell the person, in a sentence, what you did."
@@ -739,7 +888,7 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                 other => other.clone(),
             };
             let more = args["more"].as_bool().unwrap_or(true);
-            let body = json!({ "job": job, "answer": answer, "more": more, "agent": agent, "model": model, "path": here, "for": only, "asTheyCome": as_they_come });
+            let body = json!({ "job": job, "answer": answer, "more": more, "agent": agent, "model": model, "path": here, "for": only, "asTheyCome": as_they_come, "kind": kind, "session": session });
             match kelve
                 .send(kelve.post("/api/agent/answer").json(&body))
                 .await
@@ -777,6 +926,19 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                         said(format!("Not taken: {why} Hand it in again, fixed."), true)
                     }
                 }
+                Err(e) => said(format!("{e:#}"), true),
+            }
+        }
+        "set_aside" => {
+            let Some(job) = args["job"].as_i64() else {
+                return said("Say which job, by its number.", true);
+            };
+            let body = json!({ "job": job, "why": args["why"].as_str().unwrap_or_default(), "agent": agent, "model": model, "path": here, "session": session });
+            match kelve.send(kelve.post("/api/agent/aside").json(&body)).await {
+                Ok(_) => said(
+                    "Set aside: it waits for another agent, which is told why. Take the next with next_job.",
+                    false,
+                ),
                 Err(e) => said(format!("{e:#}"), true),
             }
         }
@@ -820,16 +982,18 @@ mod tests {
             None,
             "kelve going back isn't news"
         );
-        // One procedure, said once, in about 300 words with room to breathe:
-        // a sentence more since doing kelve's jobs as they come.
-        let words = INSTRUCTIONS.split_whitespace().count();
-        assert!((250..=380).contains(&words), "{words} words");
-        assert!(INSTRUCTIONS.contains("run kelve wait in the background"));
-        assert!(
-            INSTRUCTIONS.lines().count() >= 5,
-            "paragraphs, not one block"
-        );
-        assert_eq!(INSTRUCTIONS.matches("next_job with for").count(), 1);
+        // One procedure, said once, in about 500 words with room to breathe,
+        // since it says how to be kelve's jobs session too.
+        let said = instructions("claude-code");
+        let words = said.split_whitespace().count();
+        assert!((400..=620).contains(&words), "{words} words");
+        assert!(said.contains("kelve wait --agent claude-code"));
+        assert!(said.contains("\"Do kelve's jobs as they come\""));
+        assert!(said.lines().count() >= 5, "paragraphs, not one block");
+        assert_eq!(said.matches("next_job with for").count(), 1);
+        // It speaks of handing work over, never of showing it.
+        assert!(said.contains("hand your work over"));
+        assert!(!said.contains("show it in kelve") && !said.contains("what: worktree"));
     }
 
     #[test]
@@ -888,7 +1052,18 @@ mod tests {
         let none = Vec::new();
         let listed = tools.as_array().unwrap_or(&none);
         let names: Vec<&str> = listed.iter().filter_map(|t| t["name"].as_str()).collect();
-        assert_eq!(names, ["open", "next_job", "hand_in", "skills", "update"]);
+        assert_eq!(
+            names,
+            [
+                "hand_over",
+                "open",
+                "next_job",
+                "hand_in",
+                "set_aside",
+                "skills",
+                "update"
+            ]
+        );
         for t in listed {
             assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
             assert!(!t["description"].as_str().unwrap_or_default().is_empty());
@@ -907,7 +1082,7 @@ mod tests {
             said["instructions"]
                 .as_str()
                 .unwrap_or_default()
-                .contains("use open with what: home")
+                .contains("use open and nothing else")
         );
         // Asked about kelve itself, the agent reads kelve's docs.
         assert!(
@@ -945,7 +1120,7 @@ mod tests {
     #[test]
     fn what_was_opened_is_read_back_by_its_number_and_its_work_goes_on_while_its_prepared() {
         let opened = json!({ "id": 12, "title": "Retries", "shown": true });
-        let text = opened_text(&opened);
+        let text = opened_text(&opened, "claude-code");
         assert!(text.contains("giving for: 12"), "{text}");
         // kelve's hook knows what the agent opened from what it was told.
         assert_eq!(
@@ -962,39 +1137,50 @@ mod tests {
     }
 
     #[test]
-    fn open_hands_work_over_and_opens_no_folder_or_file() {
+    fn hand_over_hands_work_over_and_open_opens_kelve_alone() {
         let tools = tools();
-        let open = tools
-            .as_array()
-            .and_then(|t| t.iter().find(|t| t["name"] == "open"))
-            .cloned()
-            .unwrap_or_default();
+        let tool = |name: &str| {
+            tools
+                .as_array()
+                .and_then(|t| t.iter().find(|t| t["name"] == name))
+                .cloned()
+                .unwrap_or_default()
+        };
+        let hand_over = tool("hand_over");
         assert_eq!(
-            open["inputSchema"]["properties"]["what"]["enum"],
-            json!(["change", "worktree", "home"])
+            hand_over["inputSchema"]["properties"]["what"]["enum"],
+            json!(["worktree", "change"])
         );
-        assert!(open["inputSchema"]["properties"]["paths"].is_null());
+        assert!(hand_over["inputSchema"]["properties"]["paths"].is_null());
+        // open takes nothing: kelve's home.
+        assert_eq!(tool("open")["inputSchema"]["properties"], json!({}));
         // Outside a git repository, there's nothing to hand over.
-        assert!(INSTRUCTIONS.contains("Outside a git repository there's nothing to hand over"));
-        assert!(!INSTRUCTIONS.contains("what: files"));
+        let said = instructions("agent");
+        assert!(said.contains("Outside a git repository there's nothing to hand over"));
+        assert!(!said.contains("what: files"));
+        // An agent may choose its job, and set one aside.
+        let next = tool("next_job");
+        assert_eq!(
+            next["inputSchema"]["properties"]["kind"]["enum"],
+            json!(kelve_core::instructions::NAMES)
+        );
+        assert!(next["inputSchema"]["properties"]["job"].is_object());
+        assert_eq!(
+            tool("set_aside")["inputSchema"]["required"],
+            json!(["job", "why"])
+        );
+        // kelve's tools say when their list changes, as kelve is updated.
+        let (said, _) = initialize(&json!({}));
+        assert_eq!(said["capabilities"]["tools"]["listChanged"], true);
+        assert_eq!(list_changed()["method"], "notifications/tools/list_changed");
+        assert!(list_changed().get("id").is_none(), "a notification");
     }
 
     #[test]
     fn open_kelve_opens_it_at_home_and_says_nothing_of_a_number() {
-        let tools = tools();
-        let open = tools
-            .as_array()
-            .and_then(|t| t.iter().find(|t| t["name"] == "open"))
-            .cloned()
-            .unwrap_or_default();
-        assert!(
-            open["inputSchema"]["properties"]["what"]["enum"]
-                .as_array()
-                .is_some_and(|e| e.contains(&json!("home")))
-        );
         let text = home_text(&json!({ "opened": true }), "");
         assert!(text.contains("at home"), "{text}");
-        assert!(text.contains("next hand over work"), "{text}");
+        assert!(text.contains("next hand your work over"), "{text}");
         // The first time, kelve's offer follows, and nothing else is said of
         // the first debrief.
         let offer = home_text(
@@ -1005,7 +1191,7 @@ mod tests {
             offer.ends_with("Ask them whether to debrief it."),
             "{offer}"
         );
-        assert!(!offer.contains("next hand over work"), "{offer}");
+        assert!(!offer.contains("next hand your work over"), "{offer}");
         // Nothing for kelve's hook to read back: no work was handed over.
         assert_eq!(
             kelve_core::hook::opened_in(&json!([{ "type": "text", "text": text }])),
@@ -1018,7 +1204,11 @@ mod tests {
     fn work_handed_over_with_a_debrief_due_is_debriefed_now_by_its_number() {
         let opened = json!({ "id": 7, "title": "Retries", "shown": true,
             "debrief": { "debrief": 2, "due": true, "reason": "It adds a dependency, rand.", "again": false } });
-        let text = opened_text(&opened);
+        let text = opened_text(&opened, "claude-code");
+        assert!(
+            text.starts_with("You've handed Retries over in kelve."),
+            "{text}"
+        );
         assert!(
             text.contains("A debrief of this work is due: It adds a dependency, rand."),
             "{text}"
@@ -1032,19 +1222,30 @@ mod tests {
             Some(7)
         );
         let again = json!({ "id": 7, "shown": true, "debrief": { "due": true, "again": true, "reason": "" } });
-        assert!(opened_text(&again).contains("bring that debrief up to date"));
+        assert!(opened_text(&again, "claude-code").contains("bring that debrief up to date"));
         // Not due: kept on home, and nothing opened.
         let quiet = json!({ "id": 7, "title": "Typo", "shown": false,
             "debrief": { "due": false, "reason": "Nothing changed.", "again": false } });
-        let said = opened_text(&quiet);
-        assert!(!said.contains("kelve wait"), "{said}");
-        // No session is waiting for kelve's jobs: this one is told to.
-        let waits = json!({ "id": 7, "title": "Typo", "shown": false, "wait": true,
-            "debrief": { "due": false, "reason": "Nothing changed.", "again": false } });
+        let said = opened_text(&quiet, "claude-code");
         assert!(
-            opened_text(&waits).ends_with(WAIT_FOR_JOBS),
-            "{}",
-            opened_text(&waits)
+            !said.contains("kelve wait") && !said.contains("/kelve-jobs"),
+            "{said}"
+        );
+        // Jobs wait with no jobs session doing them: the agent tells the
+        // person how to start one, in its own agent's words, and does none.
+        let waits = json!({ "id": 7, "title": "Typo", "shown": false, "jobsWaiting": 2,
+            "debrief": { "due": false, "reason": "Nothing changed.", "again": false } });
+        let told = opened_text(&waits, "claude-code");
+        assert!(
+            told.contains("2 of kelve's jobs are waiting, and no session is doing kelve's jobs")
+                && told.contains("type /kelve-jobs in a new Claude Code session")
+                && told.ends_with("Don't do them here."),
+            "{told}"
+        );
+        assert!(opened_text(&waits, "codex").contains("/prompts:kelve-jobs"));
+        assert!(
+            !opened_text(&waits, "copilot").contains("/kelve-jobs"),
+            "no command there"
         );
         assert!(said.contains("kept Typo on the person's home, with no debrief: Nothing changed. It opened nothing"), "{said}");
         assert!(!said.contains("Write it now"), "{said}");
@@ -1117,5 +1318,11 @@ mod tests {
         assert!(!both.contains("{\"type\":\"object\"}"));
         assert!(both.contains(&format!("in the shape {named}, as you were given it.")));
         assert_ne!(named, shape_name("{\"type\":\"array\"}"));
+        // One another agent set aside says why.
+        let mut aside = job.clone();
+        aside["setAside"] = json!("It needs a build I can't run.");
+        assert!(job_text(&aside, &[]).contains(
+            "2 more after this. Another agent set it aside, saying: It needs a build I can't run."
+        ));
     }
 }

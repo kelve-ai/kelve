@@ -1,8 +1,8 @@
 //! The hook that tells the person's coding agent what kelve has for it, at the
 //! moment it helps: what they said, as they send a message; their skills, as their session starts and as it reads or edits a
-//! kind of file; and work it hasn't shown the person, to show in kelve: as its turn ends,
-//! if it's done and worth showing, and as it commits, pushes or opens a pull
-//! request. One command, `kelve moment`, naming the agent and the event, on each
+//! kind of file; and work it hasn't handed over, to hand over in kelve: once
+//! for each piece of work as a turn ends, if it's finished, and as it commits,
+//! pushes or opens a pull request. One command, `kelve moment`, naming the agent and the event, on each
 //! agent's own events: installed and taken out together, only with the person's
 //! yes. kelve adds only its own entries, and takes out only those, leaving
 //! everything else in the file as it was.
@@ -18,14 +18,53 @@ use serde_json::{Map, Value, json};
 /// The command every entry runs, before its agent and event.
 pub const COMMAND: &str = "kelve moment";
 
-/// `/kelve-jobs` in Claude Code (`Agent::slash_command`): the session it's typed in
-/// does kelve's jobs as they come, the same words as `kelve wait --help`.
-pub const JOBS_COMMAND: &str = "---
+/// What makes a session kelve's jobs session, in any agent: `/kelve-jobs`
+/// where it has commands (`Agent::slash_command`), and what kelve's MCP
+/// instructions say "Do kelve's jobs as they come" means. `agent` is how
+/// the agent names itself to `kelve wait`. It loops on `kelve wait`, which
+/// ends within a few minutes, does each job as it says, hands it in, says a
+/// line for each, and does nothing else.
+pub fn jobs_procedure(agent: &str) -> String {
+    format!(
+        "This session is kelve's jobs session: it does kelve's jobs as they come, and nothing else, until the person closes it.
+
+1. Run `kelve wait --agent {agent} --model <the model you run on>` in your shell. It ends within 8 minutes: give it that long, or run it in the background where you can, and wait for it to end.
+2. When it says a job is waiting, take it with kelve's next_job, giving asTheyCome: true, in a subagent where you have them. Do it as the job says, and hand it in with hand_in, giving more: false. Set aside a job you can't do properly with set_aside, saying why.
+3. Tell the person, in one line, what was done, starting \"Did kelve's job:\".
+4. Run kelve wait again. When it says nothing's waiting yet, run it again at once, saying nothing.
+
+Do no other work here, and change nothing in the project."
+    )
+}
+
+/// What a `/kelve-jobs` command says, for an agent's command files: what
+/// it's for, then the procedure.
+const JOBS_DESCRIPTION: &str =
+    "Make this session kelve's jobs session: it does kelve's jobs as they come, until you close it";
+
+/// What `/kelve-jobs` said in Claude Code before, kelve's own words: an
+/// older kelve's file still saying them is brought up to date.
+pub const JOBS_COMMAND_BEFORE: &str = "---
 description: Do kelve's jobs as they come, in this session, until you close it
 ---
 
 Do kelve's jobs as they come: run `kelve wait` in the background, and each time it ends, do what it says. Keep this session for that, and say in a line what you did each time.
 ";
+
+/// Text as a TOML basic string, quoted and escaped.
+fn toml_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
 
 /// What the hook ran before `kelve moment`, taken out as kelve's own.
 const BEFORE: &str = "kelve notes --waiting";
@@ -152,13 +191,56 @@ impl Agent {
     }
 
     /// A command the agent's person can type, added with the hook and taken
-    /// out with it: its path from the agent's own folder, and what it says.
-    /// In Claude Code, `/kelve-jobs` has a session it's typed in do kelve's
-    /// jobs as they come (`kelve wait`).
-    pub fn slash_command(self) -> Option<(&'static str, &'static str)> {
+    /// out with it: `/kelve-jobs`, which makes the session it's typed in
+    /// kelve's jobs session (`jobs_procedure`). Its path, from the agent's
+    /// own folder for Claude Code, which may be elsewhere, else from the
+    /// home folder; and what it says. Only where the agent's own docs say
+    /// where its commands go and how they're written (9 November 2026):
+    /// Cursor's no longer say, and Copilot CLI and Kiro have none to match.
+    pub fn slash_command(self) -> Option<(&'static str, String)> {
+        let procedure = jobs_procedure(self.jobs_name());
+        let markdown = format!("---\ndescription: {JOBS_DESCRIPTION}\n---\n\n{procedure}\n");
+        Some(match self {
+            Agent::Claude => ("commands/kelve-jobs.md", markdown),
+            // A custom prompt: `/prompts:kelve-jobs`.
+            Agent::Codex => (".codex/prompts/kelve-jobs.md", markdown),
+            Agent::Gemini => (
+                ".gemini/commands/kelve-jobs.toml",
+                format!(
+                    "description = {}\nprompt = {}\n",
+                    toml_string(JOBS_DESCRIPTION),
+                    toml_string(&procedure)
+                ),
+            ),
+            Agent::Qwen => (".qwen/commands/kelve-jobs.md", markdown),
+            Agent::Droid => (".factory/commands/kelve-jobs.md", markdown),
+            Agent::Augment => (".augment/commands/kelve-jobs.md", markdown),
+            Agent::Qoder => (".qoder/commands/kelve-jobs.md", markdown),
+            // A global workflow, `/kelve-jobs`.
+            Agent::Antigravity => (
+                ".gemini/config/workflows/kelve-jobs.md",
+                format!(
+                    "---\nname: kelve-jobs\ndescription: {JOBS_DESCRIPTION}\n---\n\n{procedure}\n"
+                ),
+            ),
+            Agent::Cursor | Agent::Copilot | Agent::Kiro => return None,
+        })
+    }
+
+    /// How the person types `/kelve-jobs` in this agent, where it has it.
+    pub fn jobs_command(self) -> Option<&'static str> {
         match self {
-            Agent::Claude => Some(("commands/kelve-jobs.md", JOBS_COMMAND)),
-            _ => None,
+            Agent::Codex => Some("/prompts:kelve-jobs"),
+            _ => self.slash_command().map(|_| "/kelve-jobs"),
+        }
+    }
+
+    /// How the agent names itself to `kelve wait`, as it does to kelve's
+    /// tools where it can: Claude Code as `claude-code`.
+    fn jobs_name(self) -> &'static str {
+        match self {
+            Agent::Claude => "claude-code",
+            other => other.name(),
         }
     }
 
@@ -207,14 +289,17 @@ impl Agent {
         match self {
             Agent::Claude | Agent::Qoder => vec![
                 ("UserPromptSubmit", None),
-                // And kelve's own open: the work the session handed over.
+                // And kelve's own hand_over: the work the session handed
+                // over; and open, which an older session hands work over with.
                 (
                     "PostToolUse",
-                    Some("Read|Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__kelve__open"),
+                    Some(
+                        "Read|Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__kelve__hand_over|mcp__kelve__open",
+                    ),
                 ),
                 ("PostToolUseFailure", None),
                 // A turn ends: the jobs waiting for the agent, and work to
-                // show, if it's done.
+                // hand over, if it's finished.
                 ("Stop", None),
             ],
             Agent::Qwen => vec![
@@ -527,7 +612,7 @@ pub fn remove(agent: Agent, text: &str) -> Result<Option<String>, String> {
 pub struct Moment {
     /// `prompt`, `read`, `edit`, `ran`, `failed`, `next`: the agent is
     /// about to call its model, and can be given what was kept for it;
-    /// `opened`: it opened something in kelve; or `end`: its turn ends.
+    /// `opened`: it handed work over in kelve; or `end`: its turn ends.
     pub what: String,
     pub agent: String,
     pub session: String,
@@ -546,7 +631,7 @@ pub struct Moment {
     /// key: the folder, absolute but for a `~` kelve knows, and the branch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handover: Option<Handover>,
-    /// What it opened in kelve, by its number.
+    /// What it handed over in kelve, by its number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opened: Option<i64>,
     /// For `prompt`: what the person sent, when the agent's event says,
@@ -1047,9 +1132,10 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
             .find_map(|t| patched(t).into_iter().next())
     });
     // kelve's own tools: what goes wrong there is kelve's to say, not a
-    // problem in the work. What its open handed over is the session's.
+    // problem in the work. What its hand_over handed over is the session's,
+    // as is what an older session handed over with open.
     if tool.to_lowercase().starts_with("mcp__kelve") {
-        if tool == OPEN {
+        if tool == HAND_OVER || tool == OPEN {
             m.what = "opened".into();
             m.opened = Some(opened_in(&response)?);
             return Some(m);
@@ -1131,11 +1217,15 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     Some(m)
 }
 
-/// kelve's open tool, as Claude Code names it to its hooks.
+/// kelve's hand_over tool, as Claude Code names it to its hooks.
+const HAND_OVER: &str = "mcp__kelve__hand_over";
+
+/// kelve's open tool: an older session's hands work over with it still.
 const OPEN: &str = "mcp__kelve__open";
 
-/// The number of what kelve's open tool opened, from its answer: it says
-/// "giving for: 12". None for an open that failed, which says no number.
+/// The number of the work kelve's hand_over tool handed over, from its
+/// answer: it says "giving for: 12". None for one that failed, or for
+/// opening kelve itself, which say no number.
 pub fn opened_in(response: &Value) -> Option<i64> {
     match response {
         Value::String(text) => text.split("giving for: ").skip(1).find_map(|after| {
@@ -1759,14 +1849,21 @@ mod tests {
     }
 
     #[test]
-    fn what_the_agent_opens_in_kelve_is_its_sessions() {
-        let said = "kelve is showing the person Retries: 3 files, all to read. Take kelve's work for it with next_job, giving for: 12, and hand in each answer with hand_in, until there's none.";
-        let opened = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__open", "tool_input": { "what": "worktree", "base": "main" }, "tool_response": [{ "type": "text", "text": said }] });
-        let m = moment(Agent::Claude, "PostToolUse", &opened).unwrap();
+    fn what_the_agent_hands_over_in_kelve_is_its_sessions() {
+        let said = "You've handed Retries over. Take kelve's work for it with next_job, giving for: 12, and hand in each answer with hand_in, until there's none.";
+        let handed = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__hand_over", "tool_input": { "base": "main" }, "tool_response": [{ "type": "text", "text": said }] });
+        let m = moment(Agent::Claude, "PostToolUse", &handed).unwrap();
         assert_eq!(
             (m.what.as_str(), m.session.as_str(), m.opened),
             ("opened", "s", Some(12))
         );
+        // An older session hands work over with open still: the same.
+        let opened = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__open", "tool_input": { "what": "worktree", "base": "main" }, "tool_response": [{ "type": "text", "text": said }] });
+        let m = moment(Agent::Claude, "PostToolUse", &opened).unwrap();
+        assert_eq!(m.opened, Some(12));
+        // Opening kelve itself hands nothing over.
+        let home = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__open", "tool_input": {}, "tool_response": [{ "type": "text", "text": "kelve is open in the person's browser, at home." }] });
+        assert!(moment(Agent::Claude, "PostToolUse", &home).is_none());
         // However the agent gives the answer back.
         assert_eq!(
             opened_in(&json!({ "content": [{ "text": said }] })),
@@ -1781,7 +1878,7 @@ mod tests {
         assert!(moment(Agent::Claude, "PostToolUseFailure", &failed).is_none());
         let next = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__next_job", "tool_input": { "for": 12 }, "tool_response": [{ "type": "text", "text": said }] });
         assert!(moment(Agent::Claude, "PostToolUse", &next).is_none());
-        // A hook from before it saw kelve's open is brought up to date.
+        // A hook from before it saw kelve's hand_over is brought up to date.
         let older = r#"{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"kelve moment --agent claude --on UserPromptSubmit"}]}],"PostToolUse":[{"matcher":"Read|Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[{"type":"command","command":"kelve moment --agent claude --on PostToolUse"}]}],"PostToolUseFailure":[{"hooks":[{"type":"command","command":"kelve moment --agent claude --on PostToolUseFailure"}]}],"Stop":[{"hooks":[{"type":"command","command":"kelve moment --agent claude --on Stop"}]}]}}"#;
         assert!(partly(Agent::Claude, older) && !installed(Agent::Claude, older));
         let now: Value =
@@ -1791,8 +1888,36 @@ mod tests {
             now["hooks"]["PostToolUse"][0]["matcher"]
                 .as_str()
                 .unwrap()
-                .ends_with("|mcp__kelve__open")
+                .ends_with("|mcp__kelve__hand_over|mcp__kelve__open")
         );
+        let from_open = install(Agent::Claude, older, HOME).unwrap().replace(
+            "|mcp__kelve__hand_over|mcp__kelve__open",
+            "|mcp__kelve__open",
+        );
+        assert!(!installed(Agent::Claude, &from_open));
+    }
+
+    #[test]
+    fn kelve_jobs_makes_a_session_kelves_jobs_session_in_each_agents_own_words() {
+        let (path, gemini) = Agent::Gemini.slash_command().unwrap();
+        assert_eq!(path, ".gemini/commands/kelve-jobs.toml");
+        // One TOML string a line each, quotes and line breaks escaped.
+        assert!(gemini.starts_with("description = \"Make this session kelve's jobs session"));
+        let prompt = gemini.lines().nth(1).unwrap();
+        assert!(prompt.starts_with("prompt = \"This session is kelve's jobs session"));
+        assert!(prompt.contains("\\n\\n1. Run `kelve wait --agent gemini"));
+        assert!(prompt.contains("starting \\\"Did kelve's job:\\\""));
+        assert_eq!(gemini.lines().count(), 2);
+        let (_, claude) = Agent::Claude.slash_command().unwrap();
+        assert!(claude.starts_with("---\ndescription: Make this session kelve's jobs session"));
+        assert!(claude.contains("kelve wait --agent claude-code"));
+        assert!(claude.contains("Do no other work here"));
+        let (_, workflow) = Agent::Antigravity.slash_command().unwrap();
+        assert!(workflow.starts_with("---\nname: kelve-jobs\n"));
+        assert_eq!(Agent::Codex.jobs_command(), Some("/prompts:kelve-jobs"));
+        assert_eq!(Agent::Qwen.jobs_command(), Some("/kelve-jobs"));
+        assert_eq!(Agent::Cursor.jobs_command(), None);
+        assert_ne!(claude, JOBS_COMMAND_BEFORE);
     }
 
     #[test]

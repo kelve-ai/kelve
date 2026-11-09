@@ -81,7 +81,7 @@ Signing in as a local person is kelve-graph's `KELVE_GRAPH_DEV_SIGNIN=on`, which
 The best way to try a change to anything an agent touches is to be the agent yourself: hand work over, take each job, do it, hand it in, and watch the app. One MCP call at a time, exactly as an agent makes them:
 
 ```bash
-bun dev/kelve.ts call open '{"what":"worktree","base":"main","path":"'$PWD'/.sandbox/ledger","debrief":true}'
+bun dev/kelve.ts call hand_over '{"base":"main","path":"'$PWD'/.sandbox/ledger","debrief":true}'
 ```
 
 ```bash
@@ -94,7 +94,7 @@ Do the job as its instructions say, write the answer in the shape it gives, and 
 bun dev/kelve.ts call hand_in @answer.json
 ```
 
-Each answer taken comes back with the next job. `open` says the number of what it handed over; give it as `for` (`call next_job '{"for":1}'`) to take only that one's jobs, as an agent in one of several tabs does. `bun dev/kelve.ts tools` lists the tools as an agent sees them, and `call skills` reads the sandbox's skills as the agent would. Or give your own coding agent the sandbox's tools: `bun dev/kelve.ts mcp` prints the line that adds them, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
+Each answer taken comes back with the next job. `call next_job '{"kind":"learn"}'` takes the next of one kind, `'{"job":3}'` one by its number, and `call set_aside '{"job":3,"why":"…"}'` sets one aside. `hand_over` says the number of what it handed over; give it as `for` (`call next_job '{"for":1}'`) to take only that one's jobs, as an agent in one of several tabs does. `bun dev/kelve.ts tools` lists the tools as an agent sees them, and `call skills` reads the sandbox's skills as the agent would. Or give your own coding agent the sandbox's tools: `bun dev/kelve.ts mcp` prints the line that adds them, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
 
 - **The hook.** Be the agent's hook, one of Claude Code's events at a time: a message, a file read, a turn's end.
 

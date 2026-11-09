@@ -42,7 +42,7 @@ People don't do this to understand their agent's work. They do it because it mak
 Three sources, all already within kelve's reach:
 
 - **What you tell your agent while it works.** kelve's hook already runs as you send each message, in most agents: not yet in Cursor, Copilot, Augment or Antigravity, where your edits still count. When a message corrects the agent ("use a loop here", "that should exit 1"), kelve keeps it, with what the agent had just done. A message that asks for something new, a feature or a question ("How can we make fewer debriefs?"), isn't a correction unless it also says no to what was just done ("No, after five failures, not three").
-- **What you change after it hands over.** kelve already sees your agent hand over its work, when it shows it in kelve. Now kelve also records what it handed over. When you commit, kelve compares: what you changed in the agent's work is the clearest sign of what you know. Only your own edits count: a commit another agent's session made, or made while another was working in that repository, and any file an agent's hook saw it write, are agents' work, not yours.
+- **What you change after it hands over.** kelve already sees your agent hand over its work in kelve. Now kelve also records what it handed over. When you commit, kelve compares: what you changed in the agent's work is the clearest sign of what you know. Only your own edits count: a commit another agent's session made, or made while another was working in that repository, and any file an agent's hook saw it write, are agents' work, not yours.
 - **Calls it made that nothing told it how to make.** The `debrief` job lists the choices in how it went about the work that no skill or project instruction covered, where you can teach it.
 
 What you correct and what you change each become a **candidate**: one proposed line for a skill, with its evidence (the message or the edit) and the skill it belongs in. A new job, `learn`, turns corrections and edits into candidates. Your agent takes it like any other job. A candidate waits in your next debrief, to teach or leave, and never goes in a skill by itself.
@@ -113,7 +113,7 @@ The address says what you're looking at, so it can be reloaded and shared: `#/de
 
 **A debrief is for a piece of work, not for every change.** A piece of work is what you asked for, from your request until your agent hands it back as done.
 
-- **Your agent hands over once, when it has finished what you asked.** It shows the work in kelve, as it does today, at the end of its turn: not after each edit, and not when it stops to ask you something.
+- **Your agent hands over once, when it has finished what you asked.** It hands the work over in kelve, as it does today, at the end of its turn: not after each edit, and not when it stops to ask you something.
 - **kelve decides whether it's worth a debrief, not the agent.** It decides from the change itself, and only from what no debrief has covered yet: kelve keeps which commits each debrief was of, and each file's patch in them, by patch id as `git patch-id` reads it, so work merged, cherry-picked or rebased onto another branch is the same work. Merging branches that were debriefed adds nothing, and work handed over against a far base, such as `origin/v2`, is only what's new. What isn't committed is new until a debrief has seen the same patch. A debrief is due only when what's new is teachable, with likely choices in it:
   - your agent says it decided something, or weighed one way against another ("rather than", "could have"), as its handover is asked to, and it isn't a choice it says was yours, or one it named before in the same work;
   - or it adds a library to a project, as a dependency.
@@ -507,7 +507,7 @@ kelve's rules (`AGENTS.md`) change in four places. They need deciding and writin
 | Pairing your browser with kelve | **Keep** | Stops other websites and programs reading through kelve's local address |
 | The job queue and the agent's list | **Keep** | Every new job runs on it |
 | `crates/graph-api`, the client and stand-in for the hosted service | **Keep, changed** | Gains the benchmark's and the page's API; the graph's goes |
-| `kelve mcp`, `kelve setup`, the installer | **Keep, changed** | One new tool, `skills`, and `open` with `what: home`, what "Open kelve" means. Setup also offers to put your skills in each agent's skills folder, asks nothing about marks, and ends by saying to ask your agent: "Open kelve." |
+| `kelve mcp`, `kelve setup`, the installer | **Keep, changed** | New tools: `skills`; `hand_over`, for handing work over; `open`, for kelve itself, what "Open kelve" means; and `set_aside`, for a job an agent can't do properly. Setup also offers to put your skills in each agent's skills folder, asks nothing about marks, and ends by saying to ask your agent: "Open kelve." |
 | The hook (`kelve moment`) | **Keep, changed** | Catches corrections as you send messages, delivers skills, and knows which worktree is a test run |
 | Showing work as it's finished (handoff) | **Keep, changed** | Opens the debrief, and now records what was handed over, to compare with what you commit |
 | Notes: with the work, just for you, and for the agent | **Drop** | They don't fit the app. To change the work, you tell your agent |

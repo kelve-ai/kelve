@@ -70,8 +70,11 @@ enum Command {
     /// Take kelve's next job, for an agent without MCP
     ///
     ///   kelve job                        the next job, as JSON
-    ///   kelve job --for 12               the next job for what's open as 12
+    ///   kelve job --for 12               the next job for the work handed over as 12
+    ///   kelve job --kind learn           the next job of one kind
+    ///   kelve job --job 7                job 7, if it's waiting
     ///   kelve job done 7 < answer.json   hand in job 7's answer
+    ///   kelve job aside 7 "why"          set job 7 aside, saying why
     #[command(verbatim_doc_comment)]
     Job {
         #[command(subcommand)]
@@ -82,25 +85,41 @@ enum Command {
         /// The model the agent runs on.
         #[arg(long, global = true)]
         model: Option<String>,
-        /// Only the jobs for one thing opened, by its number.
+        /// Only the jobs for one piece of work handed over, by its number.
         #[arg(long = "for", global = true)]
         only: Option<i64>,
+        /// Only jobs of one kind: debrief, learn, research, explain, compare
+        /// or draw.
+        #[arg(long)]
+        kind: Option<String>,
+        /// One job, by its number.
+        #[arg(long)]
+        job: Option<i64>,
     },
     /// What's kept for your agent to do
     Kept,
-    /// Wait for kelve's jobs, for an agent you leave open to do them
+    /// Wait for kelve's jobs, in the session you leave doing them
     ///
-    /// Ends when any are waiting, saying how many and how to do them, or
-    /// after an hour with none. Your agent runs it in the background, and
-    /// does them as it ends. Give an agent you leave open this:
+    /// The session that runs it is kelve's jobs session. It ends when any
+    /// are waiting, saying how many and how to do them, or within 8
+    /// minutes with none, saying to run it again. Start a session of your
+    /// agent with /kelve-jobs, or tell it:
     ///
-    ///   Do kelve's jobs as they come: run `kelve wait` in the background,
-    ///   and each time it ends, do what it says.
+    ///   Do kelve's jobs as they come.
     #[command(verbatim_doc_comment)]
     Wait {
         /// How long to wait for a job, in minutes.
-        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=1440))]
+        #[arg(long, default_value_t = jobs::MINUTES, value_parser = clap::value_parser!(u64).range(1..=1440))]
         minutes: u64,
+        /// The agent, as it names itself: claude-code, say.
+        #[arg(long, default_value = "agent")]
+        agent: String,
+        /// The model the agent runs on.
+        #[arg(long)]
+        model: Option<String>,
+        /// The agent's session, if it has one to give.
+        #[arg(long)]
+        session: Option<String>,
     },
     /// What kelve has for your agent now: what its hook runs
     ///
@@ -186,6 +205,13 @@ enum JobCommand {
         /// The job's number.
         job: i64,
     },
+    /// Set a job aside, as one you can't do properly, saying why
+    Aside {
+        /// The job's number.
+        job: i64,
+        /// Why, in a line, for the agent that takes it next.
+        why: String,
+    },
 }
 
 #[tokio::main]
@@ -224,7 +250,9 @@ async fn main() -> std::process::ExitCode {
             agent,
             model,
             only,
-        } => jobs::next(&agent, model.as_deref(), only).await,
+            kind,
+            job,
+        } => jobs::next(&agent, model.as_deref(), &jobs::Chosen { only, kind, job }).await,
         Command::Job {
             done: Some(JobCommand::Done { job }),
             agent,
@@ -232,8 +260,29 @@ async fn main() -> std::process::ExitCode {
             only,
             ..
         } => jobs::done(job, &agent, model.as_deref(), only).await,
+        Command::Job {
+            done: Some(JobCommand::Aside { job, why }),
+            agent,
+            model,
+            ..
+        } => jobs::aside(job, &why, &agent, model.as_deref()).await,
         Command::Kept => jobs::kept().await,
-        Command::Wait { minutes } => jobs::wait(minutes).await,
+        Command::Wait {
+            minutes,
+            agent,
+            model,
+            session,
+        } => {
+            jobs::wait(
+                minutes,
+                &jobs::Waiter {
+                    agent,
+                    model,
+                    session,
+                },
+            )
+            .await
+        }
         Command::Setup { remove: true, .. } => skills_setup::remove().await,
         Command::Setup { agent, .. } => setup::setup(agent.as_deref()).await,
         Command::Hook {

@@ -14,12 +14,7 @@ debriefs: DebriefsWhen,
 /**
  * Whether the person's skills go in each agent's own skills folder too.
  */
-skillsFolder: boolean, 
-/**
- * Whether the sessions the person works in do kelve's jobs as they
- * come, one at a time (`kelve wait`).
- */
-jobsInSessions: boolean, checks: ChecksWhen, 
+skillsFolder: boolean, checks: ChecksWhen, 
 /**
  * How many check runs a week, at most.
  */

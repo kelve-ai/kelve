@@ -39,11 +39,6 @@ pub struct Settings {
     /// don't have it, and that stays off until the person says.
     #[serde(default)]
     pub skills_folder: bool,
-    /// Whether a session the person works in, handing work over, is told to
-    /// wait for kelve's jobs and do them as they come, while no other is
-    /// (`kelve wait`): on unless they turn it off.
-    #[serde(default = "on")]
-    pub jobs_in_sessions: bool,
     /// When skill checks run, and how many a week at most.
     pub checks: ChecksWhen,
     pub checks_a_week: u32,
@@ -81,7 +76,6 @@ impl Default for Settings {
             drawn: crate::your_agent::Drawn::default(),
             debriefs: DebriefsWhen::default(),
             skills_folder: true,
-            jobs_in_sessions: true,
             checks: ChecksWhen::default(),
             checks_a_week: 20,
             first_skill: None,
@@ -149,10 +143,6 @@ impl Settings {
 }
 
 /// On, for a setting that is unless the person turns it off.
-fn on() -> bool {
-    true
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used)]
@@ -222,9 +212,8 @@ mod tests {
         let kept: Settings =
             serde_json::from_value(serde_json::json!({ "shareCounts": false })).expect("reads");
         assert!(!kept.skills_folder, "off for settings kept from before it");
-        assert!(
-            kept.jobs_in_sessions,
-            "on, even for settings kept from before it"
-        );
+        // A setting that's gone, kept from before, is let be.
+        let _: Settings =
+            serde_json::from_value(serde_json::json!({ "jobsInSessions": false })).expect("reads");
     }
 }

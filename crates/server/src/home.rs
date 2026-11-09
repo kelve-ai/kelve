@@ -519,7 +519,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         HomeState::Normal if next.as_ref().is_some_and(waits_on_you) => {
             ("Waiting for you", Move::Idle)
         }
-        HomeState::Normal if app.waiter_here() => ("Ready for kelve’s jobs", Move::Idle),
+        HomeState::Normal if app.jobs_session_here() => ("Ready for kelve’s jobs", Move::Idle),
         HomeState::Normal => ("All set", Move::Idle),
     };
     let status = status.to_string();

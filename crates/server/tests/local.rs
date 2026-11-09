@@ -453,7 +453,7 @@ async fn kelve_opens_no_folder_or_file_and_says_what_to_do_instead() {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let said = String::from_utf8_lossy(&bytes);
         assert!(said.contains("It doesn't open folders or files."), "{said}");
-        assert!(said.contains("what: worktree"), "{said}");
+        assert!(said.contains("hand_over with the branch"), "{said}");
     }
     // Work outside a git repository: nothing to hand over.
     let (status, bytes, _) = k

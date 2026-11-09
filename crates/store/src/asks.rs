@@ -3,6 +3,8 @@
 //! the agent took and never answered goes back after a while; one answered
 //! wrongly twice is put aside. One kelve takes off the list, as a check
 //! that's stopped or a question forgotten, is put aside too, and stays so.
+//! An agent may choose its job, by kind or number, and set one aside that it
+//! can't do properly: it waits again, but not for that agent's session.
 
 use crate::{Conn, Result, now};
 
@@ -27,6 +29,11 @@ const KEEP_OFF_MS: i64 = 30 * KEEP_MS;
 /// remembers why: an agent doing kelve's jobs as they come doesn't take it
 /// meanwhile. One still waiting after is anyone's, to write afterwards.
 pub const DEBRIEF_HELD_MS: i64 = 5 * 60 * 1000;
+
+/// How long a job an agent set aside is kept from that agent's session, and
+/// from agents doing jobs as they come: it waits for another, or to be
+/// chosen by its number.
+pub const ASIDE_MS: i64 = 60 * 60 * 1000;
 
 /// A job for the agent, as it's added.
 #[derive(Debug, Clone, PartialEq)]
@@ -70,18 +77,24 @@ pub struct Ask {
     pub taken_off_at: Option<i64>,
     /// Where it goes on the list: the id of the job it finishes.
     pub place: Option<i64>,
+    /// Why the agent that last set it aside couldn't do it properly.
+    pub aside_why: Option<String>,
+    /// Who took it last: its session, or its name.
+    pub taken_by: Option<String>,
 }
 
 const COLUMNS: &str = "id, key, kind, about, opened, material, schema, resume_kind, \
     resume_key, resume_payload, priority, state, answer, model, agent, tries, last_error, created_at, \
-    taken_off_at, place";
+    taken_off_at, place, aside_why, taken_by";
 
 /// The order jobs are taken in: what the person said to do next, since
 /// they last opened something, first; then everything for what was opened
-/// last; then the most wanted, by where each goes.
+/// last; then the most wanted, by where each goes. Checks come after the
+/// rest as wanted: they're slow, and learning from what the person
+/// corrected is quick and changes the skill they check.
 const ORDER: &str = "priority >= 0,
     coalesce(opened = (select id from opened order by opened_at desc, id desc limit 1), 0) desc,
-    priority, coalesce(place, id), id";
+    priority, kind = 'compare', coalesce(place, id), id";
 
 /// Adds a job, unless one is kept under its key: a job put aside is asked
 /// for afresh, but for one taken off the list, which stays put
@@ -148,7 +161,15 @@ pub async fn get(conn: &mut Conn, id: i64) -> Result<Option<Ask>> {
 /// that finishes another where that one was. A job held too long without an
 /// answer is offered again.
 pub async fn take(conn: &mut Conn, agent: &str) -> Result<Option<Ask>> {
-    take_for(conn, agent, None, false, After::default()).await
+    take_for(
+        conn,
+        &Taker {
+            agent,
+            ..Taker::default()
+        },
+        After::default(),
+    )
+    .await
 }
 
 /// The job an agent just answered, by the key its answer resumes: its next
@@ -158,19 +179,41 @@ pub struct After<'a> {
     pub resume_key: Option<&'a str>,
 }
 
+/// Who takes a job, and which they choose.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Taker<'a> {
+    /// The agent, as it names itself.
+    pub agent: &'a str,
+    /// Its session, when it says: a job it set aside isn't given it again
+    /// for a while (`ASIDE_MS`). Else its name stands for it.
+    pub session: Option<&'a str>,
+    /// Only the jobs for one thing handed over, by its number.
+    pub only: Option<i64>,
+    /// Doing jobs as they come, for work it didn't do.
+    pub as_they_come: bool,
+    /// Only jobs of one kind: `learn`, say.
+    pub kind: Option<&'a str>,
+    /// One job, by its number: taken if it's waiting, whatever was set
+    /// aside or held.
+    pub job: Option<i64>,
+}
+
+impl Taker<'_> {
+    /// Who set a job aside, as it's kept: the session, or the agent.
+    fn who(&self) -> &str {
+        self.session.unwrap_or(self.agent)
+    }
+}
+
 /// Takes the next job, as `take` does. After a job it answered, the next job
 /// for the same file comes first, so one agent takes a piece
 /// of work straight on (Nathan, 29 October). An agent asked to do what's
-/// waiting for one thing opened, by its number, takes only its jobs. One
-/// doing them as they come leaves a debrief just asked for to the agent that
-/// handed the work over (`DEBRIEF_HELD_MS`).
-pub async fn take_for(
-    conn: &mut Conn,
-    agent: &str,
-    only: Option<i64>,
-    as_they_come: bool,
-    after: After<'_>,
-) -> Result<Option<Ask>> {
+/// waiting for one thing handed over, by its number, takes only its jobs;
+/// one that chose a kind, only that kind; one that chose a job by its
+/// number, only that one. One doing them as they come leaves a debrief just
+/// asked for to the agent that handed the work over (`DEBRIEF_HELD_MS`).
+/// A job the session set aside lately isn't given it unless it chooses it.
+pub async fn take_for(conn: &mut Conn, taker: &Taker<'_>, after: After<'_>) -> Result<Option<Ask>> {
     let now = now();
     let_go_of_lapsed(conn).await?;
     // A job's file, as its resume key ends: `:12:src/retry.rs`.
@@ -181,20 +224,98 @@ pub async fn take_for(
         1,
     );
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "update asks set state = 'taken', taken_at = ?1, agent = ?2
+        "update asks set state = 'taken', taken_at = ?1, agent = ?2, taken_by = ?9
           where id = (select id from asks where state = 'waiting'
                          and (?4 is null or opened = ?4)
-                         and not (?5 and kind = 'debrief' and created_at > ?6)
+                         and (?7 is null or kind = ?7)
+                         and (?8 is null or id = ?8)
+                         and (?8 is not null or not (
+                               (?5 and kind = 'debrief' and created_at > ?6)
+                               or coalesce(aside_by = ?9 and aside_at > ?10, 0)))
                        order by {order} limit 1)
           returning {COLUMNS}"
     )))
     .bind(now)
-    .bind(agent)
+    .bind(taker.agent)
     .bind(after.resume_key.and_then(file_of))
-    .bind(only)
-    .bind(as_they_come)
+    .bind(taker.only)
+    .bind(taker.as_they_come)
     .bind(now - DEBRIEF_HELD_MS)
+    .bind(taker.kind)
+    .bind(taker.job)
+    .bind(taker.who())
+    .bind(now - ASIDE_MS)
     .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// Sets a job aside, as one the agent can't do properly, saying why: it
+/// waits again, for another agent, or to be chosen by its number, and isn't
+/// given the session that set it aside for a while (`ASIDE_MS`). Whether it
+/// was waiting or taken, to set aside.
+pub async fn set_aside(conn: &mut Conn, id: i64, taker: &Taker<'_>, why: &str) -> Result<bool> {
+    let done = sqlx::query(
+        "update asks set state = 'waiting', taken_at = null, aside_by = ?2, aside_at = ?3, aside_why = ?4
+          where id = ?1 and state in ('waiting', 'taken')",
+    )
+    .bind(id)
+    .bind(taker.who())
+    .bind(now())
+    .bind(why)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// A job a session took or set aside, and what came of it.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct Taken {
+    pub id: i64,
+    pub kind: String,
+    pub about: String,
+    /// `taken` while it has it; else `answered`, `waiting` or `dropped`.
+    pub state: String,
+    /// It set it aside, and why.
+    pub set_aside: bool,
+    pub why: Option<String>,
+    /// When it was taken, for one it has; else when it came to what it did.
+    pub at: i64,
+}
+
+/// The jobs a session, as `Taker::session` names it, took or set aside
+/// since `since`, the latest first: the one it has now, those it handed in,
+/// set aside, or answered wrongly till they were put aside.
+pub async fn taken_by(conn: &mut Conn, session: &str, since: i64) -> Result<Vec<Taken>> {
+    Ok(sqlx::query_as(
+        "select id, kind, about, state, set_aside, why, at from (
+           select id, kind, about, state,
+                  coalesce(aside_by = ?1 and state != 'answered' and not (state = 'taken' and taken_by = ?1), 0) as set_aside,
+                  case when aside_by = ?1 and state != 'answered' then aside_why
+                       when state = 'dropped' then last_error end as why,
+                  case when state = 'taken' and taken_by = ?1 then taken_at
+                       when state = 'answered' and taken_by = ?1 then answered_at
+                       when aside_by = ?1 then aside_at
+                       else coalesce(taken_at, created_at) end as at
+             from asks
+            where (taken_by = ?1 and (state in ('taken', 'answered')
+                                      or (state = 'dropped' and taken_off_at is null)))
+               or aside_by = ?1)
+          where at >= ?2
+          order by at desc, id desc",
+    )
+    .bind(session)
+    .bind(since)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// How many jobs wait, by kind, the most first: what an agent can choose from.
+pub async fn waiting_by_kind(conn: &mut Conn) -> Result<Vec<(String, i64)>> {
+    Ok(sqlx::query_as(
+        "select kind, count(*) from asks where state = 'waiting'
+          group by kind order by count(*) desc, kind",
+    )
+    .fetch_all(&mut *conn)
     .await?)
 }
 
@@ -323,17 +444,20 @@ pub async fn waiting(conn: &mut Conn) -> Result<i64> {
 
 /// How many jobs wait for an agent doing them as they come: all but a
 /// debrief just asked for, which is left to the agent that handed the work
-/// over (`DEBRIEF_HELD_MS`). A job held too long without an answer counts,
-/// as it's offered again.
+/// over (`DEBRIEF_HELD_MS`), and one an agent set aside lately, which the
+/// session doing them would set aside again (`ASIDE_MS`). A job held too
+/// long without an answer counts, as it's offered again.
 pub async fn waiting_as_they_come(conn: &mut Conn) -> Result<i64> {
     let now = now();
     Ok(sqlx::query_scalar(
         "select count(*) from asks
           where (state = 'waiting' or (state = 'taken' and taken_at < ?1))
-            and not (kind = 'debrief' and created_at > ?2)",
+            and not (kind = 'debrief' and created_at > ?2)
+            and not coalesce(aside_at > ?3, 0)",
     )
     .bind(now - LEASE_MS)
     .bind(now - DEBRIEF_HELD_MS)
+    .bind(now - ASIDE_MS)
     .fetch_one(&mut *conn)
     .await?)
 }
@@ -436,6 +560,20 @@ pub async fn agent(conn: &mut Conn, name: &str) -> Result<Option<Agent>> {
 mod tests {
     use super::*;
 
+    fn claude() -> Taker<'static> {
+        Taker {
+            agent: "claude-code",
+            ..Taker::default()
+        }
+    }
+
+    fn as_they_come() -> Taker<'static> {
+        Taker {
+            as_they_come: true,
+            ..claude()
+        }
+    }
+
     fn new(key: &str, priority: i64) -> New {
         New {
             key: key.into(),
@@ -467,13 +605,13 @@ mod tests {
         let after = After {
             resume_key: Some("read.file:12:b.rs"),
         };
-        let next = take_for(&mut conn, "claude-code", None, false, after)
+        let next = take_for(&mut conn, &claude(), after)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(next.key, "12:b.rs:check");
         assert_eq!(file_of("job.kind:12"), None);
-        let next = take_for(&mut conn, "claude-code", None, false, After::default())
+        let next = take_for(&mut conn, &claude(), After::default())
             .await
             .unwrap()
             .unwrap();
@@ -669,14 +807,14 @@ mod tests {
         // The debrief comes first, but not to the agent doing jobs as they
         // come: only the research counts for it, and it takes that.
         assert_eq!(waiting_as_they_come(&mut conn).await.unwrap(), 1);
-        let taken = take_for(&mut conn, "claude-code", None, true, After::default())
+        let taken = take_for(&mut conn, &as_they_come(), After::default())
             .await
             .unwrap()
             .unwrap();
         assert_eq!(taken.key, "research:1");
         assert_eq!(waiting_as_they_come(&mut conn).await.unwrap(), 0);
         assert!(
-            take_for(&mut conn, "claude-code", None, true, After::default())
+            take_for(&mut conn, &as_they_come(), After::default())
                 .await
                 .unwrap()
                 .is_none()
@@ -688,7 +826,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(waiting_as_they_come(&mut conn).await.unwrap(), 1);
-        let taken = take_for(&mut conn, "claude-code", None, true, After::default())
+        let taken = take_for(&mut conn, &as_they_come(), After::default())
             .await
             .unwrap()
             .unwrap();
@@ -702,10 +840,144 @@ mod tests {
         let mut debrief = new("debrief:1:1", 0);
         debrief.kind = "debrief".into();
         add(&mut conn, &debrief).await.unwrap();
-        let taken = take_for(&mut conn, "claude-code", Some(1), false, After::default())
+        let taken = take_for(
+            &mut conn,
+            &Taker {
+                only: Some(1),
+                ..claude()
+            },
+            After::default(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(taken.key, "debrief:1:1");
+    }
+
+    #[tokio::test]
+    async fn learning_comes_before_checks_and_an_agent_chooses_by_kind_or_number() {
+        let pool = crate::memory().await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let of = |key: &str, kind: &str| New {
+            kind: kind.into(),
+            opened: None,
+            ..new(key, 2)
+        };
+        // A check asked for first, then learning: learning comes first.
+        add(&mut conn, &of("check", "compare")).await.unwrap();
+        add(&mut conn, &of("learn", "learn")).await.unwrap();
+        add(&mut conn, &of("research", "research")).await.unwrap();
+        let keys: Vec<String> = open(&mut conn)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|a| a.key)
+            .collect();
+        assert_eq!(keys, ["learn", "research", "check"]);
+        assert_eq!(
+            waiting_by_kind(&mut conn).await.unwrap(),
+            [
+                ("compare".to_string(), 1),
+                ("learn".to_string(), 1),
+                ("research".to_string(), 1)
+            ]
+        );
+        // By kind: the check, though it comes last.
+        let check = Taker {
+            kind: Some("compare"),
+            ..claude()
+        };
+        let taken = take_for(&mut conn, &check, After::default()).await.unwrap();
+        assert_eq!(taken.unwrap().key, "check");
+        assert!(
+            take_for(&mut conn, &check, After::default())
+                .await
+                .unwrap()
+                .is_none(),
+            "no other check waits"
+        );
+        // By number: the research, ahead of the learning.
+        let research = by_key(&mut conn, "research").await.unwrap().unwrap();
+        let chosen = Taker {
+            job: Some(research.id),
+            ..claude()
+        };
+        let taken = take_for(&mut conn, &chosen, After::default())
+            .await
+            .unwrap();
+        assert_eq!(taken.unwrap().key, "research");
+        assert!(
+            take_for(&mut conn, &chosen, After::default())
+                .await
+                .unwrap()
+                .is_none(),
+            "taken already"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_job_set_aside_waits_for_another_session_and_keeps_its_material() {
+        let pool = crate::memory().await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let made = New {
+            material: r#"{"part":"<part>Exit 1</part>"}"#.into(),
+            opened: None,
+            ..new("check", 2)
+        };
+        add(&mut conn, &made).await.unwrap();
+        let one = Taker {
+            session: Some("one"),
+            ..claude()
+        };
+        let two = Taker {
+            session: Some("two"),
+            ..claude()
+        };
+        let taken = take_for(&mut conn, &one, After::default())
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(taken.key, "debrief:1:1");
+        assert!(
+            set_aside(&mut conn, taken.id, &one, "It needs a build I can't run.")
+                .await
+                .unwrap()
+        );
+        // Waiting again, but not for the session that set it aside, nor for
+        // an agent doing jobs as they come.
+        assert_eq!(waiting(&mut conn).await.unwrap(), 1);
+        assert_eq!(waiting_as_they_come(&mut conn).await.unwrap(), 0);
+        assert!(
+            take_for(&mut conn, &one, After::default())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        // Another session takes it, as it was made, with why.
+        let again = take_for(&mut conn, &two, After::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(again.material, made.material);
+        assert_eq!(
+            again.aside_why.as_deref(),
+            Some("It needs a build I can't run.")
+        );
+        // Set aside again, the first may still choose it by its number.
+        set_aside(&mut conn, again.id, &two, "Same.").await.unwrap();
+        let chosen = Taker {
+            job: Some(again.id),
+            ..one
+        };
+        assert!(
+            take_for(&mut conn, &chosen, After::default())
+                .await
+                .unwrap()
+                .is_some()
+        );
+        // Answered, it can't be set aside.
+        answer(&mut conn, again.id, "{}", None, "claude-code")
+            .await
+            .unwrap();
+        assert!(!set_aside(&mut conn, again.id, &one, "Late.").await.unwrap());
     }
 }

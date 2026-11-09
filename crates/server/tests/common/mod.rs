@@ -44,6 +44,9 @@ pub fn caller() -> Caller {
         path: None,
         only: None,
         as_they_come: false,
+        session: None,
+        kind: None,
+        choose: None,
     }
 }
 
