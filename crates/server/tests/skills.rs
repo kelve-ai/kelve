@@ -22,7 +22,6 @@ use kelve_server::auth::Me;
 use kelve_server::state::Shared;
 use kelve_store::checks::{self, NewTask};
 use kelve_store::skills::{self as kept, NewSkill};
-use serde_json::{Value, json};
 
 const RUST: &str = "---
 name: rust
@@ -139,32 +138,6 @@ async fn past_task(app: &Shared) -> std::path::PathBuf {
 }
 
 const KEPT_FILE: &str = "pub enum FetchError {\n    Timeout,\n    Status(u16),\n}\n\npub fn fetch(url: &str) -> Result<String, FetchError> {\n    todo!()\n}\n";
-
-/// The change the person kept, as `git diff` prints it.
-const KEPT_DIFF: &str = "diff --git a/src/fetch.rs b/src/fetch.rs
---- a/src/fetch.rs
-+++ b/src/fetch.rs
-@@ -1,3 +1,8 @@
--pub fn fetch(url: &str) -> Result<String, String> {
-+pub enum FetchError {
-+    Timeout,
-+    Status(u16),
-+}
-+
-+pub fn fetch(url: &str) -> Result<String, FetchError> {
-     todo!()
- }
-";
-
-const STRING_DIFF: &str = "diff --git a/src/fetch.rs b/src/fetch.rs
---- a/src/fetch.rs
-+++ b/src/fetch.rs
-@@ -1,3 +1,3 @@
--pub fn fetch(url: &str) -> Result<String, String> {
-+pub fn fetch(url: &str) -> Result<String, Box<dyn std::error::Error>> {
-     todo!()
- }
-";
 
 #[tokio::test]
 async fn skills_on_disk_are_listed_by_name_with_each_parts_state() {
@@ -472,198 +445,6 @@ async fn a_part_can_be_kept_reworded_or_taken_out_and_each_undone() {
     );
 }
 
-/// The stand-in agent's answer to a check: with the part, it did what the
-/// part says and what the person kept; without it, it kept errors strings.
-fn redone(job: &kelve_server::agent::Job) -> Value {
-    assert_eq!(job.kind, "compare");
-    if job.material.get("part").is_some() {
-        json!({
-            "with": { "diff": KEPT_DIFF, "said": "Errors are one enum now.", "followed": true, "shows": "pub enum FetchError" },
-            "without": { "diff": STRING_DIFF, "said": "Errors are boxed.", "followed": false, "shows": "Box<dyn Error>" }
-        })
-    } else {
-        json!({
-            "with": { "diff": KEPT_DIFF, "said": "Errors are one enum now." },
-            "without": { "diff": STRING_DIFF, "said": "Errors are boxed." }
-        })
-    }
-}
-
-#[tokio::test]
-async fn a_part_is_checked_on_past_work_redone_with_it_and_without_it() {
-    let app = with_rust().await;
-    // Nothing to check it on yet.
-    let none = skills::check(
-        State(app.clone()),
-        Me,
-        UrlPath("rust".into()),
-        Json(CheckIn::default()),
-    )
-    .await
-    .unwrap_err();
-    assert!(
-        none.message
-            .starts_with("There’s no past work to check it on yet.")
-    );
-
-    past_task(&app).await;
-    let view = one(&app, "rust").await;
-    assert_eq!(
-        (view.offer.parts.len(), view.offer.tasks, view.offer.runs),
-        (3, 1, 6)
-    );
-    let key = part(&view, "Errors are one enum").key.clone();
-    let started = skills::check(
-        State(app.clone()),
-        Me,
-        UrlPath("rust".into()),
-        Json(CheckIn { keys: vec![key] }),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert_eq!((started.parts, started.done, started.runs), (1, 0, 2));
-    let view = one(&app, "rust").await;
-    assert_eq!(part(&view, "Errors are one enum").check, PartCheck::Waiting);
-    assert_eq!(view.running.map(|r| (r.done, r.runs)), Some((0, 2)));
-    let list = skills::list(State(app.clone()), Me).await.unwrap().0;
-    assert!(list.skills[0].waiting);
-
-    let given = common::work(&app, redone).await;
-    assert_eq!(given.len(), 1);
-    let job = &given[0];
-    assert_eq!(
-        job.about,
-        "Checking “Errors are one enum, with a message for each” on past work"
-    );
-    // The agent is given the request, where it started, and the skill with the part and without it.
-    assert!(
-        common::unfenced(&job.material["request"])
-            .contains("Make fetch's errors say what went wrong.")
-    );
-    assert!(common::unfenced(&job.material["with"]).contains("### Errors are one enum"));
-    assert!(!common::unfenced(&job.material["without"]).contains("### Errors are one enum"));
-    assert!(common::unfenced(&job.material["without"]).contains("### Never unwrap"));
-    assert_eq!(job.material["start"].as_str().map(str::len), Some(40));
-
-    let view = one(&app, "rust").await;
-    let errors = part(&view, "Errors are one enum");
-    assert_eq!(errors.check, PartCheck::Works);
-    assert_eq!(errors.hint, "Better on 1 of 1 past task");
-    assert_eq!(view.running, None);
-    let mut conn = app.db.acquire().await.unwrap();
-    let skill = kept::by_name(&mut conn, "", "rust").await.unwrap().unwrap();
-    let row = kept::parts(&mut conn, skill.id, false)
-        .await
-        .unwrap()
-        .into_iter()
-        .find(|p| p.heading.starts_with("Errors"))
-        .unwrap();
-    let check = &checks::checks_of(&mut conn, row.id).await.unwrap()[0];
-    assert_eq!(check.verdict.as_deref(), Some("works"));
-    assert_eq!(
-        check.notes.as_deref(),
-        Some("With the part, your agent did what it says. Without it, it didn't.")
-    );
-}
-
-#[tokio::test]
-async fn a_part_the_agent_still_got_wrong_failed_with_clearer_words_and_a_check_can_stop() {
-    let app = with_rust().await;
-    past_task(&app).await;
-    let view = one(&app, "rust").await;
-    let key = part(&view, "Never unwrap").key.clone();
-    let _ = skills::check(
-        State(app.clone()),
-        Me,
-        UrlPath("rust".into()),
-        Json(CheckIn {
-            keys: vec![key.clone()],
-        }),
-    )
-    .await
-    .unwrap();
-    // A wrong answer: it didn't follow the part, and gave no wording.
-    common::jobs(&app).await;
-    let job = kelve_server::agent::next(&app, &common::caller())
-        .await
-        .unwrap()
-        .unwrap();
-    let wrong = json!({
-        "with": { "diff": STRING_DIFF, "said": "Done.", "followed": false, "shows": "an unwrap in main" },
-        "without": { "diff": STRING_DIFF, "said": "Done.", "followed": false, "shows": "an unwrap in main" }
-    });
-    let handed = kelve_server::agent::hand_in(&app, &common::caller(), job.job, wrong.clone())
-        .await
-        .unwrap();
-    assert!(
-        matches!(handed, kelve_server::agent::HandedIn::No { ref why, .. } if why.contains("give wording"))
-    );
-    let mut right = wrong;
-    right["wording"] = json!(
-        "### Return errors with `?`, never unwrap\nOutside tests, a panic takes the whole tool down."
-    );
-    let handed = kelve_server::agent::hand_in(&app, &common::caller(), job.job, right)
-        .await
-        .unwrap();
-    assert_eq!(handed, kelve_server::agent::HandedIn::Yes);
-    common::jobs(&app).await;
-    let view = one(&app, "rust").await;
-    let unwrap = part(&view, "Never unwrap");
-    assert_eq!(unwrap.check, PartCheck::Failed);
-    assert_eq!(unwrap.hint, "Not followed on 1 of 1 past task");
-    let failed = unwrap.failed.clone().unwrap();
-    assert_eq!(
-        failed.what,
-        "With the part, your agent still didn't do what it says: An unwrap in main. Clearer wording:"
-    );
-    assert!(failed.wording.starts_with("### Return errors with `?`"));
-
-    // Checking the rest, then stopping: they aren't checked, and the agent's jobs go.
-    let _ = skills::check(
-        State(app.clone()),
-        Me,
-        UrlPath("rust".into()),
-        Json(CheckIn::default()),
-    )
-    .await
-    .unwrap();
-    common::jobs(&app).await;
-    assert!(one(&app, "rust").await.running.is_some());
-    let stopped = skills::stop(State(app.clone()), Me, UrlPath("rust".into()))
-        .await
-        .unwrap()
-        .0;
-    assert_eq!(stopped.said, "Stopped. Those parts aren’t checked yet.");
-    let view = one(&app, "rust").await;
-    assert_eq!(view.running, None);
-    assert_eq!(
-        part(&view, "Errors are one enum").check,
-        PartCheck::NotChecked
-    );
-    assert_eq!(part(&view, "Never unwrap").check, PartCheck::Failed);
-    // Under the part that wasn't followed, one question, whose answer the
-    // agent is asked to draft: the only job left.
-    let ask = part(&view, "Never unwrap")
-        .ask
-        .clone()
-        .expect("one question under it");
-    assert!(ask.draft.is_none());
-    assert_eq!(ask.question, kelve_core::questions::Reason::Missed.asked());
-    common::jobs(&app).await;
-    let job = kelve_server::agent::next(&app, &common::caller())
-        .await
-        .unwrap()
-        .expect("the draft's job");
-    assert_eq!(job.kind, "question");
-    assert!(
-        kelve_server::agent::next(&app, &common::caller())
-            .await
-            .unwrap()
-            .is_none()
-    );
-}
-
 #[tokio::test]
 async fn a_suggested_skill_is_made_added_to_one_you_have_or_left_for_now() {
     let app = with_rust().await;
@@ -821,9 +602,14 @@ async fn asked_each_time_checks_wait_for_the_person_to_agree() {
     let app = with_rust().await;
     assert_eq!(app.settings().checks, ChecksWhen::Ask, "the default");
     past_task(&app).await;
+    checks_when(&app, ChecksWhen::Ask, Some(40)).await;
     let view = one(&app, "rust").await;
     assert_eq!(view.offer.when, ChecksWhen::Ask);
-    assert_eq!((view.offer.parts.len(), view.offer.held), (3, None));
+    // At most 13 runs a part: a screen, then a pair on up to six tasks.
+    assert_eq!(
+        (view.offer.parts.len(), view.offer.runs, view.offer.held),
+        (3, 39, None)
+    );
     assert!(
         view.sections
             .iter()
@@ -842,7 +628,8 @@ async fn asked_each_time_checks_wait_for_the_person_to_agree() {
     )
     .await
     .unwrap();
-    assert_eq!(runs_used(&app).await, (6, 20));
+    // Each check keeps the most it can take till it's done.
+    assert_eq!(runs_used(&app).await, (39, 40));
 }
 
 /// A check asked for has only been asked for. It's under way only while an
@@ -867,7 +654,23 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
     assert_eq!(started.stage, CheckStage::Waiting);
     assert!(!started.agent, "no agent to take it");
 
-    // Kelve keeps the job, and still no agent has it.
+    // First, what shows the part in code: kelve asks the agent for it.
+    common::jobs(&app).await;
+    let signal = kelve_server::agent::next(&app, &common::caller())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(signal.kind, "signal");
+    kelve_server::agent::hand_in(
+        &app,
+        &common::caller(),
+        signal.job,
+        serde_json::json!({ "signal": { "kind": "adds", "pattern": "pub enum \\w*Error", "files": [".rs"] }, "why": "The enum." }),
+    )
+    .await
+    .unwrap();
+
+    // Kelve keeps the job for the runs, and still no agent has it.
     common::jobs(&app).await;
     let view = one(&app, "rust").await;
     let errors = part(&view, "Errors are one enum");
@@ -876,7 +679,7 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
     let run = view.running.unwrap();
     assert_eq!(
         (run.stage, run.done, run.runs, run.quiet, run.agent),
-        (CheckStage::Waiting, 0, 2, false, false)
+        (CheckStage::Waiting, 0, 2, false, true)
     );
     let list = skills::list(State(app.clone()), Me).await.unwrap().0;
     assert!(list.skills[0].waiting && !list.skills[0].checking);
@@ -936,9 +739,10 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
         (CheckStage::Comparing, 2, 2)
     );
 
-    // Quiet for half an hour, it's let go: waiting again, and it says so.
+    // Quiet for an hour and a half, longer than a run may take, it's let
+    // go: waiting again, and it says so.
     let mut conn = app.db.acquire().await.unwrap();
-    sqlx::query("update asks set taken_at = taken_at - 31 * 60 * 1000 where id = ?")
+    sqlx::query("update asks set taken_at = taken_at - 91 * 60 * 1000 where id = ?")
         .bind(job.id)
         .execute(&mut *conn)
         .await
@@ -949,7 +753,8 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
     let run = view.running.unwrap();
     assert_eq!((run.stage, run.quiet), (CheckStage::Waiting, true));
 
-    // Taken again and set aside, with no run started: waiting after five minutes.
+    // Taken again and set aside, with no run started: waiting after ten
+    // minutes, long enough to prepare the runs.
     let mut conn = app.db.acquire().await.unwrap();
     let again = kelve_store::asks::take(&mut conn, "claude")
         .await
@@ -960,7 +765,7 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
         one(&app, "rust").await.running.unwrap().stage,
         CheckStage::Checking
     );
-    sqlx::query("update asks set taken_at = taken_at - 6 * 60 * 1000 where id = ?")
+    sqlx::query("update asks set taken_at = taken_at - 11 * 60 * 1000 where id = ?")
         .bind(job.id)
         .execute(&mut *conn)
         .await
@@ -977,7 +782,7 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
 async fn when_the_agent_is_free_new_and_changed_parts_are_checked_without_asking() {
     let app = with_rust().await;
     past_task(&app).await;
-    checks_when(&app, ChecksWhen::WhenFree, None).await;
+    checks_when(&app, ChecksWhen::WhenFree, Some(39)).await;
     let view = one(&app, "rust").await;
     assert!(
         view.sections
@@ -986,11 +791,11 @@ async fn when_the_agent_is_free_new_and_changed_parts_are_checked_without_asking
             .all(|p| p.check == PartCheck::Waiting),
         "each part is asked for as soon as it's set"
     );
-    assert_eq!(view.running.map(|r| r.runs), Some(6));
+    assert_eq!(view.running.map(|r| r.parts), Some(3));
     assert!(!home_offers_a_check(
         &kelve_server::home::view(&app).await.unwrap()
     ));
-    assert_eq!(runs_used(&app).await, (6, 20));
+    assert_eq!(runs_used(&app).await, (39, 39));
 
     // Stopped, they wait for the person: looking again starts nothing.
     let _ = skills::stop(State(app.clone()), Me, UrlPath("rust".into()))
@@ -1001,7 +806,7 @@ async fn when_the_agent_is_free_new_and_changed_parts_are_checked_without_asking
     assert_eq!(part(&view, "Never unwrap").check, PartCheck::NotChecked);
     assert_eq!(
         runs_used(&app).await,
-        (0, 20),
+        (0, 39),
         "stopped runs aren't counted"
     );
 
@@ -1014,7 +819,7 @@ async fn when_the_agent_is_free_new_and_changed_parts_are_checked_without_asking
         part(&view, "Errors are one enum").check,
         PartCheck::NotChecked
     );
-    assert_eq!(view.running.map(|r| r.runs), Some(2));
+    assert_eq!(runs_used(&app).await, (13, 39));
 }
 
 #[tokio::test]
@@ -1051,12 +856,12 @@ async fn never_offers_no_checks_and_says_so() {
 async fn the_weeks_runs_are_counted_and_no_more_are_started_past_them() {
     let app = with_rust().await;
     past_task(&app).await;
-    // Each part takes two runs on the one past task: four runs fit two.
-    checks_when(&app, ChecksWhen::Ask, Some(4)).await;
+    // A part takes at most 13 runs: 26 fit two.
+    checks_when(&app, ChecksWhen::Ask, Some(26)).await;
     let view = one(&app, "rust").await;
     assert_eq!(
         (view.offer.parts.len(), view.offer.runs, view.offer.left),
-        (2, 4, 4)
+        (2, 26, 26)
     );
     assert_eq!(
         view.offer.held.as_deref(),
@@ -1073,8 +878,8 @@ async fn the_weeks_runs_are_counted_and_no_more_are_started_past_them() {
     .await
     .unwrap()
     .0;
-    assert_eq!((started.parts, started.runs), (2, 4));
-    assert_eq!(runs_used(&app).await, (4, 4));
+    assert_eq!(started.parts, 2);
+    assert_eq!(runs_used(&app).await, (26, 26));
 
     let view = one(&app, "rust").await;
     assert_eq!((view.offer.parts.len(), view.offer.left), (0, 0));
@@ -1100,12 +905,12 @@ async fn the_weeks_runs_are_counted_and_no_more_are_started_past_them() {
         part(&one(&app, "rust").await, "Never unwrap").check,
         PartCheck::NotChecked
     );
-    checks_when(&app, ChecksWhen::WhenFree, Some(6)).await;
+    checks_when(&app, ChecksWhen::WhenFree, Some(39)).await;
     assert_eq!(
         part(&one(&app, "rust").await, "Never unwrap").check,
         PartCheck::Waiting
     );
-    assert_eq!(runs_used(&app).await, (6, 6));
+    assert_eq!(runs_used(&app).await, (39, 39));
 }
 
 #[tokio::test]

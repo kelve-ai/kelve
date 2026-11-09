@@ -102,7 +102,7 @@ export function exampleJobs(as: string | null): JobsSession | null {
     case null:
     case 'checking':
     case 'first-checking':
-      return { ...SESSION, now: { job: 4, kind: 'compare', about: 'Checking “Walk folders with walkdir” on past work', at: at('15:20'), came: 'doing', why: null } }
+      return { ...SESSION, now: { job: 4, kind: 'compare', about: 'Checking “Walk folders with walkdir” on past work', at: at('15:20'), came: 'doing', why: null, progress: null } }
     case 'no-session':
     case 'first-answered':
       return { ...SESSION, active: false, agent: null, model: null, folder: null, since: null, lastSeen: null, waiting: 4, waits: 'your “Walk folders with walkdir” part waits to be checked' }

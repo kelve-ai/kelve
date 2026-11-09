@@ -54,6 +54,7 @@ import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { answer, type Job } from './example/agent'
+import * as loop from './example/loop'
 import { changeFiles, exampleChange, git, makeLedger, writeChange } from './example/make'
 
 const repo = resolve(import.meta.dirname, '..')
@@ -832,7 +833,11 @@ async function work(live: boolean, only?: number) {
     const job = got
     quiet = 0
     if (live) say(`  next_job → ${job.about}`)
-    const handed: { taken: string; why?: string; next: Job | null } = await agentCall('/api/agent/answer', { ...caller, for: only, job: job.job, answer: answer(job) })
+    // A check's runs: kelve prepares them; the example's agent "runs" each.
+    const answered = job.kind === 'compare'
+      ? await loop.runs((await agentCall<{ runs: loop.RunSpec[] }>('/api/agent/check/prepare', { ...caller, job: job.job, runAs: 'claude' })).runs)
+      : answer(job)
+    const handed: { taken: string; why?: string; next: Job | null } = await agentCall('/api/agent/answer', { ...caller, for: only, job: job.job, answer: answered })
     if (handed.taken !== 'yes') throw new Error(`kelve didn’t take the answer to ${job.about}: ${handed.why}`)
     if (live) say(`  hand_in → taken`)
     done += 1

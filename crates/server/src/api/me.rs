@@ -79,6 +79,12 @@ pub async fn jobs_session(
             at: at(t.at),
             came,
             why: t.why,
+            progress: (came == JobCame::Doing && t.runs > 0).then(|| {
+                kelve_core::views::CheckProgress {
+                    done: u32::try_from(t.runs_done.min(t.runs)).unwrap_or(0),
+                    of: u32::try_from(t.runs).unwrap_or(0),
+                }
+            }),
         };
         if came == JobCame::Doing {
             if active && now.is_none() {

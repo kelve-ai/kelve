@@ -255,6 +255,13 @@ async fn sections_of(
                     });
                 }
             }
+            let (verdict, sent) = match row {
+                Some(r) => (
+                    skill_checks::verdict_of(&mut conn, r).await?,
+                    skill_checks::sent(&mut conn, r).await?,
+                ),
+                None => (None, true),
+            };
             // The one question under a part a check found changed nothing,
             // or that wasn't followed (board PartHintsAsk).
             let ask = match skill {
@@ -265,6 +272,7 @@ async fn sections_of(
                         &s.root,
                         &p.heading,
                         check,
+                        verdict.as_ref().map(|v| v.verdict),
                         row.is_some_and(|r| r.kept),
                     )
                     .await?
@@ -272,6 +280,11 @@ async fn sections_of(
                 None => None,
             };
             parts.push(SkillPartView {
+                id: row.map(|r| r.id),
+                verdict,
+                sent,
+                uncheckable: kelve_core::skills::tasks::uncheckable(&p.heading, &p.body)
+                    .map(str::to_string),
                 key: PartKey::new(&name, &p.heading).to_string(),
                 heading: p.heading.clone(),
                 markdown: p.markdown.clone(),
@@ -298,7 +311,6 @@ async fn sections_of(
                     }),
                 evidence,
                 ask,
-                id: row.map(|r| r.id),
             });
         }
         out.push(SkillSectionView {

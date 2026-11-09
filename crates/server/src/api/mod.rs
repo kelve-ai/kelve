@@ -69,6 +69,7 @@ pub fn router() -> Router<Shared> {
         .route("/agent/answer", post(agent::answer))
         .route("/agent/aside", post(agent::aside))
         .route("/agent/progress", post(agent::progress))
+        .route("/agent/check/prepare", post(agent::prepare))
         .route("/agent/kept", get(agent::kept))
         .route("/agent/waiting", get(agent::waiting))
         .route("/agent/hook", post(agent::hook_changed))

@@ -1,0 +1,695 @@
+//! Checking a part on the person's past work, as rebuilt in round two
+//! (research/checks-design-round-two.md): a signal, runs prepared in kelve's
+//! own folder and started by the jobs session, the verdict in code, the
+//! blind judge, harm guards, and a part that changed nothing twice no longer
+//! sent. The person's agent is a stand-in: it "runs" each run by writing
+//! what an agent with the skill installed in the run's home would write.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::path::Path;
+
+use axum::Json;
+use axum::extract::{Path as UrlPath, State};
+use kelve_core::views::{CheckVerdict, PartCheck, SkillView};
+use kelve_server::agent::{self, Caller, HandedIn};
+use kelve_server::api::skills::{self, CheckIn};
+use kelve_server::auth::Me;
+use kelve_server::state::Shared;
+use kelve_store::checks::{self as past, NewTask};
+use serde_json::{Value, json};
+
+const RUST: &str = "---
+name: rust
+description: How Sam wants Rust written. Use when reading, writing or reviewing Rust.
+---
+
+# Rust
+
+Rust that fails clearly and reads plainly, in any project.
+
+## How you like it
+
+### Errors are one enum, with a message for each
+A string passed around loses what went wrong.
+
+### Bad arguments exit 1, the tool's own failures exit 2
+So scripts can tell \"you called it wrong\" from \"it broke\".
+
+## Watch out for
+
+### Never unwrap outside tests
+Return the error instead.
+";
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let ran = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "git {args:?}");
+    String::from_utf8_lossy(&ran.stdout).trim().to_string()
+}
+
+async fn with_rust() -> Shared {
+    let app = common::kelve(None).await;
+    kelve_server::skills_home::write(&app.config.skills_dir, "rust", RUST).unwrap();
+    app
+}
+
+/// `n` past tasks in one project, each making one file's errors an enum,
+/// as the person kept it: the repo.
+async fn past_tasks(app: &Shared, n: usize) -> std::path::PathBuf {
+    let root = common::folder(&[("README.md", "fetch\n")]);
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-q", "-m", "start"]);
+    for i in 0..n {
+        let file = format!("src/fetch_{i}.rs");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(
+            root.join(&file),
+            "pub fn fetch() -> Result<String, String> { todo!() }\n",
+        )
+        .unwrap();
+        git(&root, &["add", "."]);
+        git(&root, &["commit", "-q", "-m", &format!("fetch {i}")]);
+        let start = git(&root, &["rev-parse", "HEAD"]);
+        std::fs::write(
+            root.join(&file),
+            "pub enum FetchError { Timeout }\npub fn fetch() -> Result<String, FetchError> { todo!() }\n",
+        )
+        .unwrap();
+        git(
+            &root,
+            &[
+                "commit",
+                "-q",
+                "-am",
+                &format!("errors {i}\n\nOne enum, FetchError."),
+            ],
+        );
+        let kept = git(&root, &["rev-parse", "HEAD"]);
+        let mut conn = app.db.acquire().await.unwrap();
+        past::add_task(
+            &mut conn,
+            &NewTask {
+                request: &format!("Make fetch {i}'s errors say what went wrong."),
+                root: root.to_str().unwrap(),
+                start: &start,
+                kept: Some(&kept),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    }
+    root
+}
+
+async fn one(app: &Shared) -> SkillView {
+    skills::one(State(app.clone()), Me, UrlPath("rust".into()))
+        .await
+        .unwrap()
+        .0
+}
+
+fn part<'a>(view: &'a SkillView, heading: &str) -> &'a kelve_core::views::SkillPartView {
+    view.sections
+        .iter()
+        .flat_map(|s| s.parts.iter())
+        .find(|p| p.heading.starts_with(heading))
+        .unwrap()
+}
+
+async fn check(app: &Shared, heading: &str) -> Result<(), String> {
+    let key = part(&one(app).await, heading).key.clone();
+    skills::check(
+        State(app.clone()),
+        Me,
+        UrlPath("rust".into()),
+        Json(CheckIn { keys: vec![key] }),
+    )
+    .await
+    .map(|_| ())
+    .map_err(|e| e.message)
+}
+
+fn caller() -> Caller {
+    Caller {
+        agent: "claude".into(),
+        ..Default::default()
+    }
+}
+
+/// How the stand-in agent behaves in a run.
+#[derive(Clone, Copy)]
+struct Agent {
+    /// It makes errors an enum only when the part is in its skill, or always.
+    always: bool,
+    /// With the part, its change fails the project's tests.
+    breaks: bool,
+}
+
+const FOLLOWS: Agent = Agent {
+    always: false,
+    breaks: false,
+};
+
+/// What the stand-in jobs session saw, job by job.
+#[derive(Default)]
+struct Seen {
+    kinds: Vec<String>,
+    specs: Vec<Value>,
+}
+
+/// Does kelve's jobs as the stand-in jobs session: the signal it's told,
+/// each run by writing what an agent with the skill installed in the run's
+/// home would, and a judge by reading the question.
+async fn jobs_session(
+    app: &Shared,
+    signal: Value,
+    agent: Agent,
+    judge: &dyn Fn(&str) -> &'static str,
+) -> Seen {
+    let mut seen = Seen::default();
+    for _ in 0..200 {
+        common::jobs(app).await;
+        let Some(job) = agent::next(app, &caller()).await.unwrap() else {
+            return seen;
+        };
+        seen.kinds.push(job.kind.clone());
+        let answer = match job.kind.as_str() {
+            "signal" => json!({ "signal": signal, "why": "The enum is what the part asks for." }),
+            "compare" => {
+                let specs = kelve_server::skill_checks::prepare(app, job.job, "claude")
+                    .await
+                    .unwrap();
+                let mut runs = Vec::new();
+                for spec in &specs {
+                    agent::progress(app, &caller(), job.job, agent::Run::Started)
+                        .await
+                        .unwrap();
+                    let installed = Path::new(spec["skills"]["installed"].as_str().unwrap())
+                        .join("rust/SKILL.md");
+                    let skill = std::fs::read_to_string(installed).unwrap();
+                    let has_part = skill.contains("### Errors are one enum");
+                    let work = Path::new(spec["work"].as_str().unwrap());
+                    let enumed = has_part || agent.always;
+                    std::fs::write(
+                        work.join("src/errors.rs"),
+                        if enumed {
+                            "pub enum Error { Timeout, Status(u16) }\n"
+                        } else {
+                            "pub type Error = Box<dyn std::error::Error>;\n"
+                        },
+                    )
+                    .unwrap();
+                    let tokens = if has_part { 1200 } else { 1000 };
+                    std::fs::write(
+                        spec["outputs"]["transcript"].as_str().unwrap(),
+                        format!(
+                            "{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"tool_use\",\"name\":\"Skill\",\"input\":{{\"skill\":\"rust\"}}}}]}}}}\n{{\"type\":\"result\",\"usage\":{{\"input_tokens\":{tokens},\"output_tokens\":0}}}}\n"
+                        ),
+                    )
+                    .unwrap();
+                    let tests = if has_part && agent.breaks {
+                        "failed"
+                    } else {
+                        "passed"
+                    };
+                    std::fs::write(
+                        spec["outputs"]["guards"].as_str().unwrap(),
+                        json!({ "build": "passed", "tests": tests }).to_string(),
+                    )
+                    .unwrap();
+                    agent::progress(app, &caller(), job.job, agent::Run::Finished)
+                        .await
+                        .unwrap();
+                    runs.push(json!({ "run": spec["run"], "finished": true, "build": "passed", "tests": tests, "said": "Done." }));
+                }
+                seen.specs.extend(specs);
+                json!({ "runs": runs })
+            }
+            "judge" => {
+                let specs = kelve_server::skill_checks::prepare(app, job.job, "claude")
+                    .await
+                    .unwrap();
+                let prompt =
+                    std::fs::read_to_string(specs[0]["task"]["prompt"].as_str().unwrap()).unwrap();
+                json!({ "does": judge(&prompt) })
+            }
+            // The one question under a part a check found changed nothing,
+            // or that wasn't followed: its answer drafted.
+            "question" => {
+                json!({ "draft": "Only where the error reaches someone who reads it." })
+            }
+            other => panic!("a job kelve didn't ask for: {other}"),
+        };
+        let handed = agent::hand_in(app, &caller(), job.job, answer)
+            .await
+            .unwrap();
+        assert_eq!(handed, HandedIn::Yes, "{}", job.about);
+    }
+    panic!("the checks never ended");
+}
+
+fn the_enum() -> Value {
+    json!({ "kind": "adds", "pattern": "pub enum \\w*Error", "files": [".rs"] })
+}
+
+fn no_judge(_: &str) -> &'static str {
+    panic!("a judge wasn't needed")
+}
+
+#[tokio::test]
+async fn a_part_that_changes_what_the_agent_does_is_found_on_four_relevant_tasks_and_stops() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    assert_eq!(
+        part(&one(&app).await, "Errors are one enum").check,
+        PartCheck::Waiting
+    );
+    let seen = jobs_session(&app, the_enum(), FOLLOWS, &no_judge).await;
+    // A signal, then a pair at a time, stopping at four wins: not all six tasks.
+    assert_eq!(
+        seen.kinds,
+        ["signal", "compare", "compare", "compare", "compare"]
+    );
+
+    let view = one(&app).await;
+    let errors = part(&view, "Errors are one enum");
+    assert_eq!(errors.check, PartCheck::Works);
+    let v = errors.verdict.clone().unwrap();
+    assert_eq!(v.verdict, CheckVerdict::Changes);
+    assert_eq!(v.words, "Changes what your agent does");
+    assert_eq!(
+        v.line,
+        "Your agent did it with the part and not without it, on 4 of 4 past tasks."
+    );
+    assert_eq!(
+        v.used.as_deref(),
+        Some("It loaded the skill in every run with it (4).")
+    );
+    assert_eq!(v.partial, None);
+    assert!(errors.sent);
+    assert!(errors.id.is_some(), "home links to it by its number");
+    assert_eq!(view.running, None);
+
+    // Every run was prepared in kelve's own folder, the copy at the task's
+    // start, and taken away once read.
+    let runs = kelve_server::check_runs::dir(&app);
+    for spec in &seen.specs {
+        assert!(
+            spec["folder"]
+                .as_str()
+                .unwrap()
+                .starts_with(runs.to_str().unwrap())
+        );
+        assert!(
+            !Path::new(spec["folder"].as_str().unwrap()).exists(),
+            "taken away"
+        );
+        assert!(spec["command"].as_str().unwrap().contains("claude -p"));
+        assert_eq!(spec["isolation"]["repo"], "single-commit");
+    }
+
+    // Home and the hand-over get the result.
+    let result = kelve_server::skill_checks::latest_result(&app)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        result.heading,
+        "Errors are one enum, with a message for each"
+    );
+    assert_eq!(result.verdict.verdict, CheckVerdict::Changes);
+    assert_eq!(result.skill_title, "Rust");
+}
+
+#[tokio::test]
+async fn a_part_the_agent_already_follows_ends_early_and_twice_is_no_longer_sent() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    let always = Agent {
+        always: true,
+        breaks: false,
+    };
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = jobs_session(&app, the_enum(), always, &no_judge).await;
+    // Without the part it did it on two tasks: no more runs.
+    assert_eq!(seen.kinds, ["signal", "compare", "compare"]);
+    let view = one(&app).await;
+    let errors = part(&view, "Errors are one enum");
+    assert_eq!(
+        errors.verdict.as_ref().map(|v| v.verdict),
+        Some(CheckVerdict::AlreadyDoes)
+    );
+    assert_eq!(errors.check, PartCheck::NoDifference);
+    assert!(errors.sent, "once isn't enough to stop sending it");
+    // Under it, one question, whose answer the agent is asked to draft.
+    let ask = errors.ask.clone().expect("one question under it");
+    assert!(ask.draft.is_none());
+
+    // Checked again, the same: it's no longer sent, but stays in the skill.
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        sqlx::query("update parts set state = 'unchecked' where heading like 'Errors%'")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = jobs_session(&app, the_enum(), always, &no_judge).await;
+    assert!(
+        !seen.kinds.contains(&"signal".to_string()),
+        "the signal is kept for the text"
+    );
+    let view = one(&app).await;
+    let errors = part(&view, "Errors are one enum");
+    assert!(!errors.sent);
+    assert!(
+        view.markdown.contains("### Errors are one enum"),
+        "still in the skill"
+    );
+    let on_disk = kelve_server::agent_loop::files::all(&app, None)
+        .into_iter()
+        .find(|s| s.name == "rust")
+        .unwrap();
+    let mut conn = app.db.acquire().await.unwrap();
+    let sent = kelve_server::agent_loop::deliver::as_sent(&mut conn, &on_disk)
+        .await
+        .unwrap();
+    assert!(!sent.contains("Errors are one enum"));
+    assert!(sent.contains("### Never unwrap"));
+    drop(conn);
+
+    // Rewritten, it's sent again, and checkable afresh.
+    let rewritten = RUST.replace(
+        "A string passed around loses what went wrong.",
+        "Callers can match on it.",
+    );
+    kelve_server::skills_home::write(&app.config.skills_dir, "rust", &rewritten).unwrap();
+    let errors = part(&one(&app).await, "Errors are one enum").clone();
+    assert!(errors.sent);
+    assert_eq!(errors.verdict, None);
+}
+
+#[tokio::test]
+async fn without_a_signal_a_blind_judge_reads_both_ways_round() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    // The judge sees A and B only, and says which made errors an enum.
+    let judge = |prompt: &str| -> &'static str {
+        assert!(
+            !prompt.contains("with the part") && !prompt.contains("without"),
+            "blind"
+        );
+        let a = prompt
+            .split("Change A:")
+            .nth(1)
+            .unwrap()
+            .split("Change B:")
+            .next()
+            .unwrap();
+        if a.contains("pub enum Error") {
+            "a"
+        } else {
+            "b"
+        }
+    };
+    let seen = jobs_session(&app, Value::Null, FOLLOWS, &judge).await;
+    // No screen without a signal; each pair judged in both orders.
+    assert_eq!(seen.kinds.iter().filter(|k| *k == "judge").count(), 8);
+    assert_eq!(
+        part(&one(&app).await, "Errors are one enum")
+            .verdict
+            .as_ref()
+            .map(|v| v.verdict),
+        Some(CheckVerdict::Changes)
+    );
+}
+
+#[tokio::test]
+async fn a_judge_that_only_ever_picks_the_first_says_nothing() {
+    let app = with_rust().await;
+    past_tasks(&app, 2).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    let _ = jobs_session(&app, Value::Null, FOLLOWS, &|_| "a").await;
+    let errors = part(&one(&app).await, "Errors are one enum").clone();
+    let v = errors.verdict.unwrap();
+    assert_eq!(v.verdict, CheckVerdict::NotEnough);
+    assert!(
+        v.line.starts_with("None of your past work so far"),
+        "{}",
+        v.line
+    );
+    // Not enough yet keeps the part, and it can be checked again.
+    assert_eq!(errors.check, PartCheck::NotChecked);
+    assert!(errors.sent);
+}
+
+#[tokio::test]
+async fn too_few_relevant_tasks_is_not_enough_yet() {
+    let app = with_rust().await;
+    past_tasks(&app, 2).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = jobs_session(&app, the_enum(), FOLLOWS, &no_judge).await;
+    assert_eq!(seen.kinds, ["signal", "compare", "compare"]);
+    let v = part(&one(&app).await, "Errors are one enum")
+        .verdict
+        .clone()
+        .unwrap();
+    assert_eq!(v.verdict, CheckVerdict::NotEnough);
+    assert_eq!(
+        v.line,
+        "Different with the part on 2 of 2 past tasks so far, and it takes 4. It’s tried again as you work."
+    );
+}
+
+#[tokio::test]
+async fn a_part_that_breaks_the_tests_makes_things_worse() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    let breaks = Agent {
+        always: false,
+        breaks: true,
+    };
+    let seen = jobs_session(&app, the_enum(), breaks, &no_judge).await;
+    assert_eq!(seen.kinds.len(), 3, "two tasks show it");
+    let errors = part(&one(&app).await, "Errors are one enum").clone();
+    assert_eq!(errors.verdict.map(|v| v.verdict), Some(CheckVerdict::Worse));
+    assert_eq!(errors.check, PartCheck::Failed);
+}
+
+#[tokio::test]
+async fn a_part_cut_off_mid_sentence_cant_be_checked() {
+    let app = with_rust().await;
+    past_tasks(&app, 1).await;
+    let cut = RUST.replace("Return the error instead.", "Return the error, because");
+    kelve_server::skills_home::write(&app.config.skills_dir, "rust", &cut).unwrap();
+    let view = one(&app).await;
+    let never = part(&view, "Never unwrap");
+    assert_eq!(
+        never.uncheckable.as_deref(),
+        Some("It ends mid-sentence. Finish it, and it can be checked.")
+    );
+    assert!(
+        view.offer
+            .parts
+            .iter()
+            .all(|p| !p.heading.starts_with("Never"))
+    );
+    assert_eq!(
+        check(&app, "Never unwrap").await.unwrap_err(),
+        "“Never unwrap outside tests” can’t be checked yet. It ends mid-sentence. Finish it, and it can be checked."
+    );
+}
+
+#[tokio::test]
+async fn a_checks_runs_never_count_as_the_persons_work() {
+    let app = with_rust().await;
+    past_tasks(&app, 1).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    common::jobs(&app).await;
+    let job = agent::next(&app, &caller()).await.unwrap().unwrap();
+    agent::hand_in(
+        &app,
+        &caller(),
+        job.job,
+        json!({ "signal": the_enum(), "why": "x" }),
+    )
+    .await
+    .unwrap();
+    common::jobs(&app).await;
+    let job = agent::next(&app, &caller()).await.unwrap().unwrap();
+    assert_eq!(job.kind, "compare");
+    let specs = kelve_server::skill_checks::prepare(&app, job.job, "claude")
+        .await
+        .unwrap();
+    let work = specs[0]["work"].as_str().unwrap().to_string();
+    // The jobs session's hook sees it edit a run's file: kelve keeps nothing,
+    // and asks for no hand-over.
+    let moment = kelve_server::moment::MomentIn {
+        session: "jobs".into(),
+        what: "edit".into(),
+        cwd: work.clone(),
+        file: Some(format!("{work}/src/errors.rs")),
+        agent: Some("claude".into()),
+        ..Default::default()
+    };
+    let out =
+        kelve_server::moment::moment(State(app.clone()), kelve_server::auth::Agent, Json(moment))
+            .await
+            .unwrap();
+    assert_eq!(out.0.text, "");
+    let mut conn = app.db.acquire().await.unwrap();
+    assert_eq!(
+        kelve_store::moments::last_edit(&mut conn, "jobs")
+            .await
+            .unwrap(),
+        None
+    );
+    drop(conn);
+    assert_eq!(kelve_server::handoff::done(&app, "jobs").await.unwrap(), "");
+    // An unknown agent can't run them, and says which can.
+    let no = kelve_server::skill_checks::prepare(&app, job.job, "kiro")
+        .await
+        .unwrap_err();
+    assert!(
+        no.message.contains("claude, codex, gemini"),
+        "{}",
+        no.message
+    );
+}
+
+/// Makes past task `task` the one a part was taught from: a debrief's
+/// choice, kept as the part's evidence.
+async fn taught_from(app: &Shared, heading: &str, task: i64) {
+    let _ = one(app).await;
+    let mut conn = app.db.acquire().await.unwrap();
+    let skill = kelve_store::skills::by_name(&mut conn, "", "rust")
+        .await
+        .unwrap()
+        .unwrap();
+    let part = kelve_store::skills::parts(&mut conn, skill.id, false)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|p| p.heading.starts_with(heading))
+        .unwrap();
+    let debrief: i64 = sqlx::query_scalar(
+        "insert into debriefs (title, made_at, updated_at) values ('Errors', 1, 1) returning id",
+    )
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap_or_else(|_| panic!("a debrief"));
+    let decision: i64 = sqlx::query_scalar(
+        "insert into decisions (debrief, number, title, origin) values (?, 1, 'Errors are strings', 'own') returning id",
+    )
+    .bind(debrief)
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query("insert into evidence (kind, decision, part, text, at) values ('decision', ?, ?, 'Errors as strings', 1)")
+        .bind(decision)
+        .bind(part.id)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query("update past_tasks set debrief = ? where id = ?")
+        .bind(debrief)
+        .bind(task)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn the_screen_on_the_work_the_part_came_from_ends_it_when_the_code_already_does_it() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    // Task 2 started after task 1's enum was kept: the code there already
+    // has one, and an agent extending it copies it.
+    taught_from(&app, "Errors are one enum", 2).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    let always = Agent {
+        always: true,
+        breaks: false,
+    };
+    let seen = jobs_session(&app, the_enum(), always, &no_judge).await;
+    // One run without the part, on the work it came from, and it's settled.
+    assert_eq!(seen.kinds, ["signal", "compare"]);
+    assert_eq!(seen.specs.len(), 1, "the screen is one run");
+    let v = part(&one(&app).await, "Errors are one enum")
+        .verdict
+        .clone()
+        .unwrap();
+    assert_eq!(v.verdict, CheckVerdict::AlreadyDoes);
+    assert_eq!(
+        v.line,
+        "Your code already does this, and without the part your agent did it too, on the work the part came from."
+    );
+    // The origin screens only: no pair ran on it.
+    let mut conn = app.db.acquire().await.unwrap();
+    let kinds: Vec<(String, i64)> = sqlx::query_as("select kind, task from checks order by id")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(kinds, [("screen".to_string(), 2)]);
+}
+
+#[tokio::test]
+async fn the_origin_task_screens_but_never_decides() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    taught_from(&app, "Errors are one enum", 1).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = jobs_session(&app, the_enum(), FOLLOWS, &no_judge).await;
+    // The screen, then four held-out tasks.
+    assert_eq!(
+        seen.kinds,
+        [
+            "signal", "compare", "compare", "compare", "compare", "compare"
+        ]
+    );
+    let mut conn = app.db.acquire().await.unwrap();
+    let rows: Vec<(String, i64, Option<String>)> =
+        sqlx::query_as("select kind, task, verdict from checks order by id")
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows[0],
+        ("screen".to_string(), 1, Some("didnt".to_string()))
+    );
+    assert!(
+        rows[1..]
+            .iter()
+            .all(|(k, t, v)| k == "pair" && *t != 1 && v.as_deref() == Some("win"))
+    );
+    drop(conn);
+    assert_eq!(
+        part(&one(&app).await, "Errors are one enum")
+            .verdict
+            .as_ref()
+            .map(|v| v.verdict),
+        Some(CheckVerdict::Changes)
+    );
+}

@@ -448,13 +448,18 @@ pub async fn keep_task(conn: &mut Conn, t: &NewTask<'_>) -> Result<i64> {
     }
 }
 
-/// What the person kept of the work handed over: the commit it's in.
-pub async fn kept_at(conn: &mut Conn, handover: i64, kept: &str) -> Result<u64> {
-    let done = sqlx::query("update past_tasks set kept = ? where handover = ?")
-        .bind(kept)
-        .bind(handover)
-        .execute(&mut *conn)
-        .await?;
+/// What the person kept of the work handed over: the commit it's in. A
+/// later commit moves it only when the person changed the work's own files
+/// in it (`edited`): one that's only other work leaves it where it was, so
+/// a past task's reference is never someone else's change.
+pub async fn kept_at(conn: &mut Conn, handover: i64, kept: &str, edited: bool) -> Result<u64> {
+    let done =
+        sqlx::query("update past_tasks set kept = ? where handover = ? and (kept is null or ?)")
+            .bind(kept)
+            .bind(handover)
+            .bind(edited)
+            .execute(&mut *conn)
+            .await?;
     Ok(done.rows_affected())
 }
 

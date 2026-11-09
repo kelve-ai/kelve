@@ -164,7 +164,7 @@ pub async fn check_done(
 ) -> Result<()> {
     sqlx::query(
         "update checks set state = 'done', verdict = ?, notes = ?, wording = ?, done_at = ?
-         where id = ? and state in ('waiting', 'running')",
+         where id = ? and state in ('waiting', 'running', 'judging')",
     )
     .bind(verdict)
     .bind(notes)
@@ -179,7 +179,7 @@ pub async fn check_done(
 /// A check that couldn't be done.
 pub async fn check_failed(conn: &mut Conn, id: i64, notes: &str) -> Result<()> {
     sqlx::query(
-        "update checks set state = 'failed', notes = ?, done_at = ? where id = ? and state in ('waiting', 'running')",
+        "update checks set state = 'failed', notes = ?, done_at = ? where id = ? and state in ('waiting', 'running', 'judging')",
     )
     .bind(notes)
     .bind(now())
@@ -192,7 +192,7 @@ pub async fn check_failed(conn: &mut Conn, id: i64, notes: &str) -> Result<()> {
 /// The person stopped a part's checks: those not done. How many.
 pub async fn stop(conn: &mut Conn, part: i64) -> Result<u64> {
     let done = sqlx::query(
-        "update checks set state = 'stopped', done_at = ? where part = ? and state in ('waiting', 'running')",
+        "update checks set state = 'stopped', done_at = ? where part = ? and state in ('waiting', 'running', 'judging')",
     )
     .bind(now())
     .bind(part)

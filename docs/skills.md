@@ -356,7 +356,7 @@ Everything else is dead weight. It costs reading, and it crowds out the parts th
   - an example, only where the words aren't enough.
 
   A procedure is steps in order, ending with how to check it's done.
-- **It's checked** (below). A part that makes no difference twice is offered for removal.
+- **It's checked** (below). A part that changes nothing in two checks is no longer sent to your agent, and is marked so for you to rewrite or delete.
 
 #### How big a skill gets
 
@@ -402,21 +402,29 @@ A suggestion shows up on the skills page, at the top, under Suggested. You see w
 
 ### 4. Each part is checked
 
-A part of a skill earns its place by changing what your agent does. A **skill check** proves it on your own past work: the request, where the work started, and what you finally kept. Your agent redoes a past task twice, as two subagents (kelve never starts your agent), once with the part and once without. The first check of a part taught from a debrief is one run, with the part, on the work it was taught from: the debrief's own choice is what the agent did without it, so a first "Works on the work it came from" arrives in minutes at half the cost. One miss in two past tasks says too little either way, so a third is checked before a part is called Failed; and a part the agent followed in two pieces of real work, as debriefs said, counts as working without a redo: **Held** (research/benchmarks-and-loop.md, §3.7).
+A part of a skill earns its place by changing what your agent does. A **skill check** answers one question, on your own past work: **does this part change what your agent does?** "Better" is measured where it can be, by the verified score; a check only guards against harm (research/checks-design-round-two.md, from research/checks-review-code.md and research/checks-review-method.md).
 
-| What the check found | What you see | What you can do |
+1. **A signal in code.** When a part is checked, your agent proposes what kelve can look for in a change to tell whether it did what the part says: a line it adds (`WalkDir::new`), a line it mustn't add (`.unwrap()`), or a command it runs (`cargo clippy`), in the files the part is about. kelve tests it, never the agent. A part no signal can catch is judged blind (6).
+2. **Tasks picked for the part.** Past tasks where the part is relevant: they touched the kind of files its skill is for, and best, what you kept touches what the signal looks for. The task the part was taught from screens only, never decides.
+3. **Screening.** kelve reads the code at that task's start: does it already do it? Then one run without the part. Both, and it ends early: **Your agent already does this**.
+4. **Paired runs, isolated.** On each relevant task, one run with the part and one without, a task at a time. kelve prepares each in its own folder, in the system's temporary folder, where no instruction file above it can reach it: a fresh copy of the commit the task started from, with no history and no finished code; a temporary home for the agent's settings, so no global skills, memory or hook reach it; and your skills installed there the way your agent reads them, the same in both runs but for the part (no other skill file in the copy carries the part). The request is what you first asked, without your corrections or commit bodies. kelve's jobs session starts each run headless, as its own agent (`claude -p`, `codex exec`, `gemini -p`, `qwen`, `copilot -p`, `droid exec`, `auggie --print`, `cursor-agent -p`), from a portable run spec (`kelve.run/1`, from `kelve check prepare`); it builds each run's change and runs the project's own tests in the run's copy, then `kelve check collect` hands them in. kelve reads each change and transcript itself. Cursor can't run without your account's own rules and plugins: its verdicts say so. Claude Code needs a sign-in it can carry into a temporary home: `claude setup-token`, once.
+5. **Stopping, and the verdict.** As soon as it's clear, at six tasks at most: four tasks where only the run with the part did it, and none the other way round, and it **Changes what your agent does**. Then about 10 to 13 runs.
+6. **The blind judge.** Without a signal, a fresh session of your agent reads the two changes as A and B, both ways round; kelve keeps which is which, and a preference counts only when both orders agree.
+7. **Harm guards.** Whether each run's change builds and passes the project's tests, as the jobs session ran them in the run's copy, and the tokens each used.
+8. **Using it isn't changing anything.** Whether the agent loaded the skill, from each run's transcript, is shown beside the verdict but never counts towards it: "loaded but not followed" points at the wording, "never loaded" at how it reached the agent.
+
+| Verdict | Means | Colour |
 |---|---|---|
-| Not checked yet | Not checked yet | Check it |
-| Asked for, and no agent is at it | Waiting for your agent, and how to start it, or that no agent is connected | Tell your agent, connect one, or stop it |
-| An agent took it, then said nothing for a while | Waiting for your agent, and that it went quiet | The same |
-| An agent says it's redoing past tasks | Your agent is checking, with the runs done of how many, as it says each starts and finishes | Wait, or stop it |
-| The runs are done | Runs done, your agent is comparing them | Wait |
-| It changes what your agent does | Works | Nothing: it stays |
-| Your agent followed it in two pieces of real work, as debriefs said | Held | Nothing: it counts without a redo |
-| Your agent does it anyway | Changed nothing | Rewrite it, or delete it |
-| Your agent still got it wrong, with the part | Failed, with what happened and a clearer wording from your agent | Use that wording, or rewrite it |
+| Changes what your agent does | Clear wins with it, no losses | holds |
+| Your agent already does this | Without the part it does it anyway | a finding, with the one question |
+| Not taken up | With the part, it still doesn't do it | not, with the one question |
+| No clear change | Enough tasks, no consistent difference | a finding |
+| Not enough yet | Too few relevant tasks so far: the part stays, and is tried again as work comes | waiting |
+| Makes things worse | It breaks the build or the tests, or costs far more | not |
 
-Only what the agent says counts as under way. The `compare` job says, with kelve's `progress` tool, as each run starts and finishes; a check taken and not started in five minutes, or with nothing said of it for half an hour, goes back to waiting for an agent, and says so.
+A part that changed nothing in two checks (already does, not taken up, no clear change) is no longer sent to your agent. It stays in the skill, marked not sent, for you to rewrite or delete; rewritten, it's sent and checked afresh. A part cut off mid-sentence can't be checked till it's finished. A check's runs are never your work: kelve keeps nothing of them from its hook, and never asks for them to be handed over.
+
+Only what the agent says counts as under way. The `compare` job says, with kelve's `progress` tool, as each run starts and finishes; a check taken and not started in ten minutes, or with nothing said of it for an hour and a half, goes back to waiting for an agent, and says so.
 
 Checks cost runs of your agent, so kelve batches them, says roughly what a check will use before it starts, and runs them only when you agree: at the end of the debrief that taught them, on home, or on the skills page. What checks find comes back to you where you are: on home, as the next thing to do when a part changed nothing, with the meter beside your agent moving; on the skills page, beside each part; and through kelve's hook, once, so your agent tells you in a line before its next piece of work.
 
@@ -520,7 +528,7 @@ Five, all new, all on kelve's existing queue. Each answers in markdown where a p
 - **`learn`**, when there's something to learn from. Material: a correction and what the agent had just done, your edits to what it handed over, or what you taught in a debrief; and the whole skill each belongs in, so an addition is an edit in its place. Answers with additions to existing skills, each a part under its `###` heading with its evidence, phrased as a default, a step or a mistake to watch out for, never a fix to particular lines. For what you taught, only a heading and a place: your words go in as you wrote them. And, when it's worth it, a new skill to suggest, drafted in full.
 - **`research`**, queued by you from a choice in a debrief. Answers with a short answer, the ways it compared, the one it suggests, and where it looked.
 - **`explain`**, queued by you from an idea in a debrief. Material: the idea's name, the change's lines that use it, and what `marks.md` says you know. Answers with a short explanation in markdown, using the change as its example.
-- **`compare`**, for skill checks. Your agent runs a past task twice, as two subagents in two fresh worktrees, says as each run starts and finishes, and hands in both.
+- **`compare`**, for skill checks. Your agent starts each of a check's runs headless, as its own agent, in the folders kelve prepared, says as each starts and finishes, and hands in how the build and tests went. With it, **`signal`**, what kelve looks for in code, and **`judge`**, a blind judge's fresh session.
 
 ## The hosted service and pages
 

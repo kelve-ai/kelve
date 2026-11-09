@@ -1,5 +1,6 @@
 //! The `kelve` command: open kelve, and run it.
 
+mod check;
 mod client;
 mod config;
 mod hook;
@@ -88,13 +89,27 @@ enum Command {
         /// Only the jobs for one piece of work handed over, by its number.
         #[arg(long = "for", global = true)]
         only: Option<i64>,
-        /// Only jobs of one kind: debrief, learn, research, explain, compare
-        /// or draw.
+        /// Only jobs of one kind: debrief, learn, research, explain, compare,
+        /// signal, judge or draw.
         #[arg(long)]
         kind: Option<String>,
         /// One job, by its number.
         #[arg(long)]
         job: Option<i64>,
+    },
+    /// A check's runs: prepare them, then hand them in
+    ///
+    /// For kelve's jobs session, doing a check (a compare or judge job).
+    /// kelve prepares each run in its own folder and prints its spec, one a
+    /// line, as JSON; you start each headless with its command, write how
+    /// its build and tests went to its guards file, then collect.
+    ///
+    ///   kelve check prepare 12 --agent claude
+    ///   kelve check collect 12 --agent claude
+    #[command(verbatim_doc_comment)]
+    Check {
+        #[command(subcommand)]
+        what: CheckCommand,
     },
     /// What's kept for your agent to do
     Kept,
@@ -199,6 +214,27 @@ enum HookCommand {
 }
 
 #[derive(Debug, Subcommand)]
+enum CheckCommand {
+    /// Prepare a job's runs, and print their specs
+    Prepare {
+        /// The job's number.
+        job: i64,
+        /// Your agent, which runs them: claude, codex, gemini, qwen,
+        /// copilot, droid, augment or cursor.
+        #[arg(long)]
+        agent: String,
+    },
+    /// Hand in a job's runs, as their folders stand
+    Collect {
+        /// The job's number.
+        job: i64,
+        /// Your agent, as for prepare.
+        #[arg(long)]
+        agent: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum JobCommand {
     /// Hand in a job's answer, as JSON on standard input
     Done {
@@ -266,6 +302,12 @@ async fn main() -> std::process::ExitCode {
             model,
             ..
         } => jobs::aside(job, &why, &agent, model.as_deref()).await,
+        Command::Check {
+            what: CheckCommand::Prepare { job, agent },
+        } => check::prepare(job, &agent).await,
+        Command::Check {
+            what: CheckCommand::Collect { job, agent },
+        } => check::collect(job, &agent).await,
         Command::Kept => jobs::kept().await,
         Command::Wait {
             minutes,

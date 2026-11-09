@@ -514,7 +514,10 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
                 titled(skill),
                 if *n == 1 { "part" } else { "parts" }
             ),
-            "Your agent redoes past tasks with each and without, once you say yes.".into(),
+            format!(
+                "Your agent redoes past tasks where {} applies, with it and without, once you say yes.",
+                if *n == 1 { "it" } else { "each part" }
+            ),
             &format!("Open {}", titled(skill)),
             &format!("skills/{skill}"),
         ));

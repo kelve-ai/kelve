@@ -12,7 +12,7 @@ use kelve_core::fence::fence_with;
 use kelve_core::instructions::QUESTION;
 use kelve_core::questions::Reason;
 use kelve_core::skills::{self, Skill};
-use kelve_core::views::{AnsweredView, PartAskView, PartCheck, ServerEvent};
+use kelve_core::views::{AnsweredView, CheckVerdict, PartAskView, PartCheck, ServerEvent};
 use kelve_store::questions::{self as store, NewPartQuestion, PartQuestion};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -131,15 +131,20 @@ pub async fn of_part(
 
 /// On the skills page: the question under a part a check found changed
 /// nothing, or that wasn't followed, asked the first time it's seen. A part
-/// the person kept anyway is theirs as it is.
+/// the person kept anyway is theirs as it is, and one that made things
+/// worse wasn't missed: it has its verdict, and no question.
 pub async fn for_checked(
     app: &Shared,
     skill: &str,
     root: &str,
     heading: &str,
     check: PartCheck,
+    verdict: Option<CheckVerdict>,
     kept: bool,
 ) -> ApiResult<Option<PartAskView>> {
+    if verdict == Some(CheckVerdict::Worse) {
+        return of_part(app, skill, root, heading).await;
+    }
     let (reason, question) = match check {
         PartCheck::NoDifference if !kept => {
             // A part about code with no example in it: kelve asks for one.

@@ -11,7 +11,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError, post } from '../api/client'
-import type { CheckRun, PartAskView, PartCheck, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
+import type { CheckRun, PartAskView, PartCheck, PartVerdict, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
 import { Wait } from './SkillsWait'
 import { hrefOf, type Route } from '../routes'
 import { Btn, Dialog, NOT_A_LOGIN, Toast } from '../ui/kit'
@@ -19,7 +19,7 @@ import { Markdown } from '../ui/markdown'
 import { Writer, type WriterHandle } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 import { JobsNow } from '../ui/AsTheyCome'
-import { PART_WORDS } from '../ui/partWords'
+import { PART_WORDS, VERDICT_COLOUR } from '../ui/partWords'
 
 export type SkillsRoute = Extract<Route, { screen: 'skills' | 'skill' | 'skill-new' | 'skill-suggested' }>
 
@@ -112,7 +112,7 @@ function metaOf(s: SkillItem): ReactNode {
   if (s.checking) return <span className="sk-meta sk-busy"><i className="sk-dot sk-dot-spin" aria-hidden="true" />Checking</span>
   if (s.waiting) return <span className="sk-meta">Waiting</span>
   if (s.toChoose > 0) return <span className="sk-meta red">{s.toChoose} to choose</span>
-  if (s.failed > 0) return <span className="sk-meta red">{s.failed} failed</span>
+  if (s.failed > 0) return <span className="sk-meta red">{s.failed} to rewrite</span>
   if (s.followed) return <span className="sk-meta sk-fol">Followed</span>
   return null
 }
@@ -150,10 +150,25 @@ export function PartState({ check, hide }: { check: PartCheck; hide?: boolean })
   )
 }
 
+/** A part's verdict, once a check has found one: a dot in its state colour, and the verdict in your words. */
+export function VerdictState({ verdict, hide }: { verdict: PartVerdict; hide?: boolean }) {
+  return (
+    <span className={`sk-st ${VERDICT_COLOUR[verdict.verdict]}`}>
+      <i className="sk-dot" aria-hidden="true" />
+      <span className={hide ? 'sk-stw' : undefined}>{verdict.words}</span>
+    </span>
+  )
+}
+
+/** Whether a part shows its verdict: it has one, and isn't being checked again. */
+const showsVerdict = (part: SkillPartView): part is SkillPartView & { verdict: PartVerdict } =>
+  part.verdict !== null && part.check !== 'waiting' && part.check !== 'checking'
+
 /** The line under a part's state: what its check found. While it's checked, the line at the top says how far. */
 function hintOf(part: SkillPartView): string {
   if (part.check === 'waiting' || part.check === 'checking') return ''
   if (part.check === 'noDifference' && part.kept) return 'You kept it anyway'
+  if (part.verdict) return part.verdict.line
   return part.hint
 }
 
@@ -372,12 +387,13 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
     [s, answeredHere],
   )
   const asksKey = asks.map((a) => `${a.id}:${a.heading}`).join('|')
-  // Opened at a part, as home's flat result opens it (`?part=<id>`): the page
-  // goes to it, and its one question has the caret.
+  // Opened at a part, as home's lines open it (`?part=<id>`, or its key):
+  // the page goes to it once, with its note beside it, and its one question
+  // has the caret.
   const wanted = useRef(new URLSearchParams(location.hash.split('?')[1] ?? '').get('part'))
   useEffect(() => {
-    const id = Number(wanted.current)
-    const part = id ? (s?.sections ?? []).flatMap((sec) => sec.parts).find((p) => p.id === id) : undefined
+    const w = wanted.current
+    const part = w ? (s?.sections ?? []).flatMap((sec) => sec.parts).find((p) => String(p.id) === w || p.key === w) : undefined
     if (!part) return
     wanted.current = null
     let tries = 0
@@ -387,7 +403,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
       if (note && !note.hidden) note.scrollIntoView({ block: 'center' })
       const field = part.ask ? document.querySelector<HTMLTextAreaElement>(`[data-ask="${part.ask.id}"] textarea`) : null
       if (field) field.focus({ preventScroll: true })
-      else if (tries++ < 40) t = window.setTimeout(go, 75)
+      else if ((part.ask || !note || note.hidden) && tries++ < 40) t = window.setTimeout(go, 75)
     }
     go()
     return () => window.clearTimeout(t)
@@ -604,8 +620,12 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         <div className="sk-margin" ref={margin}>
           {parts.map((part) => (
             <div key={part.key} className="sk-note" data-heading={headingKey(part.markdown.split('\n')[0].replace(/^###\s+/, ''))}>
-              <PartState check={part.check} />
+              {showsVerdict(part) ? <VerdictState verdict={part.verdict} /> : <PartState check={part.check} />}
               {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
+              {showsVerdict(part) && part.verdict.used && <span className="sk-hint">{part.verdict.used}</span>}
+              {showsVerdict(part) && part.verdict.partial && <span className="sk-hint">{part.verdict.partial}</span>}
+              {!part.sent && <span className="sk-notsent">Not sent to your agent: it changed nothing twice. Rewrite it, or delete it.</span>}
+              {part.uncheckable && part.check === 'notChecked' && <span className="sk-hint">{part.uncheckable}</span>}
               {part.real && (
                 <span className={`sk-real${part.real.missed ? ' missed' : ''}`}>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -693,7 +713,7 @@ function CheckDialog({ skill, at, onClose, onDone }: { skill: SkillView; at: str
       }
     >
       <p>
-        Your agent redoes {tasks === 1 ? 'a past task' : `${tasks} past tasks`}, with and without {one ? 'the part' : 'each part'}.
+        Your agent redoes past tasks where {one ? 'the part applies' : 'each part applies'}, once with it and once without, each in a fresh copy of your project, until it’s clear whether it changes what your agent does.
       </p>
       <ul className="sk-offer">
         {parts.map((p) => (
@@ -703,7 +723,7 @@ function CheckDialog({ skill, at, onClose, onDone }: { skill: SkillView; at: str
           </li>
         ))}
       </ul>
-      <p>About {runs} runs of your agent. Your own work isn’t touched.</p>
+      <p>At most {runs} runs of your agent, often fewer. Your own work isn’t touched.</p>
       {held && <p>{held}</p>}
       {error && <p className="sk-error" role="alert">{error}</p>}
     </Dialog>

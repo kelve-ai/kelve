@@ -13,19 +13,20 @@ use crate::{Conn, Result, now};
 /// back soon. An answer handed in after still counts.
 const LEASE_MS: i64 = 10 * 60 * 1000;
 
-/// How long a check (`compare`) may go without a word from the agent before
-/// it's offered again: a run of a past task can take this long between
-/// saying it started and saying it finished. Each word renews it.
-pub const QUIET_MS: i64 = 30 * 60 * 1000;
+/// How long a check's runs (`compare`) or its blind judge may go without a
+/// word from the agent before they're offered again: a run is stopped at 40
+/// minutes (`core::skills::runs::TIMEOUT_S`), the two of a pair run side by
+/// side, and the build and tests come after. Each word renews it.
+pub const QUIET_MS: i64 = 90 * 60 * 1000;
 
 /// How long an agent may hold a check before it says a run started: long
-/// enough to make two worktrees. Held longer without a word, it was set
-/// aside, and it's offered again.
-pub const START_MS: i64 = 5 * 60 * 1000;
+/// enough to prepare the runs, which copies the project. Held longer without
+/// a word, it was set aside, and it's offered again.
+pub const START_MS: i64 = 10 * 60 * 1000;
 
 /// When a job taken at or before this, as `?1`, `?2` and `?3` bind the
 /// leases `LEASE_MS`, `QUIET_MS` and `START_MS` back from now, has lapsed.
-const LAPSED: &str = "taken_at < case when kind != 'compare' then ?1
+const LAPSED: &str = "taken_at < case when kind not in ('compare', 'judge') then ?1
                                       when runs_started = 0 then ?3 else ?2 end";
 
 /// Answers that weren't in the shape asked for, before a job is put aside.
@@ -302,6 +303,10 @@ pub struct Taken {
     pub why: Option<String>,
     /// When it was taken, for one it has; else when it came to what it did.
     pub at: i64,
+    /// For a check's runs: how many it has, and how many the agent said
+    /// finished.
+    pub runs: i64,
+    pub runs_done: i64,
 }
 
 /// The jobs a session, as `Taker::session` names it, took or set aside
@@ -309,8 +314,9 @@ pub struct Taken {
 /// set aside, or answered wrongly till they were put aside.
 pub async fn taken_by(conn: &mut Conn, session: &str, since: i64) -> Result<Vec<Taken>> {
     Ok(sqlx::query_as(
-        "select id, kind, about, state, set_aside, why, at from (
-           select id, kind, about, state,
+        "select id, kind, about, state, set_aside, why, at, runs, runs_done from (
+           select id, kind, about, state, runs_done,
+                  coalesce(json_array_length(material, '$.runs'), 0) as runs,
                   coalesce(aside_by = ?1 and state != 'answered' and not (state = 'taken' and taken_by = ?1), 0) as set_aside,
                   case when aside_by = ?1 and state != 'answered' then aside_why
                        when state = 'dropped' then last_error end as why,

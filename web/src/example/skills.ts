@@ -4,11 +4,17 @@
 // there are none; `as=confirm` draws Rust with three new parts not checked
 // yet; `as=waiting` and `as=no-agent` while they wait for an agent,
 // `as=running` while they're checked, `as=comparing` once the runs are done,
-// and `as=quiet` when the agent took them and went quiet.
+// and `as=quiet` when the agent took them and went quiet; `as=verdicts`
+// draws a part of each of the six verdicts, one no longer sent, and one cut
+// off mid-sentence.
 
-import type { PartAskView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
+import { VERDICT_WORDS } from '../ui/partWords'
+import type { CheckVerdict, PartAskView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
-type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; ask?: PartAskView; id?: number }
+type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; verdict?: [CheckVerdict, string, string?]; notSent?: boolean; uncheckable?: string; partial?: string; ask?: PartAskView; id?: number }
+
+/** The state a verdict leaves a part in, as kelve keeps it. */
+const STATE_OF: Record<CheckVerdict, PartCheck> = { changes: 'works', alreadyDoes: 'noDifference', noClearChange: 'noDifference', notTakenUp: 'failed', worse: 'failed', notEnough: 'notChecked' }
 type Section = { title: string; parts: Part[] }
 
 const KINDS: Record<string, 'howYouLikeIt' | 'steps' | 'watchOutFor'> = {
@@ -29,11 +35,12 @@ function skill(id: string, name: string, title: string, intro: string, descripti
       const line = lines.length + 1
       lines.push(...p.md.split('\n'), '')
       return {
+        id: p.id ?? null,
         key: key(name, p.md),
         heading: p.md.split('\n')[0].replace(/^### /, ''),
         markdown: p.md,
         line,
-        check: p.check ?? 'notChecked',
+        check: p.check ?? (p.verdict ? STATE_OF[p.verdict[0]] : 'notChecked'),
         kept: p.kept ?? false,
         hint: p.hint ?? '',
         progress: p.progress ? { done: p.progress[0], of: p.progress[1] } : null,
@@ -42,14 +49,16 @@ function skill(id: string, name: string, title: string, intro: string, descripti
         missed: p.missed ? 1 : 0,
         real: p.missed ? { line: `Missed last time, in ${p.missed}`, missed: true } : p.real ? { line: p.real, missed: false } : null,
         evidence: [],
+        verdict: p.verdict ? { verdict: p.verdict[0], words: VERDICT_WORDS[p.verdict[0]], line: p.verdict[1], used: p.verdict[2] ?? null, partial: p.partial ?? null, at: '2026-11-09T15:00:00Z' } : null,
+        sent: !p.notSent,
+        uncheckable: p.uncheckable ?? null,
         ask: p.ask ?? null,
-        id: p.id ?? null,
       }
     })
     return { title: sec.title, kind: KINDS[sec.title] ?? null, parts }
   })
   while (lines[lines.length - 1] === '') lines.pop()
-  const unchecked = views.flatMap((s) => s.parts).filter((p) => p.check === 'notChecked')
+  const unchecked = views.flatMap((s) => s.parts).filter((p) => p.check === 'notChecked' && !p.uncheckable)
   return {
     id,
     name,
@@ -65,7 +74,7 @@ function skill(id: string, name: string, title: string, intro: string, descripti
     mostLines: 150,
     waiting: [],
     problems: [],
-    offer: { parts: unchecked.map((p) => ({ key: p.key, heading: p.heading })), tasks: 2, runs: unchecked.length * 4, when: 'ask', left: 10, waiting: 0, held: null },
+    offer: { parts: unchecked.map((p) => ({ key: p.key, heading: p.heading })), tasks: 6, runs: unchecked.length * 13, when: 'ask', left: 40, waiting: 0, held: null },
     running: null,
   }
 }
@@ -83,7 +92,7 @@ function rust(as: string | null): SkillView {
     const view = skill('rust', 'rust', 'Rust', intro, description, 'like', 'rust', [
       {
         title: 'How you like it',
-        parts: [{ md: ERRORS, check: 'works', hint: 'Better on 2 of 2 past tasks' }, { ...now, md: EXIT }, { ...now, md: DURATION }, { ...now, md: ASYNC }],
+        parts: [{ md: ERRORS, verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] }, { ...now, md: EXIT }, { ...now, md: DURATION }, { ...now, md: ASYNC }],
       },
     ])
     if (as === 'running') view.running = { parts: 3, done: 5, runs: 12, stage: 'checking', quiet: false, agent: true }
@@ -92,31 +101,44 @@ function rust(as: string | null): SkillView {
     if (as === 'waiting' || as === 'no-agent') view.running = { parts: 3, done: 0, runs: 12, stage: 'waiting', quiet: false, agent: as === 'waiting' }
     return view
   }
+  if (as === 'verdicts') {
+    return skill('rust', 'rust', 'Rust', intro, description, 'like', 'rust', [
+      {
+        title: 'How you like it',
+        parts: [
+          { md: '### Walking directories\n\n`walkdir` with `max_depth`, for less code to get wrong.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.', 'It loaded the skill in every run with it (4).'] },
+          { md: '### Blocking work in async code\n\n`spawn_blocking`, with a process-wide `static` behind a `Mutex`, because', uncheckable: 'It ends mid-sentence. Finish it, and it can be checked.' },
+          { md: ERRORS, verdict: ['noClearChange', 'Different on 1 past task, the same on 3.'] },
+          { md: EXIT, verdict: ['notEnough', 'None of your past work so far touches what the part is about. It’s tried again as you work.'] },
+          { md: DURATION, verdict: ['worse', 'With it, your agent’s change broke the build or the tests on 2 past tasks, where without it, it didn’t.'], partial: 'Your Cursor account’s own rules and plugins load in both runs: Cursor can’t run without them.' },
+        ],
+      },
+      {
+        title: 'Watch out for',
+        parts: [
+          { md: '### Don’t silence warnings\n\nCI treats them as errors.', verdict: ['notTakenUp', 'With the part, your agent still didn’t do it, on 2 past tasks.', 'It never loaded the skill in the 2 runs with it: the part didn’t reach it.'] },
+          { md: '### Never unwrap outside tests\n\nReturn the error instead.', verdict: ['alreadyDoes', 'Without the part, your agent did it anyway, on 2 past tasks.'], notSent: true },
+        ],
+      },
+    ])
+  }
   return skill('rust', 'rust', 'Rust', intro, description, 'like', 'rust', [
     {
       title: 'How you like it',
       parts: [
-        { md: ERRORS, check: 'works', hint: 'Better on 2 of 2 past tasks', real: 'Followed 3 times this week', held: 3 },
+        { md: ERRORS, verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.', 'It loaded the skill in every run with it (4).'], real: 'Followed 3 times this week', held: 3 },
         { md: EXIT, check: 'checking', progress: [1, 2] },
         { md: DURATION, real: 'Followed once this week', held: 1 },
         { md: '### Paths are PathBuf, never String\n\nA path that isn’t UTF-8 still opens.', check: 'held', real: 'Followed 2 times this week', held: 2 },
-        { md: '### Tests sit beside the code, named as sentences\n\nLike `retries_stop_after_five_tries`, so a failing test says what broke.', check: 'works', hint: 'Better on 1 of 2 past tasks, the same on 1', missed: 'Retry failed downloads' },
+        { md: '### Tests sit beside the code, named as sentences\n\nLike `retries_stop_after_five_tries`, so a failing test says what broke.', verdict: ['notEnough', 'Different with the part on 2 of 2 past tasks so far, and it takes 4. It’s tried again as you work.'], missed: 'Retry failed downloads' },
       ],
     },
     {
       title: 'Watch out for',
       parts: [
+        { md: '### Don’t silence warnings\n\nCI treats them as errors.', verdict: ['notTakenUp', 'With the part, your agent still didn’t do it, on 2 past tasks.', 'It never loaded the skill in the 2 runs with it: the part didn’t reach it.'] },
         {
-          md: '### Don’t silence warnings\n\nCI treats them as errors.',
-          check: 'failed',
-          hint: 'Not followed on 1 of 2 past tasks',
-          failed: [
-            'With the part, your agent still didn’t do what it says: it added `#[allow]` to quiet a warning. Clearer wording:',
-            '### Fix every warning in the code itself\n\nNever add `#[allow]` to quiet one. If the lint is wrong, say why in a comment.',
-          ],
-        },
-        {
-          md: '### Never unwrap outside tests\n\nReturn the error instead.', check: 'noDifference', hint: 'The same on both past tasks, with or without it',
+          md: '### Never unwrap outside tests\n\nReturn the error instead.', verdict: ['alreadyDoes', 'Without the part, your agent did it anyway, on 2 past tasks.'], notSent: true,
           // One question under it (board PartHintsAsk): `as=drafting` before its draft, `as=no-agent` with no agent to draft it.
           ask: ASK(),
           // As home's flat result opens it: `#/example/skills/rust?part=2`.
@@ -140,8 +162,8 @@ const EVERYWHERE = skill('everywhere', 'everywhere', 'Everywhere', 'How work is 
   {
     title: 'How you like it',
     parts: [
-      { md: '### British English, in short sentences\n\nIn anything people read.', check: 'works', hint: 'Better on 2 of 2 past tasks' },
-      { md: '### Say what changed and why before handing over\n\nSo the change can be reviewed without reading every line.', check: 'works', hint: 'Better on 2 of 2 past tasks' },
+      { md: '### British English, in short sentences\n\nIn anything people read.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] },
+      { md: '### Say what changed and why before handing over\n\nSo the change can be reviewed without reading every line.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] },
     ],
   },
 ])
@@ -150,8 +172,8 @@ const WORDS = skill('words', 'words', 'Words', 'For the words people see in an a
   {
     title: 'How you like it',
     parts: [
-      { md: '### Buttons say what they do\n\nLike “Delete note”, never “OK”.', check: 'works', hint: 'Better on 2 of 2 past tasks' },
-      { md: '### Errors say what happened and what to do next\n\nIn full sentences.', check: 'works', hint: 'Better on 1 of 2 past tasks, the same on 1' },
+      { md: '### Buttons say what they do\n\nLike “Delete note”, never “OK”.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] },
+      { md: '### Errors say what happened and what to do next\n\nIn full sentences.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 5 past tasks.'] },
     ],
   },
 ])
@@ -160,9 +182,9 @@ const FLAG = skill('adding-a-command-line-flag', 'adding-a-command-line-flag', '
   {
     title: 'Steps',
     parts: [
-      { md: '### 1. Add it to the Args struct, with a doc comment\n\nThe comment is what `--help` shows.', check: 'works', hint: 'Better on 2 of 2 past tasks' },
-      { md: '### 2. Parse it, and test a bad value\n\nName the test for what the person sees.', check: 'works', hint: 'Better on 1 of 2 past tasks, the same on 1' },
-      { md: '### 3. Add it to the README and the changelog\n\nUnder Unreleased, in a line that says what someone can now do.', check: 'works', hint: 'Better on 2 of 2 past tasks' },
+      { md: '### 1. Add it to the Args struct, with a doc comment\n\nThe comment is what `--help` shows.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] },
+      { md: '### 2. Parse it, and test a bad value\n\nName the test for what the person sees.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 5 past tasks.'] },
+      { md: '### 3. Add it to the README and the changelog\n\nUnder Unreleased, in a line that says what someone can now do.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] },
     ],
   },
 ])
@@ -179,7 +201,7 @@ const FETCH = skill(
     {
       title: 'Watch out for',
       parts: [
-        { md: '### The test server runs on port 4810\n\nNever `8080`, which the docs server uses.', check: 'works', hint: 'Better on 2 of 2 past tasks' },
+        { md: '### The test server runs on port 4810\n\nNever `8080`, which the docs server uses.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] },
         { md: '### Big test files are made, never committed\n\n`make fixtures` makes them.' },
       ],
     },
@@ -249,7 +271,7 @@ function suggested(): SuggestedSkill {
     }
     if (l.startsWith('### ') && at) {
       const md = `${l}\n\n${lines[i + 2]}`
-      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, real: null, evidence: [], ask: null, id: null })
+      at.parts.push({ id: null, key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, real: null, evidence: [], verdict: null, sent: true, uncheckable: null, ask: null })
     }
   })
   return {

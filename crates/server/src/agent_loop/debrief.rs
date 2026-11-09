@@ -756,15 +756,16 @@ async fn keep_task(app: &Shared, h: &Handover, debrief: Option<i64>, root: &Path
     Ok(())
 }
 
-/// What a past task asks for: what the person asked that produced the work.
-/// For committed work, only what they said between its first commit and its
-/// last, as what they said after was about other things; with nothing said
-/// then, as for work from before kelve was installed, what its commits say
-/// they did. What isn't committed takes what they've said since its
-/// session's last debrief.
+/// What a past task asks for: what the person first asked that produced the
+/// work (`core::skills::tasks::clean_request`). For committed work, the
+/// first thing they said between its first commit and its last; with
+/// nothing said then, as for work from before kelve was installed, its
+/// commits' subjects alone. What isn't committed takes the first thing
+/// they've said since its session's last debrief.
 async fn task_request(app: &Shared, h: &Handover, root: &Path, start: &str) -> ApiResult<String> {
     if h.uncommitted || h.head.is_empty() {
-        return request_of(app, &h.session).await;
+        let said = messages_of(app, &h.session).await?;
+        return Ok(kelve_core::skills::tasks::clean_request(&said, &[]));
     }
     let (root, start_id, head_id) = (root.to_path_buf(), start.to_string(), h.head.clone());
     let (span, commits) = tokio::task::spawn_blocking(move || {
@@ -787,10 +788,9 @@ async fn task_request(app: &Shared, h: &Handover, root: &Path, start: &str) -> A
         }
         _ => Vec::new(),
     };
-    if !said.is_empty() {
-        return Ok(said.join("\n\n"));
-    }
-    Ok(commits.join("\n\n"))
+    // What was first asked: not the corrections after it, which taught the
+    // parts a check is of, nor commit bodies, which spell out the solution.
+    Ok(kelve_core::skills::tasks::clean_request(&said, &commits))
 }
 
 /// How long after a work's last commit what the person says still counts as
