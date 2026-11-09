@@ -33,7 +33,12 @@ pub async fn latest(app: &Shared) -> ApiResult<Option<ResultLine>> {
     let mut conn = app.db.acquire().await?;
     let found = store::checked_since(&mut conn, kelve_store::now() - BACK_MS).await?;
     Ok(found.into_iter().find_map(|c| {
-        let line = result_line(&c.heading, &c.state, c.note.as_deref().unwrap_or_default())?;
+        let line = result_line(
+            &c.heading,
+            &c.state,
+            c.verdict.as_deref(),
+            c.note.as_deref().unwrap_or_default(),
+        )?;
         Some(ResultLine {
             key: PartKey::new(&c.skill, &c.heading).to_string(),
             skill: c.skill,
@@ -55,9 +60,14 @@ pub async fn tell(app: &Shared) -> ApiResult<Option<String>> {
         .unwrap_or(now - FIRST_MS);
     let found = store::checked_since(&mut conn, since).await?;
     store::tell(&mut conn, TOLD, now).await?;
-    let mut lines = found
-        .iter()
-        .filter_map(|c| result_line(&c.heading, &c.state, c.note.as_deref().unwrap_or_default()));
+    let mut lines = found.iter().filter_map(|c| {
+        result_line(
+            &c.heading,
+            &c.state,
+            c.verdict.as_deref(),
+            c.note.as_deref().unwrap_or_default(),
+        )
+    });
     let Some(first) = lines.next() else {
         return Ok(None);
     };

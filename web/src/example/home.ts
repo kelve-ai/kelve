@@ -24,9 +24,9 @@ const item = (id: string, kind: TimelineItem['kind'], title: string, when: strin
 
 const HANDED = item('handed:1', 'pile', 'Handed over: skills from every folder', at('14:40'), 'debrief/1')
 const ADDED = item('added:1', 'skill', 'Added to Rust: walk folders with walkdir', at('14:52'), 'skills/rust')
-const HELD = item('checked:1', 'check', 'Checked in Rust: walk folders with walkdir, held', at('15:31'), 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
-const FLAT = item('checked:2', 'check', 'Checked in Rust: spawn_blocking for blocking work, your agent already does it', at('16:20'), 'skills/rust?part=2', ['same', 'same', 'same', 'same'])
-const CACHE = item('checked:3', 'check', 'Checked in Rust: one cache behind a static `Mutex`, held', at('11:05'), 'skills/rust?part=3', ['better', 'better', 'same', 'better'])
+const HELD = item('checked:1', 'check', 'Checked in Rust: walk folders with walkdir, changes what your agent does', at('15:31'), 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
+const FLAT = item('checked:2', 'check', 'Checked in Rust: spawn_blocking for blocking work, your agent already does this', at('16:20'), 'skills/rust?part=2', ['same', 'same', 'same', 'same'])
+const CACHE = item('checked:3', 'check', 'Checked in Rust: one cache behind a static `Mutex`, changes what your agent does', at('11:05'), 'skills/rust?part=3', ['better', 'better', 'same', 'better'])
 const SCORE = item('score:1', 'score', 'Verified score for Rust: +18% over the same model without your skill', at('12:40'), 'agent')
 const SQL = item('added:2', 'skill', 'Added to SQL: an index goes in the migration', at('11:20', 1), 'skills/sql')
 
@@ -45,7 +45,7 @@ const next = (id: string, kind: HomeNext['kind'], title: string, sub: string, go
   ({ id, kind, title, sub, go, to, squares })
 
 const TEACH = next('teach:rust:3', 'teach', 'Teach Rust', 'Questions from your work, best first.', 'Open Rust’s questions', 'teach/rust')
-const HELD_NEXT = next('result:1', 'held', 'Your “Walk folders with walkdir” part held', 'Better in 3 of 4 past tasks, redone with it and without.', 'Open the part in Rust', 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
+const HELD_NEXT = next('result:1', 'held', 'Changes what your agent does', 'Your “Walk folders with walkdir” part: better in 3 of 4 past tasks, redone with it and without.', 'Open the part in Rust', 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
 
 /** Home, as the example draws it: `as` picks a state. */
 export function exampleHome(as: string | null): HomeView {
@@ -102,7 +102,7 @@ export function exampleJobs(as: string | null): JobsSession | null {
     case null:
     case 'checking':
     case 'first-checking':
-      return { ...SESSION, now: { job: 4, kind: 'compare', about: 'Checking “Walk folders with walkdir” on past work', at: at('15:20'), came: 'doing', why: null, progress: null } }
+      return { ...SESSION, now: { job: 4, kind: 'compare', about: 'Checking “Walk folders with walkdir” on past work', at: at('15:20'), came: 'doing', why: null, progress: { done: 2, of: 4 } } }
     case 'no-session':
     case 'first-answered':
       return { ...SESSION, active: false, agent: null, model: null, folder: null, since: null, lastSeen: null, waiting: 4, waits: 'your “Walk folders with walkdir” part waits to be checked' }

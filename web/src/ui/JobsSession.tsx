@@ -5,7 +5,7 @@
 // agent on kelve's jobs, ticking over as soon as kelve sees the session.
 
 import { useEffect, useState } from 'react'
-import type { AgentKind, JobsSession, Settings } from '../api/types'
+import type { AgentKind, JobDone, JobsSession, Settings } from '../api/types'
 import { AS_THEY_COME } from '../agentNow'
 import { useLoad } from '../useLoad'
 import { agentName } from '../words'
@@ -64,6 +64,9 @@ export function Copyable({ command }: { command: string }) {
   )
 }
 
+/** What the jobs session is doing, with how far a check's runs have got: "Checking “Walk folders with walkdir” on past work, 2 of 4 runs done". */
+const doing = (now: JobDone) => (now.progress ? `${now.about}, ${now.progress.done} of ${now.progress.of} runs done` : now.about)
+
 /** A clock time, as the line says when it last heard: "11:40". */
 const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
@@ -76,7 +79,7 @@ export function JobsLine({ session, agent }: { session: JobsSession | null; agen
   if (!session) return null
   if (session.active) {
     if (session.now) {
-      return <span className="js-line" role="status"><i className="js-sq work" aria-hidden="true" /><span className="js-t">{session.now.about}</span></span>
+      return <span className="js-line" role="status"><i className="js-sq work" aria-hidden="true" /><span className="js-t">{doing(session.now)}</span></span>
     }
     return <span className="js-line" role="status"><i className="js-sq ready" aria-hidden="true" /><span className="js-t">Ready for the next job</span></span>
   }
@@ -107,7 +110,7 @@ export function JobsStep({ session, agent }: { session: JobsSession | null; agen
     return (
       <div className="js-step on" role="status">
         <p className="js-st"><i className="js-dot holds" aria-hidden="true" /><b>{agentName(session.agent)} is doing kelve’s jobs</b>{session.model && <span className="js-model">{session.model}</span>}</p>
-        <p className="js-st"><i className="js-dot checking" aria-hidden="true" />{session.now ? `${session.now.about}.` : 'It checks your part as soon as it’s ready, with your answer and without.'}</p>
+        <p className="js-st"><i className="js-dot checking" aria-hidden="true" />{session.now ? `${doing(session.now)}.` : 'It checks your part as soon as it’s ready, with your answer and without.'}</p>
       </div>
     )
   }

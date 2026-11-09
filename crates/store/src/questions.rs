@@ -197,12 +197,18 @@ pub struct Checked {
     pub state: String,
     pub note: Option<String>,
     pub checked_at: i64,
+    /// What its latest check decided at the text it has now, in the six
+    /// verdicts, when it did.
+    pub verdict: Option<String>,
 }
 
 /// Every part's check that settled since a time, the latest first.
 pub async fn checked_since(conn: &mut Conn, since: i64) -> Result<Vec<Checked>> {
     Ok(sqlx::query_as(
-        "select s.name as skill, s.root, p.heading, p.state, p.note, p.checked_at from parts p
+        "select s.name as skill, s.root, p.heading, p.state, p.note, p.checked_at,
+                (select v.verdict from check_verdicts v where v.part = p.id and v.body_hash = p.body_hash
+                  order by v.at desc, v.id desc limit 1) as verdict
+           from parts p
            join skills s on s.id = p.skill
           where p.checked_at > ? and p.state in ('works', 'no_difference', 'failed')
             and p.removed_at is null

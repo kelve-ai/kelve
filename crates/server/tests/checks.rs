@@ -267,6 +267,23 @@ async fn jobs_session(
     panic!("the checks never ended");
 }
 
+/// Home's top line for what a check found: what comes before it is put off,
+/// as opening it would.
+async fn home_result(app: &Shared) -> kelve_core::views::HomeNext {
+    for _ in 0..10 {
+        let next = kelve_server::home::view(app)
+            .await
+            .unwrap()
+            .next
+            .expect("a top line");
+        if next.id.starts_with("result:") {
+            return next;
+        }
+        kelve_server::home::put_off(app, &next.id).await.unwrap();
+    }
+    panic!("home never told what the check found")
+}
+
 fn the_enum() -> Value {
     json!({ "kind": "adds", "pattern": "pub enum \\w*Error", "files": [".rs"] })
 }
@@ -339,6 +356,13 @@ async fn a_part_that_changes_what_the_agent_does_is_found_on_four_relevant_tasks
     );
     assert_eq!(result.verdict.verdict, CheckVerdict::Changes);
     assert_eq!(result.skill_title, "Rust");
+    let next = home_result(&app).await;
+    assert_eq!(next.title, "Changes what your agent does");
+    assert_eq!(next.kind, kelve_core::views::HomeAskKind::Held);
+    assert_eq!(
+        next.sub,
+        "Your “Errors are one enum, with a message for each” part: better in 4 of 4 past tasks, redone with it and without."
+    );
 }
 
 #[tokio::test]
@@ -479,6 +503,15 @@ async fn too_few_relevant_tasks_is_not_enough_yet() {
     assert_eq!(
         v.line,
         "Different with the part on 2 of 2 past tasks so far, and it takes 4. It’s tried again as you work."
+    );
+    // Home says so quietly, as a finding, in the verdict's own words.
+    let next = home_result(&app).await;
+    assert_eq!(next.title, "Not enough yet");
+    assert_eq!(next.kind, kelve_core::views::HomeAskKind::Flat);
+    assert!(next.squares.is_empty());
+    assert_eq!(
+        next.sub,
+        "Your “Errors are one enum, with a message for each” part: different with the part on 2 of 2 past tasks so far, and it takes 4. It’s tried again as you work."
     );
 }
 

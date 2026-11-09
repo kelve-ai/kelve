@@ -343,28 +343,42 @@ pub struct PartResult {
     pub root: String,
     pub work: String,
     pub heading: String,
-    /// `works`, `no_difference` or `failed`.
+    /// `works`, `no_difference` or `failed`; `unchecked` for a part whose
+    /// check found not enough yet.
     pub state: String,
     pub at: i64,
     pub better: i64,
     pub of: i64,
+    /// What its latest check decided at the text it has now, in the six
+    /// verdicts as the store keeps them: none for a check from before
+    /// they were, or a part rewritten since.
+    pub verdict: Option<String>,
+    /// What showed it, in a line, with the verdict.
+    pub line: Option<String>,
 }
 
 /// The parts checked since a time, the latest first, with what each check
-/// found: the results home's top line and timeline tell.
+/// found: the results home's top line and timeline tell. A part whose check
+/// found too few relevant tasks so far is one too, as it found that.
 pub async fn part_results(conn: &mut Conn, since: i64, most: i64) -> Result<Vec<PartResult>> {
     Ok(sqlx::query_as(
         "select p.id as part, s.id as skill, s.name, s.root, s.work, p.heading, p.state,
-                p.checked_at as at,
+                max(coalesce(p.checked_at, 0), coalesce(v.at, 0)) as at,
                 (select count(*) from checks k where k.part = p.id and k.state = 'done'
-                    and k.verdict = 'works'
+                    and k.verdict in ('works', 'win')
                     and k.batch = (select max(batch) from checks where part = p.id)) as better,
                 (select count(*) from checks k where k.part = p.id and k.state = 'done'
-                    and k.batch = (select max(batch) from checks where part = p.id)) as \"of\"
+                    and k.kind != 'screen' and k.verdict != 'skip'
+                    and k.batch = (select max(batch) from checks where part = p.id)) as \"of\",
+                v.verdict, v.line
            from parts p join skills s on s.id = p.skill
-          where s.state = 'made' and p.removed_at is null and p.checked_at > ?1
-            and p.state in ('works', 'no_difference', 'failed')
-          order by p.checked_at desc, p.id desc limit ?2",
+           left join check_verdicts v on v.id =
+                (select v.id from check_verdicts v where v.part = p.id and v.body_hash = p.body_hash
+                  order by v.at desc, v.id desc limit 1)
+          where s.state = 'made' and p.removed_at is null
+            and ((p.checked_at > ?1 and p.state in ('works', 'no_difference', 'failed'))
+                 or (v.verdict = 'not_enough' and v.at > ?1))
+          order by at desc, p.id desc limit ?2",
     )
     .bind(since)
     .bind(most)

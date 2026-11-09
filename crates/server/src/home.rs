@@ -12,8 +12,8 @@ use kelve_core::Timestamp;
 use kelve_core::character::Move;
 use kelve_core::skills::work::WorkKind;
 use kelve_core::views::{
-    ChecksWhen, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, PartCheck, ScoreSquare,
-    ServerEvent, SkillProgress, TimelineAct, TimelineItem, TimelineKind,
+    CheckVerdict, ChecksWhen, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, PartCheck,
+    ScoreSquare, ServerEvent, SkillProgress, TimelineAct, TimelineItem, TimelineKind,
 };
 
 use crate::error::ApiResult;
@@ -102,14 +102,32 @@ fn titled(name: &str) -> String {
         })
 }
 
-/// How a part's latest check is said: "held" for one that changed what the
-/// agent does, and what the others came to.
-fn verdict_said(state: &str) -> &'static str {
-    match state {
-        "works" => "held",
-        "no_difference" => "your agent already does it",
-        _ => "it didn’t help",
-    }
+/// What a part's latest check found, in the six verdicts: as it decided,
+/// or, for a check from before they were, as its state reads.
+fn verdict_of(r: &kelve_store::home::PartResult) -> CheckVerdict {
+    r.verdict
+        .as_deref()
+        .and_then(CheckVerdict::of)
+        .unwrap_or(match r.state.as_str() {
+            "works" => CheckVerdict::Changes,
+            "no_difference" => CheckVerdict::AlreadyDoes,
+            "unchecked" => CheckVerdict::NotEnough,
+            _ => CheckVerdict::NotTakenUp,
+        })
+}
+
+/// A verdict as a line says it, after a comma: "changes what your agent
+/// does".
+fn verdict_said(v: CheckVerdict) -> String {
+    lower_first(v.words())
+}
+
+/// A sentence, lower case to start, to follow a colon or a comma.
+fn lower_first(said: &str) -> String {
+    let mut c = said.trim().chars();
+    c.next()
+        .map(|f| f.to_lowercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 /// A part's heading as a line names it: lower case to start, unless it
@@ -385,8 +403,10 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             ));
         }
     }
-    // What checks found, the latest first: a part that held, or one that
-    // changed nothing, each for a day.
+    // What checks found, the latest first, each for a day, its title the
+    // verdict's own words. Not enough yet is a finding, said quietly: after
+    // everything else.
+    let mut quiet: Vec<HomeNext> = Vec::new();
     for r in results.iter().filter(|r| r.at >= now - BACK_MS) {
         let skill = titled(&r.name);
         let to = format!(
@@ -404,51 +424,90 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             })
             .collect();
         let id = format!("result:{}:{}", r.part, r.at);
-        let mut next = match r.state.as_str() {
-            "works" => {
+        let verdict = verdict_of(r);
+        let title = verdict.words().to_string();
+        let part = format!("Your “{}” part", r.heading);
+        // What showed it, as the check said it.
+        let found = |otherwise: &str| match r.line.as_deref().map(str::trim) {
+            Some(l) if !l.is_empty() => format!("{part}: {}", lower_first(l)),
+            _ => format!("{part} {otherwise}"),
+        };
+        let question = "Open the part and its question";
+        let mut next = match verdict {
+            CheckVerdict::Changes => {
                 // The first part to hold: then the agent is met.
                 let first = !met;
                 make(
                     id,
                     HomeAskKind::Held,
-                    format!("Your “{}” part held", r.heading),
+                    title,
                     if r.of > 0 {
                         format!(
-                            "Better in {} of {} past {}, redone with it and without.",
+                            "{part}: better in {} of {} past {}, redone with it and without.",
                             r.better,
                             r.of,
                             if r.of == 1 { "task" } else { "tasks" },
                         )
                     } else {
-                        "Your agent does it your way now.".into()
+                        format!("{part}: your agent does it your way now.")
                     },
                     if first { "Meet your agent" } else { "" },
                     if first { "welcome" } else { "" },
                 )
             }
-            "no_difference" => make(
+            CheckVerdict::AlreadyDoes => make(
                 id,
                 HomeAskKind::Flat,
-                "Your agent already does this".into(),
+                title,
                 format!(
-                    "Your “{}” part changed nothing: your agent did it anyway, with the part and without.",
-                    r.heading
+                    "{part} changed nothing: your agent did it anyway, with the part and without."
                 ),
-                "Open the part and its question",
+                question,
                 &to,
             ),
-            _ => make(
+            CheckVerdict::NoClearChange => make(
                 id,
                 HomeAskKind::Flat,
-                format!("“{}” didn’t help yet", r.heading),
-                "Your agent still went wrong with it. Other words may do it.".into(),
-                "Open the part and its question",
+                title,
+                found("made no clear difference, with it and without."),
+                question,
                 &to,
+            ),
+            CheckVerdict::NotTakenUp => make(
+                id,
+                HomeAskKind::Flat,
+                title,
+                format!(
+                    "Your agent still didn’t do what your “{}” part says, with it. Other words may do it.",
+                    r.heading
+                ),
+                question,
+                &to,
+            ),
+            CheckVerdict::Worse => make(
+                id,
+                HomeAskKind::Flat,
+                title,
+                found("made your agent’s work worse."),
+                "",
+                "",
+            ),
+            CheckVerdict::NotEnough => make(
+                id,
+                HomeAskKind::Flat,
+                title,
+                found("touches too little of your past work so far. It’s tried again as you work."),
+                "",
+                "",
             ),
         };
         if next.go.is_none() {
             next.go = Some(format!("Open the part in {skill}"));
             next.to = Some(to);
+        }
+        if verdict == CheckVerdict::NotEnough {
+            quiet.push(next);
+            continue;
         }
         next.squares = squares;
         nexts.push(next);
@@ -537,6 +596,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         ));
     }
 
+    nexts.extend(quiet);
     let next = nexts
         .into_iter()
         .find(|n| !settings.put_off.contains(&n.id));
@@ -605,7 +665,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
                 "Checked in {}: {}, {}",
                 titled(&r.name),
                 heading_said(&r.heading),
-                verdict_said(&r.state)
+                verdict_said(verdict_of(r))
             ),
             r.at,
             format!(

@@ -207,9 +207,16 @@ pub fn benchmarked(skill: &str) -> bool {
 
 /// What came of a part's check, in a line, as the next hand-over and home
 /// tell it: "Your “Walk folders with walkdir” part held: better on 3 of 4
-/// past tasks." `state` is as the store keeps it; `note`, what the check
+/// past tasks." `state` is as the store keeps it, and `verdict` what the
+/// check decided, in the six verdicts, when it did; `note`, what the check
 /// found. None for a part not settled.
-pub fn result_line(heading: &str, state: &str, note: &str) -> Option<String> {
+pub fn result_line(
+    heading: &str,
+    state: &str,
+    verdict: Option<&str>,
+    note: &str,
+) -> Option<String> {
+    use crate::views::CheckVerdict;
     let found = {
         let note = note.trim().trim_end_matches('.');
         let mut c = note.chars();
@@ -218,10 +225,17 @@ pub fn result_line(heading: &str, state: &str, note: &str) -> Option<String> {
             .unwrap_or_default()
     };
     let heading = heading.trim();
-    Some(match state {
-        "works" => format!("Your “{heading}” part held{found}."),
-        "no_difference" => format!("Your “{heading}” part changed nothing{found}."),
-        "failed" => format!("Your agent didn’t follow your “{heading}” part{found}."),
+    Some(match (verdict.and_then(CheckVerdict::of), state) {
+        (Some(CheckVerdict::NoClearChange), _) => {
+            format!("Your “{heading}” part made no clear change{found}.")
+        }
+        (Some(CheckVerdict::Worse), _) => {
+            format!("Your “{heading}” part made things worse{found}.")
+        }
+        (Some(CheckVerdict::NotEnough), _) => return None,
+        (_, "works") => format!("Your “{heading}” part held{found}."),
+        (_, "no_difference") => format!("Your “{heading}” part changed nothing{found}."),
+        (_, "failed") => format!("Your agent didn’t follow your “{heading}” part{found}."),
         _ => return None,
     })
 }
@@ -488,24 +502,39 @@ mod tests {
             result_line(
                 "Walk folders with walkdir",
                 "works",
+                None,
                 "Better on 3 of 4 past tasks"
             )
             .as_deref(),
             Some("Your “Walk folders with walkdir” part held: better on 3 of 4 past tasks.")
         );
         assert_eq!(
-            result_line("Walk folders", "no_difference", "").as_deref(),
+            result_line("Walk folders", "no_difference", Some("already_does"), "").as_deref(),
             Some("Your “Walk folders” part changed nothing.")
         );
         assert!(
             result_line(
                 "Walk folders",
                 "failed",
+                None,
                 "Not followed on 2 of 3 past tasks."
             )
             .is_some_and(|l| l.ends_with("not followed on 2 of 3 past tasks."))
         );
-        assert_eq!(result_line("Walk folders", "running", ""), None);
+        // A part that made things worse wasn't missed: it says what it did.
+        assert_eq!(
+            result_line(
+                "Walk folders",
+                "failed",
+                Some("worse"),
+                "With it, the tests broke on 2 past tasks."
+            )
+            .as_deref(),
+            Some(
+                "Your “Walk folders” part made things worse: with it, the tests broke on 2 past tasks."
+            )
+        );
+        assert_eq!(result_line("Walk folders", "running", None, ""), None);
     }
 
     #[test]

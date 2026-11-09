@@ -978,8 +978,13 @@ async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
         .filter(|i| i.kind == TimelineKind::Check)
         .map(|i| i.title.as_str())
         .collect();
-    assert!(lines.iter().any(|l| l.starts_with("Checked in Rust: errors are one enum")
-        && l.ends_with(", held")), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Checked in Rust: errors are one enum")
+                && l.ends_with(", changes what your agent does")),
+        "{lines:?}"
+    );
 
     // The agent hears of it once, as the person next writes to it.
     let said = kelve_server::home::checks_for_agent(&app).await.unwrap();
