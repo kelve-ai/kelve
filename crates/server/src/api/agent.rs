@@ -127,6 +127,12 @@ pub async fn open(
             "Say where, from the root: the folder you're working in.",
         ));
     }
+    // A check's run is kelve's own, never work to hand over.
+    if crate::check_runs::inside(&app, std::path::Path::new(path)) {
+        return Err(ApiError::bad_request(
+            "That's a check's run, in kelve's own folder: it isn't work to hand over. Hand in the check's job instead.",
+        ));
+    }
     // What the person committed since the last handover there is compared
     // with it first, so it's learned from before more is handed over.
     if let Err(e) = crate::agent_loop::after::look(&app, path, None, None).await {
@@ -422,6 +428,28 @@ pub async fn progress(
 ) -> ApiResult<Json<Value>> {
     agent::progress(&app, &given.caller, given.job, given.run).await?;
     Ok(Json(serde_json::json!({ "kept": true })))
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PrepareIn {
+    pub job: i64,
+    /// The agent that will run them, by name: claude, codex, gemini and so on.
+    #[serde(rename = "runAs")]
+    pub run_as: String,
+    #[serde(flatten)]
+    pub caller: Caller,
+}
+
+/// Prepares a check's runs, or a blind judge's, for the agent that holds
+/// the job: each run's spec (`core::skills::runs`).
+pub async fn prepare(
+    State(app): State<Shared>,
+    _agent: Agent,
+    Json(given): Json<PrepareIn>,
+) -> ApiResult<Json<Value>> {
+    agent::hello(&app, &given.caller).await?;
+    let specs = crate::skill_checks::prepare(&app, given.job, &given.run_as).await?;
+    Ok(Json(serde_json::json!({ "runs": specs })))
 }
 
 /// What's kept for the agent, the most wanted first.

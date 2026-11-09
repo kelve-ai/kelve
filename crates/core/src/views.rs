@@ -220,7 +220,8 @@ pub enum ServerEvent {
 pub struct Kept {
     #[ts(type = "number")]
     pub id: i64,
-    /// `debrief`, `learn`, `research`, `explain`, `compare` or `draw`.
+    /// `debrief`, `learn`, `research`, `explain`, `compare`, `signal`,
+    /// `judge` or `draw`.
     pub kind: String,
     /// What it's for: "Debriefing kelve since main".
     pub about: String,
@@ -272,6 +273,9 @@ pub struct JobDone {
     pub came: JobCame,
     /// Why, for a job set aside, or one whose answers didn't fit.
     pub why: Option<String>,
+    /// For a check's runs it's doing: how many the agent said finished, of
+    /// how many.
+    pub progress: Option<CheckProgress>,
 }
 
 /// What came of a job kelve's jobs session took.
@@ -614,6 +618,10 @@ pub struct SkillSectionView {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SkillPartView {
+    /// Its number, as home's links name it (`?part=12`): none for a part
+    /// kelve hasn't read yet.
+    #[ts(type = "number | null")]
+    pub id: Option<i64>,
     /// Its key: the skill, and its heading normalised.
     pub key: String,
     pub heading: String,
@@ -641,6 +649,15 @@ pub struct SkillPartView {
     pub real: Option<PartReal>,
     /// Where it came from, the latest first.
     pub evidence: Vec<PartEvidence>,
+    /// What its latest check found, in the six verdicts.
+    pub verdict: Option<PartVerdict>,
+    /// Whether it's sent to the agent: a part that changed nothing in two
+    /// checks isn't, and stays in the skill for the person to rewrite or
+    /// take out.
+    pub sent: bool,
+    /// Why it can't be checked as written, when it can't: "It ends
+    /// mid-sentence."
+    pub uncheckable: Option<String>,
 }
 
 /// What a part did in the person's own work lately.
@@ -699,6 +716,138 @@ pub struct PartFailed {
     pub what: String,
     /// The part in clearer words, from the agent, in markdown.
     pub wording: String,
+}
+
+/// What a check of a part found, in the person's words: whether the part
+/// changes what their agent does (`core::skills::verdict` decides it, in
+/// code). Each has its state colour (`colour`): `holds` for Changes,
+/// `finding` for AlreadyDoes and NoClearChange, `not` for NotTakenUp and
+/// Worse, and `waiting` for NotEnough.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CheckVerdict {
+    /// Clear wins with it, and no losses.
+    Changes,
+    /// Without the part, the agent does it anyway.
+    AlreadyDoes,
+    /// With the part, the agent still doesn't do it.
+    NotTakenUp,
+    /// Enough tasks, and no consistent difference.
+    NoClearChange,
+    /// Too few relevant tasks so far: the part stays, and is tried again as
+    /// work comes.
+    NotEnough,
+    /// With it, the build or the tests broke, or it cost far more.
+    Worse,
+}
+
+impl CheckVerdict {
+    pub const ALL: [CheckVerdict; 6] = [
+        CheckVerdict::Changes,
+        CheckVerdict::AlreadyDoes,
+        CheckVerdict::NotTakenUp,
+        CheckVerdict::NoClearChange,
+        CheckVerdict::NotEnough,
+        CheckVerdict::Worse,
+    ];
+
+    /// What the person reads.
+    pub fn words(self) -> &'static str {
+        match self {
+            CheckVerdict::Changes => "Changes what your agent does",
+            CheckVerdict::AlreadyDoes => "Your agent already does this",
+            CheckVerdict::NotTakenUp => "Not taken up",
+            CheckVerdict::NoClearChange => "No clear change",
+            CheckVerdict::NotEnough => "Not enough yet",
+            CheckVerdict::Worse => "Makes things worse",
+        }
+    }
+
+    /// Its state colour, as the tokens in `web/src/styles/app.css` are
+    /// named: `holds`, `finding`, `not` or `waiting`.
+    pub fn colour(self) -> &'static str {
+        match self {
+            CheckVerdict::Changes => "holds",
+            CheckVerdict::AlreadyDoes | CheckVerdict::NoClearChange => "finding",
+            CheckVerdict::NotTakenUp | CheckVerdict::Worse => "not",
+            CheckVerdict::NotEnough => "waiting",
+        }
+    }
+
+    /// As the store keeps it.
+    pub fn name(self) -> &'static str {
+        match self {
+            CheckVerdict::Changes => "changes",
+            CheckVerdict::AlreadyDoes => "already_does",
+            CheckVerdict::NotTakenUp => "not_taken_up",
+            CheckVerdict::NoClearChange => "no_clear_change",
+            CheckVerdict::NotEnough => "not_enough",
+            CheckVerdict::Worse => "worse",
+        }
+    }
+
+    pub fn of(name: &str) -> Option<CheckVerdict> {
+        CheckVerdict::ALL.into_iter().find(|v| v.name() == name)
+    }
+
+    /// The part changed nothing: after two checks like this, it's no
+    /// longer sent to the agent.
+    pub fn changed_nothing(self) -> bool {
+        matches!(
+            self,
+            CheckVerdict::AlreadyDoes | CheckVerdict::NotTakenUp | CheckVerdict::NoClearChange
+        )
+    }
+
+    /// The part's state as the rest of kelve keeps it (`parts.state`), and
+    /// reads as a `PartCheck`.
+    pub fn state(self) -> &'static str {
+        match self {
+            CheckVerdict::Changes => "works",
+            CheckVerdict::AlreadyDoes | CheckVerdict::NoClearChange => "no_difference",
+            CheckVerdict::NotTakenUp | CheckVerdict::Worse => "failed",
+            CheckVerdict::NotEnough => "unchecked",
+        }
+    }
+}
+
+/// A part's verdict, as its margin on the skills page shows it, and as the
+/// one question and home take it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PartVerdict {
+    pub verdict: CheckVerdict,
+    /// The verdict, in the person's words.
+    pub words: String,
+    /// What showed it, in a line: "Your agent did it with the part on 4 of
+    /// 4 past tasks, and not without it."
+    pub line: String,
+    /// Whether the agent loaded the skill in its runs with the part, when
+    /// the transcripts say: "It loaded the skill in 3 of 4 runs."
+    pub used: Option<String>,
+    /// What couldn't be kept apart in the runs, said plainly: "Your Cursor
+    /// account's own rules loaded in both runs."
+    pub partial: Option<String>,
+    pub at: Timestamp,
+}
+
+/// The latest check that finished, for home and the hand-over to tell:
+/// which part, of which skill, and what it found.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CheckResult {
+    /// The skill, as the app addresses it.
+    pub skill: String,
+    pub skill_title: String,
+    /// The part's key and heading.
+    pub key: String,
+    pub heading: String,
+    pub verdict: PartVerdict,
+    /// Whether the part is still sent to the agent.
+    pub sent: bool,
 }
 
 /// A skill kelve suggests making, drafted in full.

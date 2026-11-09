@@ -161,6 +161,12 @@ pub struct Part {
     pub removed_at: Option<i64>,
     /// The hash of the text its check was last started for.
     pub tried: Option<String>,
+    /// Its signal, as JSON (`core::skills::signal`), `{}` when nothing in
+    /// code can show it, and the hash of the text it was proposed for.
+    pub signal: Option<String>,
+    pub signal_for: Option<String>,
+    /// The batch its check is in now, when one has started.
+    pub batch: Option<i64>,
 }
 
 /// A part as it's read from the file.
@@ -173,7 +179,7 @@ pub struct SeenPart<'a> {
 }
 
 const PART: &str = "select id, skill, key, heading, section, body_hash, state, checked_at, note,
-     wording, kept, seen_at, removed_at, tried from parts";
+     wording, kept, seen_at, removed_at, tried, signal, signal_for, batch from parts";
 
 /// The parts of a skill as its file reads now: each kept, by its key, with
 /// its id; one whose words changed is to be checked again, and one no
@@ -354,6 +360,28 @@ pub async fn followed_since(conn: &mut Conn, since: i64) -> Result<Vec<(String, 
 /// themselves, it isn't started again till the text changes.
 pub async fn tried(conn: &mut Conn, id: i64) -> Result<()> {
     sqlx::query("update parts set tried = body_hash where id = ?")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// A part's signal, for the text it was proposed for: `{}` when nothing
+/// in code can show it.
+pub async fn set_signal(conn: &mut Conn, id: i64, signal: &str, body_hash: &str) -> Result<()> {
+    sqlx::query("update parts set signal = ?, signal_for = ? where id = ?")
+        .bind(signal)
+        .bind(body_hash)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// A part's check starts a batch.
+pub async fn in_batch(conn: &mut Conn, id: i64, batch: i64) -> Result<()> {
+    sqlx::query("update parts set batch = ? where id = ?")
+        .bind(batch)
         .bind(id)
         .execute(&mut *conn)
         .await?;

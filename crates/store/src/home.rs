@@ -235,6 +235,11 @@ pub async fn skill_events(conn: &mut Conn, since: i64, most: i64) -> Result<Vec<
            select 'checked', k.id, s.name, p.heading, coalesce(k.verdict, ''), k.done_at
              from checks k join parts p on p.id = k.part join skills s on s.id = p.skill
             where k.state = 'done' and k.done_at >= ?1
+              and k.verdict in ('works', 'no_difference', 'failed')
+           union all
+           select 'decided', v.id, s.name, p.heading, v.verdict, v.at
+             from check_verdicts v join parts p on p.id = v.part join skills s on s.id = p.skill
+            where v.at >= ?1
          ) order by at desc, id desc limit ?2",
     )
     .bind(since)

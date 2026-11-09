@@ -255,7 +255,19 @@ async fn sections_of(
                     });
                 }
             }
+            let (verdict, sent) = match row {
+                Some(r) => (
+                    skill_checks::verdict_of(&mut conn, r).await?,
+                    skill_checks::sent(&mut conn, r).await?,
+                ),
+                None => (None, true),
+            };
             parts.push(SkillPartView {
+                id: row.map(|r| r.id),
+                verdict,
+                sent,
+                uncheckable: kelve_core::skills::tasks::uncheckable(&p.heading, &p.body)
+                    .map(str::to_string),
                 key: PartKey::new(&name, &p.heading).to_string(),
                 heading: p.heading.clone(),
                 markdown: p.markdown.clone(),

@@ -4,11 +4,17 @@ import type { PartCheck } from "./PartCheck";
 import type { PartEvidence } from "./PartEvidence";
 import type { PartFailed } from "./PartFailed";
 import type { PartReal } from "./PartReal";
+import type { PartVerdict } from "./PartVerdict";
 
 /**
  * A part of a skill, with what its checks found.
  */
 export type SkillPartView = { 
+/**
+ * Its number, as home's links name it (`?part=12`): none for a part
+ * kelve hasn't read yet.
+ */
+id: number | null, 
 /**
  * Its key: the skill, and its heading normalised.
  */
@@ -52,4 +58,19 @@ real: PartReal | null,
 /**
  * Where it came from, the latest first.
  */
-evidence: Array<PartEvidence>, };
+evidence: Array<PartEvidence>, 
+/**
+ * What its latest check found, in the six verdicts.
+ */
+verdict: PartVerdict | null, 
+/**
+ * Whether it's sent to the agent: a part that changed nothing in two
+ * checks isn't, and stays in the skill for the person to rewrite or
+ * take out.
+ */
+sent: boolean, 
+/**
+ * Why it can't be checked as written, when it can't: "It ends
+ * mid-sentence."
+ */
+uncheckable: string | null, };

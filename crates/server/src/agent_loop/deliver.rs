@@ -65,15 +65,16 @@ fn render(skills: &[OnDisk], room: usize) -> (String, Vec<String>) {
 }
 
 /// Gives the session the skills it hasn't had, of those given: what to say.
-/// A part the checks found failed, or making no difference and not kept
-/// anyway, is left out: it would teach the agent what didn't work.
+/// A part that changed nothing in two checks is left out
+/// (`skill_checks::sent`): it stays in the skill, for the person to rewrite
+/// or take out.
 async fn give(app: &Shared, session: &str, skills: Vec<OnDisk>) -> ApiResult<String> {
     let mut fresh = Vec::new();
     {
         let mut conn = app.db.acquire().await?;
         for mut s in skills {
             if !store::given(&mut conn, session, &s.key()).await? {
-                s.text = without_dead_parts(&mut conn, &s).await?;
+                s.text = as_sent(&mut conn, &s).await?;
                 fresh.push(s);
             }
         }
@@ -86,23 +87,24 @@ async fn give(app: &Shared, session: &str, skills: Vec<OnDisk>) -> ApiResult<Str
     Ok(text)
 }
 
-/// A skill's text without the parts that failed their checks, or made no
-/// difference and weren't kept anyway.
-async fn without_dead_parts(conn: &mut kelve_store::Conn, s: &OnDisk) -> ApiResult<String> {
+/// A skill's text as it's sent to the agent: without the parts that
+/// changed nothing in two checks at their text, unless the person kept them
+/// anyway.
+pub async fn as_sent(conn: &mut kelve_store::Conn, s: &OnDisk) -> ApiResult<String> {
     let Some(skill) = kelve_store::skills::by_name(conn, &s.root, &s.name).await? else {
         return Ok(s.text.clone());
     };
-    let dead: Vec<String> = kelve_store::skills::parts(conn, skill.id, false)
-        .await?
-        .into_iter()
-        .filter(|p| p.state == "failed" || (p.state == "no_difference" && !p.kept))
-        .map(|p| p.heading)
-        .collect();
-    if dead.is_empty() {
+    let mut held_back = Vec::new();
+    for p in kelve_store::skills::parts(conn, skill.id, false).await? {
+        if !crate::skill_checks::sent(conn, &p).await? {
+            held_back.push(p.heading);
+        }
+    }
+    if held_back.is_empty() {
         return Ok(s.text.clone());
     }
     let mut parsed = kelve_core::skills::Skill::parse(&s.text);
-    for heading in &dead {
+    for heading in &held_back {
         let _ = parsed.remove_part(heading);
     }
     Ok(parsed.write())

@@ -88,6 +88,12 @@ ul.sk-error { padding-left: 18px; }
 .sk-st.held .sk-dot { background: var(--state-holds); box-shadow: inset 0 0 0 2px var(--page); border: 1px solid var(--state-holds); }
 .sk-st.failed .sk-dot { background: var(--state-not); }
 .sk-st.noDifference .sk-dot { background: var(--state-not); }
+/* A check's verdict, in its state colour: holds, a grey finding, not, or waiting (as .waiting above). */
+.sk-st.holds .sk-dot { background: var(--state-holds); }
+.sk-st.finding .sk-dot { background: var(--state-unchecked); }
+.sk-st.not .sk-dot { background: var(--state-not); }
+/* A part no longer sent to the agent: said plainly, under what its checks found. */
+.sk-notsent { color: var(--ink-2); font-weight: 500; }
 .sk-dot-spin { width: 10px; height: 10px; border: 2px solid var(--ev-check-tint); border-top-color: var(--state-checking); animation: spin 0.8s linear infinite; }
 
 /* Checking: the parts a check would redo work with. */

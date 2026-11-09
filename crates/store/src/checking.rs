@@ -116,7 +116,7 @@ pub async fn latest_verdicts(conn: &mut Conn, part: i64) -> Result<Option<Vec<St
     .await?;
     if rows
         .iter()
-        .any(|(state, _)| state == "waiting" || state == "running")
+        .any(|(state, _)| matches!(state.as_str(), "waiting" | "running" | "judging"))
     {
         return Ok(None);
     }
@@ -126,7 +126,7 @@ pub async fn latest_verdicts(conn: &mut Conn, part: i64) -> Result<Option<Vec<St
 /// How far a part's latest check has got: its tasks done, of how many.
 pub async fn progress(conn: &mut Conn, part: i64) -> Result<(i64, i64)> {
     Ok(sqlx::query_as(
-        "select coalesce(sum(state not in ('waiting', 'running')), 0), count(*) from checks
+        "select coalesce(sum(state not in ('waiting', 'running', 'judging')), 0), count(*) from checks
           where part = ?1 and batch = (select max(batch) from checks where part = ?1)
             and state != 'stopped'",
     )
@@ -159,7 +159,7 @@ pub async fn being_done(conn: &mut Conn, skill: i64) -> Result<Vec<i64>> {
         "select distinct c.part from checks c
            join parts p on p.id = c.part
            join asks a on a.key = 'compare:check:' || c.id
-          where p.skill = ?1 and c.state in ('waiting', 'running')
+          where p.skill = ?1 and c.state in ('waiting', 'running', 'judging')
             and (a.state = 'answered'
                  or (a.state = 'taken' and (a.runs_started > 0 or a.taken_at >= ?2)))",
     )
@@ -192,7 +192,7 @@ pub async fn jobs_for(conn: &mut Conn, skill: i64) -> Result<Vec<CheckJobRow>> {
     Ok(sqlx::query_as(
         "with b as (
            select max(c.batch) as batch from checks c join parts p on p.id = c.part
-            where p.skill = ?1 and c.state in ('waiting', 'running')
+            where p.skill = ?1 and c.state in ('waiting', 'running', 'judging')
          )
          select c.part, c.kind, c.state, a.state as job,
                 coalesce(a.runs_started, 0) as runs_started, coalesce(a.runs_done, 0) as runs_done,
@@ -211,10 +211,309 @@ pub async fn jobs_for(conn: &mut Conn, skill: i64) -> Result<Vec<CheckJobRow>> {
 pub async fn open_checks(conn: &mut Conn, skill: i64) -> Result<Vec<(i64, i64)>> {
     Ok(sqlx::query_as(
         "select c.id, c.part from checks c join parts p on p.id = c.part
-          where p.skill = ? and c.state in ('waiting', 'running') order by c.id",
+          where p.skill = ? and c.state in ('waiting', 'running', 'judging') order by c.id",
     )
     .bind(skill)
     .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// A check in a part's batch, with what its runs showed
+/// (research/checks-design-round-two.md).
+#[derive(Debug, Clone, Default, PartialEq, sqlx::FromRow)]
+pub struct Ran {
+    pub id: i64,
+    pub part: i64,
+    pub task: i64,
+    pub batch: i64,
+    /// `screen` or `pair`, or `first` from before.
+    pub kind: String,
+    /// `waiting`, `running`, `judging`, `done`, `failed` or `stopped`.
+    pub state: String,
+    /// What it showed, once done.
+    pub verdict: Option<String>,
+    pub already: Option<bool>,
+    pub agent: Option<String>,
+    pub with_run: Option<String>,
+    pub without_run: Option<String>,
+    pub with_followed: Option<bool>,
+    pub without_followed: Option<bool>,
+    pub with_broke: Option<bool>,
+    pub without_broke: Option<bool>,
+    pub with_tokens: Option<i64>,
+    pub without_tokens: Option<i64>,
+    pub with_loaded: Option<bool>,
+    pub without_loaded: Option<bool>,
+    pub with_diff: Option<String>,
+    pub without_diff: Option<String>,
+    pub judge_first: Option<String>,
+    pub judge_second: Option<String>,
+}
+
+const RAN: &str = "select id, part, task, batch, kind, state, verdict, already, agent, with_run,
+     without_run, with_followed, without_followed, with_broke, without_broke, with_tokens,
+     without_tokens, with_loaded, without_loaded, with_diff, without_diff, judge_first,
+     judge_second from checks";
+
+/// Asks for a check in a part's batch: a `screen` or a `pair`, with whether
+/// the code at the task's start already does what the part says. Its id.
+pub async fn ask_run(
+    conn: &mut Conn,
+    part: i64,
+    task: i64,
+    batch: i64,
+    kind: &str,
+    already: Option<bool>,
+) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "insert into checks (part, task, batch, kind, already, asked_at)
+         values (?, ?, ?, ?, ?, ?) returning id",
+    )
+    .bind(part)
+    .bind(task)
+    .bind(batch)
+    .bind(kind)
+    .bind(already)
+    .bind(now())
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+pub async fn ran(conn: &mut Conn, id: i64) -> Result<Option<Ran>> {
+    Ok(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{RAN} where id = ?")))
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
+}
+
+/// The checks in a part's batch, the earliest first, those stopped left out.
+pub async fn batch(conn: &mut Conn, part: i64, batch: i64) -> Result<Vec<Ran>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{RAN} where part = ? and batch = ? and state != 'stopped' order by id"
+    )))
+    .bind(part)
+    .bind(batch)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Names a check's runs, once: the run with the part, when there is one,
+/// and the run without it. Asking again keeps the first names.
+pub async fn name_runs(conn: &mut Conn, id: i64, with: Option<&str>, without: &str) -> Result<()> {
+    sqlx::query(
+        "update checks set with_run = ?, without_run = ?
+          where id = ? and with_run is null and without_run is null",
+    )
+    .bind(with)
+    .bind(without)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// A check's runs were prepared, for an agent: it's running.
+pub async fn prepared(conn: &mut Conn, id: i64, agent: &str) -> Result<()> {
+    sqlx::query(
+        "update checks set agent = ?,
+                state = case when state = 'waiting' then 'running' else state end
+          where id = ?",
+    )
+    .bind(agent)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// What one run of a check showed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunRead {
+    pub followed: Option<bool>,
+    pub broke: bool,
+    pub tokens: Option<i64>,
+    pub loaded: Option<bool>,
+    pub diff: String,
+}
+
+/// Keeps what a check's run showed: `with` for the run with the part.
+pub async fn run_read(conn: &mut Conn, id: i64, with: bool, r: &RunRead) -> Result<()> {
+    let sql = if with {
+        "update checks set with_followed = ?, with_broke = ?, with_tokens = ?, with_loaded = ?,
+                with_diff = ? where id = ?"
+    } else {
+        "update checks set without_followed = ?, without_broke = ?, without_tokens = ?,
+                without_loaded = ?, without_diff = ? where id = ?"
+    };
+    sqlx::query(sql)
+        .bind(r.followed)
+        .bind(r.broke)
+        .bind(r.tokens)
+        .bind(r.loaded)
+        .bind(&r.diff)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The runs are read, and a blind judge is asked about them.
+pub async fn judging(conn: &mut Conn, id: i64) -> Result<()> {
+    sqlx::query(
+        "update checks set state = 'judging' where id = ? and state in ('waiting', 'running')",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// What the blind judge answered: `first` with the run with the part as A,
+/// `second` with it as B.
+pub async fn judge_said(conn: &mut Conn, id: i64, first: bool, does: &str) -> Result<()> {
+    let sql = if first {
+        "update checks set judge_first = ? where id = ?"
+    } else {
+        "update checks set judge_second = ? where id = ?"
+    };
+    sqlx::query(sql)
+        .bind(does)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Whether each run did what the part says, as the judge said it, both
+/// orders agreeing.
+pub async fn followed(
+    conn: &mut Conn,
+    id: i64,
+    with: Option<bool>,
+    without: Option<bool>,
+) -> Result<()> {
+    sqlx::query("update checks set with_followed = ?, without_followed = ? where id = ?")
+        .bind(with)
+        .bind(without)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// What a check showed: it's done.
+pub async fn showed(conn: &mut Conn, id: i64, shown: &str) -> Result<()> {
+    sqlx::query(
+        "update checks set state = 'done', verdict = ?, done_at = ?
+          where id = ? and state in ('waiting', 'running', 'judging')",
+    )
+    .bind(shown)
+    .bind(now())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Runs of the agent checks took since a time: one for each screen and
+/// two for each pair asked for, those stopped before they were done left
+/// out; and for a check still going, at least `reserve`, the most it can
+/// take, so the week's runs it may need are kept for it.
+pub async fn runs_since(conn: &mut Conn, since: i64, reserve: i64) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "select coalesce(sum(r), 0) from (
+           select case when p.state = 'running' and p.batch = c.batch
+                       then max(sum(case c.kind when 'screen' then 1 else 2 end), ?2)
+                       else sum(case c.kind when 'screen' then 1 else 2 end) end as r
+             from checks c join parts p on p.id = c.part
+            where c.asked_at >= ?1 and c.state != 'stopped'
+            group by c.part, c.batch
+           union all
+           select ?2 from parts p
+            where p.state = 'running' and p.batch >= ?1
+              and not exists (select 1 from checks c
+                               where c.part = p.id and c.batch = p.batch and c.state != 'stopped')
+         )",
+    )
+    .bind(since)
+    .bind(reserve)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// What one of a part's checks decided.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Decided {
+    pub id: i64,
+    pub part: i64,
+    pub batch: i64,
+    pub body_hash: String,
+    pub verdict: String,
+    pub line: String,
+    pub used: Option<String>,
+    pub partial: Option<String>,
+    pub tasks: i64,
+    pub at: i64,
+}
+
+const DECIDED: &str = "select id, part, batch, body_hash, verdict, line, used, partial, tasks, at from check_verdicts";
+
+/// Keeps what a part's check decided.
+pub async fn decided(conn: &mut Conn, d: &Decided) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "insert into check_verdicts (part, batch, body_hash, verdict, line, used, partial, tasks, at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning id",
+    )
+    .bind(d.part)
+    .bind(d.batch)
+    .bind(&d.body_hash)
+    .bind(&d.verdict)
+    .bind(&d.line)
+    .bind(&d.used)
+    .bind(&d.partial)
+    .bind(d.tasks)
+    .bind(now())
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// The latest a part's checks decided, at the text it has now.
+pub async fn latest_decided(
+    conn: &mut Conn,
+    part: i64,
+    body_hash: &str,
+) -> Result<Option<Decided>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{DECIDED} where part = ? and body_hash = ? order by at desc, id desc limit 1"
+    )))
+    .bind(part)
+    .bind(body_hash)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// Every decision of a part's checks at the text it has now.
+pub async fn all_decided(conn: &mut Conn, part: i64, body_hash: &str) -> Result<Vec<Decided>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{DECIDED} where part = ? and body_hash = ? order by at, id"
+    )))
+    .bind(part)
+    .bind(body_hash)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// The latest check decided, of any part still in a skill: what home and
+/// the hand-over tell.
+pub async fn latest_of_all(conn: &mut Conn) -> Result<Option<Decided>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{DECIDED} where part in (select id from parts where removed_at is null)
+                    and body_hash = (select body_hash from parts where id = part)
+          order by at desc, id desc limit 1"
+    )))
+    .fetch_optional(&mut *conn)
     .await?)
 }
 

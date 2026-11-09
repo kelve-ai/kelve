@@ -206,7 +206,7 @@ async fn compare(
 pub async fn compared(app: &Shared, handover: i64, head: &str, edits: &[i64]) -> ApiResult<()> {
     let mut conn = app.db.acquire().await?;
     store::compared_head(&mut conn, handover, head).await?;
-    store::kept_at(&mut conn, handover, head).await?;
+    store::kept_at(&mut conn, handover, head, !edits.is_empty()).await?;
     for id in edits {
         store::unlearn(&mut conn, *id).await?;
     }

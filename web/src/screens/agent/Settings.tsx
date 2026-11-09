@@ -130,7 +130,7 @@ function ChecksSection({ example }: { example?: boolean }) {
         <Opt title="Runs a week, at most" what={`${s.checksThisWeek} of ${s.checksAWeek} used this week.`}>
           <Segmented
             label="Runs a week, at most"
-            options={['10', '20', '40'].map((n) => ({ value: n, label: n }))}
+            options={['20', '40', '80'].map((n) => ({ value: n, label: n }))}
             value={String(s.checksAWeek)}
             onChange={(n) => void set({ checksAWeek: Number(n) })}
           />

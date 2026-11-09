@@ -1,7 +1,7 @@
 // Your skills: none yet, then one written by hand; a skill's page, written in
 // place and saved as you type, with what's wrong said before anything's
-// saved; checking new parts on past work, the stand-in agent redoing it with
-// each part and without and saying how far it's got. Past work is put in the
+// saved; checking new parts on past work, kelve preparing each run and the
+// stand-in agent doing it with each part and without, saying how far it's got. Past work is put in the
 // store as kelve's agent loop keeps it.
 
 import { execFileSync } from 'node:child_process'
@@ -52,6 +52,10 @@ function pastTask(request: string) {
   sql(`insert into past_tasks (request, root, start, kept, at) values (${q(request)}, ${q(root)}, ${q(start)}, ${q(kept)}, ${Date.now()})`)
 }
 
+/** Lets checks take up to `runs` runs a week, as the person would in Settings: a check takes up to 13. */
+const runsAWeek = (page: Page, runs: number) =>
+  page.evaluate((n) => fetch('/api/settings/agent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ checksAWeek: n }) }).then((r) => r.json()), runs)
+
 /** The note beside a part's heading, in the margin. */
 const note = (page: Page, heading: string) => page.locator(`.sk-margin .sk-note[data-heading="${heading.toLowerCase()}"]`)
 
@@ -100,6 +104,7 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   const name = fresh('style')
   skill(name, 'Style', ['### Errors are one enum\nWith a message for each.', '### Never unwrap outside tests\nReturn the error instead.'])
   await signIn(page)
+  await runsAWeek(page, 80)
   await page.goto('/#/skills')
   await page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: 'Style' }).click()
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Style')
@@ -142,11 +147,13 @@ test('new parts are checked on past work, as your agent redoes it with each and 
   const name = fresh('checked')
   skill(name, 'Checked', ['### Comment what the code is for\nSo the next person knows.', '### Keep functions short\nSo each does one thing.'])
   await signIn(page)
-  pastTask('Add a main that does nothing yet.')
+  await runsAWeek(page, 80)
+  // Four tasks where the parts apply: enough to show a change.
+  for (const i of [1, 2, 3, 4]) pastTask(`Add main ${i}, that does nothing yet.`)
   await page.goto(`/#/skills/${name}`)
   await page.getByRole('button', { name: 'Check 2 new parts' }).click()
   const dialog = page.getByRole('dialog', { name: 'Check 2 new parts of Checked?' })
-  await expect(dialog).toContainText(/About \d+ runs of your agent\./)
+  await expect(dialog).toContainText(/At most \d+ runs of your agent, often fewer\./)
   await expect(dialog).toContainText('Comment what the code is for')
   await dialog.getByRole('button', { name: 'Check them' }).click()
   // Asked for, and nothing's started: it says so until an agent takes it.
@@ -170,11 +177,11 @@ test('new parts are checked on past work, as your agent redoes it with each and 
     'Checking “Comment what the code is for” on past work',
     'Checking “Keep functions short” on past work',
   ])
-  await expect(note(page, 'Keep functions short')).toContainText('Works')
-  // Better on the task above, whose kept lines are the run with the skill's; on a
-  // past task an earlier test handed over, the run with it comes no closer to
-  // what was kept than the run without, so that one makes no difference.
-  await expect(note(page, 'Keep functions short')).toContainText(/Better on \d+ of \d+ past tasks?/)
+  // Each run was prepared by kelve, and "run" by the stand-in from the skill
+  // installed in its own home: with the part, it follows it; without, it doesn't.
+  await expect(note(page, 'Keep functions short')).toContainText('Changes what your agent does')
+  await expect(note(page, 'Keep functions short')).toContainText(/on 4 of 4 past tasks/)
+  await expect(note(page, 'Comment what the code is for')).toContainText('Changes what your agent does')
   await expect(page.locator('.sk-running')).toHaveCount(0)
 })
 

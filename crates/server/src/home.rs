@@ -306,7 +306,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     }
     // New parts, when checks wait for the person's yes.
     if let Some((skill, n)) = unchecked.first() {
-        let runs = n * 2 * crate::skill_checks::TASKS;
+        let runs = n * crate::skill_checks::RUNS_A_PART;
         nexts.push(make(
             format!("check:{skill}:{n}"),
             HomeAskKind::Check,
@@ -316,8 +316,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
                 if *n == 1 { "part" } else { "parts" }
             ),
             format!(
-                "I redo {} of your past tasks, with and without {}: about {runs} runs, when I’m next free. Your own work isn’t touched.",
-                crate::skill_checks::TASKS,
+                "I redo your past tasks where {} applies, with it and without: about {runs} runs, often fewer, when I’m next free. Your own work isn’t touched.",
                 if *n == 1 { "it" } else { "each part" }
             ),
             Some(format!("skills/{skill}")),
@@ -558,7 +557,9 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
                     match e.verdict.as_str() {
                         "works" => "Works",
                         "no_difference" => "Changed nothing",
-                        _ => "Failed",
+                        "failed" => "Failed",
+                        v => kelve_core::views::CheckVerdict::of(v)
+                            .map_or("Checked", kelve_core::views::CheckVerdict::words),
                     }
                 ),
             ),

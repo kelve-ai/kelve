@@ -3,6 +3,7 @@
 //! no builds, no hooks, no git (it reads git's files itself), nothing a
 //! repo configures to run. Every secret is masked as a file is read.
 
+pub mod copy;
 pub mod git;
 pub mod read;
 pub mod walk;

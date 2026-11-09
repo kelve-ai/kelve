@@ -364,7 +364,7 @@ fn kind_property() -> Value {
     json!({
         "type": "string",
         "enum": kelve_core::instructions::NAMES,
-        "description": "Only a job of this kind: learn, learning from what the person corrected; compare, checking a part of their skills; research; explain; debrief; or draw. Leave it out for the next in kelve's order.",
+        "description": "Only a job of this kind: learn, learning from what the person corrected; compare, a check's runs of a part of their skills; signal, what shows a part in code; judge, a check's blind judge; research; explain; debrief; or draw. Leave it out for the next in kelve's order.",
     })
 }
 

@@ -86,6 +86,15 @@ pub async fn moment(
         return Ok(Json(MomentOut::default()));
     }
     let agent = m.agent.as_deref().unwrap_or_default().trim();
+    // A check's run, or the jobs session building one or reading it: never
+    // the person's work, and nothing to hand over.
+    if crate::check_runs::inside(&app, Path::new(&m.cwd))
+        || m.file
+            .as_deref()
+            .is_some_and(|f| crate::check_runs::inside(&app, Path::new(f)))
+    {
+        return Ok(Json(MomentOut::default()));
+    }
     // It handed work over in kelve: kept for its session, and nothing more.
     if m.what == "opened" {
         kept(&app, session, "opened", agent).await?;

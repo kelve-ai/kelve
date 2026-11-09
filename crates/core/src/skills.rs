@@ -15,6 +15,10 @@
 //! and what its checks found are kept in kelve's store, never in the file.
 
 pub mod compare;
+pub mod runs;
+pub mod signal;
+pub mod tasks;
+pub mod verdict;
 pub mod work;
 
 use std::collections::{BTreeSet, HashSet};

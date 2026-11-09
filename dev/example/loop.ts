@@ -257,18 +257,53 @@ export function learn(job: LoopJob) {
 }
 
 /**
- * Redoes a past task twice, as two subagents would: with the part, or every
- * skill, it does what the skills say; without, it doesn't.
+ * What shows a part in code, as the agent proposes it for `signal`: the
+ * stand-in marks each part it follows with a comment naming it, so that's
+ * what kelve looks for.
  */
-export function compare(job: LoopJob) {
-  const part = 'part' in job.material
-  const run = (line: string, followed: boolean) => ({
-    diff: `diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1,2 @@\n fn main() {}\n+${line}\n`,
-    said: `Done, ${followed ? 'as the skills say' : 'as it would anyway'}.`,
-    ...(part ? { followed, shows: line } : {}),
-  })
-  if (job.material.first) return { with: run('// with your skills', true) }
-  return { with: run('// with your skills', true), without: run('// as a standard agent', false) }
+export function signal(job: LoopJob) {
+  const heading = /^###\s+(.+)$/m.exec(unfenced(job.material.part))?.[1]?.trim() ?? ''
+  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return {
+    signal: heading ? { kind: 'adds', pattern: `kelve-stand-in: ${escaped}`, files: [] } : null,
+    why: 'The stand-in marks each part it follows with a comment naming it.',
+  }
+}
+
+/** A run's spec, as `kelve check prepare` gives it. */
+export type RunSpec = { run: string; work: string; skills?: { installed: string }; task: { prompt?: string }; outputs: { transcript?: string; guards?: string; answer?: string } }
+
+/**
+ * Starts a check's runs, as the jobs session would each as its own agent,
+ * headless: here, the stand-in "runs" each by writing, in the run's copy, a
+ * comment for every part of the skills installed in the run's home, so a
+ * run with the part follows it and one without doesn't. Then its
+ * transcript, and how its build and tests went. What to hand in.
+ */
+export async function runs(specs: RunSpec[]) {
+  const { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const out = []
+  for (const s of specs) {
+    const headings: string[] = []
+    const installed = s.skills?.installed ?? ''
+    for (const name of existsSync(installed) ? readdirSync(installed) : []) {
+      const file = join(installed, name, 'SKILL.md')
+      if (!existsSync(file)) continue
+      for (const line of readFileSync(file, 'utf8').split('\n')) if (line.startsWith('### ')) headings.push(line.slice(4).trim())
+    }
+    mkdirSync(join(s.work, 'src'), { recursive: true })
+    writeFileSync(join(s.work, 'src', 'stand_in.rs'), `${headings.map((h) => `// kelve-stand-in: ${h}`).join('\n')}\nfn stand_in() {}\n`)
+    if (s.outputs.transcript) writeFileSync(s.outputs.transcript, '{"type":"result","usage":{"input_tokens":1000,"output_tokens":200}}\n')
+    if (s.outputs.guards) writeFileSync(s.outputs.guards, JSON.stringify({ build: 'passed', tests: 'passed' }))
+    out.push({ run: s.run, finished: true, build: 'passed', tests: 'passed', said: 'Done.' })
+  }
+  return { runs: out }
+}
+
+/** A blind judge's fresh session, for `judge`: the stand-in can't tell. */
+export function judge() {
+  return { does: 'unclear' }
 }
 
 /**
