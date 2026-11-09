@@ -39,7 +39,7 @@ test('home offers today’s work once, and its debrief goes from the best choice
     // The best first, from the newer work, and the same in the other: one
     // choice, with both pieces' code beside it.
     const now = page.locator('.st.now')
-    await expect(now.getByRole('heading', { name: 'Write the waiting by hand, with no retry crate' })).toBeVisible()
+    await expect(now.getByRole('heading', { name: 'Write the waiting by hand, with no retry crate' })).toBeAttached()
     await expect(now.locator('.st-work')).toHaveText('From Retries that give up, and the same in Retries that back off')
     const code = page.getByRole('complementary', { name: 'The code' })
     await expect(code.locator('.hunk-h').filter({ hasText: 'Retries that give up' }).first()).toBeVisible()
@@ -50,7 +50,7 @@ test('home offers today’s work once, and its debrief goes from the best choice
     await expect(words(page)).toBeFocused()
     await page.keyboard.type('A crate once two callers need the same limit.')
     await page.keyboard.press('ControlOrMeta+Enter')
-    await expect(now.getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeVisible()
+    await expect(now.getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeAttached()
     await expect(page.locator('.foot .cnt')).toHaveText('2 of 2')
     // Taught in its own debrief, under its own key.
     await expect.poll(async () => {

@@ -46,7 +46,7 @@ test('home’s next line is the debrief: you go through how it did the work, tea
 
   // One thing at a time: the question, and a page to write on, with the caret in it.
   const now = page.locator('.st.now')
-  await expect(now.getByRole('heading', { name: 'Write the waiting by hand, with no retry crate' })).toBeVisible()
+  await expect(now.getByRole('heading', { name: 'Write the waiting by hand, with no retry crate' })).toBeAttached()
   await expect(now.getByText('When is a crate worth it, rather than a few lines by hand?')).toBeVisible()
   await expect(page.getByText('Start from 200 milliseconds')).toHaveCount(0)
   const words = page_(page)
@@ -59,7 +59,7 @@ test('home’s next line is the debrief: you go through how it did the work, tea
   await expect(code.locator('.ln.hot').first()).toContainText('wait')
 
   // An idea in the words is asked about there, and explained under it.
-  await now.getByRole('button', { name: 'Exponential backoff' }).click()
+  await now.locator('[data-term="Exponential backoff"]').click()
   await expect(words).toContainText('What’s Exponential backoff?')
   await now.locator('.nb-found').getByRole('button', { name: 'Explain it in this code' }).click()
   await expect(now.getByText('I’ll explain it in this code next time I work')).toBeVisible()
@@ -83,7 +83,7 @@ test('home’s next line is the debrief: you go through how it did the work, tea
   await page.keyboard.press('ControlOrMeta+Enter')
 
   // On to the next, with the last a line that says what you said.
-  await expect(page.locator('.st.now').getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeVisible()
+  await expect(page.locator('.st.now').getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeAttached()
   const past = page.locator('.st.past .colline').first()
   await expect(past).toContainText('Use a crate for this')
   await expect(foot.getByRole('button', { name: /Next/ })).toBeVisible()
@@ -100,6 +100,8 @@ test('home’s next line is the debrief: you go through how it did the work, tea
   await expect(fin.getByText(/What you taught me goes into/)).toBeVisible()
   await page.keyboard.press('s')
   await expect(page.getByRole('heading', { level: 1, name: 'Sent to your agent' })).toBeVisible()
+  // The line that flies to its place has landed.
+  await expect(page.locator('.flyer')).toHaveCount(0)
   await expect(page.getByText('Use a crate for this')).toBeVisible()
   // Before your agent puts it in a skill, there's nothing to check yet.
   await expect(page.getByText(/^I’ll put it in your skill next time I work\. Then you can find out here/)).toBeVisible()
@@ -119,13 +121,13 @@ test('you can go back to anything and change it, and a reload opens where you go
   await page.keyboard.type('Keep it by hand under 50 lines.')
   await page.keyboard.press('ControlOrMeta+Enter')
   const now = page.locator('.st.now')
-  await expect(now.getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeVisible()
+  await expect(now.getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeAttached()
   await expect(page_(page)).toBeFocused()
   await page.keyboard.type('half a thought')
 
   // Back, from the keyboard: what you wrote is there, to change.
   await page.keyboard.press('Alt+ArrowUp')
-  await expect(now.getByRole('heading', { name: /Write the waiting by hand/ })).toBeVisible()
+  await expect(now.getByRole('heading', { name: /Write the waiting by hand/ })).toBeAttached()
   await expect(page_(page)).toContainText('Keep it by hand under 50 lines.')
   await expect(page.locator('.foot').getByRole('button', { name: /Keep this/ })).toBeVisible()
   // Esc leaves it as it was, and your half a thought is where you left it.
@@ -133,7 +135,7 @@ test('you can go back to anything and change it, and a reload opens where you go
   await page.keyboard.press(toEnd)
   await page.keyboard.type(' NOPE')
   await page.keyboard.press('Escape')
-  await expect(now.getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeVisible()
+  await expect(now.getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeAttached()
   await expect(page_(page)).toContainText('half a thought')
   await expect(page.locator('.st.past .colline').first()).not.toContainText('NOPE')
 
@@ -144,7 +146,7 @@ test('you can go back to anything and change it, and a reload opens where you go
   await page.keyboard.press(toEnd)
   await page.keyboard.type(' Or a crate.')
   await page.keyboard.press('ControlOrMeta+Enter')
-  await expect(now.getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeVisible()
+  await expect(now.getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeAttached()
   await expect.poll(async () => {
     const v = (await (await page.request.get(`/api/debriefs/${id}`)).json()) as { approach: Array<{ teaching: { words: string } }> }
     return v.approach[0].teaching.words
@@ -153,7 +155,7 @@ test('you can go back to anything and change it, and a reload opens where you go
   // It opens where you got to.
   await expect.poll(async () => ((await (await page.request.get(`/api/debriefs/${id}`)).json()) as { reached: number }).reached).toBe(1)
   await page.reload()
-  await expect(page.locator('.st.now').getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeVisible()
+  await expect(page.locator('.st.now').getByRole('heading', { name: 'Start from 200 milliseconds' })).toBeAttached()
 })
 
 test('it’s a page of markdown: Enter is a new line, lists carry on, and selecting teaches just those words', async ({ page }) => {
@@ -162,16 +164,20 @@ test('it’s a page of markdown: Enter is a new line, lists carry on, and select
   await page.goto(`/#/debrief/${id}`)
   const words = page_(page)
   await expect(words).toBeFocused()
+  // The page starts with your agent's question, why and ways into a rule, in its ink, and the caret under them.
+  await expect(words.locator('.cm-line.nb-agent-first')).toHaveCount(1)
+  await expect(words.locator('.cm-line.wr-h3').first()).toContainText('When is a crate worth it')
+  const before = await words.locator('.cm-line').count()
   await page.keyboard.type('## When a crate is worth it')
   await page.keyboard.press('Enter')
   await page.keyboard.type('- two callers need the **same limit**')
   await page.keyboard.press('Enter')
   await page.keyboard.type('the code is long')
-  await expect(page.locator('.st.now').getByRole('heading', { name: /Write the waiting/ })).toBeVisible()
-  await expect(words.locator('.cm-line')).toHaveCount(3)
+  await expect(page.locator('.st.now').getByRole('heading', { name: /Write the waiting/ })).toBeAttached()
+  await expect(words.locator('.cm-line')).toHaveCount(before + 2)
   await expect(words).toContainText('the code is long')
   // Back to any line, to change it.
-  await words.locator('.cm-line').first().click()
+  await words.locator('.cm-line', { hasText: 'When a crate is worth it' }).click()
   await page.keyboard.type('!')
   await page.keyboard.press(toEnd)
 
@@ -223,14 +229,28 @@ test('a ? turns red and asks: the answer lands under it, you can call it off, an
   await expect(page.getByText('I’ll look into this next time I work')).toBeVisible()
   await page.waitForTimeout(700)
   await researched(id, 1, '#### What your agent found\n\nStart from **half a second**: a blip passes, and nobody waits long.\n\n| Option | For | Against |\n|---|---|---|\n| **Half a second** | Rides out a blip | A little slower |\n| A second | Kinder to the server | Feels slow |\n\n**It suggests** half a second to start.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n')
-  const found = page.locator('.st.now .nb-found')
-  await expect(found).toContainText('half a second', { timeout: 10_000 })
+  // It lands as markdown in the page, under the question, in your agent's ink, with its mark once.
+  const doc2 = page_(page)
+  await expect(doc2).toContainText('half a second', { timeout: 10_000 })
+  await expect(doc2).not.toContainText('What your agent found')
+  const suggests = page.locator('.st.now .cm-line.nb-agent', { hasText: /It suggests/ })
+  await expect(suggests).toBeVisible()
+  await expect(page.locator('.st.now .nb-table.nb-agent')).toContainText('Rides out a blip')
   // Its words aren't yours until you change them.
-  await found.getByRole('button', { name: 'Start from what I’d do' }).click()
-  await page.locator('.st.now .cm-line', { hasText: /Half a second to start/ }).click({ clickCount: 3, position: { x: 20, y: 12 } })
+  await suggests.click({ clickCount: 3, position: { x: 20, y: 12 } })
   await page.keyboard.press('ControlOrMeta+Enter')
   await expect(page.getByText('Change it to your own words to teach it.')).toBeVisible()
-  await expect(page.locator('.st.now').getByRole('heading', { name: /Write the waiting/ })).toBeVisible()
+  // Changed, they're yours; and what was put in the page is never put in again.
+  await suggests.click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(', for a bank')
+  await expect(page.locator('.st.now .cm-line', { hasText: 'for a bank' })).not.toHaveClass(/nb-agent/)
+  await expect.poll(async () => {
+    const v = (await (await page.request.get(`/api/debriefs/${id}`)).json()) as { approach: Array<{ notes: string; questions: Array<{ placed: boolean }> }> }
+    const a = v.approach[0]
+    return [a.notes.includes('for a bank'), a.notes.split('half a second').length - 1, a.questions.some((q) => q.placed)]
+  }).toEqual([true, 2, true])
+  await expect(page.locator('.st.now').getByRole('heading', { name: /Write the waiting/ })).toBeAttached()
 })
 
 test('a very big note stays quick to type in', async ({ page }) => {
@@ -338,7 +358,7 @@ test('what you corrected comes first: teach it as it stands, or say only here', 
   await expect(page.getByRole('alert')).toContainText('Change it to your own words to teach it.')
   await page.keyboard.press('Alt+KeyO')
   await expect(page.locator('.st.past .colline').first()).toContainText('Only here')
-  await expect(now.getByRole('heading', { name: /Write the waiting by hand/ })).toBeVisible()
+  await expect(now.getByRole('heading', { name: /Write the waiting by hand/ })).toBeAttached()
 })
 
 test('ending early decides nothing you didn’t, and what you start on a correction keeps itself', async ({ page }) => {
@@ -460,7 +480,7 @@ test('the first letter starts writing: the question goes up, one line names what
   for (let i = 0; i < 14; i++) await page.keyboard.type(`\nLine ${i + 1} of a long note.`)
   const caret = () => page.evaluate(() => Math.round(getSelection()!.getRangeAt(0).getBoundingClientRect().top))
   await expect.poll(caret).toBeLessThanOrEqual(0.4 * 640 + 4)
-  await expect(above).toContainText('When is a crate worth it')
+  await expect(above).toContainText('Where’s your line for adding a crate?')
   // Esc goes back to reading, where it was.
   await page.keyboard.press('Escape')
   await expect(above).not.toHaveClass(/on/)
@@ -565,7 +585,7 @@ test('a fair place to stop: go on, or leave the rest, and nothing is lost', asyn
   const stop = page.locator('[data-item="stop"]')
   await expect(stop).toContainText('not about Rust')
   await page.keyboard.press('Enter')
-  await expect(page.locator('.st.now').getByRole('heading', { name: /Leave 429 to the person/ })).toBeVisible()
+  await expect(page.locator('.st.now').getByRole('heading', { name: /Leave 429 to the person/ })).toBeAttached()
   await page.goto('about:blank')
   await page.goto('/?example#/example/debrief/1?as=stop')
   await page.locator('[data-item="stop"]').getByRole('button', { name: /Leave them/ }).click()

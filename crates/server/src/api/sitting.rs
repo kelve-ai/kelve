@@ -105,7 +105,7 @@ pub async fn keep_notes(
     _me: Me,
     Json(i): Json<NotesIn>,
 ) -> ApiResult<Json<()>> {
-    sitting::keep_notes(&app, &i.title, &i.markdown).await?;
+    sitting::keep_notes(&app, &i.title, &i.markdown, &i.placed).await?;
     Ok(Json(()))
 }
 

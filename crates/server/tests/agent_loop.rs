@@ -196,6 +196,7 @@ Five tries [cover a minute of waiting](src/retry.rs:1-5), which most outages are
 - could have: the backoff crate
 - rests on: Jitter
 - ask: When is a crate worth it, rather than a few lines by hand?
+- mistake: doing it the other way next time, with no rule?
 
 [A few lines](src/retry.rs:1-5) do the whole job, and no new dependency comes with them, which the project would have to keep up with.
 

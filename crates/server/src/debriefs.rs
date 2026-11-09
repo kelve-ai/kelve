@@ -567,6 +567,7 @@ async fn shown(app: &Shared, id: i64, opened: bool) -> ApiResult<DebriefView> {
                         state: answer_state(&r.state),
                         markdown: r.answer.clone().filter(|_| r.state == "ready"),
                         suggests: suggests(r.answer.as_deref()),
+                        placed: r.placed_at.is_some(),
                     })
                     .collect()
             },
@@ -585,6 +586,7 @@ async fn shown(app: &Shared, id: i64, opened: bool) -> ApiResult<DebriefView> {
                 .collect(),
             teaching,
             ask: d.ask.clone(),
+            hints: d.hints.clone(),
             code: first
                 .map(|f| code_of(f, file, d.from == Origin::Edit || l.yours.contains(&f.path)))
                 .unwrap_or_default(),
@@ -1259,7 +1261,13 @@ const MOST_NOTES: usize = 100_000;
 /// choice's title: it stays theirs when the debrief's sent or rewritten, even
 /// if the choice is gone. Secrets are masked here as everywhere, and it goes
 /// to no job and no service.
-pub async fn keep_notes(app: &Shared, id: i64, title: &str, markdown: &str) -> ApiResult<()> {
+pub async fn keep_notes(
+    app: &Shared,
+    id: i64,
+    title: &str,
+    markdown: &str,
+    placed: &[i64],
+) -> ApiResult<()> {
     if markdown.chars().count() > MOST_NOTES {
         return Err(ApiError::bad_request(format!(
             "That's too long to keep. Say it in at most {MOST_NOTES} characters."
@@ -1286,6 +1294,7 @@ pub async fn keep_notes(app: &Shared, id: i64, title: &str, markdown: &str) -> A
         &kelve_core::redact::redact(markdown),
     )
     .await?;
+    store::place_research(&mut conn, id, placed).await?;
     Ok(())
 }
 

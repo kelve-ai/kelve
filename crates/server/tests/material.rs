@@ -182,6 +182,7 @@ A call that fails because the network dropped [now tries again](src/retry.rs:{li
 - rests on: Exponential backoff
 - skill: everywhere
 - ask: When is a crate worth it, rather than a few lines by hand?
+- mistake: doing it the other way next time, with no rule?
 
 [A few lines](src/retry.rs:{lines}) do the whole job, and no new dependency comes with them, which the project would have to keep up with.
 

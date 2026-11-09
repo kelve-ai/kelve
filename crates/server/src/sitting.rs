@@ -790,7 +790,12 @@ pub async fn forget_question(app: &Shared, n: u32, research: i64) -> ApiResult<(
     debriefs::forget_question(app, d, own, research).await
 }
 
-pub async fn keep_notes(app: &Shared, title: &str, markdown: &str) -> ApiResult<()> {
+pub async fn keep_notes(
+    app: &Shared,
+    title: &str,
+    markdown: &str,
+    placed: &[i64],
+) -> ApiResult<()> {
     let t = today(app).await?;
     let v = view_of(app, &t).await?;
     let a = v
@@ -801,7 +806,7 @@ pub async fn keep_notes(app: &Shared, title: &str, markdown: &str) -> ApiResult<
             ApiError::not_found("That isn’t in today’s debrief any more. Reload the page.")
         })?;
     let (d, _, own) = choice_at(&t, &v, a.n)?;
-    debriefs::keep_notes(app, d, &own, markdown).await
+    debriefs::keep_notes(app, d, &own, markdown, placed).await
 }
 
 pub async fn explain(app: &Shared, idea: &str) -> ApiResult<()> {

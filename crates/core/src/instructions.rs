@@ -43,9 +43,9 @@ pub const NAMES: [&str; 6] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, COMPARE, DRAW];
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
     Some(match name {
-        DEBRIEF => yours(DEBRIEF, 8, debrief()),
+        DEBRIEF => yours(DEBRIEF, 9, debrief()),
         LEARN => yours(LEARN, 3, learn()),
-        RESEARCH => yours(RESEARCH, 3, research()),
+        RESEARCH => yours(RESEARCH, 4, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
         COMPARE => yours(COMPARE, 2, compare()),
         DRAW => yours(DRAW, 2, draw()),
@@ -125,17 +125,20 @@ When a download fails because of the network or the server, fetch now [tries aga
 - could have: used the backoff crate; used tokio-retry
 - rests on: Exponential backoff
 - skill: rust
-- ask: When is a crate worth it, rather than a few lines by hand?
+- ask: I wrote 20 lines rather than add a crate. Where's your line?
+- mistake: adding a crate for what a loop does? Next time I'd as likely add `backoff`.
+- default: how many lines before a crate earns its place? This was [20](src/retry.rs:12-30).
+- step: should I look in `Cargo.toml` for one first? I didn't.
 
-**The whole of it is [20 lines](src/retry.rs:12-30)**, and the project adds no dependency it can do without.
-
-It uses [[exponential backoff]], which matters most when a server is struggling.
+**I wrote the waiting by hand**, [20 lines](src/retry.rs:12-30), rather than add `backoff`. It uses [[exponential backoff]].
 
 ### Retry only timeouts and server errors, not 4xx
 - lines: src/fetch.rs 59-66
 - could have: retried every failure; retried 429 too
 - rests on: HTTP status codes, Idempotence
-- ask: Which failures are worth trying again?
+- ask: I don't retry a 429. Which failures would you have me try again?
+- mistake: treating a busy server's 429 as a wrong request?
+- default: which status codes to retry, as [here](src/fetch.rs:59-66)?
 
 **Timeouts and server errors often clear up by themselves.** A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
 
@@ -150,19 +153,21 @@ It uses [[exponential backoff]], which matters most when a server is struggling.
 
 - title: what the work did, in a few words, at most 100 characters.
 - What it did: at most three sentences on what's different now, for someone who uses it. Not a list of files: kelve counts them. Nobody is asked to judge this: it's there to say what happened, and to lead to the code.
-- How it went about it: the calls you made that someone who knows the field would have a view on, because this is where the person can teach you something for next time: why this library, data structure, migration, table, algorithm, service or technology, and not another; and how you made it behave, where a capable person could have gone another way and no skill or project instruction said which. Not what anyone would do. The one most worth their time first, then in order of how much the person could teach you: they go through them one at a time, and may stop after a few. Usually one to four, and none for small work: leave the section out. Each is a `###` heading that says what it chose, as a sentence; then its fields, a line each; then a blank line, and why, in plain words someone new to it can follow. The fields:
+- How it went about it: the calls you made that could become a rule for your next work, because this is where the person teaches you. A rule changes your work only when it tells you something you wouldn't do on your own, so choose, in this order: where the person would likely have gone another way than you did; where you could as easily have gone the other way, and might next time; where the same call comes up again in this kind of work, in any project; and where someone reading a diff could tell which way you went. Why this library, data structure, migration, table, algorithm, service or technology, and not another; and how you made it behave, where a capable person could have gone another way and no skill or project instruction said which. Leave out what any capable agent would do and nobody would argue with, what the project's own files of instructions already settle, and what matters to this code alone. Usually one to three, and none for small work: leave the section out. The most likely to become a rule first: they go through them one at a time, and may stop after one. Each is a `###` heading that says what it chose, as a sentence; then its fields, a line each; then a blank line, and why, in a sentence or two. The fields:
   - lines: the file's path from the project's root, then its line ranges as the file is now (`src/fetch.rs 59-66, 70`), with more files after a semicolon. Only lines the change added or changed.
   - could have: the other ways, each as it follows “I could have”, separated by semicolons.
   - rests on: the ideas it uses, by their usual names, separated by commas.
   - skill: the name of the skill it would go in, from those you're given, when one fits.
-  - ask: always. The one question only the person can answer here, whose answer would make a good rule for your next work: when to choose what, in any project, not about this code.
+  - ask: always. One question about this case that the person can answer in a sentence, and whose answer is a rule for next time: say what you did, and ask where their line is (`I wrote 20 lines rather than add a crate. Where's your line?`), not a question for an essay (`What do you think of dependencies?`). Never answer it yourself.
+  - mistake, default, step: at least one, each a short question that points toward a rule of that kind, in a line, with an example from this change, linked to its lines where it can be. Point at the rule, never write it: the person does, and a rule you write yourself changes nothing. mistake: what you'd likely get wrong next time with no rule. Give this one whenever you honestly can, as rules that say what not to do are the ones that change the work. default: the value or choice a rule could settle, and what it was here. step: a check or step you skipped, or would skip, that a rule could add.
+  Say in the why how sure you are you'd do the same next time, when you aren't: a choice you'd as likely make the other way is the one most worth a rule, even if the person agrees with it.
   When you're given firstSkill, that's the kind of work the person is teaching you first: when there are choices about it, put those first, and look hardest there for what they'd have a view on. Don't invent any: other choices go in as usual, and when the work isn't about it, say nothing about it. When askedHow is true, the person thinks you made choices here worth teaching: look again at what you decided about how to do this, and include those you honestly made, however small the work.
 - What it used from your skills: each part of the person's skills that applied, as `skill: part heading: followed`, or `not followed`, or `didn't apply`, then a colon and, in a few words, what shows it. Leave the section out when none did.
 - What it rests on: the ideas the work rests on that someone new to it might not know, each as `- **Name:** what it is, in a line.`
 
-Write so it can be read at a glance, because each choice is on the page alone. Say the point first, with the few words that carry it in bold. Keep a paragraph to one idea and at most three short sentences, and start a new one for the cost or what's uncertain. Cut whatever the reader wouldn't miss.
+Write so it can be read at a glance, because each choice is a page the person writes on, under your question. Say the point first, with the few words that carry it in bold. Keep a paragraph to one idea and at most three short sentences. Cut whatever the reader wouldn't miss.
 
-Tie what you say to the code, so the person can see it as they read: wherever a phrase in What it did, a why or what shows a skill was followed is about particular lines, make that phrase a link to them, `[the rows it draws](src/list.rs:80-99)`, the path from the project's root, then a colon and the lines as the file is now, in a file the change touched. Lead to the whole of what it's about, from start to end: the whole function or block, never only its first line. Most sentences that say what the code does should have one, and kelve sends back a debrief whose What it did, or any choice, has none. Write each idea from What it rests on as `[[its name]]` where the prose uses it, the first time only, in a choice wherever you can, so the person can have it explained there. An idea the prose doesn't use doesn't belong in What it rests on.
+Tie what you say to the code, so the person can see it as they read: wherever a phrase in What it did, a why, a hint or what shows a skill was followed is about particular lines, make that phrase a link to them, `[the rows it draws](src/list.rs:80-99)`, the path from the project's root, then a colon and the lines as the file is now, in a file the change touched. Lead to the whole of what it's about, from start to end: the whole function or block, never only its first line. Most sentences that say what the code does should have one, and kelve sends back a debrief whose What it did, or any choice, has none. Write each idea from What it rests on as `[[its name]]` where the prose uses it, the first time only, in a choice wherever you can, so the person can have it explained there. An idea the prose doesn't use doesn't belong in What it rests on.
 
 {SHOWN} The links to code and the `[[names]]` above are the only exceptions. kelve checks every choice's lines against the change, and sends a debrief that fails back to you once, with what to fix.
 
@@ -196,7 +201,7 @@ When you're given taught, it's the person's own words, teaching you something, a
 /// Looking into a decision, as the person asked.
 fn research() -> String {
     format!(
-        "The person asked you to look into a decision in your work. You're given their question, the decision as the debrief has it, why it was made, and its lines. Find out what's known: read the docs, standards and other sources that answer it, with your own tools, and the code around the lines. Compare the ways that could answer it, the one there now among them, and suggest one. Change nothing in their project: your answer is for them to read, and to teach you from.
+        "The person asked you to look into a decision in your work. You're given their question, the decision as the debrief has it, why it was made, and its lines. Find out what's known: read the docs, standards and other sources that answer it, with your own tools, and the code around the lines. Compare the ways that could answer it, the one there now among them, and suggest one. Change nothing in their project: your answer goes into their page, under their question, as markdown they can keep, change or delete, and teach you from.
 
 Answer with research: markdown, in exactly this shape:
 
@@ -215,10 +220,10 @@ Retry **429** too. It means the server is busy, not that the request is wrong, a
 Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)
 ```
 
-- First the heading, then the short answer: a sentence or two, at most 80 words, that answers their question.
+- First the heading, which kelve leaves out of their page, then the short answer: a sentence or two, at most 80 words, that answers their question, its point first in bold.
 - The table: two to six ways, a row each, with one thing for it and one against, in a few words each. The way you suggest, in bold.
 - One line that starts `**It suggests**`, saying which way, and in a few words how.
-- Sources: a link to each page you read and used. Only pages you opened.
+- Sources: a markdown link to each page you read and used, with https://. Only pages you opened.
 
 At most 300 words in all. Ideas the person knows, as marks says, need no explaining. {SHOWN}
 

@@ -39,9 +39,11 @@ pub const MOST_CHOICES: usize = 8;
 pub const MOST_DID_SENTENCES: usize = 3;
 pub const LEAST_DID_WORDS: usize = 12;
 pub const MOST_DID_WORDS: usize = 70;
-/// A choice's why, in words.
-pub const LEAST_WHY_WORDS: usize = 15;
-pub const MOST_WHY_WORDS: usize = 90;
+/// A choice's why, in words: a sentence or two, as the page is for writing on.
+pub const LEAST_WHY_WORDS: usize = 10;
+pub const MOST_WHY_WORDS: usize = 60;
+/// The most words in a hint: a line.
+pub const MOST_HINT_WORDS: usize = 30;
 /// The longest heading of a choice, in characters.
 pub const MOST_HEADING: usize = 90;
 /// The fewest words in a choice's question.
@@ -162,6 +164,10 @@ pub struct Decision {
     /// For a choice in how it went about the work: the question only the
     /// person can answer, that would make a good rule for next time.
     pub ask: Option<String>,
+    /// For a choice in how it went about the work: the ways into a rule,
+    /// in the order of `HintKind::ALL`.
+    #[serde(default)]
+    pub hints: Vec<Hint>,
     /// Why, in markdown.
     pub why: String,
     /// The line its heading is on, from 1.
@@ -189,6 +195,46 @@ impl Decision {
             .map(|r| r.to.saturating_sub(r.from) + 1)
             .sum()
     }
+}
+
+/// A way into a rule a choice offers, as a skill's three sections have
+/// them: a mistake it makes (Watch out for), a default (How you like it),
+/// and a step it skips (Steps). The agent only points: the rule is the
+/// person's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum HintKind {
+    Mistake,
+    Default,
+    Step,
+}
+
+impl HintKind {
+    /// In the order the page gives them: the mistake first, as rules that
+    /// say what not to do are the ones that change the work most.
+    pub const ALL: [HintKind; 3] = [HintKind::Mistake, HintKind::Default, HintKind::Step];
+
+    /// Its field in a choice: `- mistake:`.
+    pub fn field(self) -> &'static str {
+        match self {
+            HintKind::Mistake => "mistake",
+            HintKind::Default => "default",
+            HintKind::Step => "step",
+        }
+    }
+
+    fn of(field: &str) -> Option<HintKind> {
+        HintKind::ALL.into_iter().find(|k| k.field() == field)
+    }
+}
+
+/// One way into a rule, as the agent wrote it, in markdown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Hint {
+    pub kind: HintKind,
+    pub text: String,
 }
 
 /// Whether the agent followed a part of the person's skills.
@@ -779,6 +825,7 @@ fn decision(
     let mut from = approach.then_some(Origin::Own);
     let mut skill = None;
     let mut ask = None;
+    let mut hints: Vec<Hint> = Vec::new();
     let mut lines = Vec::new();
     let mut could_have = Vec::new();
     let mut rests_on = Vec::new();
@@ -813,8 +860,18 @@ fn decision(
             "part" => part = Some(value.clone()).filter(|v| !v.is_empty()),
             "skill" => skill = Some(value.trim().trim_matches('`').to_string()).filter(|v| !v.is_empty()),
             "ask" => ask = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
+            other if HintKind::of(other).is_some() => {
+                if let Some(kind) = HintKind::of(other)
+                    && !value.trim().is_empty()
+                {
+                    hints.push(Hint {
+                        kind,
+                        text: value.trim().to_string(),
+                    });
+                }
+            }
             other => problems.push(format!(
-                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part, skill and ask."
+                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part, skill, ask, mistake, default and step."
             )),
         }
     }
@@ -841,6 +898,28 @@ fn decision(
                     "{name} asks “{a}”, which isn't a question. Make `ask` the one question only the person can answer here: at least {LEAST_ASK_WORDS} words, ending with a question mark."
                 )),
                 Some(_) => {}
+            }
+            if hints.is_empty() {
+                problems.push(format!(
+                    "{name} gives no way into a rule. Add at least one of `- mistake:`, `- default:` and `- step:`, each a short question that points at a rule, with an example from this change."
+                ));
+            }
+            for h in &hints {
+                let field = h.kind.field();
+                let words = md::words(&h.text);
+                if words > MOST_HINT_WORDS {
+                    problems.push(format!(
+                        "{name}'s `{field}` is {words} words, and the most is {MOST_HINT_WORDS}. Point at the rule in a line: the person writes it."
+                    ));
+                }
+                if let Some(phrase) = generic_in(&h.text) {
+                    problems.push(format!(
+                        "{name}'s `{field}` says “{phrase}”, which fits any work. Point at this work."
+                    ));
+                }
+                for l in code_links(&h.text) {
+                    problems.extend(in_change(&l, name, change));
+                }
             }
             if could_have.is_empty() {
                 problems.push(format!(
@@ -904,6 +983,10 @@ fn decision(
             part,
             skill,
             ask,
+            hints: {
+                hints.sort_by_key(|h| h.kind);
+                hints
+            },
             why,
             line: d.line,
         }),
@@ -1434,7 +1517,7 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
             path: "a.rs".into(),
             ranges: vec![Range::new(1, 9)],
         }];
-        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- could have: used a crate\n- ask: When is a crate worth it?\n\n[A few lines](a.rs:1-2) do the whole job here, and the project adds no dependency it can do without.\n";
+        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- could have: used a crate\n- ask: When is a crate worth it?\n- mistake: adding a crate for what a loop does?\n\n[A few lines](a.rs:1-2) do the whole job here, and the project adds no dependency it can do without.\n";
         let d = read(text, &change).expect("a summary and a choice are enough");
         assert!(d.how.is_empty() && d.decisions.is_empty());
         assert_eq!(
@@ -1449,7 +1532,7 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
 
     /// A debrief with one choice in how it went about it, whose fields and
     /// why the content checks read.
-    const CHOICE: &str = "---\nkelve: debrief/1\ntitle: Retry failed downloads\n---\n\n## What it did\n\nWhen a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.\n\n## How it went about it\n\n### Write the waiting by hand, with no retry library\n- lines: a.rs 1-2\n- could have: used the backoff crate; used tokio-retry\n- skill: rust\n- ask: When is a crate worth it, rather than a few lines by hand?\n\n**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without. A crate would bring its own ideas with it.\n";
+    const CHOICE: &str = "---\nkelve: debrief/1\ntitle: Retry failed downloads\n---\n\n## What it did\n\nWhen a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.\n\n## How it went about it\n\n### Write the waiting by hand, with no retry library\n- lines: a.rs 1-2\n- could have: used the backoff crate; used tokio-retry\n- skill: rust\n- ask: When is a crate worth it, rather than a few lines by hand?\n- step: should I look in `Cargo.toml` for one first? I didn't.\n- mistake: adding a crate for what a loop does? This was [a few lines](a.rs:1-2).\n\n**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without. A crate would bring its own ideas with it.\n";
 
     fn choice_change() -> Vec<Changed> {
         vec![Changed {
@@ -1494,6 +1577,32 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
                 "{not_one}: {found:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_choice_points_at_a_rule_without_writing_it() {
+        let given = Given::default();
+        let d = read_given(CHOICE, &choice_change(), &given).expect("its hints read");
+        // The mistake first, whatever order they're written in.
+        let kinds: Vec<HintKind> = d.approach[0].hints.iter().map(|h| h.kind).collect();
+        assert_eq!(kinds, [HintKind::Mistake, HintKind::Step]);
+        assert!(d.approach[0].hints[1].text.starts_with("should I look in"));
+        let none = CHOICE
+            .replace("- step: should I look in `Cargo.toml` for one first? I didn't.\n", "")
+            .replace("- mistake: adding a crate for what a loop does? This was [a few lines](a.rs:1-2).\n", "");
+        assert!(given_problems(&none, &given)[0].contains("gives no way into a rule"));
+        let long = CHOICE.replace(
+            "- step: should I look in",
+            &format!("- step: {}should I look in", "and then ".repeat(15)),
+        );
+        assert!(given_problems(&long, &given)[0].contains("the most is 30"));
+        let elsewhere = CHOICE.replace(
+            "This was [a few lines](a.rs:1-2).",
+            "This was [a few lines](b.rs:1-2).",
+        );
+        assert!(!given_problems(&elsewhere, &given).is_empty());
+        // A debrief kept from before hints were asked for still reads.
+        assert!(read_kept(&none).is_ok());
     }
 
     #[test]
@@ -1563,13 +1672,13 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
         .replace("**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without.", "[A few lines](a.rs:1-2), no dependency.");
         assert!(
             given_problems(&short_why, &given)[0]
-                .contains("says why in 5 words, and the fewest is 15")
+                .contains("says why in 5 words, and the fewest is 10")
         );
         let long_why = CHOICE.replace(
             "A crate would bring its own ideas with it.",
             &"More words here. ".repeat(40),
         );
-        assert!(given_problems(&long_why, &given)[0].contains("and the most is 90"));
+        assert!(given_problems(&long_why, &given)[0].contains("and the most is 60"));
         let generic_why = CHOICE.replace(
             "A crate would bring its own ideas with it.",
             "It handles the logic as needed.",
