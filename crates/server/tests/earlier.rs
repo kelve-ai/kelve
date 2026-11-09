@@ -422,3 +422,51 @@ async fn picked(app: &Shared) {
     .await
     .unwrap();
 }
+
+/// A repository at `dir`, with one commit made `days` ago, and its index as
+/// old: git touches it as it commits, whatever the date.
+fn repo_worked(dir: &Path, days: i64) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("lib.rs"), lines(30, "fn")).unwrap();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["add", "."]);
+    let at = Utc::now().timestamp() - days * 24 * 60 * 60;
+    git_at(dir, &["commit", "-qm", "Work"], Some(at));
+    let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64);
+    std::fs::File::options()
+        .write(true)
+        .open(dir.join(".git/index"))
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
+}
+
+#[test]
+fn work_in_a_repository_beside_one_kelve_knows_is_found_if_it_was_lately() {
+    let top = std::env::temp_dir().join(format!("kelve-near-{}", uuid::Uuid::now_v7().simple()));
+    let projects = top.join("projects");
+    // The one kelve knows, where a session began.
+    let known = projects.join("public");
+    repo_worked(&known, 20);
+    // Beside it, worked in yesterday; and inside a folder of projects, today.
+    repo_worked(&projects.join("infra"), 1);
+    repo_worked(&projects.join("v2/kelve"), 0);
+    // Too old, too deep, and hidden: none of these.
+    repo_worked(&projects.join("old"), 30);
+    repo_worked(&projects.join("a/b/deep"), 0);
+    repo_worked(&projects.join(".hidden"), 0);
+    let fortnight = Utc::now().timestamp_millis() - 14 * 24 * 60 * 60 * 1000;
+    let known = std::fs::canonicalize(&known).unwrap();
+    let found = earlier::near(std::slice::from_ref(&known), fortnight, 5);
+    let names: Vec<String> = found
+        .iter()
+        .map(|p| {
+            p.strip_prefix(std::fs::canonicalize(&projects).unwrap())
+                .unwrap()
+                .display()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(names, ["v2/kelve", "infra"], "the latest first: {found:?}");
+    let _ = std::fs::remove_dir_all(&top);
+}

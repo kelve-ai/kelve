@@ -31,6 +31,17 @@ const FOLDERS: i64 = 3;
 const CLAUDE_FOLDERS: usize = 5;
 /// The most pieces of work listed.
 const MOST: usize = 6;
+/// The repositories looked in of those near the folders kelve knows: beside
+/// and under them, worked in lately.
+const NEARBY: usize = 5;
+/// How far below a known folder's parent a repository is looked for: one
+/// folder of projects in another, as `~/projects/kelve-v2/kelve`.
+const NEARBY_DEPTH: usize = 2;
+/// The most folders looked at, looking nearby: a big folder of projects
+/// stays quick.
+const NEARBY_FOLDERS: usize = 200;
+/// How lately a nearby repository must have been worked in (ms): a fortnight.
+const NEARBY_MS: i64 = 14 * 24 * 60 * 60 * 1000;
 /// How long what was found in a folder holds before it's read again (ms).
 const HOLDS_MS: i64 = 60_000;
 /// How long the agent's question is taken to be waiting for an answer (ms).
@@ -329,6 +340,111 @@ pub fn claude_worked_in(claude_dir: &Path, most: usize) -> Vec<PathBuf> {
     out
 }
 
+/// When work was last done in a repository (ms): its last commit, or
+/// something staged since, from git's own files, running nothing.
+fn last_worked(root: &Path) -> Option<i64> {
+    let committed = git::head(root, "HEAD").map(|(_, at)| at);
+    // The index, in the repository's own folder: a worktree's `.git` is a
+    // file that names it.
+    let git_dir = {
+        let dot = root.join(".git");
+        if dot.is_file() {
+            std::fs::read_to_string(&dot)
+                .ok()
+                .and_then(|t| t.strip_prefix("gitdir:").map(|p| PathBuf::from(p.trim())))
+                .map(|p| if p.is_absolute() { p } else { root.join(p) })
+        } else {
+            Some(dot)
+        }
+    };
+    let staged = git_dir
+        .and_then(|d| std::fs::metadata(d.join("index")).ok())
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_millis()).ok());
+    committed.max(staged)
+}
+
+/// The repositories near the folders kelve knows, worked in since `since`
+/// (ms), the latest first, at most `most`: those beside and under each
+/// one's parent, `NEARBY_DEPTH` down, as people keep their projects
+/// together. The work of a session begun in one project and done in
+/// another is found this way. Only folder names and git's own files are
+/// read; a home folder or the top of the disk is never looked through.
+pub fn near(known: &[PathBuf], since: i64, most: usize) -> Vec<PathBuf> {
+    let home = std::env::home_dir();
+    let mut parents: Vec<PathBuf> = Vec::new();
+    for root in known {
+        if let Some(parent) = root.parent()
+            && parent.parent().is_some()
+            && home.as_deref() != Some(parent)
+            && !parents.iter().any(|p| p == parent)
+        {
+            parents.push(parent.to_path_buf());
+        }
+    }
+    let skip = |name: &str| {
+        name.starts_with('.')
+            || matches!(
+                name,
+                "node_modules" | "target" | "dist" | "build" | "vendor"
+            )
+    };
+    let mut repos: Vec<(i64, PathBuf)> = Vec::new();
+    let mut looked = 0;
+    let mut todo: Vec<(PathBuf, usize)> = parents.into_iter().map(|p| (p, 0)).collect();
+    while let Some((dir, depth)) = todo.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            if looked >= NEARBY_FOLDERS {
+                break;
+            }
+            let Ok(kind) = e.file_type() else { continue };
+            if !kind.is_dir() || e.file_name().to_str().is_none_or(skip) {
+                continue;
+            }
+            looked += 1;
+            let path = e.path();
+            if path.join(".git").exists() {
+                if let Some(at) = last_worked(&path).filter(|at| *at >= since)
+                    && !known.contains(&path)
+                {
+                    repos.push((at, path));
+                }
+            } else if depth + 1 < NEARBY_DEPTH {
+                todo.push((path, depth + 1));
+            }
+        }
+    }
+    repos.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    repos.into_iter().take(most).map(|(_, p)| p).collect()
+}
+
+/// The repositories near the folders kelve knows, as last looked for: when
+/// (ms), for which folders, and what was found. Home asks often.
+type NearLately = Option<(i64, Vec<PathBuf>, Vec<PathBuf>)>;
+static NEAR: LazyLock<Mutex<NearLately>> = LazyLock::new(|| Mutex::new(None));
+
+async fn near_lately(known: Vec<PathBuf>, now: i64) -> Vec<PathBuf> {
+    if let Ok(read) = NEAR.lock()
+        && let Some((at, for_known, found)) = read.as_ref()
+        && now - at < HOLDS_MS
+        && *for_known == known
+    {
+        return found.clone();
+    }
+    let k = known.clone();
+    let found = tokio::task::spawn_blocking(move || near(&k, now - NEARBY_MS, NEARBY))
+        .await
+        .unwrap_or_default();
+    if let Ok(mut read) = NEAR.lock() {
+        *read = Some((now, known, found.clone()));
+    }
+    found
+}
+
 /// The repositories Claude Code worked in lately, by its folder, with when
 /// they were read (ms).
 type ClaudeLately = HashMap<PathBuf, (i64, Vec<PathBuf>)>;
@@ -370,6 +486,14 @@ async fn folders(app: &Shared, conn: &mut kelve_store::Conn) -> ApiResult<Vec<Pa
     out.truncate(FOLDERS as usize);
     let now = Utc::now().timestamp_millis();
     for root in claude_worked_in_lately(app.config.claude_dir.clone(), now).await {
+        if !out.contains(&root) {
+            out.push(root);
+        }
+    }
+    // And those near them, worked in lately: a session begun in one project
+    // may have done its work in another beside it.
+    let nearby = near_lately(out.clone(), now).await;
+    for root in nearby {
         if !out.contains(&root) {
             out.push(root);
         }
