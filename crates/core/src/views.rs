@@ -1473,6 +1473,9 @@ pub struct AgentSettings {
     pub debriefs: DebriefsWhen,
     /// Whether the person's skills go in each agent's own skills folder too.
     pub skills_folder: bool,
+    /// Whether the sessions the person works in do kelve's jobs as they
+    /// come, one at a time (`kelve wait`).
+    pub jobs_in_sessions: bool,
     pub checks: ChecksWhen,
     /// How many check runs a week, at most.
     pub checks_a_week: u32,
@@ -1489,6 +1492,8 @@ pub struct AgentSettingsIn {
     pub debriefs: Option<DebriefsWhen>,
     #[ts(optional)]
     pub skills_folder: Option<bool>,
+    #[ts(optional)]
+    pub jobs_in_sessions: Option<bool>,
     #[ts(optional)]
     pub checks: Option<ChecksWhen>,
     #[ts(optional)]

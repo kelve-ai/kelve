@@ -5,7 +5,7 @@ import type { DebriefsWhen } from "./DebriefsWhen";
 /**
  * A change to those settings: only what's given changes.
  */
-export type AgentSettingsIn = { debriefs?: DebriefsWhen, skillsFolder?: boolean, checks?: ChecksWhen, checksAWeek?: number, 
+export type AgentSettingsIn = { debriefs?: DebriefsWhen, skillsFolder?: boolean, jobsInSessions?: boolean, checks?: ChecksWhen, checksAWeek?: number, 
 /**
  * Take kelve's hook out of this agent's settings, by kelve's name for it.
  */

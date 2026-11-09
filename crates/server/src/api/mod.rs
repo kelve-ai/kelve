@@ -28,6 +28,7 @@ use crate::state::Shared;
 pub fn router() -> Router<Shared> {
     Router::new()
         .route("/me", get(me::me))
+        .route("/as-they-come", get(me::as_they_come))
         .route("/settings", get(settings::get).post(settings::post))
         .merge(your_agent::router())
         .route("/counts", get(settings::counts))

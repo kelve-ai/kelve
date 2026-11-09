@@ -136,6 +136,11 @@ impl Place {
             .args(args)
             .env("KELVE_DATA", self.dir.join("data"))
             .env("KELVE_SECRET_FILE", self.dir.join("secret"))
+            // Never the person's own Claude Code, agents' settings or skills:
+            // kelve brings its hook up to date as it starts.
+            .env("KELVE_CLAUDE_DIR", self.dir.join("claude"))
+            .env("KELVE_AGENTS_HOME", self.dir.join("home"))
+            .env("KELVE_SKILLS", self.dir.join("skills"))
             .env("KELVE_BIND", format!("127.0.0.1:{}", self.port))
             .env("KELVE_UPDATES", &self.releases)
             .env_remove("KELVE_URL")

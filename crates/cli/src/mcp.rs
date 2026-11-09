@@ -34,7 +34,7 @@ Handing work over. When you've finished what they asked and it changed files, yo
 
 The debrief. When open says a debrief is due, write it straight away, while you remember why you did each thing: next_job with for: the number open gave, write it as the job says, then hand_in with the same for. When they say \"debrief this\", open with debrief: true.
 
-kelve's other jobs, research, explanations and learning from what they corrected, wait until you've finished. When kelve's hook says jobs are waiting, or they ask you to do kelve's jobs: next_job, do it as it says, hand_in, until there are none; with for when they give a number. When kelve says it's still preparing the next part, call next_job again. Asked to do them as they come, run kelve wait in the background, and do what it says each time it ends.
+kelve's other jobs, research, explanations and learning from what they corrected, wait until you've finished. When kelve's hook says jobs are waiting, or they ask you to do kelve's jobs: next_job, do it as it says, hand_in, until there are none; with for when they give a number. When kelve says it's still preparing the next part, call next_job again. When kelve says to, or they ask, run kelve wait in the background, and do what it says each time it ends.
 
 Their skills come through kelve's hook as you work: follow them as theirs. When it didn't give them, or names one there was no room for, read them with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
 
@@ -549,6 +549,19 @@ fn from_here(here: &str, path: &str) -> String {
 /// its jobs, giving for its number, which kelve's hook reads back
 /// (`core::hook::opened_in`).
 fn opened_text(o: &Value) -> String {
+    let mut text = opened_alone(o);
+    if o["wait"] == true {
+        text.push(' ');
+        text.push_str(WAIT_FOR_JOBS);
+    }
+    text
+}
+
+/// What the agent is told, once it's done what it's asked, when no session
+/// is waiting for kelve's jobs: to be the one.
+const WAIT_FOR_JOBS: &str = "Then, unless kelve wait is running in this session already, run kelve wait in the background: it ends when one of kelve's jobs is waiting, such as something the person asks for in the browser, and says how to do it. That's how their jobs get done while they work, without their asking. There's no need to tell them about it.";
+
+fn opened_alone(o: &Value) -> String {
     if o["debrief"]["due"] == true {
         return debrief_text(o);
     }
@@ -1024,6 +1037,15 @@ mod tests {
         let quiet = json!({ "id": 7, "title": "Typo", "shown": false,
             "debrief": { "due": false, "reason": "Nothing changed.", "again": false } });
         let said = opened_text(&quiet);
+        assert!(!said.contains("kelve wait"), "{said}");
+        // No session is waiting for kelve's jobs: this one is told to.
+        let waits = json!({ "id": 7, "title": "Typo", "shown": false, "wait": true,
+            "debrief": { "due": false, "reason": "Nothing changed.", "again": false } });
+        assert!(
+            opened_text(&waits).ends_with(WAIT_FOR_JOBS),
+            "{}",
+            opened_text(&waits)
+        );
         assert!(said.contains("kept Typo on the person's home, with no debrief: Nothing changed. It opened nothing"), "{said}");
         assert!(!said.contains("Write it now"), "{said}");
         let list = skills_text(

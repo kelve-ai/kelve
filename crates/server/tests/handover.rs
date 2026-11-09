@@ -617,7 +617,16 @@ async fn an_agent_doing_jobs_as_they_come_leaves_the_debrief_to_the_one_that_han
         }
     };
     // `kelve wait` isn't woken for it, and the agent waiting takes nothing.
-    let count = waiting(State(app.clone()), Agent).await.unwrap().0;
+    let count = waiting(
+        State(app.clone()),
+        Agent,
+        axum::extract::Query(kelve_server::api::agent::WaiterIn {
+            waiter: "w1".into(),
+        }),
+    )
+    .await
+    .unwrap()
+    .0;
     assert_eq!(count["waiting"], 0);
     let taken = next_for(json!({ "agent": "waiting-agent", "asTheyCome": true })).await;
     assert!(taken.is_none(), "{taken:?}");
@@ -625,5 +634,120 @@ async fn an_agent_doing_jobs_as_they_come_leaves_the_debrief_to_the_one_that_han
     let taken = next_for(json!({ "agent": "stand-in-agent", "for": opened.id })).await;
     let job = serde_json::to_value(taken).unwrap();
     assert_eq!(job["kind"], "debrief", "{job}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn an_agent_waiting_for_jobs_is_seen_and_the_page_hears_it_came() {
+    let app = common::kelve(None).await;
+    let mut events = app.events.subscribe();
+    assert!(!app.waiter_here());
+    let said = kelve_server::api::me::as_they_come(State(app.clone()), kelve_server::auth::Me)
+        .await
+        .0;
+    assert_eq!(said["here"], false);
+    // `kelve wait` asks whether jobs wait: it's there, and an open page hears.
+    let _ = kelve_server::api::agent::waiting(
+        State(app.clone()),
+        Agent,
+        axum::extract::Query(kelve_server::api::agent::WaiterIn {
+            waiter: "w1".into(),
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(app.waiter_here());
+    assert_eq!(
+        events.try_recv().ok(),
+        Some(kelve_core::views::ServerEvent::Agent)
+    );
+    let said = kelve_server::api::me::as_they_come(State(app.clone()), kelve_server::auth::Me)
+        .await
+        .0;
+    assert_eq!(said["here"], true);
+    // Asking again says nothing new.
+    let _ = kelve_server::api::agent::waiting(
+        State(app.clone()),
+        Agent,
+        axum::extract::Query(kelve_server::api::agent::WaiterIn {
+            waiter: "w1".into(),
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(events.try_recv().is_err());
+    // Another session's kelve wait is told one waits already, and isn't counted.
+    let other = kelve_server::api::agent::waiting(
+        State(app.clone()),
+        Agent,
+        axum::extract::Query(kelve_server::api::agent::WaiterIn {
+            waiter: "w2".into(),
+        }),
+    )
+    .await
+    .unwrap()
+    .0;
+    assert_eq!(other["another"], true);
+}
+
+#[tokio::test]
+async fn a_session_handing_over_is_told_to_wait_for_jobs_while_none_does() {
+    let (dir, app, _) = handed_over().await;
+    let hand_over = |agent: &str| {
+        serde_json::from_value::<OpenIn>(json!({
+            "what": "worktree",
+            "path": dir.display().to_string(),
+            "base": "main",
+            "title": "The work",
+            "said": "It works.",
+            "agent": agent,
+        }))
+        .unwrap()
+    };
+    // Claude Code, with no session waiting: told to.
+    let o = open(State(app.clone()), Agent, Json(hand_over("claude-code")))
+        .await
+        .unwrap()
+        .0;
+    assert!(o.wait);
+    // An agent a finished background command doesn't wake: not.
+    let o = open(State(app.clone()), Agent, Json(hand_over("codex")))
+        .await
+        .unwrap()
+        .0;
+    assert!(!o.wait);
+    // Another session waits already: not.
+    assert!(app.waiter_seen("elsewhere"));
+    let o = open(State(app.clone()), Agent, Json(hand_over("claude-code")))
+        .await
+        .unwrap()
+        .0;
+    assert!(!o.wait);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn with_the_setting_off_no_session_is_told_to_wait() {
+    let (dir, app, _) = handed_over().await;
+    app.update_settings(|s| {
+        s.jobs_in_sessions = false;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let asked: OpenIn = serde_json::from_value(json!({
+        "what": "worktree",
+        "path": dir.display().to_string(),
+        "base": "main",
+        "title": "The work",
+        "said": "It works.",
+        "agent": "claude-code",
+    }))
+    .unwrap();
+    let o = open(State(app.clone()), Agent, Json(asked))
+        .await
+        .unwrap()
+        .0;
+    assert!(!o.wait);
     let _ = std::fs::remove_dir_all(&dir);
 }

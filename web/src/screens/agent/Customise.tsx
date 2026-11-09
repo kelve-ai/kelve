@@ -5,8 +5,7 @@
 // until Save.
 
 import { useEffect, useMemo, useState } from 'react'
-import { START_NOW } from '../../agentNow'
-import { AsTheyCome } from '../../ui/AsTheyCome'
+import { JobsNow } from '../../ui/AsTheyCome'
 import { changed, post } from '../../api/client'
 import type { AgentLook, CharacterMove, CharacterView, DrawingView, PartSlot } from '../../api/types'
 import { EXAMPLE_DRAWINGS } from '../../example/agent'
@@ -48,7 +47,7 @@ function DrawingLine({ d }: { d: DrawingView }) {
     return <li className="drew failed">{`Your agent’s drawing of “${d.asked}” didn’t fit kelve’s grid. Ask again, or say it another way.`}</li>
   if (d.state === 'drawing')
     return <li className="drew"><Spinner>{`Your agent is drawing “${d.asked}”.`}</Spinner></li>
-  return <li className="drew">{`Waiting for your agent to draw “${d.asked}”. ${START_NOW} `}<AsTheyCome /></li>
+  return <li className="drew"><JobsNow later={`Waiting for your agent to draw “${d.asked}”.`} soon={`Your agent is doing kelve’s jobs as they come, so it draws “${d.asked}” in a moment.`} /></li>
 }
 
 export function Customise({ example }: { example?: boolean }) {

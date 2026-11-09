@@ -28,7 +28,24 @@ pub fn up_to_date(home: &Path, claude: &Path) {
     for agent in Agent::ALL {
         let path = file(agent, home, claude);
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        if !partly(agent, &text) || holds(agent, &text) {
+        if !partly(agent, &text) {
+            continue;
+        }
+        if holds(agent, &text) {
+            // Its command, when a kelve from before it had none: never
+            // over one the person changed.
+            if let Some((command, says)) = agent.slash_command() {
+                let command = claude.join(command);
+                if !command.exists() {
+                    let made = command
+                        .parent()
+                        .map_or(Ok(()), std::fs::create_dir_all)
+                        .and_then(|()| std::fs::write(&command, says));
+                    if let Err(e) = made {
+                        tracing::warn!(agent = agent.name(), error = %e, "couldn't add kelve's command");
+                    }
+                }
+            }
             continue;
         }
         match set(agent, true, home, claude) {
@@ -77,6 +94,13 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
             }
             std::fs::write(&path, now).map_err(cant)?;
         }
+        if let Some((command, says)) = agent.slash_command() {
+            let command = claude.join(command);
+            if let Some(dir) = command.parent() {
+                std::fs::create_dir_all(dir).map_err(cant)?;
+            }
+            std::fs::write(&command, says).map_err(cant)?;
+        }
         let mut said = format!(
             "{} is given your skills as it works. The hook is in {}.",
             agent.shown(),
@@ -96,6 +120,13 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
         }
         if let Some((script, _)) = agent.script() {
             let _ = std::fs::remove_file(home.join(script));
+        }
+        // kelve's own command only: one the person changed is theirs.
+        if let Some((command, says)) = agent.slash_command() {
+            let command = claude.join(command);
+            if std::fs::read_to_string(&command).is_ok_and(|t| t == says) {
+                let _ = std::fs::remove_file(command);
+            }
         }
         Ok(format!("kelve's hook is out of {}.", shown(&path)))
     }
@@ -137,6 +168,25 @@ mod tests {
     }
 
     #[test]
+    fn a_hook_from_before_gets_kelve_jobs_and_one_the_person_changed_is_kept() {
+        let home =
+            std::env::temp_dir().join(format!("kelve-hooks-{}", uuid::Uuid::now_v7().simple()));
+        let claude = home.join(".claude");
+        set(Agent::Claude, true, &home, &claude).unwrap();
+        let command = claude.join("commands/kelve-jobs.md");
+        std::fs::remove_file(&command).unwrap();
+        // As kelve starts, a current hook with no command gets it.
+        up_to_date(&home, &claude);
+        assert!(command.exists());
+        // One the person changed stays, even as the hook comes out.
+        std::fs::write(&command, "Mine.\n").unwrap();
+        up_to_date(&home, &claude);
+        set(Agent::Claude, false, &home, &claude).unwrap();
+        assert_eq!(std::fs::read_to_string(&command).unwrap(), "Mine.\n");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
     fn each_agents_hook_goes_in_and_comes_out_leaving_theirs() {
         let home =
             std::env::temp_dir().join(format!("kelve-hooks-{}", uuid::Uuid::now_v7().simple()));
@@ -150,12 +200,24 @@ mod tests {
         for agent in Agent::ALL {
             set(agent, true, &home, &claude).unwrap();
             assert!(installed(agent, &home, &claude), "{}", agent.name());
+            if agent == Agent::Claude {
+                let command =
+                    std::fs::read_to_string(claude.join("commands/kelve-jobs.md")).unwrap();
+                assert!(
+                    command.contains("run `kelve wait` in the background"),
+                    "{command}"
+                );
+            }
             set(agent, false, &home, &claude).unwrap();
             assert!(!installed(agent, &home, &claude), "{}", agent.name());
         }
         assert!(
             !home.join(".copilot/hooks/kelve.json").exists(),
             "kelve's own file goes"
+        );
+        assert!(
+            !claude.join("commands/kelve-jobs.md").exists(),
+            "/kelve-jobs goes with the hook"
         );
         assert!(
             !home.join(".augment/hooks/kelve-moment.sh").exists(),

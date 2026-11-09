@@ -105,9 +105,13 @@ pub fn waiting_line(n: i64) -> String {
         )
     };
     format!(
-        "{waiting}. Start {start}, told: take one of kelve's jobs with next_job, giving asTheyCome: true; do it as it says; hand it in with hand_in, giving more: false. When they're done, run kelve wait in the background again."
+        "{waiting}. Start {start}, told: take one of kelve's jobs with next_job, giving asTheyCome: true; do it as it says; hand it in with hand_in, giving more: false. When they're done, tell the person in one line what was done, starting \"Did kelve's job:\", and run kelve wait in the background again."
     )
 }
+
+/// What `kelve wait` says when another session is waiting for kelve's jobs
+/// already: one at a time.
+pub const ANOTHER: &str = "Another session is already doing kelve's jobs as they come, so this one needn't. Don't run kelve wait again here unless kelve or the person asks.";
 
 /// What `kelve wait` says when none came in time.
 pub fn none_line(minutes: u64) -> String {
@@ -128,13 +132,29 @@ pub async fn wait(minutes: u64) -> anyhow::Result<()> {
     crate::open::started().await?;
     let kelve = Kelve::new(Duration::from_secs(10))?;
     let until = tokio::time::Instant::now() + Duration::from_secs(minutes.max(1) * 60);
+    // Who's asking, so one session waits at a time: this process, and when.
+    let me = format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or_default()
+    );
     // kelve may stop answering for a while, as it restarts on a new
     // version: only when it hasn't answered for a minute is that said.
     let mut answered = tokio::time::Instant::now();
     loop {
-        match kelve.send(kelve.get("/api/agent/waiting")).await {
+        match kelve
+            .send(kelve.get(&format!("/api/agent/waiting?waiter={me}")))
+            .await
+        {
             Ok(v) => {
                 answered = tokio::time::Instant::now();
+                if v["another"] == true {
+                    anstream::println!("{ANOTHER}");
+                    return Ok(());
+                }
                 let n = v["waiting"].as_i64().unwrap_or_default();
                 if n > 0 {
                     anstream::println!("{}", waiting_line(n));

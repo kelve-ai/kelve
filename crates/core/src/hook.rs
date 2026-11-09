@@ -18,6 +18,15 @@ use serde_json::{Map, Value, json};
 /// The command every entry runs, before its agent and event.
 pub const COMMAND: &str = "kelve moment";
 
+/// `/kelve-jobs` in Claude Code (`Agent::slash_command`): the session it's typed in
+/// does kelve's jobs as they come, the same words as `kelve wait --help`.
+pub const JOBS_COMMAND: &str = "---
+description: Do kelve's jobs as they come, in this session, until you close it
+---
+
+Do kelve's jobs as they come: run `kelve wait` in the background, and each time it ends, do what it says. Keep this session for that, and say in a line what you did each time.
+";
+
 /// What the hook ran before `kelve moment`, taken out as kelve's own.
 const BEFORE: &str = "kelve notes --waiting";
 
@@ -138,6 +147,17 @@ impl Agent {
                 ".augment/hooks/kelve-moment.sh",
                 format!("#!/bin/sh\nexec {COMMAND} --agent augment --on \"$1\"\n"),
             )),
+            _ => None,
+        }
+    }
+
+    /// A command the agent's person can type, added with the hook and taken
+    /// out with it: its path from the agent's own folder, and what it says.
+    /// In Claude Code, `/kelve-jobs` has a session it's typed in do kelve's
+    /// jobs as they come (`kelve wait`).
+    pub fn slash_command(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Agent::Claude => Some(("commands/kelve-jobs.md", JOBS_COMMAND)),
             _ => None,
         }
     }

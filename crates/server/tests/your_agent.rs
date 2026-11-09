@@ -519,7 +519,7 @@ async fn settings_for_your_agent_and_for_checks() {
         s,
         json!({
             "connected": [], "debriefs": "worthOne", "skillsFolder": true,
-            "checks": "ask", "checksAWeek": 20, "checksThisWeek": 0,
+            "jobsInSessions": true, "checks": "ask", "checksAWeek": 20, "checksThisWeek": 0,
         })
     );
     let s = k

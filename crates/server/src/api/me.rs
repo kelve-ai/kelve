@@ -30,6 +30,12 @@ pub async fn me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<MeView>> {
     }))
 }
 
+/// Whether an agent is doing kelve's jobs as they come (`kelve wait`), for
+/// the lines that say how what's asked gets started.
+pub async fn as_they_come(State(app): State<Shared>, _me: Me) -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "here": app.waiter_here() }))
+}
+
 /// The coding agents installed here: each command kelve knows, found on
 /// the PATH. Nothing is run.
 fn found_agents() -> Vec<kelve_core::views::AgentKind> {

@@ -12,7 +12,7 @@ import { secret, signIn, world } from '../world'
 
 const caller = { agent: 'claude-code', model: 'stand-in', plan: 'pro', asTheyCome: true }
 
-test('kelve wait ends when you ask in the browser, and the agent left open does it', async ({ page, browserName }) => {
+test('kelve wait ends when you ask in the browser, the page says it starts in a moment, and the agent left open does it', async ({ page, browserName }) => {
   const port = Number(process.env.E2E_WAIT_PORT ?? 4683) + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.wait-${browserName}.log` })
   const call = async <T>(path: string, body: unknown): Promise<T> => {
@@ -56,8 +56,9 @@ test('kelve wait ends when you ask in the browser, and the agent left open does 
     expect(over, 'kelve wait ended with nothing asked').toBe(false)
     await page.keyboard.type('? when does a crate pay')
     await page.keyboard.press('Enter')
-    await expect(page.getByText('I’ll look into this next time I work')).toBeVisible()
-    await expect(page.locator('.st.now').getByRole('button', { name: 'copy what to tell me' })).toBeVisible()
+    // An agent is waiting for kelve's jobs, so the page says it starts in a moment, and asks nothing of you.
+    await expect(page.locator('.st.now').getByText('I’ll look into this in a moment: I’m doing kelve’s jobs as they come.')).toBeVisible()
+    await expect(page.locator('.st.now').getByText('To start now')).toHaveCount(0)
 
     // It ends, saying how many and how to do them; the agent does it.
     expect(await ended).toBe(0)
@@ -73,9 +74,11 @@ test('kelve wait ends when you ask in the browser, and the agent left open does 
   }
 })
 
-test('settings give the words for an agent left open, to copy', async ({ page }) => {
+test('settings turn off kelve’s jobs in your sessions, and give /kelve-jobs and the words to do them by hand', async ({ page }) => {
   await signIn(page)
   await page.goto('/#/settings')
-  await expect(page.getByText('Do kelve’s jobs as they come', { exact: true })).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Do kelve’s jobs in the sessions you work in' })).toBeChecked()
+  await expect(page.getByText('Or leave a session doing them', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Type \/kelve-jobs in a Claude Code session you leave open/)).toBeVisible()
   await expect(page.getByText('run `kelve wait` in the background, and each time it ends, do what it says.')).toBeVisible()
 })

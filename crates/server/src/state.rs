@@ -44,7 +44,14 @@ pub struct App {
     working: std::sync::atomic::AtomicUsize,
     /// When a tab last said it's open, and what's handed over for one to show.
     tabs: std::sync::Mutex<Tabs>,
+    /// The agent doing kelve's jobs as they come, by the id its `kelve wait`
+    /// gives, and when it last asked whether any wait: one at a time.
+    waiter: std::sync::Mutex<Option<(String, std::time::Instant)>>,
 }
+
+/// How long after `kelve wait` last asked an agent is taken to be waiting
+/// for kelve's jobs: it asks every two seconds.
+const WAITER_GONE: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// The tabs kelve has open in the person's browser, as far as it can tell. A
 /// tab out of sight closes its stream, as browsers allow so few of them, so
@@ -123,7 +130,43 @@ impl App {
             hand_off: OnceLock::new(),
             working: std::sync::atomic::AtomicUsize::new(0),
             tabs: std::sync::Mutex::default(),
+            waiter: std::sync::Mutex::default(),
         }))
+    }
+
+    /// An agent doing kelve's jobs as they come asked whether any wait, as
+    /// `id`: it's the one waiting, unless another is, and then it's told so.
+    /// A page that's open hears when one comes.
+    pub fn waiter_seen(&self, id: &str) -> bool {
+        let (came, mine) = {
+            let mut seen = self.waiter.lock().unwrap_or_else(|p| p.into_inner());
+            let here = seen.as_ref().filter(|(_, at)| at.elapsed() < WAITER_GONE);
+            match here {
+                Some((other, _)) if other != id => (false, false),
+                Some(_) => {
+                    *seen = Some((id.to_string(), std::time::Instant::now()));
+                    (false, true)
+                }
+                None => {
+                    *seen = Some((id.to_string(), std::time::Instant::now()));
+                    (true, true)
+                }
+            }
+        };
+        if came {
+            self.publish(ServerEvent::Agent);
+        }
+        mine
+    }
+
+    /// Whether an agent is doing kelve's jobs as they come: `kelve wait`
+    /// asked lately.
+    pub fn waiter_here(&self) -> bool {
+        self.waiter
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .is_some_and(|(_, at)| at.elapsed() < WAITER_GONE)
     }
 
     /// Sets where sign-in links go, once.

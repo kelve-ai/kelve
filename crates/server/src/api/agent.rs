@@ -81,6 +81,10 @@ pub struct Opened {
     /// number, for the agent to write it now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debrief: Option<crate::agent_loop::debrief::Handed>,
+    /// Whether it's to wait for kelve's jobs as they come, in the
+    /// background, as no other session is (`kelve wait`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub wait: bool,
 }
 
 /// The longest title an agent may give the work.
@@ -168,11 +172,17 @@ pub async fn open(
     // asks for one, and opens nothing.
     let worth = debrief.as_ref().is_some_and(|d| d.debrief.is_some());
     let shown = worth && (app.show_in_tab(id) || show(&app, id).await?);
+    // The session it's in waits for kelve's jobs, while none does: in Claude
+    // Code, where a background command that ends wakes the agent.
+    let wait = app.settings().jobs_in_sessions
+        && !app.waiter_here()
+        && asked.caller.agent.to_ascii_lowercase().contains("claude");
     Ok(Json(Opened {
         id,
         title: open.row.title.clone(),
         shown,
         debrief,
+        wait,
     }))
 }
 
@@ -387,9 +397,24 @@ pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Ve
     ))
 }
 
+/// Which `kelve wait` asks.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct WaiterIn {
+    pub waiter: String,
+}
+
 /// How many jobs wait for an agent doing them as they come: what `kelve
 /// wait` asks, till there's one.
-pub async fn waiting(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Value>> {
+pub async fn waiting(
+    State(app): State<Shared>,
+    _agent: Agent,
+    axum::extract::Query(who): axum::extract::Query<WaiterIn>,
+) -> ApiResult<Json<Value>> {
+    // One session waits at a time: another is told it needn't.
+    if !app.waiter_seen(&who.waiter) {
+        return Ok(Json(serde_json::json!({ "waiting": 0, "another": true })));
+    }
     let mut conn = app.db.acquire().await?;
     let waiting = kelve_store::asks::waiting_as_they_come(&mut conn).await?;
     Ok(Json(serde_json::json!({ "waiting": waiting })))

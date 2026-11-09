@@ -15,7 +15,7 @@ import { Spinner, useToast } from '../ui/kit'
 import { block, MarkingContext, type Marking, parse, Prose } from '../ui/markdown'
 import type { WriterHandle } from '../ui/Writer'
 import { START_NOW } from '../agentNow'
-import { AsTheyCome } from '../ui/AsTheyCome'
+import { JobsNow } from '../ui/AsTheyCome'
 import { Grip, usePaneWidths } from '../reader/widths'
 import { firstText, ideaQuestion, NotePage, type NotebookActs } from './Notebook'
 import { Key, keyOf } from '../ui/keys'
@@ -322,7 +322,7 @@ function TaughtCheck({ v, act, example, keys }: { v: DebriefView; act: Act; exam
     ) : (
       <>
         <p className="db-ck-state">I’ll check {them(going.length, 'it', 'them')} when I’m next free.</p>
-        <p className="db-ck-fine">To start now, tell me <code>Do kelve’s jobs</code>. <AsTheyCome me /> You can close this page: the results come to home, and I’ll tell you in your next session.</p>
+        <p className="db-ck-fine"><JobsNow me later="" soon="I’m doing kelve’s jobs as they come, so I’ll start in a moment." /> You can close this page: the results come to home, and I’ll tell you in your next session.</p>
       </>
     )
   } else if (waiting.length > 0 && c) {
@@ -378,7 +378,7 @@ function TaughtCheck({ v, act, example, keys }: { v: DebriefView; act: Act; exam
     body = (
       <>
         <p className="db-ck-state">I’ll put {them(unplaced.length, 'it', 'them')} in your skill next time I work. Then you can find out here if {them(unplaced.length, 'it changes', 'they change')} what I do.</p>
-        <p className="db-ck-fine">To start now, tell me <code>Do kelve’s jobs</code>. <AsTheyCome me /></p>
+        <p className="db-ck-fine"><JobsNow me later="" soon="I’m doing kelve’s jobs as they come, so I’ll put them there in a moment." /></p>
       </>
     )
   } else return null
@@ -1853,7 +1853,7 @@ function Explained({ name, idea, act, onShut }: { name: string; idea: IdeaView |
     )
   }
   if (e?.state === 'failed') return <Agent move="idle"><p>I couldn’t explain this. Try again later.</p></Agent>
-  return <Tell onNever={onShut}><p>I’ll explain {name} next time I work, from your own code. To start now, tell me <span className="say-cmd">Do kelve’s jobs</span>. <AsTheyCome me /></p></Tell>
+  return <Tell onNever={onShut}><p><JobsNow me later={`I’ll explain ${name} next time I work, from your own code.`} soon={`I’ll explain ${name} in a moment, from your own code: I’m doing kelve’s jobs as they come.`} /></p></Tell>
 }
 
 const couldHave = (list: string[]) => {
