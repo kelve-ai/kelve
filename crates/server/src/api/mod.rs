@@ -78,7 +78,7 @@ pub fn router() -> Router<Shared> {
         .route("/opened/{id}", get(reader::one))
         .route("/home", get(debriefs::home))
         .route("/home/later", post(debriefs::later))
-        .route("/home/earlier", post(debriefs::earlier))
+        .route("/first-run", get(debriefs::first_run))
         // The one-question loop: the question at the hand-over, going
         // deeper in a skill's pile, and the one question under a part.
         .route("/teach", get(teach::waiting))

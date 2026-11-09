@@ -1,9 +1,9 @@
 // Each screen of kelve under the header (routes.ts), by its address.
 
 import { lazy, Suspense, useEffect } from 'react'
-import { Header } from '../Header'
+import { Corner, Header } from '../Header'
 import { Loading } from '../Loader'
-import { hrefOf, placeOf, type Route, SECTIONS, type Section } from '../routes'
+import { hrefOf, isFocus, placeOf, type Route, SECTIONS, type Section } from '../routes'
 import { Customise } from './agent/Customise'
 import { SettingsSection } from './agent/Settings'
 import { FirstSkill } from './agent/FirstSkill'
@@ -15,6 +15,7 @@ import { Run } from './hosted/Run'
 import { RunSetup } from './hosted/RunSetup'
 import { isSkillsRoute, SkillsScreens } from './Skills'
 import { Debrief } from './Debrief'
+import { FirstRun } from './FirstRun'
 import { Home } from './Home'
 import { Question, Teach } from './Teach'
 
@@ -50,7 +51,7 @@ function Settings({ section, example }: { section: Section; example?: boolean })
   )
 }
 
-/** The screen for an address: the header, then the page. `example` keeps every link in the example. */
+/** The screen for an address: the header, or in a focus moment only the way home, then the page. `example` keeps every link in the example. */
 export function Screen({ route, example }: { route: Route; example?: boolean }) {
   const key = JSON.stringify(route)
   // Every screen opens at its top.
@@ -59,29 +60,20 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
   }, [key])
   // Changing how your agent looks has a header of its own, with Cancel and Save.
   if (route.screen === 'look') return <Customise example={example} />
-  // One thing to do: the question, at a hand-over or going deeper, with no header, and one quiet way back.
-  if (route.screen === 'teach' || route.screen === 'question') {
-    const as = new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''
-    return (
-      <div className="app">
-        <div className="app-own">
-          {route.screen === 'teach'
-            ? <Teach key={`${route.skill}:${as}`} skill={route.skill} example={example} />
-            : <Question key={`${route.id}:${as}`} id={route.id} example={example} />}
-        </div>
-      </div>
-    )
-  }
   return (
     <div className="app">
-      <Header here={placeOf(route)} example={example} bare={route.screen === 'welcome'} />
-      <main className={['home', 'debrief', 'change', 'handover'].includes(route.screen) ? 'app-own' : 'app-main'}>
+      {isFocus(route) ? <Corner example={example} /> : <Header here={placeOf(route)} example={example} />}
+      <main className={['home', 'debrief', 'teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen) ? 'app-own' : 'app-main'}>
         {route.screen === 'settings' ? (
           <Settings section={route.section} example={example} />
         ) : isSkillsRoute(route) ? (
           <SkillsScreens route={route} example={example} />
         ) : route.screen === 'home' ? (
           <Home example={example} />
+        ) : route.screen === 'teach' ? (
+          <Teach key={`${route.skill}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} skill={route.skill} example={example} />
+        ) : route.screen === 'question' ? (
+          <Question key={`${route.id}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} id={route.id} example={example} />
         ) : route.screen === 'debrief' ? (
           <Debrief key={`${route.id}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} id={route.id} example={example} />
         ) : route.screen === 'change' || route.screen === 'handover' ? (
@@ -92,6 +84,8 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
           <FirstSkill example={example} />
         ) : route.screen === 'welcome' ? (
           <Welcome example={example} />
+        ) : route.screen === 'first-run' ? (
+          <FirstRun example={example} />
         ) : route.screen === 'address' ? (
           <Address example={example} />
         ) : route.screen === 'score-new' ? (

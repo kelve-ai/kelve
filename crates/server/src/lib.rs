@@ -15,6 +15,7 @@ pub mod crypto;
 pub mod debriefs;
 pub mod earlier;
 pub mod error;
+pub mod first_run;
 pub mod handoff;
 pub mod handover;
 pub mod home;

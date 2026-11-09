@@ -98,6 +98,14 @@ export function exampleHandOver(as: string | null): ExampleLoop {
   const walk = WALK()
   const page = (question: QuestionView | null, writing = false): QuestionPage => ({ work: question?.work ?? 'skills from every folder', at: at('14:40'), writing, question })
   const own = 'Use `walkdir` with a `max_depth`. A function that calls itself over `read_dir` is for nested data only.'
+  // The first run's question (board LoopFirstRun): on the latest commit, before anything's set up.
+  if (as?.startsWith('first')) {
+    const first = { ...walk, debrief: 1 }
+    if (as === 'first-answered' || as === 'first-checking') {
+      return { page: page(first), answered: [{ q: first, part: answeredIn(first, own, as === 'first-checking' ? 1 : 0), taken: false }], phase: 'more', answer: null }
+    }
+    return { page: page(first), answered: [], phase: 'asking', answer: null }
+  }
   switch (as) {
     case 'choice':
       return { page: { ...page(RETRY()), at: at('16:05') }, answered: [], phase: 'asking', answer: null }

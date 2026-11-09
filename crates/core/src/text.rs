@@ -19,6 +19,16 @@ pub fn clip(text: &str, max: usize) -> String {
     format!("{}…", kept.trim_end())
 }
 
+/// Items as a sentence lists them: "Rust", "Rust and SQL", "Rust, SQL and
+/// Python", with `and` or `or` as the last joining word.
+pub fn listed(items: &[&str], last: &str) -> String {
+    match items {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [rest @ .., end] => format!("{} {last} {end}", rest.join(", ")),
+    }
+}
+
 /// A short hash of a text: the same text, the same hash.
 pub fn hash(text: &str) -> String {
     let digest = Sha256::digest(text.as_bytes());
@@ -28,6 +38,17 @@ pub fn hash(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_read_as_sentences_say_them() {
+        assert_eq!(listed(&[], "and"), "");
+        assert_eq!(listed(&["Rust"], "and"), "Rust");
+        assert_eq!(listed(&["Rust", "SQL"], "or"), "Rust or SQL");
+        assert_eq!(
+            listed(&["Rust", "SQL", "Python"], "and"),
+            "Rust, SQL and Python"
+        );
+    }
 
     #[test]
     fn clip_marks_the_cut() {

@@ -10,21 +10,20 @@
   --qp-agent: var(--quiet);
   --qp-draft: var(--mute);
   --qp-link: rgba(var(--accent-rgb), 0.5);
-  display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100vh; background: var(--page);
+  min-height: calc(100vh - 62px); background: var(--page);
 }
+/* The debrief's own viewer, as its page (.dt) draws it, in a column of its own. */
+.qp.dt { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 :root[data-theme='dark'] .qp { --qp-draft: var(--dim); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .qp { --qp-draft: var(--dim); }
 }
 @media (min-width: 1000px) {
-  .qp.qp-code { grid-template-columns: minmax(0, 1fr) min(600px, 44vw); }
+  .qp.dt.qp-code { grid-template-columns: minmax(0, 1fr) min(600px, 44vw); }
   .qp.qp-code .qp-col { margin-left: max(0px, calc((100% - 780px) / 2 - 80px)); }
   .qp .vw:not(.full) { position: sticky; top: 0; height: 100vh; }
 }
 .qp-page { min-width: 0; }
-.qp-fx { height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 40px; font-size: 14px; color: var(--placeholder); }
-.qp-fx a { color: var(--quiet); font-weight: 500; text-decoration: none; }
-.qp-fx a:hover { color: var(--ink); }
 .qp kbd { font-family: var(--mono); font-size: 11.5px; font-weight: 400; color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
 .qp-col { box-sizing: border-box; width: 100%; max-width: 780px; margin: 0 auto; padding: 54px 40px 170px; }
 .qp-error { margin: 60px 0; color: var(--ink-2); }
@@ -118,7 +117,6 @@ a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); 
 @keyframes qp-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 700px) {
-  .qp-fx { padding: 0 16px; }
   .qp-col { padding: 26px 16px 120px; }
   .qp-qq { font-size: 25px; line-height: 34px; }
   .qp .qp-a .wr .cm-editor, .qp .qp-a .wr-coming, .qp .qp-draft .pcol p { font-size: 19px; line-height: 31px; }
@@ -128,3 +126,11 @@ a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); 
 @media (prefers-reduced-motion: reduce) {
   .qp-part.settling, .qp-part.settling .qp-fn, .qp-part.settling h2, .qp-part.settling .qp-body, .arriving, .sd.checking, .qp-coming.drafting { animation: none; }
 }
+
+/* The first run's lines on its first question (board LoopFirstRun): which
+   work it's from, in the place of the hand-over's line, and where the answer
+   goes, under it. */
+.qp .fr-wk { margin: 0 0 30px; font-size: 14px; line-height: 21px; color: var(--quiet); }
+.qp .fr-wk b { color: var(--ink-2); font-weight: 600; }
+.qp .fr-into { margin: 22px 0 0; font-size: 15px; line-height: 23px; color: var(--quiet); }
+.qp .fr-into b { color: var(--ink-2); font-weight: 600; }

@@ -8,7 +8,7 @@
 
 import type { PartAskView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
-type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; ask?: PartAskView }
+type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; ask?: PartAskView; id?: number }
 type Section = { title: string; parts: Part[] }
 
 const KINDS: Record<string, 'howYouLikeIt' | 'steps' | 'watchOutFor'> = {
@@ -43,6 +43,7 @@ function skill(id: string, name: string, title: string, intro: string, descripti
         real: p.missed ? { line: `Missed last time, in ${p.missed}`, missed: true } : p.real ? { line: p.real, missed: false } : null,
         evidence: [],
         ask: p.ask ?? null,
+        id: p.id ?? null,
       }
     })
     return { title: sec.title, kind: KINDS[sec.title] ?? null, parts }
@@ -118,6 +119,8 @@ function rust(as: string | null): SkillView {
           md: '### Never unwrap outside tests\n\nReturn the error instead.', check: 'noDifference', hint: 'The same on both past tasks, with or without it',
           // One question under it (board PartHintsAsk): `as=drafting` before its draft, `as=no-agent` with no agent to draft it.
           ask: ASK(),
+          // As home's flat result opens it: `#/example/skills/rust?part=2`.
+          id: 2,
         },
       ],
     },
@@ -246,7 +249,7 @@ function suggested(): SuggestedSkill {
     }
     if (l.startsWith('### ') && at) {
       const md = `${l}\n\n${lines[i + 2]}`
-      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, real: null, evidence: [], ask: null })
+      at.parts.push({ key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, real: null, evidence: [], ask: null, id: null })
     }
   })
   return {

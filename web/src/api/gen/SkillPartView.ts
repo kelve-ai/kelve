@@ -58,4 +58,8 @@ evidence: Array<PartEvidence>,
  * The one question under it, while it's asked: when a check found it
  * changed nothing, or that it wasn't followed.
  */
-ask: PartAskView | null, };
+ask: PartAskView | null, 
+/**
+ * Its id as kelve keeps it, as home's links name it (`?part=`).
+ */
+id: number | null, };

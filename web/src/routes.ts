@@ -15,7 +15,8 @@
 //   agent/score/new             getting a verified score
 //   agent/score/<id>            a verified score
 //   settings/<section>          settings: agent, account, checks, reading, privacy, about
-//   welcome                     meeting your agent, the first time
+//   welcome                     meeting your agent, once its first part holds
+//   first-run                   the first question, or what kelve needs for one
 // Work your agent handed over (#/o/<id>) is App's own: it leads to its debrief or handover.
 
 export const SECTIONS = ['agent', 'account', 'checks', 'reading', 'privacy', 'about'] as const
@@ -40,6 +41,7 @@ export type Route =
   | { screen: 'score'; id: string }
   | { screen: 'settings'; section: Section }
   | { screen: 'welcome' }
+  | { screen: 'first-run' }
 
 /** The screen an address's parts name, or none: `home` is the example's own name for home. */
 export function routeOf(parts: string[]): Route | null {
@@ -64,6 +66,7 @@ export function routeOf(parts: string[]): Route | null {
   if (a === 'settings' && none(b)) return { screen: 'settings', section: 'agent' }
   if (a === 'settings' && SECTIONS.includes(b as Section) && none(c)) return { screen: 'settings', section: b as Section }
   if (a === 'welcome' && none(b)) return { screen: 'welcome' }
+  if (a === 'first-run' && none(b)) return { screen: 'first-run' }
   return null
 }
 
@@ -101,6 +104,16 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
     case 'settings':
       return 'settings'
     case 'welcome':
+    case 'first-run':
       return null
   }
+}
+
+/**
+ * Whether a screen is a focus moment (board LoopHeader): doing one thing,
+ * with no header, only "Home Esc" in the corner. The rest, where you look
+ * around, have the header at the top, scrolling away with the page.
+ */
+export function isFocus(route: Route): boolean {
+  return ['debrief', 'teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen)
 }

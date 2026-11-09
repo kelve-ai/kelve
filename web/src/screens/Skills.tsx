@@ -372,6 +372,26 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
     [s, answeredHere],
   )
   const asksKey = asks.map((a) => `${a.id}:${a.heading}`).join('|')
+  // Opened at a part, as home's flat result opens it (`?part=<id>`): the page
+  // goes to it, and its one question has the caret.
+  const wanted = useRef(new URLSearchParams(location.hash.split('?')[1] ?? '').get('part'))
+  useEffect(() => {
+    const id = Number(wanted.current)
+    const part = id ? (s?.sections ?? []).flatMap((sec) => sec.parts).find((p) => p.id === id) : undefined
+    if (!part) return
+    wanted.current = null
+    let tries = 0
+    let t = 0
+    const go = () => {
+      const note = margin.current?.querySelector<HTMLElement>(`[data-heading="${CSS.escape(headingKey(part.heading))}"]`)
+      if (note && !note.hidden) note.scrollIntoView({ block: 'center' })
+      const field = part.ask ? document.querySelector<HTMLTextAreaElement>(`[data-ask="${part.ask.id}"] textarea`) : null
+      if (field) field.focus({ preventScroll: true })
+      else if (tries++ < 40) t = window.setTimeout(go, 75)
+    }
+    go()
+    return () => window.clearTimeout(t)
+  }, [s])
   useEffect(() => {
     let tries = 0
     let t = 0

@@ -1,8 +1,6 @@
-/* Home, the debrief and its change (boards HomeBeside, Debrief,
-   DebriefWriting, DebriefSent and ChangeView), on the app's tokens so dark
-   follows. On home the character is small, with how far it's come beside
-   it, then the one thing to do next, written large; what happened is a
-   dotted line of pixel icons. The debrief is a column of
+/* The debrief and its change (boards Debrief, DebriefWriting, DebriefSent
+   and ChangeView), and the pixel icons home's timeline shares, on the app's
+   tokens so dark follows. Home's own is home.css. The debrief is a column of
    text with a margin beside it that says where each part stands. */
 
 .app-own { min-width: 0; }
@@ -18,77 +16,6 @@
 .px-done, .px-stalled, .px-failed { background: var(--ev-done-tint); color: var(--ev-done); }
 .px-small { background: var(--well-2); color: var(--quiet); }
 .px-held { background: var(--ev-check-tint); color: var(--ev-check); }
-
-/* ---------------------------------------------------------------- home */
-/* One column at a reading width, in the middle of the page. */
-.hm { max-width: 940px; margin: 0 auto; padding: 44px 40px 96px; display: flex; flex-direction: column; gap: 30px; }
-.hm-error { max-width: 940px; margin: 36px auto; padding: 0 40px; color: var(--soft); }
-.hm-top { padding-bottom: 34px; border-bottom: 1px solid var(--rule); }
-.hm-me { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; min-height: 81px; }
-.hm-char { flex: none; display: block; border-radius: 12px; }
-.hm-char:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.hm-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.hm-who h1 { margin: 0; font-family: var(--pixel); font-size: 19px; line-height: 24px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
-.hm-status { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; line-height: 20px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.hm-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--worse); }
-.hm-dot.ok { background: var(--better); }
-.hm-dot.new { background: var(--same); }
-.hm-dot.live { background: var(--accent); animation: hm-blink 2.8s steps(1) infinite; }
-@keyframes hm-blink { 50% { opacity: 0.25; } }
-.hm-held { flex-basis: 100%; margin: 0; font-size: 1.05rem; color: var(--ink); }
-.hm-held a { color: inherit; text-decoration: underline; text-decoration-color: var(--dim); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
-.hm-held a:hover { text-decoration-color: var(--accent); }
-.hm-held a::after { content: ' →'; }
-.hm-meter { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 420px; text-align: right; color: inherit; text-decoration: none; }
-.hm-meter:hover, .hm-meter:focus-visible { text-decoration: none; }
-.hm-meter:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
-.hm-meter-h { display: flex; align-items: center; gap: 12px; font-size: 14.5px; line-height: 22px; }
-.hm-meter-h b { font-weight: 600; color: var(--ink); }
-.hm-meter-w { font-size: 14px; line-height: 21px; color: var(--soft); text-wrap: pretty; }
-.hm-meter:hover .hm-meter-w { color: var(--ink-2); }
-.hm-next { margin-top: 44px; animation: hm-pop 0.35s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
-@keyframes hm-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.hm-nx { all: unset; cursor: pointer; display: inline; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -0.026em; color: var(--ink); text-wrap: balance; }
-.hm-nx-tt { text-decoration: underline 2px transparent; text-underline-offset: 6px; transition: text-decoration-color 0.15s ease; }
-.hm-nx:hover .hm-nx-tt, .hm-nx:focus-visible .hm-nx-tt { text-decoration-color: var(--accent); }
-.hm-nx:disabled { cursor: default; opacity: 0.6; }
-.hm-nx kbd { margin-left: 12px; vertical-align: 0.3em; font-size: 15px; }
-.hm-nx-s { margin: 8px 0 0; max-width: 620px; font-size: 17px; line-height: 27px; color: var(--ink-2); text-wrap: pretty; }
-.hm-nx-alt { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 14.5px; line-height: 22px; font-weight: 600; color: var(--soft); }
-.hm-nx-alt:hover, .hm-nx-alt:focus-visible { color: var(--ink); }
-.hm-nx-alt:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
-.hm-nx-alt kbd { font-size: 12.5px; }
-.hm-also { margin: 12px 0 0; font-size: 15.5px; line-height: 25px; color: var(--soft); }
-.hm-also button { all: unset; cursor: pointer; font-weight: 600; color: var(--accent-ink); }
-.hm-also button:hover, .hm-also button:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
-.hm-pk { list-style: none; margin: 18px 0 4px; padding: 0; max-width: 700px; display: flex; flex-direction: column; }
-.hm-pk-r { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; width: calc(100% + 24px); margin: 0 -12px; padding: 9px 12px; border-radius: 10px; }
-.hm-pk-r:hover, .hm-pk-r:focus-visible { background: var(--fill, rgba(var(--accent-rgb), 0.06)); }
-.hm-pk-r b { display: block; font-size: 17px; line-height: 25px; font-weight: 600; color: var(--ink); }
-.hm-pk-r small { display: block; font-size: 14px; line-height: 21px; color: var(--soft); }
-.hm-pk-r time { font-size: 13.5px; color: var(--quiet); font-variant-numeric: tabular-nums; }
-.hm-tl { display: flex; flex-direction: column; }
-.hm-grp { display: flex; flex-direction: column; margin-bottom: 22px; }
-.hm-day { margin: 0; padding: 0 0 6px 50px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--quiet); }
-.hm-rows { position: relative; display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.hm-rows::before {
-  content: ''; position: absolute; left: 16px; top: 24px; bottom: 24px; width: 2px;
-  background-image: linear-gradient(var(--key-edge) 50%, transparent 50%); background-size: 2px 6px;
-}
-.hm-row { position: relative; display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 0; border-radius: 12px; animation: hm-in 0.4s ease both; }
-.hm-row .px-tile { position: relative; z-index: 1; box-shadow: 0 0 0 4px var(--page); }
-.hm-row:hover { background: var(--well-2); }
-.hm-row:hover .px-tile { box-shadow: 0 0 0 4px var(--well-2); }
-.hm-t { flex: 1; min-width: 0; font-size: 15.5px; line-height: 23px; color: var(--ink-2); }
-.hm-when { font-size: 13px; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@keyframes hm-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.hm-sq { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 10px; }
-.hm-sq i { width: 9px; height: 9px; border-radius: 2px; display: block; }
-.hm-sq .better { background: var(--better); }
-.hm-sq .same { background: var(--same); }
-.hm-sq .worse { background: var(--worse); }
-.hm-empty { display: flex; align-items: center; gap: 16px; color: var(--quiet); font-size: 15px; padding: 4px 0; }
-.hm-ghost { width: 34px; height: 34px; border-radius: 10px; border: 2px dashed var(--key-edge); flex: none; }
 
 /* ---------------------------------------------------------------- the debrief */
 .db { max-width: 1040px; margin: 0 auto; padding: 40px 40px 120px; }
@@ -178,63 +105,15 @@
   
 }
 @media (max-width: 640px) {
-  .hm, .db, .cv { padding-left: 16px; padding-right: 16px; }
-  .hm { padding-top: 24px; gap: 24px; }
-  .hm-meter { margin-left: 0; flex-basis: 100%; align-items: flex-start; max-width: none; text-align: left; }
-  .hm-next { margin-top: 30px; }
-  .hm-nx { font-size: 26px; line-height: 32px; }
-  .hm-nx kbd, .hm-nx-alt kbd { display: none; }
-  .hm-nx-s { font-size: 16px; line-height: 25px; }
+  .db, .cv { padding-left: 16px; padding-right: 16px; }
   .db { padding-top: 24px; }
    .db-writing-head h1{ font-size: 32px; line-height: 38px; }
   
   
 }
 @media (prefers-reduced-motion: reduce) {
-  .hm-next, .hm-row { animation: none; }
-  .hm-dot.live { animation: none; }
   .db-skel i { animation: none; }
 }
 
-/* How far what it's getting better at has come */
-.bars { display: inline-flex; gap: 4px; }
-.bars i { display: block; width: 30px; height: 6px; border-radius: 2px; background: var(--rule); }
-.bars i.on { background: var(--better); }
-.bars i.now { background: var(--accent); }
-
-/* Home, for teaching a skill at a time (board DebriefPerSkill): what each piece
-   of work gave each skill, the other skills waiting, and what to get better at
-   first, picked here. */
-.hm-for { margin-left: 10px; font-size: 13px; color: var(--quiet); white-space: nowrap; }
-.hm-teach a { color: inherit; text-decoration: none; }
-.hm-teach a b { font-weight: 600; color: var(--ink); }
-.hm-teach a:hover b, .hm-teach a:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
-.hm-nx-still { margin: 0; cursor: default; }
-.hm-nx-s .spin { margin-right: 10px; vertical-align: -2px; }
-.hm-pick { margin: 22px 0 6px; max-width: 560px; }
-.hm-pick-l { list-style: none; margin: 0; padding: 0; }
-.hm-pick-r { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: baseline; gap: 12px; width: calc(100% + 20px); margin: 0 -10px; padding: 9px 10px; border-radius: 9px; font-size: 18px; line-height: 27px; color: var(--ink); }
-.hm-pick-r:hover, .hm-pick-r:focus-visible { background: var(--well-2); }
-.hm-pick-r:disabled { cursor: default; opacity: 0.6; }
-.hm-pick-r kbd { all: unset; flex: none; width: 21px; height: 21px; line-height: 19px; text-align: center; border: 1px solid var(--key-edge); border-radius: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--quiet); transform: translateY(-1px); }
-.hm-pick-r b { font-weight: 600; }
-.hm-pick-tag { font-size: 12.5px; color: var(--quiet); background: var(--well-2); border-radius: 6px; padding: 0 7px; }
-.hm-pick-in { all: unset; box-sizing: border-box; display: block; width: 100%; margin: 10px 0 0; padding: 4px 0; font-size: 16.5px; line-height: 26px; color: var(--ink); }
-.hm-pick-in::placeholder { color: var(--placeholder, var(--quiet)); }
-.hm-pick-f { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 15.5px; }
-.hm-pick-f button { all: unset; cursor: pointer; font-weight: 600; color: var(--accent-ink); }
-.hm-pick-f button:hover, .hm-pick-f button:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
-.hm-pick-none { color: var(--quiet); }
-
-/* Piles (board HomePilesSimple): the agent's additions to a skill's pile on
-   the timeline, the other piles on one line under the next, and the first
-   skill's parts on the meter, each in the colour of what its checks found. */
+/* Piles: what the agent handed over, on home's timeline. */
 .px-pile { background: var(--ev-score-tint); color: var(--ev-score); }
-.hm-piles a { margin-left: 18px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
-.hm-piles a:hover, .hm-piles a:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.hm-piles kbd { margin-left: 6px; }
-.bars.parts i.st-unchecked { background: var(--state-unchecked); }
-.bars.parts i.st-waiting { background: var(--state-waiting); }
-.bars.parts i.st-checking { background: var(--state-checking); }
-.bars.parts i.st-holds { background: var(--state-holds); }
-.bars.parts i.st-not { background: var(--state-not); }

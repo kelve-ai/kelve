@@ -59,6 +59,8 @@ pub struct Settings {
     pub first_folder: Option<String>,
     /// What kelve asked the agent to offer a first debrief of, then.
     pub offered: Option<crate::earlier::Offered>,
+    /// What kelve chose for the first question (`first_run`).
+    pub first_run: Option<crate::first_run::Kept>,
 }
 
 impl Default for Settings {
@@ -85,6 +87,7 @@ impl Default for Settings {
             first_later: 0,
             first_folder: None,
             offered: None,
+            first_run: None,
         }
     }
 }

@@ -1,8 +1,12 @@
-// The top of every page (board Shell): kelve's square and its name, the three
-// places, Home, Skills and Your agent, then the docs, Settings, and light or
-// dark, one click away. Meeting your agent has only kelve's name, and a way to skip.
+// The top of every page where you look around (boards Shell and LoopHeader):
+// kelve's square and its name, the three places, Home, Skills and Your
+// agent, then the docs, the tactile Settings button with its cog, and light
+// or dark, one click away. It sits at the top of the page and scrolls away
+// with it. Where you do one thing, a focus moment, there's no header: only
+// "Home Esc" in the corner (`Corner`), and Esc goes home once nothing on the
+// page has used it, so a question is let go first.
 
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { hrefOf } from './routes'
 import { ThemeSwitch, Unanswered } from './Top'
 
@@ -19,13 +23,11 @@ const GEAR = (
   </svg>
 )
 
-export function Header({ here, example, bare, actions }: {
+export function Header({ here, example, actions }: {
   /** The place the page is under, said as the current page. */
   here?: 'home' | 'skills' | 'agent' | 'settings' | null
   /** In the example: every link stays in it. */
   example?: boolean
-  /** Only kelve's name, and a way to skip: for meeting your agent. */
-  bare?: boolean
   /** Only kelve's name, and these: Cancel and Save, for changing how your agent looks. */
   actions?: ReactNode
 }) {
@@ -35,7 +37,7 @@ export function Header({ here, example, bare, actions }: {
         <a className="hd-logo" href={hrefOf('', example)}>
           <i aria-hidden="true" />kelve
         </a>
-        {!bare && !actions && (
+        {!actions && (
           <nav className="hd-nav" aria-label="kelve">
             {PLACES.map((p) => (
               <a key={p.place} href={hrefOf(p.path, example)} data-label={p.label} aria-current={here === p.place ? 'page' : undefined}>
@@ -48,8 +50,6 @@ export function Header({ here, example, bare, actions }: {
       <div className="hd-r">
         {actions ? (
           actions
-        ) : bare ? (
-          <a className="btn btn-g btn-sm" href={hrefOf('', example)}>Skip for now</a>
         ) : (
           <>
             <a className="hd-docs" href="https://kelve.ai/docs/" target="_blank" rel="noopener">Docs</a>
@@ -62,5 +62,43 @@ export function Header({ here, example, bare, actions }: {
       </div>
       <Unanswered />
     </header>
+  )
+}
+
+/** Whether something on the page that Esc closes is open: a dialog or a menu. */
+function somethingOpen(): boolean {
+  return !!document.querySelector('[role="dialog"], dialog[open], [role="menu"]')
+}
+
+/**
+ * A focus moment's one way back (board LoopHeader): "Home Esc", quietly, in
+ * the corner. Esc goes home, once nothing on the page used it first: a
+ * question let go, a pane closed, or a field left, which takes an Esc of
+ * its own.
+ */
+export function Corner({ example }: { example?: boolean }) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
+      if (somethingOpen()) return
+      const t = e.target instanceof HTMLElement ? e.target : null
+      const field = t?.closest('input, textarea, select, [contenteditable="true"]')
+      // After every handler has had it: one that used it says so. In a
+      // field, Esc leaves the field first; the next goes home.
+      window.setTimeout(() => {
+        if (e.defaultPrevented) return
+        if (field instanceof HTMLElement) field.blur()
+        else location.hash = hrefOf('', example)
+      }, 0)
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [example])
+  return (
+    <div className="fx">
+      <a href={hrefOf('', example)}>Home</a>
+      <kbd aria-hidden="true">Esc</kbd>
+      <Unanswered />
+    </div>
   )
 }

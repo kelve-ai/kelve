@@ -9,7 +9,7 @@
 // (e2e/debriefs.ts).
 
 import { expect, type Page, test } from '@playwright/test'
-import { debriefed } from '../debriefs'
+import { debriefed, freshWords } from '../debriefs'
 import { agent } from '../agent'
 import { startKelve } from '../stack'
 import { ledger, secret, signIn, world } from '../world'
@@ -26,17 +26,18 @@ const answerOf = (page: Page) => page.locator('.qp-a').last().getByRole('textbox
 
 test('work handed over opens on one question: take the draft, it becomes a part, then one more or stop', async ({ page }) => {
   const title = unique('Retries, asked')
-  const { id } = await debriefed(title)
+  const words = freshWords()
+  const { id } = await debriefed(title, undefined, words)
   await signIn(page)
   await onlyThisWaiting(page, id)
   await page.goto(`/#/q/${id}`)
 
   // What the agent did, the question, and the draft, with no header: one quiet way back.
   await expect(page.getByText(`Your agent handed over ${title}`, { exact: false })).toBeVisible()
-  await expect(page.locator('.qp-qq')).toHaveText('When is a crate worth it, rather than a few lines by hand?')
+  await expect(page.locator('.qp-qq')).toHaveText(`Which libraries for ${words}?`)
   await expect(page.locator('.qp-draft')).toContainText('By hand while it')
   await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
-  await expect(page.locator('.qp-fx').getByRole('link', { name: 'Home' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible()
 
   // Its lines open beside; Esc closes them.
   await page.locator('.qp-ctx').getByRole('link', { name: 'a few lines' }).click()
@@ -51,11 +52,11 @@ test('work handed over opens on one question: take the draft, it becomes a part,
   await expect(answerOf(page)).toContainText('By hand while it')
   await page.keyboard.press('Enter')
   const part = page.locator('.qp-part')
-  await expect(part.getByRole('heading', { level: 2, name: 'Crates or code by hand' })).toBeVisible()
+  await expect(part.getByRole('heading', { level: 2, name: `Libraries for ${words}` })).toBeVisible()
   await expect(part.locator('.qp-fn')).toHaveText('rust/SKILL.md')
   await expect(part.locator('.qp-st')).toBeVisible()
   const skill = (await (await page.request.get('/api/skills/rust')).json()) as { markdown: string }
-  expect(skill.markdown).toContain('### Crates or code by hand')
+  expect(skill.markdown).toContain(`### Libraries for ${words}`)
   expect(skill.markdown).toContain('By hand while it')
 
   // One more: the next question, never counted.
@@ -63,25 +64,31 @@ test('work handed over opens on one question: take the draft, it becomes a part,
   await expect(more).toBeVisible()
   await expect(page.locator('body')).not.toContainText(/\d+ (more|questions|choices)/)
   await page.keyboard.press('Enter')
-  await expect(page.locator('.qp-qq')).toHaveText('How soon should something try again?')
+  await expect(page.locator('.qp-qq')).toHaveText(`What pause for ${words.split(' ').map((w) => [...w].reverse().join('')).join(' ')}?`)
   // Esc lets it go, and stops: what was added stays, and nothing waits.
   await answerOf(page).click()
   await page.keyboard.press('Escape')
   await expect(page.locator('.qp-qq')).toHaveCount(0)
   await expect(more).toHaveCount(0)
-  await expect(part.getByRole('heading', { level: 2, name: 'Crates or code by hand' })).toBeVisible()
+  await expect(part.getByRole('heading', { level: 2, name: `Libraries for ${words}` })).toBeVisible()
   // Esc again is home.
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)
 })
 
 test('going deeper is the same page: your own words, and one question under a part left hanging', async ({ page }) => {
-  const { id } = await debriefed(unique('Retries, deeper'))
+  const { id } = await debriefed(unique('Retries, deeper'), undefined, freshWords())
   await signIn(page)
   await onlyThisWaiting(page, id)
+  // News from other specs, such as a score, is told first: seen, it goes.
+  for (let i = 0; i < 6; i++) {
+    const { next } = (await (await page.request.get('/api/home')).json()) as { next: { id: string; kind: string } | null }
+    if (!next || next.kind === 'teach') break
+    await page.request.post('/api/home/later', { data: { ask: next.id } })
+  }
   await page.goto('/#/')
-  const next = page.getByRole('region', { name: 'Next' })
-  await expect(next.getByRole('link', { name: /Rust/ })).toBeVisible()
+  const next = page.getByRole('region', { name: 'What’s new' })
+  await expect(next.getByRole('link', { name: /Open Rust’s questions/ })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/teach\/rust/)
   await expect(page.locator('.qp-wk')).toContainText('Rust')
@@ -106,30 +113,27 @@ test('going deeper is the same page: your own words, and one question under a pa
   expect(skill.markdown).toContain('A crate once two callers need it, because\n\nBefore that, a few lines are easier to read than a dependency.')
 })
 
-test('someone new picks what their agent gets better at first, and starts that skill from their latest work', async ({ page, browserName }) => {
+test('someone new starts on their first question, from their latest work, with nothing to pick', async ({ page, browserName }) => {
   const port = Number(process.env.E2E_PICK_PORT ?? 4665) + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.pick-${browserName}.log` })
   try {
-    // Work the agent did before kelve, found as "Open kelve" is said there.
+    // Work the agent did before kelve, in Rust, found as "Open kelve" is said
+    // there: its first question starts at once, and its skill is Rust.
     const root = ledger()
     await fetch(`${fresh.base}/api/agent/first`, {
       method: 'POST',
       headers: { authorization: `Bearer ${secret(fresh)}`, 'content-type': 'application/json' },
       body: JSON.stringify({ path: root }),
     })
-    await signIn(page, fresh)
-    await page.goto(`${fresh.base}/#/`)
-    const next = page.getByRole('region', { name: 'Next' })
-    await expect(next.getByRole('button', { name: 'What should I get better at first?' })).toBeVisible()
-    // Picked: the first debrief is of that, from the latest work, at once.
-    await next.getByRole('button', { name: /Rust/ }).first().click()
-    await expect(next.getByText('Rust, first.')).toBeVisible()
     await agent(fresh.base, secret(fresh)).work()
-    await expect(next.getByRole('link', { name: /Start your Rust skill/ })).toBeVisible({ timeout: 10_000 })
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#\/teach\/rust/)
-    // One question, with the agent's draft: taken, it starts the skill.
+    await signIn(page, fresh)
+    await page.goto(`${fresh.base}/#/first-run`)
+    await expect(page).toHaveURL(/#\/q\/\d+/)
+    // Which work it's from, the question, and where the answer goes.
+    await expect(page.locator('.fr-wk')).toBeVisible()
     await expect(page.locator('.qp-qq')).toBeVisible()
+    await expect(page.locator('.fr-into')).toContainText('It goes into Rust, your agent’s first skill.')
+    // Taken, it starts the skill.
     await answerOf(page).click()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')

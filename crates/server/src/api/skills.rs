@@ -298,6 +298,7 @@ async fn sections_of(
                     }),
                 evidence,
                 ask,
+                id: row.map(|r| r.id),
             });
         }
         out.push(SkillSectionView {

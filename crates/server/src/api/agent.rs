@@ -212,6 +212,9 @@ pub struct FirstIn {
 #[serde(rename_all = "camelCase")]
 pub struct FirstOut {
     pub text: String,
+    /// What was opened for the person's first question, when kelve started
+    /// one: its jobs are taken with this as `for`.
+    pub opened: Option<i64>,
 }
 
 pub async fn first(
@@ -219,8 +222,8 @@ pub async fn first(
     _agent: Agent,
     Json(asked): Json<FirstIn>,
 ) -> ApiResult<Json<FirstOut>> {
-    let text = crate::earlier::offer(&app, &asked.path).await?;
-    Ok(Json(FirstOut { text }))
+    let (text, opened) = crate::earlier::offer(&app, &asked.path).await?;
+    Ok(Json(FirstOut { text, opened }))
 }
 
 /// Says the agent is here: what settings show as connected.

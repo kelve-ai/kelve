@@ -33,4 +33,10 @@ today: Array<JobDone>,
 /**
  * How many of kelve's jobs wait for it.
  */
-waiting: number, };
+waiting: number, 
+/**
+ * What waits, said for the line that tells the person to start a
+ * session: "your “Walk folders with walkdir” part waits to be checked".
+ * None with nothing waiting.
+ */
+waits: string | null, };

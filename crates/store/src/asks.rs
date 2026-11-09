@@ -528,6 +528,32 @@ pub async fn waiting_as_they_come(conn: &mut Conn) -> Result<i64> {
     .await?)
 }
 
+/// The jobs a jobs session would take, as `waiting_as_they_come` counts
+/// them, by kind: how many different things (a check is a job for each
+/// past task, all about one part), and the oldest one's `about`: what the
+/// line telling the person to start one says waits. The kind with the
+/// oldest job first.
+pub async fn waiting_said(conn: &mut Conn) -> Result<Vec<(String, i64, String)>> {
+    let now = now();
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select kind, count(distinct about), (select about from asks b where b.kind = a.kind
+                                   and (b.state = 'waiting' or b.state = 'taken')
+                                 order by b.created_at, b.id limit 1)
+           from asks a
+          where (state = 'waiting' or (state = 'taken' and {LAPSED}))
+            and not (kind = 'debrief' and created_at > ?4)
+            and not coalesce(aside_at > ?5, 0)
+          group by kind order by min(created_at), kind"
+    )))
+    .bind(now - LEASE_MS)
+    .bind(now - QUIET_MS)
+    .bind(now - START_MS)
+    .bind(now - DEBRIEF_HELD_MS)
+    .bind(now - ASIDE_MS)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// Forgets answers taken up long enough ago, and jobs put aside: those
 /// taken off the list after a month.
 pub async fn sweep(conn: &mut Conn) -> Result<()> {

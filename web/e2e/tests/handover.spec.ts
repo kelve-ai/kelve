@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { debriefed, handOver } from '../debriefs'
+import { debriefed, freshWords, handOver } from '../debriefs'
 import { me, open, repo, signIn } from '../world'
 
 test('work handed over with a debrief opens on its question, and work with nothing to teach opens nothing', async ({ page }) => {
@@ -78,8 +78,7 @@ test('a tab out of sight lets its stream go, and catches up once it is back', as
   const before = await rows.count()
   await sight(true)
   // Work handed over while it's out of sight, adding to a pile.
-  const token = Date.now().toString(36)
-  await debriefed(`Retries out of sight ${token}`, undefined, `seen ${token.replace(/[0-9]/g, '')}`)
+  await debriefed(`Retries out of sight ${Date.now().toString(36)}`, undefined, freshWords())
   // Out of sight, it hears nothing: it shows what it had.
   await page.waitForTimeout(1_000)
   await expect(rows).toHaveCount(before)

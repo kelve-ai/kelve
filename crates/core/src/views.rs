@@ -253,6 +253,10 @@ pub struct JobsSession {
     /// How many of kelve's jobs wait for it.
     #[ts(type = "number")]
     pub waiting: i64,
+    /// What waits, said for the line that tells the person to start a
+    /// session: "your “Walk folders with walkdir” part waits to be checked".
+    /// None with nothing waiting.
+    pub waits: Option<String>,
 }
 
 /// A job kelve's jobs session took, and what came of it.
@@ -644,6 +648,9 @@ pub struct SkillPartView {
     /// The one question under it, while it's asked: when a check found it
     /// changed nothing, or that it wasn't followed.
     pub ask: Option<PartAskView>,
+    /// Its id as kelve keeps it, as home's links name it (`?part=`).
+    #[ts(type = "number | null")]
+    pub id: Option<i64>,
 }
 
 /// What a part did in the person's own work lately.
@@ -1307,8 +1314,10 @@ pub enum HomeState {
     Attention,
 }
 
-/// Home: the person's agent and how far it's come, the one thing to do
-/// next, if anything, and what's happened.
+/// Home (board LoopHome): the agent, with the jobs session's one line under
+/// its name (read from `/api/jobs-session`), the one skill closest to a
+/// verified score as a track and the rest in a line, the top line, which
+/// only tells and opens, and what happened. Nothing is edited or done here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -1316,97 +1325,144 @@ pub struct HomeView {
     pub state: HomeState,
     /// The agent's name: the one given, or "Sam's agent".
     pub name: String,
-    /// The agent's status, in a few words: "Waiting for you".
-    pub status: String,
-    /// When it started working, for a clock.
-    pub working_since: Option<Timestamp>,
     /// How it moves.
     pub moving: Move,
-    /// The one thing to do next, when there's anything: the first of what
-    /// could be, in the order `home` keeps.
+    /// The top line, when there's anything to tell: the first of what could
+    /// be, in the order `home` keeps. ↵ opens where it's done.
     pub next: Option<HomeNext>,
+    /// The one skill closest to a verified score, or the one worked on last.
+    pub track: Option<SkillProgress>,
+    /// The person's other skills, by name, for one quiet line that opens
+    /// Your agent: "Also SQL, Python".
+    pub also: Vec<String>,
     pub days: Vec<HomeDay>,
-    /// What held this week, in a line: "Followed 4 things you taught it this
-    /// week." None when nothing did.
-    pub held_line: Option<String>,
-    /// What it's getting better at first, and how far along that is.
-    pub first_skill: Option<FirstSkillView>,
-    /// How far it's come, in a line beside it: "4 parts taught, 2 work. One
-    /// more and you can test me."
-    pub meter: Option<String>,
-    /// Each part of the skill it's getting better at first, as its checks
-    /// found it: the meter's bars, in the state colours.
-    pub meter_parts: Vec<PartCheck>,
-    /// Before the first debrief: the agent's earlier work, latest first, to
-    /// pick one to debrief from home.
-    pub earlier: Vec<EarlierWork>,
-    /// Each skill with something to teach, the one to teach next first.
-    pub teach: Vec<TeachWaiting>,
-    /// What came of the latest check of a part the person answered, for
-    /// home's top line: Enter opens the part in its skill.
+    /// Someone new, before their first answer: where their first run is.
+    pub first_run: Option<FirstRunView>,
+    /// What came of the latest check of a part, in a line, as the next
+    /// hand-over tells it: Enter opens the part in its skill.
     pub latest_result: Option<ResultLine>,
-    /// When the next thing is to pick what to get better at first: the
-    /// kinds of work to pick from.
-    pub pick: Option<FirstSkillChoice>,
 }
 
-/// What the next thing to do on home is about: what doing it does.
+/// What home's top line tells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum HomeAskKind {
-    Debrief,
+    /// What the person taught goes against a part, or new parts wait for a
+    /// yes to check them: on the skills page.
     Check,
     /// kelve's hook is gone from an agent's settings.
     Hook,
     /// The agent stopped before it finished.
     Stalled,
-    /// What it's getting better at first.
-    First,
-    /// Jobs wait for the agent: the person can tell it to start.
-    Jobs,
-    /// Work the agent did before kelve, for a first debrief.
-    Earlier,
-    /// A skill has choices to teach: "Teach Rust".
+    /// A skill has questions to teach from: "Teach Rust", opening go deeper.
     Teach,
-    /// Nothing's been picked to get better at first: home asks.
-    Pick,
+    /// A part held: better with it than without.
+    Held,
+    /// A part changed nothing: the agent already does it.
+    Flat,
+    /// Enough parts hold for a verified score.
+    Ready,
+    /// A verified score.
+    Score,
+    /// Someone new: their first question, or what kelve needs for one.
+    FirstRun,
 }
 
-/// Work the person's agent did before kelve, that a first debrief could be
-/// of: what isn't committed, a branch or a commit.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct EarlierWork {
-    /// What it is, to ask for its debrief.
-    pub key: String,
-    /// "Retry failed downloads with a growing wait".
-    pub title: String,
-    /// "The latest 3 commits, 6 files".
-    pub sub: String,
-    /// The project, by its folder's name: "fetch".
-    pub project: String,
-    pub at: Timestamp,
-}
-
-/// The one thing to do next on home, written as what the person would do,
-/// with a line on what it is and what it costs.
+/// Home's top line (board LoopHome): what happened or what's there, in a
+/// heading and a sentence, and what ↵ opens. It tells and opens; it never
+/// does anything itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct HomeNext {
-    /// What it is, to put it off: a new one has a new id.
+    /// What it is: opening it marks it seen, and a new one has a new id.
     pub id: String,
     pub kind: HomeAskKind,
-    /// "Debrief Retry failed downloads".
+    /// "Your walkdir part held: better in 3 of 4".
     pub title: String,
-    /// "4 choices you could teach me from. About 4 minutes."
+    /// One sentence: "With it, your agent walked folders with walkdir…".
     pub sub: String,
-    /// Where it leads; with none, kelve does it (`kind`).
+    /// What ↵ does, in words: "Open the part in Rust". None when there's
+    /// nothing to open.
+    pub go: Option<String>,
+    /// Where ↵ goes.
     pub to: Option<String>,
-    /// What putting it off says: "Not now".
-    pub alt: String,
+    /// For a check's result: a square for each past task redone, better
+    /// with the part or not.
+    pub squares: Vec<ScoreSquare>,
+}
+
+/// A skill's progress to a verified score: how many of its parts hold, of
+/// the three a score needs, or its score. Only a skill with a verified
+/// benchmark has one. Stream D's Your agent defines the shared view of
+/// this; until it does, home's is this.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SkillProgress {
+    /// The skill's name, for its address: `rust`.
+    pub name: String,
+    /// As people read it: "Rust".
+    pub title: String,
+    /// How many of its parts hold, and how many a verified score needs.
+    pub holds: u32,
+    pub of: u32,
+    /// Its latest verified score, as a gain: "+18%".
+    pub score: Option<String>,
+    /// In a line: "1 part holds. 2 more for a verified score."
+    pub said: String,
+}
+
+/// Someone's first run (board LoopFirstRun), until they've answered their
+/// first question: the work kelve chose for it, and the skill it goes into;
+/// or, when none of their recent work is in a language with a verified
+/// benchmark, what it is in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FirstRunView {
+    /// The first question's debrief, once it's started.
+    #[ts(type = "number | null")]
+    pub debrief: Option<i64>,
+    /// The first skill, as people read it: "Rust".
+    pub skill: Option<String>,
+    /// The work it's on, said: "Your latest commit," **"skills: list…"**,
+    /// ", 12 minutes ago."
+    pub work: Option<FirstWork>,
+    /// None of their recent work fits: the screen that says so. Its first
+    /// line: "Hand over some Rust, Python or TypeScript".
+    pub none: Option<FirstNone>,
+    /// Whether the first question has been answered: the first run is over.
+    pub answered: bool,
+}
+
+/// The work a first question is on, as the line above it says it, around
+/// its title in bold.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FirstWork {
+    /// "Your latest commit," or "From your latest Rust work,".
+    pub lead: String,
+    pub title: String,
+    /// ", 12 minutes ago." or " in kelve, yesterday. Your latest commit, in
+    /// Nix, isn't one kelve can score."
+    pub tail: String,
+}
+
+/// None of the person's recent work is in a language with a verified
+/// benchmark: kelve says so, and starts nothing it can't score.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FirstNone {
+    /// "Hand over some Rust, Python or TypeScript".
+    pub title: String,
+    /// What it means and what to do, a paragraph each.
+    pub lines: Vec<String>,
+    /// The last, quieter: that any work can teach later.
+    pub later: String,
 }
 
 /// A day on home's timeline.

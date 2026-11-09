@@ -54,6 +54,9 @@ pub async fn jobs_session(
         .map_or(0, |d| d.timestamp_millis());
     let mut conn = app.db.acquire().await?;
     let waiting = kelve_store::asks::waiting_as_they_come(&mut conn).await?;
+    let waits = (waiting > 0).then_some(()).and(waits_said(
+        &kelve_store::asks::waiting_said(&mut conn).await?,
+    ));
     let taken = match &latest {
         Some(s) => kelve_store::asks::taken_by(&mut conn, &s.key, midnight).await?,
         None => Vec::new(),
@@ -100,7 +103,34 @@ pub async fn jobs_session(
         now,
         today,
         waiting,
+        waits,
     }))
+}
+
+/// What waits for a jobs session, in the words of the line that says how to
+/// start one: the kind waiting longest. "your “Walk folders with walkdir”
+/// part waits to be checked".
+pub fn waits_said(kinds: &[(String, i64, String)]) -> Option<String> {
+    let (kind, n, about) = kinds.first()?;
+    let one = *n == 1;
+    // A part's heading, as a check's `about` quotes it.
+    let quoted = about
+        .split_once('“')
+        .and_then(|(_, rest)| rest.split_once('”'))
+        .map(|(q, _)| q.trim())
+        .filter(|q| !q.is_empty());
+    Some(match (kind.as_str(), quoted) {
+        ("compare", Some(h)) if one => format!("your “{h}” part waits to be checked"),
+        ("compare", _) if one => "your part waits to be checked".into(),
+        ("compare", _) => "your parts wait to be checked".into(),
+        ("debrief", _) => "the question on your work waits to be written".into(),
+        ("learn", _) => "what you taught waits to go into your skills".into(),
+        ("research", _) => "what you asked waits to be looked into".into(),
+        ("explain", _) => "what you asked waits to be explained".into(),
+        ("draw", _) => "your agent’s drawing waits".into(),
+        _ if one => "a job waits".into(),
+        _ => "its jobs wait".into(),
+    })
 }
 
 /// The coding agents installed here: each command kelve knows, found on
@@ -154,4 +184,32 @@ pub async fn everything(State(app): State<Shared>, _me: Me) -> ApiResult<StatusC
     app.publish(ServerEvent::Settings);
     tracing::info!("deleted everything, as asked");
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::waits_said;
+
+    #[test]
+    fn what_waits_is_said_by_its_kind() {
+        let k = |kind: &str, n, about: &str| vec![(kind.to_string(), n, about.to_string())];
+        assert_eq!(waits_said(&[]), None);
+        assert_eq!(
+            waits_said(&k(
+                "compare",
+                1,
+                "Checking “Walk folders with walkdir” on past work"
+            ))
+            .as_deref(),
+            Some("your “Walk folders with walkdir” part waits to be checked")
+        );
+        assert_eq!(
+            waits_said(&k("compare", 3, "Checking “A” on past work")).as_deref(),
+            Some("your parts wait to be checked")
+        );
+        assert_eq!(
+            waits_said(&k("research", 1, "Looking into retries")).as_deref(),
+            Some("what you asked waits to be looked into")
+        );
+    }
 }

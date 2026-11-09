@@ -164,14 +164,13 @@ async fn the_hand_over_asks_one_question_and_its_answer_becomes_a_part() {
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     let next = home.next.clone().unwrap();
     assert_eq!(next.kind, HomeAskKind::Teach);
-    assert_eq!(next.title, "Start your Rust skill");
+    assert_eq!(next.title, "Teach Rust");
+    assert_eq!(next.to.as_deref(), Some("teach/rust"));
     assert!(
         !next.sub.chars().any(|c| c.is_ascii_digit()),
         "{}",
         next.sub
     );
-    assert_eq!(home.teach.len(), 1);
-    assert_eq!(home.teach[0].first, "How should I walk a folder?");
 
     // Nothing written is said plainly.
     let empty = teach::answer(&app, &answer(retry, &q.key, "  "))

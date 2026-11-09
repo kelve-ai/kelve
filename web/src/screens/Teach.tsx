@@ -21,6 +21,7 @@ import { useLoad } from '../useLoad'
 import { useToast } from '../ui/kit'
 import { type Marking, MarkingContext, Prose } from '../ui/markdown'
 import { Writer } from '../ui/Writer'
+import { FirstRunInto, FirstRunJobs, FirstRunWork, useIsFirstRun } from './FirstRun'
 import { type Hot, hotKey, Viewer, type Zoom } from './Viewer'
 import '../styles/teach.css'
 
@@ -221,6 +222,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
   const loaded = useLoad<QuestionPage>(local ? null : path, ['debriefs'])
   const drawn = useMemo<ExampleLoop | null>(() => (local ? (deeper ? exampleDeeper(deeper, asOf()) : exampleHandOver(asOf())) : null), [local, deeper])
   const first = drawn?.page ?? loaded.data
+  const isFirst = useIsFirstRun(debrief, example)
   const [entries, setEntries] = useState<Entry[]>(() => drawnEntries(drawn))
   const [phase, setPhase] = useState<'asking' | 'more' | 'stopped'>(drawn?.phase ?? 'asking')
   const [next, setNext] = useState<QuestionView | null | undefined>(undefined)
@@ -326,12 +328,13 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
     const on = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]')) return
+      // Esc is used here first: the corner takes it home only when nothing here did.
       if (e.key === 'Escape') {
-        e.preventDefault()
         if (hot) setHot(null)
         else if (asking) letGo()
         else if (offer && next) setPhase('stopped')
-        else location.hash = home
+        else return
+        e.preventDefault()
       } else if (e.key === 'Enter' && offer && next) {
         e.preventDefault()
         more()
@@ -370,8 +373,8 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
 
   if (!first) {
     return (
-      <div className="qp">
-        <Shell home={home}>{loaded.error ? <p className="qp-error" role="alert">{loaded.error}</p> : <div aria-busy="true" />}</Shell>
+      <div className="qp dt">
+        <Shell>{loaded.error ? <p className="qp-error" role="alert">{loaded.error}</p> : <div aria-busy="true" />}</Shell>
       </div>
     )
   }
@@ -381,12 +384,17 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
   const shown = deeper && phase !== 'stopped' && entries.length ? entries.slice(-1) : entries
   const top = shown[0]
   const handOver = !deeper && !!first.work
+  // The first run's own question: the work kelve chose for it, where its
+  // answer goes, and once it's answered, the jobs step (board LoopFirstRun).
+  const firstRun = isFirst && !!debrief
   return (
-    <div className={`qp${hot ? ' qp-code' : ''}`}>
-      <Shell home={home}>
+    <div className={`qp dt${hot ? ' qp-code' : ''}`}>
+      <Shell>
         <MarkingContext.Provider value={marking}>
           {/* The line above: the work handed over, or the pile and where the question came from. */}
-          {handOver ? (
+          {firstRun && debrief ? (
+            <FirstRunWork debrief={debrief} example={example} />
+          ) : handOver ? (
             <p className="qp-wk">Your agent handed over <b>{first.work}</b>{first.at ? <> at {clock(first.at)}</> : null}.</p>
           ) : top ? (
             <p className="qp-wk"><b>{top.q.skill.title}</b>, {fromLine(top.q)}</p>
@@ -409,11 +417,14 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                 {later && <p className="qp-pile"><b>{e.q.skill.title}</b><span>{pileLine(e.q)}</span></p>}
                 {!later && <div className="qp-ctx"><Prose text={e.q.context} links="marked" /></div>}
                 {e.part ? (
-                  <Part part={e.part} taken={e.taken} settling={settled === e.part.key} example={example}>
-                    {last && e.part.ask && (
-                      <UnderPart ask={e.part.ask} busy={busy} onEnd={(t) => void settlePart('answer', t)} onLetGo={() => void settlePart('dismiss')} />
-                    )}
-                  </Part>
+                  <>
+                    <Part part={e.part} taken={e.taken} settling={settled === e.part.key} example={example}>
+                      {last && e.part.ask && (
+                        <UnderPart ask={e.part.ask} busy={busy} onEnd={(t) => void settlePart('answer', t)} onLetGo={() => void settlePart('dismiss')} />
+                      )}
+                    </Part>
+                    {firstRun && debrief && i === 0 && <FirstRunJobs debrief={debrief} example={example} />}
+                  </>
                 ) : last && phase === 'asking' ? (
                   <>
                     <h1 className="qp-qq">{e.q.question}</h1>
@@ -426,6 +437,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                       onEnd={(t, taken) => void end(t, taken)}
                       onLetGo={letGo}
                     />
+                    {firstRun && debrief && i === 0 && <FirstRunInto debrief={debrief} example={example} />}
                   </>
                 ) : null}
               </section>
@@ -470,12 +482,11 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
   )
 }
 
-/** The page without the header: one thing to do, and one quiet way back. */
-function Shell({ home, children }: { home: string; children: ReactNode }) {
+/** The page: one thing to do, under the corner's one quiet way back (Header's Corner). */
+function Shell({ children }: { children: ReactNode }) {
   return (
-    <main className="qp-page">
-      <div className="qp-fx"><a href={home}>Home</a><kbd>Esc</kbd></div>
+    <div className="qp-page">
       <div className="qp-col">{children}</div>
-    </main>
+    </div>
   )
 }

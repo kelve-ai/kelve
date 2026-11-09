@@ -23,7 +23,7 @@ async function asShipped(page: Page) {
   await page.request.post(`${world().base}/api/character`, { data: { name: '', look } })
 }
 
-test('meet your agent: pick a look, give it a name, and start', async ({ page, browserName }) => {
+test('meet your agent, once its first part holds: pick a look, give it a name, and done', async ({ page, browserName }) => {
   const port = Number(process.env.E2E_MEET_PORT ?? 4675) + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.meet-${browserName}.log` })
   try {
@@ -32,35 +32,32 @@ test('meet your agent: pick a look, give it a name, and start', async ({ page, b
     mkdirSync(home, { recursive: true })
     writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = Sam Clark\n')
     await signIn(page, fresh, { new: true })
-    await expect(page).toHaveURL(/#\/welcome$/)
+    // Nothing before the first question: home is home, not meeting it.
+    await expect(page.getByRole('region', { name: 'What happened' })).toBeVisible()
+    await expect(page).not.toHaveURL(/#\/welcome$/)
+    // Its first part held, home's top line opens this.
+    await page.goto(`${fresh.base}/#/welcome`)
     await expect(page.getByRole('heading', { level: 1, name: 'Meet your agent' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
     const looks = page.getByRole('radiogroup', { name: 'How it looks' })
     await expect(looks.getByRole('radio', { name: 'Sky' })).toHaveAttribute('aria-checked', 'true')
     await looks.getByRole('radio', { name: 'Sunny' }).click()
     await expect(looks.getByRole('radio', { name: 'Sunny' })).toHaveAttribute('aria-checked', 'true')
-    const name = page.getByLabel('Give it a name, if you like')
+    const name = page.getByLabel('Its name')
     await expect(name).toHaveAttribute('placeholder', 'Sam’s agent')
     // A name with markup in it is turned away, in a sentence.
     await name.fill('<b>Bolt</b>')
-    await page.getByRole('button', { name: 'Start' }).click()
+    await page.getByRole('button', { name: 'Done' }).click()
     await expect(page.getByRole('alert')).toContainText('markup')
     await name.fill('Bolt')
-    await page.getByRole('button', { name: 'Start' }).click()
-    // Then what it gets better at first, which can wait for its first piece of work.
-    await expect(page.getByRole('heading', { level: 1, name: 'What should your agent get better at first?' })).toBeVisible()
-    await page.getByRole('link', { name: 'Ask me after its first piece of work' }).click()
+    await name.press('Enter')
     await expect(page).toHaveURL(/#\/$/)
     await expect(page.getByRole('navigation', { name: 'kelve' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { level: 1, name: 'Bolt' })).toBeVisible()
     const kept = await character(page, fresh.base)
     expect(kept.name).toBe('Bolt')
     expect(kept.look.robot.parts.head).toBe('box')
     expect(kept.look.robot.colours.body).toBe('#ffd166')
-    // Met: home stays home.
-    await page.reload()
-    await expect(page).toHaveURL(/#\/$/)
-    await page.getByRole('navigation', { name: 'kelve' }).getByRole('link', { name: 'Your agent' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Bolt' })).toBeVisible()
   } finally {
     fresh.stop()
   }

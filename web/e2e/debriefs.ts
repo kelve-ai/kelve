@@ -112,6 +112,11 @@ export async function handOver(title: string): Promise<{ root: string }> {
   return { root }
 }
 
+/** Words of letters alone, made up afresh, for questions only one test asks. */
+export function freshWords(): string {
+  return Array.from({ length: 2 }, () => Array.from({ length: 7 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('')).join(' ')
+}
+
 /**
  * The agent hands over its work and writes the debrief kelve asks for at once:
  * the debrief's id, and where the work is. In the tests' kelve, or `w`. With
@@ -128,12 +133,16 @@ export async function debriefed(title: string, w?: At, fresh?: string): Promise<
   const opened = await agent.open({ what: 'change', path: root, title, said: 'Each retry now waits twice as long as the last, rather than a fixed second.' })
   const id = opened.debrief?.debrief
   if (!opened.debrief?.due || !id) throw new Error(`No debrief was asked for: ${opened.debrief?.reason}`)
+  // Words only this test has, so no part an earlier one added covers them,
+  // and no question in another piece of work is the same one.
+  // The second question's words are the first's backwards, so the two aren't one.
+  const other = fresh?.split(' ').map((w) => [...w].reverse().join('')).join(' ')
   const text = fresh
     ? debriefOf(title)
-        .replace('- heading: Crates or code by hand', `- heading: Dependencies kept few, ${fresh}`)
-        .replace('- ask: When is a crate worth it, rather than a few lines by hand?', `- ask: Which libraries earn their keep, ${fresh}?`)
-        .replace('- heading: The first wait before a retry', `- heading: Pauses grow, ${fresh}`)
-        .replace('- ask: How soon should something try again?', `- ask: What should a pause last, ${fresh}?`)
+        .replace('- heading: Crates or code by hand', `- heading: Libraries for ${fresh}`)
+        .replace('- ask: When is a crate worth it, rather than a few lines by hand?', `- ask: Which libraries for ${fresh}?`)
+        .replace('- heading: The first wait before a retry', `- heading: Pauses for ${other}`)
+        .replace('- ask: How soon should something try again?', `- ask: What pause for ${other}?`)
     : debriefOf(title)
   await doUntil(opened.id, 'debrief', () => ({ debrief: text }), w)
   openedAs.set(id, opened.id)
