@@ -1341,7 +1341,7 @@ pub struct EarlierWork {
     pub key: String,
     /// "Retry failed downloads with a growing wait".
     pub title: String,
-    /// "The retry branch, 6 files".
+    /// "The latest 3 commits, 6 files".
     pub sub: String,
     /// The project, by its folder's name: "fetch".
     pub project: String,
@@ -1891,9 +1891,9 @@ pub struct TeachView {
     /// as it would start. Empty for one they have.
     pub title: String,
     pub about: String,
-    /// Each section with its last few parts, by heading, as the sheet shows
-    /// them above what's new.
-    pub sections: Vec<TeachSection>,
+    /// The skill's last few parts, by heading, as the sheet shows them above
+    /// what's new.
+    pub parts: Vec<String>,
     /// The choices waiting, the one to teach now first.
     pub items: Vec<TeachItem>,
     /// How many were added to it in this sitting, of how many in all.
@@ -1903,18 +1903,9 @@ pub struct TeachView {
     pub works: Vec<TeachWork>,
     /// The other skills with something to teach.
     pub others: Vec<TeachWaiting>,
-    /// What was added last, to say so as the page turns.
-    pub last: Option<TeachAdded>,
-}
-
-/// A section of a skill on the sheet, with its last parts' headings.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct TeachSection {
-    pub kind: crate::skills::SectionKind,
-    pub title: String,
-    pub last: Vec<String>,
+    /// The part sent to it last today, and how its check stands: said at
+    /// the top as the page turns, and kept there.
+    pub sent: Option<TaughtPart>,
 }
 
 /// A piece of work a skill's choices came from.
@@ -1951,20 +1942,7 @@ pub struct TeachItem {
     pub caught: Option<CaughtView>,
     /// The sheet: what goes into the skill, as written so far.
     pub sheet: String,
-    /// Where it goes: the person's pick, or the agent's.
+    /// Where in the skill it goes, as the agent said: the page doesn't ask.
     pub section: crate::skills::SectionKind,
     pub heading: String,
-}
-
-/// What adding a sheet to a skill came to.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct TeachAdded {
-    /// "Added to Rust, in Watch out for."
-    pub said: String,
-    pub skill: String,
-    /// The edit that undoes it.
-    #[ts(type = "number")]
-    pub edit: i64,
 }

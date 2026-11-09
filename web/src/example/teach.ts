@@ -3,10 +3,12 @@
 // three choices wait for Rust, one for a Tests skill the person hasn't got.
 // `#/example/teach/rust` is the page; `?as=new` a first skill, `?as=asked`
 // with a question answered on the sheet, `?as=wrote` with an example the
-// agent wrote for the skill, `?as=done` nothing left; `#/example/teach/tests`
-// a skill the agent suggests. What's done in them changes only the page.
+// agent wrote for the skill, `?as=sent` a part sent and waiting for its
+// check, `?as=unfinished` a part left hanging on "because", `?as=done`
+// nothing left; `#/example/teach/tests` a skill the agent suggests. What's
+// done in them changes only the page.
 
-import type { DecisionView, TeachItem, TeachView } from '../api/types'
+import type { DecisionView, TaughtPart, TeachItem, TeachView } from '../api/types'
 import { A1, CAUGHT, D1 } from './debriefs'
 
 const at = (hhmm: string) => {
@@ -65,11 +67,13 @@ const WORKS: TeachView['works'] = [
   { debrief: 1, title: 'Read the timeout from the config file', did: 'fetch now [reads its timeout](src/fetch.rs:59-66) from the config file, in whole seconds.', files: 2, at: at('15:20') },
 ]
 
-const SECTIONS = (made: boolean): TeachView['sections'] => [
-  { kind: 'howYouLikeIt', title: 'How you like it', last: made ? ['Errors are one enum, with a message for each', 'Bad arguments exit 1, failures exit 2'] : [] },
-  { kind: 'steps', title: 'Steps', last: made ? ['Run Clippy before handing over'] : [] },
-  { kind: 'watchOutFor', title: 'Watch out for', last: made ? ['A loop, not a function that calls itself', 'Never `unwrap` on input from outside'] : [] },
-]
+/** The skill's last parts, as the sheet shows them above what's new. */
+const PARTS = ['Errors are one enum, with a message for each', 'Bad arguments exit 1, failures exit 2']
+
+/** A part sent to Rust, and how its check stands. */
+const SENT = (heading: string, check: TaughtPart['check']): TaughtPart => ({
+  skill: 'rust', skillTitle: 'Rust', key: `rust/${heading}`, heading, placed: true, check, hint: '', progress: null, from: null,
+})
 
 const ASKED = 'Does Clippy catch a std guard held across `.await` by default?'
 const ANSWER = '#### What your agent found\n\n**Yes.** `await_holding_lock` warns by default when a guard from std’s `Mutex` or `RwLock` is alive at an `.await`, and `-D warnings` makes that fail the build.\n\nSources: [Clippy’s lints](https://rust-lang.github.io/rust-clippy/master/index.html#await_holding_lock)'
@@ -79,9 +83,9 @@ export function exampleTeach(skill: string, as: string | null): TeachView {
   if (skill === 'tests')
     return {
       skill: { name: 'tests', title: 'Tests', new: true }, file: 'tests/SKILL.md', title: 'Tests',
-      about: 'Use when writing or changing tests: where they live, what they check, and what they never touch.',
-      sections: SECTIONS(false), items: [item(TESTS(), 'approach:Keep the retry tests beside the code')], added: 0, of: 1, works: [WORKS[0]],
-      others: [{ skill: { name: 'rust', title: 'Rust', new: false }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' }], last: null,
+      about: 'Use when writing or changing tests.',
+      parts: [], items: [item(TESTS(), 'approach:Keep the retry tests beside the code')], added: 0, of: 1, works: [WORKS[0]],
+      others: [{ skill: { name: 'rust', title: 'Rust', new: false }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' }], sent: null,
     }
   const isNew = as === 'new'
   const crate = CRATE()
@@ -94,31 +98,31 @@ export function exampleTeach(skill: string, as: string | null): TeachView {
     crate.questions = [{ id: 51, question: 'Write the example: the guard ended before an `.await`.', state: 'ready', markdown: WROTE, suggests: null, placed: false }]
     first = item(crate, `approach:${crate.title}`, { sheet: 'End a lock’s guard in a block of its own before any `.await`, because a guard held across one can deadlock.\n\n? Write the example: the guard ended before an `.await`.' })
   }
+  if (as === 'unfinished') first = item(crate, `approach:${crate.title}`, { sheet: 'A loop by hand, under a screenful, because' })
   const failures = FAILURES()
   const caught = CAUGHT()
   const items = as === 'done' ? [] : [first, item(failures, `approach:${failures.title}`), { ...item(failures, 'caught:41'), choice: null, caught, section: 'watchOutFor' as const, heading: 'A loop, not a function that calls itself' }]
   return {
     skill: { name: 'rust', title: 'Rust', new: isNew }, file: 'rust/SKILL.md',
-    title: isNew ? 'Rust' : '', about: isNew ? 'Use when writing or changing Rust code.' : '',
-    sections: SECTIONS(!isNew), items, added: as === 'done' ? 3 : 0, of: 3, works: isNew ? [WORKS[0]] : WORKS,
+    title: isNew ? 'Rust' : '', about: isNew ? 'Use when reading, writing or reviewing Rust.' : '',
+    parts: isNew ? [] : PARTS, items, added: as === 'done' ? 3 : 0, of: 3, works: isNew ? [WORKS[0]] : WORKS,
     others: isNew ? [] : [{ skill: { name: 'tests', title: 'Tests', new: true }, count: 1, first: 'Where do a module’s tests live?' }],
-    last: as === 'done' ? { said: 'Added to Rust, in Watch out for.', skill: 'rust', edit: 1 } : null,
+    sent: as === 'done' ? SENT('A loop, not a function that calls itself', 'checking') : as === 'sent' ? SENT('Which failures to retry', 'notChecked') : null,
   }
 }
 
-/** What adding a sheet does in the example: the page turns. */
-export function addIn(v: TeachView, i: TeachItem, body: { section: TeachItem['section'] }): TeachView {
-  const where = { howYouLikeIt: 'How you like it', steps: 'Steps', watchOutFor: 'Watch out for' }[body.section]
+/** What adding a sheet does in the example: the page turns, and says it was sent. */
+export function addIn(v: TeachView, i: TeachItem, body: { heading: string }): TeachView {
   return {
     ...v, items: v.items.filter((x) => x !== i), added: v.added + 1,
     skill: { ...v.skill, new: false }, title: '', about: '',
-    last: { said: `Added to ${v.skill.title}, in ${where}.`, skill: v.skill.name, edit: 1 },
+    sent: { ...SENT(body.heading, 'notChecked'), skill: v.skill.name, skillTitle: v.skill.title },
   }
 }
 
 /** Putting one off: it waits again tomorrow. */
 export function laterIn(v: TeachView, i: TeachItem): TeachView {
-  return { ...v, items: v.items.filter((x) => x !== i), last: null }
+  return { ...v, items: v.items.filter((x) => x !== i) }
 }
 
 /** A question asked on the sheet: it waits for an answer. */

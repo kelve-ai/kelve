@@ -117,6 +117,29 @@ pub fn shape(value: &Value) -> Result<(), String> {
 
 /// The pipeline job: asks for the research its payload names, by its id or
 /// the decision's latest, or keeps the answer.
+/// A decision or choice as research is given it: its question, the ways
+/// the person is weighing, or what else it could have done, what it rests
+/// on, and why. Only the fields it has.
+fn decision_text(w: &kelve_core::debrief::Decision) -> String {
+    let mut fields = vec![format!("- from: {}", w.from.words())];
+    if let Some(ask) = &w.ask {
+        fields.push(format!("- ask: {ask}"));
+    }
+    for way in &w.ways {
+        fields.push(match &way.here {
+            Some(here) => format!("- way: {} {here}", way.text),
+            None => format!("- way: {}", way.text),
+        });
+    }
+    if !w.could_have.is_empty() {
+        fields.push(format!("- could have: {}", w.could_have.join("; ")));
+    }
+    if !w.rests_on.is_empty() {
+        fields.push(format!("- rests on: {}", w.rests_on.join(", ")));
+    }
+    format!("### {}\n{}\n\n{}", w.title, fields.join("\n"), w.why)
+}
+
 pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     let id = match (payload["research"].as_i64(), payload["decision"].as_i64()) {
         (Some(id), _) => Some(id),
@@ -164,14 +187,7 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
                 .cloned()
         });
     let about = match &written {
-        Some(w) => format!(
-            "### {}\n- from: {}\n- could have: {}\n- rests on: {}\n\n{}",
-            w.title,
-            w.from.words(),
-            w.could_have.join("; "),
-            w.rests_on.join(", "),
-            w.why
-        ),
+        Some(w) => decision_text(w),
         None => format!("### {}", decision.title),
     };
     let material = json!({
@@ -215,4 +231,39 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     app.publish(kelve_core::views::ServerEvent::Debriefs);
     app.publish(kelve_core::views::ServerEvent::Asks);
     Ok(Then::Done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn research_is_given_the_ways_the_person_is_weighing() {
+        let d: kelve_core::debrief::Decision = serde_json::from_value(serde_json::json!({
+            "title": "Write the waiting by hand", "from": "own", "lines": [], "could_have": [],
+            "rests_on": ["Exponential backoff"], "part": null, "skill": "rust",
+            "ask": "When does a retry crate earn its place?", "why": "Twenty lines did it.", "line": 1,
+            "ways": [
+                { "text": "a loop by hand", "here": "[as here](src/retry.rs:1-20)" },
+                { "text": "a retry crate, whenever one does the job", "here": null }
+            ]
+        }))
+        .unwrap();
+        let text = decision_text(&d);
+        assert!(
+            text.contains("- ask: When does a retry crate earn its place?"),
+            "{text}"
+        );
+        assert!(
+            text.contains("- way: a loop by hand [as here](src/retry.rs:1-20)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("- way: a retry crate, whenever one does the job"),
+            "{text}"
+        );
+        // Nothing it hasn't got: no empty "could have".
+        assert!(!text.contains("could have"), "{text}");
+        assert!(text.ends_with("Twenty lines did it."), "{text}");
+    }
 }

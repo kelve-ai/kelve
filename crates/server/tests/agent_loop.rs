@@ -467,12 +467,12 @@ async fn research_and_explanations_are_asked_and_kept() {
     let given = work(&app, |job| match job.kind.as_str() {
         "research" if job.material["question"].as_str().unwrap().contains("Is a crate better?") => {
             assert!(job.material["decision"].as_str().unwrap().contains("no new dependency"));
-            json!({ "research": "#### What your agent found\n\nA few lines are fine here.\n\n| Option | For | Against |\n|---|---|---|\n| **By hand** | No dependency | More to look after |\n| A crate | Less code | A dependency |\n\n**It suggests** keeping it by hand.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
+            json!({ "research": "#### What your agent found\n\nA few lines are fine here.\n\n- **By hand**: no dependency, but more to look after.\n- A crate: less code, but a dependency.\n\n**It suggests** keeping it by hand.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
         }
         "research" => {
             assert!(job.material["question"].as_str().unwrap().contains("Is 5 tries too many?"));
             assert!(job.material["lines"].as_str().unwrap().contains("with_retries"));
-            json!({ "research": "#### What your agent found\n\nFive is right for a minute of waiting.\n\n| Option | For | Against |\n|---|---|---|\n| **Keep 5** | Covers a minute | Slower to fail |\n| Use 3 | Fails sooner | Misses longer outages |\n\n**It suggests** keeping 5 tries.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
+            json!({ "research": "#### What your agent found\n\nFive is right for a minute of waiting.\n\n- **Keep 5**: covers a minute, but slower to fail.\n- Use 3: fails sooner, but misses longer outages.\n\n**It suggests** keeping 5 tries.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
         }
         "explain" if job.material["idea"] == "Jitter" => {
             assert!(job.material["lines"].as_str().unwrap().contains("--- src/retry.rs"));

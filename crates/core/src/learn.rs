@@ -147,6 +147,42 @@ pub enum Target {
 /// agent reads every time, and their words are all kept.
 pub const MOST_TAUGHT_LINES: usize = 20;
 
+/// Words a rule can't end on: one that ends "…behind a `Mutex`, because"
+/// was left unfinished.
+const DANGLING: [&str; 22] = [
+    "because", "so", "and", "but", "or", "nor", "when", "if", "unless", "until", "since", "as",
+    "while", "although", "though", "then", "than", "which", "that", "where", "the", "a",
+];
+
+/// The word a part was left hanging on, when its last words outside code
+/// end on one that needs more after it: "because", "and", "the". None
+/// when it ends as a sentence can.
+pub fn unfinished(words: &str) -> Option<String> {
+    let mut fence = false;
+    let mut last = "";
+    for line in words.lines() {
+        let plain = line.trim_start();
+        if plain.starts_with("```") || plain.starts_with("~~~") {
+            fence = !fence;
+            last = "";
+            continue;
+        }
+        if !fence && !plain.trim().is_empty() {
+            last = line;
+        }
+    }
+    let end = last.trim_end_matches(|c: char| {
+        c.is_whitespace() || matches!(c, ',' | ';' | ':' | '.' | '…' | '—' | '–' | '-')
+    });
+    let word = end
+        .rsplit(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’')
+        .next()
+        .unwrap_or_default();
+    DANGLING
+        .contains(&word.to_lowercase().as_str())
+        .then(|| word.to_string())
+}
+
 /// What the person wrote as a skill holds it: their words exactly, but that
 /// secrets are stripped, a heading of theirs never starts a part of its own,
 /// and a code block's label, which names their file, stays with kelve.
@@ -253,18 +289,10 @@ pub fn target(only_here: bool, task: Option<(&str, usize)>, kinds: &[WorkKind]) 
 
 /// The "how you like it" skill kelve drafts for a kind of work the person
 /// has none for yet: its front matter, title and what it's for, no parts.
+/// Its description says only when it's used: "Use when reading, writing or
+/// reviewing Rust."
 pub fn like_draft(kind: WorkKind) -> String {
-    let description = format!(
-        "How the person you're working with likes {} done. {}",
-        match kind {
-            WorkKind::Everywhere => "any work".to_string(),
-            WorkKind::Words => "the words people see in an app".to_string(),
-            WorkKind::Docs => "docs".to_string(),
-            WorkKind::Config => "settings, manifests and CI".to_string(),
-            other => other.label().to_string(),
-        },
-        kind.when()
-    );
+    let description = kind.when();
     let intro = match kind {
         WorkKind::Everywhere => "What holds in every kind of work.".to_string(),
         other => format!("Defaults for {}, in any project.", other.label()),
@@ -812,10 +840,36 @@ Every way a function can fail is a variant.
     }
 
     #[test]
+    fn a_rule_left_hanging_is_caught() {
+        assert_eq!(
+            unfinished("Hold the lock behind a `Mutex`, because").as_deref(),
+            Some("because")
+        );
+        assert_eq!(unfinished("A loop, because ").as_deref(), Some("because"));
+        assert_eq!(unfinished("Use a crate and\n").as_deref(), Some("and"));
+        assert_eq!(
+            unfinished("Keep it short, because it's read often.\n\nThen").as_deref(),
+            Some("Then")
+        );
+        assert_eq!(unfinished("Keep it short, because it's read often."), None);
+        assert_eq!(unfinished("Name tests as sentences"), None);
+        // Code says nothing of how the words end.
+        assert_eq!(
+            unfinished("Like this:\n\n```rust\nlet a = b && c\n```"),
+            None
+        );
+        assert_eq!(unfinished(""), None);
+    }
+
+    #[test]
     fn a_drafted_skill_and_a_projects_name_are_sound() {
         for kind in WorkKind::ALL {
             let draft = like_draft(kind);
             assert_eq!(skills::check(&draft), Vec::<String>::new(), "{draft}");
+            assert!(
+                draft.contains(&format!("description: {}\n", kind.when())),
+                "{draft}"
+            );
         }
         assert_eq!(
             project_name("/Users/sam/projects/Ledger_API/"),

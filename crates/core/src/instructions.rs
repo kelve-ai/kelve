@@ -43,9 +43,9 @@ pub const NAMES: [&str; 6] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, COMPARE, DRAW];
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
     Some(match name {
-        DEBRIEF => yours(DEBRIEF, 10, debrief()),
+        DEBRIEF => yours(DEBRIEF, 11, debrief()),
         LEARN => yours(LEARN, 3, learn()),
-        RESEARCH => yours(RESEARCH, 5, research()),
+        RESEARCH => yours(RESEARCH, 6, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
         COMPARE => yours(COMPARE, 2, compare()),
         DRAW => yours(DRAW, 2, draw()),
@@ -160,8 +160,8 @@ When a download fails because of the network or the server, fetch now [tries aga
 - How it went about it: the calls you made that could become a rule for your next work, because this is where the person teaches you. A rule changes your work only when it tells you something you wouldn't do on your own, so choose, in this order: where the person would likely have gone another way than you did; where you could as easily have gone the other way, and might next time; where the same call comes up again in this kind of work, in any project; and where someone reading a diff could tell which way you went. Why this library, data structure, migration, table, algorithm, service or technology, and not another; and how you made it behave, where a capable person could have gone another way and no skill or project instruction said which. Leave out what any capable agent would do and nobody would argue with, what the project's own files of instructions already settle, and what matters to this code alone. Usually one to three, and none for small work: leave the section out. The most likely to become a rule first: the person teaches them one at a time, a skill at a time. Each is a `###` heading that says what it chose, as a sentence; then its fields, a line each; then a blank line, and why, in a sentence or two. The fields:
   - lines: the file's path from the project's root, then its line ranges as the file is now (`src/fetch.rs 59-66, 70`), with more files after a semicolon. Only lines the change added or changed.
   - rests on: the ideas it uses, by their usual names, separated by commas.
-  - skill: the skill it would go in, by name, from those you're given. When none fits, name the skill it should start: a short name in lowercase, with hyphens (`tests`, `sql`), and add `about:`.
-  - about: only for a skill the person doesn't have yet: what it's for, as one sentence starting “Use when” (`Use when writing or changing tests: where they live and what they check.`).
+  - skill: the skill it would go in, by name, from those you're given. When none fits, name the skill it should start: a short name in lowercase, with hyphens (`tests`, `sql`), and add `about:` on the first choice that names it.
+  - about: only for a skill the person doesn't have yet, and only once: on the first choice that names it, as the others that go in it name it with `skill:` alone. What it's for, as one sentence starting “Use when”, with no list of what it covers (`Use when writing or changing tests.`).
   - ask: always. One question about the habit under this case, that anyone doing this kind of work could answer for their own project in a sentence, and whose answer is a rule for next time: `When does a retry crate earn its place over a loop by hand?`, not `What do you think of dependencies?`. Never answer it yourself.
   - way: two or three, a field each: the ways the person could take, each a line of at most 18 words, the one you took first. End a way with a link to where it's seen in this change, `[as here](src/retry.rs:12-30)`, when it is. Give at least one you wouldn't take untold: a mistake to stop, a default to fix or a step you skip. Point at the rule, never write it: the person does, and a rule you write yourself changes nothing.
   - heading: the heading the part would have in a skill: the habit, in a few words (`Crates or code by hand`).
@@ -208,7 +208,7 @@ When you're given taught, it's the person's own words, teaching you something, a
 /// Looking into a decision, as the person asked.
 fn research() -> String {
     format!(
-        "The person asked you to look into a decision in your work. You're given their question, the decision as the debrief has it, why it was made, and its lines. Find out what's known: read the docs, standards and other sources that answer it, with your own tools, and the code around the lines. Compare the ways that could answer it, the one there now among them, and suggest one. Change nothing in their project: your answer goes onto the page they're writing a part of their skill on, under their question, as markdown they can keep, change or delete. What's left on that page goes into the skill as it is, so write what they'd want to keep: plain, short, and true in any project.
+        "The person asked you to look into a decision in your work. You're given their question, and the decision as the debrief has it: the question you asked them, the ways they're weighing, why it was made, and its lines. Find out what's known: read the docs, standards and other sources that answer it, with your own tools, and the code around the lines. Compare the ways that could answer it, starting from the ways they're weighing, the one there now among them, and suggest one. Change nothing in their project: your answer goes onto the page they're writing a part of their skill on, under their question, as markdown they can keep, change or delete. What's left on that page goes into the skill as it is, so write what they'd want to keep: plain, short, and true in any project.
 
 Answer with research: markdown, in exactly this shape:
 
@@ -217,10 +217,8 @@ Answer with research: markdown, in exactly this shape:
 
 Retry **429** too. It means the server is busy, not that the request is wrong, and it usually says when to come back.
 
-| Option | For | Against |
-|---|---|---|
-| Leave 429 alone | Nothing to change | A busy server stops the download |
-| **Retry 429, as Retry-After says** | Does what the server asked | A few more lines |
+- Leave 429 alone: nothing to change, but a busy server stops the download.
+- **Retry 429, as Retry-After says**: does what the server asked, for a few more lines.
 
 **It suggests** retrying 429, waiting at least as long as `Retry-After`.
 
@@ -228,9 +226,9 @@ Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://
 ```
 
 - First the heading, which kelve leaves out of their page, then the short answer: a sentence or two, at most 80 words, that answers their question, its point first in bold.
-- A table only when ways are worth comparing side by side: two to six, a row each, with one thing for it and one against, in a few words each, the way you suggest in bold; then one line that starts `**It suggests**`, saying which way, and in a few words how. Leave both out when the short answer says it.
+- The ways, only when they're worth comparing: two to six, a list item each, the way's name, then a colon and one thing for it and one against, in a few words; the way you suggest in bold. Then one line that starts `**It suggests**`, saying which way, and in a few words how. Leave both out when the short answer says it. Never a table: the person changes this as markdown, and a list is easy to change.
 
-When they ask you to write something for them, such as an example, a step or a check, rather than to find something out, answer with `#### What your agent wrote` and, under it, only what they asked for, as their skill would hold it: a few lines, or a block of code. No table or sources then.
+When they ask you to write something for them, such as an example, a step or a check, rather than to find something out, answer with `#### What your agent wrote` and, under it, only what they asked for, as their skill would hold it: a few lines, or a block of code. No ways or sources then.
 - Sources: a markdown link to each page you read and used, with https://. Only pages you opened.
 
 At most 300 words in all. Ideas the person knows, as marks says, need no explaining. {SHOWN}

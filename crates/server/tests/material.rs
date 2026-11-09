@@ -304,7 +304,7 @@ async fn each_jobs_material_uses_only_the_tags_its_instructions_name_and_a_debri
         match job.kind.as_str() {
             RESEARCH => {
                 assert_eq!(tags_in(&job.material), named(RESEARCH));
-                agent::hand_in(&app, &common::caller(), job.job, json!({ "research": "#### What your agent found\n\nA few lines are fine here.\n\n| Option | For | Against |\n|---|---|---|\n| **By hand** | No dependency | More to look after |\n| A crate | Less code | A dependency |\n\n**It suggests** keeping it by hand.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })).await.unwrap();
+                agent::hand_in(&app, &common::caller(), job.job, json!({ "research": "#### What your agent found\n\nA few lines are fine here.\n\n- **By hand**: no dependency, but more to look after.\n- A crate: less code, but a dependency.\n\n**It suggests** keeping it by hand.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })).await.unwrap();
             }
             EXPLAIN => {
                 assert_eq!(tags_in(&job.material), named(EXPLAIN));

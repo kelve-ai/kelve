@@ -337,10 +337,14 @@ fn target(name: &str, work: &str, new: bool) -> SkillTarget {
     }
 }
 
-/// The research's suggestion, in a sentence, from its answer.
+/// The research's suggestion, in a sentence, from its answer: its line
+/// that starts `**It suggests**`, whatever shape the rest was asked in.
 fn suggests(answer: Option<&str>) -> Option<String> {
-    let found = debrief::research(answer?).ok()?;
-    Some(found.suggests).filter(|s| !s.trim().is_empty())
+    answer?
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("**It suggests**"))
+        .map(str::to_string)
 }
 
 /// The lines an idea is used on in this change, as a print: the same idea

@@ -166,7 +166,8 @@ async fn every_piece_of_works_choices_teach_one_skill_a_choice_at_a_time() {
         (v.title.as_str(), v.file.as_str()),
         ("Rust", "rust/SKILL.md")
     );
-    assert!(v.about.starts_with("Use when"), "{}", v.about);
+    // A kind of work's skill says only when it's used, whatever the agent said.
+    assert_eq!(v.about, "Use when reading, writing or reviewing Rust.");
     assert_eq!(v.items.len(), 4);
     assert_eq!(v.works.len(), 2);
     assert_eq!((v.added, v.of), (0, 4));
@@ -219,6 +220,25 @@ async fn every_piece_of_works_choices_teach_one_skill_a_choice_at_a_time() {
         no_heading.message
     );
 
+    // Left hanging on "because": finished first.
+    let hanging = teach::add(
+        &app,
+        "rust",
+        &sheet(
+            &first,
+            "A loop by hand, because",
+            SectionKind::WatchOutFor,
+            "Crates or code by hand",
+        ),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        hanging.message.contains("ends on “because”"),
+        "{}",
+        hanging.message
+    );
+
     // Added: the skill is made, with the sheet as it was written, questions
     // and all, in its section; the page turns.
     let words = "A loop by hand under a screenful, because a crate brings its own ideas.\n\n? Does Clippy catch it?\n\nYes, by default.";
@@ -237,8 +257,20 @@ async fn every_piece_of_works_choices_teach_one_skill_a_choice_at_a_time() {
     assert_eq!(v.items.len(), 3);
     assert_eq!((v.added, v.of), (1, 4));
     assert!(!v.skill.new);
-    let last = v.last.clone().unwrap();
-    assert_eq!(last.said, "Added to Rust, in Watch out for.");
+    // The page says it was sent, and how its check stands: not checked yet.
+    let sent = v.sent.clone().expect("the part sent");
+    assert_eq!(sent.heading, "Crates or code by hand");
+    assert_eq!(sent.check, kelve_core::views::PartCheck::NotChecked);
+    assert!(sent.placed);
+    // And it stays said as the page loads again.
+    assert_eq!(
+        teach::view(&app, "rust")
+            .await
+            .unwrap()
+            .sent
+            .map(|s| s.heading),
+        Some("Crates or code by hand".to_string())
+    );
     let file = skill_file(&app, "rust").unwrap();
     assert!(file.contains("## Watch out for"), "{file}");
     assert!(file.contains("### Crates or code by hand"), "{file}");
@@ -253,13 +285,11 @@ async fn every_piece_of_works_choices_teach_one_skill_a_choice_at_a_time() {
         "{:?}",
         kelve_core::skills::check(&file)
     );
-    // The section now shows it last.
-    let watch = v
-        .sections
-        .iter()
-        .find(|s| s.kind == SectionKind::WatchOutFor)
-        .unwrap();
-    assert_eq!(watch.last, ["Crates or code by hand"]);
+    // The sheet shows it among the skill's last parts.
+    assert_eq!(
+        v.parts.last().map(String::as_str),
+        Some("Crates or code by hand")
+    );
     // Taught in its own debrief, under the same key.
     let own = kelve_server::debriefs::view(&app, first.debrief)
         .await
@@ -311,7 +341,13 @@ async fn every_piece_of_works_choices_teach_one_skill_a_choice_at_a_time() {
     assert_eq!(teach::view(&app, "rust").await.unwrap().items.len(), 3);
 
     // Taken back: the skill as it was, and the choice waits again.
-    teach::undo(&app, last.edit).await.unwrap();
+    let edit = {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::teach::added_since(&mut conn, 0).await.unwrap()[0]
+            .edit
+            .unwrap()
+    };
+    teach::undo(&app, edit).await.unwrap();
     assert_eq!(teach::view(&app, "rust").await.unwrap().items.len(), 4);
     assert!(skill_file(&app, "rust").is_none_or(|f| !f.contains("Crates or code by hand")));
 }

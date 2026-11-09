@@ -644,6 +644,7 @@ async fn an_agent_waiting_for_jobs_is_seen_and_the_page_hears_it_came() {
     assert!(!app.waiter_here());
     let said = kelve_server::api::me::as_they_come(State(app.clone()), kelve_server::auth::Me)
         .await
+        .unwrap()
         .0;
     assert_eq!(said["here"], false);
     // `kelve wait` asks whether jobs wait: it's there, and an open page hears.
@@ -663,6 +664,7 @@ async fn an_agent_waiting_for_jobs_is_seen_and_the_page_hears_it_came() {
     );
     let said = kelve_server::api::me::as_they_come(State(app.clone()), kelve_server::auth::Me)
         .await
+        .unwrap()
         .0;
     assert_eq!(said["here"], true);
     // Asking again says nothing new.
@@ -688,6 +690,46 @@ async fn an_agent_waiting_for_jobs_is_seen_and_the_page_hears_it_came() {
     .unwrap()
     .0;
     assert_eq!(other["another"], true);
+}
+
+#[tokio::test]
+async fn a_session_doing_a_job_it_took_as_it_stopped_waiting_still_counts() {
+    let app = common::kelve(None).await;
+    let mut conn = app.db.acquire().await.unwrap();
+    kelve_store::asks::add(
+        &mut conn,
+        &kelve_store::asks::New {
+            key: "research:1".into(),
+            kind: "research".into(),
+            about: "Looking into a question".into(),
+            opened: None,
+            material: "{}".into(),
+            schema: "{}".into(),
+            resume_kind: String::new(),
+            resume_key: None,
+            resume_payload: "{}".into(),
+            priority: 0,
+            follows: None,
+        },
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    // Nothing taken: only `kelve wait` asking says it's there.
+    assert!(!kelve_server::api::me::doing_one(&app).await.unwrap());
+    assert!(app.waiter_seen("w1"));
+    assert!(!kelve_server::api::me::doing_one(&app).await.unwrap());
+    // It takes the job, and `kelve wait` stops asking while it does it:
+    // still there, so a question asked says "in a moment", not "next time".
+    let mut conn = app.db.acquire().await.unwrap();
+    assert!(
+        kelve_store::asks::take(&mut conn, "claude-code")
+            .await
+            .unwrap()
+            .is_some()
+    );
+    drop(conn);
+    assert!(kelve_server::api::me::doing_one(&app).await.unwrap());
 }
 
 #[tokio::test]

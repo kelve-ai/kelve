@@ -172,6 +172,19 @@ impl App {
             .is_some_and(|(_, at)| at.elapsed() < WAITER_GONE)
     }
 
+    /// When the agent doing kelve's jobs as they come last asked whether any
+    /// wait (ms), less the while `kelve wait` takes to ask again: a job it
+    /// took after this is one it's doing.
+    pub fn waiter_since(&self) -> Option<i64> {
+        let elapsed = self
+            .waiter
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .map(|(_, at)| at.elapsed() + WAITER_GONE)?;
+        Some(chrono::Utc::now().timestamp_millis() - i64::try_from(elapsed.as_millis()).ok()?)
+    }
+
     /// Sets where sign-in links go, once.
     pub fn set_hand_off(&self, hand_off: HandOff) {
         let _ = self.hand_off.set(hand_off);

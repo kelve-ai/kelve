@@ -42,14 +42,31 @@ test('home leads to teaching a skill: take a way, ask, and add it, a choice at a
   const ways = page.getByRole('list', { name: 'Ways into a rule' })
   await expect(ways.getByRole('button')).toHaveCount(3)
   await expect(ways.getByText('What I did')).toBeVisible()
-  // Below: the sheet, headed with the skill's file, the section and the part's heading.
+  // Below: the sheet, headed with the skill's file, then the part's heading.
   await expect(page.getByText('rust/SKILL.md')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'The part’s heading' })).toHaveValue('Crates or code by hand')
 
-  // A link opens the code beside; Esc closes it.
+  // A link opens the code beside, with the page's words as they were; Esc closes it.
+  const question = page.getByRole('heading', { level: 2 })
+  const width = (await question.boundingBox())!.width
   await page.locator('.tc-here').getByRole('link', { name: 'as here' }).first().click()
   const code = page.getByRole('complementary', { name: 'The code' })
   await expect(code.locator('.ln.hot').first()).toBeVisible()
+  expect((await question.boundingBox())!.width).toBe(width)
+  // Close sits with Full width, and ⌘P is there in the half-width pane too.
+  await expect(code.getByRole('button', { name: 'Close' })).toBeVisible()
+  await expect(code.getByRole('button', { name: 'Find a file or a name' })).toBeInViewport()
+  // The whole file opens around the lines read, leaving them where they were,
+  // or as near as the file's start allows.
+  const hot = code.locator('.ln.hot').first()
+  const was = Math.round((await hot.boundingBox())!.y)
+  await code.locator('.hunk-h').getByRole('button', { name: 'Whole file' }).click()
+  await expect(code.getByRole('button', { name: 'Whole file' }).first()).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => {
+    const y = Math.round((await code.locator('.ln.hot').first().boundingBox())!.y)
+    const top = await code.locator('.vw-s').evaluate((e) => e.scrollTop)
+    return y === was || (top === 0 && y <= was)
+  }).toBe(true)
   await page.keyboard.press('Escape')
   await expect(code).toHaveCount(0)
 
@@ -69,9 +86,9 @@ test('home leads to teaching a skill: take a way, ask, and add it, a choice at a
   await researched(id, 1, '#### What your agent wrote\n\n```toml\n[dependencies]\ngovernor = "0.6"\n```\n')
   await expect(sheet).toContainText('governor', { timeout: 10_000 })
 
-  // ⌘↵ adds it: the page turns, and says where it went.
+  // ⌘↵ adds it: the page turns, and says it was sent, and that it isn't checked yet.
   await page.keyboard.press('ControlOrMeta+Enter')
-  await expect(page.getByRole('status')).toContainText('Added to Rust, in How you like it.')
+  await expect(page.locator('.tc-turn')).toContainText('Sent to Rust: Crates or code by hand. Not checked yet.')
   await expect(page.getByRole('heading', { level: 2, name: 'How soon should something try again?' })).toBeVisible()
   const skill = (await (await page.request.get('/api/skills/rust')).json()) as { markdown: string }
   expect(skill.markdown).toContain('### Crates or code by hand')
@@ -117,15 +134,20 @@ test('someone new picks what their agent gets better at first, and starts that s
     await expect(next.getByRole('link', { name: /Start your Rust skill/ })).toBeVisible({ timeout: 10_000 })
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/#\/teach\/rust/)
-    // A skill they haven't got: the sheet starts it.
-    await expect(page.getByText('Made when you add this')).toBeVisible()
+    // A skill they haven't got: the sheet starts it, saying only when it's used.
+    await expect(page.getByText('New skill')).toBeVisible()
     await expect(page.getByRole('heading', { level: 1, name: 'Rust' })).toBeVisible()
+    await expect(page.getByText('Use when reading, writing or reviewing Rust.')).toBeVisible()
     await expect(sheetOf(page)).toBeVisible()
     await page.keyboard.press('1')
     await expect(sheetOf(page)).toContainText(', because')
-    await page.keyboard.type('a little code is easier to read than a dependency.')
+    // Left hanging on "because": it asks for the rest before it goes in.
     await page.keyboard.press('ControlOrMeta+Enter')
-    await expect(page.getByRole('status')).toContainText('Added to Rust')
+    await expect(page.getByRole('alert')).toContainText('It ends on “because”, with nothing after.')
+    await page.keyboard.type('a little code is easier to read than a dependency.')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await expect(page.locator('.tc-turn')).toContainText('Sent to Rust')
     const skill = (await (await page.request.get(`${fresh.base}/api/skills/rust`)).json()) as { markdown: string }
     expect(skill.markdown).toContain('a little code is easier to read than a dependency.')
   } finally {

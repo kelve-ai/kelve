@@ -1,13 +1,24 @@
 /* Teaching a skill, a choice at a time (board DebriefPerSkill). Two parts, one
-   column: above, small and plain, what I did, my question and my ways; below,
-   past a rule, the sheet, the skill's own page, larger, and blended into the
-   page rather than boxed. The code opens beside, on a link. */
+   column, in the middle of the page: above, small and plain, what I did, my
+   question and my ways; below, past a rule, the sheet, the skill's own page,
+   larger, and blended into the page rather than boxed. The code opens beside,
+   on a link: the column glides aside for it, as wide as it was, so nothing in
+   it moves but the whole. */
 
-.tc { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100vh - 60px); }
-.tc.tc-code { grid-template-columns: minmax(0, 1fr) minmax(420px, 46%); }
+.tc.tc { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100vh - 60px); }
 .tc-page { box-sizing: border-box; min-width: 0; padding: 30px clamp(20px, 5vw, 64px) 120px; display: flex; flex-direction: column; }
 .tc-page > section { width: 100%; max-width: 760px; margin: 0 auto; }
-.tc.tc-code .tc-page > section { margin-left: clamp(0px, 4vw, 48px); }
+/* Wide: the page scrolls under the header, and the code beside fills the
+   rest of the window, its foot and ⌘P in sight. */
+@media (min-width: 1000px) {
+  .app:has(> .app-own > .tc) { height: 100vh; min-height: 0; display: flex; flex-direction: column; }
+  .app:has(> .app-own > .tc) > .app-own { flex: 1; min-height: 0; }
+  .tc.tc { --tc-w: min(760px, calc(54vw - 2 * clamp(20px, 5vw, 64px))); height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .tc.tc.tc-code { grid-template-columns: minmax(0, 1fr) 46%; }
+  .tc-page { min-height: 0; padding-bottom: 0; overflow-x: hidden; overflow-y: auto; }
+  .tc-page > section { width: var(--tc-w); max-width: none; }
+  .tc.tc .vw:not(.full) { position: static; height: auto; min-height: 0; min-width: 0; }
+}
 .tc-error { margin: 60px auto; max-width: 600px; color: var(--ink-2); }
 
 /* Above: the brief */
@@ -17,8 +28,14 @@
 .tc-new { font-size: 11.5px; font-weight: 600; color: var(--ev-skill-ink, #23704a); background: var(--ev-skill-tint, #e3f2e8); border-radius: 5px; padding: 0 6px; }
 .tc-turn { margin: 12px 0 0; font-size: 14.5px; line-height: 22px; color: var(--quiet); animation: tc-lit 2.4s ease-out; border-radius: 6px; }
 .tc-turn b { color: var(--ink-2); font-weight: 600; }
-.tc-turn a { margin-left: 6px; color: var(--quiet); text-underline-offset: 3px; }
-.tc-tick { display: inline-block; width: 13px; height: 13px; margin-right: 9px; border-radius: 50%; background: var(--ev-skill, #2e8a5a); box-shadow: inset 0 0 0 4px var(--ev-skill-tint, #e3f2e8); vertical-align: -2px; }
+.tc-turn a { margin-left: 6px; color: var(--quiet); text-decoration: underline; text-underline-offset: 3px; }
+/* A part sent: its state's colour, as everywhere. */
+.tc-tick { display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: var(--state-unchecked); vertical-align: 0; }
+.tc-st-waiting .tc-tick { background: var(--state-waiting); }
+.tc-st-checking .tc-tick { background: var(--state-checking); animation: tc-blink 1.2s ease-in-out infinite; }
+.tc-st-works .tc-tick, .tc-st-held .tc-tick { background: var(--state-holds); }
+.tc-st-noDifference .tc-tick, .tc-st-failed .tc-tick { background: var(--state-not); }
+@keyframes tc-blink { 50% { opacity: 0.35; } }
 @keyframes tc-lit { from { background: rgba(224, 168, 60, 0.18); } to { background: transparent; } }
 .tc-since { margin: 8px 0 0; font-size: 14px; line-height: 22px; color: var(--quiet); }
 .tc-since b { color: var(--ink-2); font-weight: 600; }
@@ -53,17 +70,8 @@
 .tc-sheet { margin-top: 46px !important; padding-top: 30px; border-top: 1px solid var(--rule); }
 .tc-shd { display: flex; align-items: baseline; gap: 10px; margin: 0 0 24px; font-size: 13px; color: var(--quiet); }
 .tc-fn { font-family: var(--mono); }
-.tc-goes { margin-left: auto; }
 .tc-skname { margin: 0 0 6px; font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 .tc-skdesc { margin: 0 0 26px; font-size: 19px; line-height: 31px; color: var(--quiet); }
-.tc-sec { position: relative; margin: 0 0 12px; font-size: 22px; line-height: 30px; font-weight: 650; }
-.tc-secp { all: unset; cursor: pointer; color: var(--ink-2); border-bottom: 1.5px dashed var(--key-edge); }
-.tc-secp i { font-style: normal; font-size: 12px; margin-left: 5px; color: var(--quiet); }
-.tc-secp:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
-.tc-menu { position: absolute; left: -10px; top: 38px; z-index: 6; display: flex; flex-direction: column; min-width: 210px; padding: 6px; border-radius: 10px; background: var(--raised, var(--white)); box-shadow: 0 10px 30px -10px rgba(var(--shadow, 0, 0, 0), 0.35), 0 0 0 1px var(--rule); font-size: 15px; font-weight: 500; }
-.tc-menu button { all: unset; cursor: pointer; padding: 6px 10px; border-radius: 6px; color: var(--ink-2); }
-.tc-menu button:hover, .tc-menu button:focus-visible, .tc-menu button.on { background: var(--well-2); color: var(--ink); }
-.tc-menu button.on { font-weight: 650; }
 .tc-was { margin: 0 0 14px; padding-left: 24px; font-size: 19.5px; line-height: 33px; color: var(--quiet); }
 .tc-was li { margin: 0 0 4px; }
 .tc-head { all: unset; box-sizing: border-box; display: block; width: 100%; margin: 6px 0 4px; font-size: 20.5px; line-height: 32px; font-weight: 650; color: var(--ink); }
@@ -71,6 +79,9 @@
 .tc-doc .wr { font-size: 20.5px; line-height: 35px; }
 .tc-doc .nb-choice .wr .nb-agent-first::before { display: none; }
 .tc-doc .wr .cm-content { min-height: 32vh; }
+/* Beside the part as it's written: what to do before it goes in. */
+.tc-hint { margin: 12px 0 0; font-size: 15px; line-height: 23px; color: var(--accent-ink); }
+.tc-sheet:has(.tc-hint) .tc-doc .wr .cm-content { min-height: 0; }
 
 /* The foot, and the end */
 .tc-foot { position: sticky; bottom: 0; z-index: 5; display: flex; justify-content: center; gap: 26px; margin-top: auto; padding: 30px 0 18px; font-size: 14.5px; background: linear-gradient(to bottom, transparent, var(--page) 26px); }
@@ -79,8 +90,6 @@
 .tc-foot .tc-main { font-weight: 650; color: var(--ink); }
 .tc-foot button:disabled { opacity: 0.6; cursor: default; }
 .tc-foot kbd { all: unset; font-family: var(--mono); font-size: 11.5px; color: var(--quiet); }
-.tc-close { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
-.tc-close kbd { all: unset; margin-left: 6px; font-family: var(--mono); font-size: 11px; color: var(--quiet); }
 .tc-done { margin-top: 60px !important; }
 .tc-done h1 { margin: 18px 0 10px; font-size: 34px; line-height: 41px; letter-spacing: -0.02em; }
 .tc-done p { margin: 0 0 6px; font-size: 17px; line-height: 27px; color: var(--ink-2); }
@@ -98,6 +107,6 @@
   .tc-doc .wr, .tc-head { font-size: 18.5px; line-height: 31px; }
   .tc-here { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .tc-turn { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tc-turn, .tc-st-checking .tc-tick { animation: none; } .tc.tc { transition: none; } }
 .tc-again kbd, .tc-foot kbd[data-w] { all: unset; margin-left: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--quiet); }
 .tc-doc .nb-choice .wr .nb-faint { color: var(--quiet); }

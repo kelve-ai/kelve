@@ -1,15 +1,16 @@
 // Teaching a skill, a choice at a time (board DebriefPerSkill): one page per
-// skill, added to as your agent works. Above, small and plain: what I did
-// since you last taught it, one line that opens; my question, a line of why,
-// and my ways, one line each, with their keys. Below, the sheet: the skill's
-// own page, its section and last parts, then what's new. Everything new on
-// the sheet goes into the skill as it is, your words and what you asked me
-// to write. ⌘↵ adds it, and the page turns to the next. Code links open the
-// code beside.
+// skill, added to as your agent works. Above, small and plain: the part you
+// sent last and how its check stands; what I did since you last taught it,
+// one line that opens; my question, a line of why, and my ways, one line
+// each, with their keys. Below, the sheet: the skill's own page, its last
+// parts, then what's new, a heading and a body. Everything new on the sheet
+// goes into the skill as it is, your words and what you asked me to write.
+// ⌘↵ adds it, and the page turns to the next. Code links open the code
+// beside, without moving the page.
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { post, postLeaving } from '../api/client'
-import type { DebriefChangeView, Direction, SectionKind, TeachItem, TeachView } from '../api/types'
+import type { DebriefChangeView, Direction, PartCheck, TaughtPart, TeachItem, TeachView } from '../api/types'
 import { exampleChange } from '../example/debriefs'
 import { exampleTeach, laterIn, lookIn, addIn } from '../example/teach'
 import { hrefOf } from '../routes'
@@ -23,12 +24,50 @@ import { type Hot, hotKey, Viewer, type Zoom } from './Viewer'
 import '../styles/teach.css'
 
 const COMMIT = MAC ? '⌘↵' : 'Ctrl+↵'
-const SECTIONS: Array<{ kind: SectionKind; title: string }> = [
-  { kind: 'watchOutFor', title: 'Watch out for' },
-  { kind: 'howYouLikeIt', title: 'How you like it' },
-  { kind: 'steps', title: 'Steps' },
-]
-const titleOf = (k: SectionKind) => SECTIONS.find((s) => s.kind === k)?.title ?? 'How you like it'
+
+/** How a part sent stands, in a few words: its state's colour says it too. */
+const STANDS: Record<PartCheck, string> = {
+  notChecked: 'Not checked yet.',
+  waiting: 'Waiting for your agent to check it.',
+  checking: 'Your agent is checking it.',
+  works: 'It holds.',
+  held: 'It holds.',
+  noDifference: 'It changed nothing.',
+  failed: 'It didn’t hold.',
+}
+
+/** Words a rule can't end on: as `core::learn::unfinished` has them. */
+const DANGLING = new Set(['because', 'so', 'and', 'but', 'or', 'nor', 'when', 'if', 'unless', 'until', 'since', 'as', 'while', 'although', 'though', 'then', 'than', 'which', 'that', 'where', 'the', 'a'])
+
+/** The word a part was left hanging on, "because" with nothing after, outside code; or null. */
+export function unfinished(text: string): string | null {
+  let fence = false
+  let last = ''
+  for (const line of text.split('\n')) {
+    const plain = line.trimStart()
+    if (plain.startsWith('```') || plain.startsWith('~~~')) {
+      fence = !fence
+      last = ''
+      continue
+    }
+    if (!fence && plain.trim()) last = line
+  }
+  const word = /([\p{L}\p{N}'’]+)[\s,;:.…—–-]*$/u.exec(last)?.[1] ?? ''
+  return DANGLING.has(word.toLowerCase()) ? word : null
+}
+
+/** What's said of a part left hanging, as kelve says it. */
+const unfinishedSaid = (word: string) => `It ends on “${word}”, with nothing after. Finish it, or take “${word}” off.`
+
+/** The part sent last, and how its check stands: the page says so as it turns, and keeps saying it. */
+function Sent({ p, example }: { p: TaughtPart; example?: boolean }) {
+  return (
+    <p key={p.key} className={`tc-turn tc-st-${p.check}`} role="status">
+      <span className="tc-tick" aria-hidden="true" />
+      Sent to {p.skillTitle}: <b>{p.heading}</b>. {STANDS[p.check]} <a href={hrefOf(`skills/${p.skill}`, example)}>See it</a>
+    </p>
+  )
+}
 
 /** A code link's target, as the viewer marks it: `src/a.rs:4-9`. */
 function hotOf(target: string): Hot | null {
@@ -86,9 +125,9 @@ function Sheet({ v, item, skill, example, set, say }: {
   const ways = a?.ways ?? []
   const [open, setOpen] = useState(false)
   const [took, setTook] = useState<number | null>(null)
-  const [section, setSection] = useState<SectionKind>(item.section)
-  const [picking, setPicking] = useState(false)
   const [heading, setHeading] = useState(item.heading)
+  // Beside the part as it's written: what's wrong with it before it goes in.
+  const [hint, setHint] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [hot, setHot] = useState<Hot | null>(null)
   const [zoom, setZoom] = useState<Zoom>('lines')
@@ -103,17 +142,18 @@ function Sheet({ v, item, skill, example, set, say }: {
   const whole = local ? exampleChange(String(item.debrief)) : change.data
 
   // ---- keeping the sheet as you write
-  const where = useRef({ section, heading })
-  where.current = { section, heading }
+  const section = item.section
+  const where = useRef({ heading })
+  where.current = { heading }
   const saving = useRef<number | null>(null)
   const save = useCallback((leaving = false) => {
     if (saving.current) window.clearTimeout(saving.current)
     saving.current = null
     if (local) return
-    const body = { debrief: item.debrief, key: item.key, markdown: text.current, section: where.current.section, heading: where.current.heading, placed: [...placed.current] }
+    const body = { debrief: item.debrief, key: item.key, markdown: text.current, section, heading: where.current.heading, placed: [...placed.current] }
     if (leaving) postLeaving(`/api/teach/${skill}/sheet`, body)
     else void post(`/api/teach/${skill}/sheet`, body).catch(() => {})
-  }, [item.debrief, item.key, skill, local])
+  }, [item.debrief, item.key, skill, local, section])
   const keep = useCallback(() => {
     if (saving.current) window.clearTimeout(saving.current)
     saving.current = window.setTimeout(() => save(), 600)
@@ -148,6 +188,17 @@ function Sheet({ v, item, skill, example, set, say }: {
     if (busy) return
     const markdown = handle.current?.value() ?? text.current
     if (!markdown.trim()) return say('There’s nothing on the sheet yet. Take a way, or write what I should do next time.')
+    // Left hanging, "…because" with nothing after: finished first.
+    const word = unfinished(markdown)
+    if (word) {
+      setHint(unfinishedSaid(word))
+      const view = handle.current?.view()
+      if (view) {
+        view.dispatch({ selection: { anchor: view.state.doc.length } })
+        view.focus()
+      }
+      return
+    }
     setBusy(true)
     try {
       const body = { debrief: item.debrief, key: item.key, markdown, section, heading, placed: [...placed.current] }
@@ -159,6 +210,14 @@ function Sheet({ v, item, skill, example, set, say }: {
       setBusy(false)
     }
   }, [busy, item, section, heading, skill, local, v, set, say])
+  // The example's part left hanging, as adding it would find it.
+  const adding = useRef(add)
+  adding.current = add
+  useEffect(() => {
+    if (!example || !/[?&]as=unfinished/.test(location.hash)) return
+    const t = window.setTimeout(() => void adding.current(), 300)
+    return () => window.clearTimeout(t)
+  }, [example])
   const later = useCallback(async () => {
     try {
       save()
@@ -175,8 +234,7 @@ function Sheet({ v, item, skill, example, set, say }: {
         return
       }
       if (e.key === 'Escape') {
-        if (picking) setPicking(false)
-        else if (hot) setHot(null)
+        if (hot) setHot(null)
         return
       }
       const typing = e.target instanceof Element && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
@@ -195,7 +253,7 @@ function Sheet({ v, item, skill, example, set, say }: {
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [add, later, take, took, ways, hot, picking])
+  }, [add, later, take, took, ways, hot])
 
   // ---- code links open the code beside
   const marking = useMemo<Marking>(() => ({
@@ -234,12 +292,7 @@ function Sheet({ v, item, skill, example, set, say }: {
               {isNew && <span className="tc-new">New</span>}
               <span className="tc-of">{n} of {v.of}</span>
             </header>
-            {v.last && (
-              <p className="tc-turn" role="status">
-                <span className="tc-tick" aria-hidden="true" />
-                <b>{v.last.said}</b> <a href={hrefOf(`skills/${v.last.skill}`, example)}>See it</a>
-              </p>
-            )}
+            {v.sent && <Sent p={v.sent} example={example} />}
             <p className="tc-since">
               <b>{isNew && works.length <= 1 ? 'From your latest work:' : `Since you last taught ${v.skill.title}:`}</b>{' '}
               {works.length === 1 ? works[0].title : `${works.length} pieces of work`}.{' '}
@@ -289,7 +342,6 @@ function Sheet({ v, item, skill, example, set, say }: {
             <div className="tc-shd">
               <span className="tc-fn">{v.file}</span>
               {isNew && <span className="tc-new">New skill</span>}
-              <span className="tc-goes">{isNew ? 'Made when you add this' : `Goes into ${v.skill.title} when you add it`}</span>
             </div>
             {isNew && (
               <>
@@ -297,30 +349,15 @@ function Sheet({ v, item, skill, example, set, say }: {
                 {v.about && <p className="tc-skdesc">{v.about}</p>}
               </>
             )}
-            <h3 className="tc-sec">
-              <button type="button" className="tc-secp" aria-haspopup="menu" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-                {titleOf(section)} <i aria-hidden="true">▾</i>
-              </button>
-              {picking && (
-                <span className="tc-menu" role="menu">
-                  {SECTIONS.map((s) => (
-                    <button key={s.kind} type="button" role="menuitemradio" aria-checked={s.kind === section} className={s.kind === section ? 'on' : ''} onClick={() => {
-                      setSection(s.kind)
-                      setPicking(false)
-                      keep()
-                    }}>{s.title}</button>
-                  ))}
-                </span>
-              )}
-            </h3>
-            <ul className="tc-was">
-              {(v.sections.find((s) => s.kind === section)?.last ?? []).map((h) => <li key={h}>{h}</li>)}
-            </ul>
+            {v.parts.length > 0 && (
+              <ul className="tc-was">
+                {v.parts.map((h) => <li key={h}>{h}</li>)}
+              </ul>
+            )}
             <input
               className="tc-head"
               aria-label="The part’s heading"
               value={heading}
-              placeholder="A few words for the habit"
               onChange={(e) => {
                 setHeading(e.target.value)
                 keep()
@@ -333,7 +370,7 @@ function Sheet({ v, item, skill, example, set, say }: {
                 placed={placed.current}
                 title={questionOf(item)}
                 value={item.sheet}
-                placeholder={`Take a way, or write here. Everything on this sheet goes into ${v.skill.title}.`}
+                placeholder="Write what I should do next time, and why."
                 acts={{
                   ask: async (_n, question) => {
                     const next = local ? lookIn(v, item, question) : await post<TeachView>(`/api/teach/${skill}/look`, { debrief: item.debrief, key: item.key, question })
@@ -348,6 +385,7 @@ function Sheet({ v, item, skill, example, set, say }: {
                 handle={handle}
                 autoFocus={false}
                 onChange={(t) => {
+                  if (t !== text.current) setHint(null)
                   text.current = t
                   keep()
                 }}
@@ -356,6 +394,7 @@ function Sheet({ v, item, skill, example, set, say }: {
                 ideas={[]}
               />
             </div>
+            {hint && <p className="tc-hint" role="alert">{hint}</p>}
           </section>
         </MarkingContext.Provider>
         <div className="tc-foot">
@@ -376,12 +415,13 @@ function Sheet({ v, item, skill, example, set, say }: {
           full={full}
           drawer={false}
           back={zoom === 'file' ? { label: 'Back to these lines', go: () => setZoom('lines') } : null}
-          head={<button type="button" className="tc-close" onClick={() => setHot(null)}>Close<kbd aria-hidden="true">esc</kbd></button>}
+          close={<button type="button" className="vb" aria-keyshortcuts="Escape" onClick={() => setHot(null)}>Close<kbd aria-hidden="true">esc</kbd></button>}
           onZoom={setZoom}
           onFile={(p, line) => {
             setZoom('file')
             setFile(p)
-            if (line) setHot({ path: p, from: line, to: line })
+            // The lines read stay marked, where they are, as the file opens around them.
+            if (line && !(hot && hot.path === p && line >= hot.from && line <= hot.to)) setHot({ path: p, from: line, to: line })
           }}
           onFull={setFull}
           onDrawer={() => {}}
@@ -417,7 +457,7 @@ function Done({ v, example }: { v: TeachView; example?: boolean }) {
     <div className="tc">
       <main className="tc-page">
         <section className="tc-done">
-          {v.last && <p className="tc-turn" role="status"><span className="tc-tick" aria-hidden="true" /><b>{v.last.said}</b></p>}
+          {v.sent && <Sent p={v.sent} example={example} />}
           <h1>That’s {v.skill.title} for now.</h1>
           <p>{said}</p>
           {next ? (

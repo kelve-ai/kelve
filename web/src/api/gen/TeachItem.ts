@@ -30,6 +30,6 @@ caught: CaughtView | null,
  */
 sheet: string, 
 /**
- * Where it goes: the person's pick, or the agent's.
+ * Where in the skill it goes, as the agent said: the page doesn't ask.
  */
 section: SectionKind, heading: string, };

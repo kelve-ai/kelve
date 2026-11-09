@@ -31,9 +31,28 @@ pub async fn me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<MeView>> {
 }
 
 /// Whether an agent is doing kelve's jobs as they come (`kelve wait`), for
-/// the lines that say how what's asked gets started.
-pub async fn as_they_come(State(app): State<Shared>, _me: Me) -> Json<serde_json::Value> {
-    Json(serde_json::json!({ "here": app.waiter_here() }))
+/// the lines that say how what's asked gets started: waiting for one, or
+/// doing one it took as it stopped waiting, till it hands it in or lets it
+/// lapse.
+pub async fn as_they_come(
+    State(app): State<Shared>,
+    _me: Me,
+) -> ApiResult<Json<serde_json::Value>> {
+    let here = app.waiter_here() || doing_one(&app).await?;
+    Ok(Json(serde_json::json!({ "here": here })))
+}
+
+/// Whether the agent that was doing kelve's jobs as they come took one as
+/// it stopped waiting, and is doing it still.
+pub async fn doing_one(app: &Shared) -> ApiResult<bool> {
+    let Some(since) = app.waiter_since() else {
+        return Ok(false);
+    };
+    let mut conn = app.db.acquire().await?;
+    kelve_store::asks::let_go_of_lapsed(&mut conn).await?;
+    Ok(kelve_store::asks::latest_taken(&mut conn)
+        .await?
+        .is_some_and(|t| t >= since))
 }
 
 /// The coding agents installed here: each command kelve knows, found on

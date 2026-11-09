@@ -424,20 +424,47 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     // kelve's settings say so too.
     crate::hook::hook_changed().await;
 
-    let then = if fresh {
+    // kelve opens straight away, at home: they pick there what their agent
+    // gets better at first, and the first debrief starts by itself, of
+    // their latest commits. kelve learns the folder this ran in, to find them.
+    let opened = open_now().await;
+    style::line(&if opened {
         format!(
-            "Start {} again, so it has kelve’s tools, and ask it:",
+            "kelve is set up. It’s open in your browser: pick there what {} gets better at first, and your first debrief starts, from your latest commits.",
             chosen.shown
         )
     } else {
-        format!("Ask {}:", chosen.shown)
-    };
-    style::line(&format!("kelve is set up. {then} “Open kelve.”"));
-    style::line(&format!(
-        "Your first debrief comes when {} next hands over work.",
-        chosen.shown
-    ));
+        format!(
+            "kelve is set up. Run `kelve open`, and pick there what {} gets better at first: your first debrief starts from your latest commits.",
+            chosen.shown
+        )
+    });
+    if fresh {
+        style::line(&format!(
+            "Start {} again, so it has kelve’s tools.",
+            chosen.shown
+        ));
+    }
     Ok(())
+}
+
+/// Starts kelve, tells it the folder setup ran in, and opens it in the
+/// browser. Whether it opened: setup is done either way.
+async fn open_now() -> bool {
+    let opened = async {
+        crate::open::started().await?;
+        let kelve = crate::client::Kelve::new(std::time::Duration::from_secs(30))?;
+        kelve
+            .send(
+                kelve
+                    .post("/api/agent/first")
+                    .json(&serde_json::json!({ "path": crate::hook::here() })),
+            )
+            .await?;
+        let answer = kelve.send(kelve.post("/api/signin-link")).await?;
+        anyhow::Ok(answer["opened"].as_bool().unwrap_or(false))
+    };
+    opened.await.unwrap_or(false)
 }
 
 #[cfg(test)]

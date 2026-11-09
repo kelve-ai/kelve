@@ -14,7 +14,7 @@ use kelve_core::debrief::{self, Decision};
 use kelve_core::skills::work::WorkKind;
 use kelve_core::skills::{self, SectionKind, Skill};
 use kelve_core::views::{
-    CaughtView, DecisionView, ServerEvent, SkillTarget, TeachAdded, TeachItem, TeachSection,
+    CaughtView, DecisionView, PartCheck, ServerEvent, SkillTarget, TaughtPart, TeachItem,
     TeachView, TeachWaiting, TeachWork,
 };
 use kelve_store::candidates::{self, NewCandidate, NewEvidence};
@@ -32,7 +32,7 @@ const DAYS: i64 = 14;
 const MOST_DEBRIEFS: i64 = 60;
 /// The most a sheet holds, in characters.
 const MOST_SHEET: usize = 20_000;
-/// How many of a section's last parts the sheet shows above what's new.
+/// How many of the skill's last parts the sheet shows above what's new.
 const LAST_PARTS: usize = 2;
 
 fn day_text(day: NaiveDate) -> String {
@@ -365,10 +365,6 @@ fn on_disk(app: &Shared, name: &str, roots: &[String]) -> Option<files::OnDisk> 
 
 /// Teaching one skill: its choices waiting, the best first.
 pub async fn view(app: &Shared, name: &str) -> ApiResult<TeachView> {
-    view_with(app, name, None).await
-}
-
-async fn view_with(app: &Shared, name: &str, last: Option<TeachAdded>) -> ApiResult<TeachView> {
     let found = gather(app).await?;
     let waiting = waiting_of(app, &found.items);
     let mine: Vec<&Gathered> = found
@@ -396,36 +392,26 @@ async fn view_with(app: &Shared, name: &str, last: Option<TeachAdded>) -> ApiRes
         new: !made,
         ..skill
     };
-    let parsed = disk.as_ref().map(|d| Skill::parse(&d.text));
-    let sections = SectionKind::ALL
-        .into_iter()
-        .map(|kind| {
-            let last = parsed
-                .as_ref()
-                .map(|s| {
-                    let headings: Vec<String> = s
-                        .sections()
-                        .into_iter()
-                        .filter(|sec| sec.kind == Some(kind))
-                        .flat_map(|sec| sec.parts.into_iter().map(|p| p.heading))
-                        .collect();
-                    headings[headings.len().saturating_sub(LAST_PARTS)..].to_vec()
-                })
-                .unwrap_or_default();
-            TeachSection {
-                kind,
-                title: kind.title().to_string(),
-                last,
-            }
+    // Its last parts, as the file has them.
+    let parts: Vec<String> = disk
+        .as_ref()
+        .map(|d| {
+            let all: Vec<String> = Skill::parse(&d.text)
+                .sections()
+                .into_iter()
+                .flat_map(|sec| sec.parts.into_iter().map(|p| p.heading))
+                .collect();
+            all[all.len().saturating_sub(LAST_PARTS)..].to_vec()
         })
-        .collect();
+        .unwrap_or_default();
+    // A kind of work's skill starts as kelve drafts it, saying only when
+    // it's used; another, with what the agent said it's for.
     let (title, about) = if made {
         (String::new(), String::new())
     } else {
-        let about = mine
-            .iter()
-            .find_map(|i| i.about.clone())
-            .or_else(|| WorkKind::of(name).map(WorkKind::when))
+        let about = WorkKind::of(name)
+            .map(WorkKind::when)
+            .or_else(|| mine.iter().find_map(|i| i.about.clone()))
             .unwrap_or_default();
         (title_of(name), about)
     };
@@ -462,7 +448,7 @@ async fn view_with(app: &Shared, name: &str, last: Option<TeachAdded>) -> ApiRes
         skill,
         title,
         about,
-        sections,
+        parts,
         items,
         added,
         of,
@@ -471,8 +457,66 @@ async fn view_with(app: &Shared, name: &str, last: Option<TeachAdded>) -> ApiRes
             .into_iter()
             .filter(|w| w.skill.name != name)
             .collect(),
-        last,
+        sent: sent(app, name).await?,
     })
+}
+
+/// The part sent to a skill last today, and how its check stands.
+async fn sent(app: &Shared, name: &str) -> ApiResult<Option<TaughtPart>> {
+    let today = day_text(app.config.today());
+    let mut conn = app.db.acquire().await?;
+    let since = kelve_store::now() - 2 * 24 * 60 * 60 * 1000;
+    let Some(last) = store::added_since(&mut conn, since)
+        .await?
+        .into_iter()
+        .find(|d| d.skill == name && d.day == today)
+    else {
+        return Ok(None);
+    };
+    let Some(candidate) =
+        kelve_store::debriefs::taught_candidate(&mut conn, last.debrief, &last.key).await?
+    else {
+        return Ok(None);
+    };
+    let Some(c) = candidates::get(&mut conn, candidate).await? else {
+        return Ok(None);
+    };
+    let skill = match c.skill {
+        Some(id) => kelve_store::skills::get(&mut conn, id).await?,
+        None => None,
+    };
+    let check = match &skill {
+        Some(s) => {
+            let rows = kelve_store::skills::parts(&mut conn, s.id, false).await?;
+            match rows
+                .iter()
+                .find(|r| r.key == kelve_core::skills::normalise(&c.heading))
+            {
+                Some(r) => {
+                    let being_done = crate::skill_checks::being_done(&mut conn, s.id).await?;
+                    let held = crate::your_agent::held_of(&mut conn, s.id).await?;
+                    crate::your_agent::check_of(
+                        &r.state,
+                        being_done.contains(&r.id),
+                        held.get(&r.id).map_or(0, |h| h.0),
+                    )
+                }
+                None => PartCheck::NotChecked,
+            }
+        }
+        None => PartCheck::NotChecked,
+    };
+    Ok(Some(TaughtPart {
+        skill: name.to_string(),
+        skill_title: title_of(name),
+        key: kelve_core::skills::PartKey::new(name, &c.heading).to_string(),
+        heading: c.heading,
+        placed: skill.is_some(),
+        check,
+        hint: String::new(),
+        progress: None,
+        from: None,
+    }))
 }
 
 /// A sheet, as the page sends it.
@@ -574,6 +618,9 @@ pub async fn add(app: &Shared, name: &str, s: &SheetIn) -> ApiResult<TeachView> 
         return Err(ApiError::bad_request(
             "There's nothing on the sheet to add. Take a way, or write what I should do next time.",
         ));
+    }
+    if let Some(word) = kelve_core::learn::unfinished(&body) {
+        return Err(ApiError::bad_request(unfinished_said(&word)));
     }
     keep_sheet(app, name, s).await?;
     // A part with the same heading is said before anything changes.
@@ -710,17 +757,12 @@ pub async fn add(app: &Shared, name: &str, s: &SheetIn) -> ApiResult<TeachView> 
     crate::counts::count(app, "parts.taught").await;
     app.publish(ServerEvent::Skills);
     app.publish(ServerEvent::Debriefs);
-    let said = format!("Added to {}, in {}.", title_of(name), s.section.title());
-    view_with(
-        app,
-        name,
-        Some(TeachAdded {
-            said,
-            skill: name.to_string(),
-            edit,
-        }),
-    )
-    .await
+    view(app, name).await
+}
+
+/// What's said of a part left hanging on a word.
+fn unfinished_said(word: &str) -> String {
+    format!("It ends on “{word}”, with nothing after. Finish it, or take “{word}” off.")
 }
 
 /// What's said when the skill has a part by that heading already.
