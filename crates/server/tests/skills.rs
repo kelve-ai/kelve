@@ -13,8 +13,11 @@ use std::path::Path;
 use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use kelve_core::skills::SkillKind;
-use kelve_core::views::{AgentSettingsIn, ChecksWhen, HomeAskKind, PartCheck, SkillView};
-use kelve_server::api::skills::{self, CheckIn, DecideIn, MarkdownIn, PartIn, PickIn, UndoIn};
+use kelve_core::views::{
+    AgentSettingsIn, CheckStage, ChecksWhen, HomeAskKind, PartCheck, SkillView,
+};
+use kelve_server::agent::Run;
+use kelve_server::api::skills::{self, CheckIn, DecideIn, MarkdownIn, PartIn, UndoIn};
 use kelve_server::auth::Me;
 use kelve_server::state::Shared;
 use kelve_store::checks::{self, NewTask};
@@ -164,7 +167,7 @@ const STRING_DIFF: &str = "diff --git a/src/fetch.rs b/src/fetch.rs
 ";
 
 #[tokio::test]
-async fn skills_on_disk_are_listed_in_their_groups_with_each_parts_state() {
+async fn skills_on_disk_are_listed_by_name_with_each_parts_state() {
     let app = with_rust().await;
     kelve_server::skills_home::write(&app.config.skills_dir, "adding-a-flag", "---\nname: adding-a-flag\ndescription: The steps for a flag. Use when adding a flag.\n---\n\n# Adding a command-line flag\n\n## Steps\n\n### 1. Add it to the Args struct\nThe comment is what --help shows.\n").unwrap();
     // A project kelve knows, with a skill of its own.
@@ -183,19 +186,19 @@ async fn skills_on_disk_are_listed_in_their_groups_with_each_parts_state() {
     .unwrap();
     drop(conn);
 
+    // One list, by name, whatever kind each is.
     let list = skills::list(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(list.like.len(), 1);
-    assert_eq!(list.like[0].title, "Rust");
-    assert_eq!(list.like[0].parts, 3);
-    assert_eq!(list.doing[0].title, "Adding a command-line flag");
-    assert_eq!(list.project[0].title, "fetch");
+    let titles: Vec<&str> = list.skills.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(titles, ["Adding a command-line flag", "fetch", "Rust"]);
+    assert_eq!(list.skills[2].parts, 3);
+    let fetch = &list.skills[1];
     assert_eq!(
-        list.project[0].project.as_deref(),
+        fetch.project.as_deref(),
         project.file_name().and_then(|n| n.to_str())
     );
-    assert_eq!(list.project[0].kind, SkillKind::Project);
+    assert_eq!(fetch.kind, SkillKind::Project);
     // A project's skill is addressed by its number: names repeat across projects.
-    assert!(list.project[0].id.parse::<i64>().is_ok());
+    assert!(fetch.id.parse::<i64>().is_ok());
 
     let rust = one(&app, "rust").await;
     assert_eq!(rust.title, "Rust");
@@ -524,7 +527,7 @@ async fn a_part_is_checked_on_past_work_redone_with_it_and_without_it() {
     assert_eq!(part(&view, "Errors are one enum").check, PartCheck::Waiting);
     assert_eq!(view.running.map(|r| (r.done, r.runs)), Some((0, 2)));
     let list = skills::list(State(app.clone()), Me).await.unwrap().0;
-    assert!(list.like[0].waiting);
+    assert!(list.skills[0].waiting);
 
     let given = common::work(&app, redone).await;
     assert_eq!(given.len(), 1);
@@ -775,91 +778,6 @@ async fn a_suggested_skill_is_made_added_to_one_you_have_or_left_for_now() {
     );
 }
 
-#[tokio::test]
-async fn fits_you_shows_two_results_blind_and_counts_the_picks() {
-    let app = with_rust().await;
-    let none = skills::fits_start(State(app.clone()), Me)
-        .await
-        .unwrap_err();
-    assert!(
-        none.message
-            .starts_with("There’s no past work left to redo.")
-    );
-    past_task(&app).await;
-    let started = skills::fits_start(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(started.waiting, 1);
-    assert_eq!(started.pick, None);
-
-    let given = common::work(&app, redone).await;
-    assert_eq!(given.len(), 1);
-    assert_eq!(given[0].about, "Redoing past work for Fits you");
-    assert!(
-        given[0].material["with"]
-            .as_str()
-            .unwrap()
-            .contains("### Errors are one enum")
-    );
-    assert_eq!(given[0].material["without"], json!(""));
-
-    // Your agent and home both lead to it while a pick waits.
-    let page = kelve_server::your_agent::page(&app).await.unwrap();
-    assert_eq!((page.fits_ready, page.fits_open), (1, true));
-    let home = kelve_server::home::view(&app).await.unwrap();
-    let next = home.next.unwrap();
-    assert_eq!(next.kind, HomeAskKind::Fits);
-    assert_eq!(next.title, "Pick the one you’d keep");
-    assert_eq!(
-        next.sub,
-        "I redid one of your past tasks twice, once with your skills. You don’t know which is which."
-    );
-    assert_eq!(next.to.as_deref(), Some("agent/fits"));
-
-    let view = skills::fits(State(app.clone()), Me).await.unwrap().0;
-    let pick = view.pick.unwrap();
-    assert_eq!(pick.request, "Make fetch's errors say what went wrong.");
-    let mine_left = pick.left.contains("FetchError");
-    assert_ne!(mine_left, pick.right.contains("FetchError"));
-    let picked = skills::fits_pick(
-        State(app.clone()),
-        Me,
-        UrlPath(pick.id),
-        Json(PickIn {
-            picked: if mine_left { "left" } else { "right" }.into(),
-        }),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert_eq!(picked.mine, if mine_left { "left" } else { "right" });
-    assert_eq!(picked.skills_close, Some(100));
-    assert_eq!(picked.standard_close, Some(25));
-    let again = skills::fits_pick(
-        State(app.clone()),
-        Me,
-        UrlPath(pick.id),
-        Json(PickIn {
-            picked: "same".into(),
-        }),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(again.message, "You picked one of this pair already.");
-
-    let view = skills::fits(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!((view.tally.picked, view.tally.of), (1, 1));
-    assert_eq!(view.tally.tests, [true]);
-    assert_eq!(
-        view.closeness.map(|c| (c.skills, c.standard)),
-        Some((100, 25))
-    );
-    assert_eq!(view.pick, None);
-    let page = kelve_server::your_agent::page(&app).await.unwrap();
-    assert_eq!(page.fits_ready, 0);
-    let home = kelve_server::home::view(&app).await.unwrap();
-    assert!(home.next.is_none_or(|n| n.kind != HomeAskKind::Fits));
-}
-
-/// When skill checks run, as the person sets it in settings.
 async fn checks_when(app: &Shared, when: ChecksWhen, a_week: Option<u32>) {
     kelve_server::your_agent::set_settings(
         app,
@@ -913,10 +831,12 @@ async fn asked_each_time_checks_wait_for_the_person_to_agree() {
     assert_eq!(runs_used(&app).await, (6, 20));
 }
 
-/// A check asked for has only been asked for. It says it's being done once
-/// an agent has taken it, and says when no agent could.
+/// A check asked for has only been asked for. It's under way only while an
+/// agent says it's at it: a run started, how many are done, then comparing
+/// them. A job taken and set aside goes back to waiting, and says so. And
+/// it says when no agent could take it.
 #[tokio::test]
-async fn a_check_waits_for_an_agent_until_one_takes_it() {
+async fn a_check_is_under_way_only_while_the_agent_says_so() {
     let app = with_rust().await;
     past_task(&app).await;
     let view = one(&app, "rust").await;
@@ -930,7 +850,8 @@ async fn a_check_waits_for_an_agent_until_one_takes_it() {
     .await
     .unwrap()
     .0;
-    assert!(started.waiting && !started.agent, "no agent to take it");
+    assert_eq!(started.stage, CheckStage::Waiting);
+    assert!(!started.agent, "no agent to take it");
 
     // Kelve keeps the job, and still no agent has it.
     common::jobs(&app).await;
@@ -939,9 +860,12 @@ async fn a_check_waits_for_an_agent_until_one_takes_it() {
     assert_eq!(errors.check, PartCheck::Waiting);
     assert_eq!(errors.progress.map(|p| (p.done, p.of)), Some((0, 1)));
     let run = view.running.unwrap();
-    assert!(run.waiting && !run.agent);
+    assert_eq!(
+        (run.stage, run.done, run.runs, run.quiet, run.agent),
+        (CheckStage::Waiting, 0, 2, false, false)
+    );
     let list = skills::list(State(app.clone()), Me).await.unwrap().0;
-    assert!(list.like[0].waiting && !list.like[0].checking);
+    assert!(list.skills[0].waiting && !list.skills[0].checking);
 
     // With kelve's hook in an agent's settings, one could.
     kelve_server::hooks::set(
@@ -953,19 +877,86 @@ async fn a_check_waits_for_an_agent_until_one_takes_it() {
     .unwrap();
     assert!(one(&app, "rust").await.running.unwrap().agent);
 
-    // An agent takes it: now it's being done.
+    // An agent takes it: a moment later, it's about to start.
     let mut conn = app.db.acquire().await.unwrap();
-    let job = kelve_store::asks::take(&mut conn, "claude").await.unwrap();
-    assert_eq!(job.unwrap().kind, "compare");
+    let job = kelve_store::asks::take(&mut conn, "claude")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(job.kind, "compare");
     drop(conn);
     let view = one(&app, "rust").await;
     assert_eq!(
         part(&view, "Errors are one enum").check,
         PartCheck::Checking
     );
-    assert!(!view.running.unwrap().waiting);
+    assert_eq!(view.running.unwrap().stage, CheckStage::Checking);
     let list = skills::list(State(app.clone()), Me).await.unwrap().0;
-    assert!(list.like[0].checking && !list.like[0].waiting);
+    assert!(list.skills[0].checking && !list.skills[0].waiting);
+
+    // It says as each run starts and finishes, and the count follows.
+    let caller = kelve_server::agent::Caller {
+        agent: "claude".into(),
+        ..Default::default()
+    };
+    let say = |run| {
+        let (app, caller) = (app.clone(), caller.clone());
+        async move {
+            kelve_server::agent::progress(&app, &caller, job.id, run)
+                .await
+                .unwrap()
+        }
+    };
+    say(Run::Started).await;
+    say(Run::Started).await;
+    say(Run::Finished).await;
+    let run = one(&app, "rust").await.running.unwrap();
+    assert_eq!(
+        (run.stage, run.done, run.runs),
+        (CheckStage::Checking, 1, 2)
+    );
+    say(Run::Finished).await;
+    let run = one(&app, "rust").await.running.unwrap();
+    assert_eq!(
+        (run.stage, run.done, run.runs),
+        (CheckStage::Comparing, 2, 2)
+    );
+
+    // Quiet for half an hour, it's let go: waiting again, and it says so.
+    let mut conn = app.db.acquire().await.unwrap();
+    sqlx::query("update asks set taken_at = taken_at - 31 * 60 * 1000 where id = ?")
+        .bind(job.id)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    let view = one(&app, "rust").await;
+    assert_eq!(part(&view, "Errors are one enum").check, PartCheck::Waiting);
+    let run = view.running.unwrap();
+    assert_eq!((run.stage, run.quiet), (CheckStage::Waiting, true));
+
+    // Taken again and set aside, with no run started: waiting after five minutes.
+    let mut conn = app.db.acquire().await.unwrap();
+    let again = kelve_store::asks::take(&mut conn, "claude")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(again.id, job.id);
+    assert_eq!(
+        one(&app, "rust").await.running.unwrap().stage,
+        CheckStage::Checking
+    );
+    sqlx::query("update asks set taken_at = taken_at - 6 * 60 * 1000 where id = ?")
+        .bind(job.id)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    let run = one(&app, "rust").await.running.unwrap();
+    assert_eq!(
+        (run.stage, run.done, run.quiet),
+        (CheckStage::Waiting, 0, true)
+    );
 }
 
 #[tokio::test]

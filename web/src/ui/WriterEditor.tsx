@@ -12,6 +12,7 @@ import { type LanguageDescription, syntaxTree } from '@codemirror/language'
 import { Annotation, type ChangeSet, type ChangeSpec, Compartment, EditorSelection, EditorState, Prec, type Range, StateEffect, StateField, type Text } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder as faintText, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { colours, describe, parsed } from '../reader/code'
+import { NOT_A_LOGIN } from './kit'
 import type { WriterHandle, WriterProps } from './Writer'
 
 /** What people call a language after a fence, as kelve names it (`describe`). */
@@ -519,7 +520,7 @@ export default forwardRef<WriterHandle, WriterProps>(function WriterEditor(props
           live,
           EditorView.lineWrapping,
           EditorState.tabSize.of(2),
-          EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
+          EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', ...NOT_A_LOGIN }),
           words.current.of(wording()),
           EditorView.domEventHandlers({
             focus() {
@@ -545,6 +546,7 @@ export default forwardRef<WriterHandle, WriterProps>(function WriterEditor(props
             },
           }),
           EditorView.updateListener.of(u => {
+            if (u.docChanged || u.geometryChanged || u.heightChanged || u.viewportChanged) latest.current.onLayout?.()
             if (!u.docChanged || u.transactions.some(t => t.annotation(moved) === 'replaced')) return
             latest.current.onChange(u.state.doc.toString())
           }),
@@ -553,6 +555,9 @@ export default forwardRef<WriterHandle, WriterProps>(function WriterEditor(props
     )
     const v = new EditorView({ state, parent: host.current! })
     view.current = v
+    // Drawn, and again once the fonts are in: what's laid out beside it follows.
+    setTimeout(() => latest.current.onLayout?.(), 0)
+    void document.fonts?.ready.then(() => latest.current.onLayout?.())
     // Fetched after the page, it takes the focus only if nothing else has it since.
     const at = document.activeElement
     if (latest.current.autoFocus && (!at || at === document.body)) v.focus()

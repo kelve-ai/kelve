@@ -397,26 +397,6 @@ async fn the_page_shows_what_it_knows_and_how_it_fits_you() {
         checked(&mut conn, *id, state, None, None).await.unwrap();
     }
     seen(&mut conn, everywhere, &[part("a")]).await.unwrap();
-    // Three blind picks: their own agent's work twice, and the standard's once.
-    use kelve_store::checks::{NewTask, add_pick, add_task, pick};
-    let task = add_task(
-        &mut conn,
-        &NewTask {
-            request: "a flag",
-            root: "/r",
-            start: "abc",
-            ..NewTask::default()
-        },
-    )
-    .await
-    .unwrap();
-    for (side, picked) in [("left", "left"), ("right", "left"), ("right", "right")] {
-        let id = add_pick(&mut conn, task, side, Some("rust")).await.unwrap();
-        pick(&mut conn, id, picked).await.unwrap();
-    }
-    add_pick(&mut conn, task, "left", Some("rust"))
-        .await
-        .unwrap();
     drop(conn);
 
     let page = k.json("GET", "/api/your-agent", None).await;
@@ -429,10 +409,7 @@ async fn the_page_shows_what_it_knows_and_how_it_fits_you() {
         page["knows"][1]["parts"],
         json!(["works", "failed", "waiting", "noDifference", "notChecked"])
     );
-    assert_eq!(
-        page["fits"],
-        json!({ "picked": 2, "of": 3, "tests": [true, false, true] })
-    );
+    assert!(page.get("fits").is_none(), "Fits you is gone");
     assert_eq!(page["character"]["name"], "Your agent");
 }
 

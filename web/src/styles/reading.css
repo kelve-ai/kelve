@@ -327,14 +327,15 @@ button.tm { all: unset; cursor: pointer; }
 .db-es-r p { margin: 0; font-size: 16.5px; line-height: 24px; font-weight: 600; color: var(--ink); }
 .db-es-r.new::before { content: ''; position: absolute; left: -14px; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--better); }
 .db-es-w { display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--soft); }
-.db-es-w i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--quiet); vertical-align: 1px; }
+.db-es-w i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--state-unchecked); vertical-align: 1px; }
 .db-es-w em { font-style: normal; font-weight: 500; font-size: 13.5px; color: var(--soft); }
-.db-es-w.works { color: var(--added-ink); }
-.db-es-w.works i { background: var(--better); box-shadow: none; }
-.db-es-w.noDifference, .db-es-w.failed { color: var(--ochre); }
-.db-es-w.noDifference i, .db-es-w.failed i { background: var(--worse); box-shadow: none; }
-.db-es-w.checking i { background: var(--ev-check); box-shadow: none; animation: hm-blink 1.2s ease-in-out infinite; }
-.db-es-w.waiting i { box-shadow: inset 0 0 0 1.5px var(--ev-check); }
+.db-es-w.works, .db-es-w.held { color: var(--state-holds); }
+.db-es-w.works i, .db-es-w.held i { background: var(--state-holds); box-shadow: none; }
+.db-es-w.noDifference, .db-es-w.failed { color: var(--state-not); }
+.db-es-w.noDifference i, .db-es-w.failed i { background: var(--state-not); box-shadow: none; }
+.db-es-w.checking { color: var(--state-checking); }
+.db-es-w.checking i { background: var(--state-checking); box-shadow: none; animation: hm-blink 1.2s ease-in-out infinite; }
+.db-es-w.waiting i { box-shadow: inset 0 0 0 1.5px var(--state-waiting); }
 @media (max-width: 1100px) { .db.db-end { grid-template-columns: minmax(0, 1fr) 420px; } .db-end-l { padding: 48px 40px 56px 48px; } }
 @media (max-width: 860px) {
   .db.db-end { display: block; min-height: 0; }
@@ -353,17 +354,10 @@ button.tm { all: unset; cursor: pointer; }
 .sc { font-size: 13px; line-height: 18px; color: var(--quiet); }
 .ed-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; font-size: 16px; line-height: 25px; }
 .ed-go { display: inline-flex; align-items: baseline; gap: 10px; }
-.sk-taught { font-size: 13.5px; line-height: 19px; color: var(--soft); text-decoration: underline dotted var(--dim) 1.5px; text-underline-offset: 3px; }
-.sk-taught:hover { color: var(--ink); }
-.sk-part-words { cursor: text; }
-.sk-part-words:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
-.sk-against { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
-.sk-against > p, .sk-against > div > p { margin: 0; color: var(--soft); font-size: 15.5px; line-height: 24px; }
-.sk-against .md { font-size: 18px; line-height: 30px; color: var(--ink); }
+.sk-need { display: flex; flex-direction: column; gap: 10px; }
+.sk-need > p { margin: 0; color: var(--soft); font-size: 15.5px; line-height: 24px; }
+.sk-need .md { font-size: 18px; line-height: 30px; color: var(--ink); }
 .sk-note .pa { font-size: 13.5px; line-height: 19px; }
-.sk-edit-doc { max-width: 760px; margin: 0 auto; }
-.sk-edit-doc .sk-edit-top { position: sticky; top: 0; z-index: 2; background: var(--page); align-items: baseline; padding: 8px 0; }
-.sk-edit-said { margin: 0; color: var(--text); font-size: 16px; line-height: 25px; }
 @media (hover: none) { .sc { display: none; } }
 
 @media (max-width: 999px) { .dt { display: block; } }

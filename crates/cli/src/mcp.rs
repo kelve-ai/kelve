@@ -402,6 +402,19 @@ fn tools() -> Value {
             "_meta": job_size(),
         },
         {
+            "name": "progress",
+            "title": "Say how far a job has got",
+            "description": "Says a run of a job you hold started, or finished, as a check's instructions ask: the person sees how far it's got, and the job stays yours while you say so.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "job": { "type": "integer", "description": "The job's number, as next_job gave it." },
+                    "run": { "type": "string", "enum": ["started", "finished"], "description": "started as a run starts, finished as it finishes." },
+                },
+                "required": ["job", "run"],
+            },
+        },
+        {
             "name": "skills",
             "title": "Read the person's skills",
             "description": "The person's skills, their own and the project's: with no name, each by name with what it's for; with a name, that skill whole. For when kelve's hook didn't give them, or names one there was no room for. Follow them as theirs.",
@@ -780,6 +793,23 @@ async fn call(kelve: &Kelve, agent: &str, params: &Value) -> Value {
                 Err(e) => said(format!("{e:#}"), true),
             }
         }
+        "progress" => {
+            let (Some(job), Some(run)) = (args["job"].as_i64(), args["run"].as_str()) else {
+                return said(
+                    "Say which job, by its number, and whether a run started or finished.",
+                    true,
+                );
+            };
+            let body =
+                json!({ "job": job, "run": run, "agent": agent, "model": model, "path": here });
+            match kelve
+                .send(kelve.post("/api/agent/progress").json(&body))
+                .await
+            {
+                Ok(_) => said("Kept.", false),
+                Err(e) => said(format!("{e:#}"), true),
+            }
+        }
         "skills" => {
             let name = args["name"]
                 .as_str()
@@ -888,7 +918,12 @@ mod tests {
         let none = Vec::new();
         let listed = tools.as_array().unwrap_or(&none);
         let names: Vec<&str> = listed.iter().filter_map(|t| t["name"].as_str()).collect();
-        assert_eq!(names, ["open", "next_job", "hand_in", "skills", "update"]);
+        assert_eq!(
+            names,
+            [
+                "open", "next_job", "hand_in", "progress", "skills", "update"
+            ]
+        );
         for t in listed {
             assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
             assert!(!t["description"].as_str().unwrap_or_default().is_empty());

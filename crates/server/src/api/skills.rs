@@ -1,6 +1,6 @@
-//! The skills pages (docs/skills.md, "Your skills"): the list in its four
-//! groups, one skill with what each part's checks found, editing it, what
-//! can be done with a part, suggested skills, checks, and Fits you. Every
+//! The skills pages (docs/skills.md, "Your skills"): the list, by name, one
+//! skill with what each part's checks found, editing it, what
+//! can be done with a part, suggested skills, and checks. Every
 //! route is the person's, signed in on this browser. Each reads the skills
 //! on disk again first, so a skill edited by hand shows as it is.
 
@@ -9,12 +9,11 @@ use axum::extract::{Path, State};
 use kelve_core::skills::compare::{split_part, wording_problem};
 use kelve_core::skills::{self as core_skills, PartKey, SectionKind, Skill, SkillKind, WorkKind};
 use kelve_core::views::{
-    CheckProgress, CheckRun, FitsCloseness, FitsPick, FitsPicked, FitsView, FitsYou, PartCheck,
-    PartEvidence, PartFailed, PartReal, PartSource, ServerEvent, SkillChanged, SkillItem,
-    SkillPartView, SkillSaved, SkillSectionView, SkillView, SkillsView, SuggestedItem,
-    SuggestedSkill, WaitingPart,
+    CheckProgress, CheckRun, PartCheck, PartEvidence, PartFailed, PartReal, PartSource,
+    ServerEvent, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillSectionView, SkillView,
+    SkillsView, SuggestedItem, SuggestedSkill, WaitingPart,
 };
-use kelve_store::{candidates, checking, checks, skills as kept};
+use kelve_store::{candidates, checking, skills as kept};
 use serde::Deserialize;
 
 use crate::agent_loop::files;
@@ -139,8 +138,7 @@ async fn item(app: &Shared, skill: &kept::Skill) -> ApiResult<SkillItem> {
     })
 }
 
-/// The skills page's list, in its four groups: suggested, how you like it
-/// (everywhere first), how you do something, and one project.
+/// The skills page's list: what kelve suggests, then every skill, by name.
 pub async fn list(State(app): State<Shared>, _me: Me) -> ApiResult<Json<SkillsView>> {
     skills_sync::sync(&app).await?;
     let mut conn = app.db.acquire().await?;
@@ -158,18 +156,10 @@ pub async fn list(State(app): State<Shared>, _me: Me) -> ApiResult<Json<SkillsVi
         ..Default::default()
     };
     for skill in &made {
-        let item = item(&app, skill).await?;
-        match item.kind {
-            SkillKind::Like => view.like.push(item),
-            SkillKind::Do => view.doing.push(item),
-            SkillKind::Project => view.project.push(item),
-        }
+        view.skills.push(item(&app, skill).await?);
     }
-    view.like
-        .sort_by_key(|i| (i.work != Some(WorkKind::Everywhere), i.title.to_lowercase()));
-    view.doing.sort_by_key(|i| i.title.to_lowercase());
-    view.project
-        .sort_by_key(|i| (i.project.clone(), i.title.to_lowercase()));
+    view.skills
+        .sort_by_key(|i| (i.title.to_lowercase(), i.project.clone()));
     Ok(Json(view))
 }
 
@@ -796,101 +786,4 @@ pub async fn decide(
             "A suggestion can be made a skill, added to one you have, or left for now.",
         )),
     }
-}
-
-/// A share of what was kept, in percent.
-fn percent(close: f64) -> u32 {
-    (close * 100.0).round().clamp(0.0, 100.0) as u32
-}
-
-/// Fits you's page: the next pair to pick between, blind, and the tally.
-pub async fn fits(State(app): State<Shared>, _me: Me) -> ApiResult<Json<FitsView>> {
-    let mut conn = app.db.acquire().await?;
-    let pick = match checking::next_pair(&mut conn).await? {
-        Some(pair) => {
-            let request = checks::task(&mut conn, pair.task)
-                .await?
-                .map(|t| t.request)
-                .unwrap_or_default();
-            let mine = pair.skills_diff.unwrap_or_default();
-            let theirs = pair.standard_diff.unwrap_or_default();
-            let (left, right) = if pair.skills_on == "left" {
-                (mine, theirs)
-            } else {
-                (theirs, mine)
-            };
-            Some(FitsPick {
-                id: pair.id,
-                request,
-                left,
-                right,
-            })
-        }
-        None => None,
-    };
-    let tests = checking::picked_own(&mut conn).await?;
-    let view = FitsView {
-        pick,
-        waiting: checking::pairs_waiting(&mut conn).await? as u32,
-        tasks: checking::tasks_known(&mut conn).await? as u32,
-        tally: FitsYou {
-            picked: tests.iter().filter(|t| **t).count() as u32,
-            of: tests.len() as u32,
-            tests,
-        },
-        closeness: checking::closeness_so_far(&mut conn)
-            .await?
-            .map(|(skills, standard)| FitsCloseness {
-                skills: percent(skills),
-                standard: percent(standard),
-            }),
-    };
-    Ok(Json(view))
-}
-
-/// Starts Fits you on a few past tasks.
-pub async fn fits_start(State(app): State<Shared>, me: Me) -> ApiResult<Json<FitsView>> {
-    skill_checks::fits_start(&app).await?;
-    fits(State(app), me).await
-}
-
-#[derive(Debug, Deserialize)]
-pub struct PickIn {
-    /// `left`, `right` or `same`.
-    pub picked: String,
-}
-
-/// The side the person would rather keep, or neither: which was theirs,
-/// and how close each came to what they kept.
-pub async fn fits_pick(
-    State(app): State<Shared>,
-    _me: Me,
-    Path(id): Path<i64>,
-    Json(input): Json<PickIn>,
-) -> ApiResult<Json<FitsPicked>> {
-    if !matches!(input.picked.as_str(), "left" | "right" | "same") {
-        return Err(ApiError::bad_request(
-            "Pick left, right, or about the same.",
-        ));
-    }
-    let mut conn = app.db.acquire().await?;
-    let pair = checking::pair(&mut conn, id)
-        .await?
-        .filter(|p| p.skills_diff.is_some())
-        .ok_or_else(|| ApiError::not_found("That pair isn’t here any more."))?;
-    if !checks::pick(&mut conn, id, &input.picked).await? {
-        return Err(ApiError::conflict("You picked one of this pair already."));
-    }
-    crate::counts::count_on(&app, &mut conn, "fits.picked").await;
-    if input.picked == pair.skills_on {
-        crate::counts::count_on(&app, &mut conn, "fits.picked_agent").await;
-    }
-    drop(conn);
-    app.publish(ServerEvent::Skills);
-    Ok(Json(FitsPicked {
-        mine: pair.skills_on,
-        picked: input.picked,
-        skills_close: pair.skills_close.map(percent),
-        standard_close: pair.standard_close.map(percent),
-    }))
 }

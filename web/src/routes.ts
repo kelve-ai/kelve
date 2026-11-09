@@ -5,13 +5,11 @@
 //   change/<id>                 a debrief's change, file by file
 //   handover/<id>               work handed over with no debrief, file by file
 //   skills, skills/<name>       your skills, and one of them
-//   skills/<name>/edit          editing one
 //   skills/new                  writing a new one
 //   skills/suggested/<id>       a skill kelve suggests
 //   agent                       your agent
 //   agent/look                  changing how it looks
 //   agent/address               choosing your page's address on kelve.ai
-//   agent/fits                  Fits you: picking between two results, blind
 //   agent/first                 choosing what your agent gets better at first, or next
 //   agent/score/new             getting a verified score
 //   agent/score/<id>            a verified score
@@ -30,10 +28,8 @@ export type Route =
   | { screen: 'handover'; id: string }
   | { screen: 'skills' }
   | { screen: 'skill'; name: string }
-  | { screen: 'skill-edit'; name: string }
   | { screen: 'skill-new' }
   | { screen: 'skill-suggested'; id: string }
-  | { screen: 'fits' }
   | { screen: 'first' }
   | { screen: 'agent' }
   | { screen: 'look' }
@@ -56,11 +52,9 @@ export function routeOf(parts: string[]): Route | null {
   if (a === 'skills' && b === 'new' && none(c)) return { screen: 'skill-new' }
   if (a === 'skills' && b === 'suggested' && c && none(d)) return { screen: 'skill-suggested', id: c }
   if (a === 'skills' && b && none(c)) return { screen: 'skill', name: b }
-  if (a === 'skills' && b && c === 'edit' && none(d)) return { screen: 'skill-edit', name: b }
   if (a === 'agent' && none(b)) return { screen: 'agent' }
   if (a === 'agent' && b === 'look' && none(c)) return { screen: 'look' }
   if (a === 'agent' && b === 'address' && none(c)) return { screen: 'address' }
-  if (a === 'agent' && b === 'fits' && none(c)) return { screen: 'fits' }
   if (a === 'agent' && b === 'first' && none(c)) return { screen: 'first' }
   if (a === 'agent' && b === 'score' && c === 'new' && none(d)) return { screen: 'score-new' }
   if (a === 'agent' && b === 'score' && c && none(d)) return { screen: 'score', id: c }
@@ -90,14 +84,12 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
       return 'home'
     case 'skills':
     case 'skill':
-    case 'skill-edit':
     case 'skill-new':
     case 'skill-suggested':
       return 'skills'
     case 'agent':
     case 'look':
     case 'address':
-    case 'fits':
     case 'first':
     case 'score-new':
     case 'score':

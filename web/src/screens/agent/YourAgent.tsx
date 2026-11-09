@@ -1,9 +1,9 @@
 // Your agent (boards PathOne, FollowedLine and GrowTakeDown): its character
 // and name, with the brush to change how it looks, and its page's address
-// under the name once it has one, or an offer to give it one; what it knows,
-// and what it followed of that this week; then the path to proof, which is the
-// page: what you teach, what changes what it does, Fits you's picks in step 3
-// and the latest score in step 4, so nothing is counted twice. Then what else
+// under the name once it has one; what it knows, as its checks found it, and
+// what it followed of that this week; then the path to proof, in three steps:
+// what you teach, what its checks found it changes, and the latest score,
+// with the offer of a page once there's a score to show on it. Then what else
 // it knows, and every score with whether it's shared (hosted/YourPage).
 
 import { useEffect, useState, type ReactNode } from 'react'
@@ -43,6 +43,39 @@ const CHEV = (
   </svg>
 )
 
+/** How many things, in words. */
+const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`)
+
+/** What it knows, as its checks found it: a standard agent does anything that changed nothing anyway. */
+function knowsLine(parts: string[]): string {
+  const total = parts.length
+  if (total === 0) return 'So far it’s a standard agent. Teach it something in a debrief, and it isn’t.'
+  const none = parts.filter((x) => x === 'noDifference' || x === 'failed').length
+  if (none === 0) return `It knows ${things(total)} a standard agent was never told.`
+  const works = parts.filter((x) => x === 'works' || x === 'held').length
+  if (none === total) return total === 1 ? 'You taught it 1 thing, and its check found it changes nothing: a standard agent does it anyway.' : `You taught it ${things(total)}, and checks found none of them change what it does: a standard agent does them anyway.`
+  return `You taught it ${things(total)}. Checks found ${works} ${works === 1 ? 'changes' : 'change'} what it does, and ${none} changed nothing.`
+}
+
+/** What its checks found of what you taught it in one kind of work. */
+function changesLine(parts: string[]): string {
+  const count = (...of: string[]) => parts.filter((x) => of.includes(x)).length
+  const onPast = count('works')
+  const held = count('held')
+  const none = count('noDifference', 'failed')
+  const checking = count('checking', 'waiting')
+  const unchecked = count('notChecked')
+  const said: string[] = []
+  if (onPast > 0) said.push(`${onPast} ${onPast === 1 ? 'changes' : 'change'} what it does on your past tasks`)
+  if (held > 0) said.push(`${held} held in your own work`)
+  if (checking > 0) said.push(`${checking} ${checking === 1 ? 'is' : 'are'} being checked`)
+  if (unchecked > 0) said.push(`${unchecked} ${unchecked === 1 ? 'isn’t' : 'aren’t'} checked yet`)
+  if (none > 0) said.push(`${none} changed nothing`)
+  const line = said.join(', ').replace(/, ([^,]*)$/, ', and $1')
+  const anyway = none === 0 ? '' : ` A standard agent does ${none === 1 ? 'that one' : 'those'} anyway. A part with an example of what to do usually holds.`
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}.${anyway}`
+}
+
 /** A step on the way to proof. */
 function PathStep({ n, done, title, action, children }: { n: number; done: number; title: string; action?: ReactNode; children: ReactNode }) {
   const state = n <= done ? 'done' : n === done + 1 ? 'now' : 'later'
@@ -58,8 +91,11 @@ function PathStep({ n, done, title, action, children }: { n: number; done: numbe
   )
 }
 
-/** The page's address under the agent's name, or the offer of one: chosen in place. */
-function Address({ h, knows, reload, example }: { h: HostedView; knows: number; reload: () => void; example?: boolean }) {
+/**
+ * The page's address under the agent's name, once it has one; or, with
+ * `offer`, at the score's step, the offer of one, chosen in place.
+ */
+function Address({ h, offer, reload, example }: { h: HostedView; offer?: boolean; reload: () => void; example?: boolean }) {
   const [open, setOpen] = useState(false)
   const [signing, setSigning] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
@@ -90,6 +126,7 @@ function Address({ h, knows, reload, example }: { h: HostedView; knows: number; 
       setSaid((e as Error).message)
     }
   }
+  if (offer && h.handle) return null
   if (h.handle && h.page && h.public) {
     const copy = () => void navigator.clipboard?.writeText(h.page ?? '').then(() => say('Link copied'), () => {})
     return (
@@ -122,8 +159,8 @@ function Address({ h, knows, reload, example }: { h: HostedView; knows: number; 
       </p>
     )
   }
-  // Offered once it's learned something: before that there's nothing to show.
-  if (knows === 0) return null
+  // Offered at the score's step, once there's a score to show on it.
+  if (!offer) return null
   if (!open) {
     return (
       <p className="ya-addr">
@@ -166,10 +203,9 @@ export function YourAgent({ example }: { example?: boolean }) {
   const list = [...(scores.data ?? [])].sort((a, b) => b.at.localeCompare(a.at))
   const theirs = first ? list.filter((s) => s.kindName === first.label) : []
   const latest = theirs[0]
-  const fits = p.fits
-  const picking = first && (first.stage === 'pick' || first.stage === 'notShowing')
   // What's shown in a step counts it done: a verified score finishes the path.
-  const done = first ? Math.max(first.done, latest?.verified ? 4 : 0, fits && fits.picked * 2 > fits.of ? 3 : 0) : 0
+  const done = first ? Math.max(first.done, latest?.verified ? 3 : 0) : 0
+  const all = p.knows.flatMap((k) => k.parts)
   return (
     <div className="you-agent">
       <section className="ya-top" aria-label="Your agent">
@@ -179,11 +215,9 @@ export function YourAgent({ example }: { example?: boolean }) {
             <h1>{c.name}</h1>
             <Btn icon href={hrefOf('agent/look', example)} label="Change how it looks">{BRUSH}</Btn>
           </div>
-          {h && <Address h={h} knows={total} reload={hosted.reload} example={example} />}
+          {h && <Address h={h} reload={hosted.reload} example={example} />}
           <p className="ya-big">
-            {total === 0
-              ? 'So far it’s a standard agent. Teach it something in a debrief, and it isn’t.'
-              : `It knows ${total === 1 ? '1 thing' : `${total} things`} a standard agent was never told.`}
+            {knowsLine(all)}
             {followed > 0 && (
               <>
                 {' It followed '}
@@ -223,29 +257,10 @@ export function YourAgent({ example }: { example?: boolean }) {
             {rowOf && rowOf.parts.length > 0 && <span className="psqs">{rowOf.parts.map((x, i) => <i key={i} className={`psq ${x}`} role="img" aria-label={PART_WORDS[x]} title={PART_WORDS[x]} />)}</span>}
           </PathStep>
           <PathStep n={2} done={done} title="It changes what it does">
-            <p>{first.taught === 0
-              ? 'Each thing you teach is tried on your past tasks.'
-              : `${first.works} of them ${first.works === 1 ? 'works' : 'work'}${first.held > 0 && first.held < first.works ? `: ${first.works - first.held} on your past tasks, ${first.held} in your own work` : first.held > 0 ? ', in your own work' : ''}${first.checking ? `, and ${first.checking} ${first.checking === 1 ? 'is' : 'are'} being checked` : ''}.`}</p>
+            <p>{first.taught === 0 ? 'Each thing you teach is checked on your past tasks.' : changesLine(rowOf?.parts ?? [])}</p>
           </PathStep>
           <PathStep
             n={3}
-            done={done}
-            title="Fits you"
-            action={picking && !fits ? <Btn kind="primary" href={hrefOf('agent/fits', example)}>Try Fits you</Btn> : fits || p.fitsOpen ? <a className="ya-q" href={hrefOf('agent/fits', example)}>{p.fitsReady > 0 ? (p.fitsReady === 1 ? 'A pick is waiting' : `${p.fitsReady} picks are waiting`) : 'Try it again'}</a> : undefined}
-          >
-            {fits ? (
-              <>
-                <p>You picked yours in {fits.picked} of {fits.of}, on your own past work.</p>
-                <div className="ya-tally" role="img" aria-label={`You picked your agent in ${fits.picked} of ${fits.of} blind tests`}>
-                  {fits.tests.map((t, i) => <span key={i} className={t ? 'yes' : 'no'} />)}
-                </div>
-              </>
-            ) : (
-              <p>It redoes some of your past tasks, with your skills and without. You pick the one you’d keep, not knowing which is which.</p>
-            )}
-          </PathStep>
-          <PathStep
-            n={4}
             done={done}
             title="It beats a standard agent"
             action={latest ? <a className="ya-q" href={hrefOf('agent/score/new', example)}>Run it again</a> : first.stage === 'score' ? <Btn kind="primary" href={hrefOf('agent/score/new', example)}>Get a verified score</Btn> : undefined}
@@ -264,8 +279,9 @@ export function YourAgent({ example }: { example?: boolean }) {
                   : 'A verified score on tasks nobody has seen, to show anyone. Worth it once you keep picking yours.'}</p>
             )}
             {latest && !latest.verified && latest.judgeCounted && (
-              <p className="ya-sc-even">Your own checks say it’s working{fits ? `: you picked it in ${fits.picked} of ${fits.of}` : ''}. Teach it more, and try again on the next model.</p>
+              <p className="ya-sc-even">Your own checks say it’s working. Teach it more, and try again on the next model.</p>
             )}
+            {latest && h && <Address h={h} offer reload={hosted.reload} example={example} />}
           </PathStep>
         </section>
       ) : (
@@ -301,22 +317,6 @@ export function YourAgent({ example }: { example?: boolean }) {
           </>
         )}
       </section>
-
-      {/* Before a first kind of work is chosen, Fits you has no step to sit in. */}
-      {!first && (p.fits || p.fitsOpen) && (
-        <section className="ya-fits" aria-labelledby="fits">
-          <div>
-            <h2 id="fits">Fits you</h2>
-            <p>{p.fits ? <>You picked your agent in <strong>{p.fits.picked} of {p.fits.of}</strong> blind tests on your past work.</> : 'It redoes some of your past tasks, with your skills and without. You pick the one you’d keep, not knowing which is which.'}</p>
-            <p className="ya-go"><a className="ya-q" href={hrefOf('agent/fits', example)}>{p.fitsReady > 0 ? (p.fitsReady === 1 ? 'A pick is waiting' : `${p.fitsReady} picks are waiting`) : 'Pick between two results'}</a></p>
-          </div>
-          {p.fits && (
-            <div className="ya-tests" role="img" aria-label={`You picked your agent in ${p.fits.picked} of ${p.fits.of} blind tests`} style={{ gridTemplateColumns: `repeat(${p.fits.tests.length}, minmax(0, 1fr))` }}>
-              {p.fits.tests.map((t, i) => <span key={i} className={t ? 'yes' : 'no'} />)}
-            </div>
-          )}
-        </section>
-      )}
 
       <YourPage example={example} onChange={() => { hosted.reload(); scores.reload() }} />
     </div>

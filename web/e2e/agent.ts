@@ -33,6 +33,8 @@ export type Agent = {
   work: (opts?: { until?: string; holding?: Job }) => Promise<Job[]>
   /** What's kept for it, as `kelve kept` reads it. */
   kept: () => Promise<Array<{ id: number; kind: string; about: string }>>
+  /** Says a run of a job it holds started or finished, as the `progress` tool does. */
+  progress: (job: number, run: 'started' | 'finished') => Promise<void>
 }
 
 /**
@@ -60,6 +62,9 @@ export function agent(base: string, key: string, name = 'claude-code', answering
       if (!res.ok) throw new Error(`kelve said no to what's kept: ${await res.text()}`)
       return res.json()
     },
+    progress: async (job, run) => {
+      await call('/api/agent/progress', { ...caller, job, run })
+    },
     work: async ({ until, holding } = {}) => {
       const given: Job[] = []
       // Some work is scheduled a moment ahead: kelve is asked again until
@@ -78,6 +83,11 @@ export function agent(base: string, key: string, name = 'claude-code', answering
         }
         quiet = 0
         if (job.kind === until) return [...given, job]
+        // A check says as each run starts and finishes, as its instructions ask.
+        if (job.kind === 'compare') {
+          const runs = job.material.without === undefined ? 1 : 2
+          for (const run of ['started', 'finished'] as const) for (let i = 0; i < runs; i++) await call('/api/agent/progress', { ...caller, job: job.job, run })
+        }
         const handed: { taken: string; why?: string; next: Job | null } = await call('/api/agent/answer', { ...caller, job: job.job, answer: answering(job) })
         if (handed.taken !== 'yes') throw new Error(`kelve didn’t take the answer to ${job.about}: ${handed.why}`)
         given.push(job)

@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { del, post } from '../../api/client'
 import type { HostedView } from '../../api/types'
 import { hrefOf } from '../../routes'
-import { Btn, Toggle, useToast } from '../../ui/kit'
+import { Btn, Toggle, useToast, NOT_A_LOGIN } from '../../ui/kit'
 import { SignInSheet, count, send, shortLink, useHosted } from './common'
 
 function Row({ title, what, children }: { title: React.ReactNode; what?: React.ReactNode; children?: React.ReactNode }) {
@@ -135,7 +135,7 @@ function SignedIn({ h, act, example }: { h: HostedView; act: (run: () => Promise
                   setKey('')
                 }}
               >
-                <input className="field" type="password" autoComplete="off" spellCheck={false} aria-label={`Your new ${name}`} value={key} onChange={(e) => setKey(e.target.value)} autoFocus />
+                <input {...NOT_A_LOGIN} className="field" type="password" spellCheck={false} aria-label={`Your new ${name}`} value={key} onChange={(e) => setKey(e.target.value)} autoFocus />
                 <Btn size="small" kind="primary" type="submit" disabled={!key.trim()}>Save</Btn>
                 <Btn size="small" kind="quiet" onClick={() => setChanging(null)}>Cancel</Btn>
               </form>

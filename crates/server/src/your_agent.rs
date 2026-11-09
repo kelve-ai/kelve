@@ -24,8 +24,8 @@ use kelve_core::skills::{SkillKind, WorkKind};
 use kelve_core::time::Timestamp;
 use kelve_core::views::{
     AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, ConnectedAgent, DrawIn,
-    DrawingState, DrawingView, FirstSkillChoice, FirstSkillIn, FirstSkillView, FitsYou, KnowsRow,
-    MadeView, PartCheck, ServerEvent, YourAgentView,
+    DrawingState, DrawingView, FirstSkillChoice, FirstSkillIn, FirstSkillView, KnowsRow, MadeView,
+    PartCheck, ServerEvent, YourAgentView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -396,6 +396,8 @@ pub async fn draw(app: &Shared, asked: DrawIn) -> ApiResult<DrawingView> {
 pub async fn drawings(app: &Shared) -> ApiResult<Vec<DrawingView>> {
     let kept = Kept::of(&app.settings());
     let mut conn = app.db.acquire().await?;
+    // A drawing an agent took and stopped on isn't being drawn.
+    kelve_store::asks::let_go_of_lapsed(&mut conn).await?;
     let mut out = Vec::new();
     for asked in kept.asked.iter().rev() {
         let (state, why) = match &asked.made {
@@ -641,32 +643,6 @@ pub async fn knows(app: &Shared) -> ApiResult<Vec<KnowsRow>> {
     Ok(rows.into_iter().map(|(_, r)| r).collect())
 }
 
-/// Fits you so far: each blind pick, oldest first, and whether the person
-/// picked their own agent's work. None till they've picked once.
-pub async fn fits(app: &Shared) -> ApiResult<Option<FitsYou>> {
-    let mut conn = app.db.acquire().await?;
-    let mut picks = kelve_store::checks::picks(&mut conn, 1000).await?;
-    picks.reverse();
-    // "About the same" says nothing either way, so it isn't a test.
-    let tests: Vec<bool> = picks
-        .iter()
-        .filter_map(|p| {
-            p.picked
-                .as_ref()
-                .filter(|s| *s != "same")
-                .map(|picked| *picked == p.skills_on)
-        })
-        .collect();
-    if tests.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(FitsYou {
-        picked: tests.iter().filter(|t| **t).count() as u32,
-        of: tests.len() as u32,
-        tests,
-    }))
-}
-
 /// What the agent is getting better at first, and how far along that is.
 pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
     let settings = app.settings();
@@ -698,21 +674,6 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
             }
         }
     }
-    // Blind picks since it was chosen, on this kind of work (a pick made
-    // before kelve kept the kind counts), and never "about the same".
-    let (mut picked, mut of) = (0, 0);
-    for p in kelve_store::checks::picks(&mut conn, 1000).await? {
-        let (Some(said), Some(at)) = (&p.picked, p.picked_at) else {
-            continue;
-        };
-        if at < since || said == "same" || p.kind.as_deref().is_some_and(|k| k != work) {
-            continue;
-        }
-        of += 1;
-        if *said == p.skills_on {
-            picked += 1;
-        }
-    }
     let scored = kelve_store::hosted::scored_since(&mut conn, since, 10)
         .await?
         .into_iter()
@@ -727,8 +688,6 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
     let stage = first_skill::stage(first_skill::Facts {
         taught,
         works,
-        picked,
-        of,
         has_tasks,
         scored: scored.as_ref().map(|(_, s)| s.verified),
     });
@@ -741,8 +700,6 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
         checking,
         stage,
         done: first_skill::done(stage),
-        picked,
-        of,
         has_tasks,
         better: scored.as_ref().map_or(0, |(_, s)| s.better),
         tasks: scored.as_ref().map_or(0, |(_, s)| s.of),
@@ -794,22 +751,13 @@ pub async fn choose_first(app: &Shared, change: FirstSkillIn) -> ApiResult<First
     first_choice(app).await
 }
 
-/// The Your agent page: its character, what it knows, and Fits you. Verified
-/// scores and the page come with signing in to kelve.ai (`hosted`).
+/// The Your agent page: its character, and what it knows. Verified scores
+/// and the page come with signing in to kelve.ai (`hosted`).
 pub async fn page(app: &Shared) -> ApiResult<YourAgentView> {
-    let mut conn = app.db.acquire().await?;
-    let fits_ready = kelve_store::checking::pairs_ready(&mut conn).await?;
-    let fits_open = fits_ready > 0
-        || kelve_store::checking::pairs_waiting(&mut conn).await? > 0
-        || kelve_store::checking::tasks_known(&mut conn).await? > 0;
-    drop(conn);
     Ok(YourAgentView {
         character: view(app),
         knows: knows(app).await?,
-        fits: fits(app).await?,
         first_skill: first_skill(app).await?,
-        fits_ready,
-        fits_open,
         followed: {
             let mut conn = app.db.acquire().await?;
             kelve_core::views::FollowedPart::gather(

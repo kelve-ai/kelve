@@ -67,6 +67,7 @@ pub fn router() -> Router<Shared> {
         .route("/agent/first", post(agent::first))
         .route("/agent/next", post(agent::next))
         .route("/agent/answer", post(agent::answer))
+        .route("/agent/progress", post(agent::progress))
         .route("/agent/kept", get(agent::kept))
         .route("/agent/waiting", get(agent::waiting))
         .route("/agent/hook", post(agent::hook_changed))
@@ -143,9 +144,6 @@ pub fn router() -> Router<Shared> {
             "/suggested/{id}",
             get(skills::suggested).post(skills::decide),
         )
-        .route("/fits", get(skills::fits))
-        .route("/fits/start", post(skills::fits_start))
-        .route("/fits/{id}/pick", post(skills::fits_pick))
         // An address under /api that isn't one of these is an error, never
         // the web app's page.
         .fallback(no_such)

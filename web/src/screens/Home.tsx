@@ -13,7 +13,7 @@ import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
 import { Character } from '../ui/Character'
 import { Key } from '../ui/keys'
-import { useToast } from '../ui/kit'
+import { NOT_A_LOGIN, useToast } from '../ui/kit'
 import { type Pixel, PixelIcon } from '../ui/PixelIcon'
 
 const ACT: Record<TimelineAct, string> = { undo: 'Undo', debriefIt: 'Debrief it', open: 'Open', tryItOn: 'Try it on', seeIt: 'See it' }
@@ -359,6 +359,7 @@ function Pick({ choice, busy, choose }: { choice: FirstSkillChoice; busy: boolea
         ))}
       </ol>
       <input
+        {...NOT_A_LOGIN}
         className="hm-pick-in"
         aria-label="Another kind of work"
         placeholder="Or type another, such as Go, or SQL"

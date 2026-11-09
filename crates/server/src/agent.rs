@@ -436,6 +436,30 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
     Ok(HandedIn::Yes)
 }
 
+/// A run of a job, as the agent says how far it's got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Run {
+    Started,
+    Finished,
+}
+
+/// The agent says a run of a job it holds started, or finished: the skills
+/// page follows it, and the job stays the agent's while it says so.
+pub async fn progress(app: &Shared, caller: &Caller, job: i64, run: Run) -> ApiResult<()> {
+    hello(app, caller).await?;
+    let mut conn = app.db.acquire().await?;
+    asks::progress(&mut conn, job, &caller.name(), run == Run::Finished)
+        .await?
+        .ok_or_else(|| {
+            ApiError::conflict("That job isn't open any more. Take the next one with next_job.")
+        })?;
+    drop(conn);
+    app.publish(ServerEvent::Asks);
+    app.publish(ServerEvent::Skills);
+    Ok(())
+}
+
 /// Whether an answer is in the shape its kind of job asks for: why not,
 /// in a sentence the agent can act on.
 fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), String> {

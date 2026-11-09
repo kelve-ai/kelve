@@ -240,7 +240,7 @@ The question, the ways and the heading are about a habit that holds in any proje
   A debrief that fails a check goes back to your agent once, with what to fix. If it fails again, home says so, with **Ask it again**.
 - **`## How it works` and `## Decisions` are no longer asked for.** Ones kept from before still read, with their decisions shown as choices.
 
-**While it's written**, the debrief shows what your agent is doing: reading the files, writing it up. If your agent is busy with something else, it says the debrief waits until your agent is free, and that it'll be on home when it's ready. **Once you send it**, its end shows what you taught as the parts of skills it became, with the skill beside it, the new parts marked. Then it offers to find out if they change what your agent does, there and then: **Check them** (⌘↵, or Ctrl+↵), or **Later** (`l`), with the past tasks and runs it takes. Each part says how its check is going as your agent does it, and the end says what it found, and what that opens: a blind test, or the skill to rewrite a part in. Before your agent has put what you taught in a skill, the end says it will next time it works. With checks set to run by themselves, it just says your agent will check them when it's next free. Parts you taught say **You taught this** on the skills page, linking to the debrief.
+**While it's written**, the debrief shows what your agent is doing: reading the files, writing it up. If your agent is busy with something else, it says the debrief waits until your agent is free, and that it'll be on home when it's ready. **Once you send it**, its end shows what you taught as the parts of skills it became, with the skill beside it, the new parts marked. Then it offers to find out if they change what your agent does, there and then: **Check them** (⌘↵, or Ctrl+↵), or **Later** (`l`), with the past tasks and runs it takes. Each part says how its check is going as your agent does it, and the end says what it found, and leads to the skill, to rewrite a part in. Before your agent has put what you taught in a skill, the end says it will next time it works. With checks set to run by themselves, it just says your agent will check them when it's next free.
 
 #### Research
 
@@ -350,9 +350,7 @@ Change the code itself. Never add #[allow] to make a warning go away.
 - **They're yours.** The files are the source of truth. You can edit them, and kelve rereads them.
 - **They're private.** They go nowhere but your agents, and, only when you ask for a verified score, kelve's hosted service for that run.
 
-**The skills page** lists skills in four groups: suggested, how you like it, how you do something, and one project. Each skill has two views:
-- **Rendered:** the skill as a document, in the same style as the debrief: the markdown rendered, with where each part came from and what its check found in the margin, and actions only under a part that needs one. Click a part to edit it in place.
-- **Markdown:** the `SKILL.md` itself, drawn as kelve draws code, with each part's check result in the margin.
+**The skills page** lists skills by name, in one list: a skill can be called anything, and the agent finds it by what it says it's for. One way to edit: the skill is always editable in place, as live markdown, its title and what it's for included, and saved as you type; what's wrong is said in a sentence, and nothing's saved till it's right. Beside each part's `###` line, in the margin, is its state and what its check found; what needs you, such as clearer wording a check found, is above it. A part that does nothing, you delete, as you'd delete any line. One **Check**, for the skill's new parts.
 
 #### What makes a part worth keeping
 
@@ -422,12 +420,16 @@ A part of a skill earns its place by changing what your agent does. A **skill ch
 | What the check found | What you see | What you can do |
 |---|---|---|
 | Not checked yet | Not checked yet | Check it |
-| Asked for, and no agent has taken it | Waiting for your agent, and how to start it, or that no agent is connected | Tell your agent, connect one, or stop it |
-| An agent is doing it | Checking now, with how many past tasks are redone | Wait, or stop it |
+| Asked for, and no agent is at it | Waiting for your agent, and how to start it, or that no agent is connected | Tell your agent, connect one, or stop it |
+| An agent took it, then said nothing for a while | Waiting for your agent, and that it went quiet | The same |
+| An agent says it's redoing past tasks | Your agent is checking, with the runs done of how many, as it says each starts and finishes | Wait, or stop it |
+| The runs are done | Runs done, your agent is comparing them | Wait |
 | It changes what your agent does | Works | Nothing: it stays |
 | Your agent followed it in two pieces of real work, as debriefs said | Held | Nothing: it counts without a redo |
-| Your agent does it anyway | Changed nothing | Remove it, or keep it anyway |
-| Your agent still got it wrong, with the part | Failed, with what happened and a clearer wording from your agent | Use that wording, write your own, or remove it |
+| Your agent does it anyway | Changed nothing | Rewrite it, or delete it |
+| Your agent still got it wrong, with the part | Failed, with what happened and a clearer wording from your agent | Use that wording, or rewrite it |
+
+Only what the agent says counts as under way. The `compare` job says, with kelve's `progress` tool, as each run starts and finishes; a check taken and not started in five minutes, or with nothing said of it for half an hour, goes back to waiting for an agent, and says so.
 
 Checks cost runs of your agent, so kelve batches them, says roughly what a check will use before it starts, and runs them only when you agree: at the end of the debrief that taught them, on home, or on the skills page. What checks find comes back to you where you are: on home, as the next thing to do when a part changed nothing, with the meter beside your agent moving; on the skills page, beside each part; and through kelve's hook, once, so your agent tells you in a line before its next piece of work.
 
@@ -439,9 +441,7 @@ Checks cost runs of your agent, so kelve batches them, says roughly what a check
 
 ### 6. Proof: two scores
 
-**One skill first.** People choose one kind of work to teach first: as they meet their agent, or from home once there's work behind it. It only decides what debriefs ask about first, and everything can still be taught, so a person's parts land close together and can be tested sooner. Proof is a path, four steps: **you teach it**; **it changes what it does**, by skill checks, at 3 parts that work, a first guess to set from real skills; **you pick it, blind**, by Fits you, once there are at least 3 picks and the chance you really prefer it is nine in ten (3 of 3, 5 of 6, 6 of 8: two of three is a coin toss half the time, so it isn't enough); and **it beats a standard agent**, a verified score, offered then and only for kinds with tasks (Rust, for now). Where there are no tasks, the person's own picks are the proof. Then they pick what it gets better at next: what it knows stays, and proof counts from then. A debrief says what you taught that showed in this work, and what happened without it once a check has found that.
-
-**Fits you.** On your own computer, on your past work. Your agent with your skills against a standard agent, same model, same tasks. You pick the one you'd rather keep, blind, and kelve counts how close each came to what you kept. It's yours alone, and it's the number that tells you your skills are working.
+**One skill first.** People choose one kind of work to teach first: as they meet their agent, or from home once there's work behind it. It only decides what debriefs ask about first, and everything can still be taught, so a person's parts land close together and can be tested sooner. Proof is a path, three steps: **you teach it**; **it changes what it does**, by skill checks, at 3 parts that work, a first guess to set from real skills; and **it beats a standard agent**, a verified score, offered then and only for kinds with tasks (Rust, for now). Where there are no tasks, the checks are the proof. Your agent's page is offered at the last step, once there's a score to show on it. Then they pick what it gets better at next: what it knows stays, and proof counts from then. A debrief says what you taught that showed in this work, and what happened without it once a check has found that.
 
 **Verified.** On kelve's hosted service, on shared tasks nobody sees in advance. This is the number you can show anyone.
 
@@ -521,7 +521,7 @@ kelve's rules (`AGENTS.md`) change in four places. They need deciding and writin
 | Lessons | **Drop** | Skills do this job better, and stay private |
 | In the web app: the change page, file view, the agent's list, settings | **Keep, changed** | The change page becomes the debrief |
 | In the web app: the folder page, margins, entries, Knowledge, search, Adding | **Drop** | All serve reading files and entries |
-| New in the web app | **Add** | Skills, Fits you, your verified scores, and your agent's character |
+| New in the web app | **Add** | Skills, your verified scores, and your agent's character |
 
 Build alongside today's kelve, switch the change page over once the debrief works, and remove what's marked **Drop** in one clear-out once the next experiment says build it.
 
@@ -533,7 +533,7 @@ Five, all new, all on kelve's existing queue. Each answers in markdown where a p
 - **`learn`**, when there's something to learn from. Material: a correction and what the agent had just done, your edits to what it handed over, or what you taught in a debrief; and the whole skill each belongs in, so an addition is an edit in its place. Answers with additions to existing skills, each a part under its `###` heading with its evidence, phrased as a default, a step or a mistake to watch out for, never a fix to particular lines. For what you taught, only a heading and a place: your words go in as you wrote them. And, when it's worth it, a new skill to suggest, drafted in full.
 - **`research`**, queued by you from a choice in a debrief. Answers with a short answer, the ways it compared, the one it suggests, and where it looked.
 - **`explain`**, queued by you from an idea in a debrief. Material: the idea's name, the change's lines that use it, and what `marks.md` says you know. Answers with a short explanation in markdown, using the change as its example.
-- **`compare`**, for skill checks and for Fits you. Your agent runs a past task twice, as two subagents in two fresh worktrees, and hands in both.
+- **`compare`**, for skill checks. Your agent runs a past task twice, as two subagents in two fresh worktrees, says as each run starts and finishes, and hands in both.
 
 ## The hosted service and pages
 

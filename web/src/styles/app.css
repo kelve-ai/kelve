@@ -103,6 +103,15 @@
   --better: #2e8a5a; --same: #d6d0c5; --worse: #e58a3c;
   /* The person's own edit, after their agent handed over. */
   --own-edit: rgba(242, 182, 50, 0.2);
+  /* A part's state, one colour each on every screen, light and dark alike, as
+     the colours they're made of change with the theme: taught and not checked
+     yet; being checked; holds; changed nothing or made things worse; waiting
+     on the person or their agent, drawn as a ring so it never reads as red. */
+  --state-unchecked: var(--quiet);
+  --state-checking: var(--ev-check);
+  --state-holds: var(--better);
+  --state-not: var(--red);
+  --state-waiting: var(--accent);
 }
 
 /* Dark: chosen in settings, or following the system until you choose. */

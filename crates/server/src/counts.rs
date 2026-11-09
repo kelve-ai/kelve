@@ -27,8 +27,8 @@ pub const KINDS: &[&str] = &[
     "agent.connected",
     // The loop (research/benchmarks-and-loop.md, §3.9): debriefs ready, opened
     // and sent; parts taught, and what their checks found; parts that held
-    // in real work; blind picks offered and made; verified runs started,
-    // verified and published. Numbers only.
+    // in real work; verified runs started, verified and published. Numbers
+    // only.
     "debriefs.ready",
     "debriefs.opened",
     "debriefs.sent",
@@ -37,9 +37,6 @@ pub const KINDS: &[&str] = &[
     "parts.none",
     "parts.failed",
     "parts.held",
-    "fits.offered",
-    "fits.picked",
-    "fits.picked_agent",
     "scores.started",
     "scores.verified",
     "scores.published",

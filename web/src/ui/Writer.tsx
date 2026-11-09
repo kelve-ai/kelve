@@ -33,6 +33,8 @@ export type WriterProps = {
   stays?: () => boolean
   /** What a page adds: it comes first, so its keys are asked first. Given once. */
   extensions?: Extension
+  /** Its text moved or changed size: for what a page lays out beside its lines. */
+  onLayout?: () => void
 }
 
 const Editor = lazy(() => import('./WriterEditor'))

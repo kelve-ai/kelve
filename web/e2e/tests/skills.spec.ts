@@ -1,8 +1,8 @@
-// Your skills: none yet, then one written by hand; a skill's page, rendered
-// and as its SKILL.md; editing it, with what's wrong said before anything's
-// saved; taking a part out and undoing it; checking new parts on past work,
-// the stand-in agent redoing it with each part and without; and Fits you,
-// picked blind. Past work is put in the store as kelve's agent loop keeps it.
+// Your skills: none yet, then one written by hand; a skill's page, written in
+// place and saved as you type, with what's wrong said before anything's
+// saved; checking new parts on past work, the stand-in agent redoing it with
+// each part and without and saying how far it's got. Past work is put in the
+// store as kelve's agent loop keeps it.
 
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -52,8 +52,11 @@ function pastTask(request: string) {
   sql(`insert into past_tasks (request, root, start, kept, at) values (${q(request)}, ${q(root)}, ${q(start)}, ${q(kept)}, ${Date.now()})`)
 }
 
-/** The note beside a part's heading. */
-const note = (page: Page, heading: string) => page.locator('.sk-part').filter({ has: page.getByRole('heading', { name: heading }) }).locator('.sk-note')
+/** The note beside a part's heading, in the margin. */
+const note = (page: Page, heading: string) => page.locator(`.sk-margin .sk-note[data-heading="${heading.toLowerCase()}"]`)
+
+/** The skill as you'd edit it, in place. */
+const sheet = (page: Page) => page.locator('.sk-sheet .cm-content')
 
 // Others' specs share this kelve, and may leave skills behind.
 test.beforeEach(() => noSkills())
@@ -63,81 +66,73 @@ test.afterEach(() => {
   rmSync(world().skillsDir, { recursive: true, force: true })
 })
 
-test('with no skills, you can write one yourself', async ({ page }) => {
+test('with no skills, you can write one yourself, in place', async ({ page }) => {
   await me().hello()
   await signIn(page)
   await page.goto('/#/skills')
   await expect(page.getByRole('heading', { level: 1, name: 'No skills yet' })).toBeVisible()
   await page.getByRole('link', { name: 'Write one yourself' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'A new skill' })).toBeVisible()
-
-  const name = fresh('words')
-  const box = page.getByRole('textbox', { name: 'A new skill' })
+  const title = page.getByRole('textbox', { name: 'Title' })
+  await expect(title).toBeFocused()
   // Writing in it draws no ring and no border.
-  await expect(box).toBeFocused()
-  await expect(box).toHaveCSS('outline-style', 'none')
-  await expect(box).toHaveCSS('border-top-style', 'none')
-  await page.getByRole('textbox', { name: 'name:' }).fill(name)
-  await page.getByRole('textbox', { name: 'description:' }).fill('')
-  await page.getByRole('button', { name: /^Save/ }).click()
+  await expect(title).toHaveCSS('outline-style', 'none')
+  await expect(title).toHaveCSS('border-top-style', 'none')
+
+  const words = `Words ${Date.now().toString(36)}`
+  await title.fill(words)
   // Nothing's written till it's right.
   await expect(page.getByRole('alert')).toContainText('The skill has no description.')
-  await page.getByRole('textbox', { name: 'description:' }).fill('How Sam writes app copy. Use when writing words people see.')
-  await box.click()
-  await page.keyboard.press('ControlOrMeta+a')
-  await page.keyboard.press('Delete')
-  await box.pressSequentially('# Words\n\n## How you like it\n\n### Buttons say what they do\nSo nobody has to guess.')
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s')
+  await page.getByRole('textbox', { name: 'What it’s for' }).fill('How Sam writes app copy. Use when writing words people see.')
+  await sheet(page).click()
+  await page.keyboard.type('## How you like it\n\n### Buttons say what they do\nSo nobody has to guess.')
+  const name = words.toLowerCase().replace(/ /g, '-')
   await expect(page).toHaveURL(new RegExp(`#/skills/${name}$`))
-  await expect(page.getByRole('heading', { level: 1, name: 'Words' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(note(page, 'Buttons say what they do')).toContainText('Not checked yet')
-  await expect(page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: 'Words' })).toHaveAttribute('aria-current', 'page')
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(words)
+  await expect(page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: words })).toHaveAttribute('aria-current', 'page')
+  await expect(note(page, 'Buttons say what they do')).toContainText('Not checked yet')
 })
 
-test('a skill shows rendered and as its SKILL.md, is edited, and a part taken out comes back with Undo', async ({ page }) => {
+test('a skill is edited in place and saved as you type, and a part that changed nothing is yours to delete', async ({ page }) => {
   await me().hello()
   const name = fresh('style')
   skill(name, 'Style', ['### Errors are one enum\nWith a message for each.', '### Never unwrap outside tests\nReturn the error instead.'])
   await signIn(page)
   await page.goto('/#/skills')
   await page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: 'Style' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Style' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Style')
   await expect(note(page, 'Errors are one enum')).toContainText('Not checked yet')
+  // One way to edit: no Edit, no Markdown, and no Remove or Keep it anyway.
+  await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Markdown' })).toHaveCount(0)
 
-  // As its SKILL.md: each part's mark beside its ### line, and only there.
-  await page.getByRole('button', { name: 'Markdown' }).click()
-  const src = page.getByRole('region', { name: 'SKILL.md' })
-  await expect(src).toContainText(`name: ${name}`)
-  await expect(src.locator('.sk-ln').filter({ hasText: '### Errors are one enum' }).locator('.sk-mk')).toContainText('Not checked yet')
-  await expect(src.locator('.sk-ln').filter({ hasText: 'With a message for each.' }).locator('.sk-mk')).toBeEmpty()
-  await page.getByRole('button', { name: 'Rendered' }).click()
-
-  // Checked, and it made no difference: taken out, and back with Undo.
   sql(`update parts set state = 'no_difference', note = 'The same on both past tasks, with or without it' where key = 'never unwrap outside tests' and skill = (select id from skills where name = ${q(name)})`)
   await page.reload()
   await expect(note(page, 'Never unwrap outside tests')).toContainText('Changed nothing')
-  await note(page, 'Never unwrap outside tests').getByRole('button', { name: 'Remove' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Removed from Style.' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Never unwrap outside tests' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByRole('heading', { name: 'Never unwrap outside tests' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Keep it anyway' })).toHaveCount(0)
 
-  // Edited: a part added waits to be checked.
-  await page.getByRole('link', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Editing Style' })).toBeVisible()
-  const name_ = page.getByRole('textbox', { name: 'name:' })
-  await name_.fill('other')
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page.getByRole('alert')).toContainText(`The name has to stay “${name}”`)
-  await name_.fill(name)
-  const box = page.getByRole('textbox', { name: 'Editing Style' })
-  await box.click()
+  // A part added, and the title changed, are saved as they're typed.
+  await sheet(page).click()
   await page.keyboard.press('ControlOrMeta+End')
-  await box.pressSequentially('\n\n### A duration is a Duration\nA number doesn’t say which unit.')
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Saved. 2 parts aren’t checked yet.' })).toBeVisible()
-  await page.getByRole('button', { name: 'Check them' }).click()
-  await expect(page.getByRole('dialog', { name: 'No past work to check on yet' }).or(page.getByRole('dialog', { name: 'Check 2 new parts of Style?' }))).toBeVisible()
+  await page.keyboard.type('\n\n### A duration is a Duration\nA number doesn’t say which unit.')
+  await page.getByRole('textbox', { name: 'Title' }).fill('Style, mostly')
+  await expect(note(page, 'A duration is a Duration')).toContainText('Not checked yet')
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Style, mostly')
+  await expect(sheet(page)).toContainText('A number doesn’t say which unit.')
+
+  // What's wrong is said, and nothing's saved till it's right.
+  await page.getByRole('textbox', { name: 'What it’s for' }).fill('')
+  await expect(page.getByRole('alert')).toContainText('The skill has no description.')
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'What it’s for' })).toHaveValue(`How Sam wants Style done. Use when doing Style.`)
+
+  // One Check, for the skill's new parts.
+  await page.getByRole('button', { name: 'Check 2 new parts' }).click()
+  await expect(page.getByRole('dialog', { name: 'No past work to check on yet' }).or(page.getByRole('dialog', { name: 'Check 2 new parts of Style, mostly?' }))).toBeVisible()
 })
 
 test('new parts are checked on past work, as your agent redoes it with each and without', async ({ page }) => {
@@ -149,21 +144,28 @@ test('new parts are checked on past work, as your agent redoes it with each and 
   await signIn(page)
   pastTask('Add a main that does nothing yet.')
   await page.goto(`/#/skills/${name}`)
-  await note(page, 'Keep functions short').getByRole('button', { name: 'Check it' }).click()
+  await page.getByRole('button', { name: 'Check 2 new parts' }).click()
   const dialog = page.getByRole('dialog', { name: 'Check 2 new parts of Checked?' })
   await expect(dialog).toContainText(/About \d+ runs of your agent\./)
   await expect(dialog).toContainText('Comment what the code is for')
   await dialog.getByRole('button', { name: 'Check them' }).click()
   // Asked for, and nothing's started: it says so until an agent takes it.
-  await expect(page.getByRole('status').filter({ hasText: 'Waiting for your agent' })).toBeVisible()
-  await expect(page.getByText('Checking 2 new parts')).toHaveCount(0)
+  const status = page.locator('.sk-running [role=status]')
+  await expect(status).toHaveText('Waiting for your agent')
   await expect(note(page, 'Keep functions short')).toContainText('Waiting for your agent')
 
+  // Taken, then each run as the agent says it starts and finishes: one line that moves.
   const taken = await agent.work({ until: 'compare' })
-  await expect(page.getByText('Checking 2 new parts')).toBeVisible()
-  await expect(page.locator('.sk-part .sk-st.checking').first()).toBeVisible()
+  const job = taken[taken.length - 1]
+  await expect(status).toHaveText(/^Your agent is checking, 0 of \d+ runs done$/)
+  await agent.progress(job.job, 'started')
+  await agent.progress(job.job, 'started')
+  await agent.progress(job.job, 'finished')
+  await expect(status).toHaveText(/^Your agent is checking, 1 of \d+ runs done$/)
+  await expect(note(page, 'Keep functions short').or(note(page, 'Comment what the code is for')).locator('.sk-st.checking').first()).toBeVisible()
+  await expect(page.getByText('You can close this')).toHaveCount(0)
 
-  const jobs = await agent.work({ holding: taken[taken.length - 1] })
+  const jobs = await agent.work({ holding: job })
   expect([...new Set(jobs.filter((j) => j.kind === 'compare').map((j) => j.about))].sort()).toEqual([
     'Checking “Comment what the code is for” on past work',
     'Checking “Keep functions short” on past work',
@@ -173,7 +175,7 @@ test('new parts are checked on past work, as your agent redoes it with each and 
   // past task an earlier test handed over, the run with it comes no closer to
   // what was kept than the run without, so that one makes no difference.
   await expect(note(page, 'Keep functions short')).toContainText(/Better on \d+ of \d+ past tasks?/)
-  await expect(page.getByText('Checking 2 new parts')).toHaveCount(0)
+  await expect(page.locator('.sk-running')).toHaveCount(0)
 })
 
 test('a check can be stopped, and its parts wait to be checked again', async ({ page }) => {
@@ -187,37 +189,4 @@ test('a check can be stopped, and its parts wait to be checked again', async ({ 
   await page.getByRole('button', { name: 'Stop the check' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Stopped. Those parts aren’t checked yet.' })).toBeVisible()
   await expect(note(page, 'Name tests as sentences')).toContainText('Not checked yet')
-})
-
-test('Fits you, from Your agent, shows two results of past work blind, then which was yours', async ({ page }) => {
-  const agent = me()
-  await agent.hello()
-  await agent.work()
-  skill(fresh('fits'), 'Fits', ['### Comment what the code is for\nSo the next person knows.'])
-  await signIn(page)
-  pastTask('Say what main is for.')
-  await page.goto('/#/agent')
-  await page.getByRole('link', { name: /Pick between two results|Try it again|picks? (is|are) waiting/ }).first().click()
-  await expect(page).toHaveURL(/#\/agent\/fits$/)
-  // Pairs left from before are picked first.
-  const ask = page.getByRole('heading', { level: 1, name: 'Which would you rather keep?' })
-  const start = page.getByRole('heading', { level: 1, name: 'Fits you' })
-  await expect(ask.or(start)).toBeVisible()
-  while (await ask.isVisible()) {
-    await page.getByRole('button', { name: 'About the same' }).click()
-    await page.getByRole('button', { name: 'Next' }).click()
-    await expect(ask.or(start)).toBeVisible()
-  }
-  await page.getByRole('button', { name: 'Start' }).click()
-  await expect(page.getByText(/Your agent is redoing/)).toBeVisible()
-  await agent.work()
-  await expect(page.getByRole('heading', { level: 1, name: 'Which would you rather keep?' })).toBeVisible({ timeout: 10_000 })
-  const a = await page.getByLabel('A’s change').innerText()
-  await page.getByRole('button', { name: a.includes('with your skills') ? 'Keep A' : 'Keep B' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'You picked your agent' })).toBeVisible()
-  await expect(page.getByText('Yours came 100% close to what you kept; the standard one, 0%.')).toBeVisible()
-
-  // Back on Your agent, the pick counts.
-  await page.getByRole('link', { name: 'Your agent' }).last().click()
-  await expect(page.getByText(/You picked (your agent|yours) in \d+ of \d+/).first()).toBeVisible()
 })

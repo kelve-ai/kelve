@@ -86,7 +86,7 @@ const FIRST_CHOICE: NonNullable<HomeView['pick']> = {
     { name: 'shell', label: 'Shell', verified: false, common: false },
   ],
 }
-const METER = '6 parts taught, 3 work. You can test me now.'
+const METER = '6 parts taught, 3 work. Next, a score you can show anyone.'
 
 /** Home, as the example draws it: `as` picks a state. */
 /** The agent's earlier work, before a first debrief. */
@@ -116,13 +116,13 @@ export function exampleHome(as: string | null): HomeView {
   if (as === 'first-pick')
     return {
       ...base,
-      next: { id: 'first:agent/fits:0:0', kind: 'first', title: 'Test me on your own work', sub: 'I redo some of your past tasks twice, with your skills and without. You pick the one you’d keep, without knowing which is which.', to: 'agent/fits', alt: 'Not yet' },
+      next: { id: 'first:agent/score/new:6:3', kind: 'first', title: 'Get a verified score for Rust', sub: 'Secret tasks, done by me and by a standard agent. Hidden tests check both. You see what goes first.', to: 'agent/score/new', alt: 'Not yet' },
     }
   if (as === 'back')
     return {
       ...base,
       next: { id: 'back:1:1', kind: 'check', title: 'See what works', sub: '2 of the 3 Rust parts I checked change what I do. “A duration is a Duration, never a bare number” changed nothing: rewrite it, or let it go.', to: 'skills/rust', alt: 'Later' },
-      meter: '8 parts taught, 5 work. You can test me now.',
+      meter: '8 parts taught, 5 work. Next, a score you can show anyone.',
     }
   if (as === 'first-new')
     return {

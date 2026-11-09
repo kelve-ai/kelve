@@ -11,6 +11,21 @@ use crate::{Conn, Result, now};
 /// back soon. An answer handed in after still counts.
 const LEASE_MS: i64 = 10 * 60 * 1000;
 
+/// How long a check (`compare`) may go without a word from the agent before
+/// it's offered again: a run of a past task can take this long between
+/// saying it started and saying it finished. Each word renews it.
+pub const QUIET_MS: i64 = 30 * 60 * 1000;
+
+/// How long an agent may hold a check before it says a run started: long
+/// enough to make two worktrees. Held longer without a word, it was set
+/// aside, and it's offered again.
+pub const START_MS: i64 = 5 * 60 * 1000;
+
+/// When a job taken at or before this, as `?1`, `?2` and `?3` bind the
+/// leases `LEASE_MS`, `QUIET_MS` and `START_MS` back from now, has lapsed.
+const LAPSED: &str = "taken_at < case when kind != 'compare' then ?1
+                                      when runs_started = 0 then ?3 else ?2 end";
+
 /// Answers that weren't in the shape asked for, before a job is put aside.
 pub const MOST_TRIES: i64 = 2;
 
@@ -70,11 +85,18 @@ pub struct Ask {
     pub taken_off_at: Option<i64>,
     /// Where it goes on the list: the id of the job it finishes.
     pub place: Option<i64>,
+    /// When the agent took it, or last said how far it's got.
+    pub taken_at: Option<i64>,
+    /// Runs the agent said it started, and finished: a check's.
+    pub runs_started: i64,
+    pub runs_done: i64,
+    /// When the agent last said how far it's got, if ever.
+    pub heard_at: Option<i64>,
 }
 
 const COLUMNS: &str = "id, key, kind, about, opened, material, schema, resume_kind, \
     resume_key, resume_payload, priority, state, answer, model, agent, tries, last_error, created_at, \
-    taken_off_at, place";
+    taken_off_at, place, taken_at, runs_started, runs_done, heard_at";
 
 /// The order jobs are taken in: what the person said to do next, since
 /// they last opened something, first; then everything for what was opened
@@ -181,7 +203,7 @@ pub async fn take_for(
         1,
     );
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "update asks set state = 'taken', taken_at = ?1, agent = ?2
+        "update asks set state = 'taken', taken_at = ?1, agent = ?2, runs_started = 0, runs_done = 0
           where id = (select id from asks where state = 'waiting'
                          and (?4 is null or opened = ?4)
                          and not (?5 and kind = 'debrief' and created_at > ?6)
@@ -284,13 +306,55 @@ pub async fn first(conn: &mut Conn, ids: &[i64]) -> Result<()> {
 }
 
 /// Lets go of the jobs an agent took and hasn't answered in time: it
-/// stopped, so they wait for an agent again, and aren't being done.
+/// stopped, so they wait for an agent again, and aren't being done. A check
+/// is let go once it's said nothing for `QUIET_MS`, or, before it said a
+/// run started, for `START_MS`. A debrief whose job is
+/// let go isn't being written any more.
 pub async fn let_go_of_lapsed(conn: &mut Conn) -> Result<()> {
-    sqlx::query("update asks set state = 'waiting', taken_at = null where state = 'taken' and taken_at < ?1")
-        .bind(now() - LEASE_MS)
+    let now = now();
+    let gone = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "update asks set state = 'waiting', taken_at = null where state = 'taken' and {LAPSED}"
+    )))
+    .bind(now - LEASE_MS)
+    .bind(now - QUIET_MS)
+    .bind(now - START_MS)
+    .execute(&mut *conn)
+    .await?;
+    if gone.rows_affected() > 0 {
+        sqlx::query(
+            "update debriefs set state = 'waiting' where state = 'writing'
+               and id in (select json_extract(resume_payload, '$.debrief') from asks
+                           where kind = 'debrief' and state = 'waiting')",
+        )
         .execute(&mut *conn)
         .await?;
+    }
     Ok(())
+}
+
+/// Says how far the agent has got with a job it holds: a run of it started,
+/// or finished. Each word renews its hold on the job, and one let go while
+/// the agent was still at it is its again. The job as it is now, or None
+/// when it isn't open.
+pub async fn progress(
+    conn: &mut Conn,
+    id: i64,
+    agent: &str,
+    finished: bool,
+) -> Result<Option<Ask>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "update asks set state = 'taken', taken_at = ?3, heard_at = ?3, agent = ?2,
+                runs_started = runs_started + (not ?4),
+                runs_done = runs_done + ?4
+          where id = ?1 and state in ('waiting', 'taken')
+          returning {COLUMNS}"
+    )))
+    .bind(id)
+    .bind(agent)
+    .bind(now())
+    .bind(finished)
+    .fetch_optional(&mut *conn)
+    .await?)
 }
 
 /// Lets go of every Do next: something new was opened, and comes first.
@@ -327,12 +391,14 @@ pub async fn waiting(conn: &mut Conn) -> Result<i64> {
 /// as it's offered again.
 pub async fn waiting_as_they_come(conn: &mut Conn) -> Result<i64> {
     let now = now();
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select count(*) from asks
-          where (state = 'waiting' or (state = 'taken' and taken_at < ?1))
-            and not (kind = 'debrief' and created_at > ?2)",
-    )
+          where (state = 'waiting' or (state = 'taken' and {LAPSED}))
+            and not (kind = 'debrief' and created_at > ?4)"
+    )))
     .bind(now - LEASE_MS)
+    .bind(now - QUIET_MS)
+    .bind(now - START_MS)
     .bind(now - DEBRIEF_HELD_MS)
     .fetch_one(&mut *conn)
     .await?)

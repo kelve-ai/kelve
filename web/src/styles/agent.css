@@ -81,21 +81,13 @@
 .ya-key li { display: flex; align-items: center; gap: 7px; }
 .psqs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 220px; }
 .psq { display: block; width: 13px; height: 13px; border-radius: 3px; }
-.psq.works { background: var(--better); }
-.psq.held { background: var(--better); box-shadow: inset 0 0 0 3px var(--page); border: 1px solid var(--better); }
-.psq.failed { background: var(--worse); }
-.psq.checking { background: var(--ev-check); }
-.psq.waiting { box-shadow: inset 0 0 0 1.5px var(--ev-check); }
-.psq.noDifference { background: var(--same); }
-.psq.notChecked { box-shadow: inset 0 0 0 1.5px var(--key-edge-2); }
-.ya-fits { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 56px; }
-.ya-fits > div:first-child { flex: 1 1 360px; display: flex; flex-direction: column; gap: 8px; }
-.ya-fits p { margin: 0; font-size: 16px; line-height: 25px; color: var(--ink-2); }
-.ya-fits strong { font-weight: 700; color: var(--ink); }
-.ya-fits p.ya-go { font-size: 15px; line-height: 23px; color: var(--soft); }
-.ya-tests { flex: 1 1 440px; display: grid; gap: 6px; }
-.ya-tests span { display: block; height: 34px; border-radius: 7px; background: var(--same); }
-.ya-tests span.yes { background: var(--better); }
+.psq.works { background: var(--state-holds); }
+.psq.held { background: var(--state-holds); box-shadow: inset 0 0 0 3px var(--page); border: 1px solid var(--state-holds); }
+.psq.failed { background: var(--state-not); }
+.psq.checking { background: var(--state-checking); }
+.psq.waiting { box-shadow: inset 0 0 0 1.5px var(--state-waiting); }
+.psq.noDifference { background: var(--state-not); }
+.psq.notChecked { box-shadow: inset 0 0 0 1.5px var(--state-unchecked); }
 
 /* ---------------------------------------------------------------- settings' sections */
 .sopt { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; padding: 18px 0; border-top: 1px solid var(--rule); }
@@ -207,10 +199,8 @@
 .ya-frow em { grid-row: 1 / 3; grid-column: 2; align-self: center; font-style: normal; font-size: 13.5px; font-weight: 600; color: var(--quiet); }
 .ya-frow:hover b { text-decoration: underline; text-underline-offset: 3px; }
 
-/* Fits you's picks in step 3, the latest score in step 4 (board PathOne). */
-.ya-tally { display: flex; gap: 4px; margin-top: 12px; }
-.ya-tally span { width: 22px; height: 22px; border-radius: 4px; background: var(--same); }
-.ya-tally span.yes { background: var(--better); }
+/* The latest score in step 3, with the offer of a page under it (board PathOne). */
+.ya-step .ya-addr { margin-top: 12px; }
 .ya-sc { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; max-width: 520px; color: var(--ink); text-decoration: none; }
 .ya-sc .says { font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em; }
 .ya-sc:hover .says { text-decoration: underline; text-underline-offset: 4px; }

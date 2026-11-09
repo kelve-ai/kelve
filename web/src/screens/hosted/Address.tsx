@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import type { HandleView, HostedView } from '../../api/types'
 import { hrefOf } from '../../routes'
-import { Btn } from '../../ui/kit'
+import { Btn, NOT_A_LOGIN } from '../../ui/kit'
 import { send, useHosted } from './common'
 
 /** What the rules say before anything is typed. */
@@ -86,7 +86,7 @@ export function Address({ example }: { example?: boolean }) {
         <label htmlFor="hs-handle">Address</label>
         <div className={`hs-field ${tone}`}>
           <span className="pre" aria-hidden="true">kelve.ai/@</span>
-          <input id="hs-handle" value={value} onChange={(e) => setTyped(e.target.value)} maxLength={30} autoComplete="off" spellCheck={false} aria-describedby="hs-handle-status" autoFocus={!example} />
+          <input {...NOT_A_LOGIN} id="hs-handle" value={value} onChange={(e) => setTyped(e.target.value)} maxLength={30} spellCheck={false} aria-describedby="hs-handle-status" autoFocus={!example} />
           {tone !== 'none' && (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ margin: '0 16px', color: tone === 'ok' ? 'var(--better)' : 'var(--accent-ink)' }}>
               <path d={tone === 'ok' ? OK : NO} />

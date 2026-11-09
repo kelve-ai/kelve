@@ -11,6 +11,7 @@ import { exampleFind, exampleNames, examplePlaces } from '../example/debriefs'
 import { highlight, useColours } from '../ui/highlight'
 import { Key, MAC } from '../ui/keys'
 import { filesInOrder, splitWork } from './Viewer'
+import { NOT_A_LOGIN } from '../ui/kit'
 
 /** A name in the code: the word, and the line it's on. */
 export type Word = { name: string; path: string; line: number }
@@ -215,7 +216,7 @@ export function Finder({ from, local, change, works, start = '', onOpen, onClose
     <>
       <div className="qf-scr" onMouseDown={onClose} />
       <div className="qf" role="dialog" aria-label="Find a file or a name">
-        <input
+        <input {...NOT_A_LOGIN}
           className="qf-in"
           autoFocus
           role="combobox"
