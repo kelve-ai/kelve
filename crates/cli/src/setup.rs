@@ -425,20 +425,25 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     // kelve's settings say so too.
     crate::hook::hook_changed().await;
 
-    // kelve opens straight away, at home: they pick there what their agent
-    // gets better at first, and the first debrief starts by itself, of
-    // their latest commits. kelve learns the folder this ran in, to find them.
-    let opened = open_now().await;
-    style::line(&if opened {
-        format!(
-            "kelve is set up. It’s open in your browser: pick there what {} gets better at first, and your first debrief starts, from your latest commits.",
-            chosen.shown
-        )
+    // kelve opens straight away, on its first question: about the latest
+    // work in a language it can score, wherever kelve finds it. kelve
+    // learns the folder this ran in, to look there first.
+    let (opened, first) = open_now().await;
+    let shown = if opened {
+        "It’s open in your browser"
     } else {
-        format!(
-            "kelve is set up. Run `kelve open`, and pick there what {} gets better at first: your first debrief starts from your latest commits.",
+        "Run `kelve open` to see it"
+    };
+    style::line(&match &first {
+        First::Question { opened: id } => format!(
+            "kelve is set up. {shown}, on one question about how {agent} did your latest work. {agent} writes it now: `kelve job --for {id}`, as the job says, then `kelve job done` with the job’s number and `--for {id}`.",
+            agent = chosen.shown
+        ),
+        First::Said(text) => format!("kelve is set up. {shown}. {text}"),
+        First::Nothing => format!(
+            "kelve is set up. {shown}: its first question comes when {} next hands work over.",
             chosen.shown
-        )
+        ),
     });
     if fresh {
         style::line(&format!(
@@ -449,23 +454,40 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Starts kelve, tells it the folder setup ran in, and opens it in the
-/// browser. Whether it opened: setup is done either way.
-async fn open_now() -> bool {
+/// What kelve said of the first question, as setup opened it.
+enum First {
+    /// It started one: the agent writes it now, for what was opened.
+    Question { opened: i64 },
+    /// It said what the agent should tell the person: none of their recent
+    /// work is in a language kelve can score.
+    Said(String),
+    /// There's no recent work to ask about.
+    Nothing,
+}
+
+/// Starts kelve, tells it the folder setup ran in, so it starts the first
+/// question, and opens it in the browser. Whether it opened, and what kelve
+/// said of the first question: setup is done either way.
+async fn open_now() -> (bool, First) {
     let opened = async {
         crate::open::started().await?;
         let kelve = crate::client::Kelve::new(std::time::Duration::from_secs(30))?;
-        kelve
+        let first = kelve
             .send(
                 kelve
                     .post("/api/agent/first")
                     .json(&serde_json::json!({ "path": crate::hook::here() })),
             )
             .await?;
+        let first = match (first["opened"].as_i64(), first["text"].as_str()) {
+            (Some(id), _) => First::Question { opened: id },
+            (None, Some(text)) if !text.trim().is_empty() => First::Said(text.to_string()),
+            _ => First::Nothing,
+        };
         let answer = kelve.send(kelve.post("/api/signin-link")).await?;
-        anyhow::Ok(answer["opened"].as_bool().unwrap_or(false))
+        anyhow::Ok((answer["opened"].as_bool().unwrap_or(false), first))
     };
-    opened.await.unwrap_or(false)
+    opened.await.unwrap_or((false, First::Nothing))
 }
 
 #[cfg(test)]

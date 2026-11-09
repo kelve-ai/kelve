@@ -16,8 +16,8 @@ use std::path::Path;
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use kelve_core::views::{
-    AnswerState, DebriefLineKind, DebriefState, DecisionStatus, FirstSkillIn, HomeAskKind,
-    HomeState, SendKind, TimelineKind,
+    AnswerState, DebriefLineKind, DebriefState, DecisionStatus, HomeAskKind, HomeState, SendKind,
+    TimelineKind,
 };
 use kelve_server::api::agent::{OpenIn, open};
 use kelve_server::api::debriefs::{
@@ -178,100 +178,45 @@ async fn jobs(app: &Shared) -> Vec<(String, String)> {
 }
 
 #[tokio::test]
-async fn home_offers_the_example_until_its_been_opened() {
+async fn someone_new_has_nothing_to_pick_on_home() {
     let app = common::kelve(None).await;
-    // Someone new picks what their agent gets better at first, on home.
+    // No first skill to pick, and no example: the first run starts from
+    // their latest work, as their agent opens kelve (`earlier`).
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.next.as_ref().map(|n| n.kind), Some(HomeAskKind::Pick));
-    assert!(home.pick.as_ref().is_some_and(|p| !p.kinds.is_empty()));
-    kelve_server::your_agent::choose_first(
-        &app,
-        FirstSkillIn {
-            work: "rust".into(),
-        },
-    )
-    .await
-    .unwrap();
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert!(home.pick.is_none());
-    assert_eq!(home.next.map(|n| n.id).as_deref(), Some("example"));
-
-    let opened = serde_json::from_value(json!({ "hintSeen": "example" })).unwrap();
-    let _ = kelve_server::api::settings::post(State(app.clone()), Me, Json(opened))
-        .await
-        .unwrap();
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.state, HomeState::Empty, "still new here");
-    assert!(home.next.is_none(), "nothing to do yet");
+    assert_eq!(home.state, HomeState::Empty);
+    assert!(home.next.is_none(), "{:?}", home.next);
+    assert!(home.first_run.is_none());
+    assert!(home.track.is_none());
+    assert!(home.days.is_empty());
 }
 
 #[tokio::test]
-async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
+async fn home_tells_what_there_is_and_opens_where_its_done() {
     let app = common::kelve(None).await;
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.state, HomeState::Empty);
-    assert_eq!(home.status, "New here");
-    assert_eq!(
-        home.next.as_ref().map(|n| n.title.as_str()),
-        Some("What should I get better at first?")
-    );
-    // Put off, it asks again in a week: the example is next.
-    let home = api::later(
-        State(app.clone()),
-        Me,
-        Json(api::LaterIn {
-            ask: "pick-first".into(),
-        }),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert_eq!(
-        home.next.as_ref().map(|n| n.title.as_str()),
-        Some("Try the example")
-    );
-    assert!(home.days.is_empty());
-
     let (dir, h) = handed_over(&app).await;
-    // Handed over with nothing to teach: it adds to no pile, so home has
-    // nothing to show of it.
+    // Handed over with nothing to teach: home has nothing to show of it.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(home.state, HomeState::Normal);
-    assert!(home.next.is_none(), "nothing to do: no next line");
-    assert_eq!(home.status, "All set");
+    assert!(home.next.is_none(), "nothing to tell: no top line");
     assert!(home.days.is_empty(), "{:?}", home.days);
 
     let id = written(&app, h, &dir).await;
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.status, "Waiting for you");
     let next = home.next.clone().unwrap();
-    // Its choices teach the skill for its kind of work, a skill they haven't got yet.
+    // Its questions teach the skill for its kind of work: ↵ opens them.
     assert_eq!(next.kind, HomeAskKind::Teach);
-    assert_eq!(next.title, "Start your Rust skill");
-    assert!(
-        next.sub
-            .ends_with("from your latest work. What you add becomes the skill."),
-        "{}",
-        next.sub
-    );
+    assert_eq!(next.title, "Teach Rust");
+    assert_eq!(next.sub, "Questions from your work, best first.");
+    assert_eq!(next.go.as_deref(), Some("Open Rust’s questions"));
     assert_eq!(next.to.as_deref(), Some("teach/rust"));
-    assert_eq!(home.teach[0].skill.name, "rust");
     let next_teach = next.clone();
-    // On the timeline, what it added to the pile, not a debrief to open.
+    // On the timeline, the work handed over, to open.
     let line = &home.days[0].items[0];
     assert_eq!(line.kind, TimelineKind::Pile);
-    assert_eq!(line.title, "Started a pile for a new skill: Rust");
-    assert_eq!(line.to.as_deref(), Some("teach/rust"));
-    assert!(
-        home.days.iter().flat_map(|d| &d.items).all(|i| !matches!(
-            i.kind,
-            TimelineKind::Debrief | TimelineKind::Small | TimelineKind::Done
-        )),
-        "no debriefs on home"
-    );
-    let _ = id;
+    assert_eq!(line.title, "Handed over: Retry failed downloads");
+    assert_eq!(line.to, Some(format!("debrief/{id}")));
 
-    // The person asks for more: their agent is at work, with a clock.
+    // The person asks for more: their agent is at work.
     {
         let mut conn = app.db.acquire().await.unwrap();
         kelve_store::handovers::keep_message(
@@ -285,17 +230,16 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
         .unwrap();
     }
     // kelve's hook told it of that message, but isn't in the agent's
-    // settings now: home says so first.
+    // settings now: home says so first, and opens settings.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(home.state, HomeState::Attention);
     let next = home.next.unwrap();
-    assert_eq!(next.title, "Put kelve’s hook back");
     assert_eq!(
-        next.sub,
-        "It’s gone from Claude Code’s settings, so I can’t send you debriefs."
+        next.title,
+        "kelve’s hook is gone from Claude Code’s settings"
     );
-    assert_eq!(next.alt, "Not now");
-    // Not now: asked again tomorrow.
+    assert_eq!(next.to.as_deref(), Some("settings/agent"));
+    // Seen: asked again tomorrow.
     let home = api::later(
         State(app.clone()),
         Me,
@@ -305,14 +249,12 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     .unwrap()
     .0;
     assert_eq!(home.state, HomeState::Working);
-    assert!(home.working_since.is_some());
-    // While it works, teaching the skill is still the next thing.
+    // While it works, teaching the skill is still the top line.
     assert_eq!(
         home.next.as_ref().map(|n| n.id.clone()),
         Some(next_teach.id.clone())
     );
-    // Put off: nothing else is next, until something new comes. What to get
-    // better at first was put off at the start, for a week.
+    // Opened: nothing else to tell, until something new comes.
     let home = api::later(
         State(app.clone()),
         Me,
@@ -322,15 +264,14 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     .unwrap()
     .0;
     assert!(home.next.is_none(), "{:?}", home.next);
-    let _ = id;
 }
 
 #[tokio::test]
-async fn home_is_all_set_while_jobs_wait_for_the_agent_and_waits_when_it_waits_on_you() {
+async fn while_the_agent_writes_home_tells_nothing_and_then_opens_its_questions() {
     let app = common::kelve(None).await;
     let (dir, h) = handed_over(&app).await;
-    // The debrief waits for the agent to write it: the person can tell it to
-    // start, but nothing waits on them.
+    // The debrief waits for the agent to write it: the line under the
+    // agent's name says what's doing kelve's jobs, so the top line is quiet.
     {
         let mut conn = app.db.acquire().await.unwrap();
         kelve_store::debriefs::for_handover(&mut conn, h, &dir.display().to_string(), "")
@@ -344,13 +285,8 @@ async fn home_is_all_set_while_jobs_wait_for_the_agent_and_waits_when_it_waits_o
     }
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(home.state, HomeState::Normal);
-    assert_eq!(
-        home.next.as_ref().map(|n| n.kind),
-        Some(HomeAskKind::Jobs),
-        "{home:?}"
-    );
-    assert_eq!(home.status, "All set");
-    // Written: now it waits on the person.
+    assert!(home.next.is_none(), "{home:?}");
+    // Written: its questions are there to open.
     written(&app, h, &dir).await;
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(
@@ -358,7 +294,6 @@ async fn home_is_all_set_while_jobs_wait_for_the_agent_and_waits_when_it_waits_o
         Some(HomeAskKind::Teach),
         "{home:?}"
     );
-    assert_eq!(home.status, "Waiting for you");
 }
 
 #[tokio::test]
@@ -608,7 +543,8 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
         .is_err(),
         "a question is needed"
     );
-    // Home says what waits for the agent, once teaching is put off.
+    // What waits for the agent goes in the line under its name, not the
+    // top line: home's top line still opens the questions.
     let teach = api::home(State(app.clone()), Me)
         .await
         .unwrap()
@@ -616,16 +552,6 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
         .next
         .unwrap();
     assert_eq!(teach.kind, HomeAskKind::Teach);
-    let home = api::later(State(app.clone()), Me, Json(api::LaterIn { ask: teach.id }))
-        .await
-        .unwrap()
-        .0;
-    let next = home.next.unwrap();
-    assert_eq!(next.kind, HomeAskKind::Jobs);
-    assert_eq!(
-        next.sub,
-        "Next time I work, I’ll look into your question. To start now, tell me: Do kelve’s jobs."
-    );
 
     // Explain: once for the same code.
     let v = api::explain(
@@ -745,42 +671,13 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
 
     // Sent, it can't change.
     assert!(teach("Something else.", true).await.is_err());
-    // On home, it's done, and with work behind it, your agent asks what to get better at first.
+    // On home, it's done: nothing to pick, and no debrief to open as done.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    // What waits for the agent first, then what to get better at first.
-    let jobs_next = home.next.unwrap();
-    assert_eq!(jobs_next.kind, HomeAskKind::Jobs);
-    let home = api::later(
-        State(app.clone()),
-        Me,
-        Json(api::LaterIn { ask: jobs_next.id }),
-    )
-    .await
-    .unwrap()
-    .0;
-    let next = home.next.unwrap();
-    assert_eq!(next.kind, HomeAskKind::Pick);
-    assert!(home.pick.is_some());
-    assert_eq!(home.status, "Waiting for you", "a question put to them");
     assert!(
         home.days
             .iter()
             .flat_map(|d| &d.items)
             .all(|i| i.kind != TimelineKind::Done)
-    );
-    // Not now: the ask holds off for a week, not until the next handover.
-    let home = api::later(State(app.clone()), Me, Json(api::LaterIn { ask: next.id }))
-        .await
-        .unwrap()
-        .0;
-    assert!(home.next.is_none_or(|n| n.kind != HomeAskKind::Pick));
-    assert!(
-        app.settings().first_later
-            > chrono::Utc::now().timestamp_millis() + 6 * 24 * 60 * 60 * 1000
-    );
-    assert!(
-        !app.settings().put_off.iter().any(|p| p == "pick-first"),
-        "kept by its date, not in the list"
     );
 }
 
@@ -832,9 +729,14 @@ async fn a_small_change_can_be_debriefed_and_a_failed_one_asked_for_again() {
     assert_eq!(next.kind, HomeAskKind::Stalled);
     assert_eq!(
         next.title,
-        "Ask me again to write up Retry failed downloads"
+        "Your agent stopped before it asked about Retry failed downloads"
     );
     assert_eq!(next.id, format!("again:{id}"));
+    assert_eq!(
+        next.to,
+        Some(format!("debrief/{id}")),
+        "asked for again there"
+    );
     let v = api::one(State(app.clone()), Me, UrlPath(id))
         .await
         .unwrap()
@@ -848,11 +750,7 @@ async fn a_small_change_can_be_debriefed_and_a_failed_one_asked_for_again() {
     assert_eq!(v.state, DebriefState::Waiting);
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(home.state, HomeState::Normal);
-    let sub = home.next.map(|n| n.sub).unwrap_or_default();
-    assert!(
-        sub.contains("I’ll write up Retry failed downloads."),
-        "{sub}"
-    );
+    assert!(home.next.is_none(), "{:?}", home.next);
 }
 
 #[tokio::test]
@@ -885,21 +783,10 @@ async fn one_kind_of_work_first_home_says_where_it_stands_and_a_debrief_can_be_a
     assert_eq!(chosen.current.as_deref(), Some("rust"));
 
     // Nothing taught: it says so, in its own words, and says nothing of models.
-    let opened = serde_json::from_value(json!({ "hintSeen": "example" })).unwrap();
-    let _ = kelve_server::api::settings::post(State(app.clone()), Me, Json(opened))
-        .await
-        .unwrap();
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    let first = home.first_skill.clone().unwrap();
+    let first = your_agent::first_skill(&app).await.unwrap().unwrap();
     assert_eq!(first.stage, PathStage::Teach);
     assert_eq!(first.label, "Rust");
     assert_eq!(first.done, 0);
-    let meter = home.meter.unwrap_or_default();
-    assert_eq!(
-        meter,
-        "Nothing taught yet. Teach me about Rust in a debrief."
-    );
-    assert!(!meter.contains("model"));
 
     // A debrief with nothing to teach can be asked what else it chose, once.
     let (dir, h) = handed_over(&app).await;

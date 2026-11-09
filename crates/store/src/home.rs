@@ -326,6 +326,71 @@ pub async fn checked_since(conn: &mut Conn, since: i64) -> Result<Vec<Checked>> 
     .await?)
 }
 
+/// A part's latest check, as home tells it: what it found, and of the past
+/// tasks redone in that check, how many went better with the part.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct PartResult {
+    pub part: i64,
+    /// The skill's id, name, folder ('' for the person's own) and kind of
+    /// work.
+    pub skill: i64,
+    pub name: String,
+    pub root: String,
+    pub work: String,
+    pub heading: String,
+    /// `works`, `no_difference` or `failed`.
+    pub state: String,
+    pub at: i64,
+    pub better: i64,
+    pub of: i64,
+}
+
+/// The parts checked since a time, the latest first, with what each check
+/// found: the results home's top line and timeline tell.
+pub async fn part_results(conn: &mut Conn, since: i64, most: i64) -> Result<Vec<PartResult>> {
+    Ok(sqlx::query_as(
+        "select p.id as part, s.id as skill, s.name, s.root, s.work, p.heading, p.state,
+                p.checked_at as at,
+                (select count(*) from checks k where k.part = p.id and k.state = 'done'
+                    and k.verdict = 'works'
+                    and k.batch = (select max(batch) from checks where part = p.id)) as better,
+                (select count(*) from checks k where k.part = p.id and k.state = 'done'
+                    and k.batch = (select max(batch) from checks where part = p.id)) as \"of\"
+           from parts p join skills s on s.id = p.skill
+          where s.state = 'made' and p.removed_at is null and p.checked_at > ?1
+            and p.state in ('works', 'no_difference', 'failed')
+          order by p.checked_at desc, p.id desc limit ?2",
+    )
+    .bind(since)
+    .bind(most)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Each skill the person has made, with when it was last worked on: its
+/// file changed, or a part checked. Most recent first.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct SkillWorked {
+    pub id: i64,
+    pub name: String,
+    pub root: String,
+    pub work: String,
+    pub kind: String,
+    pub at: i64,
+}
+
+pub async fn skills_worked(conn: &mut Conn) -> Result<Vec<SkillWorked>> {
+    Ok(sqlx::query_as(
+        "select s.id, s.name, s.root, s.work, s.kind,
+                max(s.updated_at, coalesce(max(p.checked_at), 0)) as at
+           from skills s left join parts p on p.skill = s.id
+          where s.state = 'made'
+          group by s.id order by at desc, s.id desc",
+    )
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used)]

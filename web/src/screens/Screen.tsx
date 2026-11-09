@@ -1,9 +1,9 @@
 // Each screen of kelve under the header (routes.ts), by its address.
 
 import { lazy, Suspense, useEffect } from 'react'
-import { Header } from '../Header'
+import { Corner, Header } from '../Header'
 import { Loading } from '../Loader'
-import { hrefOf, placeOf, type Route, SECTIONS, type Section } from '../routes'
+import { hrefOf, isFocus, placeOf, type Route, SECTIONS, type Section } from '../routes'
 import { Customise } from './agent/Customise'
 import { SettingsSection } from './agent/Settings'
 import { FirstSkill } from './agent/FirstSkill'
@@ -15,6 +15,7 @@ import { Run } from './hosted/Run'
 import { RunSetup } from './hosted/RunSetup'
 import { isSkillsRoute, SkillsScreens } from './Skills'
 import { Debrief } from './Debrief'
+import { FirstRun } from './FirstRun'
 import { Home } from './Home'
 import { Teach } from './Teach'
 
@@ -50,7 +51,7 @@ function Settings({ section, example }: { section: Section; example?: boolean })
   )
 }
 
-/** The screen for an address: the header, then the page. `example` keeps every link in the example. */
+/** The screen for an address: the header, or in a focus moment only the way home, then the page. `example` keeps every link in the example. */
 export function Screen({ route, example }: { route: Route; example?: boolean }) {
   const key = JSON.stringify(route)
   // Every screen opens at its top.
@@ -61,8 +62,8 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
   if (route.screen === 'look') return <Customise example={example} />
   return (
     <div className="app">
-      <Header here={placeOf(route)} example={example} bare={route.screen === 'welcome'} />
-      <main className={['home', 'debrief', 'teach', 'change', 'handover'].includes(route.screen) ? 'app-own' : 'app-main'}>
+      {isFocus(route) ? <Corner example={example} /> : <Header here={placeOf(route)} example={example} />}
+      <main className={['home', 'debrief', 'teach', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen) ? 'app-own' : 'app-main'}>
         {route.screen === 'settings' ? (
           <Settings section={route.section} example={example} />
         ) : isSkillsRoute(route) ? (
@@ -81,6 +82,8 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
           <FirstSkill example={example} />
         ) : route.screen === 'welcome' ? (
           <Welcome example={example} />
+        ) : route.screen === 'first-run' ? (
+          <FirstRun example={example} />
         ) : route.screen === 'address' ? (
           <Address example={example} />
         ) : route.screen === 'score-new' ? (

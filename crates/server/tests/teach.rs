@@ -147,11 +147,9 @@ async fn every_piece_of_works_choices_teach_one_skill_a_choice_at_a_time() {
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     let next = home.next.clone().unwrap();
     assert_eq!(next.kind, HomeAskKind::Teach);
-    assert_eq!(next.title, "Start your Rust skill");
+    assert_eq!(next.title, "Teach Rust");
     assert_eq!(next.to.as_deref(), Some("teach/rust"));
-    assert_eq!(home.teach.len(), 1);
-    assert_eq!(home.teach[0].count, 4);
-    // What each piece of work added to the pile, on the timeline.
+    // Each piece of work handed over, on the timeline, the latest first.
     let lines: Vec<_> = home
         .days
         .iter()
@@ -161,8 +159,11 @@ async fn every_piece_of_works_choices_teach_one_skill_a_choice_at_a_time() {
     assert_eq!(
         lines,
         [
-            (TimelineKind::Pile, "Started a pile for a new skill: Rust"),
-            (TimelineKind::Pile, "Started a pile for a new skill: Rust")
+            (
+                TimelineKind::Pile,
+                "Handed over: Show progress while downloading"
+            ),
+            (TimelineKind::Pile, "Handed over: Retry failed downloads"),
         ]
     );
 

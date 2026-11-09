@@ -14,7 +14,7 @@ use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use kelve_core::skills::SkillKind;
 use kelve_core::views::{
-    AgentSettingsIn, CheckStage, ChecksWhen, HomeAskKind, PartCheck, SkillView,
+    AgentSettingsIn, CheckStage, ChecksWhen, HomeAskKind, PartCheck, SkillView, TimelineKind,
 };
 use kelve_server::agent::Run;
 use kelve_server::api::skills::{self, CheckIn, DecideIn, MarkdownIn, PartIn, UndoIn};
@@ -1129,16 +1129,38 @@ async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
         .await
         .unwrap();
     }
-    // Home: what held, and the part that changed nothing, to rewrite or let go.
+    // Home: the latest first, the part that changed nothing, opening it on
+    // the skills page with its question; nothing done on home.
     let home = kelve_server::home::view(&app).await.unwrap();
     let next = home.next.clone().unwrap();
-    assert_eq!(next.kind, HomeAskKind::Check);
-    assert_eq!(next.title, "See what works");
-    assert_eq!(
-        next.sub,
-        "1 of the 2 Rust parts I checked changes what I do. “Bad arguments exit 1, the tool's own failures exit 2” changed nothing: rewrite it, or let it go."
+    assert_eq!(next.kind, HomeAskKind::Flat);
+    assert_eq!(next.title, "Your agent already does this");
+    assert_eq!(next.go.as_deref(), Some("Open the part and its question"));
+    assert!(
+        next.to
+            .as_deref()
+            .unwrap_or_default()
+            .starts_with("skills/rust?part="),
+        "{:?}",
+        next.to
     );
-    assert_eq!(next.to.as_deref(), Some("skills/rust"));
+    // Rust's track: the part that held is one of the three a score needs.
+    let track = home.track.clone().unwrap();
+    assert_eq!(
+        (track.title.as_str(), track.holds, track.of),
+        ("Rust", 1, 3)
+    );
+    assert_eq!(track.said, "1 part holds. 2 more for a verified score.");
+    // On the timeline too, each with what it found.
+    let lines: Vec<&str> = home
+        .days
+        .iter()
+        .flat_map(|d| &d.items)
+        .filter(|i| i.kind == TimelineKind::Check)
+        .map(|i| i.title.as_str())
+        .collect();
+    assert!(lines.iter().any(|l| l.starts_with("Checked in Rust: errors are one enum")
+        && l.ends_with(", held")), "{lines:?}");
 
     // The agent hears of it once, as the person next writes to it.
     let said = kelve_server::home::checks_for_agent(&app).await.unwrap();
@@ -1152,8 +1174,13 @@ async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
         ""
     );
 
-    // Put off: it isn't the next thing again.
+    // Opened: it isn't the top line again, and the part that held is.
     kelve_server::home::put_off(&app, &next.id).await.unwrap();
     let home = kelve_server::home::view(&app).await.unwrap();
-    assert!(home.next.is_none_or(|n| n.id != next.id));
+    let held = home.next.unwrap();
+    assert_ne!(held.id, next.id);
+    assert_eq!(held.kind, HomeAskKind::Held);
+    // The first part to hold: then the person meets their agent.
+    assert_eq!(held.go.as_deref(), Some("Meet your agent"));
+    assert_eq!(held.to.as_deref(), Some("welcome"));
 }

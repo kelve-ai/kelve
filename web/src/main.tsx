@@ -9,6 +9,7 @@ import './styles/kit.css'
 import './styles/shell.css'
 import './styles/skills.css'
 import './styles/debrief.css'
+import './styles/home.css'
 import './styles/reading.css'
 
 // Every screen opens at its top, not where the browser left it.

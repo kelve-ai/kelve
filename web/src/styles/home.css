@@ -1,0 +1,186 @@
+/* Home, the first run, meeting your agent and the focus corner (boards
+   LoopHome, JobsSessionLine, LoopFirstRun and LoopHeader), on the app's
+   tokens so dark follows. Home is one column: the agent with one line under
+   its name, its track with room, the top line written large, then what
+   happened, a dotted line of pixel icons. Motion says what changed: a
+   result arrives, a track fills. */
+
+/* A key, as the boards draw one: a small cap beside what it does. */
+:is(.hm-go, .meet-go, .fx) kbd { font: 400 11.5px/17px var(--mono); color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- home */
+.hm { max-width: 860px; margin: 0 auto; padding: 44px 40px 160px; display: flex; flex-direction: column; }
+.hm-error { max-width: 860px; margin: 36px auto; padding: 0 40px; color: var(--soft); }
+
+/* The agent, and the jobs session's line under its name: nothing else. */
+.hm-who { display: flex; align-items: center; gap: 20px; min-height: 56px; }
+.hm-char { flex: none; display: flex; align-items: center; height: 56px; border-radius: 12px; }
+.hm-char:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.hm-nmw { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hm-nmw h1 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+
+/* One line each, never wrapped: a long one is cut, never two lines. */
+.js-line { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; line-height: 22px; color: var(--ink-2); white-space: nowrap; }
+.hm-nmw { overflow: hidden; }
+.js-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.js-c { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.js-line.sub { padding-left: 20px; color: var(--soft); gap: 8px; }
+.js-sq { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.js-sq.work { background: var(--state-checking); animation: hm-pulse 1.6s ease-in-out infinite; }
+.js-sq.ready { box-shadow: inset 0 0 0 2px var(--state-checking); }
+.js-sq.wait { background: var(--accent); }
+@keyframes hm-pulse { 50% { opacity: 0.25; } }
+.js-cmd { font-family: var(--mono); font-size: 13px; line-height: 20px; color: var(--ink); background: var(--well); border-radius: 5px; padding: 0 6px; }
+.js-copy { all: unset; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--soft); padding: 2px 4px; margin: -2px -4px; border-radius: 5px; }
+.js-copy:hover { color: var(--ink); }
+.js-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The one track closest to a score, with room, and the rest in a line. */
+.hm-tracks { display: flex; flex-wrap: wrap; gap: 16px 56px; margin: 34px 0 0; padding: 22px 0 0; border-top: 1px solid var(--rule); }
+.hm-trk { display: flex; flex-direction: column; gap: 8px; min-width: 200px; margin: 0; }
+.hm-tn { display: flex; align-items: center; gap: 14px; font-size: 16px; line-height: 21px; font-weight: 650; color: var(--ink); }
+.hm-bar { display: inline-flex; gap: 4px; }
+.hm-bar i { display: block; width: 30px; height: 6px; border-radius: 3px; background: var(--rule); background-image: linear-gradient(var(--state-holds), var(--state-holds)); background-repeat: no-repeat; background-size: 0 100%; }
+/* A part that holds fills its bar from the left, one after another. */
+.hm-bar i.h { background-size: 100% 100%; animation: hm-fill 0.6s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+@keyframes hm-fill { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
+.hm-tw { font-size: 14.5px; line-height: 21px; color: var(--soft); }
+.hm-trk.also { justify-content: flex-end; min-width: 0; }
+.hm-trk.also a { font-size: 15px; line-height: 21px; color: var(--soft); text-decoration: underline; text-decoration-color: var(--key-edge); text-underline-offset: 4px; }
+.hm-trk.also a:hover { color: var(--ink); text-decoration-color: currentColor; }
+
+/* The top line: a heading, one sentence, and what ↵ opens. */
+.hm-next { margin: 44px 0 36px; padding-bottom: 30px; border-bottom: 1px solid var(--rule); animation: hm-pop 0.35s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+@keyframes hm-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes hm-blink { 50% { opacity: 0.25; } }
+.hm-hn { margin: 0 0 10px; font-size: 34px; line-height: 42px; font-weight: 700; letter-spacing: -0.015em; color: var(--ink); text-wrap: balance; }
+.hm-hn code, .hm-hs code, .hm-t code { font-family: var(--mono); font-size: 0.84em; padding: 1px 5px; border-radius: 5px; background: var(--well); }
+/* News arrives: a warm wash that fades, once, as it comes. */
+.hm-next.news .hm-hn-t { border-radius: 4px; animation: hm-arrive 2.4s ease-out 0.15s both; }
+@keyframes hm-arrive {
+  from { background: var(--accent-tint); box-shadow: 0 0 0 6px var(--accent-tint); }
+  to { background: transparent; box-shadow: 0 0 0 6px transparent; }
+}
+.hm-rsq { display: inline-flex; gap: 4px; vertical-align: 6px; margin-left: 16px; }
+.hm-rsq i { width: 12px; height: 12px; border-radius: 3px; background: var(--same); animation: hm-sq 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.hm-rsq i.better { background: var(--better); }
+.hm-rsq i.worse { background: var(--worse); }
+@keyframes hm-sq { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+.hm-hs { margin: 0; max-width: 680px; font-size: 16.5px; line-height: 26px; color: var(--ink-2); text-wrap: pretty; }
+.hm-go-p { margin: 16px 0 0; }
+.hm-go { display: inline-flex; align-items: center; gap: 8px; font-size: 15.5px; line-height: 22px; color: var(--soft); text-decoration: none; border-radius: 6px; }
+.hm-go b { font-weight: 650; color: var(--ink); text-decoration: underline 1.5px transparent; text-underline-offset: 4px; transition: text-decoration-color 0.15s ease; }
+.hm-go:hover, .hm-go:focus-visible { text-decoration: none; }
+.hm-go:hover b, .hm-go:focus-visible b { text-decoration-color: var(--accent); }
+.hm-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.hm-gap { height: 40px; }
+
+/* What happened: a dotted line of pixel icons. */
+.hm-tl { display: flex; flex-direction: column; }
+.hm-grp { display: flex; flex-direction: column; margin-bottom: 22px; }
+.hm-day { margin: 0; padding: 0 0 6px 50px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--quiet); }
+.hm-rows { position: relative; display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.hm-rows::before {
+  content: ''; position: absolute; left: 16px; top: 24px; bottom: 24px; width: 2px;
+  background-image: linear-gradient(var(--key-edge) 50%, transparent 50%); background-size: 2px 6px;
+}
+.hm-row { position: relative; display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 0; border-radius: 12px; animation: hm-in 0.4s ease both; }
+.hm-row .px-tile { position: relative; z-index: 1; box-shadow: 0 0 0 4px var(--page); }
+.hm-row:hover { background: var(--well-2); }
+.hm-row:hover .px-tile { box-shadow: 0 0 0 4px var(--well-2); }
+.hm-t { flex: 1; min-width: 0; font-size: 15.5px; line-height: 23px; color: var(--ink-2); }
+.hm-act { font-size: 14px; font-weight: 600; color: var(--ink-2); padding: 4px 10px; border-radius: 8px; white-space: nowrap; text-decoration: none; }
+.hm-act:hover { color: var(--ink); background: var(--well); text-decoration: none; }
+.hm-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hm-when { min-width: 40px; text-align: right; font-size: 13px; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@keyframes hm-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.hm-sq { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 10px; }
+.hm-sq i { width: 9px; height: 9px; border-radius: 2px; display: block; background: var(--same); }
+.hm-sq .better { background: var(--better); }
+.hm-sq .worse { background: var(--worse); }
+.hm-empty { display: flex; align-items: center; gap: 16px; color: var(--quiet); font-size: 15px; padding: 4px 0; }
+.hm-ghost { width: 34px; height: 34px; border-radius: 10px; border: 2px dashed var(--key-edge); flex: none; }
+
+/* ---------------------------------------------------------------- the focus corner */
+/* Where you do one thing: no header, only the way home, quietly. */
+.fx { height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 40px; font-size: 14px; color: var(--quiet); }
+.fx a { color: var(--soft); font-weight: 500; text-decoration: none; border-radius: 6px; }
+.fx a:hover { color: var(--ink); text-decoration: none; }
+.fx a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.fx kbd { margin: 0; }
+.fx .unanswered { margin-left: 16px; }
+
+/* ---------------------------------------------------------------- the first run */
+/* None of the work fits yet: said plainly, in the middle of the page. */
+.fr-plain { max-width: 700px; margin: 0 auto; padding: 80px 40px 160px; }
+.fr-plain h1 { margin: 0 0 14px; font-size: 36px; line-height: 44px; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; }
+.fr-plain p { margin: 0 0 14px; font-size: 18px; line-height: 29px; color: var(--ink-2); text-wrap: pretty; }
+.fr-plain .fr-later { font-size: 16px; color: var(--soft); }
+/* On the first question's page: which work, and where the answer goes. */
+.fr-lines { margin: 0 0 26px; }
+.fr-wk { margin: 0 0 8px; font-size: 14px; line-height: 21px; color: var(--soft); }
+.fr-wk b { font-weight: 600; color: var(--ink-2); }
+.fr-into { margin: 0; font-size: 15.5px; line-height: 24px; color: var(--soft); }
+.fr-into b { font-weight: 600; color: var(--ink-2); }
+/* The jobs step: what a check needs, the command, then it ticks over. */
+.js-step { margin: 40px 0 0; display: flex; flex-direction: column; gap: 12px; animation: hm-pop 0.35s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.js-st { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; font-size: 15px; line-height: 23px; color: var(--soft); }
+.js-st.lede { font-size: 17px; line-height: 27px; color: var(--ink-2); max-width: 620px; }
+.js-st b { font-weight: 600; color: var(--ink-2); }
+.js-st .js-cmd { font-size: 14px; line-height: 22px; padding: 1px 8px; border-radius: 6px; }
+.js-model { color: var(--quiet); }
+.js-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.js-dot.waiting { box-shadow: inset 0 0 0 2px var(--state-waiting); }
+.js-dot.holds { background: var(--state-holds); animation: hm-sq 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.js-dot.checking { background: var(--state-checking); animation: hm-pulse 1.6s ease-in-out infinite; }
+
+/* ---------------------------------------------------------------- meeting your agent */
+.meet { max-width: 820px; margin: 0 auto; padding: 60px 40px 160px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.meet h1 { margin: 0 0 12px; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; }
+.meet-lede { margin: 0 0 40px; max-width: 560px; font-size: 19px; line-height: 30px; color: var(--soft); text-wrap: balance; }
+.meet-looks { display: flex; justify-content: center; flex-wrap: wrap; gap: 28px; margin: 0 0 40px; }
+.meet-lk { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 22px 14px; border-radius: 16px; font-size: 15px; color: var(--soft); transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease; }
+.meet-lk:hover { transform: translateY(-2px); }
+.meet-lk[aria-checked='true'] { background: var(--white); box-shadow: 0 0 0 1px var(--rule), 0 10px 24px -16px rgba(var(--shadow), 0.3); color: var(--ink); font-weight: 600; }
+.meet-lk:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.meet-label { font-size: 15px; }
+/* Its name, written in the page: big, clean, no box. */
+.meet-name { all: unset; box-sizing: border-box; width: 100%; max-width: 480px; margin: 0 0 30px; font-size: 34px; line-height: 44px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); text-align: center; caret-color: var(--accent); }
+.meet-name::placeholder { color: var(--mute); }
+.meet-go { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 16px; color: var(--soft); border-radius: 6px; }
+.meet-go b { font-weight: 650; color: var(--ink); }
+.meet-go:hover b { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px; }
+.meet-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.meet-go:disabled { cursor: default; opacity: 0.6; }
+
+/* ---------------------------------------------------------------- on a phone */
+@media (max-width: 640px) {
+  .hm { padding: 24px 16px 96px; }
+  .hm-tracks { gap: 14px 32px; margin-top: 26px; }
+  .hm-next { margin: 32px 0 28px; }
+  .hm-hn { font-size: 26px; line-height: 32px; }
+  .hm-go kbd { display: none; }
+  .hm-hs { font-size: 16px; line-height: 25px; }
+  .hm-rsq { vertical-align: 3px; margin-left: 10px; }
+  /* A phone has no room for one line: they wrap, the command kept whole. */
+  .js-line { white-space: normal; align-items: flex-start; }
+  .js-line .js-sq { margin-top: 6px; }
+  .js-t { flex: 1; overflow: visible; }
+  .js-line.sub { flex-wrap: wrap; row-gap: 4px; padding-left: 20px; }
+  .js-line.sub .js-t { flex: none; }
+  .fx { padding: 0 16px; height: 52px; }
+  .fr-plain { padding: 40px 16px 96px; }
+  .fr-plain h1 { font-size: 28px; line-height: 34px; }
+  .meet { padding: 28px 16px 96px; }
+  .meet h1 { font-size: 32px; line-height: 38px; }
+  .meet-looks { gap: 8px; }
+  .meet-lk { padding: 12px 10px 10px; }
+  .meet-name { font-size: 28px; line-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-next, .hm-row, .hm-rsq i, .hm-bar i.h, .js-step, .js-dot.holds { animation: none; }
+  .hm-next.news .hm-hn-t { animation: none; }
+  .js-sq.work, .js-dot.checking { animation: none; }
+  .meet-lk { transition: none; }
+  .meet-lk:hover { transform: none; }
+}

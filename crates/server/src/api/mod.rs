@@ -79,7 +79,7 @@ pub fn router() -> Router<Shared> {
         .route("/opened/{id}", get(reader::one))
         .route("/home", get(debriefs::home))
         .route("/home/later", post(debriefs::later))
-        .route("/home/earlier", post(debriefs::earlier))
+        .route("/first-run", get(debriefs::first_run))
         // Teaching a skill a choice at a time.
         .route("/teach", get(teach::waiting))
         .route("/teach/undo", post(teach::undo))

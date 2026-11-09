@@ -10,7 +10,6 @@ import { isSignedOut, listen, onSignedOut } from './api/client'
 import { SignedOut } from './screens/SignedOut'
 import { Screen } from './screens/Screen'
 import { routeOf } from './routes'
-import { met } from './screens/agent/looks'
 import { Header } from './Header'
 import { useLoad } from './useLoad'
 import { Loading } from './Loader'
@@ -101,25 +100,16 @@ function Shell() {
   const parts = useRoute()
   const [screen, a] = parts
   const route = routeOf(parts)
-  const settings = useLoad<Settings>('/api/settings', ['settings'])
   // Every page opens at its top, not where the last one was.
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [screen, a])
-  // Someone new meets their agent before anything else: home sends them there.
-  const meet = route?.screen === 'home' && !met.now && !!settings.data && !settings.data.hints.includes('met')
-  useEffect(() => {
-    // Only from home still: the address may have moved on while settings came.
-    if (meet && ['', '#', '#/'].includes(location.hash)) location.replace('#/welcome')
-  }, [meet])
   const moved = movedTo(screen, a)
   useEffect(() => {
     if (moved) location.replace(moved)
   }, [moved])
   const [handed, seen] = useHandedWhileMeeting(route?.screen === 'welcome', route?.screen === 'home')
   if (screen === 'o' && Number(a) > 0) return <HandedOver key={a} id={Number(a)} />
-  // Someone new meets their agent first: home, until they have.
-  if (route?.screen === 'home' && !settings.data) return <Loading />
   if (route) {
     return (
       <>

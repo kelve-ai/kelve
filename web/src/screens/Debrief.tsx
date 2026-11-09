@@ -8,6 +8,7 @@
 import { type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CaughtView, DebriefChangeView, DebriefView, DecisionView, DiffNote, IdeaView, ItemLines, SkillTarget, SkillView, TaughtPart, TeachingView } from '../api/types'
 import { post, postLeaving } from '../api/client'
+import { FirstRunLines } from './FirstRun'
 import { checkIn, forgetIn, notesIn, exampleChange, exampleDebrief, explainIn, knowIn, leaveIn, lookIn, sendIn, takeBackIn, teachIn } from '../example/debriefs'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
@@ -1641,6 +1642,8 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
           {updating && <p className="db-updating">I’m bringing this up to date. Carry on: what you’ve done stays.</p>}
           {v.example && <p className="db-example">An example to try. Nothing here changes your skills.</p>}
           {v.follows && <p className="db-example">Since you read <a href={hrefOf(`debrief/${v.follows.id}`, example)}>{v.follows.title}</a>, this is what’s new.</p>}
+          {/* The first run's: which work kelve chose, where the answer goes, then the jobs step. */}
+          <FirstRunLines debrief={id} example={example} />
           <header className={`sum-h${at > 0 && !topOpen ? ' past' : ''}`} data-item="top">
             <button type="button" className="colline" onClick={() => setTopOpen(true)}><b>{v.title}</b></button>
             <div className="fullw"><div className="fullin">

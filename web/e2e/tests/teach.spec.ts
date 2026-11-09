@@ -2,8 +2,8 @@
 // home's next line is the skill; its page asks one question, with ways to take
 // and the code beside; what's on the sheet goes into the skill as written, with
 // what you asked your agent to write; the page turns; and what was added can be
-// taken back from home. Someone new picks what their agent gets better at first,
-// and their first skill starts from their latest work. The stand-in agent writes
+// opened from home. Someone new has nothing to pick: their first skill starts
+// from their latest work, in its language. The stand-in agent writes
 // the debriefs and research, as kelve asks (e2e/debriefs.ts).
 
 import { expect, test } from '@playwright/test'
@@ -25,11 +25,18 @@ test('home leads to teaching a skill: take a way, ask, and add it, a choice at a
   const { id } = await debriefed(unique('Retries, taught'))
   await signIn(page)
   await onlyThisWaiting(page, id)
+  // News from other specs, such as a score, is told first: seen, it goes.
+  for (let i = 0; i < 6; i++) {
+    const { next } = (await (await page.request.get('/api/home')).json()) as { next: { id: string; kind: string } | null }
+    if (!next || next.kind === 'teach') break
+    await page.request.post('/api/home/later', { data: { ask: next.id } })
+  }
   await page.goto('/#/')
-  const next = page.getByRole('region', { name: 'Next' })
-  await expect(next.getByRole('link', { name: /Rust/ })).toBeVisible()
-  // What each piece of work gave the skill, on the timeline.
-  await expect(page.locator('.hm-row').filter({ hasText: /Rust/ }).filter({ has: page.locator('.px-pile') }).first()).toBeVisible()
+  const next = page.getByRole('region', { name: 'What’s new' })
+  await expect(next.getByRole('heading', { name: 'Teach Rust' })).toBeVisible()
+  await expect(next.getByRole('link', { name: /Open Rust’s questions/ })).toBeVisible()
+  // The work handed over, on the timeline.
+  await expect(page.locator('.hm-row').filter({ hasText: /Handed over/ }).filter({ has: page.locator('.px-pile') }).first()).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/teach\/rust/)
 
@@ -105,36 +112,36 @@ test('home leads to teaching a skill: take a way, ask, and add it, a choice at a
   }
   await expect(done).toBeVisible()
 
-  // On home, what was added can be taken back, and its choice waits again.
+  // On home, what was added is a line on the timeline, opening the skill:
+  // nothing is done on home.
   await page.goto('/#/')
-  const added = page.locator('.hm-row', { hasText: 'Added to Rust: Crates or code by hand' })
-  await added.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByText('Taken back. It waits to be taught again.')).toBeVisible()
-  const after = (await (await page.request.get('/api/skills/rust')).json()) as { markdown?: string }
-  expect(after.markdown ?? '').not.toContain('Crates or code by hand')
+  const added = page.locator('.hm-row', { hasText: 'Added to Rust: crates or code by hand' })
+  await expect(added.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  await added.getByRole('link', { name: 'Open' }).click()
+  await expect(page).toHaveURL(/#\/skills\/rust/)
 })
 
-test('someone new picks what their agent gets better at first, and starts that skill from their latest work', async ({ page, browserName }) => {
+test('someone new starts their first skill from their latest work, with nothing to pick', async ({ page, browserName }) => {
   const port = Number(process.env.E2E_PICK_PORT ?? 4665) + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.pick-${browserName}.log` })
   try {
-    // Work the agent did before kelve, found as "Open kelve" is said there.
+    // Work the agent did before kelve, in Rust, found as "Open kelve" is said
+    // there: its first question starts at once, and its skill is Rust.
     const root = ledger()
     await fetch(`${fresh.base}/api/agent/first`, {
       method: 'POST',
       headers: { authorization: `Bearer ${secret(fresh)}`, 'content-type': 'application/json' },
       body: JSON.stringify({ path: root }),
     })
-    await signIn(page, fresh)
-    await page.goto(`${fresh.base}/#/`)
-    const next = page.getByRole('region', { name: 'Next' })
-    await expect(next.getByRole('button', { name: 'What should I get better at first?' })).toBeVisible()
-    // Picked: the first debrief is of that, from the latest work, at once.
-    await next.getByRole('button', { name: /Rust/ }).first().click()
-    await expect(next.getByText('Rust, first.')).toBeVisible()
     await agent(fresh.base, secret(fresh)).work()
-    await expect(next.getByRole('link', { name: /Start your Rust skill/ })).toBeVisible({ timeout: 10_000 })
-    await page.keyboard.press('Enter')
+    await signIn(page, fresh)
+    // Left, the first run stays left: home opens its questions.
+    await page.goto(`${fresh.base}/#/first-run`)
+    await expect(page).toHaveURL(/#\/debrief\/\d+/)
+    await page.getByRole('link', { name: 'Home', exact: true }).click()
+    const next = page.getByRole('region', { name: 'What’s new' })
+    await expect(next.getByRole('heading', { name: /Your first question|Teach Rust/ })).toBeVisible({ timeout: 10_000 })
+    await page.goto(`${fresh.base}/#/teach/rust`)
     await expect(page).toHaveURL(/#\/teach\/rust/)
     // A skill they haven't got: the sheet starts it, saying only when it's used.
     await expect(page.getByText('New skill')).toBeVisible()

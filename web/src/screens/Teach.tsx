@@ -238,7 +238,11 @@ function Sheet({ v, item, skill, example, set, say }: {
         return
       }
       if (e.key === 'Escape') {
-        if (hot) setHot(null)
+        // Used here, it doesn't go on to go home (Header's Corner).
+        if (hot) {
+          e.preventDefault()
+          setHot(null)
+        }
         return
       }
       const typing = e.target instanceof Element && !!e.target.closest('input, textarea, select, [contenteditable="true"]')

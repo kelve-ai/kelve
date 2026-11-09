@@ -1,7 +1,9 @@
-//! Home (docs/skills.md): the person's agent and how far it's come, the one
-//! thing to do next, if anything, and what happened lately, a day at a time.
-//! Read from what kelve keeps: debriefs and handovers, research and
-//! explanations asked for, and what happened in the person's skills.
+//! Home (board LoopHome): the person's agent, the one skill closest to a
+//! verified score as a track and the rest in a line, the top line, which
+//! only tells and opens, and what happened lately, a day at a time. The
+//! line under the agent's name is the jobs session's (`/api/jobs-session`).
+//! Read from what kelve keeps: work handed over, what happened in the
+//! person's skills, what checks found and verified scores.
 
 use std::sync::Mutex;
 
@@ -10,8 +12,8 @@ use kelve_core::Timestamp;
 use kelve_core::character::Move;
 use kelve_core::skills::work::WorkKind;
 use kelve_core::views::{
-    ChecksWhen, FirstSkillView, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, PartCheck,
-    ServerEvent, TimelineAct, TimelineItem, TimelineKind,
+    ChecksWhen, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, PartCheck, ScoreSquare,
+    ServerEvent, SkillProgress, TimelineAct, TimelineItem, TimelineKind,
 };
 
 use crate::error::ApiResult;
@@ -23,8 +25,6 @@ const DAYS: i64 = 14;
 const MOST_LINES: usize = 40;
 /// How long what checks found shows as the next thing to do: a day.
 const BACK_MS: i64 = 24 * 60 * 60 * 1000;
-/// The hint that says the person has seen the example.
-const SEEN_EXAMPLE: &str = "example";
 
 /// The day the person said "Not now" to putting kelve's hook back: it's
 /// asked again the next day.
@@ -38,29 +38,14 @@ pub fn hook_later(app: &Shared) {
     app.publish(ServerEvent::Debriefs);
 }
 
-/// The most things kept as put off: the oldest go first.
+/// The most top lines kept as opened: the oldest go first.
 const MOST_PUT_OFF: usize = 40;
-/// The ask to pick what the agent gets better at first, by its id.
-const PICK_FIRST: &str = "pick-first";
-/// How long "Not now" to that ask holds: a week, not until the next handover.
-const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
-/// The person put off the next thing to do on home: the one after it is
-/// next, until something new comes. Picking what the agent gets better at
-/// first is asked again in a week.
+/// The person opened home's top line: the one after it shows, until
+/// something new comes. The hook's is asked about again tomorrow.
 pub async fn put_off(app: &Shared, id: &str) -> ApiResult<()> {
     if id == "hook" {
         hook_later(app);
-        return Ok(());
-    }
-    if id == PICK_FIRST {
-        let until = Utc::now().timestamp_millis() + WEEK_MS;
-        app.update_settings(|s| {
-            s.first_later = until;
-            Ok(())
-        })
-        .await?;
-        app.publish(ServerEvent::Debriefs);
         return Ok(());
     }
     app.update_settings(|s| {
@@ -104,22 +89,6 @@ fn at(ms: i64) -> Timestamp {
     Timestamp(kelve_store::at(ms))
 }
 
-/// Whether the next thing to do is kelve waiting on the person: a debrief to
-/// go through, a check or a run to confirm, a question put to them. Not
-/// telling their agent to do kelve's jobs, and not the example.
-fn waits_on_you(next: &HomeNext) -> bool {
-    next.id != "example"
-        && next.id != "writing-first"
-        && matches!(
-            next.kind,
-            HomeAskKind::Debrief
-                | HomeAskKind::Check
-                | HomeAskKind::First
-                | HomeAskKind::Teach
-                | HomeAskKind::Pick
-        )
-}
-
 /// A skill's name as people read it.
 fn titled(name: &str) -> String {
     WorkKind::of(name)
@@ -133,26 +102,197 @@ fn titled(name: &str) -> String {
         })
 }
 
+/// How a part's latest check is said: "held" for one that changed what the
+/// agent does, and what the others came to.
+fn verdict_said(state: &str) -> &'static str {
+    match state {
+        "works" => "held",
+        "no_difference" => "your agent already does it",
+        _ => "it didn’t help",
+    }
+}
+
+/// A part's heading as a line names it: lower case to start, unless it
+/// starts with a name.
+fn heading_said(heading: &str) -> String {
+    let mut c = heading.chars();
+    match (c.next(), heading.chars().nth(1)) {
+        (Some(f), Some(n)) if f.is_uppercase() && n.is_lowercase() => {
+            f.to_lowercase().chain(c).collect()
+        }
+        _ => heading.to_string(),
+    }
+}
+
+/// Where a skill's page is: its name for the person's own, its id for a
+/// project's.
+fn address(skill: i64, name: &str, root: &str) -> String {
+    if root.is_empty() {
+        name.to_string()
+    } else {
+        skill.to_string()
+    }
+}
+
+/// A verified score's gain, as a percentage: "+18%".
+fn gain_said(gain: f64) -> String {
+    let n = gain.round();
+    if n >= 0.0 {
+        format!("+{n:.0}%")
+    } else {
+        format!("{n:.0}%")
+    }
+}
+
+/// How far a skill is to a verified score, in a line.
+pub fn progress_said(holds: u32, score: Option<&str>) -> String {
+    let of = kelve_core::first_skill::ENOUGH_WORKING;
+    if let Some(s) = score {
+        return format!("Verified: {s}.");
+    }
+    match holds {
+        0 => format!("None hold yet. {of} for a verified score."),
+        n if n >= of => format!("{n} parts hold. Ready for a verified score."),
+        n => {
+            let more = of - n;
+            format!(
+                "{n} {} {}. {more} more for a verified score.",
+                if n == 1 { "part" } else { "parts" },
+                if n == 1 { "holds" } else { "hold" },
+            )
+        }
+    }
+}
+
+/// How many of a skill's parts hold: changed what the agent does on past
+/// tasks, or followed in real work.
+async fn holds_of(conn: &mut kelve_store::Conn, skill: i64) -> ApiResult<u32> {
+    let being_done = crate::skill_checks::being_done(conn, skill).await?;
+    let held = crate::your_agent::held_of(conn, skill).await?;
+    Ok(kelve_store::skills::parts(conn, skill, false)
+        .await?
+        .iter()
+        .filter(|p| {
+            matches!(
+                crate::your_agent::check_of(
+                    &p.state,
+                    being_done.contains(&p.id),
+                    held.get(&p.id).map_or(0, |h| h.0),
+                ),
+                PartCheck::Works | PartCheck::Held
+            )
+        })
+        .count() as u32)
+}
+
+/// Each skill with a verified benchmark, with its progress to a score, the
+/// one to show on home first: the closest to a score, then the one worked
+/// on last. The person's other skills, by title, the latest first.
+async fn tracks(app: &Shared) -> ApiResult<(Option<SkillProgress>, Vec<String>)> {
+    let mut conn = app.db.acquire().await?;
+    let skills = kelve_store::home::skills_worked(&mut conn).await?;
+    let scored = kelve_store::hosted::scored_since(&mut conn, 0, 50).await?;
+    let mut best: Option<(u32, usize, SkillProgress)> = None;
+    let mut titles: Vec<(usize, String)> = Vec::new();
+    for (i, s) in skills.iter().enumerate() {
+        let title = titled(&s.name);
+        let kind = (s.kind == "like")
+            .then(|| WorkKind::of(&s.work))
+            .flatten()
+            .filter(|k| kelve_core::first_skill::has_tasks(*k));
+        let Some(kind) = kind else {
+            // What holds everywhere isn't a skill to name beside the others.
+            if s.work != "everywhere" {
+                titles.push((i, title));
+            }
+            continue;
+        };
+        let holds = holds_of(&mut conn, s.id).await?;
+        let score = scored
+            .iter()
+            .filter(|r| r.kind == kind.name())
+            .find_map(|r| {
+                serde_json::from_str::<kelve_core::hosted::ScoreView>(r.score_view.as_deref()?).ok()
+            })
+            .filter(|v| v.verified)
+            .map(|v| gain_said(v.gain));
+        let of = kelve_core::first_skill::ENOUGH_WORKING;
+        let p = SkillProgress {
+            name: address(s.id, &s.name, &s.root),
+            title: kind.label().to_string(),
+            holds: holds.min(of),
+            of,
+            said: progress_said(holds, score.as_deref()),
+            score,
+        };
+        // Closest to a score: a scored one is past it, so counts as there.
+        let near = if p.score.is_some() { of } else { holds.min(of) };
+        let better = best
+            .as_ref()
+            .is_none_or(|(n, at, _)| near > *n || (near == *n && i < *at));
+        if better {
+            if let Some((_, at, was)) = best.take() {
+                titles.push((at, was.title));
+            }
+            best = Some((near, i, p));
+        } else {
+            titles.push((i, p.title));
+        }
+    }
+    // The first skill, before it has a part: its track from the start.
+    let first = app
+        .settings()
+        .first_skill
+        .as_deref()
+        .and_then(WorkKind::of)
+        .filter(|k| kelve_core::first_skill::has_tasks(*k));
+    if best.is_none()
+        && let Some(k) = first.filter(|k| !titles.iter().any(|(_, t)| t == k.label()))
+    {
+        let of = kelve_core::first_skill::ENOUGH_WORKING;
+        best = Some((
+            0,
+            usize::MAX,
+            SkillProgress {
+                name: k.name().to_string(),
+                title: k.label().to_string(),
+                holds: 0,
+                of,
+                score: None,
+                said: progress_said(0, None),
+            },
+        ));
+    }
+    titles.sort_by_key(|(i, _)| *i);
+    let mut also: Vec<String> = Vec::new();
+    for (_, t) in titles {
+        if !also.contains(&t) {
+            also.push(t);
+        }
+    }
+    let track = best.map(|(_, _, p)| p);
+    if let Some(t) = &track {
+        also.retain(|a| *a != t.title);
+    }
+    Ok((track, also))
+}
+
 /// Home, as it is now.
 pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     let now = Utc::now().timestamp_millis();
     let since = now - DAYS * 24 * 60 * 60 * 1000;
-    // Before kelve holds a connection of its own: this takes one too.
-    let first = crate::your_agent::first_skill(app).await?;
+    let first_run = crate::first_run::view(app).await?;
+    let (track, also) = tracks(app).await?;
     let mut conn = app.db.acquire().await?;
     // Working: from what its hook saw, session by session (`working`).
-    let at_work = crate::working::now(&mut conn).await?;
-    let working = at_work.working;
-    let working_since = at_work.since.map(at);
+    let working = crate::working::now(&mut conn).await?.working;
 
     let debriefs = kelve_store::home::debriefs_since(&mut conn, since, 60).await?;
-    let small = kelve_store::home::small(&mut conn, since, 30).await?;
     let skills = kelve_store::home::skill_events(&mut conn, since, 30).await?;
+    let results = kelve_store::home::part_results(&mut conn, since, 30).await?;
     let scored = kelve_store::hosted::scored_since(&mut conn, since, 10).await?;
-    let research = kelve_store::home::research_waiting(&mut conn).await?;
-    let explaining = kelve_store::home::explanations_waiting(&mut conn).await?;
-    // Checks are offered only when the person agrees to each, and while
-    // this week's runs last.
+    // Checks wait for the person's yes only when they asked for that, and
+    // while this week's runs last.
     let unchecked = if app.settings().checks == ChecksWhen::Ask
         && crate::skill_checks::runs_left(app).await? >= 2
     {
@@ -162,35 +302,37 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     };
     let heard = kelve_store::home::hook_heard(&mut conn).await?;
     let ever = !debriefs.is_empty()
-        || !small.is_empty()
         || !skills.is_empty()
         || !kelve_store::debriefs::latest(&mut conn, 1)
             .await?
             .is_empty()
         || !kelve_store::home::small(&mut conn, 0, 1).await?.is_empty();
+    let settings = app.settings();
+    let met = settings.hints.iter().any(|h| h == "met");
 
-    // The one thing to do next: the first of these that's there, and that
-    // the person hasn't put off.
+    // The top line: the first of these that's there, and that the person
+    // hasn't opened.
     let mut nexts: Vec<HomeNext> = Vec::new();
-    let make =
-        |id: String, kind, title: String, sub: String, to: Option<String>, alt: &str| HomeNext {
-            id,
-            kind,
-            title,
-            sub,
-            to,
-            alt: alt.to_string(),
-        };
+    let make = |id: String, kind, title: String, sub: String, go: &str, to: &str| HomeNext {
+        id,
+        kind,
+        title,
+        sub,
+        go: (!go.is_empty()).then(|| go.to_string()),
+        to: (!to.is_empty()).then(|| to.to_string()),
+        squares: Vec::new(),
+    };
     // Something needs fixing.
     let hook = hook_gone(app, heard).filter(|_| !hook_put_off(app));
     if let Some(agent) = hook {
         nexts.push(make(
             "hook".into(),
             HomeAskKind::Hook,
-            "Put kelve’s hook back".into(),
-            format!("It’s gone from {agent}’s settings, so I can’t send you debriefs."),
-            None,
-            "Not now",
+            format!("kelve’s hook is gone from {agent}’s settings"),
+            "Without it, your agent doesn’t hand its work over, so there’s nothing to ask about."
+                .into(),
+            "Open Settings",
+            "settings/agent",
         ));
     }
     let failed: Vec<_> = debriefs.iter().filter(|d| d.state == "failed").collect();
@@ -199,293 +341,203 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             format!("again:{}", d.id),
             HomeAskKind::Stalled,
             format!(
-                "Ask me again to write up {}",
+                "Your agent stopped before it asked about {}",
                 title_of(&d.title, &mut conn, d.handover).await?
             ),
-            "I stopped before I finished its debrief.".into(),
-            None,
-            "Not now",
+            "Its question can be asked for again where it was.".into(),
+            "Open it",
+            &format!("debrief/{}", d.id),
         ));
     }
-    // A skill with choices to teach it from: the one to teach next, a
-    // choice at a time, from every piece of work's debrief (`teach`).
-    drop(conn);
-    let (teach, for_debriefs) = crate::teach::home(app).await?;
-    let mut conn = app.db.acquire().await?;
-    let skills_had = !crate::agent_loop::files::all(app, None).is_empty();
-    // What checks found lately, when some of it changed nothing.
-    for c in kelve_store::home::checked_since(&mut conn, now - BACK_MS)
-        .await?
-        .into_iter()
-        .filter(|c| c.not > 0)
-    {
-        let skill = titled(&c.name);
-        let of = c.works + c.not;
-        let sub = if c.works == 0 && of == 1 {
-            format!(
-                "The {skill} part I checked changed nothing on your past tasks. A part with an example of what to do usually holds."
-            )
-        } else if c.works == 0 {
-            format!(
-                "None of the {of} {skill} parts I checked changed what I do on your past tasks. A part with an example of what to do usually holds."
-            )
-        } else {
-            format!(
-                "{} of the {of} {skill} parts I checked {} what I do. {}",
-                c.works,
-                if c.works == 1 { "changes" } else { "change" },
-                match (c.not, c.first_not.as_deref()) {
-                    (1, Some(h)) => format!("“{h}” changed nothing: rewrite it, or let it go."),
-                    (1, None) => "One changed nothing: rewrite it, or let it go.".to_string(),
-                    (n, _) => format!("{n} changed nothing: rewrite them, or let them go."),
+    // Someone new: their first question, or why there isn't one yet.
+    if let Some(f) = first_run.as_ref().filter(|f| !f.answered) {
+        if let Some(id) = f.debrief {
+            let skill = f.skill.as_deref().unwrap_or("your agent’s first skill");
+            nexts.push(make(
+                format!("first:{id}"),
+                HomeAskKind::FirstRun,
+                "Your first question".into(),
+                match &f.work {
+                    // The work as the question's page says it, its first
+                    // sentence: "Your latest commit, walk folders, an hour ago."
+                    Some(w) => {
+                        let tail = w.tail.split_inclusive(". ").next().unwrap_or(&w.tail);
+                        format!(
+                            "{} {}{} It goes into {skill}.",
+                            w.lead,
+                            w.title,
+                            tail.trim_end()
+                        )
+                    }
+                    None => format!("It goes into {skill}."),
+                },
+                "Open it",
+                "first-run",
+            ));
+        } else if let Some(n) = &f.none {
+            nexts.push(make(
+                "first:none".into(),
+                HomeAskKind::FirstRun,
+                n.title.clone(),
+                n.lines.get(1).cloned().unwrap_or_default(),
+                "",
+                "",
+            ));
+        }
+    }
+    // What checks found, the latest first: a part that held, or one that
+    // changed nothing, each for a day.
+    for r in results.iter().filter(|r| r.at >= now - BACK_MS) {
+        let skill = titled(&r.name);
+        let to = format!(
+            "skills/{}?part={}",
+            address(r.skill, &r.name, &r.root),
+            r.part
+        );
+        let squares = (0..r.of)
+            .map(|i| {
+                if i < r.better {
+                    ScoreSquare::Better
+                } else {
+                    ScoreSquare::Same
                 }
-            )
+            })
+            .collect();
+        let id = format!("result:{}:{}", r.part, r.at);
+        let mut next = match r.state.as_str() {
+            "works" => {
+                // The first part to hold: then the agent is met.
+                let first = !met;
+                make(
+                    id,
+                    HomeAskKind::Held,
+                    format!("Your “{}” part held", r.heading),
+                    if r.of > 0 {
+                        format!(
+                            "Better in {} of {} past {}, redone with it and without.",
+                            r.better,
+                            r.of,
+                            if r.of == 1 { "task" } else { "tasks" },
+                        )
+                    } else {
+                        "Your agent does it your way now.".into()
+                    },
+                    if first { "Meet your agent" } else { "" },
+                    if first { "welcome" } else { "" },
+                )
+            }
+            "no_difference" => make(
+                id,
+                HomeAskKind::Flat,
+                "Your agent already does this".into(),
+                format!(
+                    "Your “{}” part changed nothing: your agent did it anyway, with the part and without.",
+                    r.heading
+                ),
+                "Open the part and its question",
+                &to,
+            ),
+            _ => make(
+                id,
+                HomeAskKind::Flat,
+                format!("“{}” didn’t help yet", r.heading),
+                "Your agent still went wrong with it. Other words may do it.".into(),
+                "Open the part and its question",
+                &to,
+            ),
         };
-        let address = if c.root.is_empty() {
-            c.name.clone()
-        } else {
-            c.skill.to_string()
-        };
+        if next.go.is_none() {
+            next.go = Some(format!("Open the part in {skill}"));
+            next.to = Some(to);
+        }
+        next.squares = squares;
+        nexts.push(next);
+    }
+    // A verified score, for a day.
+    if let Some((r, v)) = scored.iter().find_map(|r| {
+        let v =
+            serde_json::from_str::<kelve_core::hosted::ScoreView>(r.score_view.as_deref()?).ok()?;
+        (r.at >= now - BACK_MS).then_some((r, v))
+    }) {
+        let skill = WorkKind::of(&r.kind).map_or_else(|| r.kind_name.clone(), |k| k.label().into());
         nexts.push(make(
-            format!("back:{}:{}", c.skill, c.latest),
-            HomeAskKind::Check,
-            if c.works == 0 {
-                format!("Look again at your {skill} parts")
+            format!("score:{}", r.id),
+            HomeAskKind::Score,
+            if v.verified {
+                format!(
+                    "Your agent’s verified score: {} on {skill} tasks",
+                    gain_said(v.gain)
+                )
             } else {
-                "See what works".to_string()
+                format!("Your agent’s {skill} score: no clear difference yet")
             },
-            sub,
-            Some(format!("skills/{address}")),
-            "Later",
+            format!("Against the same model without your {skill} skill."),
+            "Open it in Your agent",
+            "agent",
         ));
     }
-    // A skill's pile to go through: the one to teach next (`teach`), under
-    // what checks found, which comes first.
-    if let Some(t) = teach.first() {
-        let n = t.count;
-        let choices = if n == 1 {
-            "1 choice".to_string()
-        } else {
-            format!("{n} choices")
-        };
-        let (title, sub) = if t.skill.new && !skills_had {
-            (
-                format!("Start your {} skill", t.skill.title),
-                format!("{choices} from your latest work. What you add becomes the skill."),
-            )
-        } else if t.skill.new {
-            (
-                format!("Start a {} skill", t.skill.title),
-                format!("{choices}. The first: {}", t.first),
-            )
-        } else {
-            (
-                format!("Teach {}", t.skill.title),
-                format!("{choices}. The first: {}", t.first),
-            )
-        };
+    // Enough parts hold for a verified score.
+    if let Some(t) = track
+        .as_ref()
+        .filter(|t| t.score.is_none() && t.holds >= t.of)
+    {
         nexts.push(make(
-            format!("teach:{}:{n}", t.skill.name),
-            HomeAskKind::Teach,
-            title,
-            sub,
-            Some(format!("teach/{}", t.skill.name)),
-            "Not now",
+            format!("ready:{}:{}", t.name, t.holds),
+            HomeAskKind::Ready,
+            format!("{} {} parts hold", t.holds, t.title),
+            "Your agent can get a verified score.".into(),
+            "Open the score in Your agent",
+            "agent",
         ));
     }
-    // What they taught that goes against a part: theirs to choose.
+    // What they taught that goes against a part: theirs to choose, there.
     for (name, id) in kelve_store::candidates::against_waiting(&mut conn).await? {
         nexts.push(make(
             format!("against:{id}"),
             HomeAskKind::Check,
-            format!("Choose what your {} skill keeps", titled(&name)),
-            "Something you taught goes against a part of it.".into(),
-            Some(format!("skills/{name}")),
-            "Later",
+            format!(
+                "Something you taught goes against your {} skill",
+                titled(&name)
+            ),
+            "Choose which it keeps, on its page.".into(),
+            &format!("Open {}", titled(&name)),
+            &format!("skills/{name}"),
         ));
     }
     // New parts, when checks wait for the person's yes.
     if let Some((skill, n)) = unchecked.first() {
-        let runs = n * 2 * crate::skill_checks::TASKS;
         nexts.push(make(
             format!("check:{skill}:{n}"),
             HomeAskKind::Check,
             format!(
-                "Check {n} new {} {}",
+                "{n} new {} {} to check",
                 titled(skill),
                 if *n == 1 { "part" } else { "parts" }
             ),
-            format!(
-                "I redo {} of your past tasks, with and without {}: about {runs} runs, when I’m next free. Your own work isn’t touched.",
-                crate::skill_checks::TASKS,
-                if *n == 1 { "it" } else { "each part" }
-            ),
-            Some(format!("skills/{skill}")),
-            "Not now",
+            "Your agent redoes past tasks with each and without, once you say yes.".into(),
+            &format!("Open {}", titled(skill)),
+            &format!("skills/{skill}"),
         ));
     }
-    // What it's getting better at first: the next step there.
-    if let Some(n) = first.as_ref().and_then(kelve_core::first_skill::next) {
-        let f = first.as_ref();
+    // A skill with questions to teach from: go deeper, the best first.
+    drop(conn);
+    let (teach, _) = crate::teach::home(app).await?;
+    let mut conn = app.db.acquire().await?;
+    if let Some(t) = teach.first() {
         nexts.push(make(
-            format!(
-                "first:{}:{}:{}",
-                n.to,
-                f.map_or(0, |f| f.taught),
-                f.map_or(0, |f| f.works)
-            ),
-            HomeAskKind::First,
-            n.title,
-            n.sub,
-            Some(n.to),
-            "Not yet",
-        ));
-    }
-    // Once there's something to teach, and nothing more pressing: what to
-    // get better at first, picked on home.
-    let pick_later = first.is_none()
-        && now >= app.settings().first_later
-        && (skills_had || !teach.is_empty() || debriefs.iter().any(|d| d.state == "sent"));
-
-    // While the first debrief is written, home says what's happening: of
-    // the skill picked first, and how to start the agent if it isn't at work.
-    let seen_example = app.settings().hints.iter().any(|h| h == SEEN_EXAMPLE);
-    let first_writing = matches!(debriefs.as_slice(), [d] if d.state == "writing" || d.state == "waiting")
-        && kelve_store::debriefs::latest(&mut conn, 2).await?.len() == 1;
-    if let Some(f) = first.as_ref().filter(|_| first_writing) {
-        let title = format!("{}, first.", f.label);
-        if working {
-            nexts.push(make(
-                "writing-first".into(),
-                HomeAskKind::Debrief,
-                title,
-                "I’m going through your latest work for choices worth a rule. About a minute."
-                    .into(),
-                None,
-                "Not now",
-            ));
-        } else {
-            nexts.push(make(
-                "jobs:first".into(),
-                HomeAskKind::Jobs,
-                title,
-                "Next time I work, I’ll go through your latest work for choices worth a rule. To start now, tell me: Do kelve’s jobs.".into(),
-                None,
-                "Later",
-            ));
-        }
-    }
-
-    // What waits for it, in its words.
-    let mut waiting: Vec<String> = Vec::new();
-    match research.len() {
-        0 => {}
-        1 => waiting.push("look into your question".into()),
-        n => waiting.push(format!("look into your {n} questions")),
-    }
-    for e in explaining.iter().take(2) {
-        waiting.push(format!("explain {}", e.title));
-    }
-    for d in debriefs
-        .iter()
-        .filter(|d| d.state == "waiting" || d.state == "writing")
-        .take(1)
-    {
-        waiting.push(format!(
-            "write up {}",
-            title_of(&d.title, &mut conn, d.handover).await?
-        ));
-    }
-    if !waiting.is_empty() && !working {
-        let list = match waiting.as_slice() {
-            [one] => one.clone(),
-            [first, rest @ ..] => format!("{first}, and {}", rest.join(", ")),
-            [] => String::new(),
-        };
-        nexts.push(make(
-            format!("jobs:{}", waiting.len()),
-            HomeAskKind::Jobs,
-            "Tell me to do kelve’s jobs".into(),
-            format!("Next time I work, I’ll {list}. To start now, tell me: Do kelve’s jobs."),
-            None,
-            "Later",
+            format!("teach:{}:{}", t.skill.name, t.count),
+            HomeAskKind::Teach,
+            format!("Teach {}", t.skill.title),
+            "Questions from your work, best first.".into(),
+            &format!("Open {}’s questions", t.skill.title),
+            &format!("teach/{}", t.skill.name),
         ));
     }
 
-    if pick_later {
-        nexts.push(pick_next(false));
-    }
-
-    let name = crate::your_agent::shown_name(app);
-    let new_here = !ever && !working && nexts.is_empty();
-    // Before the first debrief: work the agent did before kelve, to debrief
-    // now rather than at its next handover. What it was asked to offer, while
-    // that waits for an answer; then the latest, from here.
-    let mut earlier = Vec::new();
-    let mut looked = false;
-    // Someone new picks what their agent gets better at first, before
-    // anything else: the first debrief is of that, from their latest work.
-    if new_here && first.is_none() && now >= app.settings().first_later {
-        nexts.push(pick_next(true));
-    }
-    if new_here {
-        let found = crate::earlier::found(app, &mut conn).await?;
-        looked = app.settings().first_folder.is_some();
-        let asked = app
-            .settings()
-            .offered
-            .clone()
-            .filter(|o| now - o.at < crate::earlier::ASKED_MS)
-            .filter(|o| found.iter().any(|f| f.key() == o.key));
-        if let Some(o) = asked {
-            nexts.push(make(
-                format!("offer:{}", o.key),
-                HomeAskKind::Earlier,
-                "Say yes where you talk to me".into(),
-                format!(
-                    "I asked if I should debrief “{}”, the latest work in {}. Say yes there, or here.",
-                    o.title, o.project
-                ),
-                None,
-                "Not now",
-            ));
-        }
-        if let Some(f) = found.first() {
-            nexts.push(make(
-                format!("earlier:{}", f.key()),
-                HomeAskKind::Earlier,
-                format!("Debrief the latest work in {}", f.project),
-                format!(
-                    "“{}”, {}. I write it up in about a minute, then you teach me from the choices in it.",
-                    f.title,
-                    crate::earlier::when_said(app, f.at)
-                ),
-                None,
-                "Not now",
-            ));
-        }
-        earlier = found.iter().map(crate::earlier::view).collect();
-    }
-    if new_here && !seen_example {
-        nexts.push(make(
-            "example".into(),
-            HomeAskKind::Debrief,
-            "Try the example".into(),
-            if looked && earlier.is_empty() {
-                "There’s no recent work of mine to look back on yet. Give me something to do, as you usually would, and you’ll debrief it here. Or see what that looks like first."
-            } else {
-                "Give me something to do, as you usually would, and I’ll show you what I did here. Or see what that looks like first."
-            }
-            .into(),
-            Some("debrief/example".into()),
-            "Not now",
-        ));
-    }
-    let settings = app.settings();
     let next = nexts
         .into_iter()
         .find(|n| !settings.put_off.contains(&n.id));
-    let state = if new_here {
+    let state = if !ever && !working {
         HomeState::Empty
     } else if hook.is_some() || !failed.is_empty() {
         HomeState::Attention
@@ -494,264 +546,135 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     } else {
         HomeState::Normal
     };
-    let (status, moving) = match state {
-        HomeState::Empty => ("New here", Move::Wave),
-        HomeState::Attention => ("Needs you", Move::Idle),
-        HomeState::Working => ("Working", Move::Work),
-        HomeState::Normal if next.as_ref().is_some_and(waits_on_you) => {
-            ("Waiting for you", Move::Idle)
-        }
-        HomeState::Normal if app.jobs_session_here() => ("Ready for kelve’s jobs", Move::Idle),
-        HomeState::Normal => ("All set", Move::Idle),
+    let moving = match state {
+        HomeState::Empty => Move::Wave,
+        HomeState::Working => Move::Work,
+        _ if next.as_ref().is_some_and(|n| n.kind == HomeAskKind::Held) => Move::Happy,
+        _ => Move::Idle,
     };
-    let status = status.to_string();
 
     // What happened, a day at a time.
     let mut items: Vec<TimelineItem> = Vec::new();
-    // What the agent added to each skill's pile, a line for each: there are
-    // no debriefs of a piece of work to open, only piles to go through.
-    for d in &debriefs {
-        for (skill, n) in for_debriefs.get(&d.id).into_iter().flatten() {
-            let title = if skill.new {
-                format!("Started a pile for a new skill: {}", skill.title)
-            } else if *n == 1 {
-                format!("Added a choice to {}", skill.title)
-            } else {
-                format!("Added {n} choices to {}", skill.title)
-            };
-            items.push(TimelineItem {
-                id: format!("pile:{}:{}", d.id, skill.name),
-                kind: TimelineKind::Pile,
-                title,
-                at: at(d.updated_at),
-                act: Some(TimelineAct::Open),
-                to: Some(format!("teach/{}", skill.name)),
-                squares: Vec::new(),
-                note: None,
-                edit: None,
-            });
-        }
+    let line = |id: String, kind, title: String, at_ms: i64, to: String| TimelineItem {
+        id,
+        kind,
+        title,
+        at: at(at_ms),
+        act: Some(TimelineAct::Open),
+        to: Some(to),
+        squares: Vec::new(),
+        note: None,
+        edit: None,
+    };
+    // Work handed over, each piece once.
+    for d in debriefs.iter().filter(|d| d.state != "failed") {
+        items.push(line(
+            format!("handed:{}", d.id),
+            TimelineKind::Pile,
+            format!(
+                "Handed over: {}",
+                title_of(&d.title, &mut conn, d.handover).await?
+            ),
+            d.made_at,
+            format!("debrief/{}", d.id),
+        ));
     }
-    let today_starts = now - BACK_MS;
-    for e in &skills {
+    for e in skills.iter().filter(|e| e.kind != "checked") {
         let skill = titled(&e.skill);
-        // A part added today can be taken back from here.
-        let edit = if e.kind == "added" && e.at >= today_starts {
-            kelve_store::agent_loop::edit_of(&mut conn, e.id)
-                .await?
-                .map(|edit| edit.id)
-        } else {
-            None
+        let title = match e.kind.as_str() {
+            "made" => format!("Started your {skill} skill"),
+            _ => format!("Added to {skill}: {}", heading_said(&e.heading)),
         };
-        let (kind, title) = match e.kind.as_str() {
-            "made" => (TimelineKind::Skill, format!("Started a new skill: {skill}")),
-            "added" => (
-                TimelineKind::Skill,
-                format!("Added to {skill}: {}", e.heading),
-            ),
-            _ => (
-                TimelineKind::Check,
-                // The part's state, in the one word every page uses for it.
-                format!(
-                    "Checked “{}”: {}",
-                    e.heading,
-                    match e.verdict.as_str() {
-                        "works" => "Works",
-                        "no_difference" => "Changed nothing",
-                        _ => "Failed",
-                    }
-                ),
-            ),
-        };
-        items.push(TimelineItem {
-            id: format!("{}:{}", e.kind, e.id),
-            kind,
+        items.push(line(
+            format!("{}:{}", e.kind, e.id),
+            TimelineKind::Skill,
             title,
-            at: at(e.at),
-            act: Some(if edit.is_some() {
-                TimelineAct::Undo
-            } else {
-                TimelineAct::SeeIt
-            }),
-            to: Some(format!("skills/{}", e.skill)),
-            squares: Vec::new(),
-            note: None,
-            edit,
-        });
+            e.at,
+            format!("skills/{}", e.skill),
+        ));
+    }
+    // What checks found, with a square for each past task redone.
+    for r in &results {
+        let mut item = line(
+            format!("checked:{}:{}", r.part, r.at),
+            TimelineKind::Check,
+            format!(
+                "Checked in {}: {}, {}",
+                titled(&r.name),
+                heading_said(&r.heading),
+                verdict_said(&r.state)
+            ),
+            r.at,
+            format!(
+                "skills/{}?part={}",
+                address(r.skill, &r.name, &r.root),
+                r.part
+            ),
+        );
+        item.squares = (0..r.of)
+            .map(|i| {
+                if i < r.better {
+                    ScoreSquare::Better
+                } else {
+                    ScoreSquare::Same
+                }
+            })
+            .collect();
+        items.push(item);
     }
     for (key, name, whole, when) in crate::your_agent::drawn_since(app, since) {
-        items.push(TimelineItem {
-            id: format!("part:{key}"),
-            kind: TimelineKind::Part,
-            title: if whole {
+        let mut item = line(
+            format!("part:{key}"),
+            TimelineKind::Part,
+            if whole {
                 format!("Drew a new character: {name}")
             } else {
                 format!("Drew a new part: {name}")
             },
-            at: at(when),
-            act: Some(TimelineAct::TryItOn),
-            to: Some("agent/look".into()),
-            squares: Vec::new(),
-            note: None,
-            edit: None,
-        });
-    }
-    for h in kelve_store::home::held_events(&mut conn, since, 20).await? {
-        items.push(TimelineItem {
-            id: format!("held:{}", h.debrief),
-            kind: TimelineKind::Held,
-            title: format!(
-                "Followed {} you taught it in {}",
-                if h.held == 1 {
-                    "1 thing".to_string()
-                } else {
-                    format!("{} things", h.held)
-                },
-                h.title
-            ),
-            at: at(h.at),
-            act: Some(TimelineAct::SeeIt),
-            to: Some("agent".into()),
-            squares: Vec::new(),
-            note: None,
-            edit: None,
-        });
+            when,
+            "agent/look".into(),
+        );
+        item.act = Some(TimelineAct::TryItOn);
+        items.push(item);
     }
     for r in &scored {
-        items.push(TimelineItem {
-            id: format!("score:{}", r.id),
-            kind: TimelineKind::Score,
-            title: format!(
-                "A verified run on {} tasks, on {}",
-                r.kind_name, r.model_name
-            ),
-            at: at(r.at),
-            act: Some(TimelineAct::SeeIt),
-            to: Some(format!("agent/score/{}", r.id)),
-            squares: Vec::new(),
-            note: None,
-            edit: None,
-        });
+        let v = r
+            .score_view
+            .as_deref()
+            .and_then(|s| serde_json::from_str::<kelve_core::hosted::ScoreView>(s).ok());
+        let skill = WorkKind::of(&r.kind).map_or_else(|| r.kind_name.clone(), |k| k.label().into());
+        items.push(line(
+            format!("score:{}", r.id),
+            TimelineKind::Score,
+            match v.filter(|v| v.verified) {
+                Some(v) => format!(
+                    "Verified score for {skill}: {} over the same model without your skill",
+                    gain_said(v.gain)
+                ),
+                None => format!(
+                    "A verified run on {skill} tasks, on {}: no clear difference",
+                    r.model_name
+                ),
+            },
+            r.at,
+            "agent".into(),
+        ));
     }
     items.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.id.cmp(&a.id)));
     items.truncate(MOST_LINES);
     let days = by_day(app, items);
 
-    let meter_parts = parts_of_first(app, first.as_ref()).await?;
-    let meter = first
-        .as_ref()
-        .map(|f| meter_line(&meter_parts).unwrap_or_else(|| kelve_core::first_skill::meter(f)));
-    // The loop's reward, first: what the agent followed of what it was taught.
-    let held = {
-        let mut conn = app.db.acquire().await?;
-        kelve_store::home::held_since(&mut conn, crate::your_agent::week_start(app)).await?
-    };
-    let held_line = (held > 0).then(|| {
-        format!(
-            "Followed {} you taught it this week.",
-            if held == 1 {
-                "1 thing".to_string()
-            } else {
-                format!("{held} things")
-            }
-        )
-    });
-    let pick = if next.as_ref().is_some_and(|n| n.kind == HomeAskKind::Pick) {
-        Some(crate::your_agent::first_choice(app).await?)
-    } else {
-        None
-    };
+    let name = crate::your_agent::shown_name(app);
     Ok(HomeView {
         state,
         name,
-        status,
-        working_since,
         moving,
         next,
+        track,
+        also,
         days,
-        held_line,
-        first_skill: first,
-        meter,
-        meter_parts,
-        earlier,
-        teach,
-        pick,
+        first_run: first_run.filter(|f| !f.answered),
     })
-}
-
-/// Each part of the skill the agent is getting better at first, as its
-/// checks found it: the meter's bars.
-async fn parts_of_first(app: &Shared, first: Option<&FirstSkillView>) -> ApiResult<Vec<PartCheck>> {
-    let Some(name) = first.and_then(|f| f.skill.clone()) else {
-        return Ok(Vec::new());
-    };
-    let mut conn = app.db.acquire().await?;
-    let Some(skill) = kelve_store::skills::by_name(&mut conn, "", &name).await? else {
-        return Ok(Vec::new());
-    };
-    let being_done = crate::skill_checks::being_done(&mut conn, skill.id).await?;
-    let held = crate::your_agent::held_of(&mut conn, skill.id).await?;
-    Ok(kelve_store::skills::parts(&mut conn, skill.id, false)
-        .await?
-        .iter()
-        .map(|p| {
-            crate::your_agent::check_of(
-                &p.state,
-                being_done.contains(&p.id),
-                held.get(&p.id).map_or(0, |h| h.0),
-            )
-        })
-        .collect())
-}
-
-/// What the meter says of its parts, in a line: how many hold. The bars beside
-/// it show the rest. None when nothing's taught yet.
-fn meter_line(parts: &[PartCheck]) -> Option<String> {
-    if parts.is_empty() {
-        return None;
-    }
-    let n = parts.len();
-    let holds = parts
-        .iter()
-        .filter(|p| matches!(p, PartCheck::Works | PartCheck::Held))
-        .count();
-    let unchecked = parts.iter().all(|p| matches!(p, PartCheck::NotChecked));
-    let taught = if n == 1 {
-        "1 part".to_string()
-    } else {
-        format!("{n} parts")
-    };
-    Some(if unchecked {
-        format!("{taught} taught, not checked yet.")
-    } else if n == 1 {
-        format!(
-            "1 part, which {}.",
-            if holds == 1 {
-                "holds"
-            } else {
-                "doesn't hold yet"
-            }
-        )
-    } else {
-        format!("{holds} of {n} parts hold.")
-    })
-}
-
-/// Picking what the agent gets better at first, on home itself: for someone
-/// new, before their first debrief; later, once there's something to teach.
-fn pick_next(new: bool) -> HomeNext {
-    HomeNext {
-        id: PICK_FIRST.into(),
-        kind: HomeAskKind::Pick,
-        title: "What should I get better at first?".into(),
-        sub: if new {
-            "I looked at your latest work. Pick one, or type another.".into()
-        } else {
-            "You can test what you’ve taught me sooner if it’s one kind of work.".into()
-        },
-        to: None,
-        alt: "Not now".into(),
-    }
 }
 
 /// What checks of the person's skills found since kelve's hook last told
@@ -856,6 +779,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_track_says_how_far_it_is_to_a_verified_score() {
+        assert_eq!(
+            progress_said(0, None),
+            "None hold yet. 3 for a verified score."
+        );
+        assert_eq!(
+            progress_said(1, None),
+            "1 part holds. 2 more for a verified score."
+        );
+        assert_eq!(
+            progress_said(2, None),
+            "2 parts hold. 1 more for a verified score."
+        );
+        assert_eq!(
+            progress_said(4, None),
+            "4 parts hold. Ready for a verified score."
+        );
+        assert_eq!(progress_said(3, Some("+18%")), "Verified: +18%.");
+        assert_eq!(gain_said(17.6), "+18%");
+        assert_eq!(gain_said(-2.2), "-2%");
+    }
+
+    #[test]
     fn days_read_as_people_say_them() {
         let today = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap_or_default();
         assert_eq!(day_label(today, today), "Today");
@@ -865,6 +811,14 @@ mod tests {
             "Monday 2 November"
         );
         assert_eq!(titled("rust"), "Rust");
+        assert_eq!(
+            heading_said("Walk folders with walkdir"),
+            "walk folders with walkdir"
+        );
+        assert_eq!(
+            heading_said("SQL goes in migrations"),
+            "SQL goes in migrations"
+        );
         assert_eq!(titled("retrying-network-calls"), "Retrying network calls");
     }
 }

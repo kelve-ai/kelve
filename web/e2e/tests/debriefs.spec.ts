@@ -98,9 +98,9 @@ test('home’s next line is the debrief: you go through how it did the work, tea
   // Before your agent puts it in a skill, there's nothing to check yet.
   await expect(page.getByText(/^I’ll put it in your skill next time I work\. Then you can find out here/)).toBeVisible()
 
-  // Home: no debrief of a piece of work, only piles.
+  // Home: the work handed over is a line on the timeline, never a top line.
   await page.getByRole('link', { name: 'Back to home' }).click()
-  await expect(page.locator('.hm-row').filter({ hasText: title })).toHaveCount(0)
+  await expect(page.locator('.hm-row').filter({ hasText: title }).filter({ hasNotText: 'Handed over: ' })).toHaveCount(0)
   await expect(page.locator('.hm-next').filter({ hasText: title })).toHaveCount(0)
 })
 
@@ -588,7 +588,7 @@ test('a debrief says when there’s nothing to teach, and you can ask what else 
   await expect(page.getByText('I looked again')).toBeVisible()
 })
 
-test('one kind of work first: chosen, on home, and on Your agent, step by step', async ({ page }) => {
+test('one kind of work first: chosen, and on Your agent, step by step', async ({ page }) => {
   await signIn(page)
   await page.goto('/#/agent/first')
   await expect(page.getByRole('heading', { level: 1, name: /get better at (first|next)/ })).toBeVisible()
@@ -596,8 +596,7 @@ test('one kind of work first: chosen, on home, and on Your agent, step by step',
   await expect(page.getByRole('radio', { name: /Rust/ })).toContainText('Can earn a verified score')
   await page.getByRole('button', { name: 'Start with Rust' }).click()
   await expect(page).toHaveURL(/#\/$/)
-  await expect(page.getByRole('link', { name: /Better at Rust/ })).toBeVisible()
-  await page.getByRole('link', { name: /Better at Rust/ }).click()
+  await page.getByRole('navigation', { name: 'kelve' }).getByRole('link', { name: 'Your agent' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Better at Rust' })).toBeVisible()
   for (const step of ['You teach it', 'It changes what it does', 'It beats a standard agent']) await expect(page.getByRole('heading', { level: 3, name: step })).toBeVisible()
   await expect(page.getByRole('heading', { level: 3, name: 'Fits you' })).toHaveCount(0)
@@ -667,68 +666,65 @@ test('the line between the words and the code can be dragged, and stays where yo
 })
 
 
-test('home offers the example until you’ve opened it', async ({ page, browserName }) => {
-  const port = Number(process.env.E2E_EXAMPLE_PORT ?? 4679) + (browserName === 'webkit' ? 2 : 0)
-  const fresh = await startKelve(port, world().graph, { log: `e2e/.example-${browserName}.log` })
-  try {
-    await signIn(page, fresh)
-    await page.goto(`${fresh.base}/#/`)
-    // Someone new picks what to get better at first; put off, the example is next.
-    const next = page.getByRole('region', { name: 'Next' })
-    await expect(next.getByRole('button', { name: 'What should I get better at first?' })).toBeVisible()
-    await page.keyboard.press('x')
-    await page.getByRole('link', { name: 'Try the example' }).click()
-    await expect(page.getByText('An example to try. Nothing here changes your skills.')).toBeVisible()
-    await page.goto(`${fresh.base}/#/`)
-    await page.reload()
-    await expect(page.getByRole('region', { name: 'Your agent' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Try the example' })).toHaveCount(0)
-  } finally {
-    fresh.stop()
-  }
-})
-
-test('the first debrief is of work the agent did before kelve, straight away', async ({ page, browserName }) => {
+test('the first run opens on the first question, on the latest work kelve can score', async ({ page, browserName }) => {
   const port = Number(process.env.E2E_EARLIER_PORT ?? 4687) + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.earlier-${browserName}.log` })
   try {
-    // The example project, its change the last commit: work the agent did
-    // before kelve. "Open kelve", from there: the agent says to pick what it
-    // gets better at first, and the debrief of it starts then.
+    // The example project, its change the last commit, in Rust: work the
+    // agent did before kelve. "Open kelve", from there: the first question
+    // starts at once, with nothing to pick first.
     const root = ledger()
     const res = await fetch(`${fresh.base}/api/agent/first`, {
       method: 'POST',
       headers: { authorization: `Bearer ${secret(fresh)}`, 'content-type': 'application/json' },
       body: JSON.stringify({ path: root }),
     })
-    const { text } = (await res.json()) as { text: string }
-    expect(text).toContain('pick there what you should get better at first')
+    const { text, opened } = (await res.json()) as { text: string; opened: number | null }
+    expect(text).toContain('kelve has started their first question')
     expect(text).toContain('“Calls to the bank that are safe to retry”')
+    expect(opened).toBeGreaterThan(0)
     await signIn(page, fresh)
-    await page.goto(`${fresh.base}/#/`)
-    // Picking what to get better at first comes first (teach.spec.ts); put off here.
-    const next = page.getByRole('region', { name: 'Next' })
-    await expect(next.getByRole('button', { name: 'What should I get better at first?' })).toBeVisible()
-    await page.keyboard.press('x')
-    // Home suggests the latest work itself.
-    await expect(next.getByRole('button', { name: /Debrief the latest work in ledger/ })).toBeVisible()
-    // Yes, here: the debrief waits for the agent, which writes it as its next job.
-    await page.keyboard.press('Enter')
+    // Home goes to it, by the first run, as kelve opens.
+    await page.goto(`${fresh.base}/?opened#/`)
     await expect(page).toHaveURL(/#\/debrief\/\d+/)
+    // A focus moment: no header, only the way home.
+    await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
     await agent(fresh.base, secret(fresh)).work()
     await expect(page.getByRole('heading', { level: 1, name: 'Calls to the bank that are safe to retry' })).toBeVisible()
-    // Home has nothing earlier to offer now.
-    await page.goto(`${fresh.base}/#/`)
-    await expect(page.getByRole('button', { name: /Debrief the latest work in ledger/ })).toHaveCount(0)
+    await expect(page.getByText(/^Your latest commit, Calls to the bank that are safe to retry, /)).toBeVisible()
+    await expect(page.getByText('It goes into Rust, your agent’s first skill.')).toBeVisible()
+    // Left, home stays home, and opens it again from its top line.
+    await page.getByRole('link', { name: 'Home', exact: true }).click()
+    const next = page.getByRole('region', { name: 'What’s new' })
+    await expect(next.getByRole('heading', { name: 'Your first question' })).toBeVisible()
+    await expect(next).toContainText('It goes into Rust.')
   } finally {
     fresh.stop()
   }
 })
 
+test('with none of the recent work in a language kelve can score, the first run says so plainly', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/first-run?as=none')
+  await expect(page.getByRole('heading', { level: 1, name: 'Hand over some Rust, Python or TypeScript' })).toBeVisible()
+  await expect(page.getByText('Next time your agent hands over work in one of those three, kelve asks its first question.')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
+})
+
+test('once the first question is answered, the jobs step ticks over as the session starts', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/debrief/1?as=first-answered')
+  await expect(page.getByText('kelve checks it by redoing past work with your answer and without.')).toBeVisible()
+  await expect(page.locator('.js-step .js-cmd')).toHaveText('/kelve-jobs')
+  await expect(page.getByText('Waiting for it to start')).toBeVisible()
+  await page.goto('/?example#/example/debrief/1?as=first-checking')
+  await expect(page.getByText('Claude Code is doing kelve’s jobs')).toBeVisible()
+  await expect(page.getByText('Opus 4.7')).toBeVisible()
+})
+
 test('the example debrief, to try, changes nothing', async ({ page }) => {
   await signIn(page)
-  await page.goto('/?example#/example/home?as=empty')
-  await page.getByRole('region', { name: 'Next' }).getByRole('link', { name: 'Try the example' }).click()
+  await page.goto('/?example#/example/debrief/1')
   await expect(page.getByRole('heading', { level: 1, name: 'Retry failed downloads with a growing wait' })).toBeVisible()
   // In kelve, the same, saying it's an example.
   await page.goto('/#/debrief/example')

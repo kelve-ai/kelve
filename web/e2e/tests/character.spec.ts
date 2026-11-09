@@ -38,7 +38,7 @@ test('the app draws every character exactly as kelve does', async ({}, info) => 
 async function movesOnHome(page: Page, path: string, minutes: number): Promise<string[]> {
   await page.clock.install()
   await page.goto(path)
-  const char = page.locator('.hm-me svg.px')
+  const char = page.locator('.hm-who svg.px')
   await expect(char).toBeVisible()
   await char.evaluate((svg) => {
     const seen = [svg.getAttribute('class') ?? '']
