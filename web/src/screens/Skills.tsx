@@ -18,6 +18,7 @@ import { Markdown } from '../ui/markdown'
 import { Writer } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 import { START_NOW } from '../agentNow'
+import { AsTheyCome } from '../ui/AsTheyCome'
 import { Fits } from './Fits'
 import { SkillEdit } from './SkillEdit'
 import { PART_WORDS } from '../ui/partWords'
@@ -427,7 +428,7 @@ function Running({ run, onStop }: { run: CheckRun; onStop: () => void }) {
         <span className="sk-hint">
           {run.done > 0 && `${run.done} of ${run.runs} runs done. `}
           {run.agent
-            ? `It checks ${what} next time it does kelve’s jobs. ${START_NOW}`
+            ? <>{`It checks ${what} next time it does kelve’s jobs. ${START_NOW} `}<AsTheyCome /></>
             : `No agent is connected, so nothing’s started. Connect one in Settings, and it checks ${what} when it does kelve’s jobs.`}
         </span>
         <Btn size="small" onClick={onStop}>Stop the check</Btn>

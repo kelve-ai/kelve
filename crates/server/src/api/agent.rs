@@ -384,6 +384,14 @@ pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Ve
     ))
 }
 
+/// How many jobs wait for an agent doing them as they come: what `kelve
+/// wait` asks, till there's one.
+pub async fn waiting(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Value>> {
+    let mut conn = app.db.acquire().await?;
+    let waiting = kelve_store::asks::waiting_as_they_come(&mut conn).await?;
+    Ok(Json(serde_json::json!({ "waiting": waiting })))
+}
+
 /// The command line put kelve's hook in the agent's settings, or took it
 /// out: a page that's open says so at once.
 pub async fn hook_changed(State(app): State<Shared>, _agent: Agent) -> Json<serde_json::Value> {

@@ -6,6 +6,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { changed, del, post } from '../../api/client'
 import type { AgentSettings, AgentSettingsIn, ChecksWhen, CountsView, DebriefsWhen, Highlighting, Problem, Settings, SettingsIn, Size, UpdateView } from '../../api/types'
+import { AS_THEY_COME } from '../../agentNow'
 import { EXAMPLE_CHARACTER, EXAMPLE_SETTINGS } from '../../example/agent'
 import { hrefOf, type Section } from '../../routes'
 import { getTheme, onTheme, setTheme, type Theme } from '../../theme'
@@ -97,6 +98,9 @@ function AgentSection({ example }: { example?: boolean }) {
       {s.connected.length === 0 && <Opt title="No agent is connected" what="kelve needs one to do anything. Connect it below." />}
       <Opt stack title="Debriefs" what={debriefs.what}>
         <Segmented label="Debriefs" options={DEBRIEFS} value={s.debriefs} onChange={(debriefs) => void set({ debriefs })} />
+      </Opt>
+      <Opt stack title="Do kelve’s jobs as they come" what="Give this to a Claude Code session you leave open, and it does each job as it comes, without your asking.">
+        <CopyLine words text={AS_THEY_COME} />
       </Opt>
       <Opt title="Put your skills in each agent’s skills folder" what="So they work even when kelve isn’t running.">
         <Toggle label="Put your skills in each agent’s skills folder" on={s.skillsFolder} onChange={(skillsFolder) => void set({ skillsFolder })} />

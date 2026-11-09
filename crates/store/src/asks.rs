@@ -22,6 +22,12 @@ const KEEP_MS: i64 = 24 * 60 * 60 * 1000;
 /// doesn't put it back: a month.
 const KEEP_OFF_MS: i64 = 30 * KEEP_MS;
 
+/// How long a debrief asked for as work is handed over is left for the agent
+/// that handed it over, which is told to write it at once, while it
+/// remembers why: an agent doing kelve's jobs as they come doesn't take it
+/// meanwhile. One still waiting after is anyone's, to write afterwards.
+pub const DEBRIEF_HELD_MS: i64 = 5 * 60 * 1000;
+
 /// A job for the agent, as it's added.
 #[derive(Debug, Clone, PartialEq)]
 pub struct New {
@@ -142,7 +148,7 @@ pub async fn get(conn: &mut Conn, id: i64) -> Result<Option<Ask>> {
 /// that finishes another where that one was. A job held too long without an
 /// answer is offered again.
 pub async fn take(conn: &mut Conn, agent: &str) -> Result<Option<Ask>> {
-    take_for(conn, agent, None, After::default()).await
+    take_for(conn, agent, None, false, After::default()).await
 }
 
 /// The job an agent just answered, by the key its answer resumes: its next
@@ -155,11 +161,14 @@ pub struct After<'a> {
 /// Takes the next job, as `take` does. After a job it answered, the next job
 /// for the same file comes first, so one agent takes a piece
 /// of work straight on (Nathan, 29 October). An agent asked to do what's
-/// waiting for one thing opened, by its number, takes only its jobs.
+/// waiting for one thing opened, by its number, takes only its jobs. One
+/// doing them as they come leaves a debrief just asked for to the agent that
+/// handed the work over (`DEBRIEF_HELD_MS`).
 pub async fn take_for(
     conn: &mut Conn,
     agent: &str,
     only: Option<i64>,
+    as_they_come: bool,
     after: After<'_>,
 ) -> Result<Option<Ask>> {
     let now = now();
@@ -175,6 +184,7 @@ pub async fn take_for(
         "update asks set state = 'taken', taken_at = ?1, agent = ?2
           where id = (select id from asks where state = 'waiting'
                          and (?4 is null or opened = ?4)
+                         and not (?5 and kind = 'debrief' and created_at > ?6)
                        order by {order} limit 1)
           returning {COLUMNS}"
     )))
@@ -182,6 +192,8 @@ pub async fn take_for(
     .bind(agent)
     .bind(after.resume_key.and_then(file_of))
     .bind(only)
+    .bind(as_they_come)
+    .bind(now - DEBRIEF_HELD_MS)
     .fetch_optional(&mut *conn)
     .await?)
 }
@@ -307,6 +319,23 @@ pub async fn waiting(conn: &mut Conn) -> Result<i64> {
             .fetch_one(&mut *conn)
             .await?,
     )
+}
+
+/// How many jobs wait for an agent doing them as they come: all but a
+/// debrief just asked for, which is left to the agent that handed the work
+/// over (`DEBRIEF_HELD_MS`). A job held too long without an answer counts,
+/// as it's offered again.
+pub async fn waiting_as_they_come(conn: &mut Conn) -> Result<i64> {
+    let now = now();
+    Ok(sqlx::query_scalar(
+        "select count(*) from asks
+          where (state = 'waiting' or (state = 'taken' and taken_at < ?1))
+            and not (kind = 'debrief' and created_at > ?2)",
+    )
+    .bind(now - LEASE_MS)
+    .bind(now - DEBRIEF_HELD_MS)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// Forgets answers taken up long enough ago, and jobs put aside: those
@@ -438,13 +467,13 @@ mod tests {
         let after = After {
             resume_key: Some("read.file:12:b.rs"),
         };
-        let next = take_for(&mut conn, "claude-code", None, after)
+        let next = take_for(&mut conn, "claude-code", None, false, after)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(next.key, "12:b.rs:check");
         assert_eq!(file_of("job.kind:12"), None);
-        let next = take_for(&mut conn, "claude-code", None, After::default())
+        let next = take_for(&mut conn, "claude-code", None, false, After::default())
             .await
             .unwrap()
             .unwrap();
@@ -627,5 +656,56 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn an_agent_doing_jobs_as_they_come_leaves_a_debrief_just_asked_for() {
+        let pool = crate::memory().await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let mut debrief = new("debrief:1:1", 0);
+        debrief.kind = "debrief".into();
+        add(&mut conn, &debrief).await.unwrap();
+        add(&mut conn, &new("research:1", 2)).await.unwrap();
+        // The debrief comes first, but not to the agent doing jobs as they
+        // come: only the research counts for it, and it takes that.
+        assert_eq!(waiting_as_they_come(&mut conn).await.unwrap(), 1);
+        let taken = take_for(&mut conn, "claude-code", None, true, After::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(taken.key, "research:1");
+        assert_eq!(waiting_as_they_come(&mut conn).await.unwrap(), 0);
+        assert!(
+            take_for(&mut conn, "claude-code", None, true, After::default())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        // Still waiting after a while, it's anyone's.
+        sqlx::query("update asks set created_at = created_at - ?1 where key = 'debrief:1:1'")
+            .bind(DEBRIEF_HELD_MS + 1)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        assert_eq!(waiting_as_they_come(&mut conn).await.unwrap(), 1);
+        let taken = take_for(&mut conn, "claude-code", None, true, After::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(taken.key, "debrief:1:1");
+    }
+
+    #[tokio::test]
+    async fn the_agent_that_handed_work_over_takes_its_debrief_at_once() {
+        let pool = crate::memory().await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let mut debrief = new("debrief:1:1", 0);
+        debrief.kind = "debrief".into();
+        add(&mut conn, &debrief).await.unwrap();
+        let taken = take_for(&mut conn, "claude-code", Some(1), false, After::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(taken.key, "debrief:1:1");
     }
 }

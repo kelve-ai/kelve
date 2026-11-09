@@ -200,6 +200,11 @@ pub struct Caller {
     /// number: only its jobs come.
     #[serde(default, rename = "for")]
     pub only: Option<i64>,
+    /// It's doing kelve's jobs as they come, for work it didn't do: a
+    /// debrief just asked for is left to the agent that handed the work
+    /// over (`asks::DEBRIEF_HELD_MS`).
+    #[serde(default)]
+    pub as_they_come: bool,
 }
 
 impl Caller {
@@ -261,7 +266,15 @@ pub async fn next_after(
 ) -> ApiResult<Option<Job>> {
     hello(app, caller).await?;
     let mut conn = app.db.acquire().await?;
-    let Some(row) = asks::take_for(&mut conn, &caller.name(), caller.only, after).await? else {
+    let Some(row) = asks::take_for(
+        &mut conn,
+        &caller.name(),
+        caller.only,
+        caller.as_they_come,
+        after,
+    )
+    .await?
+    else {
         return Ok(None);
     };
     drop(conn);

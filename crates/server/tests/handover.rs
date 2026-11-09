@@ -578,3 +578,52 @@ async fn a_file_whose_code_a_big_change_didnt_keep_is_read_again_for_its_debrief
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn an_agent_doing_jobs_as_they_come_leaves_the_debrief_to_the_one_that_handed_over() {
+    use kelve_server::api::agent::{NextIn, next, waiting};
+    let dir = common::folder(&[("src/lib.rs", "pub fn a() {}\n")]);
+    git(&dir, &["init", "-q", "-b", "main"]);
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "Start"]);
+    git(&dir, &["checkout", "-q", "-b", "work"]);
+    std::fs::write(dir.join("src/lib.rs"), "pub fn a() { work(); }\n").unwrap();
+    git(&dir, &["commit", "-qam", "The work"]);
+    let app = common::kelve(None).await;
+    let asked: OpenIn = serde_json::from_value(json!({
+        "what": "worktree",
+        "path": dir.display().to_string(),
+        "base": "main",
+        "title": "The work",
+        "said": "It works.",
+        "agent": "stand-in-agent",
+        "debrief": true,
+    }))
+    .unwrap();
+    let opened = open(State(app.clone()), Agent, Json(asked))
+        .await
+        .unwrap()
+        .0;
+    while kelve_server::pipeline::run_once(&app)
+        .await
+        .unwrap()
+        .is_some()
+    {}
+    let next_for = |caller: serde_json::Value| {
+        let app = app.clone();
+        async move {
+            let asked: NextIn = serde_json::from_value(caller).unwrap();
+            next(State(app), Agent, Json(asked)).await.unwrap().0
+        }
+    };
+    // `kelve wait` isn't woken for it, and the agent waiting takes nothing.
+    let count = waiting(State(app.clone()), Agent).await.unwrap().0;
+    assert_eq!(count["waiting"], 0);
+    let taken = next_for(json!({ "agent": "waiting-agent", "asTheyCome": true })).await;
+    assert!(taken.is_none(), "{taken:?}");
+    // The agent that handed it over takes it, as open told it to.
+    let taken = next_for(json!({ "agent": "stand-in-agent", "for": opened.id })).await;
+    let job = serde_json::to_value(taken).unwrap();
+    assert_eq!(job["kind"], "debrief", "{job}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
