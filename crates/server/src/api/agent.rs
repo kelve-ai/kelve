@@ -162,9 +162,12 @@ pub async fn open(
             tracing::warn!(error = %e.message, "couldn't keep what the agent handed over")
         }
     }
-    // Work handed over goes to the tab they have, as its debrief shows on
-    // home anyway; with none, it opens in a tab of its own.
-    let shown = app.show_in_tab(id) || show(&app, id).await?;
+    // Work goes to the browser only with a debrief to go through: to the tab
+    // they have, as its debrief shows on home anyway, or with none, to a tab
+    // of its own. Work with nothing to teach shows on home, where Debrief it
+    // asks for one, and opens nothing.
+    let worth = debrief.as_ref().is_some_and(|d| d.debrief.is_some());
+    let shown = worth && (app.show_in_tab(id) || show(&app, id).await?);
     Ok(Json(Opened {
         id,
         title: open.row.title.clone(),

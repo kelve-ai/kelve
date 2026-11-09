@@ -544,11 +544,19 @@ fn opened_text(o: &Value) -> String {
     if o["debrief"]["due"] == true {
         return debrief_text(o);
     }
+    let id = o["id"].as_i64().unwrap_or_default();
+    // No debrief: kelve keeps it on home and opens nothing.
+    if o["debrief"]["due"] == false && o["debrief"]["debrief"].is_null() {
+        return format!(
+            "kelve kept {} on the person's home, with no debrief: {} It opened nothing in their browser. Take kelve's work for it with next_job, giving for: {id}, and hand in each answer with hand_in, until there's none.",
+            o["title"].as_str().unwrap_or("your work"),
+            o["debrief"]["reason"].as_str().unwrap_or_default().trim(),
+        );
+    }
     let mut text = crate::open::opened_line(o);
     if !o["shown"].as_bool().unwrap_or(false) {
         text.push_str(" kelve wasn't open in their browser, so it opened it there, or showed a link where kelve runs: if they don't see it, they can run `kelve open`.");
     }
-    let id = o["id"].as_i64().unwrap_or_default();
     text.push_str(&format!(" Take kelve's work for it with next_job, giving for: {id}, and hand in each answer with hand_in, until there's none."));
     text
 }
@@ -1002,10 +1010,12 @@ mod tests {
         );
         let again = json!({ "id": 7, "shown": true, "debrief": { "due": true, "again": true, "reason": "" } });
         assert!(opened_text(&again).contains("bring that debrief up to date"));
-        // Not due: what's opened is as it was.
-        let quiet = json!({ "id": 7, "title": "Typo", "shown": true,
+        // Not due: kept on home, and nothing opened.
+        let quiet = json!({ "id": 7, "title": "Typo", "shown": false,
             "debrief": { "due": false, "reason": "Nothing changed.", "again": false } });
-        assert!(!opened_text(&quiet).contains("debrief"));
+        let said = opened_text(&quiet);
+        assert!(said.contains("kept Typo on the person's home, with no debrief: Nothing changed. It opened nothing"), "{said}");
+        assert!(!said.contains("Write it now"), "{said}");
         let list = skills_text(
             &json!([{ "name": "rust", "kind": "like", "description": "Use when writing Rust." }]),
             false,

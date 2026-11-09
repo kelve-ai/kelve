@@ -111,8 +111,10 @@ export async function open(page: Page, what: Record<string, unknown>, opts: { wo
   await page.request.post(`${w.base}/api/tabs/gone`)
   const before = shown(w.logFile).length
   const opened = await agent.open(what)
-  if (!opened.shown) await page.goto(await newLink(w.logFile, before))
-  else await page.waitForURL(/#\/o\/\d+/)
+  if (opened.shown) await page.waitForURL(/#\/o\/\d+/)
+  // With nothing to teach, nothing opens: the browser signs in at home.
+  else if (opened.debrief?.debrief == null) await page.goto(await link(w))
+  else await page.goto(await newLink(w.logFile, before))
   await met(page, w.base)
   if (opts.work !== false) await agent.work()
   return opened

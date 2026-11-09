@@ -9,15 +9,16 @@ import { expect, type Page, test } from '@playwright/test'
 import { handOver } from '../debriefs'
 import { me, open, repo, signIn } from '../world'
 
-test('work handed over opens as its debrief, or file by file while there’s none', async ({ page }) => {
-  await open(page, { what: 'change', path: repo(), title: 'Retries that back off', said: 'Each retry now waits twice as long as the last.' }, { work: false })
-  // Never a reader: the debrief, or the change as it was handed over.
-  await expect(page).toHaveURL(/#\/(debrief|handover)\/\d+/)
+test('work handed over with a debrief opens as it, and work with nothing to teach opens nothing', async ({ page }) => {
+  await open(page, { what: 'change', path: repo(), title: 'Retries that back off', said: 'Each retry now waits twice as long as the last.', debrief: true }, { work: false })
+  // Never a reader: its debrief.
+  await expect(page).toHaveURL(/#\/debrief\/\d+/)
   await expect(page.getByText('Retries that back off').first()).toBeVisible()
-  if (/#\/handover\//.test(page.url())) {
-    await expect(page.getByRole('link', { name: '← Back to home' })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Files' })).toContainText('retry.rs')
-  }
+  // A typo has nothing to teach: it's kept on home, and the page stays where it is.
+  const at = page.url()
+  await handOver(`A typo ${Date.now().toString(36)}`)
+  await page.waitForTimeout(800)
+  expect(page.url()).toBe(at)
 })
 
 test('your agent can’t open a folder or a file, and is told what to do instead', async () => {

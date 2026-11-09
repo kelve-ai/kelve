@@ -368,7 +368,7 @@ fn git(root: &Path, args: &[&str]) {
 }
 
 #[tokio::test]
-async fn work_handed_over_lands_the_browser_on_it_and_tells_the_agent_nothing_more() {
+async fn work_with_a_debrief_lands_the_browser_on_it_and_work_without_opens_nothing() {
     let mut k = Kelve::new().await;
     let root = folder(&[("src/ledger.rs", "pub fn reserve() {}\n")]);
     git(&root, &["init", "-q", "-b", "main"]);
@@ -380,7 +380,21 @@ async fn work_handed_over_lands_the_browser_on_it_and_tells_the_agent_nothing_mo
         "pub fn reserve() {}\npub fn settle() {}\n",
     )
     .unwrap();
-    let hand_over = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent" });
+    // With nothing to teach, it's kept on home, and nothing opens.
+    let quiet = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent" });
+    let (status, bytes, _) = k.call("POST", "/api/agent/open", Some(quiet), true).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let said: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(said["debrief"]["due"], false);
+    assert_eq!(said["shown"], false);
+    assert!(k.links.lock().unwrap().is_empty(), "no browser opened");
+    // With a debrief to go through, the browser lands on it.
+    let hand_over = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent", "debrief": true });
     let (status, bytes, _) = k
         .call("POST", "/api/agent/open", Some(hand_over), true)
         .await;
@@ -418,7 +432,7 @@ async fn work_handed_over_lands_the_browser_on_it_and_tells_the_agent_nothing_mo
     let shown = k.json("GET", "/api/counts", None).await;
     let text = shown["thisWeek"].as_str().unwrap();
     let week: Value = serde_json::from_str(text).unwrap();
-    assert_eq!(week["counts"]["opened.change"], 1, "{text}");
+    assert_eq!(week["counts"]["opened.change"], 2, "{text}");
     for private in ["ledger", "Settle", root.to_str().unwrap()] {
         assert!(!text.contains(private), "{private} never goes in a count");
     }
