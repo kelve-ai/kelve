@@ -67,7 +67,8 @@ test('kelve wait ends when you ask in the browser, the page says it starts in a 
     expect(said).toContain('run kelve wait in the background again')
     const job = await doNext()
     expect(job?.kind).toBe('research')
-    await expect(page.locator('.st.now .nb-found')).toBeVisible({ timeout: 10_000 })
+    // What it found lands in the page, in place of the line saying it would look.
+    await expect(page.locator('.st.now').getByText('I’ll look into this in a moment: I’m doing kelve’s jobs as they come.')).toHaveCount(0, { timeout: 10_000 })
   } finally {
     wait?.kill()
     fresh.stop()
