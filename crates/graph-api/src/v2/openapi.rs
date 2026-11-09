@@ -11,8 +11,8 @@ use utoipa::{Modify, OpenApi};
 use super::{
     Account, AgentOffer, Allowance, Character, Confirm, Credential, Deleted, Estimate,
     ExampleCheck, ExampleFile, ExampleTask, HandleAsk, HandleCheck, KindOffer, ModelOffer, Offer,
-    PageSettings, Palette, Paused, RunRequest, RunResult, RunState, RunStatus, Score, Scores,
-    SignedIn, SkillFile, TaskProgress, TaskState, Verdict,
+    PageSettings, Palette, Paused, Quote, QuoteRequest, RunRequest, RunResult, RunState, RunStatus,
+    Score, Scores, SignedIn, SkillFile, TaskProgress, TaskState, Verdict,
 };
 use crate::{Problem, SignInCode};
 
@@ -44,7 +44,9 @@ pub fn document() -> utoipa::openapi::OpenApi {
         scores,
         publish,
         unpublish,
+        image,
         offer,
+        quote,
         estimate,
         confirm,
         status,
@@ -57,7 +59,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
     components(schemas(
         Account, Allowance, SignInCode, SignedIn, Deleted, HandleAsk, HandleCheck, PageSettings,
         Character, Palette, Offer, KindOffer, ExampleTask, ExampleCheck, ExampleFile, AgentOffer,
-        ModelOffer, RunRequest, SkillFile,
+        ModelOffer, QuoteRequest, Quote, RunRequest, SkillFile,
         Estimate, Confirm, Credential, RunState, TaskState, Verdict, TaskProgress, RunStatus, Paused, RunResult, Score, Scores,
         Problem
     )),
@@ -217,6 +219,31 @@ fn publish() {}
     responses((status = 200, body = Score), (status = 404, body = Problem))
 )]
 fn unpublish() {}
+
+/// A score's image, 1200 by 630, for its owner, whether it's shared or
+/// not: the poster that shows in a feed, for them to copy or save.
+#[utoipa::path(
+    get,
+    path = "/v2/scores/{id}/image",
+    params(("id" = String, Path)),
+    security(("key" = [])),
+    responses((status = 200, content_type = "image/png"), (status = 404, body = Problem))
+)]
+fn image() {}
+
+/// What a run would take, worked out as an estimate is, before any skills
+/// go: what it costs, how many tasks and how long.
+#[utoipa::path(
+    post,
+    path = "/v2/runs/quote",
+    request_body = QuoteRequest,
+    security(("key" = [])),
+    responses(
+        (status = 200, body = Quote),
+        (status = 422, description = "A kind, agent or model it can't run, or a key that can't pay for it, and why.", body = Problem),
+    )
+)]
+fn quote() {}
 
 /// What a verified run can be: kinds of work, agents and models.
 #[utoipa::path(

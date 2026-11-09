@@ -19,8 +19,8 @@ use axum::routing::get;
 use axum::{Json, Router};
 use kelve_core::hosted::{
     AgentChoice, CredentialKind, EstimateView, ExampleCheckView, ExampleTaskView, HandleView,
-    HostedView, KindChoice, ModelChoice, OfferView, RunView, ScoreView, TaskSquare,
-    credential_problem, provider_name,
+    HostedView, KindChoice, ModelChoice, OfferView, Payer, QuoteIn, QuoteView, RunView, ScoreView,
+    StartIn, TaskSquare, credential_problem, provider_name,
 };
 use kelve_core::views::{HostedSignIn, ServerEvent};
 use kelve_graph_api::v2::client::Client;
@@ -347,48 +347,324 @@ fn example_of(t: v2::ExampleTask) -> ExampleTaskView {
     }
 }
 
-/// What a run can be, and every file of the person's skills as it would go.
+/// The agents and models kelve.ai offers, as the app shows them.
+fn agents_of(offer: &v2::Offer) -> Vec<AgentChoice> {
+    offer
+        .agents
+        .iter()
+        .map(|a| AgentChoice {
+            agent: a.agent.clone(),
+            name: a.name.clone(),
+            credentials: hosted::accepts([a]),
+            models: a
+                .models
+                .iter()
+                .map(|m| ModelChoice {
+                    model: m.model.clone(),
+                    name: m.name.clone(),
+                    provider: m.provider.clone(),
+                    provider_name: m.provider_name.clone(),
+                    also_paid_by: m.also_paid_by.clone(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// The ways to pay whose key or token kelve keeps.
+async fn kept_payers(app: &Shared) -> ApiResult<Vec<Payer>> {
+    Ok(hosted::kept_keys(app)
+        .await?
+        .iter()
+        .filter_map(|k| Payer::of(k.kind, &k.provider))
+        .collect())
+}
+
+/// What a run can be, each way to pay with the models it pays for, and,
+/// for each kind of work, exactly what of the person's would go: one skill
+/// of the parts that held on it.
 pub async fn offer(State(app): State<Shared>, _me: Me) -> ApiResult<Json<OfferView>> {
     let c = hosted::signed_in(&app).await?;
     let (offer, account) = tokio::join!(c.offer(), c.account());
     let (offer, account) = (offer.map_err(said)?, account.map_err(said)?);
+    let agents = agents_of(&offer);
     let accepts = hosted::accepts(&offer.agents);
-    let files = hosted::skills(&app.config.skills_dir).map_err(ApiError::internal)?;
+    let your_model = hosted::your_model(&app, agents.iter().flat_map(|a| a.models.iter()));
+    let payers =
+        kelve_core::hosted::payers(&agents, your_model.as_deref(), &kept_payers(&app).await?);
+    let mut kinds = Vec::new();
+    for k in offer.kinds {
+        let files = hosted::run_files(&app, &k.kind).await?;
+        let parts = u32::try_from(
+            files
+                .iter()
+                .map(|f| String::from_utf8_lossy(&f.bytes).matches("\n### ").count())
+                .sum::<usize>(),
+        )
+        .unwrap_or(u32::MAX);
+        kinds.push(KindChoice {
+            preview: files
+                .iter()
+                .map(|f| String::from_utf8_lossy(&f.bytes).into_owned())
+                .collect(),
+            skills: hosted::listed(&files),
+            digest: hosted::digest_of(&files),
+            parts,
+            kind: k.kind,
+            name: k.name,
+            about: k.about,
+            tasks: k.tasks,
+            examples: k.examples.into_iter().map(example_of).collect(),
+        });
+    }
     Ok(Json(OfferView {
-        kinds: offer
-            .kinds
-            .into_iter()
-            .map(|k| KindChoice {
-                kind: k.kind,
-                name: k.name,
-                about: k.about,
-                tasks: k.tasks,
-                examples: k.examples.into_iter().map(example_of).collect(),
-            })
-            .collect(),
-        agents: offer
-            .agents
-            .into_iter()
-            .map(|a| AgentChoice {
-                agent: a.agent,
-                name: a.name,
-                models: a
-                    .models
-                    .into_iter()
-                    .map(|m| ModelChoice {
-                        model: m.model,
-                        name: m.name,
-                        provider: m.provider,
-                        provider_name: m.provider_name,
-                    })
-                    .collect(),
-            })
-            .collect(),
-        skills: hosted::listed(&files),
-        digest: hosted::digest_of(&files),
+        kinds,
+        agents,
+        payers,
         runs: hosted::runs_left(&account.runs),
         accepts,
     }))
+}
+
+/// The agent and model asked for, as kelve.ai offers them, and whether the
+/// way to pay chosen pays for them.
+fn chosen<'a>(
+    offer: &'a v2::Offer,
+    kind: &str,
+    agent: &str,
+    model: &str,
+    payer: Payer,
+) -> ApiResult<(&'a v2::KindOffer, &'a v2::AgentOffer, &'a v2::ModelOffer)> {
+    let k = offer.kinds.iter().find(|k| k.kind == kind);
+    let a = offer.agents.iter().find(|a| a.agent == agent);
+    let m = a.and_then(|a| a.models.iter().find(|m| m.model == model));
+    let (Some(k), Some(a), Some(m)) = (k, a, m) else {
+        return Err(ApiError::bad_request(
+            "kelve.ai doesn’t run that kind of work, agent or model. Choose from what it offers.",
+        ));
+    };
+    let agents = agents_of(&v2::Offer {
+        kinds: Vec::new(),
+        agents: vec![a.clone()],
+    });
+    let pays = agents
+        .first()
+        .and_then(|a| {
+            a.models
+                .iter()
+                .find(|x| x.model == m.model)
+                .map(|x| payer.pays(a, x))
+        })
+        .unwrap_or(false);
+    if !pays {
+        return Err(ApiError::bad_request(format!(
+            "{} can’t pay for {} in {}. Choose another way to pay, or another model.",
+            payer_said(payer),
+            m.name,
+            a.name
+        )));
+    }
+    Ok((k, a, m))
+}
+
+/// A way to pay, as an error says it: "Your Claude subscription", "An
+/// OpenRouter key".
+fn payer_said(p: Payer) -> String {
+    match p {
+        Payer::Subscription => "Your Claude subscription".into(),
+        p => format!("An {} key", provider_name(p.provider())).replace("An Google", "A Google"),
+    }
+}
+
+/// Who pays, as kelve.ai is told: none when it's the model's provider.
+fn paid_by(payer: Payer, model: &v2::ModelOffer) -> Option<String> {
+    (payer.credential() == CredentialKind::ApiKey && payer.provider() != model.provider)
+        .then(|| payer.provider().to_string())
+}
+
+/// What a run would take, before anything of the person's goes: what the
+/// run's step shows as its cost.
+pub async fn quote(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(ask): Json<QuoteIn>,
+) -> ApiResult<Json<QuoteView>> {
+    let c = hosted::signed_in(&app).await?;
+    let offer = c.offer().await.map_err(said)?;
+    let (k, a, m) = chosen(&offer, &ask.kind, &ask.agent, &ask.model, ask.payer)?;
+    let q = c
+        .quote(&v2::QuoteRequest {
+            kind: k.kind.clone(),
+            agent: a.agent.clone(),
+            model: m.model.clone(),
+            credential: ask.payer.credential().into(),
+            paid_by: paid_by(ask.payer, m),
+        })
+        .await
+        .map_err(said)?;
+    // A service that doesn't know this way to pay quotes the model's own
+    // provider: say so, rather than a cost on a key that won't pay.
+    if q.provider != ask.payer.provider() {
+        return Err(ApiError::bad_request(format!(
+            "kelve.ai can’t run {} on {} yet. Choose another way to pay.",
+            m.name,
+            payer_said(ask.payer)
+                .to_lowercase()
+                .replacen("your claude", "your Claude", 1)
+        )));
+    }
+    Ok(Json(QuoteView {
+        kind_name: k.name.clone(),
+        agent_name: a.name.clone(),
+        model_name: m.name.clone(),
+        tasks: q.tasks,
+        runs_per_task: q.runs_per_task,
+        minutes: q.minutes,
+        payer: ask.payer,
+        provider_name: q.provider_name,
+        dollars: q.dollars,
+        agent_runs: q.tasks.saturating_mul(q.runs_per_task),
+        runs_left: q.runs_left,
+    }))
+}
+
+/// Starts a verified run from the run's step, in one go: what was shown
+/// goes (`digest`), estimated, then confirmed with the person's key or
+/// token, which kelve then keeps sealed. If it can't start, the estimate
+/// is dropped, and kelve.ai deletes what it was sent.
+pub async fn start(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(ask): Json<StartIn>,
+) -> ApiResult<Json<RunView>> {
+    let c = hosted::signed_in(&app).await?;
+    let offer = c.offer().await.map_err(said)?;
+    let (kind, agent, model) = chosen(&offer, &ask.kind, &ask.agent, &ask.model, ask.payer)?;
+    let credential = ask.payer.credential();
+    let provider = ask.payer.provider();
+    let pasted = ask
+        .key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(str::to_string);
+    if let Some(problem) = pasted
+        .as_deref()
+        .and_then(|k| credential_problem(credential, k))
+    {
+        return Err(ApiError::bad_request(problem).with(serde_json::json!({ "key": true })));
+    }
+    let key = match &pasted {
+        Some(k) => k.clone(),
+        None => hosted::provider_key(&app, provider, credential)
+            .await?
+            .ok_or_else(|| {
+                ApiError::bad_request(format!(
+                    "Paste your {} to start the run.",
+                    called(credential, provider)
+                ))
+                .with(serde_json::json!({ "key": true }))
+            })?,
+    };
+    let files = hosted::run_files(&app, &kind.kind).await?;
+    if files.is_empty() {
+        return Err(ApiError::bad_request(format!(
+            "None of your parts hold on {} yet, so there’s nothing to score. Teach your agent, and come back when three hold.",
+            kind.name
+        )));
+    }
+    if hosted::digest_of(&files) != ask.digest {
+        return Err(ApiError::bad_request(
+            "What would go changed since you looked. Look again, then start the run.",
+        ));
+    }
+    let skills = tar::write(&files).map_err(ApiError::bad_request)?;
+    let e = c
+        .estimate_paying(
+            &kind.kind,
+            &agent.agent,
+            &model.model,
+            &skills,
+            credential.into(),
+            paid_by(ask.payer, model).as_deref(),
+        )
+        .await
+        .map_err(said)?;
+    let drop = |why: ApiError| {
+        let c = c.clone();
+        let run = e.run.clone();
+        async move {
+            if let Err(e) = c.cancel(&run).await {
+                tracing::info!(error = %e, "couldn't drop an estimate that didn't start");
+            }
+            Err(why)
+        }
+    };
+    if e.provider != provider {
+        return drop(ApiError::bad_request(format!(
+            "kelve.ai can’t run {} on that key yet. Choose another way to pay.",
+            model.name
+        )))
+        .await;
+    }
+    tracing::info!(kind = %e.kind, model = %e.model, "sent the parts that held to kelve.ai for a run");
+    let run = kelve_store::hosted::Run {
+        id: e.run.clone(),
+        kind: kind.kind.clone(),
+        kind_name: kind.name.clone(),
+        agent: agent.agent.clone(),
+        agent_name: agent.name.clone(),
+        model: model.model.clone(),
+        model_name: model.name.clone(),
+        provider: e.provider.clone(),
+        provider_name: e.provider_name.clone(),
+        state: "estimated".into(),
+        score: None,
+        score_view: None,
+        at: 0,
+    };
+    {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::hosted::add(&mut conn, &run).await?;
+    }
+    let status = match c.confirm_paying(&e.run, &key, credential.into()).await {
+        Ok(s) => s,
+        Err(v2::client::Error::Refused { status: 422, said }) => {
+            return drop(ApiError::bad_request(said).with(serde_json::json!({ "key": true })))
+                .await;
+        }
+        Err(e) => return drop(said(e)).await,
+    };
+    if let Some(k) = &pasted {
+        hosted::keep_provider_key(&app, provider, credential, Some(k)).await?;
+    }
+    tracing::info!(run = %e.run, "started a verified run the person asked for");
+    crate::counts::count(&app, "scores.started").await;
+    app.publish(ServerEvent::Settings);
+    Ok(Json(run_view(&app, &c, &run, status).await?))
+}
+
+/// A score's image, as a PNG, for the person to copy or save: the one its
+/// page's link shows in a feed.
+pub async fn score_image(
+    State(app): State<Shared>,
+    _me: Me,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let c = hosted::signed_in(&app).await?;
+    let png = c
+        .score_image(&id)
+        .await
+        .map_err(said)?
+        .ok_or_else(|| ApiError::not_found("kelve.ai has no such score of yours."))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        png,
+    )
+        .into_response())
 }
 
 #[derive(Debug, Deserialize)]
@@ -424,11 +700,12 @@ pub async fn estimate(
             "kelve.ai doesn’t run that kind of work, agent or model. Choose from what it offers.",
         ));
     };
-    let files = hosted::skills(&app.config.skills_dir).map_err(ApiError::internal)?;
+    let files = hosted::run_files(&app, &kind.kind).await?;
     if files.is_empty() {
-        return Err(ApiError::bad_request(
-            "Your agent has no skills yet, so there’s nothing to score. Work with it for a while, then try again.",
-        ));
+        return Err(ApiError::bad_request(format!(
+            "None of your parts hold on {} yet, so there’s nothing to score. Teach your agent, and come back when three hold.",
+            kind.name
+        )));
     }
     // Every file shown before it goes: what goes is what was shown.
     if hosted::digest_of(&files) != ask.digest {
@@ -466,10 +743,11 @@ pub async fn estimate(
             &model.model,
             &skills,
             paying.into(),
+            None,
         )
         .await
         .map_err(said)?;
-    tracing::info!(kind = %e.kind, model = %e.model, files = files.len(), "sent the person's skills to kelve.ai for an estimate");
+    tracing::info!(kind = %e.kind, model = %e.model, "sent the parts that held to kelve.ai for an estimate");
     {
         let mut conn = app.db.acquire().await?;
         kelve_store::hosted::add(

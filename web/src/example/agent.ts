@@ -2,7 +2,7 @@
 // party hat it drew, what it knows, Fits you, and its settings (boards
 // YourAgent, Customise and Settings).
 
-import type { AgentSettings, CharacterView, DrawingView, DrawnPart, FirstSkillView, YourAgentView } from '../api/types'
+import type { AgentSettings, CharacterView, DrawingView, DrawnPart, FirstSkillView, SkillTrack, YourAgentView } from '../api/types'
 
 const AT = '2026-11-02T10:00:00Z'
 
@@ -41,8 +41,18 @@ export const EXAMPLE_FIRST: FirstSkillView = {
   hasTasks: true, better: 0, tasks: 0, run: null,
 }
 
+/** A skill's track, as the server draws it (`core::first_skill::track_line`). */
+function track(skill: string, title: string, holds: number, scored = false, work: string | null = skill): SkillTrack {
+  const hold = holds === 0 ? 'None hold yet.' : holds === 1 ? '1 part holds.' : `${holds} parts hold.`
+  const more = Math.max(0, 3 - holds)
+  const line = !work ? hold : scored ? hold.slice(0, -1) : more === 0 ? `${hold} Ready for a verified score.` : holds === 0 ? `${hold} ${more} for a verified score.` : `${hold} ${more} more for a verified score.`
+  return { skill, title, work, holds, needs: 3, ready: !!work && holds >= 3, scored, line }
+}
+
 export const EXAMPLE_AGENT: YourAgentView = {
   character: EXAMPLE_CHARACTER,
+  tracks: [track('rust', 'Rust', 3, true), track('sql', 'SQL', 3, true), track('python', 'Python', 1)],
+  person: 'Sam',
   knows: [
     { name: 'everywhere', title: 'Everywhere', kind: 'like', parts: parts('wwwwwzn') },
     { name: 'rust', title: 'Rust', kind: 'like', parts: parts('wcwnwf') },
@@ -75,3 +85,25 @@ export const EXAMPLE_DRAWINGS: DrawingView[] = [
   { id: 'd2', asked: 'a cat with a bell', state: 'waiting', made: null, why: null, at: AT },
   { id: 'd1', asked: 'a party hat', state: 'done', made: 'made-party', why: null, at: AT },
 ]
+
+/** Sam's agent as Your agent shows it in each of the board's states (LoopYourAgent), by the example's `as`. */
+export function exampleAgent(as: string | null): YourAgentView {
+  const named: CharacterView = { ...EXAMPLE_CHARACTER, name: 'Ferris', named: true }
+  switch (as) {
+    case 'new':
+      return { ...EXAMPLE_AGENT, character: EXAMPLE_CHARACTER, tracks: [track('rust', 'Rust', 0)] }
+    case 'one-holds':
+      return { ...EXAMPLE_AGENT, character: named, tracks: [track('rust', 'Rust', 1), track('sql', 'SQL', 1)] }
+    case 'three-hold':
+    case 'pays-subscription':
+    case 'pays-openai':
+    case 'pays-openrouter':
+    case 'filtering':
+    case 'running':
+      return { ...EXAMPLE_AGENT, character: named, tracks: [track('rust', 'Rust', 3), track('sql', 'SQL', 1)] }
+    case 'score':
+      return { ...EXAMPLE_AGENT, character: named, tracks: [track('rust', 'Rust', 3, true), track('sql', 'SQL', 1)] }
+    default:
+      return { ...EXAMPLE_AGENT, character: named }
+  }
+}

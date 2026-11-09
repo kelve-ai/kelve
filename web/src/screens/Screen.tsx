@@ -12,7 +12,6 @@ import { YourAgent } from './agent/YourAgent'
 import { AccountSection } from './hosted/Account'
 import { Address } from './hosted/Address'
 import { Run } from './hosted/Run'
-import { RunSetup } from './hosted/RunSetup'
 import { isSkillsRoute, SkillsScreens } from './Skills'
 import { Debrief } from './Debrief'
 import { Home } from './Home'
@@ -84,7 +83,7 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
         ) : route.screen === 'address' ? (
           <Address example={example} />
         ) : route.screen === 'score-new' ? (
-          <RunSetup example={example} />
+          <YourAgent example={example} start />
         ) : route.screen === 'score' ? (
           <Run id={route.id} example={example} />
         ) : (

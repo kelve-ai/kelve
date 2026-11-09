@@ -5,19 +5,19 @@
 //! and, once a run first needs it, the person's own key for the model's
 //! provider, which goes nowhere but a run's confirm.
 //!
-//! What leaves: the person's skills, for a run they asked for, with
-//! secrets and paths stripped and shown to them first; a score, when they
-//! share it; their agent's character and name, for their page, when they
-//! publish it. Nothing else.
+//! What leaves: for a run they asked for, the parts of their skills that
+//! held on that kind of work, as one skill, with secrets and paths stripped
+//! and shown to them first; a score, when they share it; their agent's
+//! character and name, for their page, when they publish it. Nothing else.
 
-use std::path::Path;
 use std::time::Duration;
 
 use kelve_core::character::{Draw, Look, Move};
 use kelve_core::hosted::{
-    CredentialKind, HostedView, ProviderKey, RunState, RunsLeft, ScoreBasis, ScoreView,
-    SkillFileView, for_sending, provider_name,
+    CredentialKind, HostedView, ModelChoice, ProviderKey, RunState, RunsLeft, ScoreBasis,
+    ScoreView, SkillFileView, provider_name,
 };
+use kelve_core::skills::work::WorkKind;
 use kelve_core::views::{ScoreSquare, ServerEvent};
 use kelve_graph_api::v2::client::{Client, Error};
 use kelve_graph_api::v2::{self as v2, tar};
@@ -486,6 +486,11 @@ pub fn score_view(s: &v2::Score) -> ScoreView {
     ScoreView {
         id: s.id.clone(),
         run: s.run.clone(),
+        kind: r.kind.clone(),
+        agent: r.agent.clone(),
+        model: r.model.clone(),
+        percent: r.gain.round() as i32,
+        bank_said: kelve_core::hosted::bank_said(&r.kind_name, &r.bank),
         link: s.link.clone(),
         shown: s.published,
         kind_name: r.kind_name.clone(),
@@ -528,50 +533,45 @@ pub fn score_view(s: &v2::Score) -> ScoreView {
 
 // ---------------------------------------------------------------- the skills that go
 
-/// Every file of the person's own skills, as it would go to a verified
-/// run: each skill folder whole, text files only, every secret and path
-/// on their computer taken out. A project's skills stay with the project.
-pub fn skills(dir: &Path) -> std::io::Result<Vec<tar::File>> {
-    let mut files = Vec::new();
-    for skill in crate::skills_home::list(dir)? {
-        walk(&skill.dir, &skill.name, &mut files)?;
+/// What goes to a verified run on a kind of work: one skill, named for the
+/// kind, of the person's parts that held on it, whichever skill they're in
+/// (`core::hosted::run_skill`), secrets and paths taken out. Nothing when
+/// none hold, or kelve doesn't know the kind.
+pub async fn run_files(app: &Shared, kind: &str) -> ApiResult<Vec<tar::File>> {
+    let Some(kind) = WorkKind::of(kind) else {
+        return Ok(Vec::new());
+    };
+    let parts = crate::your_agent::held_parts(app, kind).await?;
+    if parts.is_empty() {
+        return Ok(Vec::new());
     }
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(files)
+    let (path, text) = kelve_core::hosted::run_skill(kind, &parts);
+    Ok(vec![tar::File {
+        path,
+        bytes: text.into_bytes(),
+    }])
 }
 
-fn walk(dir: &Path, at: &str, files: &mut Vec<tar::File>) -> std::io::Result<()> {
-    let mut entries: Vec<_> = std::fs::read_dir(dir)?.filter_map(Result::ok).collect();
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
-            continue;
-        };
-        if name.starts_with('.') {
-            continue;
-        }
-        let path = format!("{at}/{name}");
-        // Never a link: it could lead anywhere on the computer.
-        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
-            continue;
-        };
-        if meta.is_dir() {
-            walk(&entry.path(), &path, files)?;
-            continue;
-        }
-        if !meta.is_file() || meta.len() > kelve_core::hosted::MOST_FILE as u64 || !tar::fit(&path)
-        {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(entry.path()) else {
-            continue;
-        };
-        files.push(tar::File {
-            path,
-            bytes: for_sending(&text).into_bytes(),
-        });
-    }
-    Ok(())
+/// The model the person's own agent runs on, as its own settings name it,
+/// among those offered: Claude Code's first, then Codex's and Gemini
+/// CLI's, of the agents kelve's hook is in. Read, never changed.
+pub fn your_model<'a>(
+    app: &App,
+    models: impl IntoIterator<Item = &'a ModelChoice> + Clone,
+) -> Option<String> {
+    use kelve_core::hook::Agent;
+    let home = &app.config.agents_home;
+    let claude = &app.config.claude_dir;
+    [
+        (Agent::Claude, claude.join("settings.json")),
+        (Agent::Codex, home.join(".codex/config.toml")),
+        (Agent::Gemini, home.join(".gemini/settings.json")),
+    ]
+    .into_iter()
+    .filter(|(agent, _)| crate::hooks::installed(*agent, home, claude))
+    .filter_map(|(_, file)| std::fs::read_to_string(file).ok())
+    .filter_map(|text| kelve_core::hosted::settings_model(&text))
+    .find_map(|named| kelve_core::hosted::yours(&named, models.clone()))
 }
 
 /// What goes, file by file, as the app lists it.
@@ -641,38 +641,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_file_of_every_skill_goes_with_secrets_and_paths_out() {
-        let dir = std::env::temp_dir().join(format!("kelve-hosted-{}", crate::crypto::token()));
-        let skill = dir.join("rust");
-        std::fs::create_dir_all(skill.join("references")).unwrap();
-        std::fs::write(
-            skill.join("SKILL.md"),
-            "---\nname: rust\n---\nSee /Users/sam/notes.md\n",
-        )
-        .unwrap();
-        std::fs::write(
-            skill.join("references/errors.md"),
-            "key: ghp_abcdefghijklmnopqrstuvwxyz0123456789\n",
-        )
-        .unwrap();
-        std::fs::write(skill.join(".hidden"), "no").unwrap();
-        std::fs::write(skill.join("logo.png"), [0xff, 0xfe, 0x00]).unwrap();
-        // A folder with no SKILL.md isn't a skill.
-        std::fs::create_dir_all(dir.join("loose")).unwrap();
-        std::fs::write(dir.join("loose/x.md"), "x").unwrap();
-        #[cfg(unix)]
-        std::os::unix::fs::symlink("/etc/hosts", skill.join("hosts")).unwrap();
-
-        let files = skills(&dir).unwrap();
-        let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
-        assert_eq!(paths, ["rust/SKILL.md", "rust/references/errors.md"]);
-        let all: String = files
-            .iter()
-            .map(|f| String::from_utf8_lossy(&f.bytes).to_string())
-            .collect();
-        assert!(!all.contains("/Users/sam"), "{all}");
-        assert!(!all.contains("ghp_abc"), "{all}");
+    fn a_run_takes_one_skill_that_fits_a_tar() {
+        use kelve_core::hosted::HeldPart;
+        use kelve_core::skills::SectionKind;
+        let (path, text) = kelve_core::hosted::run_skill(
+            WorkKind::Rust,
+            &[HeldPart {
+                section: SectionKind::HowYouLikeIt,
+                heading: "Errors are one enum".into(),
+                body: "key: ghp_abcdefghijklmnopqrstuvwxyz0123456789".into(),
+            }],
+        );
+        assert!(tar::fit(&path));
+        assert!(!text.contains("ghp_abc"), "{text}");
+        let files = vec![tar::File {
+            path,
+            bytes: text.into_bytes(),
+        }];
         assert!(tar::read(&tar::write(&files).unwrap()).is_ok());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

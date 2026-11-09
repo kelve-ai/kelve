@@ -27,8 +27,9 @@ struct Kelve {
 
 impl Kelve {
     /// A kelve beside the stand-in service, its person's skills in a
-    /// folder of their own: one with a secret and a path in it, and the
-    /// one the stand-in's runs come out better with.
+    /// folder of their own: Rust, with a path in a part and a secret beside
+    /// it, two parts that hold, one the stand-in's runs come out better
+    /// with, and one not checked; and a skill of another kind.
     async fn new() -> Kelve {
         let graph = StandIn::start().await.unwrap();
         let mut config = test_config();
@@ -38,7 +39,7 @@ impl Kelve {
         std::fs::create_dir_all(skills.join("standin-expert")).unwrap();
         std::fs::write(
             skills.join("rust/SKILL.md"),
-            "---\nname: rust\ndescription: How you like Rust.\n---\n# Rust\n\nNotes in /Users/sam/acme/notes.md\n",
+            "---\nname: rust\ndescription: How you like Rust. Use when writing Rust.\n---\n# Rust\n\n## How you like it\n\n### Errors are one enum\n\nNotes in /Users/sam/acme/notes.md\n\n### standin-expert\n\nDo it the expert's way.\n\n### Not checked yet\n\nNothing shows it holds.\n",
         )
         .unwrap();
         std::fs::write(
@@ -60,6 +61,25 @@ impl Kelve {
             keep.lock().unwrap().push(link.to_string());
             false
         }));
+        // Its skills, as kelve reads them, and the two parts that hold.
+        kelve_server::skills_sync::sync(&app).await.unwrap();
+        {
+            let mut conn = app.db.acquire().await.unwrap();
+            let rust = kelve_store::skills::like_for(&mut conn, "rust")
+                .await
+                .unwrap()
+                .expect("the rust skill");
+            for p in kelve_store::skills::parts(&mut conn, rust.id, false)
+                .await
+                .unwrap()
+            {
+                if p.heading != "Not checked yet" {
+                    kelve_store::skills::checked(&mut conn, p.id, "works", None, None)
+                        .await
+                        .unwrap();
+                }
+            }
+        }
         let router = kelve_server::router(app.clone());
         let mut k = Kelve {
             app,
@@ -261,28 +281,53 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     assert_eq!(account["page"], "https://kelve.ai/@sam");
     assert_eq!(account["public"], false, "nothing is public yet");
 
-    // What goes, shown before it goes: every file of every skill.
+    // What goes, shown before it goes: one skill, of the parts that held
+    // on Rust, paths out. Not the part that isn't checked, nor the
+    // references, nor any other skill.
     let offer = k.json("GET", "/api/hosted/offer", None).await;
-    assert_eq!(offer["kinds"][0]["kind"], "rust");
-    let paths: Vec<&str> = offer["skills"]
+    let rust = &offer["kinds"][0];
+    assert_eq!(rust["kind"], "rust");
+    let paths: Vec<&str> = rust["skills"]
         .as_array()
         .unwrap()
         .iter()
         .map(|f| f["path"].as_str().unwrap())
         .collect();
+    assert_eq!(paths, ["rust/SKILL.md"]);
+    assert_eq!(rust["parts"], 2);
+    let goes = rust["preview"].as_str().unwrap();
+    assert!(
+        goes.contains("### Errors are one enum") && goes.contains("### standin-expert"),
+        "{goes}"
+    );
+    assert!(
+        !goes.contains("Not checked yet") && !goes.contains("/Users/sam"),
+        "{goes}"
+    );
+    assert!(goes.contains("[path]"), "{goes}");
+    assert_eq!(offer["kinds"][1]["parts"], 0, "nothing held on Words");
+    // Every way to pay, with what it pays for.
+    let payers: Vec<&str> = offer["payers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["payer"].as_str().unwrap())
+        .collect();
     assert_eq!(
-        paths,
+        payers,
         [
-            "rust/SKILL.md",
-            "rust/references/errors.md",
-            "standin-expert/SKILL.md"
+            "subscription",
+            "anthropic",
+            "openAi",
+            "google",
+            "openRouter"
         ]
     );
 
     // The skills leave at the estimate, so what goes is what was shown:
     // without the offer's digest, or after a skill changed, nothing goes
     // until they look again.
-    let digest = offer["digest"].as_str().unwrap().to_string();
+    let digest = offer["kinds"][0]["digest"].as_str().unwrap().to_string();
     assert_eq!(digest.len(), 64);
     let (status, said) = k
         .refused(
@@ -298,7 +343,7 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     );
     std::fs::write(
         k.app.config.skills_dir.join("rust/SKILL.md"),
-        "---\nname: rust\ndescription: How you like Rust.\n---\n# Rust\n\nErrors are one enum.\n",
+        "---\nname: rust\ndescription: How you like Rust. Use when writing Rust.\n---\n# Rust\n\n## How you like it\n\n### Errors are one enum\n\nOne enum, with a message for each.\n\n### standin-expert\n\nDo it the expert's way.\n",
     )
     .unwrap();
     let (_, said) = k
@@ -313,7 +358,7 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
         "Your skills changed since you looked; look again."
     );
     let offer = k.json("GET", "/api/hosted/offer", None).await;
-    let digest = offer["digest"].as_str().unwrap().to_string();
+    let digest = offer["kinds"][0]["digest"].as_str().unwrap().to_string();
 
     // Estimated for what pays: with nothing chosen and nothing kept, the
     // first the agent takes, a subscription here; then for an API key,
@@ -333,7 +378,7 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     assert_eq!(e["agentRuns"], 36);
     // A service run locally takes a Claude subscription too.
     assert_eq!(e["accepts"], json!(["subscription", "apiKey"]));
-    assert_eq!(e["skills"].as_array().unwrap().len(), 3);
+    assert_eq!(e["skills"].as_array().unwrap().len(), 1);
 
     // The provider's key: asked for the first time, and turned away when
     // the provider won't take it, then kept, sealed, once a run starts.
@@ -453,6 +498,31 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     );
     let scores = k.json("GET", "/api/hosted/scores", None).await;
     assert_eq!(scores[0]["shown"], true);
+    // Each score says its model, and its gain as a percentage.
+    assert_eq!(scores[0]["model"], "claude-sonnet-5-6");
+    assert_eq!(scores[0]["kind"], "rust");
+    assert_eq!(scores[0]["percent"], 15);
+    assert_eq!(scores[0]["bankSaid"], "kelve Rust tasks v1");
+    // Its image, to copy or save.
+    let (status, png, _) = k
+        .call(
+            "GET",
+            &format!("/api/hosted/scores/{sid}/image"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(png.starts_with(b"\x89PNG"));
+    let (status, _, _) = k
+        .call(
+            "GET",
+            &format!("/api/hosted/scores/{sid}/image"),
+            None,
+            true,
+        )
+        .await;
+    assert!(status.is_client_error(), "never the command line");
 
     // Published: the page goes up, with the agent's character, and shows
     // the scores shared.
@@ -498,6 +568,82 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     assert_eq!(gone["signedIn"], false);
     assert_eq!(k.graph.hosted.page(TOKEN), None);
     assert_eq!(k.sealed("keys.hosted").await, None);
+}
+
+#[tokio::test]
+async fn a_run_starts_in_one_go_from_what_pays_then_the_model() {
+    let k = Kelve::new().await;
+    k.sign_in().await;
+    let offer = k.json("GET", "/api/hosted/offer", None).await;
+    let digest = offer["kinds"][0]["digest"].as_str().unwrap().to_string();
+    let openrouter = offer["payers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["payer"] == "openRouter")
+        .unwrap();
+    assert_eq!(openrouter["kept"], false);
+    let models: Vec<&str> = openrouter["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["model"].as_str().unwrap())
+        .collect();
+    assert!(models.contains(&"claude-opus-5-5") && models.contains(&"qwen/qwen4-coder"));
+
+    // What it costs comes first, before anything goes.
+    let ask = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-opus-5-5", "payer": "openRouter" });
+    let quote = k.json("POST", "/api/hosted/runs/quote", Some(ask)).await;
+    assert_eq!(quote["providerName"], "OpenRouter");
+    assert_eq!(quote["dollars"], 120.0);
+    assert_eq!(quote["agentRuns"], 36);
+    // A way to pay that can't pay for that model says so.
+    let ask = json!({ "kind": "rust", "agent": "opencode", "model": "qwen/qwen4-coder", "payer": "anthropic" });
+    let (status, said) = k.refused("POST", "/api/hosted/runs/quote", Some(ask)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        said["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("An Anthropic key can’t pay"),
+        "{said}"
+    );
+
+    // Started in one go: no key, then a key, kept sealed for OpenRouter.
+    let start = |key: Option<&str>| json!({ "kind": "rust", "agent": "claude-code", "model": "claude-opus-5-5", "payer": "openRouter", "key": key, "digest": digest });
+    let (_, said) = k
+        .refused("POST", "/api/hosted/runs/start", Some(start(None)))
+        .await;
+    assert_eq!(said["error"], "Paste your OpenRouter key to start the run.");
+    assert_eq!(said["key"], true);
+    let (_, said) = k
+        .refused(
+            "POST",
+            "/api/hosted/runs/start",
+            Some(start(Some("sk-or-not-a-test"))),
+        )
+        .await;
+    assert!(
+        said["error"]
+            .as_str()
+            .unwrap()
+            .contains("didn’t accept that key"),
+        "{said}"
+    );
+    assert_eq!(said["key"], true);
+    assert_eq!(k.sealed("keys.provider.openrouter").await, None);
+    let run = k
+        .json(
+            "POST",
+            "/api/hosted/runs/start",
+            Some(start(Some("sk-test-or"))),
+        )
+        .await;
+    assert_eq!(run["state"], "queued");
+    assert_eq!(run["modelName"], "Opus 5.5");
+    assert!(k.sealed("keys.provider.openrouter").await.is_some());
+    let account = k.json("GET", "/api/hosted", None).await;
+    assert_eq!(account["going"], run["run"]);
 }
 
 #[tokio::test]

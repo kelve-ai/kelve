@@ -8,4 +8,8 @@ name: string,
 /**
  * Whose key pays for it: `anthropic`.
  */
-provider: string, providerName: string, };
+provider: string, providerName: string, 
+/**
+ * Whose keys pay for it besides its provider's: `openrouter`.
+ */
+alsoPaidBy: Array<string>, };

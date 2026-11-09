@@ -1668,12 +1668,49 @@ pub struct AgentSettingsIn {
     pub disconnect: Option<String>,
 }
 
+/// A skill's way to a verified score, as home and Your agent draw it: its
+/// parts that hold, out of the three a score takes. One view, so both say
+/// the same. Only a skill for a kind of work kelve.ai has verified tasks
+/// for has a track; any other shows what holds, and no track.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SkillTrack {
+    /// The skill, by name: `rust`.
+    pub skill: String,
+    /// As people read it: "Rust".
+    pub title: String,
+    /// The kind of work its verified tasks are in, `rust`, when kelve.ai
+    /// has tasks for it: then it has a track.
+    pub work: Option<String>,
+    /// Its parts that hold: checked to change what the agent does, or
+    /// followed in the person's own work. For a track, every part that held
+    /// on its kind of work, whichever skill it's in: what a verified run
+    /// takes.
+    pub holds: u32,
+    /// How many hold for a verified score: 3.
+    pub needs: u32,
+    /// Whether enough hold for a verified score, and there are tasks for one.
+    pub ready: bool,
+    /// Whether it has a verified score already.
+    pub scored: bool,
+    /// What it says beside the track: "1 part holds. 2 more for a verified
+    /// score."
+    pub line: String,
+}
+
 /// Your agent: its character, what it knows, and how it scores.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct YourAgentView {
     pub character: CharacterView,
+    /// Each of the person's own skills on its way to a verified score: those
+    /// with a track first, the closest to a score first.
+    pub tracks: Vec<SkillTrack>,
+    /// The person's first name, as their git config has it: the address
+    /// their agent's page is offered at, `kelve.ai/@nathan`.
+    pub person: Option<String>,
     /// A row for each skill: a square for each part, by what its check found.
     pub knows: Vec<KnowsRow>,
     /// What it's getting better at first, and how far along that is.

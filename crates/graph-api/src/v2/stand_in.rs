@@ -24,15 +24,16 @@ use serde::Deserialize;
 
 use super::{
     Account, Allowance, Character, Credential, Deleted, Estimate, HandleAsk, HandleCheck,
-    ModelOffer, NO_RUNS_LEFT, PageSettings, Paused, RunRequest, RunResult, RunState, RunStatus,
-    Score, ScoredOn, Scores, SignedIn, SkillFile, TaskProgress, TaskState, Verdict, handle,
+    ModelOffer, NO_RUNS_LEFT, PageSettings, Paused, Quote, QuoteRequest, RunRequest, RunResult,
+    RunState, RunStatus, Score, ScoredOn, Scores, SignedIn, SkillFile, TaskProgress, TaskState,
+    Verdict, handle,
 };
 use crate::{Problem, SignInCode, pkce_challenge};
 
 /// The account the stand-in knows, as version 1's does.
 pub const KEY: &str = crate::stand_in::TOKEN;
 
-pub use super::sample::{EXPERT, takes_key, the_offer};
+pub use super::sample::{EXPERT, expert, provider_name, takes_key, the_offer};
 
 /// Where its pages would be.
 const SITE: &str = "https://kelve.ai";
@@ -116,7 +117,9 @@ impl Hosted {
             .route("/v2/handles/check", post(check_handle))
             .route("/v2/scores", get(scores))
             .route("/v2/scores/{id}/published", put(publish).delete(unpublish))
+            .route("/v2/scores/{id}/image", get(image))
             .route("/v2/runs/offer", get(offer))
+            .route("/v2/runs/quote", post(quote))
             .route("/v2/runs", post(estimate))
             .route("/v2/runs/{id}", get(status).delete(cancel))
             .route("/v2/runs/{id}/confirm", post(confirm))
@@ -516,6 +519,93 @@ async fn offer(State(held): Shared, headers: HeaderMap) -> Response {
     }
 }
 
+/// A score's image, for its owner, shared or not.
+async fn image(State(held): Shared, headers: HeaderMap, Path(id): Path<String>) -> Response {
+    let held = lock(&held);
+    let Some(key) = key_of(&held, &headers) else {
+        return signed_out();
+    };
+    let mine = held
+        .accounts
+        .get(&key)
+        .is_some_and(|a| a.scores.iter().any(|s| s.id == id));
+    if !mine {
+        return problem(
+            StatusCode::NOT_FOUND,
+            "No such score",
+            "You have no such score.",
+        );
+    }
+    (
+        [(axum::http::header::CONTENT_TYPE, "image/png")],
+        super::sample::IMAGE,
+    )
+        .into_response()
+}
+
+/// Who pays for a run on a model: its provider, or one that also sells it,
+/// when that's asked for and does. None when the one asked for doesn't.
+fn payer(m: &ModelOffer, paid_by: Option<&str>) -> Option<(String, String)> {
+    let p = paid_by.unwrap_or(&m.provider);
+    m.paid_by(p).then(|| (p.to_string(), provider_name(p)))
+}
+
+/// What a run would cost, before any skills go: as an estimate says it.
+fn costs(subscription: bool, model: &str) -> f64 {
+    match (subscription, model.contains("opus")) {
+        (true, _) => 0.0,
+        (false, true) => 120.0,
+        (false, false) => 60.0,
+    }
+}
+
+fn not_paid() -> Response {
+    problem(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "Not on offer",
+        "That key can’t pay for a run on this model. Choose another way to pay, or another model.",
+    )
+}
+
+async fn quote(State(held): Shared, headers: HeaderMap, Json(ask): Json<QuoteRequest>) -> Response {
+    let held = lock(&held);
+    let Some(key) = key_of(&held, &headers) else {
+        return signed_out();
+    };
+    let Some((_, _, _, tasks, _)) = names(&ask.kind, &ask.agent, &ask.model) else {
+        return problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Not on offer",
+            "kelve.ai doesn’t run that kind of work, agent or model. Choose from what it offers.",
+        );
+    };
+    let Some(m) = model_offer(&ask.agent, &ask.model) else {
+        return no_run();
+    };
+    let subscription = ask.credential == Credential::Subscription;
+    if !pays_with(&ask.agent, ask.credential) {
+        return not_paid();
+    }
+    let Some((provider, provider_name)) = payer(&m, ask.paid_by.as_deref()) else {
+        return not_paid();
+    };
+    Json(Quote {
+        kind: ask.kind,
+        agent: ask.agent,
+        model: ask.model.clone(),
+        tasks,
+        runs_per_task: 3,
+        minutes: 20,
+        provider,
+        provider_name,
+        dollars: costs(subscription, &ask.model),
+        credential: ask.credential,
+        tokens: subscription.then_some(4_000_000),
+        runs_left: account_of(&held, &key).runs.left,
+    })
+    .into_response()
+}
+
 /// A model an agent can run on, when it's on offer.
 fn model_offer(agent: &str, model: &str) -> Option<ModelOffer> {
     the_offer()
@@ -580,8 +670,11 @@ async fn estimate(
     if left == 0 {
         return no_runs_left();
     }
-    let Some(provider) = model_offer(&ask.agent, &ask.model) else {
+    let Some(m) = model_offer(&ask.agent, &ask.model) else {
         return no_run();
+    };
+    let Some((provider, provider_name)) = payer(&m, ask.paid_by.as_deref()) else {
+        return not_paid();
     };
     if !pays_with(&ask.agent, ask.credential) {
         return problem(
@@ -593,9 +686,7 @@ async fn estimate(
     let subscription = ask.credential == Credential::Subscription;
     held.minted += 1;
     let run = format!("run{}", held.minted);
-    let expert = files
-        .iter()
-        .any(|f| f.path.split('/').next() == Some(EXPERT));
+    let expert = expert(&files);
     let estimate = Estimate {
         run: run.clone(),
         kind: ask.kind.clone(),
@@ -604,13 +695,9 @@ async fn estimate(
         tasks,
         runs_per_task: 3,
         minutes: 20,
-        provider: provider.provider.clone(),
-        provider_name: provider.provider_name.clone(),
-        dollars: match (subscription, ask.model.contains("opus")) {
-            (true, _) => 0.0,
-            (false, true) => 120.0,
-            (false, false) => 60.0,
-        },
+        provider,
+        provider_name,
+        dollars: costs(subscription, &ask.model),
         credential: ask.credential,
         tokens: subscription.then_some(4_000_000),
         runs_left: left - 1,
@@ -844,8 +931,7 @@ async fn confirm(
     };
     // Read here, so nothing of the key is ever said back in an error.
     let provider_key = serde_json::from_slice::<super::Confirm>(&body).ok();
-    let provider = model_offer(&r.estimate.agent, &r.estimate.model)
-        .map_or_else(|| "the model’s provider".to_string(), |m| m.provider_name);
+    let provider = r.estimate.provider_name.clone();
     if let Some(c) = &provider_key
         && let Some(why) = c.credential.mismatch(&c.provider_key)
     {
@@ -1143,7 +1229,14 @@ mod tests {
         assert_eq!(credentials("codex"), [Credential::ApiKey]);
         let tar = skills(&["rust"]);
         let refused = client
-            .estimate_paying("rust", "codex", "gpt-5.5", &tar, Credential::Subscription)
+            .estimate_paying(
+                "rust",
+                "codex",
+                "gpt-5.5",
+                &tar,
+                Credential::Subscription,
+                None,
+            )
             .await;
         assert!(matches!(refused, Err(Error::Refused { status: 422, .. })));
         let e = client
@@ -1153,6 +1246,7 @@ mod tests {
                 "claude-sonnet-5-6",
                 &tar,
                 Credential::Subscription,
+                None,
             )
             .await
             .unwrap();
@@ -1178,6 +1272,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_run_is_quoted_before_skills_go_and_can_be_paid_by_another_key() {
+        let (hosted, client) = signed_in().await;
+        let ask = |model: &str, agent: &str, paid_by: Option<&str>| QuoteRequest {
+            kind: "rust".into(),
+            agent: agent.into(),
+            model: model.into(),
+            credential: Credential::ApiKey,
+            paid_by: paid_by.map(str::to_string),
+        };
+        let q = client
+            .quote(&ask("claude-opus-5-5", "claude-code", None))
+            .await
+            .unwrap();
+        assert_eq!((q.provider.as_str(), q.tasks), ("anthropic", 12));
+        assert!(q.dollars > 0.0);
+        // An OpenRouter key pays for Claude too, and for open models alone.
+        let q = client
+            .quote(&ask("claude-opus-5-5", "claude-code", Some("openrouter")))
+            .await
+            .unwrap();
+        assert_eq!(q.provider_name, "OpenRouter");
+        assert!(
+            client
+                .quote(&ask("qwen/qwen4-coder", "opencode", Some("anthropic")))
+                .await
+                .is_err()
+        );
+        let e = client
+            .estimate_paying(
+                "rust",
+                "gemini-cli",
+                "gemini-3-pro",
+                &skills(&["rust"]),
+                Credential::ApiKey,
+                Some("openrouter"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(e.provider, "openrouter");
+        // A score's image is its owner's, shared or not.
+        client.confirm(&e.run, "sk-test-or").await.unwrap();
+        hosted.finish(&e.run);
+        let s = &client.scores().await.unwrap()[0];
+        assert!(!s.published);
+        let png = client.score_image(&s.id).await.unwrap().unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        assert_eq!(client.score_image("nope").await.unwrap(), None);
+    }
+
+    #[tokio::test]
     async fn a_run_paused_for_a_plans_limit_says_until_when_and_waits() {
         let (hosted, client) = signed_in().await;
         let e = client
@@ -1187,6 +1331,7 @@ mod tests {
                 "claude-sonnet-5-6",
                 &skills(&["rust"]),
                 Credential::Subscription,
+                None,
             )
             .await
             .unwrap();

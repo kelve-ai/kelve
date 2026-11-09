@@ -10,7 +10,7 @@ use base64::Engine;
 
 use super::{
     API, Account, Character, Confirm, Credential, Deleted, Estimate, HandleAsk, HandleCheck, Offer,
-    PageSettings, RunRequest, RunStatus, Score, Scores, SignInCode, SignedIn,
+    PageSettings, Quote, QuoteRequest, RunRequest, RunStatus, Score, Scores, SignInCode, SignedIn,
 };
 use crate::client::{self as one};
 
@@ -256,6 +256,26 @@ impl Client {
         .await
     }
 
+    /// A score's image, 1200 by 630, as a PNG, for its owner whether it's
+    /// shared or not: None when there's no such score of theirs.
+    pub async fn score_image(&self, score: &str) -> Result<Option<Vec<u8>>> {
+        let key = self.key()?;
+        let url = self.url(&format!("/scores/{}/image", segment(score)));
+        Ok(self
+            .one
+            .send_bytes(|| self.one.http().get(&url).bearer_auth(key))
+            .await?)
+    }
+
+    /// What a run would take, before any skills go.
+    pub async fn quote(&self, ask: &QuoteRequest) -> Result<Quote> {
+        let key = self.key()?;
+        let url = self.url("/runs/quote");
+        self.send(|| self.one.http().post(&url).bearer_auth(key).json(ask))
+            .await?
+            .ok_or(Error::Unreadable)
+    }
+
     /// What a verified run can be: the kinds of work, agents and models.
     pub async fn offer(&self) -> Result<Offer> {
         let key = self.key()?;
@@ -275,12 +295,13 @@ impl Client {
         model: &str,
         skills_tar: &[u8],
     ) -> Result<Estimate> {
-        self.estimate_paying(kind, agent, model, skills_tar, Credential::ApiKey)
+        self.estimate_paying(kind, agent, model, skills_tar, Credential::ApiKey, None)
             .await
     }
 
     /// As [`Client::estimate`], for a run paid with `credential`: in tokens
-    /// for a subscription, in dollars for an API key.
+    /// for a subscription, in dollars for an API key, from `paid_by` when
+    /// that key isn't the model's provider's own.
     pub async fn estimate_paying(
         &self,
         kind: &str,
@@ -288,6 +309,7 @@ impl Client {
         model: &str,
         skills_tar: &[u8],
         credential: Credential,
+        paid_by: Option<&str>,
     ) -> Result<Estimate> {
         let key = self.key()?;
         let url = self.url("/runs");
@@ -297,6 +319,7 @@ impl Client {
             model: model.into(),
             skills: base64::engine::general_purpose::STANDARD.encode(skills_tar),
             credential,
+            paid_by: paid_by.map(str::to_string),
         };
         self.send(|| self.one.http().post(&url).bearer_auth(key).json(&ask))
             .await?
