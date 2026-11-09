@@ -44,7 +44,7 @@ export const Writer = forwardRef<WriterHandle, WriterProps>(function Writer(prop
   return (
     <Suspense
       fallback={
-        <div className="wr wr-coming" style={lines} aria-busy="true" aria-label={props.label}>
+        <div className="wr wr-coming" style={lines} aria-busy="true">
           {props.value || <span className="cm-placeholder">{props.placeholder}</span>}
         </div>
       }

@@ -42,4 +42,9 @@ running: CheckRun | null,
 /**
  * What's waiting to go in: what contradicts a part, and what wouldn't fit.
  */
-waiting: Array<WaitingPart>, };
+waiting: Array<WaitingPart>, 
+/**
+ * Questions from the person's work wait for this skill: going deeper
+ * in it (`#/teach/<name>`) has one to ask.
+ */
+teach: boolean, };

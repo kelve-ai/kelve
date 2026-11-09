@@ -3,4 +3,4 @@
 /**
  * What a line on the timeline can do.
  */
-export type TimelineAct = "undo" | "debriefIt" | "open" | "tryItOn" | "seeIt";
+export type TimelineAct = "undo" | "open" | "tryItOn" | "seeIt";

@@ -1,25 +1,25 @@
-// Your skills (boards Skills, SkillsEmpty, SkillSuggested, CheckConfirm and
-// CheckRunning): the list down the side, by name, and one skill beside it,
+// Your skills (boards Skills, SkillsEmpty, SkillSuggested, CheckRunning and
+// LoopGoDeeper): the list down the side, by name, and one skill beside it,
 // always editable in place as live markdown, its title and what it's for
 // included, saved as you type. Beside each part's `###` line, in the margin,
-// its state and what its check found. What needs you, such as clearer
-// wording a check found, is above it. One Check, for the skill's new parts;
-// checks run as settings say: when you agree, with what they take in front
-// of you, or by themselves; never past the week's runs, and not at all when
-// they're off, which the page says where a check would be offered.
+// its state and what its check found, in the words the question page uses
+// too. What needs you, such as clearer wording a check found, is above it.
+// One Check, Check Rust, for the skill's parts; never past the week's runs,
+// and not at all when checks are off, which the page says where a check
+// would be offered. Teach Rust goes deeper in it, a question at a time.
 
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError, post } from '../api/client'
-import type { CheckRun, PartAskView, PartCheck, PartVerdict, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
+import type { CheckRun, PartAskView, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
 import { Wait } from './SkillsWait'
 import { hrefOf, type Route } from '../routes'
-import { Btn, Dialog, NOT_A_LOGIN, Toast } from '../ui/kit'
+import { Btn, NOT_A_LOGIN, Toast } from '../ui/kit'
 import { Markdown } from '../ui/markdown'
 import { Writer, type WriterHandle } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 import { JobsNow } from '../ui/AsTheyCome'
-import { PART_WORDS, VERDICT_COLOUR } from '../ui/partWords'
+import { type Status, statusOf } from '../ui/partWords'
 
 export type SkillsRoute = Extract<Route, { screen: 'skills' | 'skill' | 'skill-new' | 'skill-suggested' }>
 
@@ -30,11 +30,6 @@ export const isSkillsRoute = (route: Route): route is SkillsRoute => OWN.include
 
 export function SkillsScreens({ route, example }: { route: SkillsRoute; example?: boolean }) {
   return <SkillsPage route={route} example={example} />
-}
-
-/** Whether the address asks for something: `?check` opens the check's dialog. */
-function asked(name: string): boolean {
-  return new URLSearchParams(location.hash.split('?')[1] ?? '').has(name)
 }
 
 /** The words an error says, or a plain apology. */
@@ -98,21 +93,20 @@ function Empty({ example }: { example?: boolean }) {
   return (
     <div className="sk-empty">
       <h1>No skills yet</h1>
-      <p>Teach your agent something in a debrief, and it goes into a skill.</p>
+      <p>When your agent hands work over, kelve asks you one question about how it went about it. Your answer goes into a skill.</p>
       <div className="sk-acts">
-        <Btn kind="primary" size="large" href={hrefOf('', example)}>Read your first debrief</Btn>
         <Btn kind="quiet" size="large" href={hrefOf('skills/new', example)}>Write one yourself</Btn>
       </div>
     </div>
   )
 }
 
-/** A skill's state in the list, in a few words, when it has one worth saying. */
+/** A skill's state in the list, in a few words, when it has one worth saying: never a count. */
 function metaOf(s: SkillItem): ReactNode {
   if (s.checking) return <span className="sk-meta sk-busy"><i className="sk-dot sk-dot-spin" aria-hidden="true" />Checking</span>
   if (s.waiting) return <span className="sk-meta">Waiting</span>
-  if (s.toChoose > 0) return <span className="sk-meta red">{s.toChoose} to choose</span>
-  if (s.failed > 0) return <span className="sk-meta red">{s.failed} to rewrite</span>
+  if (s.toChoose > 0) return <span className="sk-meta red">To choose</span>
+  if (s.failed > 0) return <span className="sk-meta red">To rewrite</span>
   if (s.followed) return <span className="sk-meta sk-fol">Followed</span>
   return null
 }
@@ -140,37 +134,27 @@ function Side({ list, current, example }: { list: SkillsView; current: string; e
   )
 }
 
-/** A part's state: a dot, and its word. */
-export function PartState({ check, hide }: { check: PartCheck; hide?: boolean }) {
+/** A part's state: a dot in its state colour, and the words every page uses. */
+export function PartState({ status, hide }: { status: Status; hide?: boolean }) {
   return (
-    <span className={`sk-st ${check}`}>
-      <i className={`sk-dot${check === 'checking' ? ' sk-dot-spin' : ''}`} aria-hidden="true" />
-      <span className={hide ? 'sk-stw' : undefined}>{PART_WORDS[check]}</span>
+    <span className={`sk-st ${status.dot}`}>
+      <i className={`sk-dot${status.dot === 'checking' ? ' sk-dot-spin' : ''}`} aria-hidden="true" />
+      <span className={hide ? 'sk-stw' : undefined}>{status.words}</span>
     </span>
   )
 }
 
-/** A part's verdict, once a check has found one: a dot in its state colour, and the verdict in your words. */
-export function VerdictState({ verdict, hide }: { verdict: PartVerdict; hide?: boolean }) {
-  return (
-    <span className={`sk-st ${VERDICT_COLOUR[verdict.verdict]}`}>
-      <i className="sk-dot" aria-hidden="true" />
-      <span className={hide ? 'sk-stw' : undefined}>{verdict.words}</span>
-    </span>
-  )
-}
+/** A part's status, as its margin shows it. */
+const statusOfPart = (part: SkillPartView): Status => statusOf(part)
 
-/** Whether a part shows its verdict: it has one, and isn't being checked again. */
-const showsVerdict = (part: SkillPartView): part is SkillPartView & { verdict: PartVerdict } =>
-  part.verdict !== null && part.check !== 'waiting' && part.check !== 'checking'
-
-/** The line under a part's state: what its check found. While it's checked, the line at the top says how far. */
+/** The line under a part's state: what its check found, or how far it's got. */
 function hintOf(part: SkillPartView): string {
-  if (part.check === 'waiting' || part.check === 'checking') return ''
   if (part.check === 'noDifference' && part.kept) return 'You kept it anyway'
-  if (part.verdict) return part.verdict.line
-  return part.hint
+  return statusOfPart(part).line
 }
+
+/** Whether a part's verdict is showing: it has one, and isn't being checked again. */
+const showsVerdict = (part: SkillPartView) => part.verdict !== null && part.check !== 'waiting' && part.check !== 'checking'
 
 /** A skill's file in three: its front matter's lines, its `#` title, and the rest. */
 type Sheet = { front: string[]; title: string; body: string }
@@ -336,7 +320,6 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   const [made, setMade] = useState<string | null>(null)
   const at = `/api/skills/${encodeURIComponent(made ?? id ?? '')}`
   const skill = useLoad<SkillView>(id || made ? at : null, ['skills', 'asks'])
-  const [confirm, setConfirm] = useState(() => asked('check'))
   const [toast, say] = useSaid()
   const [draft, setDraft] = useState<string | null>(null)
   const [problems, setProblems] = useState<string[]>([])
@@ -508,6 +491,16 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
       return { text: what === 'use' ? 'It’s in the skill.' : 'The skill stays as it was.' }
     })
   const stop = () => run(async () => ({ text: (await post<SkillChanged>(`${at}/check/stop`)).said }))
+  // Check: it starts at once; the line beside the title follows it.
+  const check = async () => {
+    if (example) return
+    try {
+      await post(`${at}/check`, {})
+    } catch (e) {
+      say({ text: said(e) })
+    }
+    skill.reload()
+  }
 
   // What needs you, above the skill: what goes against a part, what wouldn't
   // fit, and clearer wording for a part your agent still didn't follow.
@@ -581,8 +574,11 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         <div className="sk-aside" ref={aside}>
           {s?.running ? (
             <Running run={s.running} onStop={stop} />
-          ) : unchecked > 0 ? (
-            <Btn size="small" onClick={() => setConfirm(true)}>{unchecked === 1 ? 'Check the new part' : `Check ${unchecked} new parts`}</Btn>
+          ) : unchecked > 0 || s?.teach ? (
+            <div className="sk-go">
+              {unchecked > 0 && <Btn size="small" onClick={() => void check()}>Check {s?.title}</Btn>}
+              {s?.teach && <Btn kind="quiet" size="small" href={hrefOf(`teach/${encodeURIComponent(s.name)}`, example)}>Teach {s.title}</Btn>}
+            </div>
           ) : null}
         </div>
       </div>
@@ -620,10 +616,10 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         <div className="sk-margin" ref={margin}>
           {parts.map((part) => (
             <div key={part.key} className="sk-note" data-heading={headingKey(part.markdown.split('\n')[0].replace(/^###\s+/, ''))}>
-              {showsVerdict(part) ? <VerdictState verdict={part.verdict} /> : <PartState check={part.check} />}
+              <PartState status={statusOfPart(part)} />
               {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
-              {showsVerdict(part) && part.verdict.used && <span className="sk-hint">{part.verdict.used}</span>}
-              {showsVerdict(part) && part.verdict.partial && <span className="sk-hint">{part.verdict.partial}</span>}
+              {showsVerdict(part) && part.verdict?.used && <span className="sk-hint">{part.verdict.used}</span>}
+              {showsVerdict(part) && part.verdict?.partial && <span className="sk-hint">{part.verdict.partial}</span>}
               {!part.sent && <span className="sk-notsent">Not sent to your agent: it changed nothing twice. Rewrite it, or delete it.</span>}
               {part.uncheckable && part.check === 'notChecked' && <span className="sk-hint">{part.uncheckable}</span>}
               {part.real && (
@@ -634,13 +630,11 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
                   {part.real.line}
                 </span>
               )}
-              {/* How a part that changed nothing might be rewritten goes here, under what its check found (designs to come). */}
             </div>
           ))}
         </div>
       </div>
 
-      {confirm && s && <CheckDialog skill={s} onClose={() => setConfirm(false)} onDone={(r) => { setConfirm(false); skill.reload(); say(r) }} at={at} />}
       {toast}
     </div>
   )
@@ -667,66 +661,6 @@ function Running({ run, onStop }: { run: CheckRun; onStop: () => void }) {
       )}
       <button type="button" className="pa" onClick={onStop}>Stop the check</button>
     </div>
-  )
-}
-
-/** Checking a skill's new parts: what it takes, before it starts. */
-function CheckDialog({ skill, at, onClose, onDone }: { skill: SkillView; at: string; onClose: () => void; onDone: (s: Said) => void }) {
-  const [error, setError] = useState('')
-  const { parts, tasks, runs, held, when } = skill.offer
-  if (parts.length === 0 && held)
-    return (
-      <Dialog title={when === 'never' ? 'Checks are off' : 'This week’s check runs are used'} onClose={onClose} actions={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
-        <p>{held}</p>
-      </Dialog>
-    )
-  if (parts.length === 0)
-    return (
-      <Dialog title="Every part is checked" onClose={onClose} actions={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
-        <p>Change a part, or add one, and kelve can check it.</p>
-      </Dialog>
-    )
-  if (tasks === 0)
-    return (
-      <Dialog title="No past work to check on yet" onClose={onClose} actions={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
-        <p>Once your agent hands over work and you keep it, kelve can check each part on it.</p>
-      </Dialog>
-    )
-  const one = parts.length === 1
-  const start = async () => {
-    try {
-      await post(`${at}/check`, {})
-      onDone({ text: one ? 'Asked. Your agent checks it next time it does kelve’s jobs.' : 'Asked. Your agent checks them next time it does kelve’s jobs.' })
-    } catch (e) {
-      setError(said(e))
-    }
-  }
-  return (
-    <Dialog
-      title={one ? `Check a new part of ${skill.title}?` : `Check ${parts.length} new parts of ${skill.title}?`}
-      onClose={onClose}
-      actions={
-        <>
-          <Btn kind="quiet" onClick={onClose}>Not now</Btn>
-          <Btn kind="primary" onClick={() => void start()}>{one ? 'Check it' : 'Check them'}</Btn>
-        </>
-      }
-    >
-      <p>
-        Your agent redoes past tasks where {one ? 'the part applies' : 'each part applies'}, once with it and once without, each in a fresh copy of your project, until it’s clear whether it changes what your agent does.
-      </p>
-      <ul className="sk-offer">
-        {parts.map((p) => (
-          <li key={p.key}>
-            <i className="sk-dot" aria-hidden="true" />
-            {p.heading}
-          </li>
-        ))}
-      </ul>
-      <p>At most {runs} runs of your agent, often fewer. Your own work isn’t touched.</p>
-      {held && <p>{held}</p>}
-      {error && <p className="sk-error" role="alert">{error}</p>}
-    </Dialog>
   )
 }
 
@@ -808,7 +742,7 @@ function Suggested({ id, example }: { id: string; example?: boolean }) {
             <div key={c.part.key} className="sk-row sk-part">
               <Markdown text={c.text} />
               <div className="sk-note">
-                <PartState check="notChecked" />
+                <PartState status={statusOf({ check: 'notChecked', verdict: null, progress: null })} />
               </div>
             </div>
           ) : (

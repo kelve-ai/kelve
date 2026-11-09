@@ -115,7 +115,9 @@ test('a skill is edited in place and saved as you type, and a part that changed 
 
   sql(`update parts set state = 'no_difference', note = 'The same on both past tasks, with or without it' where key = 'never unwrap outside tests' and skill = (select id from skills where name = ${q(name)})`)
   await page.reload()
-  await expect(note(page, 'Never unwrap outside tests')).toContainText('Changed nothing')
+  // A finding, in the verdict's own words: the same on the question page.
+  await expect(note(page, 'Never unwrap outside tests')).toContainText('Your agent already does this')
+  await expect(note(page, 'Never unwrap outside tests').locator('.sk-st.finding')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Keep it anyway' })).toHaveCount(0)
 
@@ -135,9 +137,11 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'What it’s for' })).toHaveValue(`How Sam wants Style done. Use when doing Style.`)
 
-  // One Check, for the skill's new parts.
-  await page.getByRole('button', { name: 'Check 2 new parts' }).click()
-  await expect(page.getByRole('dialog', { name: 'No past work to check on yet' }).or(page.getByRole('dialog', { name: 'Check 2 new parts of Style, mostly?' }))).toBeVisible()
+  // One Check, named for the skill, never a count; it starts at once, or says why it can't.
+  await expect(page.getByRole('button', { name: /Check \d+ new parts/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Check Style, mostly' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('.sk-running').or(page.getByRole('status').filter({ hasText: /past work|runs/ }))).toBeVisible()
 })
 
 test('new parts are checked on past work, as your agent redoes it with each and without', async ({ page }) => {
@@ -151,11 +155,7 @@ test('new parts are checked on past work, as your agent redoes it with each and 
   // Four tasks where the parts apply: enough to show a change.
   for (const i of [1, 2, 3, 4]) pastTask(`Add main ${i}, that does nothing yet.`)
   await page.goto(`/#/skills/${name}`)
-  await page.getByRole('button', { name: 'Check 2 new parts' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Check 2 new parts of Checked?' })
-  await expect(dialog).toContainText(/At most \d+ runs of your agent, often fewer\./)
-  await expect(dialog).toContainText('Comment what the code is for')
-  await dialog.getByRole('button', { name: 'Check them' }).click()
+  await page.getByRole('button', { name: 'Check Checked' }).click()
   // Asked for, and nothing's started: it says so until an agent takes it.
   const status = page.locator('.sk-running [role=status]')
   await expect(status).toHaveText('Waiting for your agent')
@@ -191,8 +191,8 @@ test('a check can be stopped, and its parts wait to be checked again', async ({ 
   skill(name, 'Stopped', ['### Name tests as sentences\nSo a failing test says what broke.'])
   await signIn(page)
   pastTask('Add a test.')
-  await page.goto(`/#/skills/${name}?check`)
-  await page.getByRole('dialog', { name: 'Check a new part of Stopped?' }).getByRole('button', { name: 'Check it' }).click()
+  await page.goto(`/#/skills/${name}`)
+  await page.getByRole('button', { name: 'Check Stopped' }).click()
   await page.getByRole('button', { name: 'Stop the check' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Stopped. Those parts aren’t checked yet.' })).toBeVisible()
   await expect(note(page, 'Name tests as sentences')).toContainText('Not checked yet')

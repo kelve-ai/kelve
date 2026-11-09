@@ -361,7 +361,7 @@ async fn a_part_that_changes_what_the_agent_does_is_found_on_four_relevant_tasks
     assert_eq!(next.kind, kelve_core::views::HomeAskKind::Held);
     assert_eq!(
         next.sub,
-        "Your “Errors are one enum, with a message for each” part: better in 4 of 4 past tasks, redone with it and without."
+        "Your “Errors are one enum, with a message for each” part: your agent did it with the part and not without it, on 4 of 4 past tasks."
     );
 }
 

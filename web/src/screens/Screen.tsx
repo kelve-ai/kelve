@@ -6,14 +6,12 @@ import { Loading } from '../Loader'
 import { hrefOf, isFocus, placeOf, type Route, SECTIONS, type Section } from '../routes'
 import { Customise } from './agent/Customise'
 import { SettingsSection } from './agent/Settings'
-import { FirstSkill } from './agent/FirstSkill'
 import { Welcome } from './agent/Welcome'
 import { YourAgent } from './agent/YourAgent'
 import { AccountSection } from './hosted/Account'
 import { Address } from './hosted/Address'
 import { Run } from './hosted/Run'
 import { isSkillsRoute, SkillsScreens } from './Skills'
-import { Debrief } from './Debrief'
 import { FirstRun } from './FirstRun'
 import { Home } from './Home'
 import { Question, Teach } from './Teach'
@@ -62,7 +60,7 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
   return (
     <div className="app">
       {isFocus(route) ? <Corner example={example} /> : <Header here={placeOf(route)} example={example} />}
-      <main className={['home', 'debrief', 'teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen) ? 'app-own' : 'app-main'}>
+      <main className={['home', 'teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen) ? 'app-own' : 'app-main'}>
         {route.screen === 'settings' ? (
           <Settings section={route.section} example={example} />
         ) : isSkillsRoute(route) ? (
@@ -73,14 +71,10 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
           <Teach key={`${route.skill}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} skill={route.skill} example={example} />
         ) : route.screen === 'question' ? (
           <Question key={`${route.id}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} id={route.id} example={example} />
-        ) : route.screen === 'debrief' ? (
-          <Debrief key={`${route.id}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} id={route.id} example={example} />
         ) : route.screen === 'change' || route.screen === 'handover' ? (
           <Suspense fallback={<Loading />}>
             <Change key={`${route.screen}:${route.id}`} id={route.id} example={example} handover={route.screen === 'handover'} />
           </Suspense>
-        ) : route.screen === 'first' ? (
-          <FirstSkill example={example} />
         ) : route.screen === 'welcome' ? (
           <Welcome example={example} />
         ) : route.screen === 'first-run' ? (

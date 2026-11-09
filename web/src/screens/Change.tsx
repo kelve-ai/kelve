@@ -1,6 +1,6 @@
-// Work handed over with no debrief (board DebriefTeachNoDebrief): the same
-// viewer as a debrief's, as the whole page. A debrief's change is that debrief's
-// viewer now, so an old address leads there, at full width.
+// Work handed over with no question (board DebriefTeachNoDebrief): the
+// viewer, as the whole page, and a way to ask about it anyway. Work with a
+// debrief is its question's page now, so an old address leads there.
 
 import { useEffect, useMemo, useState } from 'react'
 import { post } from '../api/client'
@@ -18,10 +18,9 @@ export function Change({ id, example, handover }: {
   /** Work handed over with no debrief: `id` is the handover's. */
   handover?: boolean
 }) {
+  // With a debrief, the work is its question.
   useEffect(() => {
-    if (handover) return
-    const file = fileParam()
-    location.replace(`${hrefOf(`debrief/${id}`, example)}?wide=1${file ? `&file=${encodeURIComponent(file)}` : ''}`)
+    if (!handover) location.replace(hrefOf(`q/${id}`, example))
   }, [id, example, handover])
   return handover ? <Handed id={id} example={example} /> : null
 }
@@ -80,7 +79,7 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
               <a className="lk" href={hrefOf('', example)}>← Back to home</a>
               <h1>{change.title}</h1>
             </div>
-            <div className="ag"><div className="say-line"><span>{change.files === 0 ? 'Nothing has changed, so there’s nothing to debrief.' : 'It was small, so I didn’t write a debrief.'}</span></div></div>
+            <div className="ag"><div className="say-line"><span>{change.files === 0 ? 'Nothing has changed, so there’s nothing to ask about.' : 'It was small, so kelve didn’t ask about it.'}</span></div></div>
             {change.files > 0 && (
               <button
                 type="button"
@@ -88,10 +87,10 @@ function Handed({ id, example }: { id: string; example?: boolean }) {
                 disabled={asking}
                 onClick={() => {
                   setAsking(true)
-                  void post<{ id: string }>(`${from}/debrief`).then((d) => { location.hash = hrefOf(`debrief/${d.id}`, example) }).finally(() => setAsking(false))
+                  void post<{ id: string }>(`${from}/debrief`).then((d) => { location.hash = hrefOf(`q/${d.id}`, example) }).finally(() => setAsking(false))
                 }}
               >
-                Debrief it
+                Ask about it
               </button>
             )}
           </div>

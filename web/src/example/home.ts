@@ -5,7 +5,7 @@
 // `many`, `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
 // after), `quiet` (a session gone quiet), `attention` and `new`.
 // `#/example/first-run?as=none` is the plain screen when nothing fits, and
-// `#/example/debrief/1?as=first|first-answered|first-checking` the first
+// `#/example/q/1?as=first|first-answered|first-checking` the first
 // question's page as the first run has it.
 
 import type { FirstRunView, HomeNext, HomeView, JobsSession, SkillTrack, TimelineItem } from '../api/types'
@@ -22,13 +22,13 @@ function at(hhmm: string, days = 0): string {
 const item = (id: string, kind: TimelineItem['kind'], title: string, when: string, to: string, squares: TimelineItem['squares'] = []): TimelineItem =>
   ({ id, kind, title, at: when, act: 'open', to, squares, note: null, edit: null })
 
-const HANDED = item('handed:1', 'pile', 'Handed over: skills from every folder', at('14:40'), 'debrief/1')
-const ADDED = item('added:1', 'skill', 'Added to Rust: walk folders with walkdir', at('14:52'), 'skills/rust')
-const HELD = item('checked:1', 'check', 'Checked in Rust: walk folders with walkdir, changes what your agent does', at('15:31'), 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
-const FLAT = item('checked:2', 'check', 'Checked in Rust: spawn_blocking for blocking work, your agent already does this', at('16:20'), 'skills/rust?part=2', ['same', 'same', 'same', 'same'])
-const CACHE = item('checked:3', 'check', 'Checked in Rust: one cache behind a static `Mutex`, changes what your agent does', at('11:05'), 'skills/rust?part=3', ['better', 'better', 'same', 'better'])
-const SCORE = item('score:1', 'score', 'Verified score for Rust: +18% over the same model without your skill', at('12:40'), 'agent')
-const SQL = item('added:2', 'skill', 'Added to SQL: an index goes in the migration', at('11:20', 1), 'skills/sql')
+const HANDED = item('handed:1', 'pile', 'Handed over: skills from every folder', at('14:40'), 'q/1')
+const ADDED = item('added:1', 'skill', 'Added to Rust: Walk folders with walkdir', at('14:52'), 'skills/rust')
+const HELD = item('checked:1', 'check', 'Checked in Rust: Walk folders with walkdir, changes what your agent does', at('15:31'), 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
+const FLAT = item('checked:2', 'check', 'Checked in Rust: `spawn_blocking` for blocking work, your agent already does this', at('16:20'), 'skills/rust?part=2', ['same', 'same', 'same', 'same'])
+const CACHE = item('checked:3', 'check', 'Checked in Rust: One cache behind a static `Mutex`, changes what your agent does', at('11:05'), 'skills/rust?part=3', ['better', 'better', 'same', 'better'])
+const SCORE = item('score:1', 'score', 'Verified score for Rust: +18%, Claude Code on Sonnet 5.5, November 2026', at('12:40'), 'agent')
+const SQL = item('added:2', 'skill', 'Added to SQL: An index goes in the migration', at('11:20', 1), 'skills/sql')
 
 const today = (...items: TimelineItem[]): HomeView['days'] => [{ label: 'Today', items }]
 
@@ -48,18 +48,18 @@ const next = (id: string, kind: HomeNext['kind'], title: string, sub: string, go
   ({ id, kind, title, sub, go, to, squares })
 
 const TEACH = next('teach:rust:3', 'teach', 'Teach Rust', 'Questions from your work, best first.', 'Open Rust’s questions', 'teach/rust')
-const HELD_NEXT = next('result:1', 'held', 'Changes what your agent does', 'Your “Walk folders with walkdir” part: better in 3 of 4 past tasks, redone with it and without.', 'Open the part in Rust', 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
+const HELD_NEXT = next('result:1', 'held', 'Changes what your agent does', 'Your “Walk folders with walkdir” part: with it, your agent walked folders with walkdir on 3 past tasks. Without it, on 1.', 'Open the part in Rust', 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
 
 /** Home, as the example draws it: `as` picks a state. */
 export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, track: track(0), also: [], days: today(ADDED, HANDED), firstRun: null, latestResult: null }
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, track: track(0), also: [], days: today(ADDED, HANDED), firstRun: null }
   switch (as) {
     case 'held':
       return { ...base, moving: 'happy', next: HELD_NEXT, track: track(1), days: today(HELD, ADDED, HANDED) }
     case 'flat':
       return {
         ...base, track: track(1), days: today(FLAT, HELD, ADDED),
-        next: next('result:2', 'flat', 'Your agent already does this', 'Your “spawn_blocking for blocking work” part changed nothing: your agent did it anyway, with the part and without.', 'Open the part and its question', 'skills/rust?part=2', ['same', 'same', 'same', 'same']),
+        next: next('result:2', 'flat', 'Your agent already does this', 'Your “`spawn_blocking` for blocking work” part changed nothing: your agent did it anyway, with the part and without.', 'Open the part and its question', 'skills/rust?part=2', ['same', 'same', 'same', 'same']),
       }
     case 'no-session':
     case 'quiet':
@@ -72,7 +72,7 @@ export function exampleHome(as: string | null): HomeView {
     case 'score':
       return {
         ...base, track: track(3, '+18%'), also: ['SQL'], days: today(SCORE, CACHE),
-        next: next('score:1', 'score', 'Your agent’s verified score: +18% on Rust tasks', 'Against the same model without your Rust skill.', 'Open it in Your agent', 'agent'),
+        next: next('score:1', 'score', 'Your agent’s verified score: +18% on Rust tasks', 'Claude Code on Sonnet 5.5, November 2026, against the same model without your Rust skill.', 'Open it in Your agent', 'agent'),
       }
     case 'many':
       return { ...base, next: null, track: track(2), also: ['SQL', 'Python', 'TypeScript', 'Writing'], days: [...today(HELD, ADDED, HANDED), { label: 'Yesterday', items: [SQL] }] }

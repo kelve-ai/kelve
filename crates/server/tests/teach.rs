@@ -203,6 +203,65 @@ async fn the_hand_over_asks_one_question_and_its_answer_becomes_a_part() {
         "{file}"
     );
     assert!(kelve_core::skills::check(&file).is_empty(), "{file}");
+
+    // Its check found too little past work to go on: the question page says
+    // so in the skills page's words, never "0 of 0".
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        let skill = kelve_store::skills::by_name(&mut conn, "", "rust")
+            .await
+            .unwrap()
+            .unwrap();
+        let row = kelve_store::skills::parts(&mut conn, skill.id, false)
+            .await
+            .unwrap()
+            .remove(0);
+        kelve_store::checking::decided(
+            &mut conn,
+            &kelve_store::checking::Decided {
+                id: 0,
+                part: row.id,
+                batch: 1,
+                body_hash: row.body_hash.clone(),
+                verdict: "not_enough".into(),
+                line: "None of your past work so far touches what the part is about.".into(),
+                used: None,
+                partial: None,
+                tasks: 0,
+                at: 0,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let again = teach::answered(&app, "", "rust", "Walk folders with walkdir")
+        .await
+        .unwrap();
+    let verdict = again.verdict.expect("its verdict");
+    assert_eq!(verdict.words, "Not enough yet");
+    assert!(again.progress.is_none());
+    // Home: the part added once, headed as it's written; no check on the
+    // timeline, as nothing was redone; and the work opens its question.
+    let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    let lines: Vec<_> = home.days.iter().flat_map(|d| &d.items).collect();
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|i| i.title == "Added to Rust: Walk folders with walkdir")
+            .count(),
+        1,
+        "{lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|i| i.title.starts_with("Checked")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|i| i.to.as_deref() == Some(format!("q/{retry}").as_str())),
+        "{lines:?}"
+    );
     // The same again is said plainly.
     let twice = teach::answer(&app, &answer(retry, &q.key, "Again"))
         .await
@@ -407,7 +466,7 @@ async fn what_came_of_checks_is_told_once_at_the_next_hand_over() {
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     {
         let mut conn = app.db.acquire().await.unwrap();
-        sqlx::query("update parts set state = 'works', note = 'Better on 3 of 4 past tasks', checked_at = ?")
+        sqlx::query("update parts set state = 'works', note = 'With it, your agent walked folders with walkdir on 3 past tasks', checked_at = ?")
             .bind(kelve_store::now())
             .execute(&mut *conn)
             .await
@@ -416,12 +475,9 @@ async fn what_came_of_checks_is_told_once_at_the_next_hand_over() {
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     assert_eq!(
         kelve_server::results::tell(&app).await.unwrap().as_deref(),
-        Some("Your “Walk folders with walkdir” part held: better on 3 of 4 past tasks.")
+        Some(
+            "Your “Walk folders with walkdir” part: changes what your agent does. With it, your agent walked folders with walkdir on 3 past tasks."
+        )
     );
     assert_eq!(kelve_server::results::tell(&app).await.unwrap(), None);
-    // Home keeps the latest, for its top line.
-    let latest = kelve_server::results::latest(&app).await.unwrap().unwrap();
-    assert_eq!(latest.key, "rust#walk folders with walkdir");
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.latest_result, Some(latest));
 }

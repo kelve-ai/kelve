@@ -16,6 +16,11 @@ work: string | null, at: Timestamp | null,
  */
 writing: boolean, 
 /**
+ * The agent stopped before it wrote its question: it can be asked for
+ * again.
+ */
+stopped: boolean, 
+/**
  * The question, or none: nothing worth asking, or nothing left.
  */
 question: QuestionView | null, };

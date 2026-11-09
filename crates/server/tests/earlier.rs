@@ -249,7 +249,7 @@ async fn when_the_latest_commit_isnt_one_kelve_can_score_the_latest_that_is_is_a
 }
 
 #[tokio::test]
-async fn when_none_of_the_recent_work_can_be_scored_kelve_says_so_and_starts_nothing() {
+async fn when_none_of_the_recent_work_can_be_scored_kelve_says_so_and_waits_for_some_that_can() {
     let base = common::folder(&[("dots/README.md", "# Dots\n")]);
     let dots = base.join("dots");
     git(&dots, &["init", "-q", "-b", "main"]);
@@ -281,6 +281,57 @@ async fn when_none_of_the_recent_work_can_be_scored_kelve_says_so_and_starts_not
     let next = home.next.unwrap();
     assert_eq!(next.id, "first:none");
     assert_eq!(next.go, None, "nothing to open");
+
+    // Work handed over later in a language kelve can't score leaves the
+    // first run as it was; the next in one it can is its first question.
+    let handed = |title: &'static str, path: &'static str| {
+        let app = app.clone();
+        async move {
+            let mut conn = app.db.acquire().await.unwrap();
+            let file = kelve_store::handovers::HandedFile {
+                path: path.into(),
+                status: "added".into(),
+                moved_from: None,
+                skip: None,
+                added: 40,
+                removed: 0,
+                hunks: "[]".into(),
+                text: None,
+            };
+            let h = kelve_store::handovers::add(
+                &mut conn,
+                &kelve_store::handovers::NewHandover {
+                    opened: None,
+                    root: "/w/ledger",
+                    branch: "main",
+                    base: "main",
+                    change: "uncommitted",
+                    head: "",
+                    uncommitted: true,
+                    agent: "claude-code",
+                    session: title,
+                    title,
+                    said: "",
+                    cut: false,
+                },
+                &[file],
+            )
+            .await
+            .unwrap();
+            kelve_store::debriefs::for_handover(&mut conn, h, "/w/ledger", title)
+                .await
+                .unwrap()
+        }
+    };
+    handed("Set up the prompt", "prompt.sh").await;
+    let first = kelve_server::first_run::view(&app).await.unwrap().unwrap();
+    assert!(first.none.is_some() && first.debrief.is_none(), "{first:?}");
+    let rust = handed("Settle after reserving", "src/ledger.rs").await;
+    let first = kelve_server::first_run::view(&app).await.unwrap().unwrap();
+    assert_eq!(first.debrief, Some(rust));
+    assert_eq!(first.skill.as_deref(), Some("Rust"));
+    assert!(first.none.is_none());
+    assert_eq!(app.settings().first_skill.as_deref(), Some("rust"));
 }
 
 #[tokio::test]

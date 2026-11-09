@@ -94,12 +94,6 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 export const get = <T>(path: string) => call<T>(path)
 export const post = <T>(path: string, body: unknown = {}) => call<T>(path, json('POST', body))
-/** Posted as the page goes away: it finishes even so, when it's small enough for the browser to let it. */
-export const postLeaving = <T>(path: string, body: unknown = {}) => {
-  const init = json('POST', body)
-  const small = typeof init.body === 'string' && init.body.length < 60_000
-  return call<T>(path, { ...init, keepalive: small })
-}
 export const del = <T>(path: string) => call<T>(path, { method: 'DELETE' })
 
 // ---------------------------------------------------------------- changes

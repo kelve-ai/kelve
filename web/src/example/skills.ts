@@ -2,7 +2,7 @@
 // has a part of every state, Everywhere, Words, a procedure for adding a
 // flag, the fetch project's own, and a suggested skill. With `as=empty`
 // there are none; `as=confirm` draws Rust with three new parts not checked
-// yet; `as=waiting` and `as=no-agent` while they wait for an agent,
+// yet, and Check Rust; `as=waiting` and `as=no-agent` while they wait for an agent,
 // `as=running` while they're checked, `as=comparing` once the runs are done,
 // and `as=quiet` when the agent took them and went quiet; `as=verdicts`
 // draws a part of each of the six verdicts, one no longer sent, and one cut
@@ -76,6 +76,8 @@ function skill(id: string, name: string, title: string, intro: string, descripti
     problems: [],
     offer: { parts: unchecked.map((p) => ({ key: p.key, heading: p.heading })), tasks: 6, runs: unchecked.length * 13, when: 'ask', left: 40, waiting: 0, held: null },
     running: null,
+    // Rust has questions from your work waiting: Teach Rust.
+    teach: name === 'rust',
   }
 }
 

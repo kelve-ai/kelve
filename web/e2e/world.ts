@@ -114,7 +114,16 @@ export async function open(page: Page, what: Record<string, unknown>, opts: { wo
   if (opened.shown) await page.waitForURL(/#\/o\/\d+/)
   // With nothing to teach, nothing opens: the browser signs in at home.
   else if (opened.debrief?.debrief == null) await page.goto(await link(w))
-  else await page.goto(await newLink(w.logFile, before))
+  else {
+    // A debrief due opens nothing till the agent has written it: then its
+    // question opens the browser, when it has one of its own; else the
+    // browser goes to it from home.
+    const { writeDebrief } = await import('./debriefs')
+    await writeDebrief(opened.id, w)
+    const asked = await newLink(w.logFile, before).catch(() => null)
+    await page.goto(asked ?? (await link(w)))
+    if (!asked) await page.goto(`${w.base}/#/o/${opened.id}`)
+  }
   await met(page, w.base)
   if (opts.work !== false) await agent.work()
   return opened

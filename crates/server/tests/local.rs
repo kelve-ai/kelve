@@ -368,7 +368,7 @@ fn git(root: &Path, args: &[&str]) {
 }
 
 #[tokio::test]
-async fn work_with_a_debrief_lands_the_browser_on_it_and_work_without_opens_nothing() {
+async fn work_opens_nothing_until_kelve_has_a_question_about_it() {
     let mut k = Kelve::new().await;
     let root = folder(&[("src/ledger.rs", "pub fn reserve() {}\n")]);
     git(&root, &["init", "-q", "-b", "main"]);
@@ -393,7 +393,8 @@ async fn work_with_a_debrief_lands_the_browser_on_it_and_work_without_opens_noth
     assert_eq!(said["debrief"]["due"], false);
     assert_eq!(said["shown"], false);
     assert!(k.links.lock().unwrap().is_empty(), "no browser opened");
-    // With a debrief to go through, the browser lands on it.
+    // With a debrief due, nothing opens while the agent writes it: its
+    // question opens the browser once it's handed in, if it has one.
     let hand_over = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent", "debrief": true });
     let (status, bytes, _) = k
         .call("POST", "/api/agent/open", Some(hand_over), true)
@@ -406,13 +407,17 @@ async fn work_with_a_debrief_lands_the_browser_on_it_and_work_without_opens_noth
     );
     let said: Value = serde_json::from_slice(&bytes).unwrap();
     let id = said["id"].as_i64().unwrap();
-    assert_eq!(said["shown"], false, "no browser here, and no tab open");
+    assert_eq!(said["debrief"]["due"], true);
+    assert_eq!(
+        said["shown"], false,
+        "nothing opens before there's a question"
+    );
     assert!(said.get("url").is_none(), "the link never comes back");
-    let link = k.links.lock().unwrap().last().cloned().expect("a link");
-    let path = link.trim_start_matches("http://localhost:4600").to_string();
-    let (status, _, cookie) = k.call("GET", &path, None, false).await;
-    assert!(status.is_redirection());
-    k.cookie = Some(cookie.expect("a session cookie"));
+    assert!(
+        k.links.lock().unwrap().is_empty(),
+        "no browser opened while the debrief is written"
+    );
+    k.sign_in().await;
     // The command line can't read what was handed over.
     let agent = Kelve {
         cookie: None,

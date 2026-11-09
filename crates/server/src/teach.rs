@@ -516,6 +516,7 @@ pub async fn handed_over(app: &Shared, debrief: i64) -> ApiResult<QuestionPage> 
         DateTime::from_timestamp_millis(row.updated_at).unwrap_or_default(),
     ));
     let writing = row.state == "waiting" || row.state == "writing";
+    let stopped = row.state == "failed";
     let question = if writing {
         None
     } else {
@@ -533,6 +534,7 @@ pub async fn handed_over(app: &Shared, debrief: i64) -> ApiResult<QuestionPage> 
         work: Some(work).filter(|w| !w.trim().is_empty()),
         at,
         writing,
+        stopped,
         question,
     })
 }
@@ -558,6 +560,7 @@ pub async fn next(app: &Shared, asked: &NextIn) -> ApiResult<QuestionPage> {
         work: None,
         at: None,
         writing: false,
+        stopped: false,
         question,
     })
 }
@@ -860,9 +863,35 @@ pub async fn answered(
     let part = Skill::parse(&disk.text)
         .part(heading)
         .ok_or_else(|| ApiError::not_found("That part isn’t in the skill any more."))?;
-    let (check, hint, progress) = match files::sync(app, root, name).await? {
+    let skill = files::sync(app, root, name).await?;
+    let (check, hint, progress) = match skill {
         Some(skill) => check_of(app, skill, &part.heading).await?,
         None => (PartCheck::NotChecked, String::new(), None),
+    };
+    // What its check found, and the check while it's on: as the skills
+    // page has them, so both say the same.
+    let (verdict, run) = match skill {
+        Some(skill) => {
+            let verdict = {
+                let mut conn = app.db.acquire().await?;
+                let key = skills::normalise(&part.heading);
+                match kelve_store::skills::parts(&mut conn, skill, false)
+                    .await?
+                    .into_iter()
+                    .find(|r| r.key == key)
+                {
+                    Some(row) => crate::skill_checks::verdict_of(&mut conn, &row).await?,
+                    None => None,
+                }
+            };
+            let run = if matches!(check, PartCheck::Waiting | PartCheck::Checking) {
+                crate::skill_checks::running(app, skill).await?
+            } else {
+                None
+            };
+            (verdict, run)
+        }
+        None => (None, None),
     };
     let ask = crate::under_part::of_part(app, name, root, &part.heading).await?;
     Ok(AnsweredView {
@@ -876,6 +905,8 @@ pub async fn answered(
         progress,
         held: None,
         ask,
+        verdict,
+        run,
     })
 }
 

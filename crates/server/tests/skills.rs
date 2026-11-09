@@ -617,7 +617,8 @@ async fn asked_each_time_checks_wait_for_the_person_to_agree() {
             .all(|p| p.check == PartCheck::NotChecked),
         "nothing runs till they agree"
     );
-    assert!(home_offers_a_check(
+    // Home never offers it as a count of parts waiting for a yes.
+    assert!(!home_offers_a_check(
         &kelve_server::home::view(&app).await.unwrap()
     ));
     let _ = skills::check(
@@ -981,7 +982,7 @@ async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
     assert!(
         lines
             .iter()
-            .any(|l| l.starts_with("Checked in Rust: errors are one enum")
+            .any(|l| l.starts_with("Checked in Rust: Errors are one enum")
                 && l.ends_with(", changes what your agent does")),
         "{lines:?}"
     );
