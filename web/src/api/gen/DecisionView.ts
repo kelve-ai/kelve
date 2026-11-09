@@ -3,6 +3,7 @@ import type { AskedView } from "./AskedView";
 import type { DebriefLine } from "./DebriefLine";
 import type { DecisionChoice } from "./DecisionChoice";
 import type { DecisionStatus } from "./DecisionStatus";
+import type { Hint } from "./Hint";
 import type { ItemLines } from "./ItemLines";
 import type { Origin } from "./Origin";
 import type { ResearchView } from "./ResearchView";
@@ -51,6 +52,10 @@ teaching: TeachingView | null,
  * And the question that would make a good rule of it.
  */
 ask: string | null, 
+/**
+ * And the ways into a rule under it: a mistake, a default, a step.
+ */
+hints: Array<Hint>, 
 /**
  * What the person has written about it, in markdown: theirs alone.
  */

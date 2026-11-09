@@ -67,6 +67,8 @@ When a request fails, it now [waits before trying again](src/retry.rs:1-4), twic
 - could have: used the backoff crate
 - rests on: Exponential backoff
 - ask: When is a crate worth it, rather than a few lines by hand?
+- mistake: adding a crate for what a loop does? Next time I'd as likely add one.
+- default: how many lines before a crate earns its place? This was [4](src/retry.rs:1-4).
 
 **It's [a few lines](src/retry.rs:1-4)**, and it adds no dependency.
 
@@ -76,6 +78,7 @@ It's [[Exponential backoff]], in its simplest form.
 - lines: src/retry.rs 3
 - could have: started from a second
 - ask: How soon should something try again?
+- default: how long to wait before the first retry? This was [200 milliseconds](src/retry.rs:3).
 
 [Short enough](src/retry.rs:3) that a blip is barely noticed, and long enough that a busy server isn't asked again at once.
 

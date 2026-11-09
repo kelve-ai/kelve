@@ -53,7 +53,7 @@ It opens when your agent hands over its work. It's one document, with the code o
 
 1. **What it did,** in at most three sentences, whose phrases lead to the code. Nobody is asked to judge it.
 2. **What you corrected and changed:** what you told your agent while it worked, and your edits after it handed over. Each asks "Only here, or every time?". Unanswered ones come back in the next debrief.
-3. **How it went about it,** where skills come from: each choice, one at a time, moving down the document, such as why this library, data structure, migration, table or technology. Each shows what it chose, why, what else it could have done, and your agent's question, with a page to write on under it. Nothing goes into a skill unless you teach it.
+3. **How it went about it,** where skills come from: each choice, one at a time, moving down the document, such as why this library, data structure, migration, table or technology. Each is one markdown page: your agent's question as its heading, a line of why, and up to three ways into a rule (a mistake it makes, a default, a step it skips), in its ink. You write under them, and can change or delete anything on the page. What it finds when you ask it something lands there too, as text. Only what's yours, written or changed, is taught.
 4. **A part of your skills it didn't follow** is one of the things you go through too: "Was I right not to?"
 5. **The ending:** **What you taught me**, with which skill each went in; your questions; what you had no view on; what happens next, and that what you corrected and didn't teach comes back in your next debrief; **Send to your agent** (`s`), or **Done with this** if nothing was taught; then **What held from your skills**, each part it followed, with what shows it.
 
@@ -70,7 +70,7 @@ It works for any work kelve reads as text: code, docs, config, copy. Images, spr
 Under each question is a page of the same live markdown as anywhere you write: go back and change any line, undo, headings, lists, code. Enter is a new line. The question and the line you're writing on are held high up, about a third of the way down the window, and what's above scrolls up out of the way.
 
 - **Going on.** `⌘↵` (Ctrl+Enter elsewhere) goes on. It teaches everything you wrote, or only the words you've selected, and the rest stays as your notes. Nothing written means no view, and on a correction, **Only here**.
-- **Asking.** On a choice, a line starting with `?` turns red, because it's an action: finishing it asks your agent, which is a `research` job for when it next works, and you carry on writing. The answer lands under the question, in the document but not of it. A choice can have as many questions as you like. **Never mind** calls one off, and its job goes too.
+- **Asking.** On a choice, a line starting with `?` turns red, because it's an action: finishing it asks your agent, which is a `research` job for when it next works, and you carry on writing. The answer lands under the question as markdown in your agent's ink: text of yours to keep, change or delete. Once it's there, it's never put back, so what you delete stays deleted. A choice can have as many questions as you like. **Never mind** calls one off, and its job goes too.
 - **Ideas.** On a choice, clicking an idea in the words asks about it in your notes, and says what it is under that line, with **Explain it in this code** and **I know this**.
 - **What your agent suggested** can't be taught until you've changed it to your own words. **Start from what I'd do**, under an answer, begins from it.
 - **Yours.** What you write on a choice stays with that choice in its debrief, in the page. It's kept by the choice's title, so it outlives the debrief being rewritten or sent. What you write on a correction or a part of a skill is kept as you write too. They're in no job's material and go to no service: only a question you ask, and what you teach, go to your agent.
@@ -171,18 +171,21 @@ When a download fails because of the network or the server, fetch now
 - could have: used the backoff crate; used tokio-retry
 - rests on: Exponential backoff
 - skill: rust
-- ask: When is a crate worth it, rather than a few lines by hand?
+- ask: I wrote 20 lines rather than add a crate. Where's your line?
+- mistake: adding a crate for what a loop does? Next time I'd as likely add `backoff`.
+- default: how many lines before a crate earns its place? This was [20](src/retry.rs:12-30).
+- step: should I look in `Cargo.toml` for one first? I didn't.
 
-**The whole of it is [20 lines](src/retry.rs:12-30)**, and the project adds no
-dependency it can do without.
-
-It uses [[exponential backoff]], which matters most when a server is struggling.
+**I wrote the waiting by hand**, [20 lines](src/retry.rs:12-30), rather than add
+`backoff`. It uses [[exponential backoff]].
 
 ### Retry only timeouts and server errors, not 4xx
 - lines: src/fetch.rs 59-66
 - could have: retried every failure; retried 429 too
 - rests on: HTTP status codes, Idempotence
-- ask: Which failures are worth trying again?
+- ask: I don't retry a 429. Which failures would you have me try again?
+- mistake: treating a busy server's 429 as a wrong request?
+- default: which status codes to retry, as [here](src/fetch.rs:59-66)?
 
 **Timeouts and server errors often clear up by themselves.** A 4xx
 [means the request itself is wrong](src/fetch.rs:59-66).
@@ -197,19 +200,20 @@ It uses [[exponential backoff]], which matters most when a server is struggling.
 ````
 
 - **What it did** is at most three sentences on what's different now, for someone who uses it. Nobody is asked to judge it: it's there to say what happened, and to lead to the code.
-- **Each choice is a `###` heading under `## How it went about it`,** saying what it chose, as a sentence, followed by a short list of fields, then why, in prose. The one most worth your time comes first. Usually one to four, and none for small work.
+- **Each choice is a `###` heading under `## How it went about it`,** saying what it chose, as a sentence, followed by a short list of fields, then why, in prose. Your agent chooses the calls most likely to become a rule that changes its next work: where you'd likely have gone another way, where it could as easily have gone the other way, where the same call comes up again, and where a diff shows which way it went. The most likely first. Usually one to three, and none for small work.
   - `lines`: where it is in the change, as a path and line ranges;
   - `could have`: the other ways, each phrased to follow "I could have";
   - `rests on`: the ideas it uses;
   - `skill`: the skill it would go in, by name, when one fits;
-  - `ask`, which is required: the one question only you can answer here, whose answer would make a good rule for next time. The page asks it, and you write under it.
+  - `ask`, which is required: one question about this case that you can answer in a sentence, whose answer is a rule for next time. The page asks it, and you write under it.
+  - `mistake`, `default` and `step`, at least one: each a short question that points toward a rule of that kind, with an example from the change. Your agent points; the rule is yours. The mistake comes first, as rules that say what not to do are the ones that change an agent's work most.
 - **Links are required.** kelve sends back a debrief whose What it did, or any choice, has no phrase that leads to its code.
 - **What it used from your skills** is one line each: `- skill: part: followed: what shows it`, where the result is `followed`, `not followed` or `didn't apply`.
 - **Prose ties to the code.** A phrase about particular lines links to them, `[the rows it draws](src/list.rs:80-99)`, in a file the change touched. An idea from What it rests on is written `[[its name]]`, the first time the prose uses it, so you can ask about it there.
 - **kelve turns the fields into the page,** and never shows them as a list.
 - **kelve checks the file before it shows it:**
   - every choice's lines exist in the change;
-  - every choice has an `ask`;
+  - every choice has an `ask`, and at least one way into a rule, each a line long;
   - every phrase's link is to a file the change touched;
   - the markdown uses only headings, paragraphs, lists, tables, code, bold, italics, code spans, links to sources, and the phrase links and `[[names]]` above.
 
@@ -505,7 +509,7 @@ Build alongside today's kelve, switch the change page over once the debrief work
 
 Five, all new, all on kelve's existing queue. Each answers in markdown where a person reads the answer, so kelve can render it the same way everywhere. Your agent takes them, and kelve checks each answer's shape before it takes it.
 
-- **`debrief`**, one per piece of work worth one. Material: what of the change no other debrief covered, fenced, secrets stripped; your skills that applied; the project's instruction files. Answers with one markdown file in the format above: what it did, in at most three sentences with links to the code; how it went about it (each choice, why, what else it could have done, its lines, the skill it would go in, and the one question only you can answer); which skills applied, whether each held and what shows it; and the ideas the work rests on.
+- **`debrief`**, one per piece of work worth one. Material: what of the change no other debrief covered, fenced, secrets stripped; your skills that applied; the project's instruction files. Answers with one markdown file in the format above: what it did, in at most three sentences with links to the code; how it went about it (each choice, why, what else it could have done, its lines, the skill it would go in, the one question only you can answer, and its ways into a rule); which skills applied, whether each held and what shows it; and the ideas the work rests on.
 - **`learn`**, when there's something to learn from. Material: a correction and what the agent had just done, your edits to what it handed over, or what you taught in a debrief; and the whole skill each belongs in, so an addition is an edit in its place. Answers with additions to existing skills, each a part under its `###` heading with its evidence, phrased as a default, a step or a mistake to watch out for, never a fix to particular lines. For what you taught, only a heading and a place: your words go in as you wrote them. And, when it's worth it, a new skill to suggest, drafted in full.
 - **`research`**, queued by you from a choice in a debrief. Answers with a short answer, the ways it compared, the one it suggests, and where it looked.
 - **`explain`**, queued by you from an idea in a debrief. Material: the idea's name, the change's lines that use it, and what `marks.md` says you know. Answers with a short explanation in markdown, using the change as its example.

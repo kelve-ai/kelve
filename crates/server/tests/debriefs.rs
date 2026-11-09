@@ -105,6 +105,7 @@ So a failure that won't pass [fails at once](src/fetch.rs:1).
 - lines: src/retry.rs 7-9
 - could have: the backoff crate
 - ask: When is a crate worth it, rather than a few lines by hand?
+- mistake: doing it the other way next time, with no rule?
 
 No new dependency, for a [few lines](src/retry.rs:7-9) of [[exponential backoff]], which the project can write and read for itself.
 
@@ -940,7 +941,7 @@ async fn a_notebook_keeps_what_you_write_asks_many_things_and_sends_none_of_it()
     // In the example debrief here there may be no choices: what's kept needs one.
     if let Some((n, title)) = v.approach.first().map(|a| (a.n, a.title.clone())) {
         let secret = "I wonder about this. Say-only-to-me-note-7f3";
-        kelve_server::debriefs::keep_notes(&app, id, &title, secret)
+        kelve_server::debriefs::keep_notes(&app, id, &title, secret, &[])
             .await
             .unwrap();
         let again = api::one(State(app.clone()), Me, UrlPath(id))
@@ -977,8 +978,37 @@ async fn a_notebook_keeps_what_you_write_asks_many_things_and_sends_none_of_it()
             .unwrap()
             .0;
         assert_eq!(left.approach[0].questions.len(), 1);
+        // What it found goes into the page once: placed, it's text of theirs, and never put back.
+        let q = left.approach[0].questions[0].id;
+        kelve_server::debriefs::keep_notes(&app, id, &title, secret, &[q])
+            .await
+            .unwrap();
+        let waiting = api::one(State(app.clone()), Me, UrlPath(id))
+            .await
+            .unwrap()
+            .0;
+        assert!(
+            !waiting.approach[0].questions[0].placed,
+            "only what's back can be placed"
+        );
+        {
+            let mut conn = app.db.acquire().await.unwrap();
+            sqlx::query("update research set state = 'ready', answer = 'Yes.' where id = ?")
+                .bind(q)
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+        }
+        kelve_server::debriefs::keep_notes(&app, id, &title, secret, &[q, 999_999])
+            .await
+            .unwrap();
+        let placed = api::one(State(app.clone()), Me, UrlPath(id))
+            .await
+            .unwrap()
+            .0;
+        assert!(placed.approach[0].questions[0].placed);
         // Nothing written is nothing kept.
-        kelve_server::debriefs::keep_notes(&app, id, &title, "  ")
+        kelve_server::debriefs::keep_notes(&app, id, &title, "  ", &[])
             .await
             .unwrap();
         let gone = api::one(State(app.clone()), Me, UrlPath(id))

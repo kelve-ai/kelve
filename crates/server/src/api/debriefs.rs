@@ -200,6 +200,9 @@ pub async fn forget_question(
 pub struct NotesIn {
     pub title: String,
     pub markdown: String,
+    /// The research the page has put in these notes, by id.
+    #[serde(default)]
+    pub placed: Vec<i64>,
 }
 
 pub async fn keep_notes(
@@ -208,7 +211,7 @@ pub async fn keep_notes(
     UrlPath(id): UrlPath<i64>,
     Json(i): Json<NotesIn>,
 ) -> ApiResult<Json<()>> {
-    debriefs::keep_notes(&app, id, &i.title, &i.markdown).await?;
+    debriefs::keep_notes(&app, id, &i.title, &i.markdown, &i.placed).await?;
     Ok(Json(()))
 }
 

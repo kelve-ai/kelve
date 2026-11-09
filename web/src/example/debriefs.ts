@@ -223,7 +223,7 @@ const teaching = (key: string, skill: typeof RUST, draft = ''): TeachingView => 
 function decision(n: number, s: Seed): DecisionView {
   return {
     n, from: 'own', group: null, place: '', couldHave: [], restsOn: [], choice: null, status: 'yourCall', note: '', question: QUESTION,
-    research: null, lines: linesOf(s.place, s.path), teaching: null, ask: null, notes: '', questions: s.research?.markdown ? [{ id: n * 10, question: s.question ?? QUESTION, state: 'ready', markdown: s.research.markdown, suggests: s.research.suggests ?? null }] : [], code: [], path: null, lang: 'rust', ...s,
+    research: null, lines: linesOf(s.place, s.path), teaching: null, ask: null, hints: [], notes: '', questions: s.research?.markdown ? [{ id: n * 10, question: s.question ?? QUESTION, state: 'ready', markdown: s.research.markdown, suggests: s.research.suggests ?? null, placed: false }] : [], code: [], path: null, lang: 'rust', ...s,
   }
 }
 
@@ -233,16 +233,25 @@ export const QUESTION = 'Is this the best way here, or would another be better?'
 const CHOICE = (n: number, skill: typeof RUST, s: Seed): DecisionView => decision(n, { ...s, teaching: teaching(`approach:${s.title}`, skill) })
 const D1 = (): DecisionView => CHOICE(1, RUST, {
   title: 'Retry only failures that might pass next time', place: 'src/fetch.rs, lines 59 to 66', path: 'src/fetch.rs', code: CODE.d1, restsOn: ['HTTP status codes'],
-  why: 'Timeouts, dropped connections and server errors (5xx) [often pass by themselves](src/fetch.rs:59-66). A 4xx means the request is wrong, so it would only fail again.',
+  why: '**I retry timeouts, dropped connections and 5xx**, which [often pass by themselves](src/fetch.rs:59-66), and never a 4xx.',
   couldHave: ['retried every failure', 'retried 429 too'],
-  ask: 'Which failures are worth trying again?',
+  ask: 'I don’t retry a 429. Which failures would you have me try again?',
+  hints: [
+    { kind: 'mistake', text: 'treating a busy server’s 429 like a wrong request?' },
+    { kind: 'default', text: 'which status codes to retry, as [here](src/fetch.rs:59-66)?' },
+  ],
 })
 const A1 = (): DecisionView => decision(5, {
   title: 'Write the waiting by hand, with no retry library', place: 'src/retry.rs, lines 26 to 31', path: 'src/retry.rs', code: CODE.d2, restsOn: ['Thundering herd'],
-  why: '**The waiting is [a few lines](src/retry.rs:26-31)**, and the project adds no dependency it can do without.\n\nIt keeps clients from causing a [[Thundering herd]].',
+  why: '**I wrote the waiting by hand**, [about 20 lines](src/retry.rs:26-31), rather than add `backoff`. It keeps clients from causing a [[Thundering herd]].',
   couldHave: ['used the backoff crate', 'used tokio-retry'],
   teaching: teaching('approach:Write the waiting by hand, with no retry library', RUST),
-  ask: 'When is a crate worth it, rather than a few lines by hand?',
+  ask: 'Where’s your line for adding a crate?',
+  hints: [
+    { kind: 'mistake', text: 'adding a crate for what a loop does? Next time I’d as likely add `backoff`.' },
+    { kind: 'default', text: 'how many lines before a crate earns its place? This was [20](src/retry.rs:26-31).' },
+    { kind: 'step', text: 'should I look in `Cargo.toml` for one first? I didn’t.' },
+  ],
 })
 const A2 = (): DecisionView => decision(6, {
   title: 'Leave 429 to the person, as a failed request', place: 'src/fetch.rs, lines 59 to 66', path: 'src/fetch.rs', code: CODE.d1, restsOn: ['HTTP status codes'],
@@ -330,7 +339,11 @@ function exampleSitting(as: string | null): DebriefView {
     why: '**The waiting is [a few lines](1/src/retry.rs:26-31)**, and the project adds no dependency it can do without. I drew [the progress bar](5/src/progress.rs:9-13) by hand too, for the same reason.',
     couldHave: ['used the backoff crate for one', 'indicatif for the other'],
     teaching: teaching('1:approach:Wrote the waiting by hand, with no retry library', RUST),
-    ask: 'When is a crate worth it, rather than a few lines by hand?',
+    ask: 'I wrote these by hand twice today. Where’s your line for adding a crate?',
+    hints: [
+      { kind: 'mistake', text: 'adding a crate for what a loop does? Next time I’d as likely add `backoff`.' },
+      { kind: 'default', text: 'how many lines before a crate earns its place? The bar was [5](5/src/progress.rs:9-13).' },
+    ],
   })
   const loop: CaughtView = { ...CAUGHT(), said: 'I’d written `wait_before()` as a function that called itself. [It’s a loop now](1/src/retry.rs:26-31).', teaching: teaching('1:caught:41', RUST, 'Prefer a loop to a function that calls itself, unless the data is itself nested.') }
   const quiet = decision(2, {
@@ -338,7 +351,7 @@ function exampleSitting(as: string | null): DebriefView {
     why: '**With `--quiet`, or when the output goes to [a file or a pipe](5/src/main.rs:42-46), there’s no bar**, so logs stay clean.',
     teaching: teaching('5:approach:Drew the bar only when someone’s watching', RUST), ask: 'When should a command show progress?',
   })
-  const failures = { ...D1(), n: 3, path: '1/src/fetch.rs', lines: [{ path: '1/src/fetch.rs', ranges: [{ from: 59, to: 66 }] }], why: D1().why.replace('](src/', '](1/src/'), teaching: teaching('1:approach:Retry only failures that might pass next time', RUST) }
+  const failures = { ...D1(), n: 3, path: '1/src/fetch.rs', lines: [{ path: '1/src/fetch.rs', ranges: [{ from: 59, to: 66 }] }], why: D1().why.replace('](src/', '](1/src/'), hints: D1().hints.map((h) => ({ ...h, text: h.text.replace('](src/', '](1/src/') })), teaching: teaching('1:approach:Retry only failures that might pass next time', RUST) }
   const env = decision(4, {
     title: 'Let FETCH_TIMEOUT win over the config file', path: '6/src/config.rs', lines: [{ path: '6/src/config.rs', ranges: [{ from: 22, to: 25 }] }],
     why: '**Something set for one run [beats](6/src/config.rs:22-25) what’s set for every run.** Most command-line tools work this way.',
@@ -413,13 +426,13 @@ export function exampleDebrief(id: string, as: string | null): DebriefView {
   if (as === 'nothing') v = { ...v, approach: [], caught: [], used: [] }
   // What's new since the person read another debrief of the same work.
   if (as === 'since') v = { ...v, title: 'Cap the wait at 30 seconds', files: 1, added: 6, removed: 1, follows: { id: '1', title: 'Retry failed downloads with a growing wait' } }
-  if (as === 'notebook') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here. `fetch` has **no dependencies**, though, and I like that.\n\n? Does a crate do anything these 20 lines don’t\n\nA few lines by hand while one thing retries. Once two callers need it, use a crate.', questions: [{ id: 501, question: 'Does a crate do anything these 20 lines don’t', state: 'ready', markdown: '**A few lines hold up while one thing retries.** A crate starts to pay once several calls share a limit on how long they may try.\n\n| Way | For | Against |\n|---|---|---|\n| **By hand** | Nothing added | Yours to get right |\n| A crate | Limits and jitter done | One more thing to update |', suggests: null }] })) }
+  if (as === 'notebook') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here. `fetch` has **no dependencies**, though, and I like that.\n\n? Does a crate do anything these 20 lines don’t\n\nA few lines by hand while one thing retries. Once two callers need it, use a crate.', questions: [{ id: 501, question: 'Does a crate do anything these 20 lines don’t', state: 'ready', markdown: '**A few lines hold up while one thing retries.** A crate starts to pay once several calls share a limit on how long they may try.\n\n| Way | For | Against |\n|---|---|---|\n| **By hand** | Nothing added | Yours to get right |\n| A crate | Limits and jitter done | One more thing to update |', suggests: null, placed: false }] })) }
   // Part of the way through, as the gallery shows it.
   if (as === 'going' || as === 'writing-on' || as === 'asking' || as === 'stop' || as === 'ending') {
     const learnt = 'A loop, not a function that calls itself, unless the data is itself nested.'
     v = { ...v, reached: as === 'stop' ? 4 : as === 'ending' ? 99 : 1, caught: v.caught.map((c) => ({ ...c, teaching: { ...c.teaching, taught: true, words: learnt } })) }
     if (as === 'writing-on') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: '## When a crate is worth it\n\n- two callers need the **same limit**\n- it would be `over 50 lines`' })) }
-    if (as === 'asking') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here.\n\n? Does a crate do anything these lines don’t', questions: [{ id: 502, question: 'Does a crate do anything these lines don’t', state: 'asked', markdown: null, suggests: null }] })) }
+    if (as === 'asking') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, notes: 'I’d normally reach for a crate here.\n\n? Does a crate do anything these lines don’t', questions: [{ id: 502, question: 'Does a crate do anything these lines don’t', state: 'asked', markdown: null, suggests: null, placed: false }] })) }
     if (as === 'ending') v = { ...v, approach: v.approach.map((a, i) => (i ? a : { ...a, teaching: a.teaching && { ...a.teaching, taught: true, words: 'A crate is worth it when two callers need the same limit.' } })) }
   }
   if (as === 'writing') v = { ...v, did: '', state: 'writing', steps: [{ text: 'Read the 14 files', done: true, now: false }, { text: 'Found 4 choices', done: true, now: false }, { text: 'Writing it up', done: false, now: true }] }
@@ -471,12 +484,12 @@ function withOnSend(v: DebriefView): DebriefView {
 export function lookIn(v: DebriefView, n: number, question: string): DebriefView {
   return withOnSend({
     ...v,
-    approach: v.approach.map((d) => (d.n === n ? { ...d, choice: 'lookInto', status: 'researching', question, research: { state: 'asked', markdown: null, suggests: null }, questions: [...d.questions, { id: Date.now(), question, state: 'asked', markdown: null, suggests: null }] } : d)),
+    approach: v.approach.map((d) => (d.n === n ? { ...d, choice: 'lookInto', status: 'researching', question, research: { state: 'asked', markdown: null, suggests: null, placed: false }, questions: [...d.questions, { id: Date.now(), question, state: 'asked', markdown: null, suggests: null, placed: false }] } : d)),
   })
 }
 
-export function notesIn(v: DebriefView, title: string, notes: string): DebriefView {
-  const on = (d: DecisionView) => (d.title === title ? { ...d, notes } : d)
+export function notesIn(v: DebriefView, title: string, notes: string, placed: number[] = []): DebriefView {
+  const on = (d: DecisionView) => (d.title === title ? { ...d, notes, questions: d.questions.map((q) => (placed.includes(q.id) && q.state === 'ready' ? { ...q, placed: true } : q)) } : d)
   return { ...v, approach: v.approach.map(on) }
 }
 

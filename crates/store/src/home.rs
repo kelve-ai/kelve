@@ -180,7 +180,7 @@ pub struct Waiting {
 /// The latest research on each of a debrief's decisions, by decision.
 pub async fn research_of(conn: &mut Conn, debrief: i64) -> Result<Vec<Research>> {
     Ok(sqlx::query_as(
-        "select r.id, r.decision, r.state, r.question, r.answer, r.asked_at, r.answered_at
+        "select r.id, r.decision, r.state, r.question, r.answer, r.asked_at, r.answered_at, r.placed_at
            from research r join decisions d on d.id = r.decision
           where d.debrief = ? and r.id = (
             select r2.id from research r2 where r2.decision = r.decision

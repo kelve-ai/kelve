@@ -455,6 +455,9 @@ pub struct Research {
     pub answer: Option<String>,
     pub asked_at: i64,
     pub answered_at: Option<i64>,
+    /// When its answer was put in the person's page, as text of theirs to
+    /// keep, change or delete.
+    pub placed_at: Option<i64>,
 }
 
 /// The person asks their agent to look into a decision: its id.
@@ -472,7 +475,7 @@ pub async fn ask_research(conn: &mut Conn, decision: i64, question: &str) -> Res
 /// The research on a decision, the latest first.
 pub async fn research(conn: &mut Conn, decision: i64) -> Result<Vec<Research>> {
     Ok(sqlx::query_as(
-        "select id, decision, state, question, answer, asked_at, answered_at from research
+        "select id, decision, state, question, answer, asked_at, answered_at, placed_at from research
           where decision = ? order by asked_at desc, id desc",
     )
     .bind(decision)
@@ -499,6 +502,24 @@ pub async fn forget_research(conn: &mut Conn, decision: i64, id: i64) -> Result<
         .execute(&mut *conn)
         .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Research the person's page has put in their notes, by id, in one
+/// debrief: once placed, it's their text, and never placed again.
+pub async fn place_research(conn: &mut Conn, debrief: i64, ids: &[i64]) -> Result<()> {
+    for id in ids {
+        sqlx::query(
+            "update research set placed_at = ?
+              where id = ? and placed_at is null and state = 'ready'
+                and decision in (select id from decisions where debrief = ?)",
+        )
+        .bind(now())
+        .bind(id)
+        .bind(debrief)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }
 
 /// What the person has written about one choice.

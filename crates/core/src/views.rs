@@ -887,6 +887,8 @@ pub struct DecisionView {
     pub teaching: Option<TeachingView>,
     /// And the question that would make a good rule of it.
     pub ask: Option<String>,
+    /// And the ways into a rule under it: a mistake, a default, a step.
+    pub hints: Vec<crate::debrief::Hint>,
     /// What the person has written about it, in markdown: theirs alone.
     pub notes: String,
     /// Each thing they've asked their agent about it, the oldest first.
@@ -923,6 +925,9 @@ pub struct AskedView {
     pub markdown: Option<String>,
     /// What it suggests, in a sentence.
     pub suggests: Option<String>,
+    /// Its answer is in the person's page already, as their text: what
+    /// they deleted stays deleted.
+    pub placed: bool,
 }
 
 /// The skill something goes into.

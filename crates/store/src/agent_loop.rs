@@ -492,7 +492,7 @@ pub async fn research_waiting(conn: &mut Conn, decision: i64) -> Result<Option<i
 /// A research's row, by its id.
 pub async fn research(conn: &mut Conn, id: i64) -> Result<Option<crate::debriefs::Research>> {
     Ok(sqlx::query_as(
-        "select id, decision, state, question, answer, asked_at, answered_at from research where id = ?",
+        "select id, decision, state, question, answer, asked_at, answered_at, placed_at from research where id = ?",
     )
     .bind(id)
     .fetch_optional(&mut *conn)

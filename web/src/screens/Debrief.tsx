@@ -17,6 +17,7 @@ import type { WriterHandle } from '../ui/Writer'
 import { START_NOW } from '../agentNow'
 import { JobsNow } from '../ui/AsTheyCome'
 import { Grip, usePaneWidths } from '../reader/widths'
+import { agentLines, onlyAgents, pageOf, yoursIn } from './choicePage'
 import { firstText, ideaQuestion, NotePage, type NotebookActs } from './Notebook'
 import { Key, keyOf } from '../ui/keys'
 import { PART_WORDS } from '../ui/partWords'
@@ -47,7 +48,7 @@ type Act = {
   again: () => Promise<void>
   askHow: () => Promise<void>
   /** What's written in the notebook, kept: it doesn't change the page. */
-  notes: (title: string, markdown: string, leaving?: boolean) => Promise<void>
+  notes: (title: string, markdown: string, leaving?: boolean, placed?: number[]) => Promise<void>
   forget: (n: number, research: number) => Promise<void>
 }
 
@@ -91,7 +92,7 @@ export function Debrief({ id, example }: { id: string; example?: boolean }) {
         },
         again: async () => {},
         askHow: async () => setMock((m) => m && { ...m, askedHow: true }),
-        notes: async (title, markdown) => setMock((m) => m && notesIn(m, title, markdown)),
+        notes: async (title, markdown, _leaving, placed) => setMock((m) => m && notesIn(m, title, markdown, placed)),
         forget: async (n, research) => setMock((m) => m && forgetIn(m, n, research)),
       }
     : {
@@ -120,8 +121,8 @@ export function Debrief({ id, example }: { id: string; example?: boolean }) {
         },
         again: through('again'),
         askHow: through('how'),
-        notes: async (title, markdown, leaving) => {
-          await (leaving ? postLeaving : post)(`/api/debriefs/${id}/notes`, { title, markdown })
+        notes: async (title, markdown, leaving, placed) => {
+          await (leaving ? postLeaving : post)(`/api/debriefs/${id}/notes`, { title, markdown, placed: placed ?? [] })
         },
         forget: (n, research) => through('forget', { n, research })(),
       }
@@ -500,10 +501,11 @@ function stopOf(v: DebriefView, steps: Step[]): { at: number; words: string } | 
 function linkIn(itemId: string, own: Hot | undefined): { hot: Hot | null; el: Element | null } {
   const box = document.querySelector(`[data-item="${itemId}"]`)
   if (!box) return { hot: null, el: null }
-  const el = [...box.querySelectorAll('a.rf[data-ref]')].find((a) => a.closest('[data-item]') === box) ?? null
+  const el = [...box.querySelectorAll('.rf[data-ref]')].find((a) => a.closest('[data-item]') === box) ?? null
   const hot = el ? hotOf(el.getAttribute('data-ref') ?? '') : null
   if (hot) return { hot, el }
-  return own ? { hot: own, el: box.querySelector('h1, h2, h3, h4, .t') ?? box } : { hot: null, el: null }
+  // A choice's name is a heading only for whoever reads by headings: its page is where it is.
+  return own ? { hot: own, el: box.querySelector('h1, h2, h3:not(.sr-only), h4, .t, .st-page') ?? box } : { hot: null, el: null }
 }
 
 /** What the page's working state is: how close the code is. */
@@ -1044,11 +1046,15 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     window.addEventListener('resize', on)
     const box = document.querySelector('.vw-s')
     box?.addEventListener('scroll', on, { passive: true })
+    // However long the code takes to come, it's drawn level with its link once it's there.
+    const came = box && typeof MutationObserver !== 'undefined' ? new MutationObserver(on) : null
+    if (box) came?.observe(box, { childList: true, subtree: true })
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('scroll', on)
       window.removeEventListener('resize', on)
       box?.removeEventListener('scroll', on)
+      came?.disconnect()
     }
     // `hot` is `hotK`, and what's in a frame is read as it's drawn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1155,6 +1161,8 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   // ---- what you write on each: kept here as it's written, and a choice's is saved a moment after.
   const noteHandle = useRef<WriterHandle | null>(null)
   const notebookText = useRef(new Map<string, string>())
+  // What your agent found, put in a choice's page already: it's text of yours now, and never put in again.
+  const placedRef = useRef(new Set<number>())
   const opened = useRef('')
   const saving = useRef(new Map<string, number>())
   const draftSaving = useRef(0)
@@ -1164,7 +1172,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     if (timer === undefined) return
     clearTimeout(timer)
     saving.current.delete(title)
-    await act.notes(title, notebookText.current.get(title) ?? '', leaving).catch(() => {})
+    await act.notes(title, notebookText.current.get(title) ?? '', leaving, [...placedRef.current]).catch(() => {})
     // Whichever `act` was current: only `id` matters to it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
@@ -1204,7 +1212,13 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
       all()
     }
   }, [saveNow])
-  const startOf = (s: Step) => notebookText.current.get(s.title) ?? (s.a ? (firstText(s.a) || (s.t?.taught ? s.t.words : '')) : (s.t?.words ?? ''))
+  const startOf = (s: Step) => {
+    if (!s.a) return notebookText.current.get(s.title) ?? (s.t?.words ?? '')
+    // What your agent found goes in as the page opens, or as it comes back (NotePage).
+    return notebookText.current.get(s.title) ?? pageOf(s.a, s.ask, firstText(s.a) || (s.t?.taught ? s.t.words : ''))
+  }
+  /** What's yours on a step's page: on a choice, without what your agent wrote. */
+  const yoursOf = (s: Step | undefined, text: string) => (s?.a ? yoursIn(text, agentLines(s.a, s.ask)) : text)
 
   // ---- what's past reads as a line each.
   const saidOf = (s: Step) => {
@@ -1229,7 +1243,11 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     const sel = view.state.selection.main
     const chosen = sel.empty ? '' : view.state.sliceDoc(sel.from, sel.to).trim()
     // A ? asks only on a choice: elsewhere there's nothing to ask, and it's only words.
-    const written = text.split('\n').filter((l) => !s.a || !/^\s*\?/.test(l)).join('\n').trim()
+    const written = s.a ? yoursOf(s, text) : text.trim()
+    if (s.a && chosen && onlyAgents(chosen, agentLines(s.a, s.ask))) {
+      setBlocked('Change it to your own words to teach it.')
+      return false
+    }
     const words = chosen || written
     const t = s.t
     // What your agent suggested, or drafted, becomes yours once you've changed it.
@@ -1277,7 +1295,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     const s = editing ? byId.get(editing) : undefined
     if (s && keep) {
       if (!take(s)) return
-      fly(lineOf(noteHandle.current?.value() ?? ''), writtenLine(), lineAt(s.id), [18, 15])
+      fly(lineOf(yoursOf(s, noteHandle.current?.value() ?? '')), writtenLine(), lineAt(s.id), [18, 15])
     }
     if (s && !keep) {
       notebookText.current.set(s.title, opened.current)
@@ -1289,7 +1307,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     if (editing) return backToPlace(true)
     if (!step) return
     if (!take(step)) return
-    fly(lineOf(noteHandle.current?.value() ?? ''), writtenLine(), lineAt(step.id), [18, 15])
+    fly(lineOf(yoursOf(step, noteHandle.current?.value() ?? '')), writtenLine(), lineAt(step.id), [18, 15])
     notebookText.current.set(step.title, noteHandle.current?.value() ?? '')
     moveOn()
   }
@@ -1465,7 +1483,7 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     if (!el || !view) return
     const text = view.state.doc.toString()
     const sel = view.state.selection.main
-    const lines = text.split('\n')
+    const lines = (stepRef.current?.a ? `${yoursOf(stepRef.current, text)}\n${text.split('\n').filter((l) => /^\s*\?/.test(l)).join('\n')}` : text).split('\n')
     const has = lines.some((l) => l.trim() && (currentKind.current !== 'choice' || !/^\s*\?/.test(l)))
     // A question already asked, or an idea being explained, is placed: what's left to do is go on.
     const asking = currentKind.current === 'choice' && lines.some((l) => {
@@ -1476,6 +1494,8 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
   }, [])
   const editingRef = useRef(editing)
   editingRef.current = editing
+  const stepRef = useRef(step)
+  stepRef.current = step
   const currentKind = useRef(step?.kind)
   currentKind.current = step?.kind
   const knownRef = useRef(new Set<string>())
@@ -1501,19 +1521,38 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
     know: (idea) => act.know(idea),
   }
   const nth = step ? steps.indexOf(step) : -1
-  const placeholder = step?.kind === 'caught' ? 'What should I do every time?' : nth === 0 ? 'What you’d teach me, in your own words' : nth === 1 && step?.a ? 'Start a line with ? to ask me first' : 'In your own words'
+  const placeholder = step?.kind === 'caught' ? 'What should I do every time?' : step?.a ? (nth === 1 ? 'In your own words, or start a line with ? to ask me first' : 'In your own words') : 'In your own words'
+  // A phrase on a choice's page leads to its code as it does anywhere: resting on it moves the code beside.
+  const overPage = (e: React.MouseEvent, on: boolean) => {
+    const el = (e.target as Element).closest?.('.nb-rf[data-ref]')
+    const h = el ? hotOf(el.getAttribute('data-ref') ?? '') : null
+    if (!el || !h || !step) return
+    if (on) {
+      reachedFrom.current = step.id
+      enter(h, el)
+    } else leave()
+  }
   const writer = step && (
-    <div className="w-at">
+    <div className="w-at" onMouseOver={(e) => overPage(e, true)} onMouseOut={(e) => overPage(e, false)}>
       <NotePage
         key={step.id}
         a={step.a ?? null}
+        ask={step.a ? step.ask : undefined}
+        placed={placedRef.current}
+        onTerm={(name) => {
+          const idea = v.ideas.find((i) => i.name.toLowerCase() === name.toLowerCase())
+          if (askIdeaRef.current(idea?.name ?? name)) return
+          setExplaining((was) => ({ ...was, [step.id]: was[step.id] === name ? '' : name }))
+          if ((!idea?.explanation || idea.explanation.state === 'failed') && !sent) void act.explain(name).catch(() => {})
+        }}
         title={step.title}
         value={startOf(step)}
         placeholder={placeholder}
         ideas={v.ideas}
         acts={noteActs}
         handle={noteHandle}
-        autoFocus={!page.full && page.zoom === 'lines'}
+        // On a phone, a choice's page arrives to be read: Android shows every mark while the caret's in it.
+        autoFocus={!page.full && page.zoom === 'lines' && !(step.a && window.innerWidth < 1000)}
         onChange={(text) => {
           keepNote(step, text)
           // The first letter starts writing; every letter after keeps the line you're on in place.
@@ -1638,18 +1677,30 @@ function Ready({ id, v, act, local, example }: { id: string; v: DebriefView; act
                 <button type="button" className="colline" tabIndex={now ? -1 : 0} onClick={() => open(x)}><b>{s.title.replaceAll('`', '')}</b><span className="cs">{saidOf(s)}</span></button>
                 <div className="fullw"><div className="fullin">
                   {works.has(x) ? <FromWork from={works.get(x) ?? []} /> : s.c?.from != null && <p className="st-from">From your last piece of work{s.c.from ? `: ${s.c.from}` : ''}</p>}
-                  <h3 className="st-t"><TitleWords text={s.title} /></h3>
-                  {s.why && <div className="st-p">{said(x, s.why)}</div>}
-                  {s.could && <div className="st-p quiet">{said(x, s.could)}</div>}
-                  {explanation(x)}
-                  <div className="st-ask"><Agent move="idle"><p className="ask-q">{s.ask}</p></Agent></div>
+                  {s.a ? (
+                    // A choice is one page: its question, why and ways into a rule are the start of it.
+                    <>
+                      {/* The question is the page's first line, not a heading of the page's own: the choice keeps its name for whoever reads by headings. */}
+                      <h3 className="sr-only">{s.title.replaceAll('`', '')}</h3>
+                      <div className="st-ask st-page">{now ? writer : <p className="st-t">{s.ask}</p>}</div>
+                      {explanation(x)}
+                    </>
+                  ) : (
+                    <>
+                      <h3 className="st-t"><TitleWords text={s.title} /></h3>
+                      {s.why && <div className="st-p">{said(x, s.why)}</div>}
+                      {s.could && <div className="st-p quiet">{said(x, s.could)}</div>}
+                      {explanation(x)}
+                      <div className="st-ask"><Agent move="idle"><p className="ask-q">{s.ask}</p></Agent></div>
+                    </>
+                  )}
                   {now && s.kind === 'caught' && !sent && (
                     <div className="st-go st-either">
                       <button type="button" className="pa" onClick={onlyHere}>Only here<Key k="o" /></button>
                       <button type="button" className="pa strong" onClick={() => noteHandle.current?.focus()}>Every time<Key k="Enter" /></button>
                     </div>
                   )}
-                  {now && writer}
+                  {now && !s.a && writer}
                 </div></div>
               </section>
             )

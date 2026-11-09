@@ -32,12 +32,14 @@ When a download fails, fetch [tries again](src/retry.rs:1-4), waiting longer eac
 - lines: src/retry.rs 1-4
 - could have: used the backoff crate
 - ask: When is a crate worth it, rather than a few lines by hand?
+- mistake: doing it the other way next time, with no rule?
 
 It's [a few lines](src/retry.rs:1-4), and it adds no dependency.
 
 ### Start from 200 milliseconds
 - lines: src/retry.rs 3
 - ask: How soon should something try again?
+- mistake: doing it the other way next time, with no rule?
 
 [Short enough](src/retry.rs:3) that a blip is barely noticed.
 ";
@@ -57,12 +59,14 @@ fetch now [draws a bar](src/progress.rs:1-5) as it downloads.
 - lines: src/progress.rs 1-5
 - could have: used indicatif
 - ask: Is a progress crate worth it, rather than drawing the bar by hand?
+- mistake: doing it the other way next time, with no rule?
 
 It's [five lines](src/progress.rs:1-5), and it adds no dependency.
 
 ### Show the bar only when someone is watching
 - lines: src/main.rs 2-4
 - ask: When should a command show progress?
+- mistake: doing it the other way next time, with no rule?
 
 With `--quiet`, or [into a file](src/main.rs:2-4), there's no bar.
 ";
@@ -81,6 +85,7 @@ fetch now [reads FETCH_TIMEOUT](src/config.rs:2-5) as well.
 ### Let the environment win over the config file
 - lines: src/config.rs 2-5
 - ask: Which should win, the environment or a file?
+- mistake: doing it the other way next time, with no rule?
 
 Something set for [one run](src/config.rs:2-5) beats what's set for every run.
 ";

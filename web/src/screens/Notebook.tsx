@@ -1,12 +1,15 @@
-// What you write on each choice in a debrief (board OneDown): one document for
-// each, straight in the page, in live markdown. A line starting with ? asks your
-// agent, and the answer lands under it. What you teach is all of it, or the words
-// you select: the rest stays yours, and no job or service ever sees it.
+// What you write on each choice in a debrief (boards OneDown, DebriefMdInk): one
+// document for each, straight in the page, in live markdown. On a choice it starts
+// with your agent's question, why and ways into a rule, in its ink (choicePage.ts).
+// A line starting with ? asks your agent, and what it finds lands under it as text.
+// What you teach is what's yours, or the words you select: the rest stays on the
+// page, and no job or service ever sees it.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { type Extension, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view'
+import { agentLines, isAgents, withResearch } from './choicePage'
 import type { AskedView, DecisionView, IdeaView, TeachingView } from '../api/types'
 import { JobsNow } from '../ui/AsTheyCome'
 import { Prose } from '../ui/markdown'
@@ -40,7 +43,7 @@ export function firstText(a: DecisionView): string {
 
 /** A question, or an idea from the prose, explained under its line. */
 export type Asked = AskedView & { idea?: string; explaining?: boolean }
-type Known = { asks: Asked[]; taught: string[]; canTeach: boolean }
+type Known = { asks: Asked[]; taught: string[]; canTeach: boolean; agent: Set<string>; empty: string }
 type Calls = {
   ask: (question: string) => void
   forget: (a: Asked) => void
@@ -118,6 +121,98 @@ function AnswerBody({ a, calls }: { a: Asked; calls: Calls }) {
 }
 
 const ASK_LINE = Decoration.line({ class: 'nb-ask' })
+const AGENT_LINE = Decoration.line({ class: 'nb-agent' })
+const AGENT_FIRST = Decoration.line({ class: 'nb-agent nb-agent-first' })
+const HIDE = Decoration.replace({})
+const CODE_LINK = /\[([^[\]]+)\]\(([^()\s]+:\d+(?:-\d+)?)\)/g
+const TERM_IN = /\[\[([^[\]]+)\]\]/g
+
+/** Where to write, faint, under your agent's words while there's nothing of yours. */
+class Faint extends WidgetType {
+  constructor(readonly text: string) {
+    super()
+  }
+  eq(o: Faint) {
+    return o.text === this.text
+  }
+  toDOM() {
+    const s = document.createElement('span')
+    s.className = 'nb-faint'
+    // A placeholder, as the editor's own is: nothing to read out.
+    s.setAttribute('aria-hidden', 'true')
+    s.textContent = this.text
+    return s
+  }
+}
+
+/** A table in the page, drawn as one, until the caret goes into it to change it. */
+class Table extends WidgetType {
+  constructor(readonly rows: string[][], readonly from: number, readonly agents: boolean) {
+    super()
+  }
+  eq(o: Table) {
+    return o.from === this.from && o.agents === this.agents && JSON.stringify(o.rows) === JSON.stringify(this.rows)
+  }
+  toDOM(view: EditorView) {
+    const box = document.createElement('div')
+    box.className = this.agents ? 'nb-table nb-agent' : 'nb-table'
+    const table = document.createElement('table')
+    this.rows.forEach((r, n) => {
+      const tr = document.createElement('tr')
+      for (const c of r) {
+        const td = document.createElement(n ? 'td' : 'th')
+        // Bold and code only: what a cell says, never markup.
+        for (const part of c.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+          if (!part) continue
+          const b = /^\*\*(.+)\*\*$/.exec(part)
+          const k = /^`(.+)`$/.exec(part)
+          const el = b ? document.createElement('b') : k ? document.createElement('code') : null
+          if (el) {
+            el.textContent = (b ?? k)?.[1] ?? ''
+            td.append(el)
+          } else td.append(part)
+        }
+        tr.append(td)
+      }
+      table.append(tr)
+    })
+    box.append(table)
+    box.addEventListener('mousedown', (e) => {
+      e.preventDefault()
+      view.dispatch({ selection: { anchor: this.from } })
+      view.focus()
+    })
+    return box
+  }
+  ignoreEvent() {
+    return false
+  }
+}
+
+const cellsOf = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
+
+function tablesIn(st: import('@codemirror/state').EditorState, agent: Set<string>): DecorationSet {
+  const doc = st.doc
+  const set = new RangeSetBuilder<Decoration>()
+  const head = st.selection.main.head
+  let n = 1
+  while (n <= doc.lines) {
+    const first = doc.line(n)
+    const second = n < doc.lines ? doc.line(n + 1) : null
+    if (/^\s*\|.*\|\s*$/.test(first.text) && second && /^\s*\|?\s*:?-{2,}/.test(second.text)) {
+      let last = n + 1
+      while (last < doc.lines && /^\s*\|.*\|\s*$/.test(doc.line(last + 1).text)) last++
+      const end = doc.line(last)
+      if (head < first.from || head > end.to) {
+        const rows = [first.text, ...Array.from({ length: last - n - 1 }, (_, i) => doc.line(n + 2 + i).text)].map(cellsOf)
+        const agents = Array.from({ length: last - n + 1 }, (_, i) => doc.line(n + i).text).every((t) => isAgents(t, agent))
+        set.add(first.from, end.to, Decoration.replace({ widget: new Table(rows, first.from, agents), block: true }))
+      }
+      n = last + 1
+    } else n++
+  }
+  return set.finish()
+}
 const ASK_MARK = Decoration.mark({ class: 'nb-mark' })
 const TAUGHT = Decoration.mark({ class: 'nb-taught' })
 
@@ -127,17 +222,49 @@ function looks(calls: Calls): Extension {
     const out: Array<{ from: number; to: number; d: Decoration; side: number }> = []
     const byText = new Map<string, Asked>(k.asks.map((a) => [asked(a.question), a]))
     let fence = false
+    // Your agent's words: its ink on each line, and its mark once for each run of them.
+    let run = false
+    let mine = false
+    for (let n = 1; n <= doc.lines; n++) {
+      const line = doc.line(n)
+      if (!line.text.trim()) continue
+      const its = !fence && isAgents(line.text, k.agent)
+      if (its) out.push({ from: line.from, to: line.from, d: run ? AGENT_LINE : AGENT_FIRST, side: -3 })
+      else mine = true
+      run = its
+      if (/^\s*(`{3,}|~{3,})/.test(line.text)) fence = !fence
+    }
+    if (k.empty && !mine && k.agent.size) {
+      const end = doc.line(doc.lines)
+      if (!end.text.trim()) out.push({ from: end.from, to: end.from, d: Decoration.widget({ widget: new Faint(k.empty), side: 1 }), side: 1 })
+    }
+    fence = false
     for (let n = 1; n <= doc.lines; n++) {
       const line = doc.line(n)
       if (/^\s*(`{3,}|~{3,})/.test(line.text)) fence = !fence
       if (fence) continue
+      // A phrase that leads to code is the same link as anywhere on the page: it moves the code beside.
+      for (const m of line.text.matchAll(CODE_LINK)) {
+        const from = line.from + (m.index ?? 0) + 1
+        const r = /^(.+):(\d+)(?:-(\d+))?$/.exec(m[2])
+        const key = r ? `${r[1]}:${r[2]}-${r[3] ?? r[2]}` : m[2]
+        out.push({ from, to: from + m[1].length, d: Decoration.mark({ class: 'rf nb-rf', attributes: { 'data-ref': key } }), side: 0 })
+      }
+      // An idea: its name, without the brackets that make it one.
+      for (const m of line.text.matchAll(TERM_IN)) {
+        const from = line.from + (m.index ?? 0)
+        out.push({ from, to: from + 2, d: HIDE, side: 0 })
+        out.push({ from: from + 2, to: from + 2 + m[1].length, d: Decoration.mark({ class: 'nb-term', attributes: { 'data-term': m[1] } }), side: 0 })
+        out.push({ from: from + 2 + m[1].length, to: from + m[0].length, d: HIDE, side: 0 })
+      }
       const m = /^(\s*)\?/.exec(line.text)
       if (m) {
         out.push({ from: line.from, to: line.from, d: ASK_LINE, side: -2 })
         out.push({ from: line.from + m[1].length, to: line.from + m[0].length, d: ASK_MARK, side: 0 })
         const q = QUESTION.exec(line.text)
         const a = q && byText.get(asked(q[1]))
-        if (a) out.push({ from: line.to, to: line.to, d: Decoration.widget({ widget: new Answer(a, calls), block: true, side: 1 }), side: 1 })
+        // What it found is text on the page once it's back: only what's still to come, or failed, says so here.
+        if (a && (a.idea || a.state !== 'ready')) out.push({ from: line.to, to: line.to, d: Decoration.widget({ widget: new Answer(a, calls), block: true, side: 1 }), side: 1 })
       }
       for (const words of k.taught) {
         let at = line.text.indexOf(words)
@@ -153,7 +280,7 @@ function looks(calls: Calls): Extension {
     return set.finish()
   }
   const known = StateField.define<Known>({
-    create: () => ({ asks: [], taught: [], canTeach: false }),
+    create: () => ({ asks: [], taught: [], canTeach: false, agent: new Set<string>(), empty: '' }),
     update: (k, tr) => tr.effects.reduce((was, e) => (e.is(know) ? e.value : was), k),
   })
   const shown = StateField.define<DecorationSet>({
@@ -172,9 +299,16 @@ function looks(calls: Calls): Extension {
     const text = v.state.sliceDoc(s.from, s.to).trim()
     if (at && text) calls.selected({ text, x: at.left, y: at.bottom })
   }
+  // Tables, drawn, except the one the caret's in: a block can't come from a plugin, so this is a field.
+  const tables = StateField.define<DecorationSet>({
+    create: (st) => tablesIn(st, st.field(known).agent),
+    update: (d, tr) => (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(know)) ? tablesIn(tr.state, tr.state.field(known).agent) : d),
+    provide: (f) => EditorView.decorations.from(f),
+  })
   return [
     known,
     shown,
+    tables,
     keymap.of([{
       key: 'Enter',
       // Finishing a question asks it; going on writing is all that follows.
@@ -216,9 +350,15 @@ type DecisionSet = DecorationSet
 // ---------------------------------------------------------------- what you write on a choice
 
 /** The page under a question: live markdown, and, on a choice, its questions and answers. */
-export function NotePage({ a, title, value, placeholder, acts, handle, autoFocus, onChange, onCommit, onLeave, ideas }: {
+export function NotePage({ a, ask, placed, title, value, placeholder, acts, handle, autoFocus, onChange, onCommit, onLeave, onTerm, ideas }: {
   /** The choice it's on: with none, there's nothing to ask, and a ? is only words. */
   a: DecisionView | null
+  /** On a choice: its question, the page's heading as your agent wrote it. */
+  ask?: string
+  /** The research put in the page already, by id: never put in again. */
+  placed?: Set<number>
+  /** An idea's name on the page, pressed. */
+  onTerm?: (name: string) => void
   title: string
   value: string
   placeholder: string
@@ -281,7 +421,8 @@ export function NotePage({ a, title, value, placeholder, acts, handle, autoFocus
   leaving.current = onLeave
   // What's known as the editor arrives: it's fetched after the page, so what
   // was dispatched before it existed is given again.
-  const knownNow = useRef<Known>({ asks: [], taught: [], canTeach: false })
+  const knownNow = useRef<Known>({ asks: [], taught: [], canTeach: false, agent: new Set(), empty: '' })
+  const placing = useRef<(v: EditorView) => void>(() => {})
   const extensions = useMemo(() => [
     // Esc always does what it says, unless it's closing a menu you can see.
     keymap.of([{
@@ -302,7 +443,10 @@ export function NotePage({ a, title, value, placeholder, acts, handle, autoFocus
       selected: () => {},
     }) : [],
     a ? ViewPlugin.define((view) => {
-      void Promise.resolve().then(() => view.dispatch({ effects: know.of(knownNow.current) }))
+      void Promise.resolve().then(() => {
+        placing.current(view)
+        view.dispatch({ effects: know.of(knownNow.current) })
+      })
       return {}
     }) : [],
     // One editor for one choice: it's made again for the next.
@@ -319,20 +463,44 @@ export function NotePage({ a, title, value, placeholder, acts, handle, autoFocus
       explaining: !!i.explanation && i.explanation.state !== 'ready' && i.explanation.state !== 'failed',
       markdown: (i.explanation?.state === 'ready' && i.explanation.markdown) || i.what,
       suggests: null,
+      placed: false,
     })),
   ], [a?.questions, ideas])
+  const agent = useMemo(() => (a && ask != null ? agentLines(a, ask) : new Set<string>()), [a, ask])
+  // What your agent found goes under its question once, as the page opens or as it comes back.
+  placing.current = (v: EditorView) => {
+    if (!a || ask == null || !placed) return
+    const was = v.state.doc.toString()
+    const next = withResearch(was, a, placed)
+    next.placed.forEach((id) => placed.add(id))
+    if (next.text !== was) v.dispatch({ changes: { from: 0, to: was.length, insert: next.text }, userEvent: 'input.research' })
+  }
   useEffect(() => {
-    knownNow.current = { asks: known, taught, canTeach: true }
-    if (a) viewOf()?.dispatch({ effects: know.of(knownNow.current) })
+    knownNow.current = { asks: known, taught, canTeach: true, agent, empty: ask != null ? placeholder : '' }
+    const v = viewOf()
+    if (!a || !v) return
+    placing.current(v)
+    v.dispatch({ effects: know.of(knownNow.current) })
     // What's known changes as answers come; the editor is the same one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [known, taught])
+  }, [known, taught, agent])
+  const term = useRef(onTerm)
+  term.current = onTerm
   return (
-    <div className="nb-page">
+    <div
+      className={`nb-page${ask != null ? ' nb-choice' : ''}`}
+      onMouseDown={(e) => {
+        const t = (e.target as Element).closest?.('[data-term]')
+        if (t && term.current) {
+          e.preventDefault()
+          term.current(t.getAttribute('data-term') ?? '')
+        }
+      }}
+    >
       <Writer
         ref={handle}
         value={value}
-        placeholder={placeholder}
+        placeholder={ask != null ? '' : placeholder}
         label={`Your notes on ${title}`}
         autoFocus={autoFocus}
         minLines={5}

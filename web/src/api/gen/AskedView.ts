@@ -12,4 +12,9 @@ markdown: string | null,
 /**
  * What it suggests, in a sentence.
  */
-suggests: string | null, };
+suggests: string | null, 
+/**
+ * Its answer is in the person's page already, as their text: what
+ * they deleted stays deleted.
+ */
+placed: boolean, };
