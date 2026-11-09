@@ -415,11 +415,14 @@ pub fn shape(material: &Value, value: &Value, tries: i64) -> Result<(), String> 
         serde_json::from_value(material["changed"].clone()).unwrap_or_default();
     let skills: Option<Vec<String>> =
         serde_json::from_value(material["given"]["skills"].clone()).ok();
+    let own: Option<kelve_core::own::Own> =
+        serde_json::from_value(material["given"]["own"].clone()).ok();
     let given = debrief::Given {
         skills: skills.as_deref(),
         asked_how: material["askedHow"].as_bool().unwrap_or(false),
         lines: u32::try_from(material["given"]["lines"].as_i64().unwrap_or(0)).unwrap_or(u32::MAX),
         sent_back: tries > 0,
+        own: own.as_ref(),
     };
     debrief::read_given(text, &changed, &given)
         .map(|_| ())
@@ -935,8 +938,39 @@ async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResul
         // handover rolled into the debrief, so what it says of earlier work
         // can stay.
         "changed": changed_in(app, d.id, &handed).await?,
-        "given": { "skills": skill_names, "lines": added + removed },
+        "given": { "skills": skill_names, "lines": added + removed, "own": own_of(&handed, &h.root) },
     }))
+}
+
+/// What the change makes its project's own, which a choice's question, ways
+/// and heading may not name: the names its added lines define, its files,
+/// the numbers it writes and the project's folder.
+fn own_of(handed: &[HandedFile], root: &str) -> kelve_core::own::Own {
+    let hunks: Vec<(String, Vec<(u32, String)>)> = handed
+        .iter()
+        .map(|f| {
+            let added = hunks_of(f)
+                .iter()
+                .flat_map(|h| &h.lines)
+                .filter(|l| l.kind == "added")
+                .map(|l| (l.new.unwrap_or(0), l.text.clone()))
+                .collect();
+            (f.path.clone(), added)
+        })
+        .collect();
+    let project = Path::new(root)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    kelve_core::own::Own::of(
+        hunks.iter().map(|(p, lines)| {
+            (
+                p.as_str(),
+                lines.iter().map(|(n, t)| (*n, t.as_str())).collect(),
+            )
+        }),
+        [project],
+    )
 }
 
 /// The ask's key: the debrief and the handover it's of, so more on the same
@@ -1241,7 +1275,7 @@ mod tests {
         assert!(first.contains("there's no choice"), "{first}");
         assert_eq!(shape(&material, &json!({ "debrief": summary }), 1), Ok(()));
         let choice = format!(
-            "{summary}\n## How it went about it\n\n### Call new, not old\n- lines: src/a.rs 2-3\n- could have: kept old\n- skill: python\n- ask: When is a rewrite worth it, rather than a patch?\n- mistake: doing it the other way next time, with no rule?\n\n[Old](src/a.rs:2-3) is going, and every caller that stayed on it would have to move later, one at a time.\n"
+            "{summary}\n## How it went about it\n\n### Call new, not old\n- lines: src/a.rs 2-3\n- could have: kept old\n- skill: python\n- ask: When is a rewrite worth it, rather than a patch?\n- way: a rewrite when the old path is going [as here](src/a.rs:2-3)\n- way: a patch, until it hurts\n- heading: Rewrites or patches\n- section: How you like it\n\n[Old](src/a.rs:2-3) is going, and every caller that stayed on it would have to move later, one at a time.\n"
         );
         let wrong = shape(&material, &json!({ "debrief": choice }), 0).unwrap_err();
         assert!(
@@ -1255,6 +1289,23 @@ mod tests {
                 0
             ),
             Ok(())
+        );
+        // A question about the project's own code goes back, as the job's
+        // material says what's its own.
+        let own = json!({
+            "changed": material["changed"],
+            "given": { "skills": ["rust"], "lines": 40, "own": kelve_core::own::Own::of(
+                [("src/a.rs", vec![(2, "fn call_new_path() {}")])], ["fetcher"]) },
+            "askedHow": false,
+        });
+        let theirs = choice.replace("skill: python", "skill: rust").replace(
+            "When is a rewrite worth it, rather than a patch?",
+            "Should `call_new_path` replace the old one?",
+        );
+        let found = shape(&own, &json!({ "debrief": theirs }), 0).unwrap_err();
+        assert!(
+            found.contains("names call_new_path, which is this project's own"),
+            "{found}"
         );
     }
 }

@@ -15,4 +15,12 @@ to: string | null,
 /**
  * For a score: a square for each task.
  */
-squares: Array<ScoreSquare>, };
+squares: Array<ScoreSquare>, 
+/**
+ * What it gave each skill to teach, in a few words: "2 for Rust".
+ */
+note: string | null, 
+/**
+ * For a part added to a skill: the edit that undoes it.
+ */
+edit: number | null, };

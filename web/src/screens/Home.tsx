@@ -6,7 +6,7 @@
 // the latest debrief.
 
 import { type ReactNode, useEffect, useState } from 'react'
-import type { EarlierWork, HomeNext, HomeView, TimelineAct, TimelineItem } from '../api/types'
+import type { EarlierWork, FirstSkillChoice, HomeNext, HomeView, TimelineAct, TimelineItem } from '../api/types'
 import { changed, post } from '../api/client'
 import { exampleHome } from '../example/debriefs'
 import { hrefOf } from '../routes'
@@ -85,7 +85,9 @@ export function Home({ example }: { example?: boolean }) {
   const askEarlier = async (key: string) => {
     if (example) return say('In your own kelve, your agent writes this up.')
     const { id } = await post<{ id: string }>('/api/home/earlier', { key })
-    location.hash = hrefOf(`debrief/${id}`)
+    // With a skill picked first, home says it's being written, then offers the skill.
+    if (home?.firstSkill) loaded.reload()
+    else location.hash = hrefOf(`debrief/${id}`)
   }
 
   /** Does the next thing, where kelve does it; in the example, only on the page. */
@@ -104,6 +106,11 @@ export function Home({ example }: { example?: boolean }) {
         say('I’ll write it up next time I work.')
       } else if (n.kind === 'earlier') {
         await askEarlier(n.id.replace(/^(offer|earlier):/, ''))
+      } else if (n.kind === 'pick') {
+        const p = home.pick
+        const work = p?.suggested ?? p?.kinds[0]?.name
+        if (work) await choose(work)
+        return
       } else if (n.kind === 'jobs') {
         await navigator.clipboard.writeText(DO_JOBS).catch(() => {})
         say(`Copied “${DO_JOBS}”. Send it to your agent.`)
@@ -113,6 +120,38 @@ export function Home({ example }: { example?: boolean }) {
       say((e as Error).message)
     } finally {
       setBusy(null)
+    }
+  }
+
+  /** Picks what the agent gets better at first; someone new then gets their first debrief of it, from their latest work, at once. */
+  const choose = async (work: string) => {
+    setBusy('pick-first')
+    try {
+      if (example) {
+        setMock(exampleHome('first-writing'))
+        return
+      }
+      await post('/api/first-skill', { work })
+      if (home.earlier[0]) await post('/api/home/earlier', { key: home.earlier[0].key })
+      changed('settings')
+      loaded.reload()
+    } catch (e) {
+      say((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Takes back what was added to a skill, from the timeline. */
+  const undo = async (item: TimelineItem) => {
+    if (example) return say('In your own kelve, this takes it back out of the skill.')
+    if (item.edit == null) return
+    try {
+      await post('/api/teach/undo', { edit: item.edit })
+      say('Taken back. It waits to be taught again.')
+      loaded.reload()
+    } catch (e) {
+      say((e as Error).message)
     }
   }
 
@@ -180,6 +219,13 @@ export function Home({ example }: { example?: boolean }) {
             {next.kind === 'earlier' && home.earlier.length > 1 && (
               <Earlier work={home.earlier} shown={next.id.replace(/^(offer|earlier):/, '')} ask={(key) => askEarlier(key).catch((e: Error) => say(e.message))} />
             )}
+            {next.kind === 'pick' && home.pick && <Pick choice={home.pick} busy={busy === 'pick-first'} choose={(w) => void choose(w)} />}
+            {next.kind === 'teach' && home.teach.slice(1).map((t) => (
+              <p className="hm-also hm-teach" key={t.skill.name}>
+                <a href={hrefOf(`teach/${t.skill.name}`, example)}><b>{t.skill.new ? `Start a ${t.skill.title} skill` : `Teach ${t.skill.title}`}</b></a>{' '}
+                <span>{t.count === 1 ? 'One choice.' : `${t.count} choices.`}</span>
+              </p>
+            ))}
           </Next>
         )}
       </div>
@@ -197,6 +243,7 @@ export function Home({ example }: { example?: boolean }) {
                   <PixelIcon kind={e.kind as Pixel} />
                   <span className="hm-t">
                     {e.title}
+                    {e.note && <span className="hm-for">{e.note}</span>}
                     {e.squares.length > 0 && (
                       <span className="hm-sq" role="img" aria-label={squaresSaid(e.squares)}>
                         {e.squares.map((q, j) => <i key={j} className={q} />)}
@@ -204,7 +251,8 @@ export function Home({ example }: { example?: boolean }) {
                     )}
                   </span>
                   {e.act === 'debriefIt' && <button type="button" className="btn btn-g btn-sm" onClick={() => void debriefIt(e)}>{ACT[e.act]}</button>}
-                  {e.act && e.act !== 'debriefIt' && e.to && <a className="btn btn-g btn-sm" href={hrefOf(e.to, example)}>{ACT[e.act]}{e === latest && <Key k="↵" />}</a>}
+                  {e.act === 'undo' && <button type="button" className="btn btn-g btn-sm" onClick={() => void undo(e)}>{ACT[e.act]}</button>}
+                  {e.act && e.act !== 'debriefIt' && e.act !== 'undo' && e.to && <a className="btn btn-g btn-sm" href={hrefOf(e.to, example)}>{ACT[e.act]}{e === latest && <Key k="↵" />}</a>}
                   <time className="hm-when" dateTime={e.at}>{time(e.at)}</time>
                 </li>
               ))}
@@ -245,6 +293,7 @@ function Next({ next, example, busy, run, putOff, seen, children }: {
       if (!homeKeys(e)) return
       if (e.key === 'Enter') {
         e.preventDefault()
+        if (next.id === 'writing-first') return
         if (next.to) {
           seen(next)
           location.hash = hrefOf(next.to, example)
@@ -257,16 +306,80 @@ function Next({ next, example, busy, run, putOff, seen, children }: {
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [next, example, run, putOff, seen])
-  const title = <><span className="hm-nx-tt">{next.title}</span><Key k="↵" /></>
+  // Said, with nothing to do: the first debrief being written.
+  const still = next.id === 'writing-first'
+  const title = <><span className="hm-nx-tt">{next.title}</span>{!still && <Key k="↵" />}</>
   return (
     <section className="hm-next" aria-label="Next" key={next.id}>
-      {next.to
-        ? <a className="hm-nx" href={hrefOf(next.to, example)} onClick={() => seen(next)}>{title}</a>
-        : <button type="button" className="hm-nx" disabled={busy} onClick={() => void run(next)}>{title}</button>}
-      <p className="hm-nx-s">{next.sub}</p>
+      {still
+        ? <h2 className="hm-nx hm-nx-still">{title}</h2>
+        : next.to
+          ? <a className="hm-nx" href={hrefOf(next.to, example)} onClick={() => seen(next)}>{title}</a>
+          : <button type="button" className="hm-nx" disabled={busy} onClick={() => void run(next)}>{title}</button>}
+      <p className="hm-nx-s">{still && <span className="spin" aria-hidden="true" />}{next.sub}</p>
       {children}
-      <button type="button" className="hm-nx-alt" disabled={busy} onClick={() => void putOff(next)}>{next.alt}<Key k="x" /></button>
+      {!still && <button type="button" className="hm-nx-alt" disabled={busy} onClick={() => void putOff(next)}>{next.alt}<Key k="x" /></button>}
     </section>
+  )
+}
+
+/** What the agent gets better at first, picked on home (board DebriefPerSkill):
+ *  the kinds of work kelve saw most, its pick marked; 1, 2 or 3 takes one, ↵
+ *  takes its pick, or type another. */
+function Pick({ choice, busy, choose }: { choice: FirstSkillChoice; busy: boolean; choose: (work: string) => void }) {
+  const [typed, setTyped] = useState('')
+  const top = [
+    ...choice.kinds.filter((k) => k.name === choice.suggested),
+    ...choice.kinds.filter((k) => k.name !== choice.suggested && k.common),
+  ].slice(0, 3)
+  const words = typed.trim().toLowerCase()
+  const found = words ? choice.kinds.filter((k) => k.label.toLowerCase().includes(words) || k.name.includes(words)) : []
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!homeKeys(e) || !/^[1-3]$/.test(e.key)) return
+      const k = top[Number(e.key) - 1]
+      if (!k) return
+      e.preventDefault()
+      choose(k.name)
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [top, choose])
+  return (
+    <div className="hm-pick">
+      <ol className="hm-pick-l" aria-label="Kinds of work">
+        {top.map((k, i) => (
+          <li key={k.name}>
+            <button type="button" className="hm-pick-r" disabled={busy} onClick={() => choose(k.name)}>
+              <kbd aria-hidden="true">{i + 1}</kbd>
+              <b>{k.label}</b>
+              {k.name === choice.suggested && <span className="hm-pick-tag">My pick</span>}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <input
+        className="hm-pick-in"
+        aria-label="Another kind of work"
+        placeholder="Or type another, such as Go, or SQL"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && found[0]) {
+            e.preventDefault()
+            choose(found[0].name)
+          }
+        }}
+      />
+      {words && (
+        <ul className="hm-pick-f">
+          {found.slice(0, 5).map((k) => (
+            <li key={k.name}><button type="button" disabled={busy} onClick={() => choose(k.name)}>{k.label}</button></li>
+          ))}
+          {!found.length && <li className="hm-pick-none">I don’t know that kind of work yet. Pick the nearest.</li>}
+        </ul>
+      )}
+    </div>
   )
 }
 

@@ -13,7 +13,7 @@ import { secret, signIn, world } from '../world'
 
 const words = (where: import('@playwright/test').Page) => where.locator('.st.now').getByRole('textbox', { name: /Your notes on/ })
 
-test('home offers today’s work once, and its debrief goes from the best choice to what the checks found', async ({ page, browserName }) => {
+test('the day’s page goes from the best choice to what the checks found', async ({ page, browserName }) => {
   const port = Number(process.env.E2E_SITTING_PORT ?? 4675) + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.sitting-${browserName}.log` })
   try {
@@ -26,13 +26,8 @@ test('home offers today’s work once, and its debrief goes from the best choice
     // Not the first day: one debrief read and sent before.
     expect((await page.request.post(`${fresh.base}/api/debriefs/${before.id}/send`)).ok()).toBe(true)
 
-    // One offer for the day, whatever the number of handovers.
-    await page.goto(`${fresh.base}/#/`)
-    const next = page.getByRole('region', { name: 'Next' })
-    await expect(next).toContainText('2 choices I made in 2 pieces of work, the best first.')
-    await expect(next.getByText('Not today')).toBeVisible()
-    await next.getByRole('link', { name: 'Debrief today’s work' }).click()
-    await expect(page).toHaveURL(/#\/debrief\/today/)
+    // Home teaches a skill at a time now; the day's page is still at its address.
+    await page.goto(`${fresh.base}/#/debrief/today`)
     await expect(page.getByRole('heading', { level: 1, name: 'Today’s work' })).toBeVisible()
     await expect(page.getByText('Stop whenever you like: the rest won’t pile up.')).toBeVisible()
 
@@ -76,9 +71,8 @@ test('home offers today’s work once, and its debrief goes from the best choice
     await stand.work()
     await expect(page.getByRole('heading', { name: /changes what I do|made no difference/ })).toBeVisible({ timeout: 15_000 })
 
-    // Home: nothing more today, and each piece keeps its own debrief.
+    // Home: each piece keeps its own debrief.
     await page.getByRole('link', { name: 'Back to home' }).click()
-    await expect(page.locator('.hm-next').filter({ hasText: 'Debrief today’s work' })).toHaveCount(0)
     for (const title of ['Retries that back off', 'Retries that give up']) {
       await expect(page.locator('.hm-row').filter({ hasText: title }).getByRole('link', { name: 'Open' })).toBeVisible()
     }

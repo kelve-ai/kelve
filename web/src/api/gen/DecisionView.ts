@@ -3,10 +3,12 @@ import type { AskedView } from "./AskedView";
 import type { DebriefLine } from "./DebriefLine";
 import type { DecisionChoice } from "./DecisionChoice";
 import type { DecisionStatus } from "./DecisionStatus";
+import type { Direction } from "./Direction";
 import type { Hint } from "./Hint";
 import type { ItemLines } from "./ItemLines";
 import type { Origin } from "./Origin";
 import type { ResearchView } from "./ResearchView";
+import type { SectionKind } from "./SectionKind";
 import type { TeachingView } from "./TeachingView";
 
 /**
@@ -56,6 +58,16 @@ ask: string | null,
  * And the ways into a rule under it: a mistake, a default, a step.
  */
 hints: Array<Hint>, 
+/**
+ * And the ways the person could take into a rule, the one the agent
+ * took first.
+ */
+ways: Array<Direction>, 
+/**
+ * And the heading and section the part would have in a skill, as the
+ * agent suggests them.
+ */
+heading: string | null, section: SectionKind | null, 
 /**
  * What the person has written about it, in markdown: theirs alone.
  */

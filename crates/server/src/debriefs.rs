@@ -598,6 +598,9 @@ async fn shown(app: &Shared, id: i64, opened: bool) -> ApiResult<DebriefView> {
             teaching,
             ask: d.ask.clone(),
             hints: d.hints.clone(),
+            ways: d.ways.clone(),
+            heading: d.heading.clone(),
+            section: d.section,
             code: first
                 .map(|f| code_of(f, file, d.from == Origin::Edit || l.yours.contains(&f.path)))
                 .unwrap_or_default(),

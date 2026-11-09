@@ -16,8 +16,8 @@ use std::path::Path;
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use kelve_core::views::{
-    AnswerState, DebriefLineKind, DebriefState, DecisionStatus, HomeAskKind, HomeState, SendKind,
-    TimelineKind,
+    AnswerState, DebriefLineKind, DebriefState, DecisionStatus, FirstSkillIn, HomeAskKind,
+    HomeState, SendKind, TimelineKind,
 };
 use kelve_server::api::agent::{OpenIn, open};
 use kelve_server::api::debriefs::{
@@ -105,7 +105,10 @@ So a failure that won't pass [fails at once](src/fetch.rs:1).
 - lines: src/retry.rs 7-9
 - could have: the backoff crate
 - ask: When is a crate worth it, rather than a few lines by hand?
-- mistake: doing it the other way next time, with no rule?
+- way: the way it's done here
+- way: the other way, next time
+- heading: Write the wait by hand
+- section: How you like it
 
 No new dependency, for a [few lines](src/retry.rs:7-9) of [[exponential backoff]], which the project can write and read for itself.
 
@@ -177,7 +180,20 @@ async fn jobs(app: &Shared) -> Vec<(String, String)> {
 #[tokio::test]
 async fn home_offers_the_example_until_its_been_opened() {
     let app = common::kelve(None).await;
+    // Someone new picks what their agent gets better at first, on home.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    assert_eq!(home.next.as_ref().map(|n| n.kind), Some(HomeAskKind::Pick));
+    assert!(home.pick.as_ref().is_some_and(|p| !p.kinds.is_empty()));
+    kelve_server::your_agent::choose_first(
+        &app,
+        FirstSkillIn {
+            work: "rust".into(),
+        },
+    )
+    .await
+    .unwrap();
+    let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    assert!(home.pick.is_none());
     assert_eq!(home.next.map(|n| n.id).as_deref(), Some("example"));
 
     let opened = serde_json::from_value(json!({ "hintSeen": "example" })).unwrap();
@@ -195,6 +211,21 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(home.state, HomeState::Empty);
     assert_eq!(home.status, "New here");
+    assert_eq!(
+        home.next.as_ref().map(|n| n.title.as_str()),
+        Some("What should I get better at first?")
+    );
+    // Put off, it asks again in a week: the example is next.
+    let home = api::later(
+        State(app.clone()),
+        Me,
+        Json(api::LaterIn {
+            ask: "pick-first".into(),
+        }),
+    )
+    .await
+    .unwrap()
+    .0;
     assert_eq!(
         home.next.as_ref().map(|n| n.title.as_str()),
         Some("Try the example")
@@ -218,15 +249,27 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(home.status, "Waiting for you");
     let next = home.next.clone().unwrap();
-    assert_eq!(next.kind, HomeAskKind::Debrief);
-    assert_eq!(next.title, "Debrief Retry failed downloads");
-    assert_eq!(
-        next.sub,
-        "4 choices you could teach me from. About 3 minutes."
+    // Its choices teach the skill for its kind of work, a skill they haven't got yet.
+    assert_eq!(next.kind, HomeAskKind::Teach);
+    assert_eq!(next.title, "Start your Rust skill");
+    assert!(
+        next.sub
+            .ends_with("from your latest work. What you add becomes the skill."),
+        "{}",
+        next.sub
     );
-    assert_eq!(next.to.as_deref(), Some(format!("debrief/{id}").as_str()));
+    assert_eq!(next.to.as_deref(), Some("teach/rust"));
+    assert_eq!(home.teach[0].skill.name, "rust");
+    let next_teach = next.clone();
     let line = &home.days[0].items[0];
     assert_eq!(line.kind, TimelineKind::Debrief);
+    assert_eq!(line.to.as_deref(), Some(format!("debrief/{id}").as_str()));
+    assert!(
+        line.note
+            .as_deref()
+            .is_some_and(|n| n.ends_with("for Rust")),
+        "{line:?}"
+    );
     assert!(
         home.days
             .iter()
@@ -270,23 +313,23 @@ async fn home_starts_empty_then_asks_for_the_debrief_in_the_agents_words() {
     .0;
     assert_eq!(home.state, HomeState::Working);
     assert!(home.working_since.is_some());
-    // While it works, the debrief waiting for them is still the next thing.
+    // While it works, teaching the skill is still the next thing.
     assert_eq!(
         home.next.as_ref().map(|n| n.id.clone()),
-        Some(format!("debrief:{id}"))
+        Some(next_teach.id.clone())
     );
-    // Put off: nothing else is next, until something new comes.
+    // Put off: nothing else is next, until something new comes. What to get
+    // better at first was put off at the start, for a week.
     let home = api::later(
         State(app.clone()),
         Me,
-        Json(api::LaterIn {
-            ask: format!("debrief:{id}"),
-        }),
+        Json(api::LaterIn { ask: next_teach.id }),
     )
     .await
     .unwrap()
     .0;
-    assert!(home.next.is_none());
+    assert!(home.next.is_none(), "{:?}", home.next);
+    let _ = id;
 }
 
 #[tokio::test]
@@ -319,7 +362,8 @@ async fn home_is_all_set_while_jobs_wait_for_the_agent_and_waits_when_it_waits_o
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
     assert_eq!(
         home.next.as_ref().map(|n| n.kind),
-        Some(HomeAskKind::Debrief)
+        Some(HomeAskKind::Teach),
+        "{home:?}"
     );
     assert_eq!(home.status, "Waiting for you");
 }
@@ -571,17 +615,18 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
         .is_err(),
         "a question is needed"
     );
-    // Home says what waits for the agent, once the debrief itself is put off.
-    let home = api::later(
-        State(app.clone()),
-        Me,
-        Json(api::LaterIn {
-            ask: format!("debrief:{id}"),
-        }),
-    )
-    .await
-    .unwrap()
-    .0;
+    // Home says what waits for the agent, once teaching is put off.
+    let teach = api::home(State(app.clone()), Me)
+        .await
+        .unwrap()
+        .0
+        .next
+        .unwrap();
+    assert_eq!(teach.kind, HomeAskKind::Teach);
+    let home = api::later(State(app.clone()), Me, Json(api::LaterIn { ask: teach.id }))
+        .await
+        .unwrap()
+        .0;
     let next = home.next.unwrap();
     assert_eq!(next.kind, HomeAskKind::Jobs);
     assert_eq!(
@@ -709,8 +754,20 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
     assert!(teach("Something else.", true).await.is_err());
     // On home, it's done, and with work behind it, your agent asks what to get better at first.
     let home = api::home(State(app.clone()), Me).await.unwrap().0;
+    // What waits for the agent first, then what to get better at first.
+    let jobs_next = home.next.unwrap();
+    assert_eq!(jobs_next.kind, HomeAskKind::Jobs);
+    let home = api::later(
+        State(app.clone()),
+        Me,
+        Json(api::LaterIn { ask: jobs_next.id }),
+    )
+    .await
+    .unwrap()
+    .0;
     let next = home.next.unwrap();
-    assert_eq!(next.to.as_deref(), Some("agent/first"));
+    assert_eq!(next.kind, HomeAskKind::Pick);
+    assert!(home.pick.is_some());
     assert_eq!(home.status, "Waiting for you", "a question put to them");
     assert_eq!(home.days[0].items[0].kind, TimelineKind::Done);
     // Not now: the ask holds off for a week, not until the next handover.
@@ -718,10 +775,7 @@ async fn the_person_goes_through_each_choice_and_sends_it() {
         .await
         .unwrap()
         .0;
-    assert!(
-        home.next
-            .is_none_or(|n| n.to.as_deref() != Some("agent/first"))
-    );
+    assert!(home.next.is_none_or(|n| n.kind != HomeAskKind::Pick));
     assert!(
         app.settings().first_later
             > chrono::Utc::now().timestamp_millis() + 6 * 24 * 60 * 60 * 1000

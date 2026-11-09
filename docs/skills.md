@@ -49,6 +49,18 @@ What you correct and what you change each become a **candidate**: one proposed l
 
 ### 2. The debrief
 
+**You teach a skill at a time** (board DebriefPerSkill, `server::teach`). Your agent writes a debrief as it hands each piece of work over, as below, but you don't go through them one by one. Every choice waiting in them is gathered by the skill it would go in, and home's next thing is that skill: **Teach Rust** (↵), with any other skill waiting a line under it ("Teach Tests. One choice."). Its page, at `teach/<skill>`, goes a choice at a time:
+
+- **Above, small and plain:** "Rust, 1 of 3"; one line on what your agent did since you last taught it, which opens to each piece of work (**Show**); the agent's question, about a habit that holds in any project in that kind of work; one line of why, whose links open the code beside; and two or three ways to take, a line each, numbered, the one the agent took marked **What I did**, with where it's seen in your code. `1`, `2` or `3` takes one: it starts the sheet, in your words, ending "because ", for the why to be yours.
+- **Below, the sheet:** the skill's own page, larger, past a rule. It's headed with the skill's file, `rust/SKILL.md`, and "Goes into Rust when you add it"; then the section it goes in, which you can change (Watch out for, How you like it or Steps), with its last parts faint; then the part's heading, which the agent suggests and you can change; then what's new. **Everything new on the sheet goes into the skill as it is:** what you write, a question you asked (its `?` left off) and what your agent wrote or found under it, grey until you change it. Delete what you don't want first. So you can ask your agent to write for you: "? Write the example" lands an example on the sheet.
+- **`⌘↵` adds it** (**Add to Rust**): the sheet becomes a part of the skill, in its section, under its heading, exactly as written, at once; no job rewrites it. The page turns to the next choice, with one line saying where the last went. There's no going back to it here: home's timeline has **Undo** for what was added today, and the choice waits again. **Not now** (`⌥L`) puts a choice off until tomorrow.
+- **When nothing's left:** "That's Rust for now.", and the next skill, ↵.
+- **A skill you haven't got yet** starts on its first sheet: "New skill", with its name and a line on what it's for, as the agent would set it up, and it's made when you add the sheet. The first skill is the kind of work you picked; later, a choice that fits none of your skills comes as a new one the agent names ("Start a Tests skill").
+- **Someone new** picks what their agent gets better at first on home, before anything else: "What should I get better at first?", with the kinds of work kelve saw in their latest work, and its pick marked. Picking it asks for the first debrief of that latest work at once ("Rust, first. I'm going through your latest work…"), then home says **Start your Rust skill**.
+- **The timeline** keeps its lines and icons: each piece of work says what it gave each skill ("2 for Rust"), and each part added is a line with **Undo**.
+
+The debrief of each piece of work, below, is still there, from its line on home's timeline.
+
 It opens when your agent hands over its work. It's one document, with the code on its facing side, built to read the same way for a one-line fix and for a change to 86 files. It doesn't ask you to review anything: it's about how your agent went about the work, because that's where you can teach it.
 
 1. **What it did,** in at most three sentences, whose phrases lead to the code. Nobody is asked to judge it.
@@ -114,6 +126,8 @@ The address says what you're looking at, so it can be reloaded and shared: `#/de
 
 #### Once a day
 
+Teaching a skill at a time (above) takes the place of the day's debrief: home no longer offers **Debrief today's work** in the evening. What follows is how the day's sitting worked, and its page is still at `debrief/today`, for now.
+
 Debriefs come as they're ready, and in the evening what's still waiting comes together, as one (`core::sitting`, `server::sitting`).
 
 - **As they're ready, then once in the evening.** Each debrief is offered on home as it's ready, as before: the rules above keep them few, one for work worth teaching, rolled together by project, branch and day. From 5pm (`KELVE_EVENING_HOUR`), with debriefs from more than one piece of work still waiting, home's next thing becomes **Debrief today's work**: "5 choices I made in 3 pieces of work, the best first." It gives no time: it can be long, and you stop whenever you like. **Not today** (`x`) puts it off until tomorrow. Not on your first day, until you've sent a debrief.
@@ -168,27 +182,33 @@ When a download fails because of the network or the server, fetch now
 
 ### Write the waiting by hand, with no retry library
 - lines: src/retry.rs 12-30
-- could have: used the backoff crate; used tokio-retry
 - rests on: Exponential backoff
 - skill: rust
-- ask: I wrote 20 lines rather than add a crate. Where's your line?
-- mistake: adding a crate for what a loop does? Next time I'd as likely add `backoff`.
-- default: how many lines before a crate earns its place? This was [20](src/retry.rs:12-30).
-- step: should I look in `Cargo.toml` for one first? I didn't.
+- ask: When does a retry crate earn its place over a loop by hand?
+- way: a loop by hand, under a screenful [as here](src/retry.rs:12-30)
+- way: a retry crate, whenever one does the job
+- way: look in the manifest for one first
+- heading: Crates or code by hand
+- section: How you like it
 
 **I wrote the waiting by hand**, [20 lines](src/retry.rs:12-30), rather than add
-`backoff`. It uses [[exponential backoff]].
+`backoff`. Next time I'd as likely add the crate. It uses [[exponential backoff]].
 
 ### Retry only timeouts and server errors, not 4xx
 - lines: src/fetch.rs 59-66
-- could have: retried every failure; retried 429 too
 - rests on: HTTP status codes, Idempotence
-- ask: I don't retry a 429. Which failures would you have me try again?
-- mistake: treating a busy server's 429 as a wrong request?
-- default: which status codes to retry, as [here](src/fetch.rs:59-66)?
+- skill: rust
+- ask: Which failures are worth trying again?
+- way: timeouts and server errors only [as here](src/fetch.rs:59-66)
+- way: a busy server's 429 too, waiting as it says
+- way: every failure, a few times
+- heading: Which failures to retry
+- section: Watch out for
 
 **Timeouts and server errors often clear up by themselves.** A 4xx
-[means the request itself is wrong](src/fetch.rs:59-66).
+[means the request itself is wrong](src/fetch.rs:59-66), but a 429 means the server is busy.
+
+The question, the ways and the heading are about a habit that holds in any project in that kind of work: kelve sends back a choice whose `ask`, `way` or `heading` names a type, function or constant the change defines, one of its files, a number its code writes, or the project's own name (`core::own`), with what to fix. What was done here goes in the why. A choice that would start a skill the person hasn't got gives `about:`, what it's for, starting "Use when".
 
 ## What it used from your skills
 

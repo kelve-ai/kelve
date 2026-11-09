@@ -48,6 +48,13 @@ pub const MOST_HINT_WORDS: usize = 30;
 pub const MOST_HEADING: usize = 90;
 /// The fewest words in a choice's question.
 pub const LEAST_ASK_WORDS: usize = 4;
+/// How many ways a choice offers into a rule: enough to choose between.
+pub const LEAST_WAYS: usize = 2;
+pub const MOST_WAYS: usize = 3;
+/// The most words in a way, outside its link: a line.
+pub const MOST_WAY_WORDS: usize = 18;
+/// The longest heading a choice gives the part it would make, in characters.
+pub const MOST_PART_HEADING: usize = 60;
 /// Phrases that fit any work, so say nothing about this one: refused in
 /// What it did, a why, research and an explanation.
 pub const GENERIC: [&str; 8] = [
@@ -75,6 +82,9 @@ pub struct Given<'a> {
     /// A debrief of this was sent back already: a change over `due::LINES`
     /// is asked for a choice once.
     pub sent_back: bool,
+    /// What the change makes the project's own: a choice's question, ways
+    /// and heading name none of it, so the rule holds in any project.
+    pub own: Option<&'a crate::own::Own>,
 }
 
 /// Where a decision came from.
@@ -168,10 +178,71 @@ pub struct Decision {
     /// in the order of `HintKind::ALL`.
     #[serde(default)]
     pub hints: Vec<Hint>,
+    /// For a choice in how it went about the work: the ways the person could
+    /// take into a rule, the one the agent took first.
+    #[serde(default)]
+    pub ways: Vec<Direction>,
+    /// The heading the part it leads to would have in a skill: a few words
+    /// that hold in any project, "Locks in async code".
+    #[serde(default)]
+    pub heading: Option<String>,
+    /// The section of the skill it would go in.
+    #[serde(default)]
+    pub section: Option<crate::skills::SectionKind>,
+    /// When `skill` names a skill the person doesn't have yet: what that
+    /// skill is for, as its description says it ("Use when …").
+    #[serde(default)]
+    pub about: Option<String>,
     /// Why, in markdown.
     pub why: String,
     /// The line its heading is on, from 1.
     pub line: usize,
+}
+
+/// A way into a rule a choice offers: a line, in markdown, and the lines of
+/// the change it's seen in, as a link, when it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Direction {
+    pub text: String,
+    /// A link to where it's seen in the change: `[as here](src/state.rs:145-159)`.
+    pub here: Option<String>,
+}
+
+/// A way, read from its field: its words, and the last code link in them as
+/// where it's seen.
+fn direction(value: &str) -> Direction {
+    let value = value.trim();
+    let found = CODE_LINK_WHOLE
+        .find_iter(value)
+        .filter(|m| code_link_of(m.as_str()).is_some())
+        .last();
+    match found {
+        Some(m) => {
+            let text = format!("{}{}", &value[..m.start()], &value[m.end()..]);
+            let text = text
+                .trim()
+                .trim_end_matches(['(', ')', '—', '–', '-', ',', ':'])
+                .replace("()", "")
+                .trim()
+                .to_string();
+            Direction {
+                text,
+                here: Some(m.as_str().to_string()),
+            }
+        }
+        None => Direction {
+            text: value.to_string(),
+            here: None,
+        },
+    }
+}
+
+/// The lines a whole `[words](path:lines)` link leads to.
+fn code_link_of(link: &str) -> Option<Lines> {
+    CODE_LINK
+        .captures(link)
+        .and_then(|c| code_link(c.get(1)?.as_str()))
 }
 
 impl Decision {
@@ -337,6 +408,8 @@ static ITEM: LazyLock<Regex> = LazyLock::new(|| re(r"^\s{0,3}(?:[-*+]|\d+[.)])\s
 static WEB_LINK: LazyLock<Regex> = LazyLock::new(|| re(r"\[([^\]]+)\]\((https?://[^)\s]+)\)"));
 /// A phrase that leads to its code: `[the rows it draws](src/list.rs:80-99)`.
 static CODE_LINK: LazyLock<Regex> = LazyLock::new(|| re(r"\[[^\[\]]+\]\(([^()\s]+)\)"));
+/// The same, matched whole.
+static CODE_LINK_WHOLE: LazyLock<Regex> = LazyLock::new(|| re(r"\[[^\[\]]+\]\([^()\s]+\)"));
 /// An idea named in the prose, that opens its explanation: `[[windowing]]`.
 static TERM: LazyLock<Regex> = LazyLock::new(|| re(r"\[\[([^\[\]\n]+)\]\]"));
 /// A step of How it works that names its part: `1. **The tree:** …`.
@@ -830,8 +903,18 @@ fn decision(
     let mut could_have = Vec::new();
     let mut rests_on = Vec::new();
     let mut part = None;
+    let mut ways: Vec<Direction> = Vec::new();
+    let mut heading = None;
+    let mut section = None;
+    let mut about = None;
     let mut has_lines = false;
     for (key, value, n) in &d.fields {
+        if key == "way" {
+            if !value.trim().is_empty() {
+                ways.push(direction(value));
+            }
+            continue;
+        }
         if !keys.insert(key.clone()) {
             problems.push(format!("{name} gives `{key}` twice. Give it once."));
             continue;
@@ -860,6 +943,17 @@ fn decision(
             "part" => part = Some(value.clone()).filter(|v| !v.is_empty()),
             "skill" => skill = Some(value.trim().trim_matches('`').to_string()).filter(|v| !v.is_empty()),
             "ask" => ask = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
+            "heading" => {
+                heading = Some(value.trim().trim_matches('`').trim_start_matches('#').trim().to_string())
+                    .filter(|v| !v.is_empty())
+            }
+            "section" => match crate::skills::SectionKind::of(value) {
+                Some(k) => section = Some(k),
+                None => problems.push(format!(
+                    "{name} says `section: {value}`. A section is one of: Watch out for, How you like it, Steps."
+                )),
+            },
+            "about" => about = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
             other if HintKind::of(other).is_some() => {
                 if let Some(kind) = HintKind::of(other)
                     && !value.trim().is_empty()
@@ -871,7 +965,7 @@ fn decision(
                 }
             }
             other => problems.push(format!(
-                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part, skill, ask, mistake, default and step."
+                "{name} has a field kelve doesn't know, `{other}`, on line {n}. Use only from, lines, could have, rests on, part, skill, about, ask, way, heading, section, mistake, default and step."
             )),
         }
     }
@@ -899,10 +993,67 @@ fn decision(
                 )),
                 Some(_) => {}
             }
-            if hints.is_empty() {
+            if ways.len() < LEAST_WAYS || ways.len() > MOST_WAYS {
                 problems.push(format!(
-                    "{name} gives no way into a rule. Add at least one of `- mistake:`, `- default:` and `- step:`, each a short question that points at a rule, with an example from this change."
+                    "{name} gives {} ways into a rule. Give {LEAST_WAYS} or {MOST_WAYS}, each as `- way:`, the one you took first, so there's a choice.",
+                    ways.len()
                 ));
+            }
+            for (i, w) in ways.iter().enumerate() {
+                let words = md::words(&w.text);
+                if words == 0 {
+                    problems.push(format!(
+                        "{name}'s way {} has no words. Say the way in a line.",
+                        i + 1
+                    ));
+                } else if words > MOST_WAY_WORDS {
+                    problems.push(format!(
+                        "{name}'s way {} is {words} words, and the most is {MOST_WAY_WORDS}. Say it in a line: the person writes the rule.",
+                        i + 1
+                    ));
+                }
+                if let Some(l) = w.here.as_deref().and_then(code_link_of) {
+                    problems.extend(in_change(&l, name, change));
+                }
+            }
+            match &heading {
+                None => problems.push(format!(
+                    "{name} has no `- heading:`. Give the heading the part would have in a skill, in a few words that hold in any project: `Locks in async code`."
+                )),
+                Some(h) if h.chars().count() > MOST_PART_HEADING => problems.push(format!(
+                    "{name}'s heading is {} characters, and the most is {MOST_PART_HEADING}. Name the habit in a few words.",
+                    h.chars().count()
+                )),
+                Some(_) => {}
+            }
+            if section.is_none() && !keys.contains("section") {
+                problems.push(format!(
+                    "{name} has no `- section:`. Say where in a skill it would go: Watch out for, How you like it or Steps."
+                ));
+            }
+            // The question, the ways and the heading hold in any project: what
+            // was done here goes in the why, with its links.
+            if let Some(own) = given.own {
+                let said = ask
+                    .iter()
+                    .map(|a| ("`ask`".to_string(), a.as_str()))
+                    .chain(
+                        heading
+                            .iter()
+                            .map(|h| ("`heading`".to_string(), h.as_str())),
+                    )
+                    .chain(
+                        ways.iter()
+                            .enumerate()
+                            .map(|(i, w)| (format!("way {}", i + 1), w.text.as_str())),
+                    );
+                for (field, text) in said {
+                    if let Some(found) = own.named_in(text) {
+                        problems.push(format!(
+                            "{name}'s {field} names {found}, which is this project's own. Ask about the habit, in words anyone doing this kind of work could answer for their own project; say what you did here in the why."
+                        ));
+                    }
+                }
             }
             for h in &hints {
                 let field = h.kind.field();
@@ -921,7 +1072,7 @@ fn decision(
                     problems.extend(in_change(&l, name, change));
                 }
             }
-            if could_have.is_empty() {
+            if could_have.is_empty() && ways.len() < LEAST_WAYS {
                 problems.push(format!(
                     "{name} doesn't say what else it could have done. Add `- could have:` with the other ways, each as it follows “I could have”, separated by semicolons."
                 ));
@@ -931,7 +1082,16 @@ fn decision(
                 ));
             }
         }
-        if let (Some(s), Some(skills)) = (&skill, given.skills)
+        if let (Some(s), Some(_)) = (&skill, &about) {
+            if let Some(p) = crate::skills::name_problem(s) {
+                problems.push(format!("{name}'s new skill, `{s}`: {p}"));
+            }
+            if let Some(a) = &about
+                && let Some(p) = crate::skills::description_problem(a)
+            {
+                problems.push(format!("{name}'s `about`: {p}"));
+            }
+        } else if let (Some(s), Some(skills)) = (&skill, given.skills)
             && !skills.iter().any(|k| k.eq_ignore_ascii_case(s))
         {
             if skills.is_empty() {
@@ -940,7 +1100,7 @@ fn decision(
                 ));
             } else {
                 problems.push(format!(
-                    "{name} says `skill: {s}`, which isn't one of the skills given: {}. Name one of them, or leave `skill` out.",
+                    "{name} says `skill: {s}`, which isn't one of the skills given: {}. Name one of them; or, for a skill the person doesn't have yet, add `- about:` with what it's for, starting “Use when”.",
                     skills.join(", ")
                 ));
             }
@@ -987,6 +1147,10 @@ fn decision(
                 hints.sort_by_key(|h| h.kind);
                 hints
             },
+            ways,
+            heading,
+            section,
+            about,
             why,
             line: d.line,
         }),
@@ -1125,8 +1289,9 @@ pub fn research(text: &str) -> Result<Research, Vec<String>> {
     let body: Vec<&md::Line> = lines.iter().filter(|l| !l.text.trim().is_empty()).collect();
     match body.first() {
         Some(l) if l.text.trim() == FOUND => {}
+        Some(l) if l.text.trim() == WROTE => return wrote(text, &body, problems),
         _ => problems.push(format!(
-            "Research starts with `{FOUND}`. Add it as the first line."
+            "Research starts with `{FOUND}`, or `{WROTE}` when you were asked to write something. Add it as the first line."
         )),
     }
     let table_at = body
@@ -1151,14 +1316,19 @@ pub fn research(text: &str) -> Result<Research, Vec<String>> {
 
     let mut ways = Vec::new();
     match table_at {
-        None => problems.push("Research has no table of the ways it compared. Add `| Option | For | Against |`, with a row for each way.".into()),
+        // The answer lands on the person's page as text: a table is for when
+        // ways are worth comparing side by side.
+        None => {}
         Some(at) => {
             let rows: Vec<Vec<String>> = body[at..]
                 .iter()
                 .take_while(|l| !l.code && l.text.trim_start().starts_with('|'))
                 .map(|l| cells(l.text))
                 .collect();
-            let head: Vec<String> = rows.first().map(|r| r.iter().map(|c| plain(c)).collect()).unwrap_or_default();
+            let head: Vec<String> = rows
+                .first()
+                .map(|r| r.iter().map(|c| plain(c)).collect())
+                .unwrap_or_default();
             if head != ["option", "for", "against"] {
                 problems.push("The table's heading row is `| Option | For | Against |`.".into());
             }
@@ -1180,7 +1350,11 @@ pub fn research(text: &str) -> Result<Research, Vec<String>> {
                 }
                 let bold = name.starts_with("**") && name.ends_with("**") && name.len() > 4;
                 ways.push(Way {
-                    name: if bold { name[2..name.len() - 2].to_string() } else { name.clone() },
+                    name: if bold {
+                        name[2..name.len() - 2].to_string()
+                    } else {
+                        name.clone()
+                    },
                     for_it: for_it.clone(),
                     against: against.clone(),
                     suggested: bold,
@@ -1202,9 +1376,9 @@ pub fn research(text: &str) -> Result<Research, Vec<String>> {
         .iter()
         .find(|l| !l.code && l.text.trim_start().starts_with("**It suggests**"))
         .map(|l| l.text.trim().to_string());
-    if suggests.is_none() {
+    if suggests.is_none() && table_at.is_some() {
         problems.push(
-            "Research doesn't say which way it suggests. Add a line starting `**It suggests**`."
+            "Research compares ways and doesn't say which it suggests. Add a line starting `**It suggests**`."
                 .into(),
         );
     }
@@ -1237,15 +1411,55 @@ pub fn research(text: &str) -> Result<Research, Vec<String>> {
             "Research says “{phrase}”, which fits any work. Say what you found about this decision."
         ));
     }
-    match (problems.is_empty(), suggests) {
-        (true, Some(suggests)) => Ok(Research {
+    if problems.is_empty() {
+        Ok(Research {
             answer: answer.trim().to_string(),
             ways,
-            suggests,
+            suggests: suggests.unwrap_or_default(),
             sources,
             markdown: text.trim().to_string(),
-        }),
-        _ => Err(problems),
+        })
+    } else {
+        Err(problems)
+    }
+}
+
+const WROTE: &str = "#### What your agent wrote";
+
+/// What the person asked their agent to write for them, as their skill
+/// would hold it: markdown under its heading, in a few words or a block of
+/// code, with no table or sources of its own.
+fn wrote(
+    text: &str,
+    body: &[&md::Line],
+    mut problems: Vec<String>,
+) -> Result<Research, Vec<String>> {
+    let written: Vec<&str> = body.iter().skip(1).map(|l| l.text).collect();
+    let written = written.join("\n");
+    if written.trim().is_empty() {
+        problems.push("It says it wrote something, and nothing follows. Write what they asked for under the heading.".into());
+    }
+    if md::words(text) > MOST_RESEARCH_WORDS {
+        problems.push(format!(
+            "What you wrote has {} words, and the most is {MOST_RESEARCH_WORDS}. Write only what they asked for.",
+            md::words(text)
+        ));
+    }
+    if let Some(phrase) = generic_in(text) {
+        problems.push(format!(
+            "What you wrote says “{phrase}”, which fits any work. Say it plainly."
+        ));
+    }
+    if problems.is_empty() {
+        Ok(Research {
+            answer: written.trim().to_string(),
+            ways: Vec::new(),
+            suggests: String::new(),
+            sources: Vec::new(),
+            markdown: text.trim().to_string(),
+        })
+    } else {
+        Err(problems)
     }
 }
 
@@ -1517,7 +1731,7 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
             path: "a.rs".into(),
             ranges: vec![Range::new(1, 9)],
         }];
-        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- could have: used a crate\n- ask: When is a crate worth it?\n- mistake: adding a crate for what a loop does?\n\n[A few lines](a.rs:1-2) do the whole job here, and the project adds no dependency it can do without.\n";
+        let text = "---\nkelve: debrief/1\ntitle: T\n---\n\n## What it did\n\nIt [did it](a.rs:1-2).\n\n## How it went about it\n\n### By hand\n- lines: a.rs 1-2\n- could have: used a crate\n- ask: When is a crate worth it?\n- way: a few lines by hand\n- way: a crate for anything past a loop\n- heading: Crates or code by hand\n- section: How you like it\n\n[A few lines](a.rs:1-2) do the whole job here, and the project adds no dependency it can do without.\n";
         let d = read(text, &change).expect("a summary and a choice are enough");
         assert!(d.how.is_empty() && d.decisions.is_empty());
         assert_eq!(
@@ -1532,7 +1746,7 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
 
     /// A debrief with one choice in how it went about it, whose fields and
     /// why the content checks read.
-    const CHOICE: &str = "---\nkelve: debrief/1\ntitle: Retry failed downloads\n---\n\n## What it did\n\nWhen a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.\n\n## How it went about it\n\n### Write the waiting by hand, with no retry library\n- lines: a.rs 1-2\n- could have: used the backoff crate; used tokio-retry\n- skill: rust\n- ask: When is a crate worth it, rather than a few lines by hand?\n- step: should I look in `Cargo.toml` for one first? I didn't.\n- mistake: adding a crate for what a loop does? This was [a few lines](a.rs:1-2).\n\n**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without. A crate would bring its own ideas with it.\n";
+    const CHOICE: &str = "---\nkelve: debrief/1\ntitle: Retry failed downloads\n---\n\n## What it did\n\nWhen a download fails because the network dropped, fetch now [tries again, up to 5 times](a.rs:1-2), waiting longer each time.\n\n## How it went about it\n\n### Write the waiting by hand, with no retry library\n- lines: a.rs 1-2\n- could have: used the backoff crate; used tokio-retry\n- skill: rust\n- ask: When is a crate worth it, rather than a few lines by hand?\n- way: by hand, under a screenful of code [as here](a.rs:1-2)\n- way: a crate whenever one does it\n- way: look in `Cargo.toml` for one first\n- heading: Crates or code by hand\n- section: How you like it\n\n**The whole of it is [a few lines](a.rs:1-2)**, and the project adds no dependency it can do without. A crate would bring its own ideas with it.\n";
 
     fn choice_change() -> Vec<Changed> {
         vec![Changed {
@@ -1558,9 +1772,8 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
             "- could have: used the backoff crate; used tokio-retry\n",
             "",
         );
-        assert!(
-            given_problems(&none, &given)[0].contains("doesn't say what else it could have done")
-        );
+        // Its ways say what else it could have done.
+        assert!(read_given(&none, &choice_change(), &given).is_ok());
         let same = CHOICE.replace(
             "- could have: used the backoff crate; used tokio-retry",
             "- could have: Write the waiting by hand, with no retry library",
@@ -1580,29 +1793,123 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
     }
 
     #[test]
-    fn a_choice_points_at_a_rule_without_writing_it() {
+    fn a_choice_offers_ways_into_a_rule_without_writing_it() {
         let given = Given::default();
-        let d = read_given(CHOICE, &choice_change(), &given).expect("its hints read");
-        // The mistake first, whatever order they're written in.
-        let kinds: Vec<HintKind> = d.approach[0].hints.iter().map(|h| h.kind).collect();
-        assert_eq!(kinds, [HintKind::Mistake, HintKind::Step]);
-        assert!(d.approach[0].hints[1].text.starts_with("should I look in"));
-        let none = CHOICE
-            .replace("- step: should I look in `Cargo.toml` for one first? I didn't.\n", "")
-            .replace("- mistake: adding a crate for what a loop does? This was [a few lines](a.rs:1-2).\n", "");
-        assert!(given_problems(&none, &given)[0].contains("gives no way into a rule"));
+        let d = read_given(CHOICE, &choice_change(), &given).expect("its ways read");
+        let c = &d.approach[0];
+        assert_eq!(c.ways.len(), 3);
+        // The way it took first, with where it's seen apart from its words.
+        assert_eq!(c.ways[0].text, "by hand, under a screenful of code");
+        assert_eq!(c.ways[0].here.as_deref(), Some("[as here](a.rs:1-2)"));
+        assert_eq!(c.ways[2].here, None);
+        assert_eq!(c.heading.as_deref(), Some("Crates or code by hand"));
+        assert_eq!(c.section, Some(crate::skills::SectionKind::HowYouLikeIt));
+        let one = CHOICE
+            .replace("- way: a crate whenever one does it\n", "")
+            .replace("- way: look in `Cargo.toml` for one first\n", "");
+        assert!(given_problems(&one, &given)[0].contains("gives 1 ways into a rule"));
         let long = CHOICE.replace(
-            "- step: should I look in",
-            &format!("- step: {}should I look in", "and then ".repeat(15)),
+            "- way: a crate whenever",
+            &format!("- way: {}a crate whenever", "and then ".repeat(8)),
         );
-        assert!(given_problems(&long, &given)[0].contains("the most is 30"));
-        let elsewhere = CHOICE.replace(
-            "This was [a few lines](a.rs:1-2).",
-            "This was [a few lines](b.rs:1-2).",
-        );
+        assert!(given_problems(&long, &given)[0].contains("the most is 18"));
+        let elsewhere = CHOICE.replace("[as here](a.rs:1-2)", "[as here](b.rs:1-2)");
         assert!(!given_problems(&elsewhere, &given).is_empty());
-        // A debrief kept from before hints were asked for still reads.
-        assert!(read_kept(&none).is_ok());
+        let no_heading = CHOICE.replace("- heading: Crates or code by hand\n", "");
+        assert!(given_problems(&no_heading, &given)[0].contains("has no `- heading:`"));
+        let no_section = CHOICE.replace("- section: How you like it\n", "");
+        assert!(given_problems(&no_section, &given)[0].contains("has no `- section:`"));
+        let odd_section = CHOICE.replace("- section: How you like it", "- section: Errors");
+        assert!(given_problems(&odd_section, &given)[0].contains("A section is one of"));
+        // A debrief kept from before ways were asked for still reads.
+        assert!(read_kept(&one).is_ok());
+    }
+
+    #[test]
+    fn a_choice_asks_about_the_habit_not_the_project() {
+        let own = crate::own::Own::of(
+            [(
+                "a.rs",
+                vec![
+                    (1, "const WAITER_GONE: Duration = Duration::from_secs(15);"),
+                    (2, "fn retry_download() {}"),
+                ],
+            )],
+            ["fetcher"],
+        );
+        let given = Given {
+            own: Some(&own),
+            ..Given::default()
+        };
+        assert!(read_given(CHOICE, &choice_change(), &given).is_ok());
+        for (from, to, found) in [
+            (
+                "When is a crate worth it, rather than a few lines by hand?",
+                "Should `retry_download` use a crate?",
+                "retry_download",
+            ),
+            (
+                "When is a crate worth it, rather than a few lines by hand?",
+                "Is forgetting after 15 seconds right?",
+                "15",
+            ),
+            (
+                "- heading: Crates or code by hand",
+                "- heading: WAITER_GONE and crates",
+                "WAITER_GONE",
+            ),
+            (
+                "- way: a crate whenever one does it",
+                "- way: a crate, as fetcher does",
+                "fetcher",
+            ),
+            (
+                "- way: look in `Cargo.toml` for one first",
+                "- way: look in a.rs first",
+                "a.rs",
+            ),
+        ] {
+            let text = CHOICE.replace(from, to);
+            let problems = given_problems(&text, &given);
+            assert!(
+                problems
+                    .iter()
+                    .any(|p| p.contains(&format!("names {found}, which is this project's own"))),
+                "{to}: {problems:?}"
+            );
+        }
+        // The why may say what was done here: it's where that goes.
+        let why = CHOICE.replace(
+            "A crate would bring its own ideas with it.",
+            "`retry_download` waits 15 seconds at most.",
+        );
+        assert!(read_given(&why, &choice_change(), &given).is_ok());
+    }
+
+    #[test]
+    fn a_choice_can_lead_to_a_skill_the_person_doesnt_have_yet() {
+        let rust = ["rust".to_string()];
+        let given = Given {
+            skills: Some(&rust),
+            ..Given::default()
+        };
+        let tests = CHOICE.replace(
+            "- skill: rust",
+            "- skill: tests\n- about: Use when writing or changing tests: where they live and what they check.",
+        );
+        let d =
+            read_given(&tests, &choice_change(), &given).expect("a new skill, with what it's for");
+        assert_eq!(d.approach[0].skill.as_deref(), Some("tests"));
+        assert!(
+            d.approach[0]
+                .about
+                .as_deref()
+                .is_some_and(|a| a.starts_with("Use when"))
+        );
+        let no_when = tests.replace("Use when writing or changing tests", "Tests");
+        assert!(given_problems(&no_when, &given)[0].contains("doesn't say when to use the skill"));
+        let bad_name = tests.replace("- skill: tests", "- skill: My Tests");
+        assert!(given_problems(&bad_name, &given)[0].contains("new skill, `My Tests`"));
     }
 
     #[test]
@@ -1910,12 +2217,18 @@ Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://
             .filter(|l| !l.starts_with('|'))
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(
-            research(&no_table)
-                .unwrap_err()
-                .iter()
-                .any(|p| p.contains("no table"))
-        );
+        // A short answer can say it all: no table, and nothing to suggest.
+        let plain = no_table
+            .lines()
+            .filter(|l| !l.starts_with("**It suggests**"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(research(&plain).is_ok(), "{plain}");
+        // What they asked their agent to write: just that.
+        let wrote = research("#### What your agent wrote\n\n```rust\nlet next = { state.lock().take() };\nsend(next).await;\n```\n")
+            .expect("what was written");
+        assert!(wrote.answer.starts_with("```rust") && wrote.sources.is_empty());
+        assert!(research("#### What your agent wrote\n").is_err());
         let one = RESEARCH.replace(
             "| Leave 429 alone | Nothing to change | A busy server stops the download |\n",
             "",
@@ -1948,7 +2261,7 @@ Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://
             research(&no_pick)
                 .unwrap_err()
                 .iter()
-                .any(|p| p.contains("which way it suggests"))
+                .any(|p| p.contains("which it suggests"))
         );
         let no_sources = RESEARCH.replace("Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)", "Sources: the RFCs");
         assert!(

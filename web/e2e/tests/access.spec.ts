@@ -41,3 +41,17 @@ test('kelve’s screens under its header, and every control they’re built from
   await expect(page.getByRole('dialog', { name: 'Send to your agent?' })).toBeVisible()
   await scan(page)
 })
+
+test('teaching a skill, and picking what to get better at first, light and dark', async ({ page }) => {
+  await signIn(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const theme of ['light', 'dark']) {
+    for (const path of ['home?as=pick', 'teach/rust', 'teach/rust?as=asked', 'teach/rust?as=new', 'teach/rust?as=done']) {
+      await page.goto(`/?${theme}#/example/${path}${path.includes('?') ? '&' : '?'}theme=${theme}`)
+      await expect(page.locator('main h1, main h2').first()).toBeVisible()
+      // The sheet's editor, come in: what's scanned is what's used.
+      if (path.startsWith('teach') && !path.endsWith('done')) await expect(page.locator('.tc-doc .cm-content')).toBeVisible()
+      await scan(page)
+    }
+  }
+})

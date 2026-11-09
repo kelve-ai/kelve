@@ -16,6 +16,7 @@ import { RunSetup } from './hosted/RunSetup'
 import { isSkillsRoute, SkillsScreens } from './Skills'
 import { Debrief } from './Debrief'
 import { Home } from './Home'
+import { Teach } from './Teach'
 
 // Work handed over: fetched only when it's opened.
 const Change = lazy(() => import('./Change').then((m) => ({ default: m.Change })))
@@ -61,7 +62,7 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
   return (
     <div className="app">
       <Header here={placeOf(route)} example={example} bare={route.screen === 'welcome'} />
-      <main className={['home', 'debrief', 'change', 'handover'].includes(route.screen) ? 'app-own' : 'app-main'}>
+      <main className={['home', 'debrief', 'teach', 'change', 'handover'].includes(route.screen) ? 'app-own' : 'app-main'}>
         {route.screen === 'settings' ? (
           <Settings section={route.section} example={example} />
         ) : isSkillsRoute(route) ? (
@@ -70,6 +71,8 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
           <Home example={example} />
         ) : route.screen === 'debrief' ? (
           <Debrief key={`${route.id}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} id={route.id} example={example} />
+        ) : route.screen === 'teach' ? (
+          <Teach key={`${route.skill}:${new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') ?? ''}`} skill={route.skill} example={example} />
         ) : route.screen === 'change' || route.screen === 'handover' ? (
           <Suspense fallback={<Loading />}>
             <Change key={`${route.screen}:${route.id}`} id={route.id} example={example} handover={route.screen === 'handover'} />

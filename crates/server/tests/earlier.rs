@@ -13,6 +13,7 @@ use chrono::Utc;
 use kelve_core::views::HomeAskKind;
 use kelve_engine::git::Which;
 use kelve_server::earlier;
+use kelve_server::state::Shared;
 
 fn git(dir: &Path, args: &[&str]) {
     git_at(dir, args, None);
@@ -129,6 +130,8 @@ async fn the_agent_offers_it_once_and_home_suggests_it_until_then_lists_the_rest
     git(&dir, &["add", "."]);
     git(&dir, &["commit", "-qm", "Add a --quiet flag"]);
     let app = common::kelve(None).await;
+    // Picked already: what's tested is what comes after.
+    picked(&app).await;
 
     // Before the person opens kelve from where the agent works, home knows
     // no folder: the example, as before.
@@ -200,7 +203,7 @@ async fn the_agent_offers_it_once_and_home_suggests_it_until_then_lists_the_rest
     );
     assert!(job.instructions.contains("you wrote this afterwards"));
 
-    // While the agent writes it, the example fills the wait.
+    // While the agent writes it, home says so, for the skill picked first.
     let moment: kelve_server::moment::MomentIn = serde_json::from_value(serde_json::json!({
         "what": "prompt", "session": "s1", "cwd": dir.display().to_string(), "agent": "claude"
     }))
@@ -214,8 +217,9 @@ async fn the_agent_offers_it_once_and_home_suggests_it_until_then_lists_the_rest
     .unwrap();
     let home = kelve_server::home::view(&app).await.unwrap();
     let next = home.next.unwrap();
-    assert_eq!(next.id, "example");
-    assert_eq!(next.title, "While I write, try the example");
+    assert_eq!(next.id, "writing-first");
+    assert_eq!(next.title, "Rust, first.");
+    assert!(next.to.is_none());
 }
 
 #[tokio::test]
@@ -238,6 +242,8 @@ async fn work_in_a_folder_kelve_doesnt_know_isnt_asked_for() {
 async fn with_nothing_found_the_agent_says_what_it_said_before_and_home_says_why() {
     let dir = fetch();
     let app = common::kelve(None).await;
+    // Picked already: what's tested is what comes after.
+    picked(&app).await;
     assert_eq!(
         earlier::offer(&app, &dir.display().to_string())
             .await
@@ -368,6 +374,8 @@ async fn the_latest_work_wherever_claude_code_worked_is_offered_and_the_rest_lis
     );
 
     let app = common::kelve(None).await;
+    // Picked already: what's tested is what comes after.
+    picked(&app).await;
     let claude = app.config.claude_dir.clone();
     claude_worked(&claude, &fetch);
     claude_worked(&claude, &worktree);
@@ -401,4 +409,16 @@ async fn the_latest_work_wherever_claude_code_worked_is_offered_and_the_rest_lis
     // Either can be picked from home.
     let id = earlier::ask(&app, &home.earlier[1].key).await.unwrap();
     assert!(id > 0);
+}
+
+/// What the agent gets better at first, picked, as someone new does first on home.
+async fn picked(app: &Shared) {
+    kelve_server::your_agent::choose_first(
+        app,
+        kelve_core::views::FirstSkillIn {
+            work: "rust".into(),
+        },
+    )
+    .await
+    .unwrap();
 }

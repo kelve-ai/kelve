@@ -109,9 +109,15 @@ fn at(ms: i64) -> Timestamp {
 /// telling their agent to do kelve's jobs, and not the example.
 fn waits_on_you(next: &HomeNext) -> bool {
     next.id != "example"
+        && next.id != "writing-first"
         && matches!(
             next.kind,
-            HomeAskKind::Debrief | HomeAskKind::Check | HomeAskKind::Fits | HomeAskKind::First
+            HomeAskKind::Debrief
+                | HomeAskKind::Check
+                | HomeAskKind::Fits
+                | HomeAskKind::First
+                | HomeAskKind::Teach
+                | HomeAskKind::Pick
         )
 }
 
@@ -203,79 +209,45 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             "Not now",
         ));
     }
-    // Each debrief is offered as it's ready, below. From the evening, with
-    // more than one piece of work's debrief still waiting, the day's debrief
-    // takes their place: their choices together, the best first. Not on the
-    // first day, until a debrief has been sent.
+    // A skill with choices to teach it from: the one to teach next, a
+    // choice at a time, from every piece of work's debrief (`teach`).
     drop(conn);
-    let sitting = crate::sitting::summary(app).await?;
+    let (teach, for_debriefs) = crate::teach::home(app).await?;
     let mut conn = app.db.acquire().await?;
-    let first_day = !kelve_store::sitting::any_sent(&mut conn).await?;
-    let once_a_day = !first_day && app.config.evening_now() && sitting.works.len() >= 2;
-    if once_a_day {
-        let n = sitting.left;
-        let pieces = sitting.works.len();
-        nexts.push(make(
-            format!("today:{}", app.config.today()),
-            HomeAskKind::Debrief,
-            "Debrief today’s work".into(),
-            format!(
-                "{} I made in {pieces} pieces of work{}.",
-                if n == 1 {
-                    "1 choice".to_string()
-                } else {
-                    format!("{n} choices")
-                },
-                if n == 1 { "" } else { ", the best first" },
-            ),
-            Some(format!("debrief/{}", crate::sitting::TODAY)),
-            "Not today",
-        ));
-    }
-    // A debrief to go through.
-    for d in debriefs.iter().filter(|d| d.state == "ready") {
-        let ready = kelve_store::home::research_ready(&mut conn, d.id).await?;
-        // Its choices are the day's: in its sitting, ended today, or faded.
-        if !ready && !first_day && (once_a_day || sitting.ended || !sitting.works.contains(&d.id)) {
-            continue;
-        }
-        let left = crate::debriefs::left(app, d.id).await?;
-        let (title, sub) = if ready {
+    let skills_had = !crate::agent_loop::files::all(app, None).is_empty();
+    if let Some(t) = teach.first() {
+        let n = t.count;
+        let choices = if n == 1 {
+            "1 choice".to_string()
+        } else {
+            format!("{n} choices")
+        };
+        let (title, sub) = if t.skill.new && !skills_had {
             (
-                format!("Read what I found for {}", d.title),
-                "You asked me to look into something in its debrief.".to_string(),
+                format!("Start your {} skill", t.skill.title),
+                format!("{choices} from your latest work. What you add becomes the skill."),
             )
-        } else if left == 0 {
+        } else if t.skill.new {
             (
-                format!("Read the debrief of {}", d.title),
-                "What I did, and nothing to teach me this time.".to_string(),
+                format!("Start a {} skill", t.skill.title),
+                format!(
+                    "{choices} for a skill you haven’t got yet. The first: {}",
+                    t.first
+                ),
             )
         } else {
-            let minutes = (left * 3).div_ceil(4).max(1);
             (
-                format!("Debrief {}", d.title),
-                format!(
-                    "{} you could teach me from. About {}.",
-                    if left == 1 {
-                        "1 choice".to_string()
-                    } else {
-                        format!("{left} choices")
-                    },
-                    if minutes == 1 {
-                        "a minute".to_string()
-                    } else {
-                        format!("{minutes} minutes")
-                    }
-                ),
+                format!("Teach {}", t.skill.title),
+                format!("{choices} from your work. The first: {}", t.first),
             )
         };
         nexts.push(make(
-            format!("debrief:{}", d.id),
-            HomeAskKind::Debrief,
+            format!("teach:{}:{n}", t.skill.name),
+            HomeAskKind::Teach,
             title,
             sub,
-            Some(format!("debrief/{}", d.id)),
-            "Not this one",
+            Some(format!("teach/{}", t.skill.name)),
+            "Not now",
         ));
     }
     // What checks found lately, when some of it changed nothing.
@@ -371,37 +343,55 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         ));
     }
     // What it's getting better at first: the next step there.
-    match first.as_ref().and_then(kelve_core::first_skill::next) {
-        Some(n) => {
-            let f = first.as_ref();
+    if let Some(n) = first.as_ref().and_then(kelve_core::first_skill::next) {
+        let f = first.as_ref();
+        nexts.push(make(
+            format!(
+                "first:{}:{}:{}",
+                n.to,
+                f.map_or(0, |f| f.picked),
+                f.map_or(0, |f| f.of)
+            ),
+            HomeAskKind::First,
+            n.title,
+            n.sub,
+            Some(n.to),
+            "Not yet",
+        ));
+    }
+    // Once there's something to teach, and nothing more pressing: what to
+    // get better at first, picked on home.
+    let pick_later = first.is_none()
+        && now >= app.settings().first_later
+        && (skills_had || !teach.is_empty() || debriefs.iter().any(|d| d.state == "sent"));
+
+    // While the first debrief is written, home says what's happening: of
+    // the skill picked first, and how to start the agent if it isn't at work.
+    let seen_example = app.settings().hints.iter().any(|h| h == SEEN_EXAMPLE);
+    let first_writing = matches!(debriefs.as_slice(), [d] if d.state == "writing" || d.state == "waiting")
+        && kelve_store::debriefs::latest(&mut conn, 2).await?.len() == 1;
+    if let Some(f) = first.as_ref().filter(|_| first_writing) {
+        let title = format!("{}, first.", f.label);
+        if working {
             nexts.push(make(
-                format!(
-                    "first:{}:{}:{}",
-                    n.to,
-                    f.map_or(0, |f| f.picked),
-                    f.map_or(0, |f| f.of)
-                ),
-                HomeAskKind::First,
-                n.title,
-                n.sub,
-                Some(n.to),
-                "Not yet",
-            ));
-        }
-        None if first.is_none()
-            && debriefs.iter().any(|d| d.state == "sent")
-            && now >= app.settings().first_later =>
-        {
-            nexts.push(make(
-                PICK_FIRST.into(),
-                HomeAskKind::First,
-                "Pick what I get better at first".into(),
-                "You can test what you’ve taught me sooner if it’s one kind of work.".into(),
-                Some("agent/first".into()),
+                "writing-first".into(),
+                HomeAskKind::Debrief,
+                title,
+                "I’m going through your latest work for choices worth a rule. About a minute."
+                    .into(),
+                None,
                 "Not now",
             ));
+        } else {
+            nexts.push(make(
+                "jobs:first".into(),
+                HomeAskKind::Jobs,
+                title,
+                "Next time I work, I’ll go through your latest work for choices worth a rule. To start now, tell me: Do kelve’s jobs.".into(),
+                None,
+                "Later",
+            ));
         }
-        None => {}
     }
 
     // What waits for it, in its words.
@@ -440,19 +430,8 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         ));
     }
 
-    // While the first debrief is written, the example fills the wait.
-    let seen_example = app.settings().hints.iter().any(|h| h == SEEN_EXAMPLE);
-    let first_writing = matches!(debriefs.as_slice(), [d] if d.state == "writing")
-        && kelve_store::debriefs::latest(&mut conn, 2).await?.len() == 1;
-    if first_writing && !seen_example {
-        nexts.push(make(
-            "example".into(),
-            HomeAskKind::Debrief,
-            "While I write, try the example".into(),
-            "A debrief I wrote of an example project, to see how it goes. Yours is here in about a minute.".into(),
-            Some("debrief/example".into()),
-            "Not now",
-        ));
+    if pick_later {
+        nexts.push(pick_next(false));
     }
 
     let name = crate::your_agent::shown_name(app);
@@ -462,6 +441,11 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     // that waits for an answer; then the latest, from here.
     let mut earlier = Vec::new();
     let mut looked = false;
+    // Someone new picks what their agent gets better at first, before
+    // anything else: the first debrief is of that, from their latest work.
+    if new_here && first.is_none() && now >= app.settings().first_later {
+        nexts.push(pick_next(true));
+    }
     if new_here {
         let found = crate::earlier::found(app, &mut conn).await?;
         looked = app.settings().first_folder.is_some();
@@ -566,6 +550,8 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             act: Some(TimelineAct::Open),
             to: Some(format!("debrief/{}", d.id)),
             squares: Vec::new(),
+            note: for_debriefs.get(&d.id).cloned(),
+            edit: None,
         });
     }
     for h in &small {
@@ -581,10 +567,21 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             act: Some(TimelineAct::DebriefIt),
             to: None,
             squares: Vec::new(),
+            note: None,
+            edit: None,
         });
     }
+    let today_starts = now - BACK_MS;
     for e in &skills {
         let skill = titled(&e.skill);
+        // A part added today can be taken back from here.
+        let edit = if e.kind == "added" && e.at >= today_starts {
+            kelve_store::agent_loop::edit_of(&mut conn, e.id)
+                .await?
+                .map(|edit| edit.id)
+        } else {
+            None
+        };
         let (kind, title) = match e.kind.as_str() {
             "made" => (TimelineKind::Skill, format!("Started a new skill: {skill}")),
             "added" => (
@@ -610,9 +607,15 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             kind,
             title,
             at: at(e.at),
-            act: Some(TimelineAct::SeeIt),
+            act: Some(if edit.is_some() {
+                TimelineAct::Undo
+            } else {
+                TimelineAct::SeeIt
+            }),
             to: Some(format!("skills/{}", e.skill)),
             squares: Vec::new(),
+            note: None,
+            edit,
         });
     }
     for (key, name, whole, when) in crate::your_agent::drawn_since(app, since) {
@@ -628,6 +631,8 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             act: Some(TimelineAct::TryItOn),
             to: Some("agent/look".into()),
             squares: Vec::new(),
+            note: None,
+            edit: None,
         });
     }
     for h in kelve_store::home::held_events(&mut conn, since, 20).await? {
@@ -647,6 +652,8 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             act: Some(TimelineAct::SeeIt),
             to: Some(format!("debrief/{}", h.debrief)),
             squares: Vec::new(),
+            note: None,
+            edit: None,
         });
     }
     for r in &scored {
@@ -661,6 +668,8 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             act: Some(TimelineAct::SeeIt),
             to: Some(format!("agent/score/{}", r.id)),
             squares: Vec::new(),
+            note: None,
+            edit: None,
         });
     }
     items.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.id.cmp(&a.id)));
@@ -683,6 +692,11 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             }
         )
     });
+    let pick = if next.as_ref().is_some_and(|n| n.kind == HomeAskKind::Pick) {
+        Some(crate::your_agent::first_choice(app).await?)
+    } else {
+        None
+    };
     Ok(HomeView {
         state,
         name,
@@ -695,7 +709,26 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         first_skill: first,
         meter,
         earlier,
+        teach,
+        pick,
     })
+}
+
+/// Picking what the agent gets better at first, on home itself: for someone
+/// new, before their first debrief; later, once there's something to teach.
+fn pick_next(new: bool) -> HomeNext {
+    HomeNext {
+        id: PICK_FIRST.into(),
+        kind: HomeAskKind::Pick,
+        title: "What should I get better at first?".into(),
+        sub: if new {
+            "I looked at your latest work. Pick one, or type another.".into()
+        } else {
+            "You can test what you’ve taught me sooner if it’s one kind of work.".into()
+        },
+        to: None,
+        alt: "Not now".into(),
+    }
 }
 
 /// What checks of the person's skills found since kelve's hook last told

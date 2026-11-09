@@ -122,8 +122,8 @@ export function debrief(job: LoopJob) {
   const did = ledger.length
     ? `Calls to the bank that fail because the network dropped, or the bank was busy, ${link('now try again')}, waiting longer and by a random amount each time. While the bank is down, calls stop for a while. Every charge carries a key, so a retry can never charge twice.`
     : `${title}, as asked: the change is across ${work.files ?? runs.size} files, and ${link('each does only what was asked of it')}.`
-  const blocks = decisions.map((d) =>
-    [`### ${d.title}`, `- lines: ${linesOf(runs, d.path)}`, `- could have: ${d.could}`, `- rests on: ${d.restsOn}`, '- ask: When would you go another way here?', `- mistake: going another way next time, with no rule to say which? Here it's [these lines](${linesOf(runs, d.path)?.replace(' ', ':')}).`, '', `${d.why} See [the lines](${linesOf(runs, d.path)?.replace(' ', ':')}).`].join('\n'),
+  const blocks = decisions.map((d, i) =>
+    [`### ${d.title}`, `- lines: ${linesOf(runs, d.path)}`, `- could have: ${d.could}`, `- rests on: ${d.restsOn}`, '- ask: When would you go another way here?', `- way: the way it's done here [as here](${linesOf(runs, d.path)?.replace(' ', ':')})`, `- way: ${d.could}`, `- heading: ${d.restsOn.split(', ')[0]}${i ? `, again (${i + 1})` : ''}`, '- section: How you like it', '', `${d.why} See [the lines](${linesOf(runs, d.path)?.replace(' ', ':')}).`].join('\n'),
   )
   const used = skillsGiven(job.material.skills).map((s) => `- ${s.name}: ${s.heading}: followed: it does what the part says.`)
   // How it went about it: the first decision's approach, in a line a person could argue with.
@@ -134,9 +134,12 @@ export function debrief(job: LoopJob) {
         `- lines: ${linesOf(runs, first.path)}`,
         '- could have: pulled in a library for it',
         `- rests on: ${first.restsOn}`,
-        '- ask: I wrote this by hand rather than add a library. Where’s your line?',
-        '- mistake: adding a library for a little code? Next time I’d as likely reach for one.',
-        `- default: how much code before a library earns its place? This was [a small amount](${linesOf(runs, first.path)?.replace(' ', ':') ?? `${first.path}:1`}).`,
+        '- ask: When does a library earn its place over a little code by hand?',
+        `- way: a little code by hand, under a screenful [as here](${linesOf(runs, first.path)?.replace(' ', ':') ?? `${first.path}:1`})`,
+        '- way: a library whenever one does the job',
+        '- way: look in the manifest for one first',
+        '- heading: Libraries or code by hand',
+        '- section: How you like it',
         '',
         `It's [a small amount of code](${linesOf(runs, first.path)?.replace(' ', ':') ?? `${first.path}:1`}), and the project adds no dependency it can do without. A library would bring its own ideas with it.`,
       ].join('\n')
@@ -167,6 +170,10 @@ export function debrief(job: LoopJob) {
 /** Research on a decision, in its fixed shape. */
 export function research(job: LoopJob) {
   const question = unfenced(job.material.question).trim()
+  // Asked to write something for the person's skill: just that.
+  if (/^(write|give me|draft)\b/i.test(question)) {
+    return { research: ['#### What your agent wrote', '', '```rust', 'let next = {', '    let mut seen = state.lock().unwrap_or_else(|p| p.into_inner());', '    seen.take()', '}; // the guard ends here', 'send(next).await;', '```', ''].join('\n') }
+  }
   const decision = /^### (.+)$/m.exec(unfenced(job.material.decision))?.[1] ?? 'the decision'
   return {
     research: [

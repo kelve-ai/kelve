@@ -201,3 +201,27 @@
 .bars i { display: block; width: 30px; height: 6px; border-radius: 2px; background: var(--rule); }
 .bars i.on { background: var(--better); }
 .bars i.now { background: var(--accent); }
+
+/* Home, for teaching a skill at a time (board DebriefPerSkill): what each piece
+   of work gave each skill, the other skills waiting, and what to get better at
+   first, picked here. */
+.hm-for { margin-left: 10px; font-size: 13px; color: var(--quiet); white-space: nowrap; }
+.hm-teach a { color: inherit; text-decoration: none; }
+.hm-teach a b { font-weight: 600; color: var(--ink); }
+.hm-teach a:hover b, .hm-teach a:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+.hm-nx-still { margin: 0; cursor: default; }
+.hm-nx-s .spin { margin-right: 10px; vertical-align: -2px; }
+.hm-pick { margin: 22px 0 6px; max-width: 560px; }
+.hm-pick-l { list-style: none; margin: 0; padding: 0; }
+.hm-pick-r { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: baseline; gap: 12px; width: calc(100% + 20px); margin: 0 -10px; padding: 9px 10px; border-radius: 9px; font-size: 18px; line-height: 27px; color: var(--ink); }
+.hm-pick-r:hover, .hm-pick-r:focus-visible { background: var(--well-2); }
+.hm-pick-r:disabled { cursor: default; opacity: 0.6; }
+.hm-pick-r kbd { all: unset; flex: none; width: 21px; height: 21px; line-height: 19px; text-align: center; border: 1px solid var(--key-edge); border-radius: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--quiet); transform: translateY(-1px); }
+.hm-pick-r b { font-weight: 600; }
+.hm-pick-tag { font-size: 12.5px; color: var(--quiet); background: var(--well-2); border-radius: 6px; padding: 0 7px; }
+.hm-pick-in { all: unset; box-sizing: border-box; display: block; width: 100%; margin: 10px 0 0; padding: 4px 0; font-size: 16.5px; line-height: 26px; color: var(--ink); }
+.hm-pick-in::placeholder { color: var(--placeholder, var(--quiet)); }
+.hm-pick-f { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 15.5px; }
+.hm-pick-f button { all: unset; cursor: pointer; font-weight: 600; color: var(--accent-ink); }
+.hm-pick-f button:hover, .hm-pick-f button:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.hm-pick-none { color: var(--quiet); }

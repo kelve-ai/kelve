@@ -44,7 +44,8 @@ Never push, open pull requests, or touch anything outside this repo unless the p
 
 ```
 crates/core     Everything pure: skills, their parts and kinds of work (skills.rs), the debrief and
-                when one is due (debrief.rs, due.rs), the day's sitting, its choices ranked and
+                when one is due (debrief.rs, due.rs), what's a project's own, which a debrief's
+                questions may not name (own.rs), the day's sitting, its choices ranked and
                 merged (sitting.rs), where something learned goes (learn.rs), your
                 agent's character (character.rs), the hook for each agent (hook.rs), what the
                 person knows already (spec.rs, from marks.md), what's sent to the hosted
@@ -61,7 +62,8 @@ crates/graph-api The hosted service's open API: version 2 (v2/: signing in, the 
 crates/server   The local service: the jobs it keeps for the person's agent (agent.rs) and its
                 list (list.rs), the agent loop (agent_loop/: debriefs, research, explanations,
                 learning, and skills to the agent), what was handed over (handover.rs), debriefs
-                and home, the day's sitting (sitting.rs), skills and their checks, your agent,
+                and home, teaching a skill a choice at a time (teach.rs), the day's sitting
+                (sitting.rs), skills and their checks, your agent,
                 kelve.ai (hosted.rs), the hook's router (moment.rs) and the hook (hooks.rs),
                 work handed over (reader.rs), the API (api/), the work it does in the background
                 (pipeline/), signing a browser in, and the web app, on one port.

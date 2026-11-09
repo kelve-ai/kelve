@@ -25,14 +25,16 @@ function at(hhmm: string, days = 0): string {
 
 // ---------------------------------------------------------------- home
 
-const item = (id: string, kind: TimelineItem['kind'], title: string, when: string, act: TimelineItem['act'], to: string | null, squares: TimelineItem['squares'] = []): TimelineItem =>
-  ({ id, kind, title, at: when, act, to, squares })
+const item = (id: string, kind: TimelineItem['kind'], title: string, when: string, act: TimelineItem['act'], to: string | null, squares: TimelineItem['squares'] = [], note: string | null = null): TimelineItem =>
+  ({ id, kind, title, at: when, act, to, squares, note, edit: act === 'undo' ? 1 : null })
 
 const DAYS: HomeView['days'] = [
   {
     label: 'Today',
     items: [
+      item('debrief:6', 'debrief', 'Read the timeout from the config file', at('15:20'), 'open', 'debrief/1', [], '1 for Rust'),
       item('added:1', 'skill', 'Added to Rust: bad arguments exit 1, failures exit 2', at('10:42'), 'undo', 'skills/rust'),
+      item('debrief:1', 'debrief', 'Retry failed downloads with a growing wait', at('09:52'), 'open', 'debrief/1', [], '2 for Rust, 1 for Tests'),
       item('handover:7', 'small', 'Fixed a typo in the README', at('09:40'), 'debriefIt', null),
       item('debrief:4', 'done', 'Add a --quiet flag to fetch', at('09:15'), 'open', 'debrief/1'),
     ],
@@ -66,7 +68,24 @@ const SAT_YESTERDAY: HomeView['days'][number] = {
   ],
 }
 
-const DEBRIEF_NEXT: HomeNext = { id: 'debrief:1', kind: 'debrief', title: 'Debrief Retry failed downloads with a growing wait', sub: '4 choices you could teach me from. About 3 minutes.', to: 'debrief/1', alt: 'Not this one' }
+const DEBRIEF_NEXT: HomeNext = { id: 'teach:rust:3', kind: 'teach', title: 'Teach Rust', sub: '3 choices from your work. The first: When does a retry crate earn its place over a loop by hand?', to: 'teach/rust', alt: 'Not now' }
+const TEACH: HomeView['teach'] = [
+  { skill: { name: 'rust', title: 'Rust', new: false }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' },
+  { skill: { name: 'tests', title: 'Tests', new: true }, count: 1, first: 'Where do a module’s tests live?' },
+]
+const FIRST_CHOICE: NonNullable<HomeView['pick']> = {
+  current: null,
+  suggested: 'rust',
+  kinds: [
+    { name: 'rust', label: 'Rust', verified: true, common: true },
+    { name: 'typescript', label: 'TypeScript', verified: false, common: true },
+    { name: 'python', label: 'Python', verified: false, common: true },
+    { name: 'go', label: 'Go', verified: false, common: true },
+    { name: 'javascript', label: 'JavaScript', verified: false, common: true },
+    { name: 'sql', label: 'SQL', verified: false, common: false },
+    { name: 'shell', label: 'Shell', verified: false, common: false },
+  ],
+}
 const METER = '6 parts taught, 3 work. You can test me now.'
 
 /** Home, as the example draws it: `as` picks a state. */
@@ -78,7 +97,22 @@ const EARLIER: EarlierWork[] = [
 ]
 
 export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, moving: 'idle', next: { ...DEBRIEF_NEXT }, days: DAYS, heldLine: 'Followed 4 things you taught it this week.', firstSkill: EXAMPLE_FIRST, meter: METER, earlier: [] }
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', status: 'Waiting for you', workingSince: null, moving: 'idle', next: { ...DEBRIEF_NEXT }, days: DAYS, heldLine: 'Followed 4 things you taught it this week.', firstSkill: EXAMPLE_FIRST, meter: METER, earlier: [], teach: TEACH, pick: null }
+  // Someone new (board DebriefPerSkill): what to get better at first, then the first debrief, then the first skill.
+  const fresh = { ...base, firstSkill: null, meter: null, heldLine: null, teach: [] }
+  if (as === 'pick')
+    return {
+      ...fresh, state: 'empty', status: 'New here', moving: 'wave', days: [], earlier: EARLIER, pick: FIRST_CHOICE,
+      next: { id: 'pick-first', kind: 'pick', title: 'What should I get better at first?', sub: 'I looked at your latest work. Pick one, or type another.', to: null, alt: 'Not now' },
+    }
+  if (as === 'first-ready')
+    return {
+      ...fresh, firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 },
+      meter: 'Nothing taught yet.',
+      teach: [{ skill: { name: 'rust', title: 'Rust', new: true }, count: 3, first: 'When does a retry crate earn its place over a loop by hand?' }],
+      days: [{ label: 'Today', items: [item('debrief:1', 'debrief', 'Your latest work: the retry branch in fetch', at('11:08'), 'open', 'debrief/1', [], '3 for Rust')] }],
+      next: { id: 'teach:rust:3', kind: 'teach', title: 'Start your Rust skill', sub: '3 choices from your latest work. What you add becomes the skill.', to: 'teach/rust', alt: 'Not now' },
+    }
   if (as === 'first-pick')
     return {
       ...base,
@@ -112,11 +146,12 @@ export function exampleHome(as: string | null): HomeView {
   }
   if (as === 'first-writing')
     return {
-      ...base, firstSkill: null, meter: null, heldLine: null, state: 'working', status: 'Working', moving: 'work', workingSince: new Date(Date.now() - 48_000).toISOString(),
+      ...base, heldLine: null, state: 'working', status: 'Working', moving: 'work', workingSince: new Date(Date.now() - 48_000).toISOString(),
+      firstSkill: { ...EXAMPLE_FIRST, taught: 0, works: 0, held: 0, checking: 0, stage: 'teach', done: 0 }, meter: 'Nothing taught yet.', teach: [],
       days: [{ label: 'Today', items: [item('debrief:1', 'debrief', 'Writing up Retry failed downloads with a growing wait', at('11:08'), 'open', 'debrief/1')] }],
-      next: { id: 'example', kind: 'debrief', title: 'While I write, try the example', sub: 'A debrief I wrote of an example project, to see how it goes. Yours is here in about a minute.', to: 'debrief/1', alt: 'Not now' },
+      next: { id: 'writing-first', kind: 'debrief', title: 'Rust, first.', sub: 'I’m going through your latest work for choices worth a rule. About a minute.', to: null, alt: 'Not now' },
     }
-  if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null }
+  if (as === 'clear') return { ...base, firstSkill: null, meter: null, status: 'All set', next: null, teach: [] }
   // The day's sitting, from home (boards SittingOnePage and SittingParts).
   if (as === 'today') return { ...base, next: { ...TODAY_NEXT }, days: [SAT_TODAY, SAT_YESTERDAY] }
   if (as === 'later')
@@ -223,7 +258,7 @@ const teaching = (key: string, skill: typeof RUST, draft = ''): TeachingView => 
 function decision(n: number, s: Seed): DecisionView {
   return {
     n, from: 'own', group: null, place: '', couldHave: [], restsOn: [], choice: null, status: 'yourCall', note: '', question: QUESTION,
-    research: null, lines: linesOf(s.place, s.path), teaching: null, ask: null, hints: [], notes: '', questions: s.research?.markdown ? [{ id: n * 10, question: s.question ?? QUESTION, state: 'ready', markdown: s.research.markdown, suggests: s.research.suggests ?? null, placed: false }] : [], code: [], path: null, lang: 'rust', ...s,
+    research: null, lines: linesOf(s.place, s.path), teaching: null, ask: null, hints: [], ways: [], heading: null, section: null, notes: '', questions: s.research?.markdown ? [{ id: n * 10, question: s.question ?? QUESTION, state: 'ready', markdown: s.research.markdown, suggests: s.research.suggests ?? null, placed: false }] : [], code: [], path: null, lang: 'rust', ...s,
   }
 }
 
@@ -231,7 +266,7 @@ function decision(n: number, s: Seed): DecisionView {
 export const QUESTION = 'Is this the best way here, or would another be better?'
 
 const CHOICE = (n: number, skill: typeof RUST, s: Seed): DecisionView => decision(n, { ...s, teaching: teaching(`approach:${s.title}`, skill) })
-const D1 = (): DecisionView => CHOICE(1, RUST, {
+export const D1 = (): DecisionView => CHOICE(1, RUST, {
   title: 'Retry only failures that might pass next time', place: 'src/fetch.rs, lines 59 to 66', path: 'src/fetch.rs', code: CODE.d1, restsOn: ['HTTP status codes'],
   why: '**I retry timeouts, dropped connections and 5xx**, which [often pass by themselves](src/fetch.rs:59-66), and never a 4xx.',
   couldHave: ['retried every failure', 'retried 429 too'],
@@ -241,7 +276,7 @@ const D1 = (): DecisionView => CHOICE(1, RUST, {
     { kind: 'default', text: 'which status codes to retry, as [here](src/fetch.rs:59-66)?' },
   ],
 })
-const A1 = (): DecisionView => decision(5, {
+export const A1 = (): DecisionView => decision(5, {
   title: 'Write the waiting by hand, with no retry library', place: 'src/retry.rs, lines 26 to 31', path: 'src/retry.rs', code: CODE.d2, restsOn: ['Thundering herd'],
   why: '**I wrote the waiting by hand**, [about 20 lines](src/retry.rs:26-31), rather than add `backoff`. It keeps clients from causing a [[Thundering herd]].',
   couldHave: ['used the backoff crate', 'used tokio-retry'],
@@ -261,7 +296,7 @@ const A2 = (): DecisionView => decision(6, {
   research: { state: 'ready', markdown: RESEARCH, suggests: 'Retry 429 too, waiting as long as Retry-After says, up to a minute.' },
   teaching: teaching('approach:Leave 429 to the person, as a failed request', RETRYING),
 })
-const CAUGHT = (): CaughtView => ({
+export const CAUGHT = (): CaughtView => ({
   id: 41, kind: 'message', heading: 'use a loop here', said: 'I’d written `wait_before()` as a function that called itself. [It’s a loop now](src/retry.rs:26-31).', path: null, left: false, from: null,
   teaching: teaching('caught:41', RUST, 'Prefer a loop to a function that calls itself, unless the data is itself nested.'),
 })

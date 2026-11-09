@@ -35,10 +35,9 @@ test('home’s next line is the debrief: you go through how it did the work, tea
   const { id } = await debriefed(title)
   await signIn(page)
   await onlyThisWaiting(page, id)
+  // Home teaches a skill at a time (teach.spec.ts); the piece of work's own debrief opens from its line.
   await page.goto('/#/')
-  const next = page.getByRole('region', { name: 'Next' })
-  await expect(next).toContainText('2 choices you could teach me from')
-  await next.getByRole('link', { name: `Debrief ${title}` }).click()
+  await page.locator('.hm-row').filter({ hasText: title }).getByRole('link', { name: 'Open' }).click()
   await expect(page).toHaveURL(new RegExp(`#/debrief/${id}`))
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
   await expect(page.getByText('What I did')).toHaveCount(0)
@@ -684,6 +683,10 @@ test('home offers the example until you’ve opened it', async ({ page, browserN
   try {
     await signIn(page, fresh)
     await page.goto(`${fresh.base}/#/`)
+    // Someone new picks what to get better at first; put off, the example is next.
+    const next = page.getByRole('region', { name: 'Next' })
+    await expect(next.getByRole('button', { name: 'What should I get better at first?' })).toBeVisible()
+    await page.keyboard.press('x')
     await page.getByRole('link', { name: 'Try the example' }).click()
     await expect(page.getByText('An example to try. Nothing here changes your skills.')).toBeVisible()
     await page.goto(`${fresh.base}/#/`)
@@ -712,8 +715,11 @@ test('the first debrief is of work the agent did before kelve, straight away', a
     expect(text).toContain('debrief: true')
     await signIn(page, fresh)
     await page.goto(`${fresh.base}/#/`)
-    // Home says what was asked, and the rest is a line away.
+    // Picking what to get better at first comes first (teach.spec.ts); put off here.
     const next = page.getByRole('region', { name: 'Next' })
+    await expect(next.getByRole('button', { name: 'What should I get better at first?' })).toBeVisible()
+    await page.keyboard.press('x')
+    // Home says what was asked, and the rest is a line away.
     await expect(next.getByRole('button', { name: /Say yes where you talk to me/ })).toBeVisible()
     await expect(next.getByText('the latest work in ledger')).toBeVisible()
     await next.getByRole('button', { name: 'pick something else' }).click()

@@ -18,6 +18,7 @@ pub mod settings;
 pub mod sitting;
 pub mod skills;
 pub mod stream;
+pub mod teach;
 pub mod your_agent;
 
 use axum::Router;
@@ -76,6 +77,15 @@ pub fn router() -> Router<Shared> {
         .route("/home", get(debriefs::home))
         .route("/home/later", post(debriefs::later))
         .route("/home/earlier", post(debriefs::earlier))
+        // Teaching a skill a choice at a time.
+        .route("/teach", get(teach::waiting))
+        .route("/teach/undo", post(teach::undo))
+        .route("/teach/{skill}", get(teach::one))
+        .route("/teach/{skill}/sheet", post(teach::sheet))
+        .route("/teach/{skill}/add", post(teach::add))
+        .route("/teach/{skill}/later", post(teach::later))
+        .route("/teach/{skill}/look", post(teach::look))
+        .route("/teach/{skill}/forget", post(teach::forget))
         // The day's sitting: today's debrief page, with a debrief's calls.
         .route("/debriefs/today", get(sitting::one))
         .route("/debriefs/today/teach", post(sitting::teach))

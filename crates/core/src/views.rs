@@ -889,6 +889,13 @@ pub struct DecisionView {
     pub ask: Option<String>,
     /// And the ways into a rule under it: a mistake, a default, a step.
     pub hints: Vec<crate::debrief::Hint>,
+    /// And the ways the person could take into a rule, the one the agent
+    /// took first.
+    pub ways: Vec<crate::debrief::Direction>,
+    /// And the heading and section the part would have in a skill, as the
+    /// agent suggests them.
+    pub heading: Option<String>,
+    pub section: Option<crate::skills::SectionKind>,
     /// What the person has written about it, in markdown: theirs alone.
     pub notes: String,
     /// Each thing they've asked their agent about it, the oldest first.
@@ -1292,6 +1299,11 @@ pub struct HomeView {
     /// Before the first debrief: the agent's earlier work, latest first, to
     /// pick one to debrief from home.
     pub earlier: Vec<EarlierWork>,
+    /// Each skill with something to teach, the one to teach next first.
+    pub teach: Vec<TeachWaiting>,
+    /// When the next thing is to pick what to get better at first: the
+    /// kinds of work to pick from.
+    pub pick: Option<FirstSkillChoice>,
 }
 
 /// What the next thing to do on home is about: what doing it does.
@@ -1313,6 +1325,10 @@ pub enum HomeAskKind {
     Jobs,
     /// Work the agent did before kelve, for a first debrief.
     Earlier,
+    /// A skill has choices to teach: "Teach Rust".
+    Teach,
+    /// Nothing's been picked to get better at first: home asks.
+    Pick,
 }
 
 /// Work the person's agent did before kelve, that a first debrief could be
@@ -1410,6 +1426,11 @@ pub struct TimelineItem {
     pub to: Option<String>,
     /// For a score: a square for each task.
     pub squares: Vec<ScoreSquare>,
+    /// What it gave each skill to teach, in a few words: "2 for Rust".
+    pub note: Option<String>,
+    /// For a part added to a skill: the edit that undoes it.
+    #[ts(type = "number | null")]
+    pub edit: Option<i64>,
 }
 
 /// How the person's agent did on one task, against a standard one.
@@ -1840,4 +1861,110 @@ mod tests {
             Some(("Missed last time".into(), true))
         );
     }
+}
+
+// ---------------------------------------------------------------- teaching a skill
+
+/// A skill with choices waiting to teach it from, on home and at the end of
+/// teaching another.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TeachWaiting {
+    pub skill: SkillTarget,
+    /// How many choices wait.
+    pub count: u32,
+    /// The first one's question.
+    pub first: String,
+}
+
+/// Teaching one skill, a choice at a time: what the agent did since it was
+/// last taught, the choices waiting, the best first, and the skill as it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TeachView {
+    pub skill: SkillTarget,
+    /// The skill's file, as the page heads the sheet with it: `rust/SKILL.md`.
+    pub file: String,
+    /// For a skill the person doesn't have yet: its title and what it's for,
+    /// as it would start. Empty for one they have.
+    pub title: String,
+    pub about: String,
+    /// Each section with its last few parts, by heading, as the sheet shows
+    /// them above what's new.
+    pub sections: Vec<TeachSection>,
+    /// The choices waiting, the one to teach now first.
+    pub items: Vec<TeachItem>,
+    /// How many were added to it in this sitting, of how many in all.
+    pub added: u32,
+    pub of: u32,
+    /// The work they came from, the latest last: what the agent did.
+    pub works: Vec<TeachWork>,
+    /// The other skills with something to teach.
+    pub others: Vec<TeachWaiting>,
+    /// What was added last, to say so as the page turns.
+    pub last: Option<TeachAdded>,
+}
+
+/// A section of a skill on the sheet, with its last parts' headings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TeachSection {
+    pub kind: crate::skills::SectionKind,
+    pub title: String,
+    pub last: Vec<String>,
+}
+
+/// A piece of work a skill's choices came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TeachWork {
+    /// The debrief it's in.
+    #[ts(type = "number")]
+    pub debrief: i64,
+    pub title: String,
+    /// What it did, in markdown, with its links to code.
+    pub did: String,
+    pub files: u32,
+    pub at: Timestamp,
+}
+
+/// A choice waiting to teach a skill from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TeachItem {
+    /// The debrief it's in, and its key there: `approach:<title>`.
+    #[ts(type = "number")]
+    pub debrief: i64,
+    pub key: String,
+    /// The work it came from, by title.
+    pub work: String,
+    /// The choice, as its debrief has it: its question, why and ways, its
+    /// lines, and what was asked about it. None for a correction.
+    pub choice: Option<DecisionView>,
+    /// What the person corrected while the agent worked, or changed after:
+    /// theirs to say as a rule.
+    pub caught: Option<CaughtView>,
+    /// The sheet: what goes into the skill, as written so far.
+    pub sheet: String,
+    /// Where it goes: the person's pick, or the agent's.
+    pub section: crate::skills::SectionKind,
+    pub heading: String,
+}
+
+/// What adding a sheet to a skill came to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TeachAdded {
+    /// "Added to Rust, in Watch out for."
+    pub said: String,
+    pub skill: String,
+    /// The edit that undoes it.
+    #[ts(type = "number")]
+    pub edit: i64,
 }
