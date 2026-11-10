@@ -57,7 +57,7 @@ What you correct and what you change each become a **candidate**: one proposed l
 - **One question under a part.** When kelve's own checks find the answer left hanging ("…because") or too short to act on, it asks one question under the part, and your agent drafts the answer, a small `question` job; the answer is the part's next paragraph, and the check starts once it's settled. On the skills page, a part a check found changed nothing, or that wasn't followed, has one question under it too: for a part about code with no example, "What does it look like in code?"; else the agent's, from what the check found. Nothing rewrites the part, and there's one question a part.
 - **One more?** **↵** brings the next question most worth teaching, from any pile, never a list. Stopping, by going home with Esc or by leaving, leaves nothing counted.
 - **Going deeper** in a skill (home's **Teach Rust ↵**, or the skills page) is the same page, its pile a question at a time.
-- **Which question next** is in plain code (`core::questions`): what you corrected first, in your own words; then choices that recur across tasks or touch the most code; then areas with a verified benchmark; then the newer. A question drops out when the code it's about has changed or gone, when a part already covers it, once it's been let go twice, or after two weeks unseen; near-duplicates in different pieces of work are one.
+- **Which question next** is in plain code (`core::questions`): questions for a skill that can be checked and scored before How you work's, whatever they're from; then what you corrected first, in your own words; then choices that recur across tasks or touch the most code; then areas with a verified benchmark; then the newer. So home's top line, and One more, come to How you work only when no other skill has a question waiting. A question drops out when the code it's about has changed or gone, when a part already covers it, once it's been let go twice, or after two weeks unseen; near-duplicates in different pieces of work are one.
 - **What came of checks** is told at your next hand-over, in your agent's own words, in a line ("Your “Walk folders with walkdir” part: changes what your agent does. Your agent did it with the part and not without it, on 4 of 4 past tasks."), and home has it as its top line.
 - **Each skill is a pile**: the questions in the debriefs your agent wrote, and what you corrected while it worked or changed after it handed over, which the `learn` job keeps with the question it answers, your own words as its draft. Nothing in a pile is a to-do: it's never counted, and what isn't asked fades.
 - **Someone new** has nothing to set up first (board LoopFirstRun, `server::first_run`). Installed, kelve opens on its first question, on their latest commit in a language with a verified benchmark (Rust, Python and TypeScript for now: `core::first_skill::VERIFIED`, the one list). Its skill is that language: "It goes into Rust, your agent's first skill." When the latest commit isn't in one, the question is on the latest work that is, across their recent repositories, and the line above it says which. When none of it is, kelve says so plainly ("Hand over some Rust, Python or TypeScript") and starts nothing it can't score. Answered, the page asks them to start their agent on kelve's jobs, with the command and Copy, and ticks over as soon as kelve sees the session. The afternoon the part holds, home's top line says so, with **Meet your agent ↵**: the look and the name come then, not before.
@@ -277,7 +277,7 @@ Skills are standard skill folders, following the [Agent Skills format](https://a
 
 | Kind | What it holds | How your agent gets it |
 |---|---|---|
-| **How you like it** | Your defaults for a kind of work: Rust, the words in an app, docs, or everywhere | kelve's hook hands it over whenever your agent touches that kind of work, so it never depends on the agent remembering to load it |
+| **How you like it** | Your defaults for a kind of work: Rust, the words in an app, docs; and one for how you work, whatever the work is | kelve's hook hands it over whenever your agent touches that kind of work, so it never depends on the agent remembering to load it |
 | **How you do something** | A procedure for a task: adding a command-line flag, retrying network calls, releasing a version | Its description says when it applies, and the agent loads it when the task matches, in any language and any project |
 | **One project** | What only matters in one repository: its ports, its release script, its odd corners | Kept in the project, in `.kelve/skills/`, so they go with the work when it’s committed, for anyone who works on it |
 
@@ -373,7 +373,15 @@ kelve decides, and the debrief shows its choice as you teach: "Goes in your Rust
 
 1. **Is it true only in this repository?** It goes in the project's skill.
 2. **Is it steps for one task, and has that task come up in at least two separate pieces of work?** It goes in the "how you do something" skill for that task, or kelve suggests a new one. Until a task has come up twice, its lines go where a default would.
-3. **Otherwise, it's a default.** It goes in the skill for the kind of work it was caught in: Rust, TypeScript, the words in an app, docs. If it was caught in more than one kind, it goes in Everywhere.
+3. **Otherwise, it's a default.** It goes in the skill for the kind of work it was caught in: Rust, TypeScript, the words in an app, docs. If it was caught in more than one kind, it goes in How you work.
+
+**How you work is the last resort, and second to the rest.** It's for how you want an agent to work, whatever the work is: when to stop and ask, how much to change at once, what to say as it hands over. A skill should be specific, and testable, so whatever can be said as a practice in a kind of work goes in that kind's skill, and the agent's instructions say so. How you work differs from every other skill in five ways:
+
+- **Only what you corrected goes in it.** A debrief may name it only on a question about what you said or changed (`from: what you said`, `from: your edit`); kelve sends back one that puts the agent's own choice there (`core::debrief`).
+- **It's never checked.** Its parts have no check, no state and no verdict, are never held back, and are always sent to your agent. Its page says so, in a line, and has no Check.
+- **It has no track,** and counts towards no verified score.
+- **Its questions come last:** after every other skill's, on home's top line and in One more. They're still reached from its page's Teach.
+- **On disk it's `everywhere`,** the name every agent's skills folder has it by, with the description that makes agents load it always ("Use always, in any project."). kelve shows it as How you work. A kelve from before, where it was titled Everywhere and checked, puts its title right as it starts, where the title is still kelve's own, and forgets what checks found of its parts (`server::how_you_work`).
 
 **Kinds of work are kelve's, not made up each time.** kelve has a fixed list, matched by the files a change touches, so a person has one Rust skill, not "rust", "Rust CLIs" and "rust-style".
 
@@ -448,7 +456,7 @@ Checks run unasked, for every new or changed part, whatever taught it, within th
 
 ### 5. Your agents get them
 
-- **Through kelve's hook,** at the moment they help: your everywhere skill and the project's at the start and as you send a message; a kind's skill when the agent first reads or edits that kind of file.
+- **Through kelve's hook,** at the moment they help: How you work and the project's skill at the start and as you send a message; a kind's skill when the agent first reads or edits that kind of file.
 - **Through MCP:** a new tool, `skills`, in case the hook didn't run.
 - **Into each agent's skills folder,** with your yes, as `kelve setup` already asks for the hook. That way your skills work even where kelve isn't running, and in any agent that reads skills.
 

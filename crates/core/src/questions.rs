@@ -1,6 +1,8 @@
 //! The one-question loop (round two): which question kelve asks next, from
 //! every skill's pile, and when one drops out, in plain code so it can be
-//! said why. What the person corrected comes first, in their own words;
+//! said why. Questions for a skill that can be checked and scored come
+//! before How you work's, which can't be, whatever they're from. Then what
+//! the person corrected comes first, in their own words;
 //! then choices that recur across tasks or touch the most code; then areas
 //! with a verified benchmark; then the newer. A question drops out when the
 //! code it's about has changed or gone, when a part already covers it, once
@@ -188,6 +190,10 @@ pub fn rank(all: &[Waiting], parts: &dyn Fn(&str) -> Vec<String>, now: i64) -> V
             .unwrap_or(0);
         let q = &all[g.at];
         (
+            // How you work comes after every skill that can be checked and
+            // scored: a correction is first within its own skill, never
+            // ahead of theirs for being one.
+            !WorkKind::how_you_work(&q.skill),
             std::iter::once(&g.at)
                 .chain(&g.also)
                 .any(|i| all[*i].corrected),
@@ -435,6 +441,45 @@ mod tests {
                 "Which lock in async code?",
                 "When should a retry be a loop by hand?",
                 "Which failures are worth trying again?",
+            ]
+        );
+    }
+
+    #[test]
+    fn how_you_works_questions_come_after_every_other_skills_and_a_correction_is_first_within_its_own()
+     {
+        let now = 10 * DAY;
+        let how = |debrief: i64, question: &str, corrected: bool| Waiting {
+            skill: "everywhere".into(),
+            corrected,
+            ..q(debrief, question)
+        };
+        // A correction about how to work, the newest of all; a choice kept
+        // there from before; and two for a skill that can be scored, one a
+        // correction.
+        let style = how(9, "When should I stop and ask first?", true);
+        let kept = how(8, "How much should one commit hold?", false);
+        let choice = q(2, "Where should an index go?");
+        let mut corrected = q(1, "How should I walk a folder?");
+        corrected.corrected = true;
+        let all = [style, kept, choice, corrected];
+        assert_eq!(
+            order(&all, &[], now),
+            [
+                // The skill that can be scored first, its correction first.
+                "How should I walk a folder?",
+                "Where should an index go?",
+                // Then How you work, its correction first.
+                "When should I stop and ask first?",
+                "How much should one commit hold?",
+            ]
+        );
+        // With nothing else waiting, its own are asked.
+        assert_eq!(
+            order(&all[..2], &[], now),
+            [
+                "When should I stop and ask first?",
+                "How much should one commit hold?"
             ]
         );
     }

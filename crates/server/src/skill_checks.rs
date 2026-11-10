@@ -259,12 +259,17 @@ pub fn uncheckable(parsed: &Skill, heading: &str) -> Option<&'static str> {
 
 /// The parts of a skill a check can take now: any not being checked, with a
 /// verdict or not, checkable as written; those never checked at their text
-/// first, so checking again comes after what's new.
+/// first, so checking again comes after what's new. None of How you work's,
+/// ever: it isn't checked (`how_you_work`), so nothing offers, starts or
+/// takes up a check of it.
 async fn checkable(
     app: &Shared,
     conn: &mut kelve_store::Conn,
     skill: &skills::Skill,
 ) -> ApiResult<Vec<skills::Part>> {
+    if crate::how_you_work::is(&skill.root, &skill.name) {
+        return Ok(Vec::new());
+    }
     let parsed = on_disk(app, skill).map(|(_, p)| p);
     let mut parts: Vec<skills::Part> = skills::parts(conn, skill.id, false)
         .await?

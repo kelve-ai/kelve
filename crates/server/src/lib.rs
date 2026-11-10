@@ -23,6 +23,7 @@ pub mod handover;
 pub mod home;
 pub mod hooks;
 pub mod hosted;
+pub mod how_you_work;
 pub mod moment;
 pub mod pipeline;
 pub mod problems;
@@ -110,6 +111,10 @@ async fn start(config: Config) -> Result<Shared, ServeError> {
     // The first skill follows the first answer, in a store from before it did.
     if let Err(e) = first_run::repair(&app).await {
         tracing::warn!(error = %e.message, "couldn't check the first skill against the first answer");
+    }
+    // How you work, in a store from when it was Everywhere, and checked.
+    if let Err(e) = how_you_work::settle(&app).await {
+        tracing::warn!(error = %e.message, "couldn't put the How you work skill right");
     }
     problems::watch(&app.config.data);
     pipeline::start(&app);

@@ -317,10 +317,22 @@ impl WorkKind {
         }
     }
 
+    /// Whether a skill, by its name, is How you work: how the person wants
+    /// an agent to work, whatever the work is. It's kept as `everywhere`,
+    /// the name agents load it by, always, and shown as "How you work". It
+    /// comes second to the skills for kinds of work: it's filled only from
+    /// what the person corrected, never from the agent's own choices; it's
+    /// never checked, so every part of it is always sent; it has no track,
+    /// and counts towards no verified score; and its questions are asked
+    /// after every other skill's.
+    pub fn how_you_work(name: &str) -> bool {
+        name.eq_ignore_ascii_case(WorkKind::Everywhere.name())
+    }
+
     /// Its name as people read it: the skill's title.
     pub fn label(self) -> &'static str {
         match self {
-            WorkKind::Everywhere => "Everywhere",
+            WorkKind::Everywhere => "How you work",
             WorkKind::Rust => "Rust",
             WorkKind::TypeScript => "TypeScript",
             WorkKind::JavaScript => "JavaScript",

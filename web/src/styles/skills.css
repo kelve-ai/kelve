@@ -39,6 +39,8 @@
 .sk-error { margin: 0; font-size: 14.5px; line-height: 21px; color: var(--accent-ink); }
 .sk-held { margin: 0; font-size: 15px; line-height: 23px; color: var(--ink-2); max-width: 560px; }
 .sk-held a { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
+/* How you work: one quiet line that it isn't checked. */
+.sk-never { margin-top: 10px; color: var(--quiet); }
 .sk-held a:hover { color: var(--accent-ink-2); }
 ul.sk-error { padding-left: 18px; }
 

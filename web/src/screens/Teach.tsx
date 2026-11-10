@@ -23,7 +23,7 @@ import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
 import { heldKey, keyOf, SKIP } from '../ui/keys'
 import { useToast } from '../ui/kit'
-import { statusOf, statusSaid } from '../ui/partWords'
+import { neverChecked, statusOf, statusSaid } from '../ui/partWords'
 import { type Marking, MarkingContext, Prose } from '../ui/markdown'
 import { Looks, type ResearchAt, useResearch } from '../ui/Research'
 import { Writer, type WriterHandle } from '../ui/Writer'
@@ -244,12 +244,15 @@ function Part({ part, taken, settling, example, under }: {
       <h2>{p.heading}</h2>
       <div className={`qp-body${taken ? ' ag' : ''}`}><Prose text={p.body} /></div>
       {p.ask && under?.(p.ask)}
-      {!(p.ask && under) && (
+      {/* How you work is never checked: no state, only that your agent has it. */}
+      {!(p.ask && under) && (neverChecked(p.skill.name) ? (
+        <p className="qp-st" role="status"><span>Your agent has it from now on. How you work isn’t checked.</span></p>
+      ) : (
         <p className="qp-st" role="status">
           <i className={`sd ${line.dot}`} aria-hidden="true" />
           <span>{line.words}</span>
         </p>
-      )}
+      ))}
     </div>
   )
 }

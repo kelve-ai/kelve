@@ -1,5 +1,5 @@
 // The example's skills, as the skills pages fetch them: Sam's Rust, which
-// has a part of every state, Everywhere, Words, a procedure for adding a
+// has a part of every state, How you work, Words, a procedure for adding a
 // flag, the fetch project's own, and a suggested skill. With `as=empty`
 // there are none; `as=confirm` draws Rust with three new parts not checked
 // yet, and Check Rust; `as=waiting` while they wait for your agent's word
@@ -76,7 +76,8 @@ function skill(id: string, name: string, title: string, intro: string, descripti
     mostLines: 150,
     waiting: [],
     problems: [],
-    offer: { parts: unchecked.map((p) => ({ key: p.key, heading: p.heading })), tasks: 6, runs: unchecked.length * 13, when: 'ask', left: 40, waiting: 0, held: null },
+    // How you work is never checked: nothing is offered.
+    offer: name === 'everywhere' ? { parts: [], tasks: 6, runs: 0, when: 'ask', left: 40, waiting: 0, held: null } : { parts: unchecked.map((p) => ({ key: p.key, heading: p.heading })), tasks: 6, runs: unchecked.length * 13, when: 'ask', left: 40, waiting: 0, held: null },
     running: null,
     // Rust has questions from your work waiting: Teach Rust.
     teach: name === 'rust',
@@ -169,12 +170,13 @@ function ASK(): PartAskView {
   return { id: 7, question, draft: 'Only where input comes from outside: a file, a request or an argument. `unwrap` in a test, or on a constant, is fine.', drafting: false }
 }
 
-const EVERYWHERE = skill('everywhere', 'everywhere', 'Everywhere', 'How work is done in any project.', 'How Sam likes work done, in any project. Use always.', 'like', 'everywhere', [
+// How you work, kept as `everywhere`: never checked, so its parts have no state, and no Check is offered.
+const EVERYWHERE = skill('everywhere', 'everywhere', 'How you work', 'How you want your agent to work, whatever the work is.', 'Use always, in any project.', 'like', 'everywhere', [
   {
     title: 'How you like it',
     parts: [
-      { md: '### British English, in short sentences\n\nIn anything people read.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] },
-      { md: '### Say what changed and why before handing over\n\nSo the change can be reviewed without reading every line.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] },
+      { md: '### Ask before going further\n\nAsk before changing anything I didn’t ask for, however small it looks.' },
+      { md: '### Say what changed and why before handing over\n\nSo the change can be reviewed without reading every line.', real: 'Followed 2 times this week', held: 2 },
     ],
   },
 ])

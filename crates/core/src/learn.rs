@@ -306,7 +306,9 @@ pub fn target(only_here: bool, task: Option<(&str, usize)>, kinds: &[WorkKind]) 
 pub fn like_draft(kind: WorkKind) -> String {
     let description = kind.when();
     let intro = match kind {
-        WorkKind::Everywhere => "What holds in every kind of work.".to_string(),
+        WorkKind::Everywhere => {
+            "How you want your agent to work, whatever the work is.".to_string()
+        }
         other => format!("Defaults for {}, in any project.", other.label()),
     };
     Skill::new(kind.name(), &description, kind.label(), &intro).write()

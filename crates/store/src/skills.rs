@@ -103,6 +103,35 @@ pub async fn all(conn: &mut Conn, state: &str) -> Result<Vec<Skill>> {
     .await?)
 }
 
+/// Forgets what checks found of a skill's parts, for a skill that's never
+/// checked: no check, no verdict, no signal, each part as it was before any
+/// check of it. How many parts had something to forget.
+pub async fn forget_checks(conn: &mut Conn, skill: i64) -> Result<u64> {
+    use sqlx::Connection;
+    let mut tx = conn.begin_with("begin immediate").await?;
+    sqlx::query("delete from check_verdicts where part in (select id from parts where skill = ?)")
+        .bind(skill)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("delete from checks where part in (select id from parts where skill = ?)")
+        .bind(skill)
+        .execute(&mut *tx)
+        .await?;
+    let changed = sqlx::query(
+        "update parts set state = 'unchecked', checked_at = null, note = null, wording = null,
+                kept = 0, tried = null, batch = null, signal = null, signal_for = null
+          where skill = ? and (state != 'unchecked' or checked_at is not null or note is not null
+                or wording is not null or kept != 0 or tried is not null or batch is not null
+                or signal is not null or signal_for is not null)",
+    )
+    .bind(skill)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(changed)
+}
+
 /// The person's `like` skill for a kind of work, when they have one.
 pub async fn like_for(conn: &mut Conn, work: &str) -> Result<Option<Skill>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(

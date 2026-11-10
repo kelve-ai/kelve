@@ -669,6 +669,10 @@ async fn holding(app: &Shared) -> ApiResult<Vec<Holding>> {
         if !skill.root.is_empty() || skill.kind == "project" {
             continue;
         }
+        // How you work has no track, and counts towards no verified score.
+        if crate::how_you_work::is(&skill.root, &skill.name) {
+            continue;
+        }
         let being_done = crate::skill_checks::being_done(&mut conn, skill.id).await?;
         let held = held_of(&mut conn, skill.id).await?;
         // The kind of each piece of work a part held in: what most of its
@@ -1095,8 +1099,8 @@ mod tests {
                 parts: vec![(part("Errors are one enum"), Vec::new())],
             },
             Holding {
-                skill: skill("everywhere", "like", "everywhere"),
-                title: "Everywhere".into(),
+                skill: skill("reviews", "do", ""),
+                title: "Reviews".into(),
                 parts: vec![
                     (part("Small commits"), vec![WorkKind::Rust]),
                     (part("Plain words"), vec![WorkKind::Words]),

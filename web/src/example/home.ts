@@ -2,7 +2,7 @@
 // with no server (boards LoopHome, JobsSessionLine and LoopFirstRun).
 // `#/example/home?as=…` draws each state: `checking` (the default: a check
 // going, Teach Rust next), `held`, `flat`, `no-session`, `three`, `score`,
-// `many`, `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
+// `many`, `how` (only How you work has questions waiting), `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
 // after), `quiet` (a session gone quiet), `attention` and `new`.
 // `#/example/first-run?as=none` is the plain screen when nothing fits, and
 // `#/example/q/1?as=first|first-answered|first-checking|first-sign-in` the
@@ -54,7 +54,7 @@ const HELD_NEXT = next('result:1', 'held', 'Changes what your agent does', 'Your
 /** Home, as the example draws it: `as` picks a state. Rust has questions waiting, so its track opens them; the others open their skill. */
 export function exampleHome(as: string | null): HomeView {
   const home = drawn(as)
-  return { ...home, trackTo: home.tracks.map((t) => (t.skill === 'rust' ? 'teach/rust' : `skills/${t.skill}`)) }
+  return { ...home, trackTo: home.tracks.map((t) => (t.skill === 'rust' && as !== 'how' ? 'teach/rust' : `skills/${t.skill}`)) }
 }
 
 function drawn(as: string | null): HomeView {
@@ -91,6 +91,9 @@ function drawn(as: string | null): HomeView {
         ...base, state: 'attention',
         next: next('hook', 'hook', 'kelve’s hook is gone from Claude Code’s settings', 'Without it, your agent doesn’t hand its work over, so there’s nothing to ask about.', 'Open Settings', 'settings/agent'),
       }
+    case 'how':
+      // Nothing waits in a skill that can be scored: How you work's questions are the top line.
+      return { ...base, tracks: [track(1)], days: today(HELD, ADDED), next: next('teach:everywhere:1', 'teach', 'Teach your agent how you work', 'Questions from what you corrected, best first.', 'Open its questions', 'teach/everywhere') }
     case 'working':
       return { ...base, state: 'working', moving: 'work' }
     case 'new':
