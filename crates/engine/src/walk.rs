@@ -205,14 +205,25 @@ pub fn by_name(rel: &str) -> Option<Skip> {
 /// either, `more` says the rest wasn't seen. Unreadable entries are left
 /// out, not a failure.
 pub fn walk_within(root: &Path, most: usize, within: Duration) -> Result<Walked, Error> {
-    walk_into(root, most, Some(Instant::now() + within), None)
+    walk_into(root, most, Some(Instant::now() + within), None, &[])
+}
+
+/// `walk_within`, never going into these folders at the root: a warm
+/// build's output, cloned in, which is never the change.
+pub fn walk_within_skipping(
+    root: &Path,
+    most: usize,
+    within: Duration,
+    skip: &[String],
+) -> Result<Walked, Error> {
+    walk_into(root, most, Some(Instant::now() + within), None, skip)
 }
 
 /// Walks a folder, and lists the folders it went into, by path from it,
 /// "" for itself: where a file added would be.
 pub(crate) fn walk_with_folders(root: &Path) -> Result<(Walked, Vec<String>), Error> {
     let mut folders = Vec::new();
-    let walked = walk_into(root, MAX_FILES, None, Some(&mut folders))?;
+    let walked = walk_into(root, MAX_FILES, None, Some(&mut folders), &[])?;
     Ok((walked, folders))
 }
 
@@ -221,10 +232,12 @@ fn walk_into(
     most: usize,
     until: Option<Instant>,
     mut folders: Option<&mut Vec<String>>,
+    skip: &[String],
 ) -> Result<Walked, Error> {
     if !root.is_dir() {
         return Err(Error::NotFolder(root.display().to_string()));
     }
+    let skipped: Vec<std::path::PathBuf> = skip.iter().map(|s| root.join(s)).collect();
     let mut builder = WalkBuilder::new(root);
     builder
         .hidden(false)
@@ -233,7 +246,7 @@ fn walk_into(
         .git_global(false)
         .add_custom_ignore_filename(".kelveignore")
         .sort_by_file_name(|a, b| a.cmp(b))
-        .filter_entry(|e| e.file_name() != ".git");
+        .filter_entry(move |e| e.file_name() != ".git" && !skipped.iter().any(|s| e.path() == s));
     let mut walked = Walked::default();
     for entry in builder.build() {
         let Ok(entry) = entry else { continue };

@@ -89,7 +89,7 @@ export function agent(base: string, key: string, name = 'claude-code', answering
         // saying as each starts and finishes, as its instructions ask.
         let answered: unknown
         if (job.kind === 'compare') {
-          const { runs: specs } = await call<{ runs: loop.RunSpec[] }>('/api/agent/check/prepare', { ...caller, job: job.job, runAs: 'claude' })
+          const specs = await loop.prepared(() => call<{ runs: loop.RunSpec[] }>('/api/agent/check/prepare', { ...caller, job: job.job, runAs: 'claude' }))
           for (const _ of specs) await call('/api/agent/progress', { ...caller, job: job.job, run: 'started' })
           answered = await loop.runs(specs)
           for (const _ of specs) await call('/api/agent/progress', { ...caller, job: job.job, run: 'finished' })

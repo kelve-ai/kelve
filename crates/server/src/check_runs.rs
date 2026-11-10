@@ -10,12 +10,21 @@
 //! change against. Both runs are the person's own agent as it is; only when
 //! a check can't run that way is there a temporary home (`home`), the same
 //! in both runs. Nothing in a run's path says whether it has the part.
+//!
+//! Each run starts inside its agent's sandbox, from the script kelve writes
+//! in its folder (`core::skills::sandbox`), through the one at the top of
+//! the runs. For speed, the commit a task started from is exported once,
+//! into a base (`b-`), built there warm where the system's sandbox can
+//! confine the build, and each run's copy, its warm build and its caches
+//! are cloned copy-on-write from the base and the person's own caches.
 
 use std::path::{Path, PathBuf};
 
 use kelve_core::skills::Skill;
 use kelve_core::skills::compare::Line;
-use kelve_core::skills::runs::{self, Addition, Place, Recipe, Transcript};
+use kelve_core::skills::runs::{self, Addition, Place, Recipe, Setting, Transcript};
+use kelve_core::skills::sandbox::{self, Cache, Confiner, Project};
+use kelve_engine::clone;
 use kelve_engine::copy::{self, Copied, Edit};
 use serde_json::Value;
 
@@ -23,6 +32,8 @@ use crate::state::Shared;
 
 /// What kelve wrote in a run's folder, to read its change against.
 const WRITTEN: &str = "written.json";
+/// What a run was set up with, to give its spec again as it's collected.
+const SETTING: &str = "setting.json";
 
 /// Where a check's runs are kept: kelve's own folder in the system's
 /// temporary folder, one for each kelve. Not under the person's home or a
@@ -136,59 +147,405 @@ pub fn own_copy(folders: &[PathBuf], heading: &str) -> Option<PathBuf> {
     None
 }
 
-/// Prepares a run: the copy of `start` from the repository at `root`, with
-/// the part added when `with`; a temporary home with the person's skills
-/// installed where the recipe says, only when `given` has one; and the
-/// request. Made from nothing each time it's `fresh`, so a run taken again
-/// after its job lapsed never starts in a copy an earlier run changed;
-/// else, as for collecting it, only when it isn't prepared.
+/// The base for a task's start commit, in kelve's folder for runs: the
+/// commit exported once (`src`), what it is (`project`), and where it's
+/// built warm (`build`), when it is.
+#[derive(Debug, Clone)]
+pub struct Base {
+    pub name: String,
+    pub folder: PathBuf,
+    pub copied: Copied,
+    pub project: Project,
+    /// The person's own caches its builds read, by kind: where each is.
+    pub shared: Vec<(Cache, PathBuf)>,
+}
+
+impl Base {
+    fn src(&self) -> PathBuf {
+        self.folder.join("src")
+    }
+
+    fn build(&self) -> PathBuf {
+        self.folder.join("build")
+    }
+
+    /// Whether its warm build ran and passed.
+    pub fn warm(&self) -> bool {
+        std::fs::read_to_string(self.folder.join("warm.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .is_some_and(|v| v["warm"] == "passed")
+    }
+}
+
+/// A base's name: `b-` and the start commit's project and commit, hashed,
+/// so every check on the task shares it.
+pub fn base_name(root: &Path, start: &str) -> String {
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(format!("{}\0{start}", root.display()).as_bytes());
+    let short: String = hash.iter().take(6).map(|b| format!("{b:02x}")).collect();
+    format!("b-{short}")
+}
+
+/// How long a base is kept after a run last used it, and the most kept: a
+/// warm build of a big project takes room.
+const BASE_KEPT: std::time::Duration = std::time::Duration::from_secs(2 * 60 * 60);
+const MOST_BASES: usize = 3;
+
+/// The base for `start` in the repository at `root`: exported once, as the
+/// commit alone, and read for what kind of project it is.
+pub fn base(runs: &Path, root: &Path, start: &str) -> Result<Base, String> {
+    let name = base_name(root, start);
+    let folder = runs.join(&name);
+    let copied_at = folder.join("copied.json");
+    let read = || -> Option<Copied> {
+        serde_json::from_str(&std::fs::read_to_string(&copied_at).ok()?).ok()
+    };
+    let copied = match read().filter(|_| folder.join("src").is_dir()) {
+        Some(c) => c,
+        None => {
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            // Exported beside, then moved in whole: two checks preparing at
+            // once never see half a base.
+            let fresh = folder.join(format!("src-{}", name_suffix()));
+            let copied =
+                copy::export(root, start, &fresh, &|_, _| Edit::Keep).map_err(|e| e.to_string())?;
+            match std::fs::rename(&fresh, folder.join("src")) {
+                Ok(()) => {
+                    let text = serde_json::to_string(&copied).map_err(|e| e.to_string())?;
+                    std::fs::write(&copied_at, text).map_err(|e| e.to_string())?;
+                    copied
+                }
+                Err(_) => {
+                    let _ = std::fs::remove_dir_all(&fresh);
+                    read().ok_or("another check is making the same copy")?
+                }
+            }
+        }
+    };
+    let _ = std::fs::write(folder.join("used"), "");
+    let src = folder.join("src");
+    let names: Vec<String> = std::fs::read_dir(&src)
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let package = std::fs::read_to_string(src.join("package.json")).ok();
+    let project = Project::of(&names, package.as_deref());
+    let home = home_dir().display().to_string();
+    let shared = project
+        .caches()
+        .into_iter()
+        .map(|c| {
+            (
+                c,
+                PathBuf::from(c.shared(&home, var, cfg!(target_os = "macos"))),
+            )
+        })
+        .collect();
+    Ok(Base {
+        project,
+        shared,
+        name,
+        folder,
+        copied,
+    })
+}
+
+fn name_suffix() -> String {
+    name().trim_start_matches("r-").to_string()
+}
+
+/// The system's own sandbox, that confines a warm build: `sandbox-exec` on
+/// macOS, bubblewrap on Linux. None where neither is: then runs start cold.
+pub fn confiner() -> Option<Confiner> {
+    if cfg!(target_os = "macos") && Path::new("/usr/bin/sandbox-exec").is_file() {
+        return Some(Confiner::Seatbelt);
+    }
+    let on_path = std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("bwrap").is_file()));
+    (cfg!(target_os = "linux") && on_path).then_some(Confiner::Bubblewrap)
+}
+
+/// A path as the system has it, links resolved, as a sandbox profile needs
+/// it; as it is when it isn't there yet.
+fn real(path: &Path) -> String {
+    std::fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .display()
+        .to_string()
+}
+
+/// The person's home folder, for their shared caches.
+fn home_dir() -> PathBuf {
+    std::env::home_dir().unwrap_or_else(std::env::temp_dir)
+}
+
+fn var(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+/// A task's warm build, when it needs one: the base's build folder made
+/// from its copy, and the script that builds it, confined, for the person's
+/// agent to start once before the runs. None when it's built already, when
+/// the project builds nothing warm, where nothing can confine a build, or
+/// when it was offered once and not run: then the runs start cold.
+pub fn warm(base: &Base) -> Result<Option<sandbox::Base>, String> {
+    let commands = base.project.warm();
+    let Some(confiner) = confiner() else {
+        return Ok(None);
+    };
+    let offered = base.folder.join("offered");
+    if commands.is_empty() || base.folder.join("warm.json").is_file() || offered.is_file() {
+        return Ok(None);
+    }
+    if !base.build().is_dir() {
+        clone::tree(&base.src(), &base.build()).map_err(|e| e.to_string())?;
+    }
+    let cache = caches(base)?;
+    let macos = cfg!(target_os = "macos");
+    let mut writes = Vec::new();
+    let files = Vec::new();
+    let env = base
+        .project
+        .caches()
+        .iter()
+        .map(|c| {
+            (
+                c.var().to_string(),
+                cache.join(c.name()).display().to_string(),
+            )
+        })
+        .collect();
+    // Where macOS's compilers keep their own caches: beside the system's
+    // temporary folder, in `C`.
+    if macos
+        && let Some(parent) = std::fs::canonicalize(std::env::temp_dir())
+            .ok()
+            .and_then(|t| t.parent().map(Path::to_path_buf))
+    {
+        writes.push(parent.join("C").display().to_string());
+    }
+    let spec = sandbox::Base {
+        folder: real(&base.folder),
+        writes,
+        files,
+        env,
+    };
+    if confiner == Confiner::Seatbelt {
+        std::fs::write(spec.profile(), sandbox::seatbelt(&spec)).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(
+        spec.script(),
+        sandbox::warm_script(&spec, &commands, confiner),
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::write(&offered, "").map_err(|e| e.to_string())?;
+    Ok(Some(spec))
+}
+
+/// Writes the script at the top of kelve's runs that starts a run by its
+/// name, with as many at once as the machine can build.
+pub fn dispatcher(runs: &Path) -> Result<(), String> {
+    let cores = std::thread::available_parallelism().map_or(4, usize::from);
+    std::fs::create_dir_all(runs).map_err(|e| e.to_string())?;
+    let at = runs.join(sandbox::SCRIPT);
+    let text = sandbox::dispatcher(&runs.display().to_string(), sandbox::most_at_once(cores));
+    if std::fs::read_to_string(&at).ok().as_deref() != Some(text.as_str()) {
+        std::fs::write(&at, text).map_err(|e| e.to_string())?;
+    }
+    executable(&at)
+}
+
+#[cfg(unix)]
+fn executable(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(unix))]
+fn executable(_: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// Takes away bases no run has used lately, and the oldest past the most
+/// kept, but never `keep`, nor one a run may still be using.
+pub fn sweep(runs: &Path, keep: &str) {
+    let now = std::time::SystemTime::now();
+    let mut bases: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(runs)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("b-") && e.file_name() != keep)
+        .map(|e| {
+            let at = std::fs::metadata(e.path().join("used"))
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            (at, e.path())
+        })
+        .collect();
+    bases.sort();
+    let over = bases.len().saturating_sub(MOST_BASES - 1);
+    for (i, (at, path)) in bases.iter().enumerate() {
+        let ago = now.duration_since(*at).unwrap_or_default();
+        // Never one a run may still be using: its caches are the base's.
+        let going = ago < std::time::Duration::from_secs(runs::TIMEOUT_S);
+        if (ago > BASE_KEPT || i < over)
+            && !going
+            && let Err(e) = std::fs::remove_dir_all(path)
+        {
+            tracing::warn!(error = %e, "couldn't take a check's base away");
+        }
+    }
+}
+
+/// The caches the builds on a base fill, in its `cache` folder, made once:
+/// each a clone of the person's, so theirs are only ever read. Where the
+/// disk can't clone, Cargo's index and downloads are copied (its sources
+/// are unpacked again from them), and npm's and pip's start empty, filling
+/// from the registries. Made beside, then moved in whole.
+pub fn caches(base: &Base) -> Result<PathBuf, String> {
+    let at = base.folder.join("cache");
+    if at.is_dir() {
+        return Ok(at);
+    }
+    let fresh = base.folder.join(format!("cache-{}", name_suffix()));
+    std::fs::create_dir_all(&fresh).map_err(|e| e.to_string())?;
+    for (c, shared) in &base.shared {
+        let own = fresh.join(c.name());
+        match c {
+            Cache::Cargo => {
+                std::fs::create_dir_all(&own).map_err(|e| e.to_string())?;
+                let registry = shared.join(c.within());
+                let to = own.join(c.within());
+                if registry.is_dir()
+                    && !clone::tree_if_cloning(&registry, &to).map_err(|e| e.to_string())?
+                {
+                    std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+                    for part in ["index", "cache"] {
+                        if registry.join(part).is_dir() {
+                            clone::tree(&registry.join(part), &to.join(part))
+                                .map_err(|e| e.to_string())?;
+                        }
+                    }
+                }
+                // How the person set Cargo up, never its credentials.
+                for config in ["config.toml", "config"] {
+                    if shared.join(config).is_file() {
+                        std::fs::copy(shared.join(config), own.join(config))
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+            Cache::Npm | Cache::Pip => {
+                let cloned = shared.is_dir()
+                    && clone::tree_if_cloning(shared, &own).map_err(|e| e.to_string())?;
+                if !cloned {
+                    std::fs::create_dir_all(&own).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+    }
+    if std::fs::rename(&fresh, &at).is_err() {
+        let _ = std::fs::remove_dir_all(&fresh);
+    }
+    Ok(at)
+}
+
+/// Prepares a run: its copy, cloned from the base of the commit the task
+/// started from, with the part taken out of every skill file in it, and
+/// added when `with`; the warm build's output cloned in, when there is one;
+/// its own caches; what its agent's sandbox is told; a temporary home with
+/// the person's skills installed where the recipe says, only when `given`
+/// has one; the request; and the script that starts it. Made from nothing
+/// each time it's `fresh`, so a run taken again after its job lapsed never
+/// starts in a copy an earlier run changed; else, as for collecting it,
+/// only when it isn't prepared. What it was set up with.
 #[allow(clippy::too_many_arguments)]
 pub fn prepare(
     place: &Place,
     recipe: &Recipe,
-    root: &Path,
-    start: &str,
+    base: &Base,
     request: &str,
     given: &Given,
     with: bool,
     fresh: bool,
     token: Option<&str>,
-) -> Result<(), String> {
+) -> Result<Setting, String> {
     let folder = Path::new(&place.folder);
-    if !fresh && folder.join(WRITTEN).is_file() {
-        return Ok(());
+    if !fresh
+        && folder.join(WRITTEN).is_file()
+        && let Some(setting) = std::fs::read_to_string(folder.join(SETTING))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+    {
+        return Ok(setting);
     }
     // A run prepared or half prepared before is made again from nothing.
     if folder.exists() {
         std::fs::remove_dir_all(folder).map_err(|e| e.to_string())?;
     }
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    // The copy: every skill file in the project loses the part, in both
-    // runs, so it reaches a run only as it's added to the run with it.
-    let heading = given.heading.clone();
-    let mut copied = copy::export(root, start, Path::new(&place.work), &move |path, bytes| {
-        if !is_skill_file(path) {
-            return Edit::Keep;
-        }
-        let text = String::from_utf8_lossy(bytes);
+    let work = Path::new(&place.work);
+    // The copy, cloned: every skill file in the project loses the part, in
+    // both runs, so it reaches a run only as it's added to the run with it.
+    clone::tree(&base.src(), work).map_err(|e| e.to_string())?;
+    let mut copied = base.copied.clone();
+    let skills: Vec<String> = copied
+        .files
+        .keys()
+        .filter(|p| is_skill_file(p))
+        .cloned()
+        .collect();
+    for path in skills {
+        let Ok(text) = std::fs::read_to_string(work.join(&path)) else {
+            continue;
+        };
         let mut skill = Skill::parse(&text);
-        match skill.remove_part(&heading) {
-            Ok(()) => Edit::Write(skill.write().into_bytes()),
-            Err(_) => Edit::Keep,
+        if skill.remove_part(&given.heading).is_ok() {
+            copy::add(work, &mut copied, &path, &skill.write(), false)
+                .map_err(|e| e.to_string())?;
         }
-    })
-    .map_err(|e| e.to_string())?;
+    }
     if with {
         let a = &given.addition;
-        copy::add(
-            Path::new(&place.work),
-            &mut copied,
-            &a.path,
-            &a.text,
-            a.append,
-        )
-        .map_err(|e| e.to_string())?;
+        copy::add(work, &mut copied, &a.path, &a.text, a.append).map_err(|e| e.to_string())?;
     }
+    let caches = if recipe.own_caches {
+        base.project.caches()
+    } else {
+        Vec::new()
+    };
+    let cache = if caches.is_empty() {
+        None
+    } else {
+        Some(self::caches(base)?.display().to_string())
+    };
+    let mut setting = Setting {
+        commands: base.project.commands(),
+        caches,
+        cache,
+        warm: Vec::new(),
+    };
+    // What its agent reads of its sandbox in the project, the same in both.
+    for (path, text) in runs::in_copy(recipe, place, &setting) {
+        copy::add(work, &mut copied, &path, &text, false).map_err(|e| e.to_string())?;
+    }
+    // The warm build's output, so the run starts where the build left off.
+    if base.warm() {
+        for out in base.project.outputs() {
+            let built = base.build().join(out);
+            if built.is_dir() && !work.join(out).exists() {
+                clone::tree(&built, &work.join(out)).map_err(|e| e.to_string())?;
+                setting.warm.push(out.to_string());
+            }
+        }
+    }
+    copied.warm = setting.warm.clone();
     // Apart from the person's agent: a temporary home, the same in both
     // runs, with their skills as they're sent, and nothing carried into it
     // but what kelve keeps for check runs.
@@ -217,10 +574,22 @@ pub fn prepare(
         }
     }
     std::fs::write(&place.request, request).map_err(|e| e.to_string())?;
+    for (path, text) in runs::files(recipe, place, &setting) {
+        std::fs::write(path, text).map_err(|e| e.to_string())?;
+    }
+    let script = runs::script(recipe, place, given.home.is_some(), &setting);
+    std::fs::write(place.script(), script).map_err(|e| e.to_string())?;
+    executable(Path::new(&place.script()))?;
+    let _ = std::fs::write(base.folder.join("used"), "");
+    std::fs::write(
+        folder.join(SETTING),
+        serde_json::to_string(&setting).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     // Last: a run with this file is ready.
     let written = serde_json::to_string(&copied).map_err(|e| e.to_string())?;
     std::fs::write(folder.join(WRITTEN), written).map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(setting)
 }
 
 /// Whether a run was prepared apart from the person's agent, in a
@@ -258,11 +627,29 @@ pub fn signed_out(place: &Place) -> bool {
             && runs::signed_out(&read(format!("{}/stderr.txt", place.folder)))
 }
 
-/// Prepares a blind judge's run: an empty folder to work in, and the
-/// question.
-pub fn prepare_judge(place: &Place, prompt: &str) -> Result<(), String> {
+/// Whether a run ended because its agent's sandbox couldn't start, as
+/// what it wrote on stderr says, having done nothing.
+pub fn sandbox_failed(place: &Place) -> bool {
+    let read = |p: String| {
+        std::fs::metadata(&p)
+            .ok()
+            .filter(|m| m.len() <= MOST_TRANSCRIPT)
+            .and_then(|_| std::fs::read_to_string(p).ok())
+            .unwrap_or_default()
+    };
+    let transcript = read(place.transcript());
+    transcript.lines().count() <= 3
+        && (sandbox::sandbox_failed(&read(format!("{}/stderr.txt", place.folder)))
+            || sandbox::sandbox_failed(&transcript))
+}
+
+/// Prepares a blind judge's run: an empty folder to work in, the question,
+/// and the script that starts it.
+pub fn prepare_judge(place: &Place, recipe: &Recipe, prompt: &str) -> Result<(), String> {
     std::fs::create_dir_all(&place.work).map_err(|e| e.to_string())?;
-    std::fs::write(place.prompt(), prompt).map_err(|e| e.to_string())
+    std::fs::write(place.prompt(), prompt).map_err(|e| e.to_string())?;
+    std::fs::write(place.script(), runs::judge_script(recipe, place)).map_err(|e| e.to_string())?;
+    executable(Path::new(&place.script()))
 }
 
 /// What kelve read of a run once it was done.
@@ -397,32 +784,40 @@ mod tests {
             addition: runs::addition(&recipe, "rust", RUST, "Walking directories").unwrap(),
             home: None,
         };
+        // The commit, exported once, for every run on the task.
+        let base = base(&runs, &repo, &start).unwrap();
+        assert_eq!(base.name, base_name(&repo, &start));
+        assert_eq!(
+            super::base(&runs, &repo, &start).unwrap().copied,
+            base.copied
+        );
         let with = Place::new(&runs.to_string_lossy(), &name());
         let without = Place::new(&runs.to_string_lossy(), &name());
         let made = |p: &Place, w: bool, fresh: bool, g: &Given, token: Option<&str>| {
-            prepare(
-                p,
-                &recipe,
-                &repo,
-                &start,
-                "List the folders.",
-                g,
-                w,
-                fresh,
-                token,
-            )
-            .unwrap()
+            prepare(p, &recipe, &base, "List the folders.", g, w, fresh, token).unwrap()
         };
         made(&with, true, true, &given, None);
         // A token is never written for a run on the person's own agent.
         made(&without, false, true, &given, Some("sk-ant-oat01-a-token"));
         assert!(!Path::new(&without.folder).join(runs::TOKEN_FILE).exists());
+        // Each run starts from its own script, inside Claude Code's sandbox,
+        // with its settings beside it.
+        for p in [&with, &without] {
+            let script = std::fs::read_to_string(p.script()).unwrap();
+            assert!(
+                script.contains(&format!("cd '{}' || exit 1", p.work)),
+                "{script}"
+            );
+            assert!(script.contains("--settings"));
+            let settings = std::fs::read_to_string(p.settings()).unwrap();
+            assert!(settings.contains("\"enabled\": true"));
+        }
 
         let files = |p: &Place| -> Vec<(String, String)> {
             let mut f: Vec<(String, String)> = walk(Path::new(&p.folder))
                 .into_iter()
                 .map(|(path, t)| (path.replace(&p.folder, ""), t))
-                .filter(|(path, _)| path != "/written.json")
+                .filter(|(path, _)| path.starts_with("/work/"))
                 .collect();
             f.sort();
             f
@@ -567,6 +962,176 @@ mod tests {
         assert!(!Path::new(&with.folder).exists());
         assert!(read(&with, &repo, "rust").is_none());
         std::fs::remove_dir_all(&runs).ok();
+        std::fs::remove_dir_all(&repo).ok();
+    }
+
+    #[test]
+    fn a_run_starts_warm_from_its_bases_build_with_caches_of_its_own() {
+        let repo =
+            std::env::temp_dir().join(format!("kelve-warm-repo-{}", uuid::Uuid::now_v7().simple()));
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"a\"\n").unwrap();
+        std::fs::write(repo.join("src/lib.rs"), "pub fn a() {}\n").unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-q", "-m", "start"]);
+        let start = git(&repo, &["rev-parse", "HEAD"]);
+        let runs =
+            std::env::temp_dir().join(format!("kelve-runs-{}", uuid::Uuid::now_v7().simple()));
+        // The person's own Cargo, in a folder of the test's: never theirs.
+        let cargo = runs.with_extension("cargo");
+        std::fs::create_dir_all(cargo.join("registry/index")).unwrap();
+        std::fs::create_dir_all(cargo.join("registry/cache")).unwrap();
+        std::fs::write(cargo.join("registry/index/walkdir"), "{}\n").unwrap();
+        std::fs::write(cargo.join("registry/cache/walkdir-2.5.0.crate"), "crate").unwrap();
+        std::fs::write(cargo.join("config.toml"), "[net]\n").unwrap();
+        std::fs::write(cargo.join("credentials.toml"), "token = \"secret\"\n").unwrap();
+
+        let mut base = base(&runs, &repo, &start).unwrap();
+        assert!(base.project.rust);
+        assert_eq!(base.shared.len(), 1);
+        base.shared = vec![(Cache::Cargo, cargo.clone())];
+        // The warm build, once, where the system can confine it.
+        match confiner() {
+            Some(c) => {
+                let warm = warm(&base).unwrap().unwrap();
+                let script = std::fs::read_to_string(warm.script()).unwrap();
+                assert!(script.contains("cargo test --no-run"), "{script}");
+                assert!(Path::new(&base.folder).join("build/Cargo.toml").is_file());
+                // Pointed at the base's caches; the person's are never written.
+                assert!(
+                    script.contains(&format!(
+                        "export CARGO_HOME='{}/cache/cargo'",
+                        base.folder.display()
+                    )),
+                    "{script}"
+                );
+                if c == Confiner::Seatbelt {
+                    let profile = std::fs::read_to_string(warm.profile()).unwrap();
+                    assert!(!profile.contains(&cargo.display().to_string()), "{profile}");
+                    assert!(!profile.contains(&format!("(subpath \"{}\")", home_dir().display())));
+                }
+                // Offered once: not run, the runs start cold.
+                assert!(super::warm(&base).unwrap().is_none());
+            }
+            None => assert!(warm(&base).unwrap().is_none()),
+        }
+        // As the warm build leaves it.
+        std::fs::create_dir_all(base.folder.join("build/target/debug")).unwrap();
+        std::fs::write(base.folder.join("build/target/debug/a.rlib"), "built\n").unwrap();
+        std::fs::write(
+            base.folder.join("warm.json"),
+            "{\"warm\":\"passed\",\"seconds\":3}",
+        )
+        .unwrap();
+        assert!(base.warm());
+
+        let recipe = runs::recipe(Agent::Claude).unwrap();
+        let given = Given {
+            heading: "Walking directories".into(),
+            addition: runs::addition(&recipe, "rust", RUST, "Walking directories").unwrap(),
+            home: None,
+        };
+        let place = Place::new(&runs.to_string_lossy(), &name());
+        let setting = prepare(&place, &recipe, &base, "Walk.", &given, false, true, None).unwrap();
+        assert_eq!(setting.warm, ["target"]);
+        assert_eq!(setting.caches, [Cache::Cargo]);
+        assert_eq!(setting.commands, ["cargo check", "cargo test"]);
+        let work = Path::new(&place.work);
+        assert_eq!(
+            std::fs::read_to_string(work.join("target/debug/a.rlib")).unwrap(),
+            "built\n"
+        );
+        // The base's registry, a clone, and Cargo's settings, never its
+        // credentials.
+        let own = base.folder.join("cache/cargo");
+        assert_eq!(
+            setting.cache,
+            Some(base.folder.join("cache").display().to_string())
+        );
+        assert!(own.join("registry/index/walkdir").is_file());
+        assert!(own.join("registry/cache/walkdir-2.5.0.crate").is_file());
+        assert!(own.join("config.toml").is_file());
+        assert!(!own.join("credentials.toml").exists());
+        let script = std::fs::read_to_string(place.script()).unwrap();
+        assert!(script.contains(&format!("export CARGO_HOME='{}'", own.display())));
+        // What the run builds is its own: the base's build is as it was.
+        std::fs::write(work.join("target/debug/a.rlib"), "rebuilt\n").unwrap();
+        std::fs::write(own.join("registry/index/walkdir"), "changed\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(base.folder.join("build/target/debug/a.rlib")).unwrap(),
+            "built\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(cargo.join("registry/index/walkdir")).unwrap(),
+            "{}\n"
+        );
+        // The warm build's output is never the run's change.
+        std::fs::write(work.join("src/lib.rs"), "pub fn a() {}\npub fn b() {}\n").unwrap();
+        let got = read(&place, &repo, "").unwrap();
+        assert_eq!(
+            got.lines(),
+            vec![Line::new("src/lib.rs", true, "pub fn b() {}")]
+        );
+        // Collecting it gives what it was set up with.
+        assert_eq!(
+            prepare(&place, &recipe, &base, "Walk.", &given, false, false, None).unwrap(),
+            setting
+        );
+
+        // The script at the top starts only kelve's runs, by name, a few at
+        // a time, and gives the place back.
+        dispatcher(&runs).unwrap();
+        let top = runs.join("run.sh");
+        let fake = runs.join("r-0a0b0c");
+        std::fs::create_dir_all(&fake).unwrap();
+        std::fs::write(
+            fake.join("run.sh"),
+            "echo ran > \"$(dirname \"$0\")/out\"\n",
+        )
+        .unwrap();
+        let sh = |arg: &str| {
+            std::process::Command::new("sh")
+                .arg(&top)
+                .arg(arg)
+                .output()
+                .unwrap()
+                .status
+                .code()
+        };
+        assert_eq!(sh("r-0a0b0c"), Some(0));
+        assert_eq!(std::fs::read_to_string(fake.join("out")).unwrap(), "ran\n");
+        assert!(!runs.join(".at-once/0").exists(), "its place given back");
+        for bad in ["", "../etc", "r-a;b", "r-NOPE", "x-1", "r-missing"] {
+            assert_eq!(sh(bad), Some(2), "{bad}");
+        }
+
+        // Bases no run has used lately go, the one in use stays.
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        for n in 0..4 {
+            let b = runs.join(format!("b-old{n}"));
+            std::fs::create_dir_all(&b).unwrap();
+            std::fs::File::create(b.join("used"))
+                .unwrap()
+                .set_modified(long_ago + std::time::Duration::from_secs(n))
+                .unwrap();
+        }
+        // One used a moment ago stays, whatever the count: a run may be on it.
+        std::fs::create_dir_all(runs.join("b-now")).unwrap();
+        std::fs::write(runs.join("b-now/used"), "").unwrap();
+        sweep(&runs, &base.name);
+        let left: Vec<String> = std::fs::read_dir(&runs)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("b-"))
+            .collect();
+        assert!(left.contains(&base.name), "{left:?}");
+        assert!(left.contains(&"b-now".to_string()), "{left:?}");
+        assert!(left.contains(&"b-old3".to_string()), "{left:?}");
+        assert_eq!(left.len(), 3, "{left:?}");
+        std::fs::remove_dir_all(&runs).ok();
+        std::fs::remove_dir_all(&cargo).ok();
         std::fs::remove_dir_all(&repo).ok();
     }
 

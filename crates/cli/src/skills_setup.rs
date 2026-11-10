@@ -1,7 +1,8 @@
 //! Setup's offer to put the person's skills in their agent's own skills
 //! folder, so they work where kelve isn't running and in any agent that
 //! reads skills; and `kelve setup --remove`, which takes out what setup put
-//! in: those links, and kelve's hook, from every agent that has them
+//! in: those links, kelve's hook, from every agent that has them, and the
+//! permission for check runs in Claude Code's settings
 //! (`server::agent_loop::links`, `server::hooks`).
 
 use std::path::{Path, PathBuf};
@@ -87,10 +88,23 @@ pub async fn remove() -> anyhow::Result<()> {
             }
         }
     }
+    // The one permission setup adds for checks, in Claude Code's settings.
+    if kelve_server::hooks::runs_allowed(&claude) {
+        let runs = kelve_server::check_runs::dir_for(&kelve_server::config::data_dir());
+        match kelve_server::hooks::allow_runs(false, &claude, &runs) {
+            Ok(said) => {
+                style::line(&format!("✓ {said}"));
+                did = true;
+            }
+            Err(e) => style::line(&e),
+        }
+    }
     if did {
         crate::hook::hook_changed().await;
     } else {
-        style::line("kelve's hook and links to your skills weren't in any agent's settings.");
+        style::line(
+            "kelve's hook, links to your skills and permission for check runs weren't in any agent's settings.",
+        );
     }
     style::line(
         "kelve is still connected to your agent as an MCP server: take that out in the agent, as `claude mcp remove kelve`, say.",

@@ -16,6 +16,7 @@
 
 pub mod compare;
 pub mod runs;
+pub mod sandbox;
 pub mod signal;
 pub mod tasks;
 pub mod verdict;

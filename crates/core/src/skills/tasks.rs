@@ -94,15 +94,16 @@ pub fn relevance(part: &Wanted<'_>, task: &Candidate<'_>) -> Option<u32> {
     Some(score + shared.min(3) as u32)
 }
 
-/// The past tasks to check a part on, the most relevant first, then the
-/// newest: their ids.
+/// The past tasks to check a part on, the most relevant first, then, as
+/// relevant, the smallest change, which runs soonest, then the newest:
+/// their ids.
 pub fn pick(part: &Wanted<'_>, tasks: &[Candidate<'_>]) -> Vec<i64> {
-    let mut scored: Vec<(u32, i64, i64)> = tasks
+    let mut scored: Vec<(u32, usize, i64, i64)> = tasks
         .iter()
-        .filter_map(|t| relevance(part, t).map(|s| (s, t.at, t.id)))
+        .filter_map(|t| relevance(part, t).map(|s| (s, t.lines.len(), t.at, t.id)))
         .collect();
-    scored.sort_by(|a, b| b.cmp(a));
-    scored.into_iter().map(|(_, _, id)| id).collect()
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(b.2.cmp(&a.2)));
+    scored.into_iter().map(|(_, _, _, id)| id).collect()
 }
 
 /// What a past task asks for, cleaned: the person's first message in the
@@ -393,6 +394,25 @@ mod tests {
             at: 1,
         }];
         assert!(pick(&any, &empty).is_empty());
+        // As relevant, the smaller change first: it runs sooner.
+        let big: Vec<Line> = (0..40)
+            .map(|i| Line::new("src/fetch.rs", true, &format!("let x{i} = y?;")))
+            .collect();
+        let sized = [
+            Candidate {
+                id: 5,
+                request: "fetch errors",
+                lines: &big,
+                at: 60,
+            },
+            Candidate {
+                id: 6,
+                request: "fetch errors",
+                lines: &rust,
+                at: 20,
+            },
+        ];
+        assert_eq!(pick(&any, &sized), [6, 5]);
     }
 
     #[test]

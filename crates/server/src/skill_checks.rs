@@ -1003,7 +1003,20 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
     match verdict::decide(screen.as_ref(), &pairs, next_task.is_some()) {
         Next::Decided(v, line) => {
             let tally = Tally::of(screen.as_ref(), &pairs);
-            let apart = rows.iter().rev().find_map(|r| r.apart.clone());
+            // Said with the verdict: why its runs ran apart from the
+            // person's own agent, and, for an agent with no sandbox, that
+            // they could run only the project's build and tests.
+            let confined = rows
+                .iter()
+                .rev()
+                .find_map(|r| r.agent.as_deref())
+                .and_then(Agent::parse)
+                .and_then(runs::recipe)
+                .and_then(|r| runs::confined_note(&r));
+            let apart = [rows.iter().rev().find_map(|r| r.apart.clone()), confined]
+                .into_iter()
+                .flatten()
+                .reduce(|a, b| format!("{a} {b}"));
             settle(
                 app,
                 &mut conn,
@@ -1177,6 +1190,22 @@ fn signed_out_note(recipe: Option<&Recipe>, apart: bool) -> String {
     }
 }
 
+/// Why a check stopped when its runs' sandbox couldn't start, and what to
+/// do: kelve never has a run go without one.
+fn sandbox_note(recipe: Option<&Recipe>) -> String {
+    let (who, needs) = match recipe.map(|r| r.agent) {
+        Some(Agent::Claude) => ("Claude Code", " On Linux it needs bubblewrap and socat."),
+        Some(a @ (Agent::Gemini | Agent::Qwen)) => {
+            (a.shown(), " On Linux it needs Docker or Podman.")
+        }
+        Some(a) => (a.shown(), ""),
+        None => ("Your agent", ""),
+    };
+    format!(
+        "{who} couldn’t start its sandbox for this check’s runs, and kelve never runs them without one.{needs} Set it up where your jobs session runs, then check again."
+    )
+}
+
 /// Keeps the `compare` job for a check's runs, and, once the agent says
 /// they're done, reads each run's change and transcript.
 async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
@@ -1298,6 +1327,25 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
                 crate::agent_loop::links::sent_in_step(app).await;
             }
         }
+        app.publish(ServerEvent::Agent);
+        app.publish(ServerEvent::Skills);
+        return Ok(());
+    }
+    // A run whose sandbox couldn't start did nothing: the check stops,
+    // saying what to do, and the part is put back.
+    if places.iter().any(check_runs::sandbox_failed) {
+        for place in &places {
+            check_runs::remove(place);
+        }
+        let note = sandbox_note(recipe.as_ref());
+        tracing::info!(
+            check = id,
+            "a check's run couldn't start its sandbox; the check stopped"
+        );
+        let mut conn = app.db.acquire().await?;
+        stop_part(app, &mut conn, &part, Some(&note)).await?;
+        drop(conn);
+        crate::agent_loop::links::sent_in_step(app).await;
         app.publish(ServerEvent::Agent);
         app.publish(ServerEvent::Skills);
         return Ok(());
@@ -1521,11 +1569,14 @@ pub async fn prepare(
             &b,
         );
         let place = check_runs::place(app, &format!("j-{id}-{}", if first { 1 } else { 2 }));
-        let p = place.clone();
-        tokio::task::spawn_blocking(move || check_runs::prepare_judge(&p, &prompt))
-            .await
-            .map_err(ApiError::internal)?
-            .map_err(ApiError::internal)?;
+        let (p, runs) = (place.clone(), check_runs::dir(app));
+        tokio::task::spawn_blocking(move || {
+            check_runs::dispatcher(&runs)?;
+            check_runs::prepare_judge(&p, &recipe, &prompt)
+        })
+        .await
+        .map_err(ApiError::internal)?
+        .map_err(ApiError::internal)?;
         return Ok(vec![runs::judge_spec(&recipe, job, &place)]);
     }
     let id = ask
@@ -1607,26 +1658,61 @@ pub async fn prepare(
         addition,
         home,
     });
+    // The base for the task's start commit: exported once, shared by every
+    // run on it, and built warm first, where it can be, so the runs start
+    // warm.
+    let runs_dir = check_runs::dir(app);
+    let (dir, root, start) = (runs_dir.clone(), task.root.clone(), task.start.clone());
+    let base = tokio::task::spawn_blocking(move || {
+        check_runs::dispatcher(&dir)?;
+        let base = check_runs::base(&dir, Path::new(&root), &start)?;
+        check_runs::sweep(&dir, &base.name);
+        Ok::<_, String>(base)
+    })
+    .await
+    .map_err(ApiError::internal)?
+    .map_err(|e| {
+        tracing::warn!(error = %e, "couldn't prepare a check's base");
+        ApiError::conflict("kelve couldn’t copy the project at the commit this task started from. Set the job aside, saying so.")
+    })?;
+    let base = std::sync::Arc::new(base);
+    if !collecting {
+        let b = base.clone();
+        let warm = tokio::task::spawn_blocking(move || check_runs::warm(&b))
+            .await
+            .map_err(ApiError::internal)?
+            .map_err(|e| {
+                tracing::warn!(error = %e, "couldn't prepare a check's warm build");
+                ApiError::internal(e)
+            })?;
+        if let Some(warm) = warm {
+            return Ok(vec![runs::warm_spec(
+                job,
+                &warm,
+                &runs_dir.display().to_string(),
+                &base.name,
+                &format!("kelve check prepare {job} --agent {}", recipe.agent.name()),
+            )]);
+        }
+    }
     let mut specs = Vec::new();
     for (with, run) in [(true, &ran.with_run), (false, &ran.without_run)] {
         let Some(run) = run else {
             continue;
         };
         let place = check_runs::place(app, run);
-        let (p, root, start, request, given, sign_in) = (
+        let (p, base, request, given, sign_in) = (
             place.clone(),
-            task.root.clone(),
-            task.start.clone(),
+            base.clone(),
             request.clone(),
             given.clone(),
             token.clone(),
         );
-        tokio::task::spawn_blocking(move || {
+        let setting = tokio::task::spawn_blocking(move || {
             check_runs::prepare(
                 &p,
                 &recipe,
-                Path::new(&root),
-                &start,
+                &base,
                 &request,
                 &given,
                 with,
@@ -1646,6 +1732,7 @@ pub async fn prepare(
             &place,
             &task.start,
             apart.as_deref(),
+            &setting,
         ));
     }
     specs.sort_by(|a, b| a["run"].as_str().cmp(&b["run"].as_str()));
