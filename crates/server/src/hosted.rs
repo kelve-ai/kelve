@@ -492,7 +492,7 @@ pub fn score_view(s: &v2::Score) -> ScoreView {
         kind: r.kind.clone(),
         agent: r.agent.clone(),
         model: r.model.clone(),
-        percent: r.gain.round() as i32,
+        percent: r.percent().round() as i32,
         bank_said: kelve_core::hosted::bank_said(&r.kind_name, &r.bank),
         link: s.link.clone(),
         shown: s.published,

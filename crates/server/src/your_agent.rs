@@ -762,7 +762,7 @@ async fn scored_kinds(app: &Shared) -> ApiResult<Vec<(String, String)>> {
             let s = serde_json::from_str::<kelve_core::hosted::ScoreView>(r.score_view.as_deref()?)
                 .ok()
                 .filter(|s| s.verified)?;
-            Some((r.kind, crate::home::gain_said(s.gain)))
+            Some((r.kind, crate::home::gain_said(s.percent)))
         })
         .collect())
 }

@@ -1115,6 +1115,66 @@
         },
         "additionalProperties": false
       },
+      "Claim": {
+        "type": "object",
+        "description": "The gain as a score says it: \"+18% (61 → 72 of 100 expert points; likely\nbetween +4% and +32%)\". The percentage is the mean score with the skills\nover the mean score without, less one: the ratio of the two means over\nthe tasks, never the mean of each task's own ratio.",
+        "required": [
+          "percent",
+          "percent_low",
+          "percent_high",
+          "without",
+          "with",
+          "level"
+        ],
+        "properties": {
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The level the ranges are at, of 100: 90 is \"9 times in 10\".",
+            "minimum": 0
+          },
+          "percent": {
+            "type": "number",
+            "format": "double",
+            "description": "The gain as a percentage of the level without, with its likely\nrange: 18.0 is \"+18%\"."
+          },
+          "percent_high": {
+            "type": "number",
+            "format": "double"
+          },
+          "percent_low": {
+            "type": "number",
+            "format": "double"
+          },
+          "placebo_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "What a placebo skill gains on the bank, as a percentage of the level\nwithout. None until the bank has placebo runs."
+          },
+          "standard_runs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times each task ran without the skills: runs shared by\neveryone scored on the bank with this agent and model.",
+            "minimum": 0
+          },
+          "with": {
+            "type": "number",
+            "format": "double"
+          },
+          "without": {
+            "type": "number",
+            "format": "double",
+            "description": "Both levels: the mean score without the skills and with them, of 100\nexpert points."
+          },
+          "worse": {
+            "type": "boolean",
+            "description": "Whether the run came out worse: the bank-level test passed the\nother way."
+          }
+        }
+      },
       "Confirm": {
         "type": "object",
         "description": "What a person sends to start a run they've seen the estimate for: their\nown key for the model's provider, or their Claude Code subscription's\ntoken, and which it is. It's used for that run only: held in memory\nwhile the run goes, never kept, never logged, and forgotten as the run\nends.",
@@ -1701,7 +1761,7 @@
       },
       "RunResult": {
         "type": "object",
-        "description": "What a finished run found: a verdict for each task, the headline, the\nmean gain in hidden checks with its 95% interval, and whether the\ndifference is clear enough to call verified.",
+        "description": "What a finished run found: a verdict for each task, the gain with its\nlikely range, and whether the difference is clear enough to call\nverified.",
         "required": [
           "kind",
           "kind_name",
@@ -1749,6 +1809,17 @@
             "format": "double",
             "description": "How many tasks chance alone calls better, on average, under this\nrun's plan."
           },
+          "claim": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Claim",
+                "description": "The gain as a score says it: a percentage, with both levels beside\nit. None on a score kept from before November 2026, whose gain is in\npoints alone."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "clears_placebo": {
             "type": [
               "boolean",
@@ -1770,7 +1841,7 @@
           "gain": {
             "type": "number",
             "format": "double",
-            "description": "The mean gain in hidden checks passed, in points, with its 95%\ninterval from a two-level bootstrap."
+            "description": "The mean gain in task score, in points of 100, with its likely\nrange: at the level `claim` names, from Student's t over the tasks;\non a score kept from before the claim, a bootstrap's 95%."
           },
           "gain_high": {
             "type": "number",
@@ -1989,7 +2060,7 @@
       },
       "ScoredOn": {
         "type": "string",
-        "description": "What a task's score counts: every hidden check, or only the blind spots,\nthe checks a standard agent gets wrong at least four times in ten, chosen\non its own calibration runs.",
+        "description": "What a task's score counts: every hidden check, or only the blind spots,\nthe checks a standard agent gets wrong at least three times in ten, chosen\non its own calibration runs.",
         "enum": [
           "all_checks",
           "blind_spots"

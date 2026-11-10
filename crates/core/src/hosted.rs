@@ -722,8 +722,9 @@ pub struct ScoreView {
     pub agent: String,
     #[serde(default)]
     pub model: String,
-    /// The gain, as the score says it: "+18%" is 18, the mean gain in
-    /// hidden checks passed, rounded.
+    /// The gain, as the score says it: "+18%" is 18. The mean score with
+    /// the skill over the mean score without, less one, rounded; on a score
+    /// kept from before the percentage, its points.
     #[serde(default)]
     pub percent: i32,
     /// The bank, as people read it: "kelve Rust tasks v3".
@@ -747,7 +748,8 @@ pub struct ScoreView {
     /// How many came out worse.
     pub worse: u32,
     pub of: u32,
-    /// The mean gain in expert points passed, in points, and its 95% interval.
+    /// The mean gain in expert points passed, in points, and its likely
+    /// range.
     pub gain: f64,
     pub gain_low: f64,
     pub gain_high: f64,
@@ -785,7 +787,7 @@ pub struct ScoreView {
 }
 
 /// What a task's score counts: every hidden check, or only the blind spots,
-/// the checks a standard agent gets wrong at least four times in ten.
+/// the checks a standard agent gets wrong at least three times in ten.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

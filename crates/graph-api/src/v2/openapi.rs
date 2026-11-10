@@ -9,7 +9,7 @@ use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 use super::{
-    Account, AgentOffer, Allowance, Character, Confirm, Credential, Deleted, Estimate,
+    Account, AgentOffer, Allowance, Character, Claim, Confirm, Credential, Deleted, Estimate,
     ExampleCheck, ExampleFile, ExampleTask, HandleAsk, HandleCheck, KindOffer, ModelOffer, Offer,
     PageSettings, Palette, Paused, Quote, QuoteRequest, RunRequest, RunResult, RunState, RunStatus,
     Score, Scores, SignedIn, SkillFile, TaskProgress, TaskState, Verdict,
@@ -60,7 +60,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
         Account, Allowance, SignInCode, SignedIn, Deleted, HandleAsk, HandleCheck, PageSettings,
         Character, Palette, Offer, KindOffer, ExampleTask, ExampleCheck, ExampleFile, AgentOffer,
         ModelOffer, QuoteRequest, Quote, RunRequest, SkillFile,
-        Estimate, Confirm, Credential, RunState, TaskState, Verdict, TaskProgress, RunStatus, Paused, RunResult, Score, Scores,
+        Estimate, Confirm, Credential, RunState, TaskState, Verdict, TaskProgress, RunStatus, Paused, RunResult, Claim, Score, Scores,
         Problem
     )),
     modifiers(&Key),

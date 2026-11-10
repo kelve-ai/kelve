@@ -2,6 +2,6 @@
 
 /**
  * What a task's score counts: every hidden check, or only the blind spots,
- * the checks a standard agent gets wrong at least four times in ten.
+ * the checks a standard agent gets wrong at least three times in ten.
  */
 export type ScoreBasis = "allChecks" | "blindSpots";

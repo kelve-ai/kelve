@@ -17,8 +17,9 @@ run: string,
  */
 kind: string, agent: string, model: string, 
 /**
- * The gain, as the score says it: "+18%" is 18, the mean gain in
- * hidden checks passed, rounded.
+ * The gain, as the score says it: "+18%" is 18. The mean score with
+ * the skill over the mean score without, less one, rounded; on a score
+ * kept from before the percentage, its points.
  */
 percent: number, 
 /**
@@ -52,7 +53,8 @@ better: number,
  */
 worse: number, of: number, 
 /**
- * The mean gain in expert points passed, in points, and its 95% interval.
+ * The mean gain in expert points passed, in points, and its likely
+ * range.
  */
 gain: number, gainLow: number, gainHigh: number, 
 /**

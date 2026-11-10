@@ -555,9 +555,9 @@ impl Paused {
     }
 }
 
-/// What a finished run found: a verdict for each task, the headline, the
-/// mean gain in hidden checks with its 95% interval, and whether the
-/// difference is clear enough to call verified.
+/// What a finished run found: a verdict for each task, the gain with its
+/// likely range, and whether the difference is clear enough to call
+/// verified.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RunResult {
@@ -581,8 +581,9 @@ pub struct RunResult {
     pub passed: u32,
     pub possible: u32,
     pub standard_passed: u32,
-    /// The mean gain in hidden checks passed, in points, with its 95%
-    /// interval from a two-level bootstrap.
+    /// The mean gain in task score, in points of 100, with its likely
+    /// range: at the level `claim` names, from Student's t over the tasks;
+    /// on a score kept from before the claim, a bootstrap's 95%.
     pub gain: f64,
     pub gain_low: f64,
     pub gain_high: f64,
@@ -632,7 +633,44 @@ pub struct RunResult {
     /// neither in `tasks` nor in the gain.
     #[serde(default)]
     pub tasks_left_out: u32,
+    /// The gain as a score says it: a percentage, with both levels beside
+    /// it. None on a score kept from before November 2026, whose gain is in
+    /// points alone.
+    #[serde(default)]
+    pub claim: Option<Claim>,
     pub finished: Timestamp,
+}
+
+/// The gain as a score says it: "+18% (61 → 72 of 100 expert points; likely
+/// between +4% and +32%)". The percentage is the mean score with the skills
+/// over the mean score without, less one: the ratio of the two means over
+/// the tasks, never the mean of each task's own ratio.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Claim {
+    /// The gain as a percentage of the level without, with its likely
+    /// range: 18.0 is "+18%".
+    pub percent: f64,
+    pub percent_low: f64,
+    pub percent_high: f64,
+    /// Both levels: the mean score without the skills and with them, of 100
+    /// expert points.
+    pub without: f64,
+    pub with: f64,
+    /// The level the ranges are at, of 100: 90 is "9 times in 10".
+    pub level: u32,
+    /// Whether the run came out worse: the bank-level test passed the
+    /// other way.
+    #[serde(default)]
+    pub worse: bool,
+    /// How many times each task ran without the skills: runs shared by
+    /// everyone scored on the bank with this agent and model.
+    #[serde(default)]
+    pub standard_runs: u32,
+    /// What a placebo skill gains on the bank, as a percentage of the level
+    /// without. None until the bank has placebo runs.
+    #[serde(default)]
+    pub placebo_percent: Option<f64>,
 }
 
 fn judge_counted() -> bool {
@@ -648,7 +686,7 @@ fn one() -> f64 {
 }
 
 /// What a task's score counts: every hidden check, or only the blind spots,
-/// the checks a standard agent gets wrong at least four times in ten, chosen
+/// the checks a standard agent gets wrong at least three times in ten, chosen
 /// on its own calibration runs.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -667,6 +705,25 @@ impl RunResult {
 
     pub fn count(&self, verdict: Verdict) -> usize {
         self.tasks.iter().filter(|v| **v == verdict).count()
+    }
+
+    /// The gain as its headline counts it: the percentage, or, on a score
+    /// kept from before the claim, its points.
+    pub fn percent(&self) -> f64 {
+        self.claim.map_or(self.gain, |c| c.percent)
+    }
+
+    /// The gain as the score says it: "+18%", or "+18 points" on a score
+    /// kept from before the claim.
+    pub fn gain_said(&self) -> String {
+        let signed = |n: f64| {
+            let n = n.round() as i64;
+            format!("{}{}", if n < 0 { "−" } else { "+" }, n.abs())
+        };
+        match self.claim {
+            Some(c) => format!("{}%", signed(c.percent)),
+            None => format!("{} points", signed(self.gain)),
+        }
     }
 }
 
@@ -702,3 +759,50 @@ pub struct Scores {
 /// started as many as it may today: `Retry-After` is the seconds to
 /// midnight UTC.
 pub const NO_RUNS_LEFT: &str = "No runs left today";
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used, clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn a_score_says_its_gain_as_a_percentage_and_one_kept_from_before_in_points() {
+        // A result as kelve.ai kept it before the claim: points alone.
+        let mut kept = serde_json::json!({
+            "kind": "rust", "kind_name": "Rust", "agent": "claude-code",
+            "agent_name": "Claude Code", "model": "claude-opus-5-5", "model_name": "Opus 5.5",
+            "bank": "rust-1", "tasks": ["better", "same"], "runs_per_task": 3,
+            "passed": 5, "possible": 6, "standard_passed": 4,
+            "gain": 17.6, "gain_low": 9.0, "gain_high": 27.0, "verified": true,
+            "finished": Timestamp::now(),
+        });
+        let before: RunResult = serde_json::from_value(kept.clone()).unwrap();
+        assert_eq!(before.claim, None);
+        assert_eq!(before.gain_said(), "+18 points");
+        assert_eq!(before.percent(), 17.6);
+        // With the claim: the ratio of the two levels, 72 over 61, and the
+        // points beside it.
+        kept["gain"] = 11.0.into();
+        kept["claim"] = serde_json::json!({
+            "percent": 18.03, "percent_low": 4.0, "percent_high": 32.0,
+            "without": 61.0, "with": 72.0, "level": 90,
+        });
+        let now: RunResult = serde_json::from_value(kept).unwrap();
+        let claim = now.claim.unwrap();
+        assert_eq!(now.gain_said(), "+18%");
+        assert_eq!(now.percent(), 18.03);
+        assert!((claim.with / claim.without - 1.0 - claim.percent / 100.0).abs() < 1e-3);
+        assert_eq!(
+            (claim.worse, claim.standard_runs, claim.placebo_percent),
+            (false, 0, None)
+        );
+        // A loss says so, with a true minus.
+        let mut worse = now.clone();
+        worse.claim = Some(Claim {
+            percent: -4.4,
+            worse: true,
+            ..claim
+        });
+        assert_eq!(worse.gain_said(), "−4%");
+    }
+}
