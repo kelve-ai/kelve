@@ -180,12 +180,16 @@ pub struct Ran {
     /// The model its runs said they used, as their agent reports it, where
     /// it does: what "the model the agent uses" was.
     pub reported: Option<String>,
+    /// How its run with the part was given it: `hook` or `folder`; none
+    /// till its runs are prepared, and for runs from before kelve chose,
+    /// which were all `folder`.
+    pub route: Option<String>,
 }
 
 const RAN: &str = "select id, part, task, batch, kind, state, verdict, already, agent, with_run,
      without_run, with_followed, without_followed, with_broke, without_broke, with_tokens,
      without_tokens, with_loaded, without_loaded, with_diff, without_diff, judge_first,
-     judge_second, apart, model, reported from checks";
+     judge_second, apart, model, reported, route from checks";
 
 /// Asks for a check in a part's batch: a `screen` or a `pair`, with whether
 /// the code at the task's start already does what the part says. Its id.
@@ -269,15 +273,17 @@ pub async fn prepared(
     agent: &str,
     apart: Option<&str>,
     model: Option<&str>,
+    route: &str,
 ) -> Result<()> {
     sqlx::query(
-        "update checks set agent = ?, apart = ?, model = ?,
+        "update checks set agent = ?, apart = ?, model = ?, route = ?,
                 state = case when state = 'waiting' then 'running' else state end
           where id = ?",
     )
     .bind(agent)
     .bind(apart)
     .bind(model)
+    .bind(route)
     .bind(id)
     .execute(&mut *conn)
     .await?;

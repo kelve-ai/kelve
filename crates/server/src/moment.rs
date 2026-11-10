@@ -8,7 +8,7 @@
 //! commits: what the person changed in work it handed over (`handover`).
 //! As it commits, or its turn ends: to hand the work over in kelve, once
 //! for each piece of work (`handoff`). Through it all, the person's skills, as they apply
-//! (`agent_loop::deliver`). What checks of them found is told once, at the
+//! (`agent_loop::deliver`), and again after it compacts its conversation. What checks of them found is told once, at the
 //! next hand-over, in the `hand_over` reply, never again here. For an agent
 //! that can't be given text at the moment (Antigravity), what's kept for it.
 
@@ -27,7 +27,8 @@ use crate::state::Shared;
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MomentIn {
-    /// `read`, `edit`, `ran`, `failed`, `prompt`, `next`, `opened` or `end`.
+    /// `read`, `edit`, `ran`, `failed`, `prompt`, `next`, `compacted`,
+    /// `opened` or `end`.
     pub what: String,
     pub session: String,
     /// The folder it works in.
@@ -86,6 +87,7 @@ pub async fn moment(
         return Ok(Json(MomentOut::default()));
     }
     let agent = m.agent.as_deref().unwrap_or_default().trim();
+    let hooked = kelve_core::hook::Agent::parse(agent);
     // A check's run, or the jobs session building one or reading it: never
     // the person's work, and nothing to hand over.
     if crate::check_runs::inside(&app, Path::new(&m.cwd))
@@ -168,7 +170,7 @@ pub async fn moment(
                 let edit = m.what == "edit";
                 touch(&app, session, file, edit, Some(&root)).await?;
                 // The skill for this kind of work, once.
-                crate::agent_loop::deliver::on_file(&app, session, &cwd, file).await?
+                crate::agent_loop::deliver::on_file(&app, session, &cwd, file, hooked).await?
             }
             None => String::new(),
         },
@@ -195,19 +197,24 @@ pub async fn moment(
             // does. What checks found isn't told here: the next hand-over
             // tells it, once.
             let skills = match m.what.as_str() {
-                "prompt" => crate::agent_loop::deliver::at_prompt(&app, session, &cwd).await?,
+                "prompt" => {
+                    crate::agent_loop::deliver::at_prompt(&app, session, &cwd, hooked).await?
+                }
                 _ => String::new(),
             };
             // Work to hand over: as the turn ends, for an agent that says
             // so; else as the person writes again.
-            let ends_turns = kelve_core::hook::Agent::parse(agent)
-                .is_some_and(kelve_core::hook::Agent::says_when_turns_end);
+            let ends_turns = hooked.is_some_and(kelve_core::hook::Agent::says_when_turns_end);
             let hand_over = if m.what == "end" || !ends_turns {
                 crate::handoff::done(&app, session).await?
             } else {
                 String::new()
             };
             joined([skills, hand_over])
+        }
+        // Its conversation was compacted: the skills it had are given again.
+        "compacted" => {
+            crate::agent_loop::deliver::after_compacting(&app, session, &cwd, hooked).await?
         }
         "failed" => {
             shell_writes(&app, session, read_root.as_deref(), before).await?;
@@ -239,7 +246,10 @@ pub async fn moment(
 /// Whether a moment of this kind is the agent working: anything but its turn
 /// ending or work handed over, after which it waits on the person.
 pub fn working_kind(what: &str) -> bool {
-    matches!(what, "prompt" | "read" | "edit" | "ran" | "failed" | "next")
+    matches!(
+        what,
+        "prompt" | "read" | "edit" | "ran" | "failed" | "next" | "compacted"
+    )
 }
 
 /// Keeps the moment as the session's last, with its kind and the agent whose

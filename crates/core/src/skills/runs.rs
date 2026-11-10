@@ -118,6 +118,130 @@ pub struct Recipe {
     /// Whether its sandbox runs on Windows itself, not only in WSL. On macOS
     /// and Linux every sandbox here does.
     pub windows: bool,
+    /// Where kelve's hook runs in a check's run, which says whether it can
+    /// give the run with the part its part, as the person's sessions get
+    /// their skills (`Route::Hook`), without reaching kelve.
+    pub hook: HookIn,
+}
+
+/// Where an agent runs kelve's hook in a check's run, as its docs and source
+/// say (10 November 2026).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HookIn {
+    /// Outside its sandbox, with the run's environment: Claude Code's docs
+    /// say its hooks run unsandboxed and inherit the environment; Codex's
+    /// source starts each hook itself, with the session's environment.
+    Outside,
+    /// Inside its sandbox, which is all of the agent: on macOS Seatbelt,
+    /// which lets it read anywhere and write the run's temporary folder;
+    /// elsewhere a container without kelve in it. Gemini CLI's and Qwen
+    /// Code's `--sandbox`.
+    WholeAgentSandboxed,
+    /// Not documented, or inside a sandbox whose reads and writes for a
+    /// hook kelve can't rely on: Copilot CLI's and Droid's hooks run in
+    /// their sandboxes; Cursor and Auggie don't say.
+    Unknown,
+}
+
+/// How a check's run with the part is given it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// By kelve's hook, with the same lead and fence as the person's own
+    /// sessions, on the same moments: their message for How you work and a
+    /// project's skills, the first file of its kind for a kind's skill.
+    Hook,
+    /// As a skill of its own in the agent's project skills folder, which it
+    /// loads by its description, or a section of the copy's `AGENTS.md`.
+    Folder,
+}
+
+impl Route {
+    pub fn name(self) -> &'static str {
+        match self {
+            Route::Hook => "hook",
+            Route::Folder => "folder",
+        }
+    }
+
+    /// As a check keeps it: none, from before kelve chose, was the folder.
+    pub fn of(name: Option<&str>) -> Route {
+        match name {
+            Some("hook") => Route::Hook,
+            _ => Route::Folder,
+        }
+    }
+}
+
+/// Whether kelve's hook can give a check's run its part here: where it runs
+/// with the run's folder readable and its temporary folder writable, so it
+/// reads what to say from there and needs no network. Every agent with a
+/// recipe can add text from its hook.
+pub fn pushes(r: &Recipe, os: Os) -> bool {
+    match r.hook {
+        HookIn::Outside => true,
+        HookIn::WholeAgentSandboxed => os == Os::MacOs,
+        HookIn::Unknown => false,
+    }
+}
+
+/// What kelve's hook gives in a check's run, read from the run's folder
+/// (`Place::pushed`) by `kelve moment`: the same in both runs of a pair but
+/// for the text, which only the run with the part has.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pushed {
+    /// The kind of work whose first file it's given on, by name: none for a
+    /// skill the session starts with, given on the person's message, or on
+    /// the first file read or edited where the agent's hook doesn't see
+    /// messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// What's said: empty in the run without the part.
+    pub text: String,
+}
+
+/// The variable a run's script sets to its folder, so kelve's hook knows it
+/// works in a check's run, and where the run's own files are.
+pub const RUN_VAR: &str = "KELVE_CHECK_RUN";
+
+/// Whether kelve's hook gives what's pushed at this moment of a run, the
+/// first time, as a session gets the person's skills: `what` is the
+/// moment's kind, `file` the file it read or edited, from the copy's root.
+pub fn gives_at(pushed: &Pushed, what: &str, file: Option<&str>) -> bool {
+    match pushed.kind.as_deref() {
+        None => matches!(what, "prompt" | "read" | "edit" | "compacted"),
+        Some(kind) => {
+            matches!(what, "read" | "edit")
+                && file
+                    .and_then(crate::skills::work::kind_of)
+                    .is_some_and(|k| k.name() == kind)
+        }
+    }
+}
+
+/// The skill `text` holding only the part with this heading, as the skill
+/// has it: its front matter, its title, the part's section and the part.
+pub fn only_part(text: &str, heading: &str) -> Option<String> {
+    let parsed = Skill::parse(text);
+    let part = parsed.part(heading)?;
+    let front = match (parsed.name(), parsed.description()) {
+        (Some(n), Some(d)) => format!(
+            "---\nname: {}\ndescription: {}\n---\n\n",
+            crate::md::quote(&n),
+            crate::md::quote(d.trim())
+        ),
+        _ => String::new(),
+    };
+    let title = parsed
+        .title()
+        .map(|t| format!("# {t}\n\n"))
+        .unwrap_or_default();
+    let under = part
+        .section
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| format!("## {s}\n\n"))
+        .unwrap_or_default();
+    Some(format!("{front}{title}{under}{}\n", part.markdown))
 }
 
 /// The file in a run's folder holding the Claude Code token kelve keeps
@@ -188,6 +312,7 @@ const RECIPES: [Recipe; 8] = [
         allow_list: false,
         own_caches: true,
         windows: false,
+        hook: HookIn::Outside,
     },
     Recipe {
         agent: Agent::Codex,
@@ -214,6 +339,7 @@ const RECIPES: [Recipe; 8] = [
         allow_list: false,
         own_caches: true,
         windows: true,
+        hook: HookIn::Outside,
     },
     Recipe {
         agent: Agent::Gemini,
@@ -237,6 +363,7 @@ const RECIPES: [Recipe; 8] = [
         allow_list: false,
         own_caches: true,
         windows: true,
+        hook: HookIn::WholeAgentSandboxed,
     },
     Recipe {
         agent: Agent::Qwen,
@@ -260,6 +387,7 @@ const RECIPES: [Recipe; 8] = [
         allow_list: false,
         own_caches: true,
         windows: true,
+        hook: HookIn::WholeAgentSandboxed,
     },
     Recipe {
         agent: Agent::Copilot,
@@ -283,6 +411,7 @@ const RECIPES: [Recipe; 8] = [
         allow_list: true,
         own_caches: false,
         windows: true,
+        hook: HookIn::Unknown,
     },
     Recipe {
         agent: Agent::Droid,
@@ -309,6 +438,7 @@ const RECIPES: [Recipe; 8] = [
         allow_list: false,
         own_caches: true,
         windows: false,
+        hook: HookIn::Unknown,
     },
     Recipe {
         agent: Agent::Augment,
@@ -332,6 +462,7 @@ const RECIPES: [Recipe; 8] = [
         allow_list: true,
         own_caches: true,
         windows: true,
+        hook: HookIn::Unknown,
     },
     Recipe {
         agent: Agent::Cursor,
@@ -360,6 +491,7 @@ const RECIPES: [Recipe; 8] = [
         allow_list: false,
         own_caches: true,
         windows: false,
+        hook: HookIn::Unknown,
     },
 ];
 
@@ -615,7 +747,24 @@ impl Place {
     pub fn answer(&self) -> String {
         format!("{}/answer.txt", self.folder)
     }
+
+    /// What kelve's hook gives in the run, where it gives the part
+    /// (`Pushed`).
+    pub fn pushed(&self) -> String {
+        format!("{}/{PUSHED}", self.folder)
+    }
+
+    /// The sessions kelve's hook gave the run's part to, in its temporary
+    /// folder, which the run's sandbox lets it write: none, if it never did.
+    pub fn gave(&self) -> String {
+        format!("{}/{GAVE}", self.tmp())
+    }
 }
+
+/// The file in a run's folder kelve's hook reads (`Place::pushed`).
+pub const PUSHED: &str = "kelve-hook.json";
+/// The file in a run's temporary folder kelve's hook keeps what it gave in.
+pub const GAVE: &str = "kelve-gave.json";
 
 /// The name the part goes by, as a skill of its own in the run with it: the
 /// skill's name and the part's heading, as the format allows a name. Never
@@ -748,6 +897,11 @@ fn command(
                 format!("{var}={home}/{dir}")
             });
         }
+    }
+    if !judge {
+        // So kelve's hook knows it's in this run, and reads what it gives
+        // from the run's folder, never reaching kelve.
+        env.push(format!("{RUN_VAR}={}", quote(&place.folder)));
     }
     if r.agent == Agent::Claude {
         // A run's memory would be of a folder that's gone once it's read.
@@ -1235,7 +1389,7 @@ mod tests {
         // as kelve sets it for this run alone, with caches of its own.
         assert_eq!(
             script,
-            "#!/bin/sh\n# kelve's check run r-ab12cd: Claude Code, inside Claude Code’s sandbox. Written and started by kelve.\ncd '/k/runs/r-ab12cd/work' && git init -q && printf '%s\\n' '/target' >> .git/info/exclude && git add -A && git -c core.hooksPath=/dev/null -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start > /dev/null 2>&1 || exit 1\ncd '/k/runs/r-ab12cd/work' || exit 1\nmkdir -p '/k/runs/r-ab12cd/tmp'\nexport TMPDIR='/k/runs/r-ab12cd/tmp'\nexport CARGO_HOME='/k/runs/b-1/cache/cargo'\nenv -u CLAUDECODE CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude '--model=claude-sonnet-5-5' -p \"$(cat '/k/runs/r-ab12cd/request.md')\" --output-format stream-json --verbose --settings '/k/runs/r-ab12cd/sandbox.json' --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns 80 > '/k/runs/r-ab12cd/transcript.jsonl' 2> '/k/runs/r-ab12cd/stderr.txt'\n"
+            "#!/bin/sh\n# kelve's check run r-ab12cd: Claude Code, inside Claude Code’s sandbox. Written and started by kelve.\ncd '/k/runs/r-ab12cd/work' && git init -q && printf '%s\\n' '/target' >> .git/info/exclude && git add -A && git -c core.hooksPath=/dev/null -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start > /dev/null 2>&1 || exit 1\ncd '/k/runs/r-ab12cd/work' || exit 1\nmkdir -p '/k/runs/r-ab12cd/tmp'\nexport TMPDIR='/k/runs/r-ab12cd/tmp'\nexport CARGO_HOME='/k/runs/b-1/cache/cargo'\nenv -u CLAUDECODE KELVE_CHECK_RUN='/k/runs/r-ab12cd' CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude '--model=claude-sonnet-5-5' -p \"$(cat '/k/runs/r-ab12cd/request.md')\" --output-format stream-json --verbose --settings '/k/runs/r-ab12cd/sandbox.json' --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns 80 > '/k/runs/r-ab12cd/transcript.jsonl' 2> '/k/runs/r-ab12cd/stderr.txt'\n"
         );
         // Bash is never allowed outright: only inside the sandbox.
         assert!(!script.contains("Bash,"));
@@ -1658,5 +1812,49 @@ not json
         assert!(broke(&json!({ "build": "passed", "tests": "failed" })));
         assert!(!broke(&json!({ "build": "passed", "tests": "none" })));
         assert!(!broke(&Value::Null));
+    }
+
+    #[test]
+    fn kelves_hook_gives_a_runs_part_where_it_can_and_at_a_sessions_moments() {
+        let on = |a| pushes(&recipe(a).unwrap(), Os::MacOs);
+        assert!(on(Agent::Claude) && on(Agent::Codex) && on(Agent::Gemini) && on(Agent::Qwen));
+        for a in [Agent::Copilot, Agent::Droid, Agent::Augment, Agent::Cursor] {
+            assert!(!on(a), "{}", a.name());
+        }
+        // Gemini CLI's and Qwen Code's sandbox is a container off macOS.
+        assert!(!pushes(&recipe(Agent::Gemini).unwrap(), Os::Linux));
+        assert!(pushes(&recipe(Agent::Codex).unwrap(), Os::Linux));
+        let kind = Pushed {
+            kind: Some("rust".into()),
+            text: "x".into(),
+        };
+        assert!(!gives_at(&kind, "prompt", None));
+        assert!(!gives_at(&kind, "read", Some("README.md")));
+        assert!(gives_at(&kind, "read", Some("src/lib.rs")));
+        assert!(gives_at(&kind, "edit", Some("src/main.rs")));
+        let start = Pushed {
+            kind: None,
+            text: "x".into(),
+        };
+        assert!(gives_at(&start, "prompt", None) && gives_at(&start, "read", Some("a.md")));
+        assert!(!gives_at(&start, "ran", None));
+        // The part alone, under its skill's title and section.
+        let only = only_part(RUST, "Walking directories").unwrap();
+        assert!(only.starts_with("---\nname: rust\n"), "{only}");
+        assert!(
+            only.contains("# Rust\n\n## How you like it\n\n### Walking directories"),
+            "{only}"
+        );
+        assert!(!only.contains("Never unwrap"));
+        assert_eq!(only_part(RUST, "Nothing like it"), None);
+        assert_eq!(Route::of(None), Route::Folder);
+        assert_eq!(Route::of(Some(Route::Hook.name())), Route::Hook);
+        // A judge isn't a run kelve's hook knows.
+        let judge = judge_script(
+            &recipe(Agent::Claude).unwrap(),
+            &Place::new("/k", "r-1"),
+            None,
+        );
+        assert!(!judge.contains(RUN_VAR));
     }
 }

@@ -317,6 +317,37 @@ pub async fn given(conn: &mut Conn, session: &str, skill: &str) -> Result<bool> 
     .await?)
 }
 
+/// What a session was given under a key's name, after `key` and `#`: the
+/// parts of a skill it was given in part.
+pub async fn given_under(conn: &mut Conn, session: &str, key: &str) -> Result<Vec<String>> {
+    let prefix = format!("{key}#");
+    let all: Vec<String> = sqlx::query_scalar(
+        "select skill from skills_given where session = ? and substr(skill, 1, ?) = ?",
+    )
+    .bind(session)
+    .bind(i64::try_from(prefix.chars().count()).unwrap_or(i64::MAX))
+    .bind(&prefix)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(all
+        .into_iter()
+        .filter_map(|k| k.strip_prefix(&prefix).map(str::to_string))
+        .collect())
+}
+
+/// Forgets what a session was given, but for what's said once a session
+/// whatever happens (keys starting `held:`): its conversation was
+/// compacted, so what it had is summarised away.
+pub async fn forget_given(conn: &mut Conn, session: &str) -> Result<u64> {
+    let done = sqlx::query(
+        "delete from skills_given where session = ? and substr(skill, 1, 5) != 'held:'",
+    )
+    .bind(session)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
+}
+
 /// Forgets what sessions were given before a time: they've ended.
 pub async fn sweep_given(conn: &mut Conn, before: i64) -> Result<u64> {
     let done = sqlx::query("delete from skills_given where at < ?")
@@ -746,5 +777,30 @@ mod tests {
                 .expect("another session")
         );
         assert!(given(&mut conn, "s", "|rust").await.expect("asked"));
+    }
+
+    #[tokio::test]
+    async fn parts_given_are_read_back_and_a_compaction_forgets_all_but_the_line_said_once() {
+        let pool = memory().await.expect("a store");
+        let mut conn = pool.acquire().await.expect("a connection");
+        for key in ["|rust#no unwrap", "|rust#short names", "|rusty#x", "held:4"] {
+            give(&mut conn, "s", key).await.expect("given");
+        }
+        give(&mut conn, "t", "|rust#other").await.expect("given");
+        let mut parts = given_under(&mut conn, "s", "|rust").await.expect("read");
+        parts.sort();
+        assert_eq!(parts, vec!["no unwrap", "short names"]);
+        assert_eq!(forget_given(&mut conn, "s").await.expect("forgot"), 3);
+        assert!(
+            given_under(&mut conn, "s", "|rust")
+                .await
+                .expect("read")
+                .is_empty()
+        );
+        assert!(given(&mut conn, "s", "held:4").await.expect("asked"));
+        assert_eq!(
+            given_under(&mut conn, "t", "|rust").await.expect("read"),
+            vec!["other"]
+        );
     }
 }

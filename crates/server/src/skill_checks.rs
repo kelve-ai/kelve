@@ -52,7 +52,7 @@ use kelve_core::fence::fence_with;
 use kelve_core::hook::Agent;
 use kelve_core::instructions::{SIGNAL, judge_prompt};
 use kelve_core::skills::compare::{self, CheckJob, Does, Line};
-use kelve_core::skills::runs::{self, Recipe};
+use kelve_core::skills::runs::{self, Recipe, Route};
 use kelve_core::skills::signal::{self, Signal};
 use kelve_core::skills::tasks::{self, Candidate, Wanted};
 use kelve_core::skills::verdict::{self, Arm, Next, Pair, Screen, Tally};
@@ -1224,6 +1224,8 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
                 let agent = r.agent.as_deref().and_then(Agent::parse)?;
                 Some(runs::checked_with(agent, model.as_deref()))
             });
+            // How its runs with the part were given it, the same in them all.
+            let route = Route::of(latest.and_then(|r| r.route.as_deref()));
             settle(
                 app,
                 &mut conn,
@@ -1235,6 +1237,7 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
                 apart.as_deref(),
                 with,
                 model,
+                route,
             )
             .await?;
             drop(conn);
@@ -1298,6 +1301,7 @@ async fn settle(
     apart: Option<&str>,
     checked_with: Option<String>,
     model: Option<String>,
+    route: Route,
 ) -> kelve_store::Result<()> {
     let partial = apart.map(str::to_string);
     let known = checking::tasks_known(conn).await?;
@@ -1310,7 +1314,7 @@ async fn settle(
             body_hash: part.body_hash.clone(),
             verdict: v.name().into(),
             line: line.into(),
-            used: verdict::used(tally),
+            used: verdict::used(tally, route == Route::Hook),
             partial,
             checked_with,
             model,
@@ -1603,6 +1607,7 @@ async fn pair(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Ran>, Fai
         task,
         places,
         apart,
+        route,
     } = prepared;
     // The two runs of a pair start at once, each waiting its turn when the
     // machine is building as much as it can.
@@ -1718,14 +1723,17 @@ async fn pair(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Ran>, Fai
         stop_with(app, &part, &sandbox_note(Some(recipe))).await?;
         return Ok(None);
     }
-    // Whether a run loaded the part: the skill it was added as, where it
-    // was one; where it was a section of AGENTS.md, it can't say.
+    // Whether the part reached a run: by kelve's hook, whether it gave it;
+    // else whether it loaded the skill it was added as, where it was one;
+    // where it was a section of AGENTS.md, it can't say.
     let added = recipe
         .project
+        .filter(|_| route == Route::Folder)
         .map(|_| runs::part_name(&skill.name, &part.heading));
     let mut finished_any = false;
     for ((with, place), finished) in places.iter().zip(finished) {
         let (root, name, p) = (task.root.clone(), added.clone(), place.clone());
+        let gave = (route == Route::Hook && *with).then(|| Path::new(&place.gave()).is_file());
         // It ran to its end when its script did and it wrote a transcript.
         let wrote = std::fs::metadata(place.transcript()).is_ok_and(|m| m.len() > 0);
         let read = tokio::task::spawn_blocking(move || {
@@ -1749,7 +1757,7 @@ async fn pair(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Ran>, Fai
             followed,
             broke,
             tokens: read.transcript.tokens.and_then(|t| i64::try_from(t).ok()),
-            loaded: read.transcript.loaded.filter(|_| added.is_some()),
+            loaded: gave.or(read.transcript.loaded.filter(|_| added.is_some())),
             diff: kelve_core::text::clip(&diff, compare::MOST_DIFF),
         };
         let mut conn = app.db.acquire().await.map_err(failed)?;
@@ -1808,6 +1816,8 @@ struct Prepared {
     places: Vec<(bool, runs::Place)>,
     /// Its runs ran in a temporary home, apart from the person's own agent.
     apart: bool,
+    /// How its run with the part was given it.
+    route: Route,
 }
 
 /// Prepares a check's runs for `recipe`'s agent: the part held back from
@@ -1871,12 +1881,25 @@ async fn prepare(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Prepar
         None => runs::model(&recipe, &app.settings().check_model).map(|(id, _)| id.to_string()),
     };
     let mut conn = app.db.acquire().await.map_err(failed)?;
+    // The kind of work whose first file kelve's hook gives the skill on, as
+    // the person's sessions get it: none for How you work and a project's
+    // skills, given on their message. A skill the hook never gives them, as
+    // one for how they do something, keeps to the folder.
+    let kind = WorkKind::of(&skill.name)
+        .filter(|k| skill.root.is_empty() && *k != WorkKind::Everywhere)
+        .map(|k| k.name().to_string());
+    let hooked_daily =
+        !skill.root.is_empty() || skill.name == WorkKind::Everywhere.name() || kind.is_some();
+    let route = route_of(app, &mut conn, &ran, &recipe, hooked_daily)
+        .await
+        .map_err(failed)?;
     checking::prepared(
         &mut conn,
         id,
         recipe.agent.name(),
         apart.as_deref(),
         model.as_deref(),
+        route.name(),
     )
     .await
     .map_err(failed)?;
@@ -1903,10 +1926,36 @@ async fn prepare(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Prepar
         (Agent::Claude, Some(_)) => token(app).await.map_err(|e| e.message)?,
         _ => None,
     };
+    // By kelve's hook: the part alone, under its skill's title and
+    // section, as the person's sessions get their skills, on the same
+    // moment: the first file of its kind for a kind's skill, else the
+    // person's message.
+    let push = (route == Route::Hook)
+        .then(|| {
+            let only = runs::only_part(&text, &part.heading)?;
+            let path = crate::agent_loop::files::one(app, &skill.root, &skill.name)
+                .map(|s| s.path)
+                .unwrap_or_default();
+            Some(runs::Pushed {
+                kind: kind.clone(),
+                text: crate::agent_loop::deliver::for_run(&crate::agent_loop::files::OnDisk {
+                    root: skill.root.clone(),
+                    name: skill.name.clone(),
+                    path,
+                    text: only,
+                }),
+            })
+        })
+        .flatten();
+    if route == Route::Hook && push.is_none() {
+        return Err("the part it checks isn't in the skill any more".into());
+    }
     let given = std::sync::Arc::new(check_runs::Given {
         heading: part.heading.clone(),
         addition,
         home,
+        push,
+        agent: recipe.agent,
     });
     // The base for the task's start commit: exported once, shared by every
     // run on it, and built warm first, where it can be, so the runs start
@@ -2001,7 +2050,45 @@ async fn prepare(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Prepar
         task,
         places,
         apart: apart.is_some(),
+        route,
     }))
+}
+
+/// The route a check's runs were fixed on, by the first of them prepared:
+/// none before any is.
+fn fixed_route(rows: &[Ran]) -> Option<Route> {
+    rows.iter()
+        .filter(|r| r.agent.is_some())
+        .min_by_key(|r| r.id)
+        .map(|r| Route::of(r.route.as_deref()))
+}
+
+/// How a check's run with the part is given it, fixed by the first run its
+/// check prepared, so a check never mixes them, even across an update of
+/// kelve: a check whose first run was prepared before kelve chose stays on
+/// the folder. Else by kelve's hook, where the agent's hook runs where it
+/// can give it (`runs::pushes`), the person has kelve's hook in that agent,
+/// and the hook gives the skill in their own sessions (`hooked_daily`);
+/// else the folder.
+async fn route_of(
+    app: &Shared,
+    conn: &mut kelve_store::Conn,
+    ran: &Ran,
+    recipe: &Recipe,
+    hooked_daily: bool,
+) -> kelve_store::Result<Route> {
+    let rows = checking::batch(conn, ran.part, ran.batch).await?;
+    if let Some(fixed) = fixed_route(&rows) {
+        return Ok(fixed);
+    }
+    let hooked = hooked_daily
+        && runs::pushes(recipe, runs::Os::this())
+        && crate::hooks::installed(
+            recipe.agent,
+            &app.config.agents_home,
+            &app.config.claude_dir,
+        );
+    Ok(if hooked { Route::Hook } else { Route::Folder })
 }
 
 /// Marks a check done with what it showed.
@@ -2162,4 +2249,35 @@ pub async fn sent(conn: &mut kelve_store::Conn, part: &skills::Part) -> kelve_st
         .filter(|d| CheckVerdict::of(&d.verdict).is_some_and(CheckVerdict::changed_nothing))
         .count();
     Ok(nothing < NOTHING_TWICE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_checks_route_is_fixed_by_its_first_run_even_from_an_older_kelve() {
+        let row = |id, agent: Option<&str>, route: Option<&str>| Ran {
+            id,
+            agent: agent.map(str::to_string),
+            route: route.map(str::to_string),
+            ..Ran::default()
+        };
+        // None prepared yet: kelve chooses.
+        assert_eq!(fixed_route(&[row(1, None, None)]), None);
+        // Prepared by this kelve, on the hook: every later run too.
+        assert_eq!(
+            fixed_route(&[
+                row(2, Some("claude"), Some("folder")),
+                row(1, Some("claude"), Some("hook"))
+            ]),
+            Some(Route::Hook)
+        );
+        // Its first run prepared before kelve chose, by an older kelve: the
+        // folder, as that run was, though this kelve would choose the hook.
+        assert_eq!(
+            fixed_route(&[row(1, Some("codex"), None), row(2, None, None)]),
+            Some(Route::Folder)
+        );
+    }
 }

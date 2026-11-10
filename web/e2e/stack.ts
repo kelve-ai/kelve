@@ -63,8 +63,9 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
   mkdirSync(join(dir, 'data'), { recursive: true })
   writeFileSync(join(dir, 'data', 'check-runs.json'), '{"agent":"claude"}\n')
   // The login shell kelve asks for the environment a check's runs start
-  // with: the example's stand-in, never the person's own.
-  const { shell, told } = standInShell(join(dir, 'shell'))
+  // with: the example's stand-in, never the person's own, which runs
+  // kelve's hook in a run with this kelve.
+  const { shell, told } = standInShell(join(dir, 'shell'), { KELVE_STAND_IN_KELVE: kelve })
   const server = spawn(kelve, ['serve'], {
     env: {
       ...process.env,

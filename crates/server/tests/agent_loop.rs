@@ -935,6 +935,160 @@ async fn skills_reach_the_agent_through_the_hook_once_a_session() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A skill of many parts, each about `size` characters, in its three
+/// sections: longer than kelve's hook says at a moment.
+fn long_skill(name: &str, title: &str, parts: usize, size: usize) -> String {
+    let mut out = format!(
+        "---\nname: {name}\ndescription: Use for {name}.\n---\n\n# {title}\n\nHow they like {name}.\n"
+    );
+    for (section, tag) in [
+        ("How you like it", "like"),
+        ("Steps", "step"),
+        ("Watch out for", "watch"),
+    ] {
+        out.push_str(&format!("\n## {section}\n"));
+        for n in 0..parts {
+            out.push_str(&format!(
+                "\n### {tag} {name} {n}\n{}\n",
+                "Because it matters. ".repeat(size / 20)
+            ));
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_skill_too_long_to_fit_is_given_in_part_most_valuable_first_and_the_rest_later() {
+    let dir = repo();
+    let dir_s = dir.display().to_string();
+    let app = common::kelve(None).await;
+    let home = &app.config.skills_dir;
+    // Twelve parts of about 900 characters: over 10,000 in all.
+    kelve_server::skills_home::write(home, "rust", &long_skill("rust", "Rust", 4, 900)).unwrap();
+    let read = |session: &str, file: &str, agent: &str| MomentIn {
+        what: "read".into(),
+        session: session.into(),
+        cwd: dir_s.clone(),
+        file: Some(dir.join(file).display().to_string()),
+        agent: Some(agent.into()),
+        ..MomentIn::default()
+    };
+    // Codex: kelve's room. Mistakes first, under their section, whole.
+    let first = at(&app, read("s", "src/retry.rs", "codex")).await;
+    assert!(
+        first.chars().count() <= kelve_core::hook::MOST,
+        "{}",
+        first.len()
+    );
+    assert!(first.contains("# Rust\n\nHow they like rust."), "{first}");
+    assert!(
+        first.contains("## Watch out for\n\n### watch rust 0"),
+        "{first}"
+    );
+    assert!(!first.contains("### step rust"), "{first}");
+    assert!(
+        first.contains(
+            "of the rust skill had no room here: kelve's skills tool has the whole skill, by name."
+        ),
+        "{first}"
+    );
+    let given = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter_map(|l| l.strip_prefix("### "))
+            .map(str::to_string)
+            .collect()
+    };
+    let mut all = given(&first);
+    // The rest at its next moments, never a part twice.
+    for _ in 0..5 {
+        let more = at(&app, read("s", "src/lib.rs", "codex")).await;
+        for part in given(&more) {
+            assert!(!all.contains(&part), "{part} twice");
+            all.push(part);
+        }
+    }
+    assert_eq!(all.len(), 12, "{all:?}");
+    assert_eq!(at(&app, read("s", "src/lib.rs", "codex")).await, "");
+    // Claude Code takes more at once.
+    let claude = at(&app, read("c", "src/retry.rs", "claude")).await;
+    assert!(given(&claude).len() > given(&first).len(), "{claude}");
+    assert!(claude.chars().count() <= 10_000);
+
+    // A skill with no room for even one part is named, not taken as given:
+    // named once, and tried again.
+    kelve_server::skills_home::write(home, "python", &long_skill("python", "Python", 1, 6_000))
+        .unwrap();
+    std::fs::write(dir.join("a.py"), "x = 1\n").unwrap();
+    let named = at(&app, read("p", "a.py", "codex")).await;
+    assert!(
+        named.contains("Their python skill applies too, with no room here"),
+        "{named}"
+    );
+    assert_eq!(at(&app, read("p", "a.py", "codex")).await, "", "named once");
+    let mut conn = app.db.acquire().await.unwrap();
+    assert!(
+        !kelve_store::agent_loop::given(&mut conn, "p", "|python")
+            .await
+            .unwrap()
+    );
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn skills_due_at_once_share_the_room_and_come_again_after_compacting() {
+    let dir = repo();
+    let dir_s = dir.display().to_string();
+    let app = common::kelve(None).await;
+    kelve_server::skills_home::write(
+        &app.config.skills_dir,
+        "everywhere",
+        &long_skill("everywhere", "Everywhere", 3, 400),
+    )
+    .unwrap();
+    kelve_server::skills_home::write(
+        &kelve_server::skills_home::project_dir(&dir),
+        "ledger",
+        &long_skill("ledger", "Ledger", 3, 400),
+    )
+    .unwrap();
+    let moment_of = |what: &str| MomentIn {
+        what: what.into(),
+        session: "s".into(),
+        cwd: dir_s.clone(),
+        prompt: (what == "prompt").then(|| "Add retries".into()),
+        agent: Some("codex".into()),
+        ..MomentIn::default()
+    };
+    let first = at(&app, moment_of("prompt")).await;
+    // Each has its most valuable parts, not the first all the room.
+    assert!(first.contains("### watch everywhere 0"), "{first}");
+    assert!(first.contains("### watch ledger 0"), "{first}");
+    assert!(first.chars().count() <= kelve_core::hook::MOST);
+    // Its conversation compacted: the skills it starts with, again.
+    let again = at(&app, moment_of("compacted")).await;
+    assert!(again.contains("### watch everywhere 0"), "{again}");
+    assert!(again.contains("### watch ledger 0"), "{again}");
+    assert!(!again.contains("last time"), "{again}");
+    // Short skills that fit are whole, as before.
+    kelve_server::skills_home::write(
+        &app.config.skills_dir,
+        "everywhere",
+        "---\nname: everywhere\ndescription: Use always.\n---\n\n# Everywhere\n\n## How you like it\n\n### Plain words\nShort sentences.\n",
+    )
+    .unwrap();
+    let whole = at(
+        &app,
+        MomentIn {
+            session: "t".into(),
+            ..moment_of("prompt")
+        },
+    )
+    .await;
+    assert!(whole.contains("description: Use always."), "{whole}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test]
 async fn a_first_question_can_name_the_skill_it_starts() {
     let app = common::kelve(None).await;

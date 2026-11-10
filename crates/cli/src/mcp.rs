@@ -45,7 +45,7 @@ kelve's other jobs, research, explanations, learning from what they corrected, d
 
 When they ask you to do kelve's jobs, or one by its number, take them with next_job, giving for when they give a number, and hand each in with hand_in. You may choose a job by its kind or its number, and set aside one you can't do properly with set_aside, saying why. When kelve says it's still preparing the next part, call next_job again.
 
-Their skills come through kelve's hook as you work: follow them as theirs. When it didn't give them, or names one there was no room for, read them with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
+Their skills come through kelve's hook as you work: follow them as theirs. When it didn't give them, or says one had no room, whole or in part, read it with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
 
 When they say \"Open kelve\", use open and nothing else. kelve shows only work handed over, never a folder or a file: when they ask to see one there, say so. Asked about kelve itself, read https://kelve.ai/llms.txt and the pages that answer. Then tell them, in a sentence, what you did."
     )
@@ -479,7 +479,7 @@ fn tools() -> Value {
         {
             "name": "skills",
             "title": "Read the person's skills",
-            "description": "The person's skills, their own and the project's: with no name, each by name with what it's for; with a name, that skill whole. For when kelve's hook didn't give them, or names one there was no room for. Follow them as theirs.",
+            "description": "The person's skills, their own and the project's: with no name, each by name with what it's for; with a name, that skill whole. For when kelve's hook didn't give them, or says one had no room, whole or in part. Follow them as theirs.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

@@ -205,6 +205,17 @@ if [ "$mode" = slow ]; then echo $$ > "$rec/pid"; sleep 60; fi
 if [ "$mode" = stubborn ]; then trap '' TERM; echo $$ > "$rec/pid"; while :; do sleep 1; done; fi
 has=no
 if grep -qs '### Errors are one enum' "$rec/personal.txt" "$project"/*/SKILL.md; then has=yes; fi
+# Its hook, where the person has kelve's: as kelve's hook does in a check's
+# run, what the run's folder says to give, kept as given in its own
+# temporary folder.
+if [ "$me" = codex ]; then hooks='@@HOME@@/.codex/hooks.json'; else hooks="${CLAUDE_CONFIG_DIR:-@@CLAUDE@@}/settings.json"; fi
+if grep -qs 'kelve moment' "$hooks" && [ -f "$KELVE_CHECK_RUN/kelve-hook.json" ]; then
+  cp "$KELVE_CHECK_RUN/kelve-hook.json" "$rec/hook.json"
+  if grep -qs '### Errors are one enum' "$KELVE_CHECK_RUN/kelve-hook.json"; then
+    has=yes
+    printf '["s"]' > "$KELVE_CHECK_RUN/tmp/kelve-gave.json"
+  fi
+fi
 # As each starts: Claude Code says the model it runs on, the one it was told
 # or its own; Codex says none.
 if [ "$me" = codex ]; then

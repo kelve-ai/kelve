@@ -231,6 +231,9 @@ struct RunSeen {
     key: String,
     /// The agent it was started as: `claude` or `codex`.
     agent: String,
+    /// What kelve's hook was to give it, from the run's folder, where it
+    /// had kelve's hook and the part was given that way.
+    hook: Option<Value>,
 }
 
 /// What came of kelve's checks: the jobs the jobs session was given, the
@@ -365,6 +368,7 @@ async fn finish(app: &Shared, mut seen: Seen) -> Seen {
                 env: read("env.txt").lines().map(str::to_string).collect(),
                 key: read("key.txt"),
                 agent: read("agent.txt"),
+                hook: serde_json::from_str(&read("hook.json")).ok(),
             });
         } else if name.starts_with("judge-") {
             judges.push(std::fs::read_to_string(e.path()).unwrap());
@@ -1031,7 +1035,13 @@ async fn with_no_login_shell_to_ask_a_run_starts_with_who_the_person_is_and_litt
             .filter(|n| {
                 !matches!(
                     *n,
-                    "PWD" | "OLDPWD" | "SHLVL" | "_" | "TMPDIR" | "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+                    "PWD"
+                        | "OLDPWD"
+                        | "SHLVL"
+                        | "_"
+                        | "TMPDIR"
+                        | "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+                        | "KELVE_CHECK_RUN"
                 ) && !n.starts_with("LC_")
                     && !n.starts_with("__")
             })
@@ -2154,4 +2164,75 @@ async fn a_stopped_check_of_another_agent_says_its_stopping_too() {
         kelve_server::skill_checks::stop(&a, &skill).await.unwrap();
     })
     .await;
+}
+
+/// Each family's agent, with kelve's hook in its own settings, as the
+/// person installed it: a check's run with the part gets it from kelve's
+/// hook, as their own sessions get their skills, never as a skill of its
+/// own in the copy; the run without gets the same hook, saying nothing; and
+/// the verdict says the hook gave it, never that it loaded.
+#[tokio::test]
+async fn with_kelves_hook_a_run_gets_the_part_the_way_a_session_does_in_either_family() {
+    for agent in [
+        kelve_core::hook::Agent::Claude,
+        kelve_core::hook::Agent::Codex,
+    ] {
+        let app = match agent {
+            kelve_core::hook::Agent::Codex => with_codex().await,
+            _ => with_rust().await,
+        };
+        kelve_server::hooks::set(agent, true, &app.config.agents_home, &app.config.claude_dir)
+            .unwrap();
+        past_tasks(&app, 6).await;
+        check(&app, "Errors are one enum").await.unwrap();
+        let seen = checks(&app, the_enum(), "follows", "enum").await;
+        assert_eq!(
+            seen.checks,
+            ["pair", "pair", "pair", "pair"],
+            "{}",
+            agent.name()
+        );
+        let pairs = seen.pairs(&named(&app).await);
+        assert_eq!(pairs.len(), 4);
+        for (with, without) in &pairs {
+            // Nothing in either copy's skills folder; the same hook, the
+            // part only in what it gives the run with it.
+            assert!(with.project.is_empty() && without.project.is_empty());
+            let given = with.hook.as_ref().expect("the hook's file");
+            let text = given["text"].as_str().unwrap();
+            assert_eq!(given["kind"], "rust");
+            assert!(text.starts_with("kelve: the person's own skills"), "{text}");
+            assert!(
+                text.contains("# Rust\n\n## How you like it\n\n### Errors are one enum"),
+                "{text}"
+            );
+            assert!(!text.contains("Never unwrap"), "the part alone: {text}");
+            assert_eq!(
+                without.hook.as_ref().expect("the same hook")["text"],
+                "",
+                "{}",
+                agent.name()
+            );
+            assert_eq!(with.personal, without.personal);
+        }
+        let mut conn = app.db.acquire().await.unwrap();
+        let routes: Vec<Option<String>> = sqlx::query_scalar("select route from checks")
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap();
+        drop(conn);
+        assert!(
+            routes.iter().all(|r| r.as_deref() == Some("hook")),
+            "{routes:?}"
+        );
+        let v = part(&one(&app).await, "Errors are one enum")
+            .verdict
+            .clone()
+            .unwrap();
+        assert_eq!(v.verdict, CheckVerdict::Changes);
+        assert_eq!(
+            v.used.as_deref(),
+            Some("kelve’s hook gave it the part in every run with it (4).")
+        );
+    }
 }
