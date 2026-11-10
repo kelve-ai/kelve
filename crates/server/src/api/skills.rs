@@ -9,9 +9,9 @@ use axum::extract::{Path, State};
 use kelve_core::skills::compare::{split_part, wording_problem};
 use kelve_core::skills::{self as core_skills, PartKey, SectionKind, Skill, SkillKind, WorkKind};
 use kelve_core::views::{
-    CheckProgress, CheckRun, PartCheck, PartEvidence, PartFailed, PartReal, PartSource,
-    ServerEvent, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillSectionView, SkillView,
-    SkillsView, SuggestedItem, SuggestedSkill, WaitingPart,
+    CheckProgress, CheckRun, PartCheck, PartEvidence, PartReal, PartSource, ServerEvent,
+    SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillSectionView, SkillView, SkillsView,
+    SuggestedItem, SuggestedSkill, WaitingPart,
 };
 use kelve_store::{candidates, checking, skills as kept};
 use serde::Deserialize;
@@ -222,21 +222,6 @@ async fn sections_of(
                 }
                 _ => None,
             };
-            let failed = match row {
-                Some(r) if check == PartCheck::Failed => {
-                    let what = checking::failures(&mut conn, r.id)
-                        .await?
-                        .into_iter()
-                        .map(|(notes, _)| notes)
-                        .find(|n| !n.is_empty())
-                        .unwrap_or_else(|| "Your agent still didn’t do what it says.".into());
-                    r.wording.clone().map(|wording| PartFailed {
-                        what: format!("{what} Clearer wording:"),
-                        wording,
-                    })
-                }
-                _ => None,
-            };
             let mut evidence = Vec::new();
             if let Some(r) = row {
                 let found = candidates::evidence_for_part(&mut conn, r.id).await?;
@@ -298,7 +283,6 @@ async fn sections_of(
                     _ => row.and_then(|r| r.note.clone()).unwrap_or_default(),
                 },
                 progress,
-                failed,
                 held: u32::try_from(held_n).unwrap_or(u32::MAX),
                 missed: u32::try_from(missed_n).unwrap_or(u32::MAX),
                 real: row
@@ -517,8 +501,8 @@ pub async fn create(
 pub struct PartIn {
     /// The part's key, as the page has it.
     pub key: String,
-    /// `keep` (keep it anyway), `unkeep`, `wording` (use the agent's
-    /// clearer wording), `own` (the person's own words) or `remove`.
+    /// `keep` (keep it anyway), `unkeep`, `own` (the person's own words) or
+    /// `remove`. Nothing rewrites a part but the person.
     pub act: String,
     /// For `own`: the part as they wrote it, its `###` heading first.
     pub markdown: Option<String>,
@@ -575,19 +559,6 @@ pub async fn part(
                 after: None,
             }));
         }
-        "wording" => {
-            let wording = row
-                .wording
-                .clone()
-                .filter(|_| row.state == "failed")
-                .ok_or_else(|| ApiError::conflict("There’s no clearer wording for that part."))?;
-            let (heading, body) = split_part(&wording)
-                .ok_or_else(|| ApiError::conflict("There’s no clearer wording for that part."))?;
-            parsed
-                .replace_part(&row.heading, &heading, body)
-                .map_err(|e| ApiError::bad_request(e.to_string()))?;
-            format!("{title} has the clearer wording.")
-        }
         "own" => {
             let markdown = input.markdown.unwrap_or_default();
             wording_problem(&markdown).map_err(ApiError::bad_request)?;
@@ -609,7 +580,7 @@ pub async fn part(
         }
         _ => {
             return Err(ApiError::bad_request(
-                "kelve can keep a part, use another wording for it, or take it out.",
+                "kelve can keep a part, take your own words for it, or take it out.",
             ));
         }
     };

@@ -10,7 +10,7 @@ Everyone gets the same agent. What one person knows that it doesn't is what make
 2. **kelve catches what you know that your agent didn't:** what you correct while it works, what you change after it hands over, and the calls it made that nothing told it how to make.
 3. **A debrief** says what your agent did, in a few sentences that lead to the code, then goes through how it went about it: what you corrected, and each choice it made, one at a time, with its question for you. What you teach goes into your skills, in your own words, and nothing else does.
 4. **Your skills are updated.** They're standard skill files, private to you, and every agent you use gets them.
-5. **Each part is checked.** A part that changes nothing is dropped, and one your agent still gets wrong is reworded.
+5. **Each part is checked.** A part that changes nothing twice is no longer sent, and one your agent still gets wrong gets one question for you: nothing rewrites a part but you.
 6. **kelve puts it to the test.** It runs your agent with your skills against a standard agent. You see the gain on your own work, and you can get a verified score to share.
 
 People don't do this to understand their agent's work. They do it because it makes their agent better, and because they can show it. Understanding is still there: to make a skill better, you have to know more. The debrief and the research behind it are how you get there.
@@ -51,10 +51,11 @@ What you correct and what you change each become a **candidate**: one proposed l
 
 **One question at the hand-over** (round two: boards LoopHandOver, LoopGoDeeper and PartHintsAsk; `core::questions`, `server::teach`, `server::under_part`, `server::results`). Your agent writes a debrief as it hands each piece of work over, as below, and kelve asks you one question from it, the one that matters most, on a page of its own (`#/q/<debrief>`), and nothing else:
 
-- **What the question is about.** Where you corrected your agent while it worked, the question is about that, and its draft starts from your own words. With no correction, it's about the agent's most consequential choice, drafted from the reason it gave. Trivial work, a rename or a typo, gets no question, and kelve says nothing.
+- **What the question is about.** Where you corrected your agent while it worked, the question is about that, and its draft starts from your own words. With no correction, it's about the agent's most consequential choice, drafted from the reason it gave.
+- **The draft is the shape of a part that changes what an agent does.** Most people take it, so it says the specific thing to do, naming the language's, its libraries' or its tools' own thing where there is one (a crate, a command, a type, a flag, a value such as an exit code); when that applies, with its exception, in the same sentence; and why, in a clause. A correction reads "Don't X; do Y, because Z", from your words. The why is only ever yours, or the reason your agent really had: when there's neither, it's left out, never made up. Naming the specific thing, and a rule that says its own exception, are what's been measured to change what an agent does; vague rules, and ones that say what it already does, change nothing. Trivial work, a rename or a typo, gets no question, and kelve says nothing.
 - **The page.** What the agent did, in its own words and ink, its phrases leading to its lines, which open beside it; the question, in italics, kelve's and never saved; and the agent's draft of your answer, faint under the caret. **Tab** takes the draft, typing writes your own, and **↵** ends it. **Skip**, beside those keys, lets the question go, by a click or its own key, **S**: with Option on a Mac, or Alt elsewhere, while you're writing, where a letter alone is a letter. The header steps aside, with one quiet way back: **Home**, Esc. Esc closes the code first when it's open beside the question, and otherwise goes home; it never lets a question go, so the question is there when you come back.
 - **The answer becomes a part** of the right skill at once: the agent's heading, in its ink, over your answer as you wrote it or took it. Its check starts by itself, kelve running it once the jobs session says what to look for, and the page says how it's going ("Checking it now: 1 of 4 past tasks redone").
-- **One question under a part.** When kelve's own checks find the answer left hanging ("…because") or too short to act on, it asks one question under the part, and your agent drafts the answer, a small `question` job; the answer is the part's next paragraph, and the check starts once it's settled. On the skills page, a part a check found changed nothing, or that wasn't followed, has one question under it too: for a part about code with no example, "What does it look like in code?"; else the agent's, from what the check found. Nothing rewrites the part, and there's one question a part.
+- **One question under a part.** When kelve's own checks find the answer left hanging ("…because"), too short to act on, or, in a skill for a kind of code, naming nothing for your agent to use or do (no code, and no library, command, type, flag or value), it asks one question under the part, in that order: for the last, "What exactly should your agent use, or do? A part that names it usually changes what your agent does." How you work and skills for words are never asked that. It's a nudge, never a gate: Skip it, and the part stands as you wrote it and is checked as before. kelve tells a name from a word by how it's written: in code, with a capital mid-sentence, in capitals, or said to be a crate or a command ("the clap derive"); a name written as a plain word ("use thiserror") reads as a word, so put it in a code span. Your answer under a part is held to the skill's 150 lines, like any addition. and your agent drafts the answer, a small `question` job; the answer is the part's next paragraph, and the check starts once it's settled. On the skills page, a part a check found changed nothing, or that wasn't followed, has one question under it too: for a part about code with no example, "What does it look like in code?"; else the agent's, from what the check found. Nothing rewrites the part, and there's one question a part.
 - **One more?** **↵** brings the next question most worth teaching, from any pile, never a list. Stopping, by going home with Esc or by leaving, leaves nothing counted.
 - **Going deeper** in a skill (home's **Teach Rust ↵**, or the skills page) is the same page, its pile a question at a time.
 - **Which question next** is in plain code (`core::questions`): questions for a skill that can be checked and scored before How you work's, whatever they're from; then what you corrected first, in your own words; then choices that recur across tasks or touch the most code; then areas with a verified benchmark; then the newer. So home's top line, and One more, come to How you work only when no other skill has a question waiting. A question drops out when the code it's about has changed or gone, when a part already covers it, once it's been let go twice, or after two weeks unseen; near-duplicates in different pieces of work are one.
@@ -176,8 +177,8 @@ When a download fails because of the network or the server, fetch now
 - rests on: Exponential backoff
 - skill: rust
 - ask: When does a retry crate earn its place over a loop by hand?
-- draft: By hand while it's a few lines and a fixed number of tries; a crate once it needs jitter or a cap.
-- heading: Crates or code by hand
+- draft: Write a retry as a loop by hand while it's a fixed number of tries, and use the `backoff` crate once it needs jitter or a cap on the total wait, because by then the loop is longer than the call.
+- heading: Retry by hand until it needs jitter
 - section: How you like it
 
 **I wrote the waiting by hand**, [20 lines](src/retry.rs:12-30), rather than add
@@ -188,14 +189,14 @@ When a download fails because of the network or the server, fetch now
 - rests on: HTTP status codes, Idempotence
 - skill: rust
 - ask: Which failures are worth trying again?
-- draft: Timeouts and server errors; a 4xx won't change by asking again, except a 429.
-- heading: Which failures to retry
+- draft: Don't retry a 4xx, except a 429 after the wait its `Retry-After` gives; retry timeouts and 5xx, because only those can pass next time.
+- heading: Don't retry a 4xx; retry timeouts and 5xx
 - section: Watch out for
 
 **Timeouts and server errors often clear up by themselves.** A 4xx
 [means the request itself is wrong](src/fetch.rs:59-66), but a 429 means the server is busy.
 
-The question and the heading are about a habit that holds in any project in that kind of work: kelve sends back a choice whose `ask` or `heading` names a type, function or constant the change defines, one of its files, a number its code writes, or the project's own name (`core::own`), with what to fix. What was done here goes in the why. A choice that would start a skill the person hasn't got gives `about:`, what it's for, starting "Use when".
+The question and the heading are about a habit that holds in any project in that kind of work: kelve sends back a choice whose `ask` or `heading` names a type, function or constant the change defines, one of its files, a number its code writes, or the project's own name (`core::own`), with what to fix. The language's, its libraries' and its tools' own names and values are wanted, there and in the draft: a crate, `Cargo.toml`, `--locked`, exit 64, HTTP 429, SHA-256. The heading is the rule, in at most 90 characters, the one limit for a heading wherever one is written or checked; it may say what not to do ("Don't unwrap in library code"), but never answer the agent ("No, use walkdir", "Don't do that"). What was done here goes in the why. A choice that would start a skill the person hasn't got gives `about:`, what it's for, starting "Use when".
 
 ## What it used from your skills
 
@@ -220,7 +221,8 @@ The question and the heading are about a habit that holds in any project in that
 - **kelve turns the fields into the page,** and never shows them as a list.
 - **kelve checks the file before it shows it:**
   - every choice's lines exist in the change;
-  - every choice has an `ask` and a `draft` of the person's likely answer, at most 50 words: from their own words when they corrected the agent, else from the reason it gave;
+  - every choice has an `ask` and a `draft` of the person's likely answer, at most 50 words: from their own words when they corrected the agent, else from the reason it gave, in the shape above;
+  - every choice's `heading` is at most 90 characters;
   - every phrase's link is to a file the change touched;
   - the markdown uses only headings, paragraphs, lists, tables, code, bold, italics, code spans, links to sources, and the phrase links and `[[names]]` above.
 
@@ -335,7 +337,7 @@ Change the code itself. Never add #[allow] to make a warning go away.
 - **They're yours.** The files are the source of truth. You can edit them, and kelve rereads them.
 - **They're private.** They go nowhere but your agents, and, only when you ask for a verified score, kelve's hosted service for that run.
 
-**The skills page** lists skills by name, in one list: a skill can be called anything, and the agent finds it by what it says it's for. One way to edit: the skill is always editable in place, as live markdown, its title and what it's for included, and saved as you type; what's wrong is said in a sentence, and nothing's saved till it's right. Beside each part's `###` line, in the margin, is its state and what its check found; what needs you, such as clearer wording a check found, is above it. A part that does nothing, you delete, as you'd delete any line. One **Check**, for the skill's new parts.
+**The skills page** lists skills by name, in one list: a skill can be called anything, and the agent finds it by what it says it's for. One way to edit: the skill is always editable in place, as live markdown, its title and what it's for included, and saved as you type; what's wrong is said in a sentence, and nothing's saved till it's right. Beside each part's `###` line, in the margin, is its state and what its check found; what needs you, such as something you taught that goes against a part, is above it. A part that does nothing, you delete, as you'd delete any line. One **Check**, for the skill's new parts.
 
 #### What makes a part worth keeping
 
@@ -349,7 +351,7 @@ Everything else is dead weight. It costs reading, and it crowds out the parts th
 - **It comes from you.** Skills an agent writes for itself, from what it already believes, make it worse. Every part is what you taught, in your own words: the `learn` job gives it only a heading and a place. From a correction or an edit, it phrases a draft for you to teach as it stands or leave. It never adds what it thinks is good practice.
 - **It's general, not a copy of one piece of work.** No paths, names or values from the work it came from. Templates with fixed paths override the task in front of the agent and make it worse. An example from your code is fine, shown as an example.
 - **It has three pieces:**
-  - a `###` heading that is the rule itself;
+  - a `###` heading that is the rule itself, in at most 90 characters, saying what to do or what not to do;
   - a sentence or two on why, because an agent that knows why applies a rule in cases the rule didn't name;
   - an example, only where the words aren't enough.
 

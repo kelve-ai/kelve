@@ -1,7 +1,7 @@
 //! One question under a part (board PartHintsAsk). On the question page, as
 //! an answer becomes a part, kelve's own checks find it left hanging, too
-//! short, or about code with no code in it, and ask the one question that
-//! would make it hold; on the skills page, a check found a part changed
+//! short, or about code and naming nothing to use or do, and ask the one
+//! question that would make it hold; on the skills page, a check found a part changed
 //! nothing, or wasn't followed. Either way the person's agent drafts the
 //! answer, a small `question` job for the jobs session, and writes the
 //! question too when kelve's checks have none. The question is kelve's,
@@ -152,8 +152,10 @@ pub async fn for_checked(
                 .and_then(|d| Skill::parse(&d.text).part(heading))
                 .map(|p| p.body)
                 .unwrap_or_default();
-            match kelve_core::questions::of_part(&body, skill) {
-                Some((Reason::Example, q)) => (Reason::Example, q),
+            match kelve_core::questions::of_part(heading, &body, skill) {
+                Some((Reason::Example | Reason::Vague, _)) => {
+                    (Reason::Example, Reason::Example.asked().to_string())
+                }
                 _ => (Reason::Nothing, Reason::Nothing.asked().to_string()),
             }
         }
@@ -404,6 +406,14 @@ pub async fn answer(app: &Shared, a: &AnswerIn) -> ApiResult<AnsweredView> {
     parsed
         .replace_part(&part.heading, &part.heading, &body)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    // Held to the skill's limit, as every addition is: the question waits.
+    if parsed.lines() > skills::MOST_LINES {
+        return Err(ApiError::conflict(format!(
+            "That would take the {} skill past {} lines, so kelve left it as it is. Shorten your answer, or take out a part that makes no difference, then answer again.",
+            q.skill,
+            skills::MOST_LINES
+        )));
+    }
     crate::skills_home::write(&dir_of(app, &q.root), &q.skill, &parsed.write())
         .map_err(ApiError::internal)?;
     crate::skills_sync::sync_skill(app, &q.root, &q.skill).await?;

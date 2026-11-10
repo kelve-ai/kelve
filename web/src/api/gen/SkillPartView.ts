@@ -3,7 +3,6 @@ import type { CheckProgress } from "./CheckProgress";
 import type { PartAskView } from "./PartAskView";
 import type { PartCheck } from "./PartCheck";
 import type { PartEvidence } from "./PartEvidence";
-import type { PartFailed } from "./PartFailed";
 import type { PartReal } from "./PartReal";
 import type { PartVerdict } from "./PartVerdict";
 
@@ -41,10 +40,6 @@ hint: string,
  * While it's checked: how many past tasks are redone, of how many.
  */
 progress: CheckProgress | null, 
-/**
- * When it failed: what happened, and clearer words from the agent.
- */
-failed: PartFailed | null, 
 /**
  * How often the agent followed it in real work, as debriefs said, and
  * how often it didn't.

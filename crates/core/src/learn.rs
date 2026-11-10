@@ -18,8 +18,6 @@ use crate::text::re;
 /// The longest message read for a correction, in characters: a long one is
 /// a request, not a correction.
 pub const MOST_CORRECTION: usize = 600;
-/// The longest heading a part has, in characters.
-pub const MOST_HEADING: usize = 120;
 /// The longest body a part has, in characters.
 pub const MOST_BODY: usize = 1_500;
 /// The most parts one answer adds.
@@ -527,11 +525,6 @@ fn part_problem(what: &str, heading: &str, body: &str) -> Option<String> {
             "{what} has no heading: give the rule itself, in a few words."
         ));
     }
-    if heading.chars().count() > MOST_HEADING {
-        return Some(format!(
-            "{what}'s heading is longer than {MOST_HEADING} characters: say the rule in a few words, and why in its body."
-        ));
-    }
     if heading.contains('\n') {
         return Some(format!("{what}'s heading is more than one line."));
     }
@@ -564,8 +557,12 @@ fn part_problem(what: &str, heading: &str, body: &str) -> Option<String> {
 /// Reads the learn job's answer, against the skills it was given whole:
 /// what to add and where, or every problem, as sentences the agent can act
 /// on. Every skill named must be one given, and every part named must be in
-/// it, as written.
-pub fn read(value: &Value, given: &[Given<'_>]) -> Result<Learned, Vec<String>> {
+/// it, as written. From what the person said while an agent worked
+/// (`said`), an addition's body is their message, exactly as they said it,
+/// which kelve keeps as the start of the rule whatever the agent hands in:
+/// it opens as corrections do ("No, …", "Don't …"), so only its heading is
+/// held to being the rule.
+pub fn read(value: &Value, given: &[Given<'_>], said: bool) -> Result<Learned, Vec<String>> {
     let mut problems = Vec::new();
     if !value.is_object() {
         return Err(vec![
@@ -616,10 +613,13 @@ pub fn read(value: &Value, given: &[Given<'_>]) -> Result<Learned, Vec<String>> 
             continue;
         };
         let evidence = text(a, "evidence");
-        problems.extend(
-            part_problem(&what, &heading, &body)
-                .or_else(|| gate::part_problem(&what, &heading, &body, &evidence)),
-        );
+        problems.extend(part_problem(&what, &heading, &body).or_else(|| {
+            if said {
+                gate::heading_problem(&what, &heading)
+            } else {
+                gate::part_problem(&what, &heading, &body, &evidence)
+            }
+        }));
         if skill.part(&heading).is_some() {
             problems.push(format!(
                 "{what}: {name} already has a part “{heading}”. Say so under same, or under disagrees if it says otherwise."
@@ -939,7 +939,7 @@ Every way a function can fail is a variant.
             "same": [{ "skill": "rust", "part": "Errors are one enum, with a message for each", "evidence": "Kept the enum." }],
             "disagrees": [],
         });
-        let learned = read(&good, &given).unwrap();
+        let learned = read(&good, &given, false).unwrap();
         assert_eq!(learned.additions.len(), 1);
         assert_eq!(learned.same.len(), 1);
         let bad = json!({
@@ -951,16 +951,61 @@ Every way a function can fail is a variant.
             "same": [{ "skill": "rust", "part": "No such part", "evidence": "" }],
             "disagrees": [],
         });
-        let problems = read(&bad, &given).unwrap_err();
+        let problems = read(&bad, &given, false).unwrap_err();
         assert_eq!(problems.len(), 3, "{problems:?}");
         assert!(problems[0].contains("Use one of: rust"), "{problems:?}");
         assert!(
             read(
                 &json!({"additions": [], "same": [], "disagrees": []}),
-                &given
+                &given,
+                false
             )
             .unwrap()
             .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_corrections_body_is_the_persons_message_as_they_said_it() {
+        let given = [Given {
+            name: "rust",
+            text: RUST,
+        }];
+        // As the instructions ask: the message itself, opening as
+        // corrections do.
+        let answer = |heading: &str, body: &str| {
+            json!({
+                "additions": [{
+                    "skill": "rust", "section": "watchOutFor",
+                    "heading": heading,
+                    "body": body,
+                    "evidence": body,
+                }],
+                "same": [], "disagrees": [],
+            })
+        };
+        for body in [
+            "no, use walkdir",
+            "don't unwrap in library code, return the error",
+            "I said exit 2 for bad arguments",
+        ] {
+            let a = answer("Walk folders with walkdir", body);
+            assert!(read(&a, &given, true).is_ok(), "{body}");
+            // From an edit or a debrief, the body is the why, and isn't.
+            assert!(read(&a, &given, false).is_err(), "{body}");
+        }
+        // The heading is the rule on either path.
+        assert!(read(&answer("No, use walkdir", "no, use walkdir"), &given, true).is_err());
+        assert!(
+            read(
+                &answer(
+                    "Don't unwrap in library code",
+                    "don't unwrap in library code"
+                ),
+                &given,
+                true
+            )
+            .is_ok()
         );
     }
 
@@ -982,8 +1027,13 @@ Every way a function can fail is a variant.
             })
         };
         let sound = "---\nname: retrying-network-calls\ndescription: Retrying network calls. Use when a network call can fail.\n---\n\n# Retrying network calls\n\n## Steps\n\n### Retry only what might pass next time\nTimeouts and 5xx, never 4xx.\n";
-        assert!(read(&answer(sound), &given).unwrap().new_skill.is_some());
+        assert!(
+            read(&answer(sound), &given, false)
+                .unwrap()
+                .new_skill
+                .is_some()
+        );
         let empty = "---\nname: retrying-network-calls\ndescription: Use when a network call can fail.\n---\n\n# Retrying\n";
-        assert!(read(&answer(empty), &given).is_err());
+        assert!(read(&answer(empty), &given, false).is_err());
     }
 }

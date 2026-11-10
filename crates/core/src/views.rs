@@ -704,8 +704,6 @@ pub struct SkillPartView {
     pub hint: String,
     /// While it's checked: how many past tasks are redone, of how many.
     pub progress: Option<CheckProgress>,
-    /// When it failed: what happened, and clearer words from the agent.
-    pub failed: Option<PartFailed>,
     /// How often the agent followed it in real work, as debriefs said, and
     /// how often it didn't.
     pub held: u32,
@@ -775,17 +773,6 @@ impl PartReal {
 pub struct CheckProgress {
     pub done: u32,
     pub of: u32,
-}
-
-/// What a failed check found.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct PartFailed {
-    /// What happened, in markdown.
-    pub what: String,
-    /// The part in clearer words, from the agent, in markdown.
-    pub wording: String,
 }
 
 /// What a check of a part found, in the person's words: whether the part

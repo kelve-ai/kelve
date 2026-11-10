@@ -34,7 +34,7 @@ const WALK = (): QuestionView => ({
   work: 'skills from every folder', project: 'kelve', at: at('14:40'), recurs: 1,
   context: 'I listed `.kelve/skills` with [a function that calls itself over `read_dir`](src/skills.rs:88-100). You stopped me and said to use `walkdir`.',
   question: 'How should I walk a folder?',
-  draft: 'With `walkdir` and a `max_depth`, never a function that calls itself over `read_dir`.',
+  draft: 'Don’t recurse over `read_dir` by hand; use `walkdir`, with a `max_depth` when only the top levels matter.',
   heading: 'Walk folders with walkdir', section: 'watchOutFor', firstSkill: false,
 })
 
@@ -44,8 +44,8 @@ const RETRY = (): QuestionView => ({
   work: 'retry failed downloads', project: 'fetch', at: at('16:05'), recurs: 1,
   context: 'I wrote the retry in `fetch.rs` [by hand](src/retry.rs:26-31): three tries, doubling the wait. I didn’t add the backoff crate, because the loop is 12 lines.',
   question: 'When should a retry be a loop by hand, and when a crate?',
-  draft: 'By hand while it’s a few lines and a fixed number of tries. A crate once it needs jitter or a cap on the total wait.',
-  heading: 'Retries by hand or from a crate', section: 'howYouLikeIt', firstSkill: false,
+  draft: 'Write a retry as a loop by hand while it’s a fixed number of tries, and use the `backoff` crate once it needs jitter or a cap on the total wait, because by then the loop is longer than the call.',
+  heading: 'Retry by hand until it needs jitter', section: 'howYouLikeIt', firstSkill: false,
 })
 
 /** One more, from another pile (board LoopHandOver, One more). */
@@ -54,7 +54,7 @@ const INDEX = (): QuestionView => ({
   work: 'the jobs table', project: 'kelve', at: at('17:10', 1), recurs: 1,
   context: 'I added the index [in the migration](src/retry.rs:26-31), beside the table, named for the query that needs it.',
   question: 'Where should an index go: in the query, or in the migration?',
-  draft: 'In the migration, beside the table, named for the query that needs it.',
+  draft: 'Put `CREATE INDEX` in the migration, beside its table, named for the query that needs it, never in the code that runs the query.',
   heading: 'Indexes live in migrations', section: 'howYouLikeIt', firstSkill: false,
 })
 
@@ -64,7 +64,7 @@ const ERRORS = (): QuestionView => ({
   work: 'graph errors', project: 'kelve-graph', at: at('11:20', 2), recurs: 1,
   context: 'I returned `anyhow::Error` from `graph-api`. You said a library should say what went wrong in its own type.',
   question: 'Should a library crate’s errors be `anyhow`, or an enum of its own?',
-  draft: 'An enum of its own, with a variant a cause. `anyhow` is for binaries.',
+  draft: 'Don’t return `anyhow::Error` from a library crate; give it an enum of its own, a variant a cause, because it should say what went wrong. `anyhow` is for binaries.',
   heading: 'A library crate’s errors are its own enum', section: 'watchOutFor', firstSkill: false,
 })
 
@@ -74,7 +74,7 @@ const BLOCKING = (): QuestionView => ({
   work: 'reading skills', project: 'kelve', at: at('10:05', 1), recurs: 5,
   context: 'I read skill files straight on the runtime in 3 of them, and moved the walk into `spawn_blocking` in 2.',
   question: 'When should blocking file work leave the async runtime?',
-  draft: 'When it walks a folder, in `spawn_blocking`. One file read is fine on the runtime.',
+  draft: 'Walk a folder in `spawn_blocking`, because it holds the thread the runtime needs; one file read is fine on the runtime.',
   heading: 'Blocking file work in spawn_blocking', section: 'howYouLikeIt', firstSkill: false,
 })
 
@@ -205,7 +205,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
     case 'asked-found': {
       const short = 'Use `walkdir`.'
       const question = 'When does it apply? A part that says when, and why, usually changes what your agent does.'
-      const ask: PartAskView = { id: 3, question, draft: 'When a walk goes more than one level down. For one level, `read_dir` is fine.', drafting: false }
+      const ask: PartAskView = { id: 3, question, draft: 'Only when a walk goes more than one level down; for one level, `read_dir` is fine.', drafting: false }
       const asked = 'does walkdir follow links'
       return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, short, 0, ask), taken: false }], phase: 'more', answer: { text: `When a walk goes more than one level down.\n? ${asked}\n`, taken: false, looks: [looked(asked, 'found')] } }
     }
@@ -215,7 +215,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
       const question = 'When does it apply? A part that says when, and why, usually changes what your agent does.'
       const ask: PartAskView = as === 'asked'
         ? { id: 3, question, draft: null, drafting: true }
-        : { id: 3, question, draft: 'When a walk goes more than one level down. For one level, `read_dir` is fine.', drafting: false }
+        : { id: 3, question, draft: 'Only when a walk goes more than one level down; for one level, `read_dir` is fine.', drafting: false }
       return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, short, 0, ask), taken: false }], phase: 'more', answer: null }
     }
     default:

@@ -10,19 +10,62 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::skills::normalise;
+use crate::skills::{MOST_HEADING, normalise};
 use crate::text::re;
 
-/// The longest heading that's a rule in a few words, in characters.
-pub const MOST_RULE: usize = 90;
-
-/// What a heading starts with when it's the person's message, or an answer
-/// to it, rather than the rule.
+/// What a text starts with when it's said to the agent, or an answer to it,
+/// rather than a rule: "No, use walkdir", "Nope", "Yes, and say so", "I
+/// said exit 1", "Actually, a loop". "No secrets in logs" and "Wait for the
+/// lock" are rules, so a "no" or a "wait" counts only as a reply's opening.
 static SAID: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r"(?i)^(?:no|nope|yes|yeah|don'?t|do\s+not|they\s+said|you\s+said|i\s+said|the\s+person\s+said)\b",
-    )
+    re(r"(?ix)
+        ^(?:
+            (?:no|actually|wait|hmm|ok|okay)\s*(?:[,.!:;—–]|$)
+          | no\s+(?:i|you|we|that|this|not|just|please)\b
+          | (?:nope|yes|yeah|yep)\b
+          | (?:they|you|i|the\s+person|as\s+i|like\s+i)\s+said\b
+        )
+        ")
 });
+
+/// A rule that says what not to do: "Don't unwrap in library code", "Never
+/// log a token". What follows is the rule's own words.
+static NOT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(?:don['’]?t|do\s+not|never)\b"));
+
+/// Words that point back at what was just done, which a rule never needs:
+/// "Don't do that", "Do not do this", "Never do it again".
+const BACK: [&str; 8] = [
+    "that", "this", "it", "them", "those", "these", "again", "so",
+];
+
+/// The most words after "Don't" in a reply that points back at what was
+/// just done; a rule that says what not to do names it, in more.
+const MOST_BACK_WORDS: usize = 4;
+
+/// How a text opens when it's said to the agent, or an answer to it, not a
+/// rule: "No,", "I said", or a "Don't" that names nothing but what was just
+/// done ("Don't do that"). None when it reads as a rule, "Don't" or not.
+pub fn said(text: &str) -> Option<String> {
+    let text = text.trim();
+    if let Some(m) = SAID.find(text) {
+        let opening = m
+            .as_str()
+            .trim_end_matches([',', '.', '!', ':', ';', '—', '–', ' ']);
+        return Some(opening.to_string());
+    }
+    let m = NOT.find(text)?;
+    let rest: Vec<String> = text[m.end()..]
+        .split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’')
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let points_back =
+        rest.len() <= MOST_BACK_WORDS && rest.iter().any(|w| BACK.contains(&w.as_str()));
+    (rest.is_empty() || points_back).then(|| {
+        let opening = text.split([',', ';', ':']).next().unwrap_or(text);
+        opening.trim_end_matches(['.', '!', ' ']).to_string()
+    })
+}
 
 /// A path: folders joined by `/` to a file with an extension, a path from
 /// `/`, `~/`, `./` or `../`, or a file with a line after a colon.
@@ -60,15 +103,14 @@ pub fn heading_problem(what: &str, heading: &str) -> Option<String> {
     if heading.is_empty() {
         return None;
     }
-    if let Some(m) = SAID.find(heading) {
+    if let Some(said) = said(heading) {
         return Some(format!(
-            "{what}'s heading starts with “{}”: a heading is the rule itself, in a few words, never what the person said or an answer to them.",
-            m.as_str()
+            "{what}'s heading starts with “{said}”: a heading is the rule itself, in a few words, never what the person said or an answer to them. It may say what not to do, as in “Don't unwrap in library code”."
         ));
     }
-    if heading.chars().count() > MOST_RULE {
+    if heading.chars().count() > MOST_HEADING {
         return Some(format!(
-            "{what}'s heading is longer than {MOST_RULE} characters: say the rule in a few words, and why in its body."
+            "{what}'s heading is longer than {MOST_HEADING} characters: say the rule in a few words, and why in its body."
         ));
     }
     if let Some(how) = tied(heading) {
@@ -99,11 +141,10 @@ pub fn body_problem(what: &str, heading: &str, body: &str, evidence: &str) -> Op
             heading.trim()
         ));
     }
-    if SAID.is_match(body) {
+    if let Some(said) = said(body) {
         return Some(format!(
-            "{what} (“{}”) starts its body with “{}”: that's evidence, which has its own field. The body says why the rule holds.",
-            heading.trim(),
-            SAID.find(body).map_or("", |m| m.as_str())
+            "{what} (“{}”) starts its body with “{said}”: that's evidence, which has its own field. The body says why the rule holds.",
+            heading.trim()
         ));
     }
     if !e.is_empty() && b == e {
@@ -145,16 +186,7 @@ mod tests {
             ),
             None
         );
-        for said in [
-            "No, open the breaker after five failures in a row, not three",
-            "Don't retry a 404",
-            "Yes, and say so in the error",
-            "They said to stop after three",
-            "nope",
-        ] {
-            let p = heading_problem("Addition 1", said).unwrap_or_default();
-            assert!(p.contains("never what the person said"), "{said}: {p}");
-        }
+        assert_eq!(heading_problem("Addition 1", "Don't do that"), Some("Addition 1's heading starts with “Don't do that”: a heading is the rule itself, in a few words, never what the person said or an answer to them. It may say what not to do, as in “Don't unwrap in library code”.".into()));
         let long = "A ".repeat(50);
         assert!(
             heading_problem("Addition 1", &long)
@@ -179,6 +211,66 @@ mod tests {
             "Tests run in about 1.5 seconds",
         ] {
             assert_eq!(heading_problem("Addition 1", fine), None, "{fine}");
+        }
+    }
+
+    #[test]
+    fn a_rule_may_say_what_not_to_do_and_a_reply_is_never_a_rule() {
+        for rule in [
+            "Don't unwrap in library code",
+            "Don’t unwrap in library code",
+            "Do not commit generated files",
+            "Never log a token, even masked",
+            "Don't retry a 4xx; retry timeouts and 5xx",
+            "Don't hold a std Mutex guard across .await",
+            "Never take a String for a path; take a PathBuf",
+            "Don't add a dependency for a few lines",
+            "Do not run migrations by hand in tests",
+            "Don't panic",
+            "No unwrap in library code",
+            "No secrets in logs",
+            "Nothing blocking on the async runtime",
+            "Noisy tests fail the build",
+            "Yesterday's runs are kept a week",
+            "Wait for the lock before calling the bank",
+            "OK to unwrap in tests",
+            "Bad arguments exit 2, the tool's own failures exit 1",
+            "Walk folders with walkdir",
+        ] {
+            assert_eq!(said(rule), None, "{rule}");
+            assert_eq!(heading_problem("Addition 1", rule), None, "{rule}");
+        }
+        for (reply, opening) in [
+            ("No, use walkdir", "No"),
+            (
+                "no, open the breaker after five failures in a row, not three",
+                "no",
+            ),
+            ("No", "No"),
+            ("No that's wrong", "No that"),
+            ("Nope", "Nope"),
+            ("nope, exit 1", "nope"),
+            ("Yes, and say so in the error", "Yes"),
+            ("Yeah that's fine", "Yeah"),
+            ("They said to stop after three", "They said"),
+            ("I said exit 1", "I said"),
+            ("You said you'd use walkdir", "You said"),
+            ("The person said to use walkdir", "The person said"),
+            ("As I said, walkdir", "As I said"),
+            ("Actually, use a loop", "Actually"),
+            ("Wait, not like that", "Wait"),
+            ("Don't do that", "Don't do that"),
+            ("Do not do this", "Do not do this"),
+            ("Don't do that again", "Don't do that again"),
+            ("Never do that", "Never do that"),
+            ("Don't touch it", "Don't touch it"),
+            ("Don't do that, use walkdir", "Don't do that"),
+            ("Don't!", "Don't"),
+            ("Don’t do this.", "Don’t do this"),
+        ] {
+            assert_eq!(said(reply).as_deref(), Some(opening), "{reply}");
+            let p = heading_problem("Addition 1", reply).unwrap_or_default();
+            assert!(p.contains("never what the person said"), "{reply}: {p}");
         }
     }
 

@@ -46,6 +46,10 @@ pub const MOST_NAME: usize = 64;
 pub const MOST_DESCRIPTION: usize = 1024;
 /// The most sections parts sit under.
 pub const MOST_SECTIONS: usize = 3;
+/// The longest heading a part has, in characters: the rule, in a few words,
+/// with room for what not to do and what to do instead. Wherever a heading
+/// is written or checked, this is its limit.
+pub const MOST_HEADING: usize = 90;
 /// How close two descriptions must be, by `closeness`, for kelve to suggest
 /// adding to the skill that's there rather than making a new one: at least
 /// half their words in common, once common words are left out. A first
@@ -798,6 +802,13 @@ pub fn check(text: &str) -> Vec<String> {
                 part.heading
             ));
         }
+        let long = part.heading.trim().chars().count();
+        if long > MOST_HEADING {
+            out.push(format!(
+                "The heading on line {} is {long} characters, and the most is {MOST_HEADING}. Say the rule in a few words, and why under it.",
+                part.line
+            ));
+        }
     }
     out
 }
@@ -1391,6 +1402,17 @@ Change the code itself. Never add #[allow] to make a warning go away.
                 .iter()
                 .any(|p| p.contains("heading on line 11 is empty")),
             "{found:?}"
+        );
+
+        let rambling = format!(
+            "---\nname: x\ndescription: Use when testing.\n---\n\n# X\n\n## Steps\n### {}\n\nWhy.\n",
+            "Run it ".repeat(14)
+        );
+        assert!(
+            check(&rambling).iter().any(|p| p
+                == "The heading on line 9 is 97 characters, and the most is 90. Say the rule in a few words, and why under it."),
+            "{:?}",
+            check(&rambling)
         );
 
         let untitled = "---\nname: x\ndescription: Use when testing.\n---\n";

@@ -54,8 +54,6 @@ pub const LEAST_WAYS: usize = 2;
 pub const MOST_WAYS: usize = 3;
 /// The most words in a way, outside its link: a line.
 pub const MOST_WAY_WORDS: usize = 18;
-/// The longest heading a choice gives the part it would make, in characters.
-pub const MOST_PART_HEADING: usize = 60;
 /// The most words in a choice's draft answer: a sentence or two.
 pub const MOST_DRAFT_WORDS: usize = 50;
 /// Phrases that fit any work, so say nothing about this one: refused in
@@ -1078,11 +1076,12 @@ fn decision(
             }
             match &heading {
                 None => problems.push(format!(
-                    "{name} has no `- heading:`. Give the heading the part would have in a skill, in a few words that hold in any project: `Locks in async code`."
+                    "{name} has no `- heading:`. Give the heading the part would have in a skill: the rule, in a few words that hold in any project, such as `Don't hold a std Mutex across .await`."
                 )),
-                Some(h) if h.chars().count() > MOST_PART_HEADING => problems.push(format!(
-                    "{name}'s heading is {} characters, and the most is {MOST_PART_HEADING}. Name the habit in a few words.",
-                    h.chars().count()
+                Some(h) if h.chars().count() > crate::skills::MOST_HEADING => problems.push(format!(
+                    "{name}'s heading is {} characters, and the most is {}. Say the rule in a few words.",
+                    h.chars().count(),
+                    crate::skills::MOST_HEADING
                 )),
                 Some(_) => {}
             }

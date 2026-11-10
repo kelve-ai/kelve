@@ -16,7 +16,7 @@ import { EXAMPLE_NEEDS } from './agent'
 import { type ExampleAnswer, looked } from './teach'
 import type { CheckVerdict, PartAskView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
-type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; verdict?: [CheckVerdict, string, string?]; notSent?: boolean; uncheckable?: string; partial?: string; with?: string; ask?: PartAskView; id?: number }
+type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; kept?: boolean; held?: number; real?: string; missed?: string; verdict?: [CheckVerdict, string, string?]; notSent?: boolean; uncheckable?: string; partial?: string; with?: string; ask?: PartAskView; id?: number }
 
 /** The state a verdict leaves a part in, as kelve keeps it. */
 const STATE_OF: Record<CheckVerdict, PartCheck> = { changes: 'works', alreadyDoes: 'noDifference', noClearChange: 'noDifference', notTakenUp: 'failed', worse: 'failed', notEnough: 'notChecked' }
@@ -49,7 +49,6 @@ function skill(id: string, name: string, title: string, intro: string, descripti
         kept: p.kept ?? false,
         hint: p.hint ?? '',
         progress: p.progress ? { done: p.progress[0], of: p.progress[1] } : null,
-        failed: p.failed ? { what: p.failed[0], wording: p.failed[1] } : null,
         held: p.held ?? 0,
         missed: p.missed ? 1 : 0,
         real: p.missed ? { line: `Missed last time, in ${p.missed}`, missed: true } : p.real ? { line: p.real, missed: false } : null,
@@ -294,7 +293,7 @@ function suggested(): SuggestedSkill {
     }
     if (l.startsWith('### ') && at) {
       const md = `${l}\n\n${lines[i + 2]}`
-      at.parts.push({ id: null, key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, failed: null, held: 0, missed: 0, real: null, evidence: [], verdict: null, sent: true, uncheckable: null, ask: null })
+      at.parts.push({ id: null, key: key('retrying-network-calls', md), heading: l.slice(4), markdown: md, line: i + 1, check: 'notChecked', kept: false, hint: '', progress: null, held: 0, missed: 0, real: null, evidence: [], verdict: null, sent: true, uncheckable: null, ask: null })
     }
   })
   return {

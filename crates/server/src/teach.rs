@@ -875,14 +875,17 @@ pub async fn answer(app: &Shared, a: &AnswerIn) -> ApiResult<AnsweredView> {
     .await;
     app.publish(ServerEvent::Skills);
     app.publish(ServerEvent::Debriefs);
-    // kelve's own checks of the part as written: left hanging, or too short
-    // to act on, one question under it; else its check, now. Whether it has
-    // an example is asked only of a part a check found changed nothing, on
-    // the skills page, so the loop stays one question.
-    let asked = match core_questions::of_part(&body, &name).filter(|(r, _)| {
+    // kelve's own checks of the part as written: left hanging, too short to
+    // act on, or, in a skill about code, naming nothing to use or do, one
+    // question under it; else its check, now. Whether it has an example is
+    // asked only of a part a check found changed nothing, on the skills
+    // page, so the loop stays one question.
+    let asked = match core_questions::of_part(&heading, &body, &name).filter(|(r, _)| {
         matches!(
             r,
-            core_questions::Reason::Hanging | core_questions::Reason::Short
+            core_questions::Reason::Hanging
+                | core_questions::Reason::Short
+                | core_questions::Reason::Vague
         )
     }) {
         Some((reason, question)) => {

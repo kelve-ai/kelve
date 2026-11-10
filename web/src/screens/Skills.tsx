@@ -3,7 +3,8 @@
 // always editable in place as live markdown, its title and what it's for
 // included, saved as you type. Beside each part's `###` line, in the margin,
 // its state and what its check found, in the words the question page uses
-// too. What needs you, such as clearer wording a check found, is above it.
+// too. What needs you, such as something you taught that goes against a
+// part, is above it.
 // Checks run unasked, for each new or changed part, never past the week's
 // runs, and not at all when checks are off, which the page says where a
 // check would be offered; the one Check, Check Rust, checks the skill's
@@ -390,7 +391,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
 
   const s = skill.data
   const server = s?.markdown ?? null
-  // The skill changed by something else, such as clearer wording, while
+  // The skill changed by something else, such as an answer under a part, while
   // nothing of yours is waiting to be saved: it shows as it is now.
   useEffect(() => {
     if (server !== null && draft !== null && draft === saved.current && server !== draft) setDraft(null)
@@ -513,13 +514,6 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
     }
     skill.reload()
   }
-  const undoOf = (c: SkillChanged): Said['undo'] =>
-    c.before != null && c.after != null ? () => post(`${at}/undo`, { before: c.before, after: c.after }).then(() => skill.reload()) : undefined
-  const reword = (part: SkillPartView) =>
-    run(async () => {
-      const c = await post<SkillChanged>(`${at}/part`, { key: part.key, act: 'wording' })
-      return { text: c.said, undo: undoOf(c) }
-    })
   const settle = (candidate: number, what: 'use' | 'keep') =>
     run(async () => {
       await post<SkillView>(`${at}/waiting`, { candidate, act: what })
@@ -543,8 +537,8 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
     skill.reload()
   }
 
-  // What needs you, above the skill: what goes against a part, what wouldn't
-  // fit, and clearer wording for a part your agent still didn't follow.
+  // What needs you, above the skill: what goes against a part, and what
+  // wouldn't fit.
   const needs: ReactNode[] = []
   for (const w of s?.waiting ?? []) {
     needs.push(
@@ -558,20 +552,6 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
       </div>,
     )
   }
-  for (const part of parts) {
-    if (part.check !== 'failed' || !part.failed) continue
-    needs.push(
-      <div key={`f${part.key}`} className="sk-need">
-        <p>“{part.heading}”</p>
-        <Markdown text={part.failed.what} size="small" />
-        <Markdown text={part.failed.wording} />
-        <div className="pacts">
-          <button type="button" className="pa strong" onClick={() => void reword(part)}>Use this wording</button>
-        </div>
-      </div>,
-    )
-  }
-
   const checkable = s?.offer.parts.length ?? 0
   // How you work is never checked: its parts show no state, and its page says so.
   const unchecked = !!s && !s.project && neverChecked(s.name)
