@@ -410,7 +410,10 @@ async fn ranked(app: &Shared, items: &[Gathered]) -> ApiResult<Vec<(usize, u32)>
     .collect())
 }
 
-fn view_of(i: &Gathered, recurs: u32) -> QuestionView {
+/// A question as the page shows it. `first`: the first run waits for its
+/// first answer, so an answer in a kind with a verified benchmark makes the
+/// first skill.
+fn view_of(i: &Gathered, recurs: u32, first: bool) -> QuestionView {
     QuestionView {
         debrief: i.debrief,
         key: i.key.clone(),
@@ -430,6 +433,7 @@ fn view_of(i: &Gathered, recurs: u32) -> QuestionView {
         draft: i.draft.clone(),
         heading: i.heading.clone(),
         section: i.section,
+        first_skill: first && core_questions::benchmarked(&i.skill.name),
     }
 }
 
@@ -522,13 +526,29 @@ pub async fn handed_over(app: &Shared, debrief: i64) -> ApiResult<QuestionPage> 
     } else {
         // The work's own question: what the person corrected, else the one
         // the agent put first, as it matters most; of those still waiting.
+        // Never re-ranked: the ranking is for One more and going deeper.
         let items = gather(app).await?;
         let order = ranked(app, &items).await?;
-        order
+        let mut own: Vec<(usize, u32)> = order
             .into_iter()
             .filter(|(at, _)| items[*at].debrief == debrief)
-            .min_by_key(|(at, _)| (!items[*at].corrected, items[*at].at))
-            .map(|(at, recurs)| view_of(&items[at], recurs))
+            .collect();
+        own.sort_by_key(|(at, _)| (!items[*at].corrected, items[*at].at));
+        let waiting = crate::first_run::waiting(app).await?;
+        // The first run's question: the first in a kind with a verified
+        // benchmark, when the work's own first isn't, and its kind is the
+        // first skill, so what the page says it goes into is so.
+        let first_run = waiting == Some(debrief);
+        let verified = |at: usize| core_questions::benchmarked(&items[at].skill.name);
+        let picked = own
+            .iter()
+            .find(|(at, _)| !first_run || verified(*at))
+            .or(own.first())
+            .copied();
+        if let Some((at, _)) = picked.filter(|(at, _)| first_run && verified(*at)) {
+            crate::first_run::chose(app, &items[at].skill.name).await?;
+        }
+        picked.map(|(at, recurs)| view_of(&items[at], recurs, waiting.is_some()))
     };
     Ok(QuestionPage {
         work: Some(work).filter(|w| !w.trim().is_empty()),
@@ -544,6 +564,7 @@ pub async fn handed_over(app: &Shared, debrief: i64) -> ApiResult<QuestionPage> 
 pub async fn next(app: &Shared, asked: &NextIn) -> ApiResult<QuestionPage> {
     let items = gather(app).await?;
     let order = ranked(app, &items).await?;
+    let first = crate::first_run::waiting(app).await?.is_some();
     let question = order
         .into_iter()
         .filter(|(at, _)| {
@@ -554,7 +575,7 @@ pub async fn next(app: &Shared, asked: &NextIn) -> ApiResult<QuestionPage> {
                     .iter()
                     .any(|n| n.debrief == i.debrief && n.key == i.key)
         })
-        .map(|(at, recurs)| view_of(&items[at], recurs))
+        .map(|(at, recurs)| view_of(&items[at], recurs, first))
         .next();
     Ok(QuestionPage {
         work: None,
@@ -705,6 +726,9 @@ pub fn answer_text(answer: &str) -> ApiResult<String> {
 /// check starts once that's settled; else its check starts now.
 pub async fn answer(app: &Shared, a: &AnswerIn) -> ApiResult<AnsweredView> {
     let i = item_of(app, a.debrief, &a.key).await?;
+    // The first answer: the first skill is the one it goes into, when that
+    // has a verified benchmark.
+    let first = crate::first_run::waiting(app).await?.is_some();
     let name = i.skill.name.clone();
     let body = answer_text(&a.answer)?;
     let heading = i.heading.trim().to_string();
@@ -829,6 +853,9 @@ pub async fn answer(app: &Shared, a: &AnswerIn) -> ApiResult<AnsweredView> {
             &day_text(app.config.today()),
         )
         .await?;
+    }
+    if first {
+        crate::first_run::chose(app, &name).await?;
     }
     crate::counts::count(app, "parts.taught").await;
     app.publish(ServerEvent::Skills);

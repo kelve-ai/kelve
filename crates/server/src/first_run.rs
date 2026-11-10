@@ -4,8 +4,12 @@
 //! first skill is that work's kind. When their latest commit isn't in one,
 //! the question is on the latest work that is, across their recent
 //! repositories (`earlier`); when none of it is, kelve says so plainly and
-//! starts nothing it can't score. Then the jobs step, on the question's own
-//! page; the part held, that afternoon, on home; and meeting the agent.
+//! starts nothing it can't score. The first question is the debrief's own
+//! first, or its first in a kind with a verified benchmark when that one
+//! isn't, and the first skill follows it: what the page says the answer goes
+//! into is what it goes into; once answered, the first skill is the one the
+//! first answer went into. Then the jobs step, on the question's own page;
+//! the part held, that afternoon, on home; and meeting the agent.
 
 use chrono::{DateTime, Utc};
 use kelve_core::first_skill;
@@ -180,17 +184,82 @@ async fn answered(app: &Shared, k: &Kept) -> ApiResult<bool> {
     if sent {
         return Ok(true);
     }
-    let Some(skill) = k.skill.as_deref() else {
-        return Ok(false);
+    // The first skill as it stands: the first question's, or the first
+    // answer's, which can differ from the work's kind kelve began with.
+    let skill = app
+        .settings()
+        .first_skill
+        .clone()
+        .or_else(|| k.skill.clone());
+    match skill {
+        Some(skill) => has_parts(&mut conn, &skill).await,
+        None => Ok(false),
+    }
+}
+
+/// Whether the person's skill for a kind of work has a part.
+async fn has_parts(conn: &mut kelve_store::Conn, skill: &str) -> ApiResult<bool> {
+    Ok(match kelve_store::skills::like_for(conn, skill).await? {
+        Some(s) => !kelve_store::skills::parts(conn, s.id, false)
+            .await?
+            .is_empty(),
+        None => false,
+    })
+}
+
+/// The first question's debrief, while the first run waits for its first
+/// answer.
+pub async fn waiting(app: &Shared) -> ApiResult<Option<i64>> {
+    let Some(k) = app.settings().first_run.clone() else {
+        return Ok(None);
     };
-    Ok(
-        match kelve_store::skills::like_for(&mut conn, skill).await? {
-            Some(s) => !kelve_store::skills::parts(&mut conn, s.id, false)
-                .await?
-                .is_empty(),
-            None => false,
-        },
-    )
+    let Some(debrief) = k.debrief else {
+        return Ok(None);
+    };
+    Ok((!answered(app, &k).await?).then_some(debrief))
+}
+
+/// The first skill is a kind of work with a verified benchmark that the
+/// first run's question, or its first answer, is in: the one the page said
+/// the answer goes into. Kinds without one are never the first skill.
+pub async fn chose(app: &Shared, skill: &str) -> ApiResult<()> {
+    if !WorkKind::of(skill).is_some_and(first_skill::has_tasks)
+        || app.settings().first_skill.as_deref() == Some(skill)
+    {
+        return Ok(());
+    }
+    app.update_settings(|s| {
+        s.first_skill = Some(skill.to_string());
+        Ok(())
+    })
+    .await?;
+    app.publish(kelve_core::views::ServerEvent::Settings);
+    Ok(())
+}
+
+/// At start-up: a first skill with no parts, when the person's first answer
+/// went into another skill with a verified benchmark, becomes that one. Before
+/// the first skill followed the question asked, an answer could go into one
+/// skill while the first skill stayed the work's kind.
+pub async fn repair(app: &Shared) -> ApiResult<()> {
+    let Some(first) = app.settings().first_skill.clone() else {
+        return Ok(());
+    };
+    let answered = {
+        let mut conn = app.db.acquire().await?;
+        if has_parts(&mut conn, &first).await? {
+            return Ok(());
+        }
+        kelve_store::teach::first_added(&mut conn).await?
+    };
+    let Some(into) = answered.map(|d| d.skill).filter(|s| *s != first) else {
+        return Ok(());
+    };
+    if !WorkKind::of(&into).is_some_and(first_skill::has_tasks) {
+        return Ok(());
+    }
+    tracing::info!(from = %first, to = %into, "the first skill follows the first answer");
+    chose(app, &into).await
 }
 
 /// The most debriefs looked through for work kelve can score, when none of
@@ -266,16 +335,33 @@ pub async fn view(app: &Shared) -> ApiResult<Option<FirstRunView>> {
         k = found;
     }
     let now = Utc::now().timestamp_millis();
+    let answered = answered(app, &k).await?;
+    // The skill its question goes into, as that question's page says it:
+    // asking it makes the first skill agree with it (`teach::handed_over`).
+    let asked = match k.debrief.filter(|_| !answered) {
+        Some(d) => crate::teach::handed_over(app, d)
+            .await?
+            .question
+            .filter(|q| q.first_skill)
+            .map(|q| q.skill.title),
+        None => None,
+    };
+    let first = app
+        .settings()
+        .first_skill
+        .clone()
+        .or_else(|| k.skill.clone());
     Ok(Some(FirstRunView {
         debrief: k.debrief,
-        skill: k
-            .skill
-            .as_deref()
-            .and_then(WorkKind::of)
-            .map(|w| w.label().to_string()),
+        skill: asked.or_else(|| {
+            first
+                .as_deref()
+                .and_then(WorkKind::of)
+                .map(|w| w.label().to_string())
+        }),
         work: k.debrief.map(|_| work_said(app, &k, now)),
         none: k.none.as_deref().map(none_said),
-        answered: answered(app, &k).await?,
+        answered,
     }))
 }
 

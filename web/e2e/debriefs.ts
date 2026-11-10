@@ -54,6 +54,11 @@ export async function writeDebrief(opened: number, w: At = world()) {
   await doUntil(opened, 'debrief', answer, w)
 }
 
+/** The same, with the stand-in's debrief changed by `edit` before it's handed in. */
+export async function writeDebriefAs(opened: number, edit: (debrief: string) => string, w: At = world()) {
+  await doUntil(opened, 'debrief', (job) => ({ debrief: edit((answer(job) as { debrief: string }).debrief) }), w)
+}
+
 /** What each debrief's work was opened as, by the debrief's id. */
 const openedAs = new Map<number, number>()
 

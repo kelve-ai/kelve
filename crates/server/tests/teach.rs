@@ -510,3 +510,350 @@ async fn what_came_of_checks_is_told_once_at_the_next_hand_over() {
     );
     assert_eq!(kelve_server::results::tell(&app).await.unwrap(), None);
 }
+
+/// Work in two languages, as Nathan's first run had it: the agent put the
+/// TypeScript choice first, though the Rust one is about more lines.
+const TWO: &str = "---
+kelve: debrief/1
+title: Motion that never hides, and only real dangling endings asked
+---
+
+## What it did
+
+Pages [show their content](web/home.css:1-2) even when their motion doesn't run, and only a part that [really ends mid-sentence](src/learn.rs:1-20) is asked what comes after it.
+
+## How it went about it
+
+### Make entry motion move content, never hide it
+- lines: web/home.css 1-2
+- skill: typescript
+- ask: Should an entry animation ever start with the content hidden?
+- draft: No. Content is visible by default, and the motion only moves it in.
+- heading: Motion never hides content
+- section: Watch out for
+
+Home's top line [started at opacity 0](web/home.css:1-2).
+
+### Flag only words that can't end a sentence
+- lines: src/learn.rs 1-20
+- skill: rust
+- ask: When a check looks for something wrong in text, how do you keep it from flagging what's fine?
+- draft: Keep the list to what's clearly wrong, and test it on sentences that should pass.
+- heading: Test text checks on what should pass
+- section: How you like it
+
+The list of [words a part can't end on](src/learn.rs:1-20) had 22 words.
+";
+
+/// The same, with the first choice in a kind with no verified benchmark.
+const CSS_FIRST: &str = "---
+kelve: debrief/1
+title: Motion that never hides, and only real dangling endings asked
+---
+
+## What it did
+
+Pages [show their content](web/home.css:1-2), and only a part that [really ends mid-sentence](src/learn.rs:1-20) is asked.
+
+## How it went about it
+
+### Make entry motion move content, never hide it
+- lines: web/home.css 1-2
+- skill: css
+- about: Use when writing CSS.
+- ask: Should an entry animation ever start with the content hidden?
+- draft: No. Content is visible by default, and the motion only moves it in.
+- heading: Motion never hides content
+- section: Watch out for
+
+Home's top line [started at opacity 0](web/home.css:1-2).
+
+### Flag only words that can't end a sentence
+- lines: src/learn.rs 1-20
+- skill: rust
+- ask: When a check looks for something wrong in text, how do you keep it from flagging what's fine?
+- draft: Keep the list to what's clearly wrong, and test it on sentences that should pass.
+- heading: Test text checks on what should pass
+- section: How you like it
+
+The list of [words a part can't end on](src/learn.rs:1-20) had 22 words.
+";
+
+/// The project the two-language work is in.
+fn kelve_project() -> String {
+    let root = std::env::temp_dir()
+        .join(format!("kelve-teach-{}", std::process::id()))
+        .join("kelve");
+    std::fs::create_dir_all(root.join("web")).unwrap();
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(
+        root.join("web/home.css"),
+        ".hm-next { animation: hm-pop; }
+",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("src/learn.rs"),
+        "const ENDS: &[&str] = &[];
+"
+        .repeat(20),
+    )
+    .unwrap();
+    root.to_string_lossy().into_owned()
+}
+
+/// A first run on a debrief, as kelve began it: the first skill the work's
+/// kind.
+async fn first_run(app: &Shared, debrief: i64, work: &str) {
+    app.update_settings(|s| {
+        s.first_skill = Some(work.to_string());
+        s.first_run = Some(kelve_server::first_run::Kept {
+            debrief: Some(debrief),
+            skill: Some(work.to_string()),
+            title: "Motion that never hides".into(),
+            project: "kelve".into(),
+            at: kelve_store::now(),
+            commits: 1,
+            ..Default::default()
+        });
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_hand_over_asks_the_agents_first_question_though_another_ranks_higher() {
+    let app = common::kelve(None).await;
+    let id = written(&app, &kelve_project(), "Motion", TWO, 1_000).await;
+    // Ranked, the Rust question comes first: it's about more lines.
+    let ranked = teach::next(
+        &app,
+        &NextIn {
+            skill: None,
+            not: vec![],
+        },
+    )
+    .await
+    .unwrap()
+    .question
+    .unwrap();
+    assert_eq!(ranked.skill.name, "rust");
+    // At the hand-over, the agent's own first is asked.
+    let q = teach::handed_over(&app, id)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    assert_eq!(
+        q.question,
+        "Should an entry animation ever start with the content hidden?"
+    );
+    assert_eq!(q.skill.name, "typescript");
+    // No first run: nothing is said of a first skill.
+    assert!(!q.first_skill);
+    // Let go, the work's own next is asked.
+    teach::skip(&app, &named(id, &q.key)).await.unwrap();
+    teach::skip(&app, &named(id, &q.key)).await.unwrap();
+    let left = teach::handed_over(&app, id)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    assert_eq!(left.skill.name, "rust");
+}
+
+#[tokio::test]
+async fn on_the_first_run_the_question_and_the_first_skill_agree() {
+    let app = common::kelve(None).await;
+    // The work's language was Rust, but the agent's first question is in
+    // TypeScript: that's the question, and the first skill.
+    let id = written(&app, &kelve_project(), "Motion", TWO, 1_000).await;
+    first_run(&app, id, "rust").await;
+    let q = teach::handed_over(&app, id)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    assert_eq!(q.skill.name, "typescript");
+    assert!(q.first_skill, "the page says where it goes");
+    assert_eq!(app.settings().first_skill.as_deref(), Some("typescript"));
+    // The line on home and on the page say the same skill.
+    let first = kelve_server::first_run::view(&app).await.unwrap().unwrap();
+    assert_eq!(first.skill.as_deref(), Some("TypeScript"));
+    let home = kelve_server::home::view(&app).await.unwrap();
+    let next = home.next.unwrap();
+    assert!(
+        next.sub.ends_with("It goes into TypeScript."),
+        "{}",
+        next.sub
+    );
+
+    // Let go once: One more is the Rust question, and it says it goes into
+    // Rust, as answering it makes Rust the first skill.
+    teach::skip(&app, &named(id, &q.key)).await.unwrap();
+    let more = teach::next(
+        &app,
+        &NextIn {
+            skill: None,
+            not: vec![named(id, &q.key)],
+        },
+    )
+    .await
+    .unwrap()
+    .question
+    .unwrap();
+    assert_eq!(more.skill.name, "rust");
+    assert!(more.first_skill);
+    let words = "Keep the list to what's clearly wrong, and test it with `assert!` on sentences that should pass.";
+    teach::answer(&app, &answer(id, &more.key, words))
+        .await
+        .unwrap();
+    // After the first answer: the first skill is the one it went into, and
+    // the first run is over, so its question isn't asked again on its own.
+    assert_eq!(app.settings().first_skill.as_deref(), Some("rust"));
+    let first = kelve_server::first_run::view(&app).await.unwrap().unwrap();
+    assert!(first.answered);
+    assert_eq!(first.skill.as_deref(), Some("Rust"));
+    let again = teach::handed_over(&app, id)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    assert_eq!(again.skill.name, "typescript");
+    assert!(!again.first_skill, "the first skill is settled");
+}
+
+#[tokio::test]
+async fn on_the_first_run_a_first_question_with_no_verified_benchmark_gives_way_to_one_with() {
+    let app = common::kelve(None).await;
+    let id = written(&app, &kelve_project(), "Motion", CSS_FIRST, 1_000).await;
+    first_run(&app, id, "typescript").await;
+    let q = teach::handed_over(&app, id)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    assert_eq!(q.skill.name, "rust");
+    assert!(q.first_skill);
+    assert_eq!(app.settings().first_skill.as_deref(), Some("rust"));
+    // Once the first run is over, the hand-over asks the agent's first.
+    teach::answer(
+        &app,
+        &answer(
+            id,
+            &q.key,
+            "Test a text check with `assert!` on sentences that should pass.",
+        ),
+    )
+    .await
+    .unwrap();
+    let after = teach::handed_over(&app, id)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    assert_eq!(after.skill.name, "css");
+    assert!(!after.first_skill);
+}
+
+#[tokio::test]
+async fn with_no_question_in_a_verified_kind_the_first_skill_stays_the_works() {
+    let app = common::kelve(None).await;
+    let only_css = CSS_FIRST
+        .split("\n### Flag only")
+        .next()
+        .unwrap()
+        .to_string();
+    let id = written(&app, &kelve_project(), "Motion", &only_css, 1_000).await;
+    first_run(&app, id, "typescript").await;
+    let q = teach::handed_over(&app, id)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    assert_eq!(q.skill.name, "css");
+    // Nothing on the page says it goes into a first skill it doesn't.
+    assert!(!q.first_skill);
+    assert_eq!(app.settings().first_skill.as_deref(), Some("typescript"));
+}
+
+#[tokio::test]
+async fn a_first_skill_with_no_parts_follows_the_first_answer_at_start_up() {
+    let app = common::kelve(None).await;
+    let id = written(&app, &kelve_project(), "Motion", TWO, 1_000).await;
+    // As a store from before: the first skill TypeScript, and the first
+    // answer in Rust.
+    let rust = teach::next(
+        &app,
+        &NextIn {
+            skill: None,
+            not: vec![],
+        },
+    )
+    .await
+    .unwrap()
+    .question
+    .unwrap();
+    teach::answer(
+        &app,
+        &answer(
+            id,
+            &rust.key,
+            "Test a text check with `assert!` on sentences that should pass.",
+        ),
+    )
+    .await
+    .unwrap();
+    first_run(&app, id, "typescript").await;
+    assert!(
+        !kelve_server::first_run::view(&app)
+            .await
+            .unwrap()
+            .unwrap()
+            .answered
+    );
+    kelve_server::first_run::repair(&app).await.unwrap();
+    assert_eq!(app.settings().first_skill.as_deref(), Some("rust"));
+    assert!(
+        kelve_server::first_run::view(&app)
+            .await
+            .unwrap()
+            .unwrap()
+            .answered
+    );
+    // Once it has parts, it stays.
+    first_run(&app, id, "rust").await;
+    kelve_server::first_run::repair(&app).await.unwrap();
+    assert_eq!(app.settings().first_skill.as_deref(), Some("rust"));
+}
+
+#[tokio::test]
+async fn a_first_answer_in_a_kind_with_no_verified_benchmark_leaves_the_first_skill() {
+    let app = common::kelve(None).await;
+    let id = written(&app, &kelve_project(), "Motion", CSS_FIRST, 1_000).await;
+    let css = teach::next(
+        &app,
+        &NextIn {
+            skill: Some("css".into()),
+            not: vec![],
+        },
+    )
+    .await
+    .unwrap()
+    .question
+    .unwrap();
+    teach::answer(
+        &app,
+        &answer(
+            id,
+            &css.key,
+            "Content is visible by default, and the motion only moves it in.",
+        ),
+    )
+    .await
+    .unwrap();
+    first_run(&app, id, "typescript").await;
+    kelve_server::first_run::repair(&app).await.unwrap();
+    assert_eq!(app.settings().first_skill.as_deref(), Some("typescript"));
+}

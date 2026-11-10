@@ -40,4 +40,10 @@ context: string, question: string, draft: string,
  * The heading its part would have, as the agent drafted it, and where
  * in the skill it goes.
  */
-heading: string, section: SectionKind, };
+heading: string, section: SectionKind, 
+/**
+ * On the first run, before its first answer: its skill has a verified
+ * benchmark, so answering it makes that the agent's first skill, as the
+ * page says under it.
+ */
+firstSkill: boolean, };

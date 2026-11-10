@@ -531,7 +531,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                       // Lines open beside take Esc first: the question stays.
                       onLetGo={() => (hot ? setHot(null) : letGo())}
                     />
-                    {firstRun && debrief && i === 0 && <FirstRunInto debrief={debrief} example={example} />}
+                    {firstRun && <FirstRunInto question={e.q} />}
                   </>
                 ) : null}
               </section>

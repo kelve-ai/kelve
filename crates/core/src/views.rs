@@ -2076,6 +2076,10 @@ pub struct QuestionView {
     /// in the skill it goes.
     pub heading: String,
     pub section: crate::skills::SectionKind,
+    /// On the first run, before its first answer: its skill has a verified
+    /// benchmark, so answering it makes that the agent's first skill, as the
+    /// page says under it.
+    pub first_skill: bool,
 }
 
 /// The question page: at the hand-over, the work's own question; going

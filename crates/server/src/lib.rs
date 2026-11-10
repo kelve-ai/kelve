@@ -106,6 +106,10 @@ async fn start(config: Config) -> Result<Shared, ServeError> {
     let db = kelve_store::open(&config.store).await?;
     kelve_store::migrate_file(&db, &config.store).await?;
     let app = App::new(config, db).await?;
+    // The first skill follows the first answer, in a store from before it did.
+    if let Err(e) = first_run::repair(&app).await {
+        tracing::warn!(error = %e.message, "couldn't check the first skill against the first answer");
+    }
     problems::watch(&app.config.data);
     pipeline::start(&app);
     counts::start(&app);

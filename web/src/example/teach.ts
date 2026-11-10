@@ -34,7 +34,7 @@ const WALK = (): QuestionView => ({
   context: 'I listed `.kelve/skills` with [a function that calls itself over `read_dir`](src/skills.rs:88-100). You stopped me and said to use `walkdir`.',
   question: 'How should I walk a folder?',
   draft: 'With `walkdir` and a `max_depth`, never a function that calls itself over `read_dir`.',
-  heading: 'Walk folders with walkdir', section: 'watchOutFor',
+  heading: 'Walk folders with walkdir', section: 'watchOutFor', firstSkill: false,
 })
 
 /** One without a correction: the choice that mattered most, drafted from the agent's reason. */
@@ -44,7 +44,7 @@ const RETRY = (): QuestionView => ({
   context: 'I wrote the retry in `fetch.rs` [by hand](src/retry.rs:26-31): three tries, doubling the wait. I didn’t add the backoff crate, because the loop is 12 lines.',
   question: 'When should a retry be a loop by hand, and when a crate?',
   draft: 'By hand while it’s a few lines and a fixed number of tries. A crate once it needs jitter or a cap on the total wait.',
-  heading: 'Retries by hand or from a crate', section: 'howYouLikeIt',
+  heading: 'Retries by hand or from a crate', section: 'howYouLikeIt', firstSkill: false,
 })
 
 /** One more, from another pile (board LoopHandOver, One more). */
@@ -54,7 +54,7 @@ const INDEX = (): QuestionView => ({
   context: 'I added the index [in the migration](src/retry.rs:26-31), beside the table, named for the query that needs it.',
   question: 'Where should an index go: in the query, or in the migration?',
   draft: 'In the migration, beside the table, named for the query that needs it.',
-  heading: 'Indexes live in migrations', section: 'howYouLikeIt',
+  heading: 'Indexes live in migrations', section: 'howYouLikeIt', firstSkill: false,
 })
 
 /** Going deeper in Rust: what was corrected first (board LoopGoDeeper). */
@@ -64,7 +64,7 @@ const ERRORS = (): QuestionView => ({
   context: 'I returned `anyhow::Error` from `graph-api`. You said a library should say what went wrong in its own type.',
   question: 'Should a library crate’s errors be `anyhow`, or an enum of its own?',
   draft: 'An enum of its own, with a variant a cause. `anyhow` is for binaries.',
-  heading: 'A library crate’s errors are its own enum', section: 'watchOutFor',
+  heading: 'A library crate’s errors are its own enum', section: 'watchOutFor', firstSkill: false,
 })
 
 /** The next most worth teaching in Rust: a choice made often. */
@@ -74,7 +74,7 @@ const BLOCKING = (): QuestionView => ({
   context: 'I read skill files straight on the runtime in 3 of them, and moved the walk into `spawn_blocking` in 2.',
   question: 'When should blocking file work leave the async runtime?',
   draft: 'When it walks a folder, in `spawn_blocking`. One file read is fine on the runtime.',
-  heading: 'Blocking file work in spawn_blocking', section: 'howYouLikeIt',
+  heading: 'Blocking file work in spawn_blocking', section: 'howYouLikeIt', firstSkill: false,
 })
 
 export type ExampleLoop = {
@@ -147,7 +147,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
   const own = 'Use `walkdir` with a `max_depth`. A function that calls itself over `read_dir` is for nested data only.'
   // The first run's question (board LoopFirstRun): on the latest commit, before anything's set up.
   if (as?.startsWith('first')) {
-    const first = { ...walk, debrief: 1 }
+    const first = { ...walk, debrief: 1, firstSkill: true }
     if (as === 'first-answered' || as === 'first-checking' || as === 'first-sign-in') {
       return { page: page(first), answered: [{ q: first, part: as === 'first-checking' ? answeredIn(first, own, 1) : { ...answeredIn(first, own), check: 'waiting', progress: null }, taken: false }], phase: 'more', answer: null }
     }
