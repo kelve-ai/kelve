@@ -237,6 +237,8 @@ button { font: inherit; color: inherit; }
 /* Where it sits while a whole screen loads; it appears only after a moment, so quick loads don't flash it. */
 .loading { display: flex; justify-content: center; padding: 180px 0; animation: appear 0.4s ease 0.3s backwards; }
 @keyframes appear { from { opacity: 0; } }
+/* What comes in starts visible and only settles, so it shows even when a page's frames don't run. */
+@keyframes soft-in { from { opacity: 0.5; } }
 
 .notes { padding-top: 4px; }
 .note { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px; font-size: 13px; line-height: 20px; color: var(--soft); margin: 0 0 16px; text-wrap: pretty; }

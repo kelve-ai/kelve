@@ -78,7 +78,7 @@ a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); 
 .qp-part.settling .qp-fn, .qp-part.settling h2 { animation: qp-in 0.36s 0.06s ease-out both; }
 .qp-part.settling .qp-body { animation: qp-lit 2.4s ease-out; border-radius: 6px; }
 @keyframes qp-settle { from { transform: translateY(8px); } to { transform: none; } }
-@keyframes qp-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes qp-in { from { opacity: 0.5; } to { opacity: 1; } }
 @keyframes qp-lit { from { background: var(--accent-tint); box-shadow: 0 0 0 6px var(--accent-tint); } to { background: transparent; box-shadow: 0 0 0 6px transparent; } }
 
 /* How its check stands: the state's dot, and what's happening. */
@@ -120,7 +120,7 @@ a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); 
 .qp-pile b { color: var(--ink-2); font-weight: 650; }
 /* The next question rises in, under what you answered. */
 .arriving { animation: qp-arrive 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes qp-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes qp-arrive { from { transform: translateY(10px); } to { transform: none; } }
 
 @media (max-width: 700px) {
   .qp-col { padding: 26px 16px 120px; }

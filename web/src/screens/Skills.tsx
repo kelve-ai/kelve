@@ -605,7 +605,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         </div>
         <div className="sk-aside" ref={aside}>
           {s?.running ? (
-            <Running run={s.running} onStop={stop} />
+            <Running run={s.running} onStop={stop} example={example} />
           ) : checkable > 0 || s?.teach ? (
             <div className="sk-go">
               {checkable > 0 && <Btn size="small" onClick={() => void check()}>Check {label}</Btn>}
@@ -648,8 +648,13 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         <div className="sk-margin" ref={margin}>
           {parts.map((part) => (
             <div key={part.key} className="sk-note" data-heading={headingKey(part.markdown.split('\n')[0].replace(/^###\s+/, ''))}>
-              <PartState status={statusOfPart(part)} />
-              {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
+              {/* The skill's check says it waits for your agent, once, beside the title. */}
+              {!(s?.running?.stage === 'waiting' && part.check === 'waiting') && (
+                <>
+                  <PartState status={statusOfPart(part)} />
+                  {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
+                </>
+              )}
               {showsVerdict(part) && part.verdict?.used && <span className="sk-hint">{part.verdict.used}</span>}
               {showsVerdict(part) && part.verdict?.partial && <span className="sk-hint">{part.verdict.partial}</span>}
               {!part.sent && <span className="sk-notsent">Not sent to your agent: it changed nothing twice. Rewrite it, or delete it.</span>}
@@ -673,7 +678,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
 }
 
 /** A check under way, or only asked for, beside the skill's title: one line that moves, as the agent says how far it's got. */
-function Running({ run, onStop }: { run: CheckRun; onStop: () => void }) {
+function Running({ run, onStop, example }: { run: CheckRun; onStop: () => void; example?: boolean }) {
   const runs = `${run.done} of ${run.runs} runs done`
   const line =
     run.stage === 'checking' ? `Your agent is checking, ${runs}` : run.stage === 'comparing' ? 'Runs done, your agent is comparing them' : run.done > 0 ? `Waiting for your agent, ${runs}` : 'Waiting for your agent'
@@ -685,9 +690,8 @@ function Running({ run, onStop }: { run: CheckRun; onStop: () => void }) {
       </span>
       {run.stage === 'waiting' && (
         <span className="sk-hint">
-          {run.quiet ? 'Your agent went quiet, so it’s waiting again. ' : ''}
           {run.agent
-            ? <JobsNow later="It starts next time your agent does kelve’s jobs." soon="Your agent is doing kelve’s jobs as they come, so it starts in a moment." />
+            ? <JobsNow later={run.quiet ? 'Your agent went quiet, so it’s waiting again.' : undefined} example={example} />
             : 'No agent is connected, so nothing’s started. Connect one in Settings, and it starts when it does kelve’s jobs.'}
         </span>
       )}

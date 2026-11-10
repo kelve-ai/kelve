@@ -505,6 +505,14 @@ mod tests {
                 "It ends on “because”. What comes after it?".into()
             ))
         );
+        // A finished sentence is never asked what comes after it.
+        assert_eq!(
+            ask(
+                "By hand while it fits on a screen; a library once it would need more than that.",
+                "everywhere"
+            ),
+            None
+        );
         assert_eq!(ask("Use walkdir.", "rust"), Some(Reason::Short));
         assert_eq!(
             ask(

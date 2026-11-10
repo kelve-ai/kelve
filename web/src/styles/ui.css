@@ -63,3 +63,8 @@
 .lsq.done { background: var(--ink); }
 .lsq.ready { box-shadow: none; background: var(--ink); }
 .lsq.dash { width: 9px; height: 1.5px; border-radius: 0; box-shadow: none; background: var(--mute); }
+
+/* What's asked of your agent while nothing is doing kelve's jobs: a plain line, then the command with Copy. */
+.jobs-now { display: block; }
+.jobs-now + .jobs-now { margin-top: 4px; }
+.jobs-now .js-copy { margin-left: 4px; }

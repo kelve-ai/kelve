@@ -149,16 +149,20 @@ pub enum Target {
 /// agent reads every time, and their words are all kept.
 pub const MOST_TAUGHT_LINES: usize = 20;
 
-/// Words a rule can't end on: one that ends "…behind a `Mutex`, because"
-/// was left unfinished.
-const DANGLING: [&str; 22] = [
-    "because", "so", "and", "but", "or", "nor", "when", "if", "unless", "until", "since", "as",
-    "while", "although", "though", "then", "than", "which", "that", "where", "the", "a",
+/// Connectives a rule can't end on without a full stop: one that ends
+/// "…behind a `Mutex`, because" was left unfinished.
+const DANGLING: [&str; 12] = [
+    "because", "so", "and", "but", "or", "which", "when", "if", "then", "since", "unless", "as",
 ];
 
+/// The ones that can't end a sentence even with a full stop: "because."
+/// is cut off, where "do so." and "only then." are finished.
+const NEVER_LAST: [&str; 7] = ["because", "and", "but", "or", "which", "if", "unless"];
+
 /// The word a part was left hanging on, when its last words outside code
-/// end on one that needs more after it: "because", "and", "the". None
-/// when it ends as a sentence can.
+/// end on a connective with no full stop after it, or on one no sentence
+/// ends on, as "because.". None when it ends as a sentence can: "…more
+/// than that." is finished.
 pub fn unfinished(words: &str) -> Option<String> {
     let mut fence = false;
     let mut last = "";
@@ -173,6 +177,8 @@ pub fn unfinished(words: &str) -> Option<String> {
             last = line;
         }
     }
+    let last = last.trim_end();
+    let stopped = last.ends_with('.') && !last.ends_with("..");
     let end = last.trim_end_matches(|c: char| {
         c.is_whitespace() || matches!(c, ',' | ';' | ':' | '.' | '…' | '—' | '–' | '-')
     });
@@ -180,9 +186,13 @@ pub fn unfinished(words: &str) -> Option<String> {
         .rsplit(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’')
         .next()
         .unwrap_or_default();
-    DANGLING
-        .contains(&word.to_lowercase().as_str())
-        .then(|| word.to_string())
+    let bare = word.to_lowercase();
+    let dangles = if stopped {
+        NEVER_LAST.contains(&bare.as_str())
+    } else {
+        DANGLING.contains(&bare.as_str())
+    };
+    dangles.then(|| word.to_string())
 }
 
 /// What the person wrote as a skill holds it: their words exactly, but that
@@ -868,6 +878,23 @@ Every way a function can fail is a variant.
         );
         assert_eq!(unfinished("Keep it short, because it's read often."), None);
         assert_eq!(unfinished("Name tests as sentences"), None);
+        // A connective no sentence ends on is cut off, full stop or not.
+        assert_eq!(
+            unfinished("Keep it short because.").as_deref(),
+            Some("because")
+        );
+        assert_eq!(unfinished("Use a crate, and…").as_deref(), Some("and"));
+        assert_eq!(unfinished("Pick one, or,").as_deref(), Some("or"));
+        // A sentence that ends is finished, on whatever word it ends.
+        assert_eq!(
+            unfinished(
+                "By hand while it fits on a screen; a library once it would need more than that."
+            ),
+            None
+        );
+        assert_eq!(unfinished("Run it before you commit it."), None);
+        assert_eq!(unfinished("If the tests fail, don't do so."), None);
+        assert_eq!(unfinished("Commit only then."), None);
         // Code says nothing of how the words end.
         assert_eq!(
             unfinished("Like this:\n\n```rust\nlet a = b && c\n```"),

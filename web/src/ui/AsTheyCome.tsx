@@ -1,12 +1,10 @@
 // How what's asked of your agent gets started. kelve's jobs session, a session
 // of their agent the person leaves open for them, does them as they come
-// (`kelve wait`), so the line says it starts in a moment; with none, tell
-// your agent "Do kelve's jobs", or start one.
+// (`kelve wait`); with none, the command that starts one.
 
-import { useEffect, useState } from 'react'
-import { AS_THEY_COME } from '../agentNow'
+import { useEffect } from 'react'
 import { useLoad } from '../useLoad'
-import { TextLink } from './kit'
+import { Copyable, startCommand, useAgentKind, useJobsSession } from './JobsSession'
 
 /** Whether an agent is doing kelve's jobs as they come: asked again while it is, so the line changes soon after it goes. */
 export function useAsTheyCome(): boolean {
@@ -22,34 +20,21 @@ export function useAsTheyCome(): boolean {
 }
 
 /**
- * What's asked of your agent, and how it starts: `soon` with an agent doing
- * kelve's jobs as they come; otherwise `later`, how to start it now, and the
- * way to leave one doing them. `me` when the agent is speaking.
+ * What's asked of your agent, and how it starts, in the jobs session's
+ * words, as home's jobs line and the first run's jobs step have them:
+ * `soon`, or nothing, while a jobs session is on; otherwise `later`, one
+ * plain line that nothing is doing kelve's jobs, and the command that
+ * starts a session, with Copy.
  */
-export function JobsNow({ me, later, soon }: { me?: boolean; later: string; soon: string }) {
-  if (useAsTheyCome()) return <span className="as-they-come here" role="status">{soon}</span>
+export function JobsNow({ later, soon, example }: { later?: string; soon?: string; example?: boolean }) {
+  const session = useJobsSession(example ? null : undefined)
+  const agent = useAgentKind(example)
+  if (session?.active) return soon ? <span className="as-they-come here" role="status">{soon}</span> : null
+  const { lead, command } = startCommand(agent)
   return (
     <>
-      {later ? `${later} ` : ''}To start now, tell {me ? 'me' : 'it'} <span className="say-cmd">Do kelve’s jobs</span>. <AsTheyCome me={me} />
+      <span className="jobs-now">{later ? `${later} ` : ''}Nothing is doing kelve’s jobs.</span>
+      <span className="jobs-now">{lead} <Copyable command={command} /></span>
     </>
-  )
-}
-
-/**
- * The way to leave a session doing kelve's jobs as they come, by hand:
- * `/kelve-jobs` in Claude Code, or the words, copied with a click, for any
- * agent. One quiet line.
- */
-export function AsTheyCome({ me }: { me?: boolean }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => void navigator.clipboard?.writeText(AS_THEY_COME).then(() => setCopied(true), () => {})
-  if (copied) {
-    return <span className="as-they-come" role="status">{`Copied. Give it to ${me ? 'me' : 'your agent'} in a session you leave open.`}</span>
-  }
-  return (
-    <span className="as-they-come">
-      {'Or leave a session doing them: '}<span className="say-cmd">/kelve-jobs</span>{' in Claude Code, or '}
-      <TextLink onClick={copy}>{me ? 'copy what to tell me' : 'copy what to tell it'}</TextLink>.
-    </span>
   )
 }

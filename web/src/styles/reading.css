@@ -435,7 +435,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .dt.flow header.sum-h.past .colline { height: 26px; opacity: 1; }
 .dt.flow.ending .st.past { padding: 0; }
 .dt.flow.ending .st.past .colline { height: 0; opacity: 0; }
-@keyframes flow-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes flow-rise { from { transform: translateY(14px); } to { transform: none; } }
 .dt.flow .st.now .fullin > * { animation: flow-rise .52s cubic-bezier(.22, 1, .36, 1) both; }
 .dt.flow .st.now .fullin > *:nth-child(1) { animation-delay: .1s; }
 .dt.flow .st.now .fullin > *:nth-child(2) { animation-delay: .15s; }

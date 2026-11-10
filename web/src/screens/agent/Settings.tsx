@@ -146,7 +146,7 @@ function ChecksSection({ example }: { example?: boolean }) {
         </Opt>
       )}
       {s.checkToken && (
-        <Opt title="Claude Code’s token for check runs" what="Kept sealed, from claude setup-token, and used only for checks that run apart from your own set-up.">
+        <Opt title="Claude Code’s token for check runs" what={<>Kept sealed, from <code className="say-cmd">claude setup-token</code>, and used only for checks that run apart from your own set-up.</>}>
           <Btn size="small" onClick={() => void set({ checkToken: '' })}>Forget it</Btn>
         </Opt>
       )}

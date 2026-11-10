@@ -103,7 +103,7 @@
 .wr-ks { display: inline-flex; gap: 6px; margin-left: 12px; vertical-align: 3px; white-space: nowrap; }
 .wr-ks kbd { font-family: var(--mono); font-size: 11px; font-weight: 400; line-height: 16px; color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; }
 .wr .cm-line.wr-ag { color: var(--quiet); }
-@keyframes wr-arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wr-arrive { from { opacity: 0.5; } to { opacity: 1; } }
 @keyframes wr-breathe { 50% { opacity: 0.6; } }
 @media (prefers-reduced-motion: reduce) { .wr-look > *, .wr-said.drafting > span { animation: none; } }
 @media (max-width: 700px) { .wr-ks { display: none; } }

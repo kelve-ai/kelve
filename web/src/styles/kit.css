@@ -68,7 +68,7 @@ textarea.field { resize: vertical; }
 .copy.words .cwell { font-family: var(--sans); white-space: normal; }
 
 /* ---------------------------------------------------------------- dialogs and toasts */
-.scrim { position: fixed; inset: 0; background: rgba(var(--shadow), 0.28); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 40; animation: appear 0.15s ease; }
+.scrim { position: fixed; inset: 0; background: rgba(var(--shadow), 0.28); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 40; animation: soft-in 0.15s ease; }
 .sheet {
   width: 100%; max-width: 520px; max-height: calc(100vh - 48px); overflow: auto; background: var(--white); border-radius: 18px;
   box-shadow: 0 0 0 1px rgba(var(--shadow), 0.06), 0 24px 60px -20px rgba(var(--shadow), 0.45);

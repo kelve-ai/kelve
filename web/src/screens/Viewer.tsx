@@ -555,7 +555,7 @@ export function Viewer({
       }
       scroller.current?.scrollTo({ top: 0 })
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      if (!calm) scroller.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' })
+      if (!calm) scroller.current?.animate?.([{ opacity: 0.5 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' })
     }
   }, [key])
   // At full width, and on a phone, lines wanted are brought into view, once

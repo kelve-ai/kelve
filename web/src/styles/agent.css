@@ -162,7 +162,7 @@
 /* Arriving, quietly: a warm glow that fades, the step settling in. */
 @keyframes ya-arrive { from { background: var(--ev-score-tint); box-shadow: 0 0 0 6px var(--ev-score-tint); } to { background: transparent; box-shadow: 0 0 0 6px transparent; } }
 .ya-arrive { animation: ya-arrive 2.4s ease-out; border-radius: 4px; }
-@keyframes ya-settle { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ya-settle { from { transform: translateY(6px); } }
 .ya-step-in, .ya-won, .ya-run { animation: ya-settle 0.35s ease-out both; }
 .ya-won .ver { animation: ya-settle 0.5s 0.5s ease-out both; }
 .ya-won .acts { animation: ya-settle 0.5s 0.8s ease-out both; }

@@ -59,6 +59,12 @@ const runsAWeek = (page: Page, runs: number) =>
 /** The note beside a part's heading, in the margin. */
 const note = (page: Page, heading: string) => page.locator(`.sk-margin .sk-note[data-heading="${heading.toLowerCase()}"]`)
 
+/** That a new part is saved and not checked yet: said beside it, or, while the skill's check waits for your agent, once beside the title. */
+async function expectFresh(page: Page, heading: string) {
+  await expect(note(page, heading)).toHaveCount(1)
+  await expect(page.locator('.sk-running > .sk-st').or(note(page, heading)).first()).toContainText(/Not checked yet|Waiting for your agent/)
+}
+
 /** The skill as you'd edit it, in place: not the answer under a part's question, which sits inside it. */
 const sheet = (page: Page) => page.locator('.sk-sheet .cm-content:not(.sk-qa .cm-content)')
 
@@ -93,12 +99,11 @@ test('with no skills, you can write one yourself, in place', async ({ page }) =>
   await expect(page).toHaveURL(new RegExp(`#/skills/${name}$`))
   await expect(page.getByRole('alert')).toHaveCount(0)
   // Checked unasked, once there's past work to check it on.
-  const fresh_ = /Not checked yet|Waiting for your agent/
-  await expect(note(page, 'Buttons say what they do')).toContainText(fresh_)
+  await expectFresh(page, 'Buttons say what they do')
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(words)
   await expect(page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: words })).toHaveAttribute('aria-current', 'page')
-  await expect(note(page, 'Buttons say what they do')).toContainText(fresh_)
+  await expectFresh(page, 'Buttons say what they do')
 })
 
 test('a skill is edited in place and saved as you type, and a part that changed nothing is yours to delete', async ({ page }) => {
@@ -111,8 +116,7 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   await page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: 'Style' }).click()
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Style')
   // Checked unasked, once there's past work to check it on.
-  const fresh_ = /Not checked yet|Waiting for your agent/
-  await expect(note(page, 'Errors are one enum')).toContainText(fresh_)
+  await expectFresh(page, 'Errors are one enum')
   // One way to edit: no Edit, no Markdown, and no Remove or Keep it anyway.
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Markdown' })).toHaveCount(0)
@@ -130,7 +134,7 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type('\n\n### A duration is a Duration\nA number doesn’t say which unit.')
   await page.getByRole('textbox', { name: 'Title' }).fill('Style, mostly')
-  await expect(note(page, 'A duration is a Duration')).toContainText(fresh_)
+  await expectFresh(page, 'A duration is a Duration')
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Style, mostly')
   await expect(sheet(page)).toContainText('A number doesn’t say which unit.')
@@ -169,7 +173,10 @@ test('new parts are checked on past work unasked, as your agent redoes it with e
   // Asked for, and nothing's started: it says so until an agent takes it.
   const status = page.locator('.sk-running [role=status]')
   await expect(status).toHaveText('Waiting for your agent')
-  await expect(note(page, 'Keep functions short')).toContainText('Waiting for your agent')
+  // Said once, beside the title, with how to start your agent on kelve's jobs.
+  await expect(note(page, 'Keep functions short')).not.toContainText('Waiting for your agent')
+  await expect(page.locator('.sk-running')).toContainText('Nothing is doing kelve’s jobs.')
+  await expect(page.locator('.sk-running').getByRole('button', { name: /^Copy / })).toBeVisible()
 
   // Taken, then each run as the agent says it starts and finishes: one line that moves.
   let taken = await agent.work({ until: 'compare' })

@@ -63,7 +63,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         SIGNAL => yours(SIGNAL, 1, signal()),
         JUDGE => yours(JUDGE, 2, judge()),
         DRAW => yours(DRAW, 2, draw()),
-        QUESTION => yours(QUESTION, 1, question()),
+        QUESTION => yours(QUESTION, 2, question()),
         _ => return None,
     })
 }
@@ -363,7 +363,7 @@ fn question() -> String {
 
 You're given the skill, the part, and why kelve asks: the part ends on a word with nothing after it, it's too short to act on, it has no example of what to do, or a check on their past work found it changed nothing, or that an agent didn't follow it, with what the check found. When you're given question, that's kelve's question: draft only its answer. When you aren't, ask the one question whose answer would most likely make the part hold, from what the check found, in at most 25 words, ending with a question mark: `This changed nothing when the walk was one level deep. When should it apply?`, or, where an agent already does what it says, `Your agent already does this. What should it do that it doesn't?`.
 
-Answer with draft: the answer, in markdown, as the next paragraph of the part: a sentence or two, or, for an example, a short block of code, at most 12 lines. It says only what the part doesn't yet, in the person's voice, as a rule, never about this question or kelve. And question, only when you weren't given one. Add only what the part and what the check found support: never good practice of your own, because skills an agent writes from what it already believes make it worse.
+Answer with draft: the answer, in markdown, as the next paragraph of the part: a sentence or two, or, for an example, a short block of code, at most 12 lines. When the part ends on a word with nothing after it, draft words that finish what it was saying, a sentence or two, never code. It says only what the part doesn't yet, in the person's voice, as a rule, never about this question or kelve. And question, only when you weren't given one. Add only what the part and what the check found support: never good practice of your own, because skills an agent writes from what it already believes make it worse.
 
 {SHOWN}
 
