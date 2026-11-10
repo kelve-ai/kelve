@@ -925,7 +925,7 @@ pub async fn start_check(app: &Shared, root: &str, name: &str, heading: &str) ->
         kelve_store::skills::get(&mut conn, id).await.ok()??
     };
     let key = PartKey::new(name, heading).to_string();
-    match crate::skill_checks::start(app, &skill, &[key]).await {
+    match crate::skill_checks::start(app, &skill, &[key], None).await {
         Ok(_) => {
             app.publish(ServerEvent::Skills);
             app.publish(ServerEvent::Asks);

@@ -50,6 +50,9 @@ pub struct App {
     pub code: crate::code::Indexes,
     /// The check runs kelve has going (`check_runner`).
     pub runner: crate::check_runner::Runner,
+    /// The environment those runs start with: the person's own, as their
+    /// login shell has it, read the first time it's needed (`run_env`).
+    pub run_env: crate::run_env::Kept,
 }
 
 /// How long after kelve last heard from its jobs session it's taken to be
@@ -178,6 +181,7 @@ impl App {
             jobs: std::sync::Mutex::default(),
             code: crate::code::Indexes::default(),
             runner: crate::check_runner::Runner::default(),
+            run_env: crate::run_env::Kept::default(),
         }))
     }
 

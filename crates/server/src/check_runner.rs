@@ -6,6 +6,13 @@
 //! network, which an agent's own sandbox rightly keeps from anything it
 //! starts; the run's own sandbox confines it.
 //!
+//! Every script starts with the person's own environment, as their login
+//! shell has it (`run_env`), never the one kelve was started with, which is
+//! often an agent's session's. And before a check's first run kelve asks the
+//! agent, where it has a command for it that spends nothing, whether its
+//! command line is signed in (`ready`): a check whose agent isn't waits,
+//! saying what to do, rather than start runs that can't sign in.
+//!
 //! Each script runs in a process group of its own, with a time limit, and a
 //! few at once at most (`sandbox::most_at_once`). Stopping a check, turning
 //! checks off or kelve stopping ends its runs, group and all. What a run
@@ -112,6 +119,8 @@ pub struct Runner {
     checks: std::sync::Mutex<BTreeMap<i64, Going>>,
     /// The places a run, a warm build or a judge waits for.
     at_once: Semaphore,
+    /// Whether the agent's command line is ready for runs, as last found.
+    known: std::sync::Mutex<Option<Known>>,
 }
 
 #[derive(Debug)]
@@ -121,7 +130,42 @@ struct Going {
     /// The base its runs are cloned from, by name, once it has one: never
     /// swept while the check goes.
     base: Option<String>,
+    /// The skill whose part it checks.
+    skill: i64,
 }
+
+/// Whether an agent's command line is ready for a check's runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ready {
+    Yes,
+    /// It isn't signed in: it said so when asked, or a run of it did.
+    SignedOut,
+    /// Its command isn't anywhere a run would find it.
+    Missing,
+}
+
+/// What kelve last found of an agent's command line, and when.
+#[derive(Clone, Copy, Debug)]
+struct Known {
+    agent: Agent,
+    ready: Ready,
+    at: std::time::Instant,
+    /// A run said it, not the agent when asked: asking again says nothing
+    /// new, so it's tried again only when the person says, or much later.
+    by_run: bool,
+}
+
+/// How long an agent found signed in is taken to be, before it's asked
+/// again.
+const READY_FOR: Duration = Duration::from_secs(10 * 60);
+/// How long after an agent said it isn't signed in before it's asked again,
+/// unless the person asks: asking spends nothing.
+const ASK_AGAIN: Duration = Duration::from_secs(60);
+/// And how long after a run said so, for an agent that can't be asked: only
+/// another run can tell.
+const TRY_AGAIN: Duration = Duration::from_secs(60 * 60);
+/// How long an agent is given to say whether it's signed in.
+const ASK_FOR: Duration = Duration::from_secs(20);
 
 impl Default for Runner {
     fn default() -> Self {
@@ -129,6 +173,7 @@ impl Default for Runner {
         Runner {
             checks: std::sync::Mutex::default(),
             at_once: Semaphore::new(sandbox::most_at_once(cores)),
+            known: std::sync::Mutex::default(),
         }
     }
 }
@@ -138,9 +183,9 @@ impl Runner {
         self.checks.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Takes a check on, unless it's going already: whether it's this
-    /// caller's to run.
-    pub fn take(&self, check: i64) -> bool {
+    /// Takes a check of a skill's part on, unless it's going already:
+    /// whether it's this caller's to run.
+    pub fn take(&self, check: i64, skill: i64) -> bool {
         let mut checks = self.checks();
         if checks.contains_key(&check) {
             return false;
@@ -151,9 +196,43 @@ impl Runner {
                 stop: watch::channel(false).0,
                 groups: Vec::new(),
                 base: None,
+                skill,
             },
         );
         true
+    }
+
+    /// Whether a skill's check was stopped and its runs are still ending:
+    /// from the moment it's stopped till their processes are gone.
+    pub fn stopping(&self, skill: i64) -> bool {
+        self.checks()
+            .values()
+            .any(|g| g.skill == skill && *g.stop.borrow())
+    }
+
+    /// Whether any check was stopped and its runs are still ending.
+    pub fn any_stopping(&self) -> bool {
+        self.checks().values().any(|g| *g.stop.borrow())
+    }
+
+    fn known(&self) -> std::sync::MutexGuard<'_, Option<Known>> {
+        self.known.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// What kelve last found of an agent's command line, without asking:
+    /// none when it hasn't looked yet.
+    pub fn found(&self, agent: Agent) -> Option<Ready> {
+        self.known().filter(|k| k.agent == agent).map(|k| k.ready)
+    }
+
+    /// A run of an agent said it couldn't sign in.
+    pub fn signed_out(&self, agent: Agent) {
+        *self.known() = Some(Known {
+            agent,
+            ready: Ready::SignedOut,
+            at: std::time::Instant::now(),
+            by_run: true,
+        });
     }
 
     /// The check is done with, stopped or not.
@@ -251,12 +330,16 @@ pub async fn run(
     if *stop.borrow() {
         return Ok(Ended::Stopped);
     }
-    let path = run_path(app);
+    // The person's own environment, never the one kelve was started with.
+    let env = app.run_env.get(&app.config).await;
+    let path = env.path(app.config.run_path.as_deref());
     let sh = shell(&path).ok_or(NO_SHELL)?;
     let mut command = tokio::process::Command::new(sh);
     command
         .arg(script)
         .current_dir(folder)
+        .env_clear()
+        .envs(env.vars().iter().map(|(n, v)| (n, v)))
         .env("PATH", &path)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -275,32 +358,125 @@ pub async fn run(
         _ = stop.wait_for(|s| *s) => Ended::Stopped,
         () = app.stopped() => Ended::Stopped,
     };
+    // Stopped, its script ends too, and may be seen to end first: it was
+    // stopped all the same, and never ran to its end.
+    let ended = match ended {
+        Ended::Ran(_) if *stop.borrow() => Ended::Stopped,
+        ended => ended,
+    };
     if !matches!(ended, Ended::Ran(_)) {
         end_group(pid);
         let _ = child.kill().await;
+        // Stopped only once its agent and everything it started are gone.
+        group_gone(pid).await;
     }
     app.runner.group(check, pid, false);
     Ok(ended)
 }
 
-/// The PATH a run's script gets: the person's, after the folders kelve is
-/// told to look in first (`KELVE_RUN_PATH`: a stand-in agent, in the tests
-/// and the sandbox).
-fn run_path(app: &Shared) -> std::ffi::OsString {
-    let theirs = std::env::var_os("PATH").unwrap_or_default();
-    match &app.config.run_path {
-        Some(first) => {
-            let mut all: Vec<PathBuf> = std::env::split_paths(first).collect();
-            all.extend(std::env::split_paths(&theirs));
-            std::env::join_paths(all).unwrap_or(theirs)
+/// Waits till a script's process group is gone, once it's been ended: a
+/// few seconds at most, as it's made to a moment after it's asked.
+async fn group_gone(pid: u32) {
+    if pid == 0 || !cfg!(unix) {
+        return;
+    }
+    for _ in 0..50 {
+        let asked = tokio::process::Command::new("kill")
+            .args(["-0", "--", &format!("-{pid}")])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .await;
+        // Gone only when the system says so: not when it couldn't be asked.
+        if asked.is_ok_and(|s| !s.success()) {
+            return;
         }
-        None => theirs,
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Whether `recipe`'s agent's command line is ready for a check's runs,
+/// found before its first: its command is where a run would find it, and
+/// it says it's signed in, where it has a command that says so and spends
+/// nothing (`runs::Probe`); an agent with none is taken to be till a run of
+/// it says otherwise. What's found is kept a while: asked again at once
+/// when `now`, as when the person presses Check.
+pub async fn ready(app: &Shared, recipe: &Recipe, now: bool) -> Ready {
+    let known = app.runner.known().filter(|k| k.agent == recipe.agent);
+    if let Some(k) = known {
+        let again = if k.by_run || recipe.probe.is_none() {
+            TRY_AGAIN
+        } else {
+            ASK_AGAIN
+        };
+        match k.ready {
+            Ready::Yes if k.at.elapsed() < READY_FOR => return Ready::Yes,
+            Ready::Yes => {}
+            not if !now && k.at.elapsed() < again => return not,
+            _ => {}
+        }
+    }
+    let ready = ask(app, recipe).await;
+    *app.runner.known() = Some(Known {
+        agent: recipe.agent,
+        ready,
+        at: std::time::Instant::now(),
+        by_run: false,
+    });
+    if known.map(|k| k.ready) != Some(ready) {
+        tracing::info!(agent = recipe.agent.name(), ready = ?ready, "asked whether the agent's command line is ready for check runs");
+    }
+    ready
+}
+
+/// Asks an agent's command line whether it's there and signed in. What it
+/// answers is never logged: it names the person's account.
+async fn ask(app: &Shared, recipe: &Recipe) -> Ready {
+    let first = app.config.run_path.as_deref();
+    let mut env = app.run_env.get(&app.config).await;
+    let mut bin = env.find(recipe.bin, first);
+    if bin.is_none() {
+        // The person may have installed it, or changed their profile, since
+        // their shell was asked.
+        env = app.run_env.again(&app.config).await;
+        bin = env.find(recipe.bin, first);
+    }
+    let Some(bin) = bin else {
+        return Ready::Missing;
+    };
+    let Some(probe) = recipe.probe else {
+        return Ready::Yes;
+    };
+    let mut command = tokio::process::Command::new(&bin);
+    command
+        .args(probe.args())
+        .current_dir(std::env::temp_dir())
+        .env_clear()
+        .envs(env.vars().iter().map(|(n, v)| (n, v)))
+        .env("PATH", env.path(first))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    let out = match tokio::time::timeout(ASK_FOR, command.output()).await {
+        Ok(Ok(out)) => out,
+        // It couldn't be asked: its first run says.
+        _ => return Ready::Yes,
+    };
+    let said = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    match probe.read(out.status.code(), &said) {
+        Some(false) => Ready::SignedOut,
+        Some(true) | None => Ready::Yes,
     }
 }
 
 /// Ends a script's process group: asked, then made to, a moment later. Its
 /// agent and everything it started go with it.
-fn end_group(pid: u32) {
+pub(crate) fn end_group(pid: u32) {
     if pid == 0 {
         return;
     }

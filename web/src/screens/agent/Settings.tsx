@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { changed, del, post } from '../../api/client'
 import type { AgentSettings, AgentSettingsIn, ChecksWhen, CountsView, DebriefsWhen, Highlighting, Problem, Settings, SettingsIn, Size, UpdateView } from '../../api/types'
 import { AS_THEY_COME } from '../../agentNow'
-import { EXAMPLE_CHARACTER, EXAMPLE_SETTINGS } from '../../example/agent'
+import { EXAMPLE_CHARACTER, exampleSettings } from '../../example/agent'
 import { hrefOf, type Section } from '../../routes'
 import { getTheme, onTheme, setTheme, type Theme } from '../../theme'
 import { useMyCharacter } from '../../ui/Character'
@@ -53,7 +53,9 @@ const partsIn = (runs: number) => {
 
 /** The settings for your agent and for checks, and a way to change them. */
 function useAgentSettings(example?: boolean) {
-  const loaded = useAgentLoad<AgentSettings>('/api/settings/agent', example ? EXAMPLE_SETTINGS : undefined, ['settings'])
+  // The example's state, from `?as=` in its address.
+  const as = example ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') : null
+  const loaded = useAgentLoad<AgentSettings>('/api/settings/agent', example ? exampleSettings(as) : undefined, ['settings'])
   const [s, setS] = useState<AgentSettings>()
   const [said, setSaid] = useState<string>()
   useEffect(() => {
@@ -152,6 +154,16 @@ function ChecksSection({ example }: { example?: boolean }) {
       <Opt title="Let kelve start your agent for checks" what={startsWhat(s)}>
         <Toggle label="Let kelve start your agent for checks" on={!!s.checkRuns} onChange={(checkRuns) => void set({ checkRuns })} />
       </Opt>
+      {s.checkRuns && s.checkNeeds && (
+        <Opt stack title="Checks are waiting for you" what={<>{s.checkNeeds.what} {s.checkNeeds.lead} <code className="say-cmd">{s.checkNeeds.command}</code> {s.checkNeeds.after}</>}>
+          <CopyLine text={s.checkNeeds.command} />
+        </Opt>
+      )}
+      {s.checkRuns && s.checkModels.length > 0 && (
+        <Opt stack title="Check with" what="A cheaper model makes checks quicker and lighter on your plan, and a part that changes what it does usually changes what the others do too. A verified score is offered on the model your parts hold on.">
+          <Segmented label="Check with" options={s.checkModels} value={s.checkModel} onChange={(checkModel) => void set({ checkModel })} />
+        </Opt>
+      )}
       <Opt stack title="When to run checks" what={when.what}>
         <Segmented label="When to run checks" options={CHECKS} value={s.checks} onChange={(checks) => void set({ checks })} />
       </Opt>

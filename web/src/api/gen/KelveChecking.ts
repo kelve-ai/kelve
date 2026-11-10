@@ -5,4 +5,9 @@ import type { CheckProgress } from "./CheckProgress";
  * A check kelve is running itself, starting the person's agent for its
  * runs: what it's for, and its runs done of how many.
  */
-export type KelveChecking = { about: string, progress: CheckProgress, };
+export type KelveChecking = { about: string, progress: CheckProgress, 
+/**
+ * The check was stopped, and its runs are ending: "Stopping the runs",
+ * till they're gone.
+ */
+stopping: boolean, };

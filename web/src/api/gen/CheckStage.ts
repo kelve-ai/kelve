@@ -3,4 +3,4 @@
 /**
  * Where a check is: only runs kelve has started count as under way.
  */
-export type CheckStage = "waiting" | "checking" | "comparing";
+export type CheckStage = "waiting" | "checking" | "comparing" | "stopping";

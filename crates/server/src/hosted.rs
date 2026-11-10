@@ -562,6 +562,15 @@ pub fn your_model<'a>(
     app: &App,
     models: impl IntoIterator<Item = &'a ModelChoice> + Clone,
 ) -> Option<String> {
+    models_named(app)
+        .into_iter()
+        .find_map(|named| kelve_core::hosted::yours(&named, models.clone()))
+}
+
+/// The model each of the person's agents runs on, as its own settings name
+/// it (`opus`, `gpt-5.5`): Claude Code's first, then Codex's and Gemini
+/// CLI's, of the agents kelve's hook is in. Read, never changed.
+fn models_named(app: &App) -> Vec<String> {
     use kelve_core::hook::Agent;
     let home = &app.config.agents_home;
     let claude = &app.config.claude_dir;
@@ -574,7 +583,13 @@ pub fn your_model<'a>(
     .filter(|(agent, _)| crate::hooks::installed(*agent, home, claude))
     .filter_map(|(_, file)| std::fs::read_to_string(file).ok())
     .filter_map(|text| kelve_core::hosted::settings_model(&text))
-    .find_map(|named| kelve_core::hosted::yours(&named, models.clone()))
+    .collect()
+}
+
+/// The model the person's own agent runs on, as its settings name it: the
+/// first of those.
+pub fn agents_model(app: &App) -> Option<String> {
+    models_named(app).into_iter().next()
 }
 
 /// What goes, file by file, as the app lists it.

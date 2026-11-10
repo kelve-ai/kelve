@@ -1,0 +1,12 @@
+#!/bin/sh
+# The example's stand-in for your login shell, for the sandbox and the
+# end-to-end tests. kelve asks a login shell for the environment a skill
+# check's runs start with; given this one as SHELL, it never runs your own
+# profile, and answers the same everywhere.
+#
+# What a profile would export is in the file beside it, named for it with
+# `.profile`, when there is one. Then it runs the command it's given, as a
+# shell does with -c, whatever flags came before.
+[ -r "$0.profile" ] && . "$0.profile"
+while [ $# -gt 1 ]; do shift; done
+exec /bin/sh -c "$1"

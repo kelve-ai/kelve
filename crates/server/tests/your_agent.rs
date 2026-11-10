@@ -499,6 +499,8 @@ async fn settings_for_your_agent_and_for_checks() {
             "checks": "whenFree", "checksAWeek": 100, "checksThisWeek": 0, "checkToken": false,
             // Not till the person says kelve may start their agent for checks.
             "checkRuns": null, "checkRunsCant": null,
+            // Nothing waits, and no models to check with, with no agent to start.
+            "checkNeeds": null, "checkModel": "own", "checkModels": [],
         })
     );
     // Asking each time is gone: checks run unasked unless they're off.

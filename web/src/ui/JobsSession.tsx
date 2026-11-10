@@ -6,10 +6,13 @@
 // When a check had to run Claude Code apart from the person's own set-up,
 // in a temporary home, and it couldn't sign in there, both ask, once, for a
 // token from `claude setup-token`, which kelve keeps sealed for those runs.
+// When the agent's own command line isn't signed in, a check waits, and the
+// line says so, with the command that signs it in to copy. And from the
+// moment a check is stopped till its runs are gone, it says it's stopping.
 
 import { useEffect, useState } from 'react'
 import { ApiError, changed, post } from '../api/client'
-import type { AgentKind, JobDone, JobsSession, KelveChecking, Settings } from '../api/types'
+import type { AgentKind, CheckNeeds, JobDone, JobsSession, KelveChecking, Settings } from '../api/types'
 import { AS_THEY_COME } from '../agentNow'
 import { NOT_A_LOGIN } from './kit'
 import { useLoad } from '../useLoad'
@@ -48,8 +51,8 @@ export function useAgentKind(example?: boolean): AgentKind | undefined {
   return example ? 'claudeCode' : s.data?.agent
 }
 
-/** A command to give the agent, as writing, with Copy beside it. */
-export function Copyable({ command }: { command: string }) {
+/** Copy, for a command written beside it. */
+export function CopyIt({ command }: { command: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -60,11 +63,31 @@ export function Copyable({ command }: { command: string }) {
     void navigator.clipboard?.writeText(command).then(() => setCopied(true), () => setCopied(true))
   }
   return (
+    <button type="button" className="js-copy" onClick={copy} aria-label={`Copy ${command}`}>
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+    </button>
+  )
+}
+
+/** A command to give the agent, as writing, with Copy beside it. */
+export function Copyable({ command }: { command: string }) {
+  return (
     <>
       <code className="js-cmd">{command}</code>
-      <button type="button" className="js-copy" onClick={copy} aria-label={`Copy ${command}`}>
-        <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
-      </button>
+      <CopyIt command={command} />
+    </>
+  )
+}
+
+/**
+ * What a check waits for the person to do, as a sentence with its command
+ * in it, and Copy after: "Run `claude` in a terminal and sign in, then
+ * check again."
+ */
+export function ToDo({ needs }: { needs: CheckNeeds }) {
+  return (
+    <>
+      {needs.lead} <code className="js-cmd">{needs.command}</code> {needs.after} <CopyIt command={needs.command} />
     </>
   )
 }
@@ -110,8 +133,8 @@ export function SignIn() {
 /** What the jobs session is doing, with how far a check's runs have got: "Checking “Walk folders with walkdir” on past work, 2 of 4 runs done". */
 const doing = (now: JobDone) => (now.progress ? `${now.about}, ${now.progress.done} of ${now.progress.of} runs done` : now.about)
 
-/** A check kelve is running itself, its runs done so far: "kelve is checking “Walk folders with walkdir” on past work, 1 of 2 runs done". */
-const checkingSaid = (c: KelveChecking) => `kelve is ${c.about.charAt(0).toLowerCase()}${c.about.slice(1)}, ${c.progress.done} of ${c.progress.of} runs done`
+/** A check kelve is running itself, its runs done so far: "kelve is checking “Walk folders with walkdir” on past work, 1 of 2 runs done"; or, stopped and its runs still ending, "Stopping the runs". */
+const checkingSaid = (c: KelveChecking) => (c.stopping ? c.about : `kelve is ${c.about.charAt(0).toLowerCase()}${c.about.slice(1)}, ${c.progress.done} of ${c.progress.of} runs done`)
 
 /** That line, on its own: kelve, not an agent, is doing it. */
 function Checking({ checking }: { checking: KelveChecking }) {
@@ -129,6 +152,15 @@ const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { hour: '
 export function JobsLine({ session, agent }: { session: JobsSession | null; agent: AgentKind | undefined }) {
   if (!session) return null
   if (session.checkSignIn) return <SignIn />
+  // A check waits for the person: what's wrong, then what to do, with Copy.
+  if (session.checkNeeds) {
+    return (
+      <>
+        <span className="js-line" role="status"><i className="js-sq wait" aria-hidden="true" /><span className="js-t">{session.checkNeeds.what}</span></span>
+        <span className="js-line sub"><span className="js-t">{session.checkNeeds.lead} <code className="js-cmd">{session.checkNeeds.command}</code> {session.checkNeeds.after}</span> <span className="js-c"><CopyIt command={session.checkNeeds.command} /></span></span>
+      </>
+    )
+  }
   const checking = session.checking && <Checking checking={session.checking} />
   if (session.active) {
     if (session.now) {
@@ -169,6 +201,14 @@ export function JobsStep({ session, agent }: { session: JobsSession | null; agen
     return (
       <div className="js-step">
         <SignIn />
+      </div>
+    )
+  }
+  if (session?.checkNeeds) {
+    return (
+      <div className="js-step">
+        <p className="js-st" role="status"><i className="js-dot waiting" aria-hidden="true" />{session.checkNeeds.what}</p>
+        <p className="js-st"><ToDo needs={session.checkNeeds} /></p>
       </div>
     )
   }

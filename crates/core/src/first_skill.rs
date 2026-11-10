@@ -22,12 +22,15 @@ pub const HOLDS_FOR_SCORE: u32 = 3;
 
 /// What a skill's track says beside it: how many parts hold, and how many
 /// more a verified score takes; a skill with no verified tasks says only
-/// what holds. `scored` once it has a score.
-pub fn track_line(holds: u32, has_tasks: bool, scored: bool) -> String {
+/// what holds. `scored` once it has a score. Holding is on a model: the
+/// one its parts were checked with, named when kelve knows it ("2 parts
+/// hold on Sonnet 5.5.").
+pub fn track_line(holds: u32, has_tasks: bool, scored: bool, model: Option<&str>) -> String {
+    let on = model.map(|m| format!(" on {m}")).unwrap_or_default();
     let hold = match holds {
         0 => "None hold yet.".to_string(),
-        1 => "1 part holds.".to_string(),
-        n => format!("{n} parts hold."),
+        1 => format!("1 part holds{on}."),
+        n => format!("{n} parts hold{on}."),
     };
     if !has_tasks {
         return hold;
@@ -102,28 +105,45 @@ mod track_tests {
     #[test]
     fn a_track_says_what_holds_and_how_many_more_a_score_takes() {
         assert_eq!(
-            track_line(0, true, false),
+            track_line(0, true, false, None),
             "None hold yet. 3 for a verified score."
         );
         assert_eq!(
-            track_line(1, true, false),
+            track_line(1, true, false, None),
             "1 part holds. 2 more for a verified score."
         );
         assert_eq!(
-            track_line(2, true, false),
+            track_line(2, true, false, None),
             "2 parts hold. 1 more for a verified score."
         );
         assert_eq!(
-            track_line(3, true, false),
+            track_line(3, true, false, None),
             "3 parts hold. Ready for a verified score."
         );
         assert_eq!(
-            track_line(5, true, false),
+            track_line(5, true, false, None),
             "5 parts hold. Ready for a verified score."
         );
-        assert_eq!(track_line(3, true, true), "3 parts hold");
-        assert_eq!(track_line(2, false, false), "2 parts hold.");
-        assert_eq!(track_line(0, false, false), "None hold yet.");
+        assert_eq!(track_line(3, true, true, None), "3 parts hold");
+        assert_eq!(track_line(2, false, false, None), "2 parts hold.");
+        assert_eq!(track_line(0, false, false, None), "None hold yet.");
+        // On the model they were checked with, when kelve knows it.
+        assert_eq!(
+            track_line(2, true, false, Some("Sonnet 5.5")),
+            "2 parts hold on Sonnet 5.5. 1 more for a verified score."
+        );
+        assert_eq!(
+            track_line(1, false, false, Some("Opus 5.5")),
+            "1 part holds on Opus 5.5."
+        );
+        assert_eq!(
+            track_line(3, true, true, Some("Sonnet 5.5")),
+            "3 parts hold on Sonnet 5.5"
+        );
+        assert_eq!(
+            track_line(0, true, false, Some("Sonnet 5.5")),
+            "None hold yet. 3 for a verified score."
+        );
     }
 }
 

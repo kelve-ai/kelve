@@ -656,6 +656,10 @@ pub struct CheckIn {
     /// The parts to check, by key; all those not checked yet when empty.
     #[serde(default)]
     pub keys: Vec<String>,
+    /// The model to check them on, by its ID, when it isn't the one
+    /// Settings names: the model a verified score will use, say.
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 /// Starts checking a skill's parts not checked yet: the person agreed, with
@@ -667,7 +671,9 @@ pub async fn check(
     Json(input): Json<CheckIn>,
 ) -> ApiResult<Json<CheckRun>> {
     let skill = find(&app, &id).await?;
-    Ok(Json(skill_checks::start(&app, &skill, &input.keys).await?))
+    Ok(Json(
+        skill_checks::start(&app, &skill, &input.keys, input.model.as_deref()).await?,
+    ))
 }
 
 /// Stops a skill's check.

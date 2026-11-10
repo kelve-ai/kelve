@@ -137,7 +137,7 @@ export function answeredIn(q: QuestionView, body: string, done = 0, ask: PartAsk
 
 /** A part as the example answers it, once its check has found something: in the verdict's own words. */
 function decided(q: QuestionView, body: string, verdict: CheckVerdict, line: string): AnsweredView {
-  return { ...answeredIn(q, body), check: verdict === 'notEnough' ? 'notChecked' : 'works', progress: null, verdict: { verdict, words: VERDICT_WORDS[verdict], line, used: null, partial: null, at: '2026-11-09T15:31:00Z' } }
+  return { ...answeredIn(q, body), check: verdict === 'notEnough' ? 'notChecked' : 'works', progress: null, verdict: { verdict, words: VERDICT_WORDS[verdict], line, used: null, partial: null, checkedWith: null, at: '2026-11-09T15:31:00Z' } }
 }
 
 /** The page for the question at a hand-over, as `as` draws it. */
@@ -148,7 +148,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
   // The first run's question (board LoopFirstRun): on the latest commit, before anything's set up.
   if (as?.startsWith('first')) {
     const first = { ...walk, debrief: 1, firstSkill: true }
-    if (as === 'first-answered' || as === 'first-checking' || as === 'first-sign-in') {
+    if (as === 'first-answered' || as === 'first-checking' || as === 'first-sign-in' || as === 'first-needs') {
       return { page: page(first), answered: [{ q: first, part: as === 'first-checking' ? answeredIn(first, own, 1) : { ...answeredIn(first, own), check: 'waiting', progress: null }, taken: false }], phase: 'more', answer: null }
     }
     return { page: page(first), answered: [], phase: 'asking', answer: null }

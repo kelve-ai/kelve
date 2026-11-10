@@ -16,6 +16,10 @@ checkToken?: string,
  */
 checkRuns?: boolean, 
 /**
+ * The model check runs use, by its value in `check_models`.
+ */
+checkModel?: string, 
+/**
  * Take kelve's hook out of this agent's settings, by kelve's name for it.
  */
 disconnect?: string, };

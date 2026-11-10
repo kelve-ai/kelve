@@ -227,6 +227,8 @@ async fn the_hand_over_asks_one_question_and_its_answer_becomes_a_part() {
                 line: "None of your past work so far touches what the part is about.".into(),
                 used: None,
                 partial: None,
+                checked_with: None,
+                model: None,
                 tasks: 0,
                 at: 0,
             },

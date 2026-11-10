@@ -63,6 +63,10 @@ pub struct Settings {
     /// temporary home (ms), for the jobs step to ask for a token; 0 when it
     /// could, or a token's kept since.
     pub check_sign_in: i64,
+    /// The model check runs use, as the person chose: a model's ID, `own`
+    /// for the model their agent uses, or nothing yet, for the one checks
+    /// use unless they choose (`core::skills::runs::model`).
+    pub check_model: String,
 }
 
 impl Default for Settings {
@@ -90,6 +94,7 @@ impl Default for Settings {
             offered: None,
             first_run: None,
             check_sign_in: 0,
+            check_model: String::new(),
         }
     }
 }

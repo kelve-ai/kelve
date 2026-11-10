@@ -25,6 +25,8 @@ export interface World {
   skillsDir: string
   /** Where this kelve keeps its store. */
   dataDir: string
+  /** Where the stand-in for Claude Code is told how to be: a file `signed-out` there, and its command line isn't signed in. */
+  standInDir: string
 }
 
 export const WORLD_FILE = new URL('./.world.json', import.meta.url)

@@ -71,9 +71,14 @@ const sheet = (page: Page) => page.locator('.sk-sheet .cm-content:not(.sk-qa .cm
 // Others' specs share this kelve, and may leave skills behind.
 test.beforeEach(() => noSkills())
 
+/** Whether the stand-in for Claude Code says its command line is signed in. */
+const signedOut = () => join(world().standInDir, 'signed-out')
+
 test.afterEach(() => {
   // Each test's skills go with it: the next starts with none.
   rmSync(world().skillsDir, { recursive: true, force: true })
+  // And the stand-in agent is signed in again.
+  rmSync(signedOut(), { force: true })
 })
 
 test('with no skills, you can write one yourself, in place', async ({ page }) => {
@@ -195,6 +200,52 @@ test('new parts are checked on past work unasked, as kelve redoes it with your a
   await expect(note(page, 'Keep functions short')).toContainText(/on 4 of 4 past tasks/)
   await expect(note(page, 'Comment what the code is for')).toContainText('Changes what your agent does', { timeout: 60_000 })
   await expect(page.locator('.sk-running')).toHaveCount(0)
+  // Each says what it was checked with, quietly: the model checks use unless you choose.
+  await expect(note(page, 'Keep functions short')).toContainText('Checked with Claude Code on Sonnet 5.5')
+})
+
+test('a check waits while Claude Code’s command line isn’t signed in, says what to do, and carries on once it is', async ({ page }) => {
+  const agent = me()
+  await agent.hello()
+  writeFileSync(signedOut(), '')
+  const name = fresh('signin')
+  skill(name, 'Signed in', ['### Keep functions short\nSo each does one thing.'])
+  await signIn(page)
+  await runsAWeek(page, 80)
+  for (const i of [1, 2, 3, 4]) pastTask(`Add main ${i}, that does nothing yet.`)
+  await page.goto(`/#/skills/${name}`)
+  // kelve asks before a check's first run, and no check starts by itself
+  // once it knows: Check says why at once. One begun while kelve last found
+  // it signed in finds out from its first run instead.
+  const check = page.getByRole('button', { name: 'Check Signed in' })
+  await expect(check.or(page.getByRole('button', { name: 'Stop the check' }))).toBeVisible()
+  if (await check.isVisible()) await check.click()
+  await agent.work()
+  const running = page.locator('.sk-running')
+  await expect(running.getByRole('status')).toHaveText('Waiting for you', { timeout: 30_000 })
+  await expect(running).toContainText('Claude Code’s command line isn’t signed in on this computer. Run claude in a terminal and sign in, then check again.')
+  await expect(running.getByRole('button', { name: 'Copy claude' })).toBeVisible()
+  // Not stopped: its part still waits to be checked.
+  await expect(running.getByRole('button', { name: 'Stop the check' })).toBeVisible()
+  // The same on home's line, and in Settings.
+  await page.goto('/#/')
+  await expect(page.getByRole('status').filter({ hasText: 'Claude Code’s command line isn’t signed in on this computer.' })).toBeVisible()
+  await expect(page.getByText('in a terminal and sign in, then check again.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy claude' })).toBeVisible()
+  await page.goto('/#/settings/checks')
+  await expect(page.getByText('Checks are waiting for you')).toBeVisible()
+  await expect(page.getByText('Claude Code’s command line isn’t signed in on this computer.')).toBeVisible()
+
+  // Signed in, and Check again: the check carries on, to its verdict.
+  rmSync(signedOut())
+  await page.goto(`/#/skills/${name}`)
+  await page.locator('.sk-running').getByRole('button', { name: 'Check again' }).click()
+  await agent.work()
+  await expect(note(page, 'Keep functions short')).toContainText('Changes what your agent does', { timeout: 60_000 })
+  await expect(page.locator('.sk-running')).toHaveCount(0)
+  await page.goto('/#/settings/checks')
+  await expect(page.getByText('Check with')).toBeVisible()
+  await expect(page.getByText('Checks are waiting for you')).toHaveCount(0)
 })
 
 test('while kelve checks, the line says kelve is checking, with its runs done', async ({ page }) => {
@@ -204,9 +255,23 @@ test('while kelve checks, the line says kelve is checking, with its runs done', 
   await page.reload()
   await expect(page.locator('.sk-running [role=status]')).toHaveText('Not started')
   await expect(page.locator('.sk-running')).toContainText('kelve doesn’t start your agent for checks, so nothing’s started.')
+  // Stopped, its runs still ending: it says so, never that it's comparing, and there's nothing left to stop.
+  await page.goto('/?example#/example/skills/rust?as=stopping')
+  await page.reload()
+  await expect(page.locator('.sk-running [role=status]')).toHaveText('Stopping the runs')
+  await expect(page.locator('.sk-running').getByRole('button')).toHaveCount(0)
+  await page.goto('/?example#/example/home?as=stopping')
+  await page.reload()
+  await expect(page.getByRole('status').filter({ hasText: 'Stopping the runs' })).toBeVisible()
   await page.goto('/?example#/example/settings/checks')
   await page.reload()
   await expect(page.getByRole('switch', { name: 'Let kelve start your agent for checks' })).toHaveAttribute('aria-checked', 'true')
+  // The model checks use: Sonnet unless you choose, and why it matters.
+  const models = page.getByRole('group', { name: 'Check with' })
+  await expect(models.getByRole('button', { name: 'Sonnet 5.5' })).toHaveAttribute('aria-pressed', 'true')
+  await models.getByRole('button', { name: 'The model my agent uses' }).click()
+  await expect(models.getByRole('button', { name: 'The model my agent uses' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('A cheaper model makes checks quicker and lighter on your plan')).toBeVisible()
 })
 
 test('a check can be stopped, and its parts wait to be checked again', async ({ page }) => {

@@ -473,7 +473,8 @@ pub fn caches(base: &Base) -> Result<PathBuf, String> {
 /// Prepares a run: its copy, cloned from the base of the commit the task
 /// started from, with the part taken out of every skill file in it, and
 /// added when `with`; the warm build's output cloned in, when there is one;
-/// its own caches; what its agent's sandbox is told; a temporary home with
+/// its own caches; what its agent's sandbox is told; the model it's told to
+/// use, when kelve tells it one, the same in both runs; a temporary home with
 /// the person's skills installed where the recipe says, only when `given`
 /// has one; the request; and the script that starts it. Made from nothing
 /// each time it's `fresh`, so a run taken again after its job lapsed never
@@ -489,6 +490,7 @@ pub fn prepare(
     with: bool,
     fresh: bool,
     token: Option<&str>,
+    model: Option<&str>,
 ) -> Result<Setting, String> {
     let folder = Path::new(&place.folder);
     if !fresh
@@ -544,6 +546,7 @@ pub fn prepare(
         caches,
         cache,
         warm: Vec::new(),
+        model: model.map(str::to_string),
     };
     // Its last step, the same in both runs: the project's build and tests,
     // by kelve's script in the copy, inside the run's sandbox.
@@ -672,11 +675,17 @@ pub fn sandbox_failed(place: &Place) -> bool {
 }
 
 /// Prepares a blind judge's run: an empty folder to work in, the question,
-/// and the script that starts it.
-pub fn prepare_judge(place: &Place, recipe: &Recipe, prompt: &str) -> Result<(), String> {
+/// and the script that starts it, on the model its check's runs used.
+pub fn prepare_judge(
+    place: &Place,
+    recipe: &Recipe,
+    prompt: &str,
+    model: Option<&str>,
+) -> Result<(), String> {
     std::fs::create_dir_all(&place.work).map_err(|e| e.to_string())?;
     std::fs::write(place.prompt(), prompt).map_err(|e| e.to_string())?;
-    std::fs::write(place.script(), runs::judge_script(recipe, place)).map_err(|e| e.to_string())?;
+    std::fs::write(place.script(), runs::judge_script(recipe, place, model))
+        .map_err(|e| e.to_string())?;
     executable(Path::new(&place.script()))
 }
 
@@ -825,8 +834,20 @@ mod tests {
         );
         let with = Place::new(&runs.to_string_lossy(), &name());
         let without = Place::new(&runs.to_string_lossy(), &name());
+        let sonnet = Some("claude-sonnet-5-5");
         let made = |p: &Place, w: bool, fresh: bool, g: &Given, token: Option<&str>| {
-            prepare(p, &recipe, &base, "List the folders.", g, w, fresh, token).unwrap()
+            prepare(
+                p,
+                &recipe,
+                &base,
+                "List the folders.",
+                g,
+                w,
+                fresh,
+                token,
+                sonnet,
+            )
+            .unwrap()
         };
         made(&with, true, true, &given, None);
         // A token is never written for a run on the person's own agent.
@@ -841,6 +862,8 @@ mod tests {
                 "{script}"
             );
             assert!(script.contains("--settings"));
+            // Both on the model the check was told.
+            assert!(script.contains(" claude '--model=claude-sonnet-5-5' -p "));
             let settings = std::fs::read_to_string(p.settings()).unwrap();
             assert!(settings.contains("\"enabled\": true"));
         }
@@ -1064,7 +1087,12 @@ mod tests {
             home: None,
         };
         let place = Place::new(&runs.to_string_lossy(), &name());
-        let setting = prepare(&place, &recipe, &base, "Walk.", &given, false, true, None).unwrap();
+        let setting = prepare(
+            &place, &recipe, &base, "Walk.", &given, false, true, None, None,
+        )
+        .unwrap();
+        // On the model the agent uses itself: its script names none.
+        assert_eq!(setting.model, None);
         assert_eq!(setting.warm, ["target"]);
         assert_eq!(setting.caches, [Cache::Cargo]);
         assert_eq!(
@@ -1109,7 +1137,10 @@ mod tests {
         );
         // Collecting it gives what it was set up with.
         assert_eq!(
-            prepare(&place, &recipe, &base, "Walk.", &given, false, false, None).unwrap(),
+            prepare(
+                &place, &recipe, &base, "Walk.", &given, false, false, None, None
+            )
+            .unwrap(),
             setting
         );
 

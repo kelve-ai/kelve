@@ -61,6 +61,41 @@ pub struct Config {
     /// agent, before their own PATH (`KELVE_RUN_PATH`): a stand-in agent,
     /// for the tests and the sandbox. None for the person's PATH as it is.
     pub run_path: Option<std::ffi::OsString>,
+    /// The person's login shell (`SHELL`), asked once for the environment a
+    /// check's runs start with (`run_env`). None on Windows, where the
+    /// registry is read instead, and in a test that gives no stand-in for
+    /// it: then a run starts with who the person is and the usual places.
+    pub shell: Option<PathBuf>,
+    /// The environment kelve itself was started with, often an agent's
+    /// session's. Only who the person is is taken from it for a run
+    /// (`core::skills::env::base`); it's never passed on, shown or logged.
+    pub started_with: StartedWith,
+}
+
+/// The environment kelve was started with: its values are never shown.
+#[derive(Clone, Default)]
+pub struct StartedWith(pub Vec<(String, String)>);
+
+impl StartedWith {
+    /// What this process was started with.
+    pub fn now() -> StartedWith {
+        StartedWith(
+            std::env::vars_os()
+                .map(|(n, v)| {
+                    (
+                        n.to_string_lossy().into_owned(),
+                        v.to_string_lossy().into_owned(),
+                    )
+                })
+                .collect(),
+        )
+    }
+}
+
+impl std::fmt::Debug for StartedWith {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "StartedWith({} variables)", self.0.len())
+    }
 }
 
 /// kelve's hosted service.
@@ -200,6 +235,10 @@ impl Config {
             updates,
             counts_off: counts_off(var("DO_NOT_TRACK"), var("KELVE_TELEMETRY")),
             run_path: std::env::var_os("KELVE_RUN_PATH").filter(|p| !p.is_empty()),
+            shell: var("SHELL")
+                .map(PathBuf::from)
+                .filter(|s| !cfg!(windows) && s.is_absolute() && s.is_file()),
+            started_with: StartedWith::now(),
             runs: var("KELVE_RUNS")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| crate::check_runs::dir_for(&data)),
@@ -432,6 +471,9 @@ pub fn test_config() -> Config {
         counts_off: None,
         // Never the person's own agent: a test gives its stand-in.
         run_path: None,
+        // Never the person's own shell and profile: a test gives a stand-in.
+        shell: None,
+        started_with: StartedWith::now(),
         // With the test's data, so removing that folder removes its runs.
         runs: data.join("runs"),
     }
