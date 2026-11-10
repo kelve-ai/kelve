@@ -413,6 +413,25 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     }
 
+    // Claude Code's one permission for checks: starting kelve's runs, each
+    // inside its own sandbox, by kelve's one script for them. Asked of the
+    // person; for the agent they asked to install kelve, their yes.
+    if chosen.agent == Agent::Claude {
+        let yes = !person
+            || ask(
+                "Let Claude Code start kelve’s check runs without asking? Each starts inside its own sandbox. It adds one rule to its settings, for kelve’s run script alone.",
+                &["Yes", "No"],
+                0,
+            )? == 0;
+        if yes {
+            let runs = kelve_server::check_runs::dir_for(&kelve_server::config::data_dir());
+            match kelve_server::hooks::allow_runs(true, &claude, &runs) {
+                Ok(said) => style::line(&format!("✓ {said} `kelve setup --remove` takes it out.")),
+                Err(e) => style::line(&e),
+            }
+        }
+    }
+
     // The skills folder: asked of the person; for the agent they asked to
     // install kelve, their yes.
     crate::skills_setup::offer(

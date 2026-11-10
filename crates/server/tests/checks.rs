@@ -252,9 +252,21 @@ async fn jobs_session(
         let answer = match job.kind.as_str() {
             "signal" => json!({ "signal": signal, "why": "The enum is what the part asks for." }),
             "compare" => {
-                let specs = kelve_server::skill_checks::prepare(app, job.job, "claude", false)
+                let mut specs = kelve_server::skill_checks::prepare(app, job.job, "claude", false)
                     .await
                     .unwrap();
+                // A warm build offered first: left unbuilt, the runs start cold.
+                if specs.len() == 1 && specs[0].get("run").is_none() {
+                    assert!(
+                        specs[0]["command"]
+                            .as_str()
+                            .unwrap()
+                            .ends_with(specs[0]["warm"].as_str().unwrap())
+                    );
+                    specs = kelve_server::skill_checks::prepare(app, job.job, "claude", false)
+                        .await
+                        .unwrap();
+                }
                 let mut runs = Vec::new();
                 for spec in &specs {
                     agent::progress(app, &caller(), job.job, agent::Run::Started)
@@ -329,9 +341,21 @@ async fn jobs_session(
                 json!({ "runs": runs })
             }
             "judge" => {
-                let specs = kelve_server::skill_checks::prepare(app, job.job, "claude", false)
+                let mut specs = kelve_server::skill_checks::prepare(app, job.job, "claude", false)
                     .await
                     .unwrap();
+                // A warm build offered first: left unbuilt, the runs start cold.
+                if specs.len() == 1 && specs[0].get("run").is_none() {
+                    assert!(
+                        specs[0]["command"]
+                            .as_str()
+                            .unwrap()
+                            .ends_with(specs[0]["warm"].as_str().unwrap())
+                    );
+                    specs = kelve_server::skill_checks::prepare(app, job.job, "claude", false)
+                        .await
+                        .unwrap();
+                }
                 let prompt =
                     std::fs::read_to_string(specs[0]["task"]["prompt"].as_str().unwrap()).unwrap();
                 json!({ "does": judge(&prompt) })
@@ -425,7 +449,17 @@ async fn a_part_that_changes_what_the_agent_does_is_found_on_four_relevant_tasks
             !Path::new(spec["folder"].as_str().unwrap()).exists(),
             "taken away"
         );
-        assert!(spec["command"].as_str().unwrap().contains("claude -p"));
+        // Started by name through kelve's one script, inside Claude Code's
+        // own sandbox.
+        assert_eq!(
+            spec["command"],
+            format!(
+                "{}/run.sh {}",
+                runs.display(),
+                spec["run"].as_str().unwrap()
+            )
+        );
+        assert_eq!(spec["sandbox"]["by"], "Claude Code’s sandbox");
         assert_eq!(spec["isolation"]["repo"], "single-commit");
         // The person's own agent as it is: no temporary home, nothing carried.
         assert_eq!(spec["isolation"]["agent"], "yours");

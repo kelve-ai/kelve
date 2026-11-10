@@ -835,7 +835,7 @@ async function work(live: boolean, only?: number) {
     if (live) say(`  next_job → ${job.about}`)
     // A check's runs: kelve prepares them; the example's agent "runs" each.
     const answered = job.kind === 'compare'
-      ? await loop.runs((await agentCall<{ runs: loop.RunSpec[] }>('/api/agent/check/prepare', { ...caller, job: job.job, runAs: 'claude' })).runs)
+      ? await loop.runs(await loop.prepared(() => agentCall<{ runs: loop.RunSpec[] }>('/api/agent/check/prepare', { ...caller, job: job.job, runAs: 'claude' })))
       : answer(job)
     const handed: { taken: string; why?: string; next: Job | null } = await agentCall('/api/agent/answer', { ...caller, for: only, job: job.job, answer: answered })
     if (handed.taken !== 'yes') throw new Error(`kelve didn’t take the answer to ${job.about}: ${handed.why}`)

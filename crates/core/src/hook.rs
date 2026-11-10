@@ -606,6 +606,74 @@ pub fn remove(agent: Agent, text: &str) -> Result<Option<String>, String> {
     Ok(Some(write(&without(agent, settings)?)))
 }
 
+/// Whether a permission rule is kelve's own for starting its check runs:
+/// the script at the top of a kelve's folder for runs, and a run's name.
+fn is_runs_rule(rule: &str) -> bool {
+    rule.starts_with("Bash(") && rule.contains("/kelve-runs-") && rule.ends_with("/run.sh *)")
+}
+
+/// Whether Claude Code's settings allow starting kelve's check runs.
+pub fn allows_runs(text: &str) -> bool {
+    parse(Agent::Claude, text).is_ok_and(|s| {
+        s.get("permissions")
+            .and_then(|p| p.get("allow"))
+            .and_then(Value::as_array)
+            .is_some_and(|a| a.iter().filter_map(Value::as_str).any(is_runs_rule))
+    })
+}
+
+/// Claude Code's settings with the one permission kelve adds at setup, with
+/// the person's yes: `rule` (`skills::runs::start_rule`), which lets it
+/// start kelve's check runs, each inside its own sandbox, and nothing else.
+/// Once, in place of any kelve put there before; the rest as it was.
+pub fn allow_runs(text: &str, rule: &str) -> Result<String, String> {
+    if !is_runs_rule(rule) {
+        return Err("That isn’t kelve’s rule for its check runs.".into());
+    }
+    let mut settings = parse(Agent::Claude, text)?;
+    let permissions = settings
+        .entry("permissions")
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .ok_or_else(|| unreadable(Agent::Claude))?;
+    let allow = permissions
+        .entry("allow")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .ok_or_else(|| unreadable(Agent::Claude))?;
+    if allow.iter().any(|r| r.as_str() == Some(rule)) {
+        return Ok(text.to_string());
+    }
+    allow.retain(|r| !r.as_str().is_some_and(is_runs_rule));
+    allow.push(json!(rule));
+    Ok(write(&settings))
+}
+
+/// Claude Code's settings without kelve's permission for its check runs,
+/// and nothing else changed.
+pub fn disallow_runs(text: &str) -> Result<String, String> {
+    if !allows_runs(text) {
+        return Ok(text.to_string());
+    }
+    let mut settings = parse(Agent::Claude, text)?;
+    let Some(permissions) = settings
+        .get_mut("permissions")
+        .and_then(Value::as_object_mut)
+    else {
+        return Ok(text.to_string());
+    };
+    if let Some(allow) = permissions.get_mut("allow").and_then(Value::as_array_mut) {
+        allow.retain(|r| !r.as_str().is_some_and(is_runs_rule));
+        if allow.is_empty() {
+            permissions.remove("allow");
+        }
+    }
+    if permissions.is_empty() {
+        settings.remove("permissions");
+    }
+    Ok(write(&settings))
+}
+
 /// A moment in the agent's work, as kelve's server takes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1420,6 +1488,36 @@ pub fn bench(m: &Moment, skills: &[Skill], given: &[String]) -> (String, Vec<Str
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn kelves_one_permission_starts_its_runs_only_and_comes_out_alone() {
+        let rule = "Bash(/var/folders/x/T/kelve-runs-0a1b2c3d4e/run.sh *)";
+        let theirs = "{\n  \"permissions\": {\n    \"allow\": [\"Bash(npm test *)\"]\n  },\n  \"model\": \"opus\"\n}\n";
+        let with = allow_runs(theirs, rule).unwrap();
+        assert!(allows_runs(&with));
+        let v: Value = serde_json::from_str(&with).unwrap();
+        assert_eq!(v["permissions"]["allow"], json!(["Bash(npm test *)", rule]));
+        assert_eq!(v["model"], "opus");
+        // Once; and in place of one from before, for another folder.
+        assert_eq!(allow_runs(&with, rule).unwrap(), with);
+        let moved = allow_runs(&with, "Bash(/tmp/kelve-runs-ffffffffff/run.sh *)").unwrap();
+        let v: Value = serde_json::from_str(&moved).unwrap();
+        assert_eq!(v["permissions"]["allow"].as_array().unwrap().len(), 2);
+        // Never a broad allow.
+        for broad in ["Bash", "Bash(*)", "Bash(claude *)", "Bash(/tmp/run.sh *)"] {
+            assert!(allow_runs(theirs, broad).is_err(), "{broad}");
+        }
+        // Out again, and theirs as it was.
+        let without = disallow_runs(&with).unwrap();
+        assert!(!allows_runs(&without));
+        let v: Value = serde_json::from_str(&without).unwrap();
+        assert_eq!(v["permissions"]["allow"], json!(["Bash(npm test *)"]));
+        // Into an empty file and out leaves nothing of kelve's.
+        let fresh = allow_runs("", rule).unwrap();
+        assert_eq!(disallow_runs(&fresh).unwrap(), "{}\n");
+        assert_eq!(disallow_runs(theirs).unwrap(), theirs);
+        assert!(allow_runs("not json", rule).is_err());
+    }
 
     const THEIRS: &str = r#"{
   "model": "opus",

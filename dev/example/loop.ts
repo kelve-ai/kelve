@@ -305,7 +305,18 @@ export function signal(job: LoopJob) {
 }
 
 /** A run's spec, as `kelve check prepare` gives it. */
-export type RunSpec = { run: string; work: string; home?: string; task: { prompt?: string }; outputs: { transcript?: string; guards?: string; answer?: string } }
+export type RunSpec = { run: string; work: string; home?: string; warm?: string | string[]; task: { prompt?: string }; outputs: { transcript?: string; guards?: string; answer?: string } }
+
+/**
+ * A job's run specs, as `kelve check prepare` gives them. When kelve first
+ * offers the task's warm build (a spec with no run), the stand-in leaves it
+ * unbuilt and prepares again, so its runs start cold.
+ */
+export async function prepared(prepare: () => Promise<{ runs: RunSpec[] }>) {
+  let { runs } = await prepare()
+  if (runs.length === 1 && runs[0].warm && !runs[0].run) ({ runs } = await prepare())
+  return runs
+}
 
 /**
  * Starts a check's runs, as the jobs session would each as its own agent,

@@ -13,7 +13,7 @@ use gix::objs::tree::EntryKind;
 
 use crate::git::{GitError, LineKind, blob_id, hunks};
 use crate::read::text_of;
-use crate::walk::walk_within;
+use crate::walk::walk_within_skipping;
 
 /// The most files a copy takes, and the most bytes in all.
 pub const MOST_FILES: usize = 100_000;
@@ -37,6 +37,10 @@ pub enum Edit {
 pub struct Copied {
     pub files: BTreeMap<String, String>,
     pub written: BTreeMap<String, String>,
+    /// Folders at the copy's root cloned in from a warm build (`target`,
+    /// `node_modules`, `.venv`): what the run starts from, never its change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warm: Vec<String>,
 }
 
 /// Writes the files at `commit` in the repository `repo_dir` is in into
@@ -169,7 +173,7 @@ pub fn changed(
     copied: &Copied,
     old: &dyn Fn(&str, &str) -> Option<String>,
 ) -> Result<Vec<Changed>, crate::Error> {
-    let walked = walk_within(dest, MOST_FILES, Duration::from_secs(60))?;
+    let walked = walk_within_skipping(dest, MOST_FILES, Duration::from_secs(60), &copied.warm)?;
     let mut seen = std::collections::BTreeSet::new();
     let mut out = Vec::new();
     let before = |path: &str| -> String {
@@ -330,6 +334,10 @@ mod tests {
         std::fs::write(dest.join(".gitignore"), "target/\n").unwrap();
         std::fs::create_dir_all(dest.join("target")).unwrap();
         std::fs::write(dest.join("target/out"), "built\n").unwrap();
+        // A warm build's output cloned in, though nothing ignores it.
+        copied.warm = vec!["node_modules".into()];
+        std::fs::create_dir_all(dest.join("node_modules/a")).unwrap();
+        std::fs::write(dest.join("node_modules/a/index.js"), "x\n").unwrap();
         let old = |_: &str, id: &str| -> Option<String> {
             let r = gix::open(&repo).ok()?;
             let id = gix::ObjectId::from_hex(id.as_bytes()).ok()?;

@@ -17,6 +17,9 @@ similar = { workspace = true }
 ignore = "0.4.33"
 # Reading git itself, never running it: pure Rust, read-only use.
 gix = { version = "0.90", default-features = false, features = ["revision", "sha1"] }
+# Copy-on-write clones for a check's runs (APFS clonefile, reflinks on Linux):
+# the system calls need unsafe code, which kelve forbids in its own.
+reflink-copy = "0.1.32"
 
 [dev-dependencies]
 uuid = { workspace = true }
