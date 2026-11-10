@@ -195,8 +195,6 @@ pub enum ServerEvent {
     Page {
         build: String,
     },
-    /// The ideas the person knows (`marks.md`) changed.
-    Spec,
     /// The person's skills, or their checks, changed.
     Skills,
     /// A debrief moved on: written, answered, researched, explained or sent;
@@ -1467,8 +1465,9 @@ pub struct HomeView {
     /// The top line, when there's anything to tell: the first of what could
     /// be, in the order `home` keeps. ↵ opens where it's done.
     pub next: Option<HomeNext>,
-    /// The one skill closest to a verified score, or the one worked on last.
-    pub track: Option<SkillTrack>,
+    /// The skills closest to a verified score, or worked on last: up to
+    /// three, each with its track.
+    pub tracks: Vec<SkillTrack>,
     /// The person's other skills, by name, for one quiet line that opens
     /// Your agent: "Also SQL, Python".
     pub also: Vec<String>,
@@ -1547,7 +1546,8 @@ pub struct FirstRunView {
     /// None of their recent work fits: the screen that says so. Its first
     /// line: "Hand over some Rust, Python or TypeScript".
     pub none: Option<FirstNone>,
-    /// Whether the first question has been answered: the first run is over.
+    /// Whether the first question has been answered, or let go: the first
+    /// run is over, and home stops offering it.
     pub answered: bool,
 }
 
@@ -2098,6 +2098,9 @@ pub struct QuestionPage {
     pub stopped: bool,
     /// The question, or none: nothing worth asking, or nothing left.
     pub question: Option<QuestionView>,
+    /// Going deeper: the pile's skill, as people read it, so a pile with
+    /// nothing to ask says which.
+    pub pile: Option<String>,
 }
 
 /// An answer, as the part of a skill it became, and how its check stands.

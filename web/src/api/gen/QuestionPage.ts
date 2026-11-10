@@ -23,4 +23,9 @@ stopped: boolean,
 /**
  * The question, or none: nothing worth asking, or nothing left.
  */
-question: QuestionView | null, };
+question: QuestionView | null, 
+/**
+ * Going deeper: the pile's skill, as people read it, so a pile with
+ * nothing to ask says which.
+ */
+pile: string | null, };

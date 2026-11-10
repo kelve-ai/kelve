@@ -556,6 +556,7 @@ pub async fn handed_over(app: &Shared, debrief: i64) -> ApiResult<QuestionPage> 
         writing,
         stopped,
         question,
+        pile: None,
     })
 }
 
@@ -583,6 +584,7 @@ pub async fn next(app: &Shared, asked: &NextIn) -> ApiResult<QuestionPage> {
         writing: false,
         stopped: false,
         question,
+        pile: asked.skill.as_deref().map(title_of),
     })
 }
 
@@ -590,6 +592,8 @@ pub async fn next(app: &Shared, asked: &NextIn) -> ApiResult<QuestionPage> {
 pub async fn seen(app: &Shared, q: &Named) -> ApiResult<()> {
     let mut conn = app.db.acquire().await?;
     met::seen(&mut conn, q.debrief, &q.key).await?;
+    let key = format!("{}:{}", q.debrief, q.key);
+    crate::counts::count_once_on(app, &mut conn, "questions.asked", &key).await;
     Ok(())
 }
 
@@ -597,6 +601,7 @@ pub async fn seen(app: &Shared, q: &Named) -> ApiResult<()> {
 pub async fn skip(app: &Shared, q: &Named) -> ApiResult<()> {
     let mut conn = app.db.acquire().await?;
     met::skip(&mut conn, q.debrief, &q.key).await?;
+    crate::counts::count_on(app, &mut conn, "questions.letgo").await;
     drop(conn);
     app.publish(ServerEvent::Debriefs);
     Ok(())
@@ -857,7 +862,17 @@ pub async fn answer(app: &Shared, a: &AnswerIn) -> ApiResult<AnsweredView> {
     if first {
         crate::first_run::chose(app, &name).await?;
     }
-    crate::counts::count(app, "parts.taught").await;
+    crate::counts::count(app, "parts.made").await;
+    let draft = a.answer.trim() == i.draft.trim() && !i.draft.trim().is_empty();
+    crate::counts::count(
+        app,
+        if draft {
+            "answers.draft"
+        } else {
+            "answers.own"
+        },
+    )
+    .await;
     app.publish(ServerEvent::Skills);
     app.publish(ServerEvent::Debriefs);
     // kelve's own checks of the part as written: left hanging, or too short

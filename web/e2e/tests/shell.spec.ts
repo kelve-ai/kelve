@@ -148,15 +148,15 @@ test('on home with nothing new, ↵ does nothing', async ({ page }) => {
   expect(new URL(page.url()).hash).toBe(was)
 })
 
-test('on home, one track has room, and the other skills are one quiet line that opens Your agent', async ({ page }) => {
+test('on home, up to three tracks have room, and the other skills are one quiet line that opens Your agent', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/home?as=many')
   const skills = page.getByRole('region', { name: 'Your skills' })
-  await expect(skills.locator('.hm-tn')).toHaveText('Rust')
+  await expect(skills.locator('.hm-tn')).toHaveText(['Rust', 'Python', 'TypeScript'])
   await expect(skills.getByRole('img', { name: '2 of 3 parts hold' })).toBeVisible()
-  await expect(skills.locator('.hm-bar i.h')).toHaveCount(2)
+  await expect(skills.locator('.hm-bar i.h')).toHaveCount(3)
   await expect(skills.getByText('2 parts hold. 1 more for a verified score.')).toBeVisible()
-  await skills.getByRole('link', { name: 'Also SQL, Python, TypeScript and Writing' }).click()
+  await skills.getByRole('link', { name: 'Also SQL, Writing and Shell' }).click()
   await expect(page).toHaveURL(/#\/example\/agent$/)
 })
 

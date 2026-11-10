@@ -264,6 +264,12 @@ test('on the first run, the question asked and the first skill agree, and only y
     await page.locator('.qp-ctx').getByRole('link').first().click()
     const code = page.getByRole('complementary', { name: 'The code' })
     await expect(code).toBeVisible()
+    // Its edge drags, or steps with the arrow keys, wider.
+    const wide = async () => (await code.boundingBox())?.width ?? 0
+    const before = await wide()
+    await code.getByRole('separator', { name: 'The width of the code' }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(wide).toBeGreaterThan(before)
     await page.keyboard.press('Escape')
     await expect(code).toHaveCount(0)
     await expect(page.locator('.qp-qq')).toBeVisible()
@@ -286,10 +292,15 @@ test('on the first run, the question asked and the first skill agree, and only y
     await expect(into).toHaveCount(0)
     await expect.poll(async () => (await firstRun()).answered).toBe(true)
     expect((await firstRun()).skill).toBe('Rust')
-    // Leaving lets nothing else go.
+    // Leaving lets nothing else go, and home no longer offers the first question.
     await page.getByRole('link', { name: 'Home', exact: true }).click()
     await expect(page).toHaveURL(/#\/$/)
+    await expect(page.getByRole('heading', { name: 'Your first question' })).toHaveCount(0)
     expect(skips).toHaveLength(1)
+    // A pile with nothing to ask says so, in a line, with the way home.
+    await page.goto(`${fresh.base}/#/teach/python`)
+    await expect(page.getByText('Nothing waits to be asked in Python for now.')).toBeVisible()
+    await expect(page.getByRole('link', { name: /Home/ }).last()).toBeVisible()
   } finally {
     fresh.stop()
   }

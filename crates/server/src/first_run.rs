@@ -336,6 +336,17 @@ pub async fn view(app: &Shared) -> ApiResult<Option<FirstRunView>> {
     }
     let now = Utc::now().timestamp_millis();
     let answered = answered(app, &k).await?;
+    // Let go, the first question is done with too: home stops offering it.
+    let let_go = match k.debrief {
+        Some(d) => {
+            let mut conn = app.db.acquire().await?;
+            kelve_store::questions::met(&mut conn, &[d])
+                .await?
+                .iter()
+                .any(|m| m.skipped > 0)
+        }
+        None => false,
+    };
     // The skill its question goes into, as that question's page says it:
     // asking it makes the first skill agree with it (`teach::handed_over`).
     let asked = match k.debrief.filter(|_| !answered) {
@@ -361,7 +372,7 @@ pub async fn view(app: &Shared) -> ApiResult<Option<FirstRunView>> {
         }),
         work: k.debrief.map(|_| work_said(app, &k, now)),
         none: k.none.as_deref().map(none_said),
-        answered,
+        answered: answered || let_go,
     }))
 }
 

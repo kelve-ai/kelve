@@ -1,6 +1,6 @@
 // Settings' sections (board Settings), but the account's, which signing in to
-// kelve.ai brings: your agent and the agents connected; skill checks; reading,
-// with the ideas you know; privacy; and about. A row for each choice, its line
+// kelve.ai brings: your agent and the agents connected; skill checks; reading;
+// privacy; and about. A row for each choice, its line
 // under it, the choice on the right.
 
 import { type ReactNode, useEffect, useState } from 'react'
@@ -206,14 +206,8 @@ function Preview() {
 
 function ReadingSection({ example }: { example?: boolean }) {
   const { s, set, said } = useSettings(example)
-  const knownNow = useLoad<string[]>(example ? null : '/api/known', ['spec'])
   const [theme, setShown] = useState<Theme>(getTheme)
   useEffect(() => onTheme(() => setShown(getTheme())), [])
-  const known = example ? ['Exponential backoff', 'Result and the ? operator', 'async and await'] : (knownNow.data ?? [])
-  const forget = async (idea: string) => {
-    if (example) return
-    await post<string[]>('/api/known/forget', { idea }).then(() => changed('spec'), () => {})
-  }
   return (
     <>
       <Preview />
@@ -225,20 +219,6 @@ function ReadingSection({ example }: { example?: boolean }) {
       </Opt>
       <Opt title="Code colours">
         <Segmented<Highlighting> label="Code colours" value={s.highlighting ?? 'quiet'} onChange={(highlighting) => void set({ highlighting })} options={[{ value: 'full', label: 'Full' }, { value: 'quiet', label: 'Quiet' }, { value: 'none', label: 'None' }]} />
-      </Opt>
-      <Opt stack title="Ideas you know" what="kelve doesn’t mark these as new to you.">
-        {known.length > 0 ? (
-          <ul className="sideas">
-            {known.map((i) => (
-              <li key={i}>
-                <span>{i}</span>
-                <Btn kind="quiet" size="small" label={`Take out ${i}`} onClick={() => void forget(i)}>Take out</Btn>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="snone">None yet. Press “I know this” on an idea in a debrief.</p>
-        )}
       </Opt>
       {said && <p className="warn" role="alert">{said}</p>}
     </>

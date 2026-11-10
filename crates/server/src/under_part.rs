@@ -412,7 +412,6 @@ pub async fn answer(app: &Shared, a: &AnswerIn) -> ApiResult<AnsweredView> {
         store::settle(&mut conn, q.id, "answered").await?;
     }
     let_go(app, q.id).await?;
-    crate::counts::count(app, "parts.asked").await;
     app.publish(ServerEvent::Skills);
     settled(app, &q).await
 }

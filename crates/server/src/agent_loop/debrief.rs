@@ -1232,7 +1232,6 @@ async fn keep(
         text,
     )
     .await?;
-    crate::counts::count_on(app, &mut tx, "debriefs.ready").await;
     let new: Vec<debriefs::NewDecision<'_>> = decisions
         .iter()
         .enumerate()

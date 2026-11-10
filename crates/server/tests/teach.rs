@@ -689,9 +689,23 @@ async fn on_the_first_run_the_question_and_the_first_skill_agree() {
         next.sub
     );
 
-    // Let go once: One more is the Rust question, and it says it goes into
-    // Rust, as answering it makes Rust the first skill.
+    // Let go once: home stops offering the first question. One more is the
+    // Rust question, and it says it goes into Rust, as answering it makes
+    // Rust the first skill.
     teach::skip(&app, &named(id, &q.key)).await.unwrap();
+    assert!(
+        kelve_server::first_run::view(&app)
+            .await
+            .unwrap()
+            .unwrap()
+            .answered
+    );
+    let home = kelve_server::home::view(&app).await.unwrap();
+    assert!(home.first_run.is_none());
+    assert!(
+        home.next
+            .is_none_or(|n| n.kind != kelve_core::views::HomeAskKind::FirstRun)
+    );
     let more = teach::next(
         &app,
         &NextIn {
@@ -755,6 +769,24 @@ async fn on_the_first_run_a_first_question_with_no_verified_benchmark_gives_way_
         .unwrap();
     assert_eq!(after.skill.name, "css");
     assert!(!after.first_skill);
+    // Counted, numbers only: a question asked, answered in the person's own
+    // words, and the part it made.
+    teach::seen(&app, &named(id, &after.key)).await.unwrap();
+    teach::skip(&app, &named(id, &after.key)).await.unwrap();
+    let week = kelve_server::counts::monday(app.config.today());
+    let counts = kelve_server::counts::report(&app, week)
+        .await
+        .unwrap()
+        .counts;
+    assert_eq!(counts.get("answers.own"), Some(&1), "{counts:?}");
+    assert_eq!(counts.get("parts.made"), Some(&1), "{counts:?}");
+    assert_eq!(counts.get("questions.asked"), Some(&1), "{counts:?}");
+    assert_eq!(counts.get("questions.letgo"), Some(&1), "{counts:?}");
+    assert!(
+        counts
+            .keys()
+            .all(|k| kelve_server::counts::KINDS.contains(&k.as_str()))
+    );
 }
 
 #[tokio::test]

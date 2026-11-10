@@ -626,8 +626,13 @@ pub async fn waiting(
         seen_at: now,
         tools: None,
     };
+    let was = app.jobs_session().map(|s| s.key);
+    let key = session.key.clone();
     if !app.jobs_session_seen(session) {
         return Ok(Json(serde_json::json!({ "waiting": 0, "another": true })));
+    }
+    if was.as_deref() != Some(key.as_str()) {
+        crate::counts::count(&app, "jobs.started").await;
     }
     let mut conn = app.db.acquire().await?;
     let waiting = kelve_store::asks::waiting_as_they_come(&mut conn).await?;

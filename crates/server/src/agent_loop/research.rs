@@ -158,6 +158,7 @@ pub async fn ask_for(app: &Shared, a: &AskIn) -> ApiResult<ResearchAskView> {
     )
     .await?;
     app.wake.notify_one();
+    crate::counts::count(app, "research.asked").await;
     app.publish(ServerEvent::Debriefs);
     Ok(at_one(app, &a.at, id).await?.unwrap_or(ResearchAskView {
         id,

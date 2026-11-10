@@ -10,8 +10,8 @@
 // agent: `?as=looking` while it looks into it, `?as=waiting` with no jobs
 // session, `?as=found` what it found, faint, `?as=found-taken` taken with
 // Tab, and `?as=asked-found` under a part. `#/example/teach/rust` is going
-// deeper in Rust, with `?as=taken`, `?as=part`, `?as=more`, `?as=found` and
-// `?as=stopped`. What's done in them changes only the page.
+// deeper in Rust, with `?as=taken`, `?as=part`, `?as=more`, `?as=found`,
+// `?as=stopped` and `?as=empty`, nothing to ask in it. What's done in them changes only the page.
 
 import type { AnsweredView, CheckVerdict, DebriefChangeView, PartAskView, QuestionPage, QuestionView, ResearchAskView } from '../api/types'
 import { VERDICT_WORDS } from '../ui/partWords'
@@ -143,7 +143,7 @@ function decided(q: QuestionView, body: string, verdict: CheckVerdict, line: str
 /** The page for the question at a hand-over, as `as` draws it. */
 export function exampleHandOver(as: string | null): ExampleLoop {
   const walk = WALK()
-  const page = (question: QuestionView | null, writing = false): QuestionPage => ({ work: question?.work ?? 'skills from every folder', at: at('14:40'), writing, stopped: false, question })
+  const page = (question: QuestionView | null, writing = false): QuestionPage => ({ work: question?.work ?? 'skills from every folder', at: at('14:40'), writing, stopped: false, question, pile: null })
   const own = 'Use `walkdir` with a `max_depth`. A function that calls itself over `read_dir` is for nested data only.'
   // The first run's question (board LoopFirstRun): on the latest commit, before anything's set up.
   if (as?.startsWith('first')) {
@@ -159,7 +159,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
     case 'writing':
       return { page: page(null, true), answered: [], phase: 'asking', answer: null }
     case 'none':
-      return { page: { work: 'renamed SkillRow to SkillItem', at: at('15:12'), writing: false, stopped: false, question: null }, answered: [], phase: 'asking', answer: null }
+      return { page: { work: 'renamed SkillRow to SkillItem', at: at('15:12'), writing: false, stopped: false, question: null, pile: null }, answered: [], phase: 'asking', answer: null }
     case 'taken':
       return { page: page(walk), answered: [], phase: 'asking', answer: { text: walk.draft, taken: true } }
     case 'own':
@@ -212,7 +212,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
 /** The page going deeper in a skill, as `as` draws it. */
 export function exampleDeeper(skill: string, as: string | null): ExampleLoop {
   const errors = ERRORS()
-  const page = (question: QuestionView | null): QuestionPage => ({ work: null, at: null, writing: false, stopped: false, question: question && { ...question, skill: { ...question.skill, name: skill, title: skill === 'rust' ? 'Rust' : question.skill.title } } })
+  const page = (question: QuestionView | null): QuestionPage => ({ work: null, at: null, writing: false, stopped: false, question: question && { ...question, skill: { ...question.skill, name: skill, title: skill === 'rust' ? 'Rust' : question.skill.title } }, pile: skill === 'rust' ? 'Rust' : skill })
   switch (as) {
     case 'taken':
       return { page: page(errors), answered: [], phase: 'asking', answer: { text: errors.draft, taken: true } }
@@ -226,6 +226,8 @@ export function exampleDeeper(skill: string, as: string | null): ExampleLoop {
     }
     case 'stopped':
       return { page: page(errors), answered: [{ q: errors, part: answeredIn(errors, errors.draft, 2), taken: true }], phase: 'stopped', answer: null }
+    case 'empty':
+      return { page: page(null), answered: [], phase: 'asking', answer: null }
     default:
       return { page: page(errors), answered: [], phase: 'asking', answer: null }
   }

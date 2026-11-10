@@ -980,7 +980,7 @@ async fn what_checks_found_comes_to_home_and_the_hook_never_repeats_it() {
         next.to
     );
     // Rust's track: the part that held is one of the three a score needs.
-    let track = home.track.clone().unwrap();
+    let track = home.tracks[0].clone();
     assert_eq!(
         (track.title.as_str(), track.holds, track.needs),
         ("Rust", 1, 3)

@@ -1,7 +1,7 @@
 // Home (board LoopHome): where you see your progress. Your agent, with the
 // jobs session's one line under its name (board JobsSessionLine) and nothing
-// else beside it; the one skill closest to a verified score as a track, the
-// rest on one quiet line that opens Your agent; the top line, which only
+// else beside it; the skills closest to a verified score as tracks, up to
+// three, the rest on one quiet line that opens Your agent; the top line, which only
 // tells and opens, ending with what ↵ does; then what happened, a day at a
 // time, each line with its pixel icon. Nothing is edited or done here.
 
@@ -72,9 +72,9 @@ export function Home({ example }: { example?: boolean }) {
         </div>
       </section>
 
-      {(home.track || home.also.length > 0) && (
+      {(home.tracks.length > 0 || home.also.length > 0) && (
         <section className="hm-tracks" aria-label="Your skills">
-          {home.track && <Track t={home.track} />}
+          {home.tracks.map((t) => <Track key={t.skill} t={t} />)}
           {home.also.length > 0 && (
             <p className="hm-trk also"><a href={hrefOf('agent', example)}>Also {and(home.also)}</a></p>
           )}

@@ -28,6 +28,7 @@ work: FirstWork | null,
  */
 none: FirstNone | null, 
 /**
- * Whether the first question has been answered: the first run is over.
+ * Whether the first question has been answered, or let go: the first
+ * run is over, and home stops offering it.
  */
 answered: boolean, };
