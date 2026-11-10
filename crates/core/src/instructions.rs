@@ -58,7 +58,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         LEARN => yours(LEARN, 5, learn()),
         RESEARCH => yours(RESEARCH, 6, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
-        COMPARE => yours(COMPARE, 4, compare()),
+        COMPARE => yours(COMPARE, 5, compare()),
         SIGNAL => yours(SIGNAL, 1, signal()),
         JUDGE => yours(JUDGE, 1, judge()),
         DRAW => yours(DRAW, 2, draw()),
@@ -276,15 +276,15 @@ fn compare() -> String {
     format!(
         "Run a check of a part of the person's skills: whether it changes what an agent does on their own past work. kelve has prepared each run in its own folder: a fresh copy of the commit a past task started from, with no history; a temporary home for the agent's settings, with the person's skills installed there the way your agent reads them; and the request the person made, as a file. kelve never starts an agent, so you start each run, as its own agent, headless, with the command its spec gives. You never see which run has the part, and you mustn't look: don't read the skills in a run's home, or compare the homes.
 
-1. Get the specs: run `{prepare}`, with your agent's name (claude, codex, gemini, qwen, copilot, droid, augment or cursor). It prints a spec for each run, as JSON: its folder, its copy (work), its home, the request, setup, command, and outputs.
+1. Get the specs: run `{prepare}`, with your agent's name (claude, codex, gemini, qwen, copilot, droid, augment or cursor), once, before the runs: it makes each run's copy afresh. It prints a spec for each run, as JSON: its folder, its copy (work), its home, the request, setup, command, and outputs.
 2. For each run, run its setup lines, then its command, as they are: the command starts your agent headless, in the run's copy, with the run's own home, and writes its transcript where outputs says. Start the runs of a job at the same time, when you can, so they run on the same version of your agent. Never run one inside this session, or as a subagent: a run has to start fresh, with nothing of this conversation, your settings, your memory or kelve's hook. Leave the run alone while it works: don't help it, and don't change what it wrote.
-3. Say how far you've got with kelve's progress tool, with the job's number: run started as each starts, run finished as each ends. The person watches the check by it.
+3. Say how far you've got with kelve's progress tool, with the job's number: run started as each starts, run finished as each ends. The person watches the check by it, and it's how kelve knows you're still doing its jobs.
 4. When a run ends, build its change and run the project's own tests in its copy, the way the project does (its README, its CI, or its manifest says how), and write what happened to the run's guards file, as outputs says: `{{\"build\": \"passed\", \"tests\": \"failed\"}}`, each passed, failed or none when there's none to run. Run only the project's own build and tests, in the run's copy, never in the person's project.
 5. Hand it in: run `{collect}`, which reads each run's guards and hands in the job. Or hand in with hand_in yourself: runs, each with run, finished, build, tests and, if you like, what the run said as it ended, in a line.
 
 kelve reads each run's change from its copy and its transcript itself, and decides in code what the runs show. Never judge them yourself, and never change a run's copy after it ends, but for building it and running its tests.
 
-When a spec's isolation names what your agent signs in with (signIn), and none of those is set where you run: your agent can't sign in from a temporary home. Set the job aside, saying so: for Claude Code, the person runs `claude setup-token` once and sets CLAUDE_CODE_OAUTH_TOKEN where kelve's jobs session runs. When your agent isn't one of those named in step 1, set the job aside, saying it can't run headless. Never run a check's runs another way, and never with the person's own settings: a run that sees the part when it shouldn't makes the check say what isn't so.
+Claude Code's setup lines carry its sign-in into the run's home, as a subscription signs in: run them as they are (macOS may ask once to let them read Claude Code's sign-in from the keychain). When a run ends saying it can't sign in, hand the job in all the same, with `{collect}`: kelve asks the person, once, for what it needs. Never ask the person for an API key. When a spec's isolation names what another agent signs in with (signIn), and none of those is set where you run, it can't sign in from a temporary home: set the job aside, saying so. When your agent isn't one of those named in step 1, set the job aside, saying it can't run headless. Never run a check's runs another way, and never with the person's own settings: a run that sees the part when it shouldn't makes the check say what isn't so.
 
 {} Never put a secret in an answer. {MATERIAL}",
         material_line(COMPARE),

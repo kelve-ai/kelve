@@ -114,7 +114,7 @@ async fn start(config: Config) -> Result<Shared, ServeError> {
     skills_sync::start(&app);
     hooks::up_to_date(&app.config.agents_home, &app.config.claude_dir);
     // Skills linked into agents' folders, in step with what's on disk now.
-    agent_loop::links::keep_in_step(&app);
+    agent_loop::links::sent_in_step(&app).await;
     agent_loop::links::sync_setting(&app).await;
     Ok(app)
 }

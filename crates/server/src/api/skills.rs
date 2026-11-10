@@ -214,7 +214,8 @@ async fn sections_of(
             let progress = match row {
                 Some(r) if matches!(check, PartCheck::Waiting | PartCheck::Checking) => {
                     let (done, of) = checking::progress(&mut conn, r.id).await?;
-                    Some(CheckProgress {
+                    // Never "0 of 0": none till a past task is picked.
+                    (of > 0).then_some(CheckProgress {
                         done: done as u32,
                         of: of as u32,
                     })
@@ -557,6 +558,7 @@ pub async fn part(
                 checking::unkeep(&mut conn, row.id).await?;
             }
             drop(conn);
+            crate::agent_loop::links::sent_in_step(&app).await;
             app.publish(ServerEvent::Skills);
             let said = if input.act == "keep" {
                 format!("Kept in {title}.")

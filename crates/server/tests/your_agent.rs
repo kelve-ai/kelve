@@ -496,9 +496,18 @@ async fn settings_for_your_agent_and_for_checks() {
         s,
         json!({
             "connected": [], "debriefs": "worthOne", "skillsFolder": true,
-            "checks": "ask", "checksAWeek": 100, "checksThisWeek": 0,
+            "checks": "whenFree", "checksAWeek": 100, "checksThisWeek": 0, "checkToken": false,
         })
     );
+    // Asking each time is gone: checks run unasked unless they're off.
+    let s = k
+        .json(
+            "POST",
+            "/api/settings/agent",
+            Some(json!({ "checks": "ask" })),
+        )
+        .await;
+    assert_eq!(s["checks"], "whenFree");
     let s = k
         .json(
             "POST",
@@ -519,6 +528,52 @@ async fn settings_for_your_agent_and_for_checks() {
         .refused("POST", "/api/settings/agent", json!({ "checksAWeek": 0 }))
         .await;
     assert!(why.contains("between 1 and 200"), "{why}");
+
+    // A token from `claude setup-token` for check runs is kept sealed, never
+    // an API key, and forgotten when asked.
+    let (_, why) = k
+        .refused(
+            "POST",
+            "/api/settings/agent",
+            json!({ "checkToken": "sk-ant-api03-a-key-not-a-token" }),
+        )
+        .await;
+    assert!(why.contains("That’s an API key"), "{why}");
+    let token = "sk-ant-oat01-a-token-from-setup-token";
+    let s = k
+        .json(
+            "POST",
+            "/api/settings/agent",
+            Some(json!({ "checkToken": token })),
+        )
+        .await;
+    assert_eq!(s["checkToken"], true);
+    assert_eq!(
+        kelve_server::skill_checks::token(&k.app)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(token)
+    );
+    let mut conn = k.app.db.acquire().await.unwrap();
+    let sealed: Vec<u8> =
+        sqlx::query_scalar("select value from secrets where name = 'checks.claude-token'")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+    drop(conn);
+    assert!(
+        !String::from_utf8_lossy(&sealed).contains("a-token-from"),
+        "sealed"
+    );
+    let s = k
+        .json(
+            "POST",
+            "/api/settings/agent",
+            Some(json!({ "checkToken": "" })),
+        )
+        .await;
+    assert_eq!(s["checkToken"], false);
 
     // Connected: the agents whose settings hold kelve's hook. Disconnecting
     // takes it out, and leaves the rest of their settings be.

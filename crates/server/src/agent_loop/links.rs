@@ -5,7 +5,10 @@
 //! until the person says no, in setup or in settings. Each skill folder is
 //! linked, not copied, so an edit is everywhere at once; kelve keeps the links
 //! in step as skills come and go, and touches nothing in those folders that
-//! isn't its own link.
+//! isn't its own link. A skill with parts no longer sent to the agent
+//! (`skill_checks::sent`) is linked to a copy as it's sent instead, in
+//! `.sent` in kelve's skills folder, so an agent reading its folder never
+//! reads what the hook and the `skills` tool leave out.
 //!
 //! Where each agent reads personal skills, from its docs (November 2026):
 //! - Claude Code: `~/.claude/skills/<name>/SKILL.md` (its own folder,
@@ -69,6 +72,50 @@ fn ours(entry: &Path, skills: &Path) -> bool {
     std::fs::read_link(entry).is_ok_and(|to| to.starts_with(skills))
 }
 
+/// The folder in kelve's skills folder that holds skills as they're sent,
+/// when they're sent without some of their parts.
+const SENT: &str = ".sent";
+
+/// Where an agent's link to a skill leads: its copy as it's sent, when it
+/// has one, else the skill itself.
+fn target(skills: &Path, found: &skills_home::Found) -> PathBuf {
+    let sent = skills.join(SENT).join(&found.name);
+    if sent.join(skills_home::FILE).is_file() {
+        sent
+    } else {
+        found.dir.clone()
+    }
+}
+
+/// Keeps a skill's copy as it's sent to the agent: with `text`, its
+/// `SKILL.md` as sent, beside links to the skill's other files; with none,
+/// as when every part is sent, no copy.
+pub fn write_sent(skills: &Path, name: &str, text: Option<&str>) -> io::Result<()> {
+    let at = skills.join(SENT).join(name);
+    let Some(text) = text else {
+        return match std::fs::remove_dir_all(&at) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    };
+    std::fs::create_dir_all(&at)?;
+    let file = at.join(skills_home::FILE);
+    if std::fs::read_to_string(&file).ok().as_deref() != Some(text) {
+        std::fs::write(&file, text)?;
+    }
+    if let Ok(entries) = std::fs::read_dir(skills.join(name)) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let into = at.join(&name);
+            if name == skills_home::FILE || into.symlink_metadata().is_ok() {
+                continue;
+            }
+            symlink(&entry.path(), &into)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(unix)]
 fn symlink(to: &Path, at: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(to, at)
@@ -116,7 +163,13 @@ fn in_step(skills: &Path, to: &Path) -> io::Result<(Vec<String>, Vec<String>)> {
     let mut linked = Vec::new();
     for found in skills_home::list(skills)? {
         let at = to.join(&found.name);
+        let want = target(skills, &found);
         if ours(&at, skills) {
+            // Led to the skill or its copy as sent, whichever it is now.
+            if std::fs::read_link(&at).ok().as_deref() != Some(want.as_path()) {
+                remove_link(&at)?;
+                symlink(&want, &at)?;
+            }
             linked.push(found.name);
             continue;
         }
@@ -124,7 +177,7 @@ fn in_step(skills: &Path, to: &Path) -> io::Result<(Vec<String>, Vec<String>)> {
             clashes.push(found.name);
             continue;
         }
-        symlink(&found.dir, &at)?;
+        symlink(&want, &at)?;
         linked.push(found.name);
     }
     for entry in std::fs::read_dir(to)? {
@@ -299,6 +352,30 @@ pub async fn sync_setting(app: &Shared) {
     }
 }
 
+/// Keeps each of the person's skills' copies as sent in step with what's
+/// sent of it now, then the links: what changed a part's being sent, a
+/// check or an edit, changes what an agent reads in its folder too.
+pub async fn sent_in_step(app: &Shared) {
+    let skills = &app.config.skills_dir;
+    for s in super::files::all(app, None) {
+        let sent = match app.db.acquire().await {
+            Ok(mut conn) => super::deliver::as_sent(&mut conn, &s).await,
+            Err(e) => Err(e.into()),
+        };
+        let done = match sent {
+            Ok(text) => write_sent(skills, &s.name, (text != s.text).then_some(text.as_str())),
+            Err(e) => {
+                tracing::warn!(skill = %s.name, error = %e.message, "couldn't read what's sent of a skill");
+                continue;
+            }
+        };
+        if let Err(e) = done {
+            tracing::warn!(skill = %s.name, error = %e, "couldn't keep a skill's copy as it's sent");
+        }
+    }
+    keep_in_step(app);
+}
+
 /// Keeps the links in each agent's folder the person said yes to in step
 /// with their skills: new skills linked, gone ones taken out. With the
 /// setting on and nothing said yet, that's each agent with kelve's hook.
@@ -360,6 +437,32 @@ mod tests {
         in_step(&skills, &claude.join("skills")).unwrap();
         assert!(claude.join("skills/words/SKILL.md").is_file());
         assert!(claude.join("skills/rust").symlink_metadata().is_err());
+        // A skill with a part no longer sent is linked to its copy as sent.
+        write_sent(
+            &skills,
+            "words",
+            Some("---\nname: words\n---\n\nAs sent.\n"),
+        )
+        .unwrap();
+        in_step(&skills, &claude.join("skills")).unwrap();
+        assert!(
+            std::fs::read_to_string(claude.join("skills/words/SKILL.md"))
+                .unwrap()
+                .contains("As sent.")
+        );
+        write_sent(&skills, "words", None).unwrap();
+        in_step(&skills, &claude.join("skills")).unwrap();
+        assert!(
+            !std::fs::read_to_string(claude.join("skills/words/SKILL.md"))
+                .unwrap()
+                .contains("As sent.")
+        );
+        assert!(
+            skills_home::list(&skills)
+                .unwrap()
+                .iter()
+                .all(|f| f.name != SENT)
+        );
         let said = unlink(Agent::Claude, &home, &claude, &skills).unwrap();
         assert!(said.contains("1 link."), "{said}");
         assert!(claude.join("skills/docs").is_dir(), "the agent's own stays");

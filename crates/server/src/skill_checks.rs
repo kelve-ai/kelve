@@ -18,10 +18,12 @@
 //! 4. Without a signal, a blind judge, both ways round (`judge` jobs).
 //! 5. The verdict, in code (`core::skills::verdict`), in the person's words.
 //!
-//! Checks cost runs of the agent, so they're offered with a rough count
-//! first (`offer`), and run as the person set them in settings: when they
-//! agree to each, by themselves for new and changed parts (`auto`), or
-//! never; and never more runs a week than they allow.
+//! Checks cost runs of the agent, so they run within the runs a week the
+//! person allows, and as they set them in settings: unasked, for every new
+//! and changed part, whatever taught it (`auto`), or never. The one Check on
+//! a skill's page checks its parts again, verdict or not (`start`). Past
+//! tasks come from what was handed over and from git history
+//! (`from_history`), so a part can be checked on the first day.
 
 use std::path::Path;
 
@@ -36,8 +38,8 @@ use kelve_core::skills::verdict::{self, Arm, Next, Pair, Screen, Tally};
 use kelve_core::skills::work::WorkKind;
 use kelve_core::skills::{PartKey, Skill};
 use kelve_core::views::{
-    CheckOffer, CheckResult, CheckRun, CheckStage, CheckVerdict, ChecksWhen, OfferedPart,
-    PartVerdict, ServerEvent,
+    CheckOffer, CheckRun, CheckStage, CheckVerdict, ChecksWhen, OfferedPart, PartVerdict,
+    ServerEvent,
 };
 use kelve_store::checking::{self, Decided, Ran, RunRead};
 use kelve_store::checks::{self, PastTask};
@@ -104,6 +106,73 @@ pub fn shape(kind: &str, material: &Value, value: &Value) -> Result<(), String> 
         JUDGE => compare::read_judge(value).map(|_| ()),
         _ => Ok(()),
     }
+}
+
+/// The secret a Claude Code token for check runs is kept sealed as.
+const TOKEN: &str = "checks.claude-token";
+
+/// How long after a run couldn't sign in kelve waits before trying again
+/// without a token: a day.
+const SIGNED_OUT_FOR_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// The Claude Code token kept for check runs, unsealed: never sent
+/// anywhere but a run's own folder.
+pub async fn token(app: &Shared) -> ApiResult<Option<String>> {
+    let mut conn = app.db.acquire().await?;
+    let sealed = kelve_store::settings::secret(&mut conn, TOKEN).await?;
+    Ok(sealed
+        .and_then(|s| app.config.key.open(&s))
+        .and_then(|b| String::from_utf8(b).ok()))
+}
+
+/// Keeps a token from `claude setup-token` for check runs, sealed with the
+/// install's key, or forgets it: why not, when it isn't one. Checks that
+/// waited for a sign-in go on.
+pub async fn keep_token(app: &Shared, token: Option<&str>) -> ApiResult<()> {
+    let token = token.map(str::trim).filter(|t| !t.is_empty());
+    if let Some(t) = token {
+        if t.starts_with("sk-ant-api") {
+            return Err(ApiError::bad_request(
+                "That’s an API key. kelve needs only the token `claude setup-token` gives, which your subscription pays for.",
+            ));
+        }
+        if t.len() < 20 || t.len() > 2_000 || t.chars().any(char::is_whitespace) {
+            return Err(ApiError::bad_request(
+                "That doesn’t look like a token from `claude setup-token`. Run it again, and paste the line it ends with.",
+            ));
+        }
+    }
+    {
+        let mut conn = app.db.acquire().await?;
+        match token {
+            Some(t) => {
+                let sealed = app.config.key.seal(t.as_bytes());
+                kelve_store::settings::put_secret(&mut conn, TOKEN, &sealed).await?;
+            }
+            None => kelve_store::settings::delete_secret(&mut conn, TOKEN).await?,
+        }
+    }
+    app.update_settings(|s| {
+        s.check_sign_in = 0;
+        Ok(())
+    })
+    .await?;
+    app.publish(ServerEvent::Settings);
+    app.publish(ServerEvent::Agent);
+    resume(app).await
+}
+
+/// Whether a check's run couldn't sign in lately, so checks wait for a
+/// token rather than ask for runs that would fail the same way.
+fn waiting_to_sign_in(app: &Shared) -> bool {
+    let at = app.settings().check_sign_in;
+    at > 0 && kelve_store::now() - at < SIGNED_OUT_FOR_MS
+}
+
+/// Whether the jobs step asks for a token: a run couldn't sign in lately,
+/// and none is kept.
+pub async fn asks_for_token(app: &Shared) -> ApiResult<bool> {
+    Ok(waiting_to_sign_in(app) && token(app).await?.is_none())
 }
 
 /// Checks are started one at a time, so two never take the same runs.
@@ -176,28 +245,32 @@ pub fn uncheckable(parsed: &Skill, heading: &str) -> Option<&'static str> {
     tasks::uncheckable(&part.heading, &part.body)
 }
 
-/// The parts of a skill a check can take now: not checked at their text,
-/// or found not enough yet, and checkable as written.
+/// The parts of a skill a check can take now: any not being checked, with a
+/// verdict or not, checkable as written; those never checked at their text
+/// first, so checking again comes after what's new.
 async fn checkable(
     app: &Shared,
     conn: &mut kelve_store::Conn,
     skill: &skills::Skill,
 ) -> ApiResult<Vec<skills::Part>> {
     let parsed = on_disk(app, skill).map(|(_, p)| p);
-    Ok(skills::parts(conn, skill.id, false)
+    let mut parts: Vec<skills::Part> = skills::parts(conn, skill.id, false)
         .await?
         .into_iter()
-        .filter(|p| p.state == "unchecked")
+        .filter(|p| p.state != "running")
         .filter(|p| {
             parsed
                 .as_ref()
                 .is_some_and(|s| uncheckable(s, &p.heading).is_none())
         })
-        .collect())
+        .collect();
+    parts.sort_by_key(|p| p.tried.as_deref() == Some(p.body_hash.as_str()));
+    Ok(parts)
 }
 
-/// What a check of a skill's parts not checked yet would take: as many as
-/// this week's runs allow, and why the rest wait.
+/// What the one Check on a skill's page would take: its parts, checked
+/// again if they have a verdict, as many as this week's runs allow, and why
+/// the rest wait.
 pub async fn offer(app: &Shared, skill: &skills::Skill) -> ApiResult<CheckOffer> {
     let when = app.settings().checks;
     let left = runs_left(app).await?;
@@ -278,6 +351,106 @@ async fn tasks_known(conn: &mut kelve_store::Conn) -> kelve_store::Result<i64> {
     checking::tasks_known(conn).await
 }
 
+/// The most commits read from a repository's history as past tasks, of how
+/// many looked through, newest first.
+const FROM_HISTORY: usize = 30;
+const HISTORY_LOOK: usize = 80;
+/// The most files a commit may change and still be one task.
+const MOST_TASK_FILES: usize = 40;
+/// How often a repository's history is read again, for new commits.
+const HISTORY_EVERY: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// When each repository's history was last read, by kelve's data folder and
+/// the repository: reading it walks its commits.
+static HISTORY_READ: std::sync::Mutex<std::collections::BTreeMap<String, std::time::Instant>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Whether a commit's files are a task: some, not too many, and not only
+/// skills or kelve's own folder.
+fn a_task_of(paths: &[String]) -> bool {
+    !paths.is_empty()
+        && paths.len() <= MOST_TASK_FILES
+        && paths
+            .iter()
+            .any(|p| !p.starts_with(".kelve/") && !p.ends_with("SKILL.md"))
+}
+
+/// Keeps recent commits in each repository kelve knows as past tasks, so a
+/// part has work to be checked on from the first day, before anything was
+/// handed over in kelve: each from its parent to it, asking what its subject
+/// asks without how it was done (`core::skills::tasks::from_commit`), kept
+/// as the commit. Each repository is read again at most every ten minutes.
+/// How many were new.
+pub async fn from_history(app: &Shared) -> ApiResult<usize> {
+    let mut roots = {
+        let mut conn = app.db.acquire().await?;
+        checking::known_roots(&mut conn).await?
+    };
+    if let Some(first) = app.settings().first_folder.clone() {
+        roots.push(first);
+    }
+    roots.sort();
+    roots.dedup();
+    let data = app.config.data.display().to_string();
+    let due: Vec<String> = {
+        let mut read = HISTORY_READ.lock().unwrap_or_else(|p| p.into_inner());
+        roots
+            .into_iter()
+            .filter(|r| !check_runs::inside(app, Path::new(r)))
+            .filter(|r| {
+                let key = format!("{data}|{r}");
+                let fresh = read
+                    .get(&key)
+                    .is_some_and(|at| at.elapsed() < HISTORY_EVERY);
+                if !fresh {
+                    read.insert(key, std::time::Instant::now());
+                }
+                !fresh
+            })
+            .collect()
+    };
+    let mut added = 0;
+    for root in due {
+        let at = root.clone();
+        let commits = tokio::task::spawn_blocking(move || {
+            kelve_engine::git::recent_commits(Path::new(&at), FROM_HISTORY, HISTORY_LOOK)
+        })
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
+        let mut conn = app.db.acquire().await?;
+        for c in commits.iter().filter(|c| a_task_of(&c.paths)) {
+            let Some(request) = tasks::from_commit(&c.subject) else {
+                continue;
+            };
+            if checks::add_commit_task(&mut conn, &root, &c.parent, &c.id, &request, c.at)
+                .await?
+                .is_some()
+            {
+                added += 1;
+            }
+        }
+    }
+    Ok(added)
+}
+
+/// Past tasks as a check picks from them: one for each piece of work, the
+/// one handed over first, and none that's the work a part came from under
+/// another id.
+fn distinct(mut past: Vec<PastTask>, origin: Option<&PastTask>) -> Vec<PastTask> {
+    past.sort_by_key(|t| t.handover.is_none());
+    let mut seen = std::collections::BTreeSet::new();
+    past.retain(|t| {
+        let same_as_origin = origin.is_some_and(|o| {
+            o.id != t.id && o.root == t.root && o.kept.is_some() && o.kept == t.kept
+        });
+        !same_as_origin && seen.insert((t.root.clone(), t.kept.clone()))
+    });
+    past.sort_by(|a, b| b.at.cmp(&a.at).then(b.id.cmp(&a.id)));
+    past
+}
+
 /// Picks up the checks a restart left between steps: each part being
 /// checked whose batch has nothing out takes its next step.
 pub async fn resume(app: &Shared) -> ApiResult<()> {
@@ -312,10 +485,11 @@ pub async fn auto(app: &Shared) -> ApiResult<u32> {
     if app.settings().checks != ChecksWhen::Never {
         resume(app).await?;
     }
-    if app.settings().checks != ChecksWhen::WhenFree {
+    if app.settings().checks.now() != ChecksWhen::WhenFree {
         return Ok(0);
     }
     let _one = STARTING.lock().await;
+    from_history(app).await?;
     let mut left = i64::from(runs_left(app).await?);
     let mut conn = app.db.acquire().await?;
     let made = skills::all(&mut conn, "made").await?;
@@ -416,8 +590,9 @@ async fn an_agent_could(app: &Shared) -> ApiResult<bool> {
     Ok(seen || !crate::your_agent::connected(app).is_empty())
 }
 
-/// Starts checking a skill's parts not checked yet, or those of them named
-/// by `keys`, as many as this week's runs allow: the check as it starts.
+/// Starts checking a skill's parts, or those named by `keys`, again where
+/// they have a verdict, as many as this week's runs allow, those never
+/// checked at their text first: the check as it starts.
 pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiResult<CheckRun> {
     if app.settings().checks == ChecksWhen::Never {
         return Err(ApiError::conflict(OFF));
@@ -451,13 +626,21 @@ pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiR
         .filter(|p| named(p))
         .collect();
     if parts.is_empty() {
+        drop(conn);
+        // Already being checked, as checks start by themselves: that check.
+        if let Some(run) = running(app, skill.id).await? {
+            return Ok(run);
+        }
         return Err(ApiError::conflict(
-            "Every part of it is checked already. Change a part, or add one, to check it.",
+            "There’s no part of it to check yet. Write one, and it’s checked as you go.",
         ));
     }
+    drop(conn);
+    from_history(app).await?;
+    let mut conn = app.db.acquire().await?;
     if tasks_known(&mut conn).await? == 0 {
         return Err(ApiError::conflict(
-            "There’s no past work to check it on yet. Once your agent hands over work and you keep it, kelve can check each part on it.",
+            "There’s no past work to check it on yet. Once you commit work in a project kelve knows, or your agent hands some over, kelve can check each part on it.",
         ));
     }
     drop(conn);
@@ -716,11 +899,17 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
     {
         return Ok(());
     }
-    // The tasks it could run on: those relevant, the origin apart.
+    // The tasks it could run on: those relevant, the origin apart, from
+    // what was handed over and from git history.
+    drop(conn);
+    if let Err(e) = from_history(app).await {
+        tracing::warn!(error = %e.message, "couldn't read past tasks from git history");
+    }
+    let mut conn = app.db.acquire().await?;
     let origin = taught_from(&mut conn, part.id).await?;
     // Only tasks whose project and start commit can still be read: a run
     // is a copy of it.
-    let all = checks::tasks(&mut conn, MOST_TASKS).await?;
+    let all = distinct(checks::tasks(&mut conn, MOST_TASKS).await?, origin.as_ref());
     let past: Vec<PastTask> = tokio::task::spawn_blocking(move || {
         all.into_iter()
             .filter(|t| kelve_engine::git::head(Path::new(&t.root), &t.start).is_some())
@@ -769,6 +958,13 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
                 agent.as_deref(),
             )
             .await?;
+            drop(conn);
+            // What's sent may have changed: so may what agents read in their
+            // folders.
+            crate::agent_loop::links::sent_in_step(app).await;
+        }
+        Next::Another if waiting_to_sign_in(app) => {
+            // Runs can't sign in yet: they wait for a token (`keep_token`).
         }
         Next::Another => {
             // The screen first, on the task the part came from, when a signal
@@ -986,6 +1182,33 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
         }
     };
     let signal = signal_of(&part).flatten();
+    // A run that couldn't sign in shows nothing: the check waits for a
+    // token, and its task is tried again then.
+    let signed_out = [&with_run, &without_run].into_iter().flatten().any(|run| {
+        let place = check_runs::place(app, run);
+        check_runs::signed_out(&place)
+    });
+    if signed_out {
+        for run in [&with_run, &without_run].into_iter().flatten() {
+            check_runs::remove(&check_runs::place(app, run));
+        }
+        let mut conn = app.db.acquire().await?;
+        checking::signed_out(&mut conn, id).await?;
+        drop(conn);
+        tracing::info!(
+            check = id,
+            "a check's run couldn't sign in from its temporary home"
+        );
+        app.update_settings(|s| {
+            s.check_sign_in = kelve_store::now();
+            Ok(())
+        })
+        .await
+        .map_err(|e| pipeline::Failed::Other(e.message))?;
+        app.publish(ServerEvent::Agent);
+        app.publish(ServerEvent::Skills);
+        return Ok(());
+    }
     let mut finished_any = false;
     for (with, run) in [(true, &with_run), (false, &without_run)] {
         let Some(run) = run else {
@@ -1146,8 +1369,14 @@ async fn judge_job(app: &Shared, id: i64, first: bool) -> pipeline::Result<()> {
 }
 
 /// Prepares the runs of a job the agent holds, for its agent, and gives
-/// their specs: the `compare` job's runs, or a judge's fresh session.
-pub async fn prepare(app: &Shared, job: i64, agent_name: &str) -> ApiResult<Vec<Value>> {
+/// their specs: the `compare` job's runs, or a judge's fresh session. Each
+/// run is made afresh but when `collecting` it, which reads it as it is.
+pub async fn prepare(
+    app: &Shared,
+    job: i64,
+    agent_name: &str,
+    collecting: bool,
+) -> ApiResult<Vec<Value>> {
     let recipe: Recipe = Agent::parse(agent_name)
         .and_then(runs::recipe)
         .ok_or_else(|| {
@@ -1226,11 +1455,22 @@ pub async fn prepare(app: &Shared, job: i64, agent_name: &str) -> ApiResult<Vec<
     }
     drop(conn);
     // The checked skill as written, with the part, whatever was sent before.
-    if let Some((text, _)) = on_disk(app, &skill) {
+    let mut answer = Vec::new();
+    if let Some((text, parsed)) = on_disk(app, &skill) {
+        if let Some(written) = parsed.part(&part.heading) {
+            answer = tasks::answer_words(&written.body, signal_of(&part).flatten().as_ref());
+        }
         all.retain(|(n, _)| *n != skill.name);
         all.push((skill.name.clone(), text));
     }
+    // Never the part's own answer in what the run is asked.
+    let request = tasks::without_the_answer(&task.request, &answer);
     let names: Vec<String> = all.iter().map(|(n, _)| n.clone()).collect();
+    // Claude Code's token for check runs, when kelve keeps one.
+    let token = match recipe.agent {
+        Agent::Claude => token(app).await?,
+        _ => None,
+    };
     let skills_given = check_runs::Skills {
         all,
         checked: skill.name.clone(),
@@ -1243,15 +1483,26 @@ pub async fn prepare(app: &Shared, job: i64, agent_name: &str) -> ApiResult<Vec<
             continue;
         };
         let place = check_runs::place(app, run);
-        let (p, root, start, request, given) = (
+        let (p, root, start, request, given, sign_in) = (
             place.clone(),
             task.root.clone(),
             task.start.clone(),
-            task.request.clone(),
+            request.clone(),
             skills_given.clone(),
+            token.clone(),
         );
         tokio::task::spawn_blocking(move || {
-            check_runs::prepare(&p, &recipe, Path::new(&root), &start, &request, &given, with)
+            check_runs::prepare(
+                &p,
+                &recipe,
+                Path::new(&root),
+                &start,
+                &request,
+                &given,
+                with,
+                !collecting,
+                sign_in.as_deref(),
+            )
         })
         .await
         .map_err(ApiError::internal)?
@@ -1301,38 +1552,4 @@ pub async fn sent(conn: &mut kelve_store::Conn, part: &skills::Part) -> kelve_st
         .filter(|d| CheckVerdict::of(&d.verdict).is_some_and(CheckVerdict::changed_nothing))
         .count();
     Ok(nothing < NOTHING_TWICE)
-}
-
-/// The latest check that finished, of a part still in a skill, for home
-/// and the hand-over to tell.
-pub async fn latest_result(app: &Shared) -> ApiResult<Option<CheckResult>> {
-    let mut conn = app.db.acquire().await?;
-    let Some(d) = checking::latest_of_all(&mut conn).await? else {
-        return Ok(None);
-    };
-    let Some(part) = skills::part(&mut conn, d.part).await? else {
-        return Ok(None);
-    };
-    let Some(skill) = skills::get(&mut conn, part.skill).await? else {
-        return Ok(None);
-    };
-    let Some(verdict) = verdict_of(&mut conn, &part).await? else {
-        return Ok(None);
-    };
-    let sent = sent(&mut conn, &part).await?;
-    let title = on_disk(app, &skill)
-        .and_then(|(_, s)| s.title())
-        .unwrap_or_else(|| skill.name.clone());
-    Ok(Some(CheckResult {
-        skill: if skill.root.is_empty() {
-            skill.name.clone()
-        } else {
-            skill.id.to_string()
-        },
-        skill_title: title,
-        key: PartKey::new(&skill.name, &part.key).to_string(),
-        heading: part.heading,
-        verdict,
-        sent,
-    }))
 }

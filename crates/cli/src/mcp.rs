@@ -638,9 +638,11 @@ fn from_here(here: &str, path: &str) -> String {
 }
 
 /// What the agent is told of the work it handed over: what came of it, and
-/// to take its jobs, giving for its number, which kelve's hook reads back
+/// its debrief when one is due, by its number, which kelve's hook reads back
 /// (`core::hook::opened_in`); and, once a day, when kelve's jobs wait with
-/// no jobs session doing them, to tell the person how to start one.
+/// no jobs session doing them, to tell the person how to start one. A
+/// working session does only its own debrief: the rest is kelve's jobs
+/// session's.
 fn opened_text(o: &Value, agent: &str) -> String {
     let mut text = String::new();
     // What came of checks since the last hand-over comes first, in the
@@ -709,10 +711,15 @@ fn opened_alone(o: &Value) -> String {
         return debrief_text(o);
     }
     let id = o["id"].as_i64().unwrap_or_default();
+    // Its number, for kelve's hook to read back, and for its own debrief
+    // alone: kelve's other jobs are its jobs session's, never this one's.
+    let own = format!(
+        " Nothing else in kelve is for you to do: should the person ask for its debrief, take it with next_job, giving for: {id}."
+    );
     // No debrief: kelve keeps it on home and opens nothing.
     if o["debrief"]["due"] == false && o["debrief"]["debrief"].is_null() {
         return format!(
-            "kelve kept {} on the person's home, with no debrief: {} It opened nothing in their browser. Take kelve's work for it with next_job, giving for: {id}, and hand in each answer with hand_in, until there's none.",
+            "kelve kept {} on the person's home, with no debrief: {} It opened nothing in their browser.{own}",
             o["title"].as_str().unwrap_or("your work"),
             o["debrief"]["reason"].as_str().unwrap_or_default().trim(),
         );
@@ -721,7 +728,7 @@ fn opened_alone(o: &Value) -> String {
     if !o["shown"].as_bool().unwrap_or(false) {
         text.push_str(" kelve wasn't open in their browser, so it opened it there, or showed a link where kelve runs: if they don't see it, they can run `kelve open`.");
     }
-    text.push_str(&format!(" Take kelve's work for it with next_job, giving for: {id}, and hand in each answer with hand_in, until there's none."));
+    text.push_str(&own);
     text
 }
 

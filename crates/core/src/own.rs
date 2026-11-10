@@ -45,6 +45,23 @@ fn reads_as_code(name: &str) -> bool {
         && (name.contains('_') || name.chars().any(|c| c.is_ascii_uppercase()))
 }
 
+/// Whether a name the code defines, such as `Claim`, reads here as the
+/// ordinary word it also is: one capital, at its start, where a sentence or
+/// a heading starts, and not in code. `Claim before you work` is a habit;
+/// `` `Claim` `` and "every Claim" are the project's type.
+fn a_word_starting_a_sentence(text: &str, at: usize, w: &str) -> bool {
+    let mut chars = w.chars();
+    let one_capital = chars.next().is_some_and(|c| c.is_ascii_uppercase())
+        && chars.all(|c| c.is_ascii_lowercase());
+    if !one_capital {
+        return false;
+    }
+    let before = text[..at].trim_end_matches([' ', '\t']);
+    !before.ends_with('`')
+        && (before.is_empty()
+            || before.ends_with(['.', '!', '?', ':', ';', '\n', '#', '-', '*', '“', '"', '(']))
+}
+
 impl Own {
     /// What a change makes its project's own, from each file it touched, with
     /// the lines it added and their numbers, and the project's own names.
@@ -103,6 +120,9 @@ impl Own {
         }
         for m in WORD.find_iter(&text) {
             let w = m.as_str();
+            if self.names.contains(w) && a_word_starting_a_sentence(&text, m.start(), w) {
+                continue;
+            }
             if self.names.contains(w) || self.files.contains(w) || self.numbers.contains(w) {
                 return Some(w.to_string());
             }
@@ -172,6 +192,21 @@ mod tests {
             own.named_in("Is Kelve's waiting right?").as_deref(),
             Some("Kelve")
         );
+    }
+
+    #[test]
+    fn a_word_the_code_also_names_is_a_word_where_a_sentence_starts() {
+        let own = Own::of(
+            [("src/claims.rs", vec![(1, "pub struct Claim { job: u64 }")])],
+            [],
+        );
+        assert_eq!(own.named_in("Claim before you work"), None);
+        assert_eq!(own.named_in("Locks. Claim first, then work?"), None);
+        assert_eq!(
+            own.named_in("Should every Claim time out?").as_deref(),
+            Some("Claim")
+        );
+        assert_eq!(own.named_in("`Claim` or a lock?").as_deref(), Some("Claim"));
     }
 
     #[test]

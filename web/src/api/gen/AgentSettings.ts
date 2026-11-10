@@ -22,4 +22,9 @@ checksAWeek: number,
 /**
  * How many ran this week so far.
  */
-checksThisWeek: number, };
+checksThisWeek: number, 
+/**
+ * Whether kelve keeps a token from `claude setup-token`, sealed, for
+ * check runs, which it uses for nothing else.
+ */
+checkToken: boolean, };

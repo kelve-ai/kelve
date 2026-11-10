@@ -8,9 +8,9 @@
 //! commits: what the person changed in work it handed over (`handover`).
 //! As it commits, or its turn ends: to hand the work over in kelve, once
 //! for each piece of work (`handoff`). Through it all, the person's skills, as they apply
-//! (`agent_loop::deliver`), and what checks of them found, once
-//! (`home::checks_for_agent`). For an agent that can't be given text at the
-//! moment (Antigravity), what's kept for it.
+//! (`agent_loop::deliver`). What checks of them found is told once, at the
+//! next hand-over, in the `hand_over` reply, never again here. For an agent
+//! that can't be given text at the moment (Antigravity), what's kept for it.
 
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -192,13 +192,11 @@ pub async fn moment(
                 crate::agent_loop::learn::on_message(&app, session, &root, said).await?;
             }
             // The agent loop's: the skills the session starts with, as it
-            // does; and what checks found, for the agent to tell them.
-            let (skills, checks) = match m.what.as_str() {
-                "prompt" => (
-                    crate::agent_loop::deliver::at_prompt(&app, session, &cwd).await?,
-                    crate::home::checks_for_agent(&app).await?,
-                ),
-                _ => (String::new(), String::new()),
+            // does. What checks found isn't told here: the next hand-over
+            // tells it, once.
+            let skills = match m.what.as_str() {
+                "prompt" => crate::agent_loop::deliver::at_prompt(&app, session, &cwd).await?,
+                _ => String::new(),
             };
             // Work to hand over: as the turn ends, for an agent that says
             // so; else as the person writes again.
@@ -209,7 +207,7 @@ pub async fn moment(
             } else {
                 String::new()
             };
-            joined([checks, skills, hand_over])
+            joined([skills, hand_over])
         }
         "failed" => {
             shell_writes(&app, session, read_root.as_deref(), before).await?;

@@ -28,18 +28,21 @@ async function call<T>(path: string, body: unknown, w: At = world()): Promise<T>
 /**
  * The stand-in agent does kelve's jobs for what it opened, by its number,
  * until it has handed in one of `kind`, answered with `with`: the rest it
- * answers as it always does.
+ * answers as it always does. A working session takes only its own debrief
+ * by the number; research and explanations are kelve's jobs session's, so
+ * the stand-in takes those as it does, by their kind.
  */
 async function doUntil(opened: number, kind: string, with_: (job: Job) => unknown, w: At = world()) {
+  const asking = kind === 'debrief' ? { for: opened } : { asTheyCome: true, kind }
   for (let i = 0; i < 200; i++) {
-    const job = await call<Job | { preparing: true } | null>('/api/agent/next', { ...caller, for: opened }, w)
+    const job = await call<Job | { preparing: true } | null>('/api/agent/next', { ...caller, ...asking }, w)
     if (!job) throw new Error(`kelve had no ${kind} job for what was opened.`)
     if ('preparing' in job) {
       await new Promise((done) => setTimeout(done, 250))
       continue
     }
     const mine = job.kind === kind
-    const handed: { taken: string; why?: string } = await call('/api/agent/answer', { ...caller, for: opened, job: job.job, answer: mine ? with_(job) : answer(job), more: false }, w)
+    const handed: { taken: string; why?: string } = await call('/api/agent/answer', { ...caller, ...asking, job: job.job, answer: mine ? with_(job) : answer(job), more: false }, w)
     if (handed.taken !== 'yes') throw new Error(`kelve didn't take the answer to ${job.about}: ${handed.why}`)
     if (mine) return
   }

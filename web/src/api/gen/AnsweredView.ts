@@ -2,6 +2,7 @@
 import type { CheckProgress } from "./CheckProgress";
 import type { PartAskView } from "./PartAskView";
 import type { PartCheck } from "./PartCheck";
+import type { PartVerdict } from "./PartVerdict";
 import type { SkillTarget } from "./SkillTarget";
 
 /**
@@ -27,4 +28,9 @@ held: string | null,
 /**
  * The one question under it, while it's asked.
  */
-ask: PartAskView | null, };
+ask: PartAskView | null, 
+/**
+ * Its verdict at its text, in the six verdicts' words, as the skills
+ * page has it: the same words wherever it's shown. None until one.
+ */
+verdict: PartVerdict | null, };

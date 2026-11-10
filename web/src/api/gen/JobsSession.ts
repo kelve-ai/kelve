@@ -14,8 +14,9 @@ export type JobsSession = {
 active: boolean, 
 /**
  * The latest, active or not: the agent as it names itself
- * (`claude-code`), the model it said, and the folder it runs in, by
- * name. None until one has been.
+ * (`claude-code`), the model it said, as people name it ("Opus 5.5",
+ * `hosted::model_said`), and the folder it runs in, by name. None until
+ * one has been.
  */
 agent: string | null, model: string | null, folder: string | null, 
 /**
@@ -30,6 +31,12 @@ now: JobDone | null,
  * The jobs it did today, the latest first, with what came of each.
  */
 today: Array<JobDone>, 
+/**
+ * A check's run couldn't sign in to Claude Code from its temporary
+ * home, and kelve keeps no token for check runs: the jobs step asks,
+ * once, for one from `claude setup-token`.
+ */
+checkSignIn: boolean, 
 /**
  * How many of kelve's jobs wait for it.
  */

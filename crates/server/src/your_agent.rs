@@ -1003,6 +1003,7 @@ pub async fn settings(app: &Shared) -> ApiResult<AgentSettings> {
         checks: s.checks,
         checks_a_week: s.checks_a_week,
         checks_this_week: this_week,
+        check_token: crate::skill_checks::token(app).await?.is_some(),
     })
 }
 
@@ -1043,7 +1044,7 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
             crate::agent_loop::links::follow_setting(app, on);
         }
         if let Some(c) = change_in.checks {
-            s.checks = c;
+            s.checks = c.now();
         }
         if let Some(n) = change_in.checks_a_week {
             s.checks_a_week = n;
@@ -1052,6 +1053,9 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
     })
     .await?;
     app.publish(ServerEvent::Settings);
+    if let Some(t) = &change_in.check_token {
+        crate::skill_checks::keep_token(app, Some(t.as_str())).await?;
+    }
     // Checks that run by themselves start now, within the week's runs.
     if change_in.checks.is_some() || change_in.checks_a_week.is_some() {
         crate::skill_checks::auto(app).await?;

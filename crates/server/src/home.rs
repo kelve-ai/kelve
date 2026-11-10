@@ -12,8 +12,8 @@ use kelve_core::Timestamp;
 use kelve_core::character::Move;
 use kelve_core::skills::work::WorkKind;
 use kelve_core::views::{
-    CheckVerdict, ChecksWhen, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, ScoreSquare,
-    ServerEvent, SkillTrack, TimelineAct, TimelineItem, TimelineKind,
+    CheckVerdict, HomeAskKind, HomeDay, HomeNext, HomeState, HomeView, ScoreSquare, ServerEvent,
+    SkillTrack, TimelineAct, TimelineItem, TimelineKind,
 };
 
 use crate::error::ApiResult;
@@ -224,15 +224,6 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     let skills = kelve_store::home::skill_events(&mut conn, since, 30).await?;
     let results = kelve_store::home::part_results(&mut conn, since, 30).await?;
     let scored = kelve_store::hosted::scored_since(&mut conn, since, 10).await?;
-    // Checks wait for the person's yes only when they asked for that, and
-    // while this week's runs last.
-    let unchecked = if app.settings().checks == ChecksWhen::Ask
-        && crate::skill_checks::runs_left(app).await? >= 2
-    {
-        kelve_store::home::unchecked(&mut conn).await?
-    } else {
-        Vec::new()
-    };
     let heard = kelve_store::home::hook_heard(&mut conn).await?;
     let ever = !debriefs.is_empty()
         || !skills.is_empty()
@@ -475,24 +466,6 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             &format!("skills/{name}"),
         ));
     }
-    // New parts, when checks wait for the person's yes.
-    if let Some((skill, n)) = unchecked.first() {
-        nexts.push(make(
-            format!("check:{skill}:{n}"),
-            HomeAskKind::Check,
-            format!(
-                "{n} new {} {} to check",
-                titled(skill),
-                if *n == 1 { "part" } else { "parts" }
-            ),
-            format!(
-                "Your agent redoes past tasks where {} applies, with it and without, once you say yes.",
-                if *n == 1 { "it" } else { "each part" }
-            ),
-            &format!("Open {}", titled(skill)),
-            &format!("skills/{skill}"),
-        ));
-    }
     // A skill with questions to teach from: go deeper, the best first.
     drop(conn);
     let (teach, _) = crate::teach::home(app).await?;
@@ -651,52 +624,6 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         first_run: first_run.filter(|f| !f.answered),
         latest_result: crate::results::latest(app).await?,
     })
-}
-
-/// What checks of the person's skills found since kelve's hook last told
-/// their agent, for it to tell them in a line before it starts: once, as
-/// they send it a message.
-pub async fn checks_for_agent(app: &Shared) -> ApiResult<String> {
-    let now = Utc::now().timestamp_millis();
-    let told = app.settings().checks_told;
-    let found = {
-        let mut conn = app.db.acquire().await?;
-        kelve_store::home::checked_since(&mut conn, told.max(now - BACK_MS)).await?
-    };
-    if found.is_empty() {
-        return Ok(String::new());
-    }
-    app.update_settings(|s| {
-        s.checks_told = now;
-        Ok(())
-    })
-    .await?;
-    let lines: Vec<String> = found
-        .iter()
-        .map(|c| {
-            let skill = titled(&c.name);
-            let of = c.works + c.not;
-            let tail = match (c.not, c.first_not.as_deref()) {
-                (0, _) => ".".to_string(),
-                (1, Some(h)) => format!(
-                    ", and “{h}” changed nothing: they can rewrite it or let it go in kelve."
-                ),
-                (n, _) => format!(
-                    ", and {n} changed nothing: they can rewrite them or let them go in kelve."
-                ),
-            };
-            format!(
-                "kelve checked {of} of the person's {skill} {} on their past work: {} {} what you do{tail}",
-                if of == 1 { "part" } else { "parts" },
-                c.works,
-                if c.works == 1 { "changes" } else { "change" },
-            )
-        })
-        .collect();
-    Ok(format!(
-        "{}\nTell them this in a line before you start on what they asked.",
-        lines.join("\n")
-    ))
 }
 
 /// A debrief's title, or, before it's written, what was handed over.

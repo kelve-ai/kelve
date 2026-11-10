@@ -598,37 +598,64 @@ fn home_offers_a_check(home: &kelve_core::views::HomeView) -> bool {
 }
 
 #[tokio::test]
-async fn asked_each_time_checks_wait_for_the_person_to_agree() {
+async fn checks_run_unasked_and_the_one_check_checks_again() {
     let app = with_rust().await;
-    assert_eq!(app.settings().checks, ChecksWhen::Ask, "the default");
-    past_task(&app).await;
+    assert_eq!(app.settings().checks, ChecksWhen::WhenFree, "the default");
+    // Asking each time is gone: kept from before, it's taken as unasked.
     checks_when(&app, ChecksWhen::Ask, Some(40)).await;
+    assert_eq!(app.settings().checks, ChecksWhen::WhenFree);
+    past_task(&app).await;
     let view = one(&app, "rust").await;
-    assert_eq!(view.offer.when, ChecksWhen::Ask);
-    // At most 13 runs a part: a screen, then a pair on up to six tasks.
-    assert_eq!(
-        (view.offer.parts.len(), view.offer.runs, view.offer.held),
-        (3, 39, None)
-    );
     assert!(
         view.sections
             .iter()
             .flat_map(|s| s.parts.iter())
-            .all(|p| p.check == PartCheck::NotChecked),
-        "nothing runs till they agree"
+            .all(|p| p.check == PartCheck::Waiting),
+        "each new part is checked without asking"
     );
-    assert!(home_offers_a_check(
+    assert!(!home_offers_a_check(
         &kelve_server::home::view(&app).await.unwrap()
     ));
-    let _ = skills::check(
+    // Each check keeps the most it can take till it's done: 13 a part.
+    assert_eq!(runs_used(&app).await, (39, 40));
+    // Pressed while they're going, the one Check is the check going.
+    let going = skills::check(
         State(app.clone()),
         Me,
         UrlPath("rust".into()),
         Json(CheckIn::default()),
     )
     .await
-    .unwrap();
-    // Each check keeps the most it can take till it's done.
+    .unwrap()
+    .0;
+    assert_eq!(going.parts, 3);
+
+    // Stopped, and one found to hold: the one Check checks them all again.
+    let _ = skills::stop(State(app.clone()), Me, UrlPath("rust".into()))
+        .await
+        .unwrap();
+    let mut conn = app.db.acquire().await.unwrap();
+    sqlx::query("update parts set state = 'works' where key like 'errors are one enum%'")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    let view = one(&app, "rust").await;
+    assert_eq!(
+        view.running, None,
+        "stopped, they don't start again by themselves"
+    );
+    assert_eq!(view.offer.parts.len(), 3);
+    let again = skills::check(
+        State(app.clone()),
+        Me,
+        UrlPath("rust".into()),
+        Json(CheckIn::default()),
+    )
+    .await
+    .unwrap()
+    .0;
+    assert_eq!(again.parts, 3);
     assert_eq!(runs_used(&app).await, (39, 40));
 }
 
@@ -639,6 +666,15 @@ async fn asked_each_time_checks_wait_for_the_person_to_agree() {
 #[tokio::test]
 async fn a_check_is_under_way_only_while_the_agent_says_so() {
     let app = with_rust().await;
+    // Only the part this asks for is checked: the others are taken as
+    // checked at their text, so none starts by itself.
+    one(&app, "rust").await;
+    let mut conn = app.db.acquire().await.unwrap();
+    sqlx::query("update parts set tried = body_hash")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
     past_task(&app).await;
     let view = one(&app, "rust").await;
     let key = part(&view, "Errors are one enum").key.clone();
@@ -856,32 +892,11 @@ async fn never_offers_no_checks_and_says_so() {
 async fn the_weeks_runs_are_counted_and_no_more_are_started_past_them() {
     let app = with_rust().await;
     past_task(&app).await;
-    // A part takes at most 13 runs: 26 fit two.
-    checks_when(&app, ChecksWhen::Ask, Some(26)).await;
+    // A part takes at most 13 runs: 26 fit two, which start by themselves.
+    checks_when(&app, ChecksWhen::WhenFree, Some(26)).await;
     let view = one(&app, "rust").await;
-    assert_eq!(
-        (view.offer.parts.len(), view.offer.runs, view.offer.left),
-        (2, 26, 26)
-    );
-    assert_eq!(
-        view.offer.held.as_deref(),
-        Some(
-            "This week’s runs are enough for 2 parts. One more waits till Monday, unless you raise the limit in Settings, under Skill checks."
-        )
-    );
-    let started = skills::check(
-        State(app.clone()),
-        Me,
-        UrlPath("rust".into()),
-        Json(CheckIn::default()),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert_eq!(started.parts, 2);
+    assert_eq!(view.running.map(|r| r.parts), Some(2));
     assert_eq!(runs_used(&app).await, (26, 26));
-
-    let view = one(&app, "rust").await;
     assert_eq!((view.offer.parts.len(), view.offer.left), (0, 0));
     let used = "This week’s check runs are used. New parts wait till Monday, unless you raise the limit in Settings, under Skill checks.";
     assert_eq!(view.offer.held.as_deref(), Some(used));
@@ -914,7 +929,7 @@ async fn the_weeks_runs_are_counted_and_no_more_are_started_past_them() {
 }
 
 #[tokio::test]
-async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
+async fn what_checks_found_comes_to_home_and_the_hook_never_repeats_it() {
     let app = with_rust().await;
     let view = one(&app, "rust").await;
     let works = part(&view, "Errors are one enum");
@@ -986,18 +1001,6 @@ async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
         "{lines:?}"
     );
 
-    // The agent hears of it once, as the person next writes to it.
-    let said = kelve_server::home::checks_for_agent(&app).await.unwrap();
-    assert!(
-        said.starts_with("kelve checked 2 of the person's Rust parts on their past work: 1 changes what you do, and “Bad arguments exit 1"),
-        "{said}"
-    );
-    assert!(said.ends_with("Tell them this in a line before you start on what they asked."));
-    assert_eq!(
-        kelve_server::home::checks_for_agent(&app).await.unwrap(),
-        ""
-    );
-
     // Opened: it isn't the top line again, and the part that held is.
     kelve_server::home::put_off(&app, &next.id).await.unwrap();
     let home = kelve_server::home::view(&app).await.unwrap();
@@ -1007,4 +1010,23 @@ async fn what_checks_found_comes_to_home_and_to_the_agent_once() {
     // The first part to hold: then the person meets their agent.
     assert_eq!(held.go.as_deref(), Some("Meet your agent"));
     assert_eq!(held.to.as_deref(), Some("welcome"));
+
+    // kelve's hook never tells it again as the person next writes: the next
+    // hand-over is where the agent hears what came of checks, once.
+    let said = kelve_server::moment::moment(
+        State(app.clone()),
+        kelve_server::auth::Agent,
+        Json(kelve_server::moment::MomentIn {
+            what: "prompt".into(),
+            session: "s".into(),
+            prompt: Some("Next, the refunds.".into()),
+            ..Default::default()
+        }),
+    )
+    .await
+    .unwrap()
+    .0
+    .text;
+    assert!(!said.contains("kelve checked"), "{said}");
+    assert!(!said.contains("Errors are one enum"), "{said}");
 }

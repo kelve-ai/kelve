@@ -8,7 +8,11 @@
 //!
 //! A task's request is what the person first asked, without what they said
 //! as the work went on, which is where they corrected it (and taught the
-//! part), and without commit bodies, which spell out the solution.
+//! part), and without commit bodies, which spell out the solution. Past
+//! tasks come from git history too (`from_commit`), so a part has work to be
+//! checked on from the first day: a commit's subject, without how it was
+//! done. And whatever the request, a run is never told the part's own
+//! answer (`without_the_answer`).
 
 use super::compare::Line;
 use super::signal::Signal;
@@ -113,6 +117,161 @@ pub fn clean_request(said: &[String], subjects: &[String]) -> String {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Words that start how something was done, in a commit's subject: what
+/// follows spells out the solution.
+const HOW: [&str; 8] = [
+    " with ",
+    " using ",
+    " via ",
+    " by ",
+    " through ",
+    " instead of ",
+    " rather than ",
+    " in favour of ",
+];
+
+/// Subjects that aren't a task anyone asked for: merges, reverts, releases
+/// and bumps.
+const NOT_A_TASK: [&str; 7] = [
+    "merge ", "revert ", "release", "bump ", "version ", "wip", "fixup!",
+];
+
+/// The fewest words left of a subject for it to still say what was asked.
+const LEAST_ASKED: usize = 3;
+
+/// Cuts how something was done out of a line: code in backticks, issue
+/// numbers in brackets, and everything from the first word that starts how
+/// it was done, while what's left still says what was asked.
+fn what_not_how(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut in_code = false;
+    for c in line.chars() {
+        match c {
+            '`' => in_code = !in_code,
+            _ if in_code => {}
+            _ => out.push(c),
+        }
+    }
+    let mut text = out;
+    while let Some(open) = text.rfind(" (")
+        && let Some(close) = text[open..].find(')')
+    {
+        text.replace_range(open..open + close + 1, "");
+    }
+    let lower = text.to_lowercase();
+    let cut = HOW
+        .iter()
+        .filter_map(|w| lower.find(w))
+        .filter(|at| text[..*at].split_whitespace().count() >= LEAST_ASKED)
+        .min();
+    if let Some(at) = cut {
+        text.truncate(at);
+    }
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim_end_matches([',', ';', ':', '-', '—'])
+        .to_string()
+}
+
+/// What a commit asks for, as a past task from git history: its subject,
+/// without how it was done; none when it's no task anyone asked for, or too
+/// little is left to say what was.
+pub fn from_commit(subject: &str) -> Option<String> {
+    let first = subject.lines().next().unwrap_or_default().trim();
+    let lower = first.to_lowercase();
+    let area_free = lower
+        .split_once(':')
+        .map_or(lower.as_str(), |(_, r)| r.trim());
+    if first.is_empty()
+        || NOT_A_TASK
+            .iter()
+            .any(|n| lower.starts_with(n) || area_free.starts_with(n))
+    {
+        return None;
+    }
+    let asked = what_not_how(first);
+    let said = asked.split_once(':').map_or(asked.as_str(), |(_, r)| r);
+    (said.split_whitespace().count() >= LEAST_ASKED).then_some(asked)
+}
+
+/// What gives a part's answer away in a request: the names in its code
+/// (backticks) and the names its signal looks for, lowercased, of four
+/// letters or more.
+pub fn answer_words(body: &str, signal: Option<&Signal>) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut add = |text: &str| {
+        for w in text.split(|c: char| !c.is_alphanumeric() && c != '_') {
+            if w.chars().count() >= 4 && !COMMON.contains(&w.to_lowercase().as_str()) {
+                words.push(w.to_lowercase());
+            }
+        }
+    };
+    for (i, span) in body.split('`').enumerate() {
+        if i % 2 == 1 {
+            add(span);
+        }
+    }
+    if let Some(s) = signal {
+        add(&s.pattern);
+    }
+    words.sort();
+    words.dedup();
+    words
+}
+
+fn names_any(text: &str, words: &[String]) -> bool {
+    text.split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(|w| words.binary_search(&w.to_lowercase()).is_ok())
+}
+
+/// A request as a run is given it: without the sentences that name the
+/// part's answer (`answer_words`), or, where a sentence would still say
+/// what was asked without how, that much of it. A request that's all
+/// answer is kept as it was, but for the words themselves.
+pub fn without_the_answer(request: &str, words: &[String]) -> String {
+    if words.is_empty() || !names_any(request, words) {
+        return request.to_string();
+    }
+    let mut kept = Vec::new();
+    for line in request.lines() {
+        let mut sentences = Vec::new();
+        for sentence in line.split_inclusive(['.', '!', '?']) {
+            if !names_any(sentence, words) {
+                sentences.push(sentence.trim().to_string());
+                continue;
+            }
+            let cut = what_not_how(sentence);
+            if !names_any(&cut, words) && cut.split_whitespace().count() >= LEAST_ASKED {
+                let end = if sentence.trim_end().ends_with(['.', '!', '?']) {
+                    "."
+                } else {
+                    ""
+                };
+                sentences.push(format!("{cut}{end}"));
+            }
+        }
+        let line = sentences.join(" ");
+        if !line.trim().is_empty() {
+            kept.push(line);
+        }
+    }
+    let out = kept.join("\n");
+    if out.trim().is_empty() {
+        return request
+            .split_inclusive(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|w| {
+                let bare = w.trim_end_matches(|c: char| !c.is_alphanumeric() && c != '_');
+                words.binary_search(&bare.to_lowercase()).is_err()
+            })
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
+    out
 }
 
 /// Words a sentence can't end on.
@@ -255,6 +414,73 @@ mod tests {
         assert_eq!(
             clean_request(&[], &commits),
             "earlier: the first debrief looks near\nearlier: and in git's own files"
+        );
+    }
+
+    #[test]
+    fn a_commit_asks_for_what_it_did_not_how() {
+        assert_eq!(
+            from_commit("engine: walk the folders with `walkdir` and max_depth (#50)").as_deref(),
+            Some("engine: walk the folders")
+        );
+        assert_eq!(
+            from_commit("Retry failed downloads using the backoff crate\n\nThree tries.")
+                .as_deref(),
+            Some("Retry failed downloads")
+        );
+        // Kept whole when cutting would leave too little.
+        assert_eq!(
+            from_commit("fix: by hand").as_deref(),
+            None,
+            "too little is asked"
+        );
+        // Too little before the how to cut there.
+        assert_eq!(
+            from_commit("Read files with no blocking").as_deref(),
+            Some("Read files with no blocking")
+        );
+        for not in [
+            "Merge branch 'v2'",
+            "release: 0.1.9 (#51)",
+            "Revert \"x\"",
+            "bump serde",
+        ] {
+            assert_eq!(from_commit(not), None, "{not}");
+        }
+    }
+
+    #[test]
+    fn a_run_is_never_told_the_parts_answer() {
+        let walk = Signal {
+            kind: SignalKind::Adds,
+            pattern: "WalkDir::new".into(),
+            files: vec![".rs".into()],
+        };
+        let words = answer_words(
+            "Use `walkdir` with `max_depth`, for less code.",
+            Some(&walk),
+        );
+        assert_eq!(words, ["max_depth", "walkdir"]);
+        assert_eq!(
+            without_the_answer("List the folders worked in lately, with walkdir.", &words),
+            "List the folders worked in lately."
+        );
+        assert_eq!(
+            without_the_answer(
+                "List the folders worked in lately. Use WalkDir for it.",
+                &words
+            ),
+            "List the folders worked in lately."
+        );
+        // Nothing of the answer: as it was.
+        assert_eq!(
+            without_the_answer("Add a --quiet flag.", &words),
+            "Add a --quiet flag."
+        );
+        // All answer: the words go, the rest stays.
+        assert_eq!(
+            without_the_answer("walkdir everything", &words),
+            "everything"
         );
     }
 

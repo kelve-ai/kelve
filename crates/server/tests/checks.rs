@@ -65,8 +65,34 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 async fn with_rust() -> Shared {
+    with_skill(RUST).await
+}
+
+/// A kelve with the Rust skill, whose parts are checked as each test asks:
+/// checks run by themselves for new and changed parts, so the others are
+/// taken as checked at their text already.
+async fn with_skill(text: &str) -> Shared {
     let app = common::kelve(None).await;
-    kelve_server::skills_home::write(&app.config.skills_dir, "rust", RUST).unwrap();
+    app.update_settings(|s| {
+        s.checks = kelve_core::views::ChecksWhen::Never;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    kelve_server::skills_home::write(&app.config.skills_dir, "rust", text).unwrap();
+    one(&app).await;
+    let mut conn = app.db.acquire().await.unwrap();
+    sqlx::query("update parts set tried = body_hash")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    app.update_settings(|s| {
+        s.checks = kelve_core::views::ChecksWhen::WhenFree;
+        Ok(())
+    })
+    .await
+    .unwrap();
     app
 }
 
@@ -195,7 +221,7 @@ async fn jobs_session(
         let answer = match job.kind.as_str() {
             "signal" => json!({ "signal": signal, "why": "The enum is what the part asks for." }),
             "compare" => {
-                let specs = kelve_server::skill_checks::prepare(app, job.job, "claude")
+                let specs = kelve_server::skill_checks::prepare(app, job.job, "claude", false)
                     .await
                     .unwrap();
                 let mut runs = Vec::new();
@@ -245,7 +271,7 @@ async fn jobs_session(
                 json!({ "runs": runs })
             }
             "judge" => {
-                let specs = kelve_server::skill_checks::prepare(app, job.job, "claude")
+                let specs = kelve_server::skill_checks::prepare(app, job.job, "claude", false)
                     .await
                     .unwrap();
                 let prompt =
@@ -345,17 +371,7 @@ async fn a_part_that_changes_what_the_agent_does_is_found_on_four_relevant_tasks
         assert_eq!(spec["isolation"]["repo"], "single-commit");
     }
 
-    // Home and the hand-over get the result.
-    let result = kelve_server::skill_checks::latest_result(&app)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        result.heading,
-        "Errors are one enum, with a message for each"
-    );
-    assert_eq!(result.verdict.verdict, CheckVerdict::Changes);
-    assert_eq!(result.skill_title, "Rust");
+    // Home gets the result.
     let next = home_result(&app).await;
     assert_eq!(next.title, "Changes what your agent does");
     assert_eq!(next.kind, kelve_core::views::HomeAskKind::Held);
@@ -421,6 +437,21 @@ async fn a_part_the_agent_already_follows_ends_early_and_twice_is_no_longer_sent
     assert!(!sent.contains("Errors are one enum"));
     assert!(sent.contains("### Never unwrap"));
     drop(conn);
+    // Nor through kelve's skills tool, nor in the skills folders agents read.
+    let told = kelve_server::api::agent_loop::skills(
+        State(app.clone()),
+        kelve_server::auth::Agent,
+        axum::extract::Query::try_from_uri(&"http://kelve/?name=rust".parse().unwrap()).unwrap(),
+    )
+    .await
+    .unwrap()
+    .0;
+    let whole = told[0].markdown.clone().unwrap();
+    assert!(!whole.contains("Errors are one enum"), "{whole}");
+    assert!(whole.contains("### Never unwrap"));
+    let linked =
+        std::fs::read_to_string(app.config.skills_dir.join(".sent/rust/SKILL.md")).unwrap();
+    assert!(!linked.contains("Errors are one enum"));
 
     // Rewritten, it's sent again, and checkable afresh.
     let rewritten = RUST.replace(
@@ -431,6 +462,101 @@ async fn a_part_the_agent_already_follows_ends_early_and_twice_is_no_longer_sent
     let errors = part(&one(&app).await, "Errors are one enum").clone();
     assert!(errors.sent);
     assert_eq!(errors.verdict, None);
+}
+
+/// Commits a person made before kelve, in a project kelve knows: each the
+/// work of making one file's errors an enum, its subject saying so, and how.
+fn history(n: usize) -> std::path::PathBuf {
+    let root = common::folder(&[("README.md", "fetch\n")]);
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-q", "-m", "start"]);
+    for i in 0..n {
+        let file = format!("src/fetch_{i}.rs");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(
+            root.join(&file),
+            "pub fn fetch() -> Result<String, String> { todo!() }\n",
+        )
+        .unwrap();
+        git(&root, &["add", "."]);
+        git(&root, &["commit", "-q", "-m", &format!("fetch {i}")]);
+        std::fs::write(
+            root.join(&file),
+            "pub enum FetchError { Timeout }\npub fn fetch() -> Result<String, FetchError> { todo!() }\n",
+        )
+        .unwrap();
+        git(
+            &root,
+            &[
+                "commit",
+                "-q",
+                "-am",
+                &format!(
+                    "fetch {i}: say what went wrong when it fails, with a FetchError enum\n\nOne enum."
+                ),
+            ],
+        );
+    }
+    root
+}
+
+#[tokio::test]
+async fn a_new_persons_first_part_is_checked_on_their_git_history_on_day_one() {
+    let app = with_rust().await;
+    // Nothing handed over yet: only the folder their agent first opened.
+    let root = history(5);
+    app.update_settings(|s| {
+        s.first_folder = Some(root.display().to_string());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = jobs_session(&app, the_enum(), FOLLOWS, &no_judge).await;
+    assert_eq!(
+        seen.kinds,
+        ["signal", "compare", "compare", "compare", "compare"]
+    );
+    // Each task asks what its commit asked, never how, from the commit's
+    // parent, kept as the commit.
+    let request = std::fs::read_to_string(Path::new(
+        seen.specs[0]["task"]["request"].as_str().unwrap(),
+    ));
+    assert!(request.is_err(), "the run's folder is taken away once read");
+    let mut conn = app.db.acquire().await.unwrap();
+    let asked: Vec<(String, String, Option<String>)> =
+        sqlx::query_as("select request, start, kept from past_tasks order by id desc")
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap();
+    drop(conn);
+    assert_eq!(
+        asked.len(),
+        5,
+        "the five commits, and nothing that isn't a task"
+    );
+    assert_eq!(asked[0].0, "fetch 0: say what went wrong when it fails");
+    assert_eq!(
+        asked[0].2.as_deref(),
+        Some(git(&root, &["rev-parse", "HEAD~8"]).as_str())
+    );
+    let errors = part(&one(&app).await, "Errors are one enum").clone();
+    assert_eq!(
+        errors.verdict.as_ref().map(|v| v.verdict),
+        Some(CheckVerdict::Changes)
+    );
+    assert_eq!(
+        errors.verdict.map(|v| v.line).as_deref(),
+        Some("Your agent did it with the part and not without it, on 4 of 4 past tasks.")
+    );
+    // Read again, the same commits aren't kept twice.
+    assert_eq!(
+        kelve_server::skill_checks::from_history(&app)
+            .await
+            .unwrap(),
+        0
+    );
 }
 
 #[tokio::test]
@@ -573,7 +699,7 @@ async fn a_checks_runs_never_count_as_the_persons_work() {
     common::jobs(&app).await;
     let job = agent::next(&app, &caller()).await.unwrap().unwrap();
     assert_eq!(job.kind, "compare");
-    let specs = kelve_server::skill_checks::prepare(&app, job.job, "claude")
+    let specs = kelve_server::skill_checks::prepare(&app, job.job, "claude", false)
         .await
         .unwrap();
     let work = specs[0]["work"].as_str().unwrap().to_string();
@@ -602,7 +728,7 @@ async fn a_checks_runs_never_count_as_the_persons_work() {
     drop(conn);
     assert_eq!(kelve_server::handoff::done(&app, "jobs").await.unwrap(), "");
     // An unknown agent can't run them, and says which can.
-    let no = kelve_server::skill_checks::prepare(&app, job.job, "kiro")
+    let no = kelve_server::skill_checks::prepare(&app, job.job, "kiro", false)
         .await
         .unwrap_err();
     assert!(

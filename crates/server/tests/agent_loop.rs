@@ -353,12 +353,10 @@ async fn small_work_isnt_debriefed_unless_the_person_wants_every_one_or_asks() {
     let handed = opened.debrief.unwrap();
     assert!(!handed.due, "a typo isn't worth one");
     assert_eq!(handed.debrief, None);
-    assert!(
-        agent::next(&app, &only(opened.id))
-            .await
-            .unwrap()
-            .is_none_or(|j| j.kind != "debrief")
-    );
+    // A working session asking for its own work's jobs takes only its
+    // debrief, and there's none: kelve's other jobs are the jobs session's.
+    common::jobs(&app).await;
+    assert!(agent::next(&app, &only(opened.id)).await.unwrap().is_none());
 
     // Only when they ask: asked, it's due.
     let mut settings = (*app.settings()).clone();
@@ -905,4 +903,22 @@ async fn skills_reach_the_agent_through_the_hook_once_a_session() {
             .contains("Errors are one enum")
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_first_question_can_name_the_skill_it_starts() {
+    let app = common::kelve(None).await;
+    app.update_settings(|s| {
+        s.first_skill = Some("rust".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    // No skills yet: the kinds of work the change is in, Everywhere and the
+    // first skill can each be named, as kelve makes them as a part goes in.
+    let (text, names) = kelve_server::agent_loop::debrief::skills_for(&app, "", &["web/app.ts"]);
+    assert!(text.is_empty(), "no skill's text to give");
+    for name in ["typescript", "everywhere", "rust"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
 }

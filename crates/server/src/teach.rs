@@ -860,9 +860,9 @@ pub async fn answered(
     let part = Skill::parse(&disk.text)
         .part(heading)
         .ok_or_else(|| ApiError::not_found("That part isn’t in the skill any more."))?;
-    let (check, hint, progress) = match files::sync(app, root, name).await? {
+    let (check, hint, progress, verdict) = match files::sync(app, root, name).await? {
         Some(skill) => check_of(app, skill, &part.heading).await?,
-        None => (PartCheck::NotChecked, String::new(), None),
+        None => (PartCheck::NotChecked, String::new(), None, None),
     };
     let ask = crate::under_part::of_part(app, name, root, &part.heading).await?;
     Ok(AnsweredView {
@@ -876,16 +876,22 @@ pub async fn answered(
         progress,
         held: None,
         ask,
+        verdict,
     })
 }
 
-/// How a part's check stands, what it found, and how far it's got while
-/// it runs.
+/// How a part's check stands, what it found, how far it's got while it
+/// runs (never "0 of 0": none till a past task is picked), and its verdict.
 pub async fn check_of(
     app: &Shared,
     skill: i64,
     heading: &str,
-) -> ApiResult<(PartCheck, String, Option<CheckProgress>)> {
+) -> ApiResult<(
+    PartCheck,
+    String,
+    Option<CheckProgress>,
+    Option<kelve_core::views::PartVerdict>,
+)> {
     let mut conn = app.db.acquire().await?;
     let key = skills::normalise(heading);
     let Some(row) = kelve_store::skills::parts(&mut conn, skill, false)
@@ -893,7 +899,7 @@ pub async fn check_of(
         .into_iter()
         .find(|r| r.key == key)
     else {
-        return Ok((PartCheck::NotChecked, String::new(), None));
+        return Ok((PartCheck::NotChecked, String::new(), None, None));
     };
     let being_done = crate::skill_checks::being_done(&mut conn, skill).await?;
     let held = crate::your_agent::held_of(&mut conn, skill).await?;
@@ -904,20 +910,21 @@ pub async fn check_of(
     );
     let progress = if matches!(check, PartCheck::Waiting | PartCheck::Checking) {
         let (done, of) = kelve_store::checking::progress(&mut conn, row.id).await?;
-        Some(CheckProgress {
+        (of > 0).then(|| CheckProgress {
             done: u32::try_from(done).unwrap_or(0),
             of: u32::try_from(of).unwrap_or(0),
         })
     } else {
         None
     };
+    let verdict = crate::skill_checks::verdict_of(&mut conn, &row).await?;
     let hint = match check {
         PartCheck::Works | PartCheck::NoDifference | PartCheck::Failed => {
             row.note.clone().unwrap_or_default()
         }
         _ => String::new(),
     };
-    Ok((check, hint, progress))
+    Ok((check, hint, progress, verdict))
 }
 
 /// A part, as the page follows it: its skill, and its key.

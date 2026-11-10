@@ -47,14 +47,32 @@ pub struct Recipe {
     pub partial: Option<&'static str>,
 }
 
+/// Carries Claude Code's sign-in into a run's temporary home, unless a
+/// token or key is given another way: its credentials, from the macOS
+/// keychain, where Claude Code keeps them for its own folder (a different
+/// folder reads a different entry), else from its credentials file, written
+/// so only the person can read them; and its first run marked done.
+const CLAUDE_CARRY: &str = "mkdir -p {home}/.claude && printf '{\"hasCompletedOnboarding\":true}' > {home}/.claude/.claude.json && if [ -z \"$CLAUDE_CODE_OAUTH_TOKEN$ANTHROPIC_API_KEY\" ] && [ ! -s {folder}/sign-in ]; then (umask 077; c=$(security find-generic-password -s 'Claude Code-credentials' -w 2>/dev/null) && printf '%s' \"$c\" > {home}/.claude/.credentials.json || cp \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json\" {home}/.claude/.credentials.json 2>/dev/null || true); fi";
+
+/// The file in a run's folder holding the Claude Code token kelve keeps
+/// sealed for check runs, when it keeps one: read into the run's
+/// environment by its command, and gone with the folder.
+pub const TOKEN_FILE: &str = "sign-in";
+
 const RECIPES: [Recipe; 8] = [
+    // Claude Code on a subscription: its sign-in is carried into the
+    // temporary home, from the macOS keychain or its credentials file
+    // (`claude plugin eval` does the same for its own runs, but runs a suite
+    // of graded cases in empty folders, not a task in a copy of the
+    // project). A token from `claude setup-token`, or a key, in the
+    // environment, or a token kelve keeps sealed (`TOKEN_FILE`), goes first.
     Recipe {
         agent: Agent::Claude,
         bin: "claude",
         skills: ".claude/skills",
         config: Some(("CLAUDE_CONFIG_DIR", ".claude")),
-        sign_in: &["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
-        carry: None,
+        sign_in: &[],
+        carry: Some(CLAUDE_CARRY),
         partial: None,
     },
     Recipe {
@@ -204,6 +222,13 @@ fn command(r: &Recipe, place: &Place, input: &str, out: &str, judge: bool) -> St
         env.push("CLAUDE_CODE_DISABLE_AUTO_MEMORY=1".into());
     }
     let ask = format!("\"$(cat {})\"", quote(input));
+    // The token kelve keeps for check runs, when it's there.
+    let token = if r.agent == Agent::Claude {
+        let file = quote(&format!("{}/{TOKEN_FILE}", place.folder));
+        format!("if [ -s {file} ]; then export CLAUDE_CODE_OAUTH_TOKEN=\"$(cat {file})\"; fi; ")
+    } else {
+        String::new()
+    };
     let work = quote(&place.work);
     let run = match (r.agent, judge) {
         (Agent::Claude, false) => format!(
@@ -243,11 +268,18 @@ fn command(r: &Recipe, place: &Place, input: &str, out: &str, judge: bool) -> St
         _ => String::new(),
     };
     format!(
-        "cd {work} && env -u CLAUDECODE {} {run} > {} 2> {}",
+        "{token}cd {work} && env -u CLAUDECODE {} {run} > {} 2> {}",
         env.join(" "),
         quote(out),
         quote(&format!("{}/stderr.txt", place.folder)),
     )
+}
+
+/// A recipe's line carrying its sign-in, for a run's place.
+fn carried(carry: &str, place: &Place) -> String {
+    carry
+        .replace("{home}", &quote(&place.home))
+        .replace("{folder}", &quote(&place.folder))
 }
 
 /// A run's spec, as the jobs session is given it.
@@ -257,7 +289,7 @@ pub fn spec(r: &Recipe, job: i64, place: &Place, start: &str, skills: &[String])
         "cd {work} && git init -q && git add -A && git -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start"
     )];
     if let Some(carry) = r.carry {
-        setup.push(carry.replace("{home}", &quote(&place.home)));
+        setup.push(carried(carry, place));
     }
     json!({
         "spec": SPEC,
@@ -292,7 +324,7 @@ pub fn judge_spec(r: &Recipe, job: i64, place: &Place) -> Value {
     let answer = format!("{}/answer.txt", place.folder);
     let mut setup = vec![format!("mkdir -p {}", quote(&place.work))];
     if let Some(carry) = r.carry {
-        setup.push(carry.replace("{home}", &quote(&place.home)));
+        setup.push(carried(carry, place));
     }
     json!({
         "spec": SPEC,
@@ -318,6 +350,25 @@ pub struct Transcript {
     pub loaded: Option<bool>,
     pub tokens: Option<u64>,
     pub commands: Vec<String>,
+    /// It ended because the agent couldn't sign in from the run's home.
+    pub signed_out: bool,
+}
+
+/// What an agent says when it can't sign in: Claude Code's "Invalid API
+/// key · Please run /login", "Not logged in", a token that's turned away.
+const SIGNED_OUT: [&str; 6] = [
+    "please run /login",
+    "not logged in",
+    "invalid api key",
+    "invalid bearer token",
+    "oauth token has expired",
+    "authentication_error",
+];
+
+/// Whether what an agent wrote says it couldn't sign in.
+pub fn signed_out(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    SIGNED_OUT.iter().any(|s| lower.contains(s))
 }
 
 /// Reads a transcript, one JSON event a line, as each agent writes its own
@@ -359,6 +410,9 @@ pub fn read_transcript(text: &str, skill: &str) -> Transcript {
                 .or_else(|| u.get("total_tokens").and_then(Value::as_u64))
         };
         if event["type"] == "result" {
+            if event["is_error"] == true && signed_out(&event.to_string()) {
+                t.signed_out = true;
+            }
             if let Some(u) = event.get("usage").and_then(usage) {
                 last = Some(u);
             } else if let Some(n) = event.pointer("/stats/total_tokens").and_then(Value::as_u64) {
@@ -445,7 +499,7 @@ mod tests {
             &["rust".into()],
         );
         let command = spec["command"].as_str().unwrap();
-        assert!(command.starts_with(
+        assert!(command.contains(
             "cd '/k/runs/r-ab12cd/work' && env -u CLAUDECODE HOME='/k/runs/r-ab12cd/home'"
         ));
         assert!(command.contains("CLAUDE_CONFIG_DIR='/k/runs/r-ab12cd/home'/.claude"));
@@ -460,6 +514,16 @@ mod tests {
         for arm in ["with", "without", "part"] {
             assert!(!text.contains(&format!("\"{arm}\"")), "{arm}");
         }
+        // Claude Code carries its sign-in into the home, and takes the
+        // token kelve keeps when there's one.
+        let carry = spec["setup"][1].as_str().unwrap();
+        assert!(carry.contains("security find-generic-password -s 'Claude Code-credentials'"));
+        assert!(carry.contains("'/k/runs/r-ab12cd/home'/.claude/.credentials.json"));
+        assert!(carry.contains("[ ! -s '/k/runs/r-ab12cd'/sign-in ]"));
+        assert!(command.starts_with(
+            "if [ -s '/k/runs/r-ab12cd/sign-in' ]; then export CLAUDE_CODE_OAUTH_TOKEN="
+        ));
+        assert_eq!(spec["isolation"]["signIn"], json!([]));
         // Codex carries its sign-in into the home by copying it.
         let codex = super::spec(&recipe(Agent::Codex).unwrap(), 7, &place, "8fff36a", &[]);
         assert!(
@@ -504,6 +568,11 @@ not json
         assert_eq!(read_transcript(gemini, "rust").loaded, Some(true));
         // Nothing to read says nothing.
         assert_eq!(read_transcript("", "rust"), Transcript::default());
+        // A run that couldn't sign in says so.
+        let out =
+            r#"{"type":"result","is_error":true,"result":"Invalid API key · Please run /login"}"#;
+        assert!(read_transcript(out, "rust").signed_out);
+        assert!(!read_transcript(claude, "rust").signed_out);
     }
 
     #[test]

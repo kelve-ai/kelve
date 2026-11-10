@@ -239,8 +239,9 @@ pub struct JobsSession {
     /// Whether one is doing kelve's jobs now.
     pub active: bool,
     /// The latest, active or not: the agent as it names itself
-    /// (`claude-code`), the model it said, and the folder it runs in, by
-    /// name. None until one has been.
+    /// (`claude-code`), the model it said, as people name it ("Opus 5.5",
+    /// `hosted::model_said`), and the folder it runs in, by name. None until
+    /// one has been.
     pub agent: Option<String>,
     pub model: Option<String>,
     pub folder: Option<String>,
@@ -251,6 +252,10 @@ pub struct JobsSession {
     pub now: Option<JobDone>,
     /// The jobs it did today, the latest first, with what came of each.
     pub today: Vec<JobDone>,
+    /// A check's run couldn't sign in to Claude Code from its temporary
+    /// home, and kelve keeps no token for check runs: the jobs step asks,
+    /// once, for one from `claude setup-token`.
+    pub check_sign_in: bool,
     /// How many of kelve's jobs wait for it.
     #[ts(type = "number")]
     pub waiting: i64,
@@ -838,23 +843,6 @@ pub struct PartVerdict {
     /// account's own rules loaded in both runs."
     pub partial: Option<String>,
     pub at: Timestamp,
-}
-
-/// The latest check that finished, for home and the hand-over to tell:
-/// which part, of which skill, and what it found.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct CheckResult {
-    /// The skill, as the app addresses it.
-    pub skill: String,
-    pub skill_title: String,
-    /// The part's key and heading.
-    pub key: String,
-    pub heading: String,
-    pub verdict: PartVerdict,
-    /// Whether the part is still sent to the agent.
-    pub sent: bool,
 }
 
 /// A skill kelve suggests making, drafted in full.
@@ -1760,15 +1748,26 @@ pub struct DrawingView {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum ChecksWhen {
-    /// kelve asks on home before each one: checks run only when the person
-    /// agrees (docs/skills.md).
-    #[default]
+    /// What settings kept before checks ran unasked said for the default:
+    /// read as `WhenFree` (`ChecksWhen::now`). Checks never wait for a yes.
     Ask,
     /// When the person's agent has nothing else to do: new and changed parts
-    /// are checked without asking, within the week's runs.
+    /// are checked without asking, within the week's runs (docs/skills.md).
+    #[default]
     WhenFree,
     /// Never: parts stay not checked.
     Never,
+}
+
+impl ChecksWhen {
+    /// As it stands now: checks run unasked unless they're off, whatever
+    /// settings kept from before said.
+    pub fn now(self) -> ChecksWhen {
+        match self {
+            ChecksWhen::Never => ChecksWhen::Never,
+            _ => ChecksWhen::WhenFree,
+        }
+    }
 }
 
 /// An agent whose settings hold kelve's hook.
@@ -1797,6 +1796,9 @@ pub struct AgentSettings {
     pub checks_a_week: u32,
     /// How many ran this week so far.
     pub checks_this_week: u32,
+    /// Whether kelve keeps a token from `claude setup-token`, sealed, for
+    /// check runs, which it uses for nothing else.
+    pub check_token: bool,
 }
 
 /// A change to those settings: only what's given changes.
@@ -1812,6 +1814,10 @@ pub struct AgentSettingsIn {
     pub checks: Option<ChecksWhen>,
     #[ts(optional)]
     pub checks_a_week: Option<u32>,
+    /// A token from `claude setup-token` for check runs, kept sealed; empty
+    /// forgets the one kept.
+    #[ts(optional)]
+    pub check_token: Option<String>,
     /// Take kelve's hook out of this agent's settings, by kelve's name for it.
     #[ts(optional)]
     pub disconnect: Option<String>,
@@ -2138,6 +2144,9 @@ pub struct AnsweredView {
     pub held: Option<String>,
     /// The one question under it, while it's asked.
     pub ask: Option<PartAskView>,
+    /// Its verdict at its text, in the six verdicts' words, as the skills
+    /// page has it: the same words wherever it's shown. None until one.
+    pub verdict: Option<PartVerdict>,
 }
 
 /// One question under a part (board PartHintsAsk): kelve's, never saved,

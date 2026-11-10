@@ -1,6 +1,6 @@
 // Your skills: none yet, then one written by hand; a skill's page, written in
 // place and saved as you type, with what's wrong said before anything's
-// saved; checking new parts on past work, kelve preparing each run and the
+// saved; checking new parts on past work, unasked, kelve preparing each run and the
 // stand-in agent doing it with each part and without, saying how far it's got. Past work is put in the
 // store as kelve's agent loop keeps it.
 
@@ -92,11 +92,13 @@ test('with no skills, you can write one yourself, in place', async ({ page }) =>
   const name = words.toLowerCase().replace(/ /g, '-')
   await expect(page).toHaveURL(new RegExp(`#/skills/${name}$`))
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(note(page, 'Buttons say what they do')).toContainText('Not checked yet')
+  // Checked unasked, once there's past work to check it on.
+  const fresh_ = /Not checked yet|Waiting for your agent/
+  await expect(note(page, 'Buttons say what they do')).toContainText(fresh_)
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(words)
   await expect(page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: words })).toHaveAttribute('aria-current', 'page')
-  await expect(note(page, 'Buttons say what they do')).toContainText('Not checked yet')
+  await expect(note(page, 'Buttons say what they do')).toContainText(fresh_)
 })
 
 test('a skill is edited in place and saved as you type, and a part that changed nothing is yours to delete', async ({ page }) => {
@@ -108,7 +110,9 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   await page.goto('/#/skills')
   await page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: 'Style' }).click()
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Style')
-  await expect(note(page, 'Errors are one enum')).toContainText('Not checked yet')
+  // Checked unasked, once there's past work to check it on.
+  const fresh_ = /Not checked yet|Waiting for your agent/
+  await expect(note(page, 'Errors are one enum')).toContainText(fresh_)
   // One way to edit: no Edit, no Markdown, and no Remove or Keep it anyway.
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Markdown' })).toHaveCount(0)
@@ -124,7 +128,7 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type('\n\n### A duration is a Duration\nA number doesn’t say which unit.')
   await page.getByRole('textbox', { name: 'Title' }).fill('Style, mostly')
-  await expect(note(page, 'A duration is a Duration')).toContainText('Not checked yet')
+  await expect(note(page, 'A duration is a Duration')).toContainText(fresh_)
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Style, mostly')
   await expect(sheet(page)).toContainText('A number doesn’t say which unit.')
@@ -135,12 +139,18 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'What it’s for' })).toHaveValue(`How Sam wants Style done. Use when doing Style.`)
 
-  // One Check, for the skill's new parts.
-  await page.getByRole('button', { name: 'Check 2 new parts' }).click()
-  await expect(page.getByRole('dialog', { name: 'No past work to check on yet' }).or(page.getByRole('dialog', { name: 'Check 2 new parts of Style, mostly?' }))).toBeVisible()
+  // One Check, for the skill, with no dialog: it checks its parts again,
+  // or, while they're being checked, there's that check to stop.
+  const check = page.getByRole('button', { name: 'Check Style, mostly' })
+  await expect(check.or(page.getByRole('button', { name: 'Stop the check' }))).toBeVisible()
+  if (await check.isVisible()) {
+    await check.click()
+    await expect(page.getByRole('status').filter({ hasText: /Asked\. Your agent checks it|no past work to check it on yet/ })).toBeVisible()
+  }
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('new parts are checked on past work, as your agent redoes it with each and without', async ({ page }) => {
+test('new parts are checked on past work unasked, as your agent redoes it with each and without', async ({ page }) => {
   const agent = me()
   await agent.hello()
   await agent.work()
@@ -150,20 +160,22 @@ test('new parts are checked on past work, as your agent redoes it with each and 
   await runsAWeek(page, 80)
   // Four tasks where the parts apply: enough to show a change.
   for (const i of [1, 2, 3, 4]) pastTask(`Add main ${i}, that does nothing yet.`)
+  // New parts are checked unasked: nothing to press, no dialog.
   await page.goto(`/#/skills/${name}`)
-  await page.getByRole('button', { name: 'Check 2 new parts' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Check 2 new parts of Checked?' })
-  await expect(dialog).toContainText(/At most \d+ runs of your agent, often fewer\./)
-  await expect(dialog).toContainText('Comment what the code is for')
-  await dialog.getByRole('button', { name: 'Check them' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   // Asked for, and nothing's started: it says so until an agent takes it.
   const status = page.locator('.sk-running [role=status]')
   await expect(status).toHaveText('Waiting for your agent')
   await expect(note(page, 'Keep functions short')).toContainText('Waiting for your agent')
 
   // Taken, then each run as the agent says it starts and finishes: one line that moves.
-  const taken = await agent.work({ until: 'compare' })
-  const job = taken[taken.length - 1]
+  let taken = await agent.work({ until: 'compare' })
+  let job = taken[taken.length - 1]
+  // Other skills' new parts are checked unasked too: theirs go on first.
+  while (job?.kind === 'compare' && !/Comment what the code is for|Keep functions short/.test(job.about)) {
+    taken = await agent.work({ holding: job, until: 'compare' })
+    job = taken[taken.length - 1]
+  }
   await expect(status).toHaveText(/^Your agent is checking, 0 of \d+ runs done$/)
   await agent.progress(job.job, 'started')
   await agent.progress(job.job, 'started')
@@ -173,10 +185,11 @@ test('new parts are checked on past work, as your agent redoes it with each and 
   await expect(page.getByText('You can close this')).toHaveCount(0)
 
   const jobs = await agent.work({ holding: job })
-  expect([...new Set(jobs.filter((j) => j.kind === 'compare').map((j) => j.about))].sort()).toEqual([
+  // Each of its parts, and any other skill's new parts, checked unasked too.
+  expect([...new Set(jobs.filter((j) => j.kind === 'compare').map((j) => j.about))]).toEqual(expect.arrayContaining([
     'Checking “Comment what the code is for” on past work',
     'Checking “Keep functions short” on past work',
-  ])
+  ]))
   // Each run was prepared by kelve, and "run" by the stand-in from the skill
   // installed in its own home: with the part, it follows it; without, it doesn't.
   await expect(note(page, 'Keep functions short')).toContainText('Changes what your agent does')
@@ -191,9 +204,12 @@ test('a check can be stopped, and its parts wait to be checked again', async ({ 
   skill(name, 'Stopped', ['### Name tests as sentences\nSo a failing test says what broke.'])
   await signIn(page)
   pastTask('Add a test.')
-  await page.goto(`/#/skills/${name}?check`)
-  await page.getByRole('dialog', { name: 'Check a new part of Stopped?' }).getByRole('button', { name: 'Check it' }).click()
+  // Checked unasked as the page reads it, and stopped.
+  await page.goto(`/#/skills/${name}`)
   await page.getByRole('button', { name: 'Stop the check' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Stopped. Those parts aren’t checked yet.' })).toBeVisible()
   await expect(note(page, 'Name tests as sentences')).toContainText('Not checked yet')
+  // Stopped, it doesn't start again by itself: the one Check checks it again.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Check Stopped' })).toBeVisible()
 })

@@ -102,12 +102,17 @@ pub async fn jobs_session(
     Ok(Json(JobsSession {
         active,
         agent: latest.as_ref().map(|s| s.agent.clone()),
-        model: latest.as_ref().and_then(|s| s.model.clone()),
+        // As people name it: "Opus 5.5", not its ID.
+        model: latest
+            .as_ref()
+            .and_then(|s| s.model.as_deref())
+            .map(kelve_core::hosted::model_said),
         folder,
         since: latest.as_ref().map(|s| at(s.since)),
         last_seen: latest.as_ref().map(|s| at(s.seen_at)),
         now,
         today,
+        check_sign_in: crate::skill_checks::asks_for_token(&app).await?,
         waiting,
         waits,
     }))

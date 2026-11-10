@@ -5,8 +5,9 @@
 // `many`, `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
 // after), `quiet` (a session gone quiet), `attention` and `new`.
 // `#/example/first-run?as=none` is the plain screen when nothing fits, and
-// `#/example/debrief/1?as=first|first-answered|first-checking` the first
-// question's page as the first run has it.
+// `#/example/debrief/1?as=first|first-answered|first-checking|first-sign-in`
+// the first question's page as the first run has it, the last with Claude
+// Code unable to sign in for a check's runs.
 
 import type { FirstRunView, HomeNext, HomeView, JobsSession, SkillTrack, TimelineItem } from '../api/types'
 
@@ -96,7 +97,7 @@ export function exampleHome(as: string | null): HomeView {
 
 const SESSION: JobsSession = {
   active: true, agent: 'claude-code', model: 'Opus 4.7', folder: 'kelve', since: at('09:12'), lastSeen: at('15:30'),
-  now: null, today: [], waiting: 0, waits: null,
+  now: null, today: [], checkSignIn: false, waiting: 0, waits: null,
 }
 
 /** kelve's jobs session, as the example's home and first run draw it. */
@@ -111,6 +112,8 @@ export function exampleJobs(as: string | null): JobsSession | null {
       return { ...SESSION, active: false, agent: null, model: null, folder: null, since: null, lastSeen: null, waiting: 4, waits: 'your “Walk folders with walkdir” part waits to be checked' }
     case 'quiet':
       return { ...SESSION, active: false, lastSeen: at('11:40'), waiting: 2, waits: 'your “Walk folders with walkdir” part waits to be checked' }
+    case 'first-sign-in':
+      return { ...SESSION, checkSignIn: true }
     case 'new':
     case 'first':
       return null
@@ -129,6 +132,7 @@ export function exampleFirstRun(as: string | null): FirstRunView | null {
       return { debrief: 1, skill: 'Rust', work: { lead: 'From your latest Rust work,', title: 'skills: list skills from every folder', tail: ' in kelve, yesterday. Your latest commit, in shell, isn’t one kelve can score.' }, none: null, answered: false }
     case 'first-answered':
     case 'first-checking':
+    case 'first-sign-in':
       return { debrief: 1, skill: 'Rust', work, none: null, answered: true }
     case 'none':
       return {
