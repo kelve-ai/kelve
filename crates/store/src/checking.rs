@@ -1,7 +1,7 @@
 //! What the skills page needs of the store beside `skills` and `checks`
 //! (docs/skills.md): the projects whose skills kelve reads, a part's check
 //! as a batch of runs, what each showed and what the batch decided, and how
-//! far the agent says a check has got.
+//! far kelve has got with a check's runs, which it starts itself.
 
 use crate::{Conn, Result, now};
 
@@ -53,42 +53,34 @@ pub async fn failures(conn: &mut Conn, part: i64) -> Result<Vec<(String, Option<
     .await?)
 }
 
-/// The parts of a skill an agent is checking right now: those with a check
-/// not done whose job (`compare:check:<id>`, in `server::skill_checks`) an
-/// agent has handed in, or holds and says it's running, or took a moment
-/// ago. A check asked for and not taken, or taken and set aside, is only
-/// waiting.
+/// The parts of a skill kelve is checking right now: those with a check not
+/// done whose runs kelve has started. A check asked for and not started yet
+/// is only waiting.
 pub async fn being_done(conn: &mut Conn, skill: i64) -> Result<Vec<i64>> {
     Ok(sqlx::query_scalar(
         "select distinct c.part from checks c
            join parts p on p.id = c.part
-           join asks a on a.key = 'compare:check:' || c.id
           where p.skill = ?1 and c.state in ('waiting', 'running', 'judging')
-            and (a.state = 'answered'
-                 or (a.state = 'taken' and (a.runs_started > 0 or a.taken_at >= ?2)))",
+            and c.started_at is not null",
     )
     .bind(skill)
-    .bind(now() - crate::asks::START_MS)
     .fetch_all(&mut *conn)
     .await?)
 }
 
 /// The parts of a skill held back from the agent while they're checked:
-/// each with a check going whose batch began, or whose jobs an agent took,
-/// said how far it's got with, or handed in, at `since` or after. A check
-/// no agent has touched since, as one whose jobs lapsed, or that waits for
-/// an agent that's gone, holds nothing back till one takes it up again.
+/// each with a check going whose batch began, or whose runs kelve started
+/// or ended, or whose signal an agent took, said something of, or handed
+/// in, at `since` or after. A check nothing has touched since, as one whose
+/// signal waits for a jobs session that's gone, holds nothing back till it
+/// goes on.
 pub async fn held_for_checks(conn: &mut Conn, skill: i64, since: i64) -> Result<Vec<i64>> {
     Ok(sqlx::query_scalar(
         "select p.id from parts p
           where p.skill = ?1 and p.state = 'running' and p.batch is not null
             and max(p.batch,
-                    coalesce((select max(max(coalesce(a.taken_at, 0), coalesce(a.heard_at, 0),
-                                             coalesce(a.answered_at, 0)))
-                                from checks c join asks a
-                                  on a.key in ('compare:check:' || c.id,
-                                               'judge:check:' || c.id || ':first',
-                                               'judge:check:' || c.id || ':second')
+                    coalesce((select max(max(coalesce(c.started_at, 0), coalesce(c.heard_at, 0)))
+                                from checks c
                                where c.part = p.id and c.batch = p.batch), 0),
                     coalesce((select max(max(coalesce(a.taken_at, 0), coalesce(a.heard_at, 0),
                                              coalesce(a.answered_at, 0)))
@@ -102,7 +94,7 @@ pub async fn held_for_checks(conn: &mut Conn, skill: i64, since: i64) -> Result<
     .await?)
 }
 
-/// A check in a skill's running batch, with its agent's job as it stands.
+/// A check in a skill's running batch, with how far kelve has got with it.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct CheckJobRow {
     pub part: i64,
@@ -110,8 +102,7 @@ pub struct CheckJobRow {
     pub kind: String,
     /// The check's state: `waiting`, `running`, `done` or `failed`.
     pub state: String,
-    /// Its job's state, when there's a job: `waiting`, `taken`, `answered`
-    /// or `dropped`.
+    /// `taken` once kelve has started on its runs; none before.
     pub job: Option<String>,
     pub runs_started: i64,
     pub runs_done: i64,
@@ -127,11 +118,10 @@ pub async fn jobs_for(conn: &mut Conn, skill: i64) -> Result<Vec<CheckJobRow>> {
            select max(c.batch) as batch from checks c join parts p on p.id = c.part
             where p.skill = ?1 and c.state in ('waiting', 'running', 'judging')
          )
-         select c.part, c.kind, c.state, a.state as job,
-                coalesce(a.runs_started, 0) as runs_started, coalesce(a.runs_done, 0) as runs_done,
-                a.taken_at, a.heard_at
+         select c.part, c.kind, c.state,
+                case when c.started_at is not null then 'taken' end as job,
+                c.runs_started, c.runs_done, c.started_at as taken_at, c.heard_at
            from checks c join parts p on p.id = c.part join b on c.batch = b.batch
-           left join asks a on a.key = 'compare:check:' || c.id
           where p.skill = ?1 and c.state != 'stopped'
           order by c.id",
     )
@@ -278,6 +268,85 @@ pub async fn prepared(conn: &mut Conn, id: i64, agent: &str, apart: Option<&str>
     .execute(&mut *conn)
     .await?;
     Ok(())
+}
+
+/// kelve started on a check's runs: from nothing, as a check started again
+/// after a restart is.
+pub async fn started(conn: &mut Conn, id: i64) -> Result<()> {
+    sqlx::query(
+        "update checks set started_at = ?1, heard_at = ?1, runs_started = 0, runs_done = 0
+          where id = ?2",
+    )
+    .bind(now())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// A run of a check started, or ended: how far it's got.
+pub async fn run_went(conn: &mut Conn, id: i64, ended: bool) -> Result<()> {
+    let sql = if ended {
+        "update checks set runs_done = runs_done + 1, heard_at = ? where id = ?"
+    } else {
+        "update checks set runs_started = runs_started + 1, heard_at = ? where id = ?"
+    };
+    sqlx::query(sql)
+        .bind(now())
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// kelve is still at a check: its warm build or its judge.
+pub async fn heard(conn: &mut Conn, id: i64) -> Result<()> {
+    sqlx::query("update checks set heard_at = ? where id = ?")
+        .bind(now())
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// A check kelve has started on and not finished, with its part's heading,
+/// its kind and how many of its runs are done: what the jobs line says
+/// kelve is checking. The latest started.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Checking {
+    pub id: i64,
+    pub heading: String,
+    pub kind: String,
+    pub runs_done: i64,
+}
+
+pub async fn checking(conn: &mut Conn) -> Result<Option<Checking>> {
+    Ok(sqlx::query_as(
+        "select c.id, p.heading, c.kind, c.runs_done from checks c join parts p on p.id = c.part
+          where c.state in ('waiting', 'running', 'judging') and c.started_at is not null
+          order by c.started_at desc, c.id desc limit 1",
+    )
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// How many parts are being checked, their checks going or still to come.
+pub async fn parts_running(conn: &mut Conn) -> Result<i64> {
+    Ok(
+        sqlx::query_scalar("select count(*) from parts where state = 'running'")
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// Every check not done, with its state: what kelve takes up again as it
+/// starts.
+pub async fn open(conn: &mut Conn) -> Result<Vec<(i64, String)>> {
+    Ok(sqlx::query_as(
+        "select id, state from checks where state in ('waiting', 'running', 'judging') order by id",
+    )
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 /// What one run of a check showed.

@@ -16,7 +16,6 @@ use kelve_core::skills::SkillKind;
 use kelve_core::views::{
     AgentSettingsIn, CheckStage, ChecksWhen, HomeAskKind, PartCheck, SkillView, TimelineKind,
 };
-use kelve_server::agent::Run;
 use kelve_server::api::skills::{self, CheckIn, DecideIn, MarkdownIn, PartIn, UndoIn};
 use kelve_server::auth::Me;
 use kelve_server::state::Shared;
@@ -85,9 +84,10 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&ran.stdout).trim().to_string()
 }
 
-/// A kelve with the person's Rust skill on disk.
-async fn with_rust() -> Shared {
-    let app = common::kelve(None).await;
+/// A kelve with the person's Rust skill on disk, whose check runs start the
+/// stand-in agent, never a real one.
+async fn with_rust() -> common::Checking {
+    let app = common::kelve_checking().await;
     kelve_server::skills_home::write(&app.config.skills_dir, "rust", RUST).unwrap();
     app
 }
@@ -660,12 +660,12 @@ async fn checks_run_unasked_and_the_one_check_checks_again() {
     assert_eq!(runs_used(&app).await, (39, 40));
 }
 
-/// A check asked for has only been asked for. It's under way only while an
-/// agent says it's at it: a run started, how many are done, then comparing
-/// them. A job taken and set aside goes back to waiting, and says so. And
-/// it says when no agent could take it.
+/// A check asked for has only been asked for: it waits for what shows the
+/// part in code, from the jobs session, then kelve runs it itself
+/// (tests/checks.rs follows its runs).
+#[cfg(unix)]
 #[tokio::test]
-async fn a_check_is_under_way_only_while_the_agent_says_so() {
+async fn a_check_asked_for_waits_for_its_signal_then_kelve_runs_it() {
     let app = with_rust().await;
     // Only the part this asks for is checked: the others are taken as
     // checked at their text, so none starts by itself.
@@ -689,7 +689,7 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
     .unwrap()
     .0;
     assert_eq!(started.stage, CheckStage::Waiting);
-    assert!(!started.agent, "no agent to take it");
+    assert!(started.agent, "kelve may start the agent for it");
 
     // First, what shows the part in code: kelve asks the agent for it.
     common::jobs(&app).await;
@@ -698,6 +698,10 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
         .unwrap()
         .unwrap();
     assert_eq!(signal.kind, "signal");
+    assert_eq!(
+        part(&one(&app, "rust").await, "Errors are one enum").check,
+        PartCheck::Waiting
+    );
     kelve_server::agent::hand_in(
         &app,
         &common::caller(),
@@ -706,112 +710,25 @@ async fn a_check_is_under_way_only_while_the_agent_says_so() {
     )
     .await
     .unwrap();
-
-    // Kelve keeps the job for the runs, and still no agent has it.
+    // Then kelve runs it, and no job for the runs is the agent's.
     common::jobs(&app).await;
-    let view = one(&app, "rust").await;
-    let errors = part(&view, "Errors are one enum");
-    assert_eq!(errors.check, PartCheck::Waiting);
-    assert_eq!(errors.progress.map(|p| (p.done, p.of)), Some((0, 1)));
-    let run = view.running.unwrap();
-    assert_eq!(
-        (run.stage, run.done, run.runs, run.quiet, run.agent),
-        (CheckStage::Waiting, 0, 2, false, true)
-    );
-    let list = skills::list(State(app.clone()), Me).await.unwrap().0;
-    assert!(list.skills[0].waiting && !list.skills[0].checking);
-
-    // With kelve's hook in an agent's settings, one could.
-    kelve_server::hooks::set(
-        kelve_core::hook::Agent::Claude,
-        true,
-        &app.config.agents_home,
-        &app.config.claude_dir,
-    )
-    .unwrap();
-    assert!(one(&app, "rust").await.running.unwrap().agent);
-
-    // An agent takes it: a moment later, it's about to start.
-    let mut conn = app.db.acquire().await.unwrap();
-    let job = kelve_store::asks::take(&mut conn, "claude")
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(job.kind, "compare");
-    drop(conn);
-    let view = one(&app, "rust").await;
-    assert_eq!(
-        part(&view, "Errors are one enum").check,
-        PartCheck::Checking
-    );
-    assert_eq!(view.running.unwrap().stage, CheckStage::Checking);
-    let list = skills::list(State(app.clone()), Me).await.unwrap().0;
-    assert!(list.skills[0].checking && !list.skills[0].waiting);
-
-    // It says as each run starts and finishes, and the count follows.
-    let caller = kelve_server::agent::Caller {
-        agent: "claude".into(),
-        ..Default::default()
-    };
-    let say = |run| {
-        let (app, caller) = (app.clone(), caller.clone());
-        async move {
-            kelve_server::agent::progress(&app, &caller, job.id, run)
-                .await
-                .unwrap()
+    for _ in 0..3000 {
+        if !app.runner.any() {
+            break;
         }
-    };
-    say(Run::Started).await;
-    say(Run::Started).await;
-    say(Run::Finished).await;
-    let run = one(&app, "rust").await.running.unwrap();
-    assert_eq!(
-        (run.stage, run.done, run.runs),
-        (CheckStage::Checking, 1, 2)
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    common::jobs(&app).await;
+    assert!(
+        kelve_server::agent::next(&app, &common::caller())
+            .await
+            .unwrap()
+            .is_none_or(|j| j.kind != "compare" && j.kind != "judge")
     );
-    say(Run::Finished).await;
-    let run = one(&app, "rust").await.running.unwrap();
-    assert_eq!(
-        (run.stage, run.done, run.runs),
-        (CheckStage::Comparing, 2, 2)
-    );
-
-    // Quiet for an hour and a half, longer than a run may take, it's let
-    // go: waiting again, and it says so.
-    let mut conn = app.db.acquire().await.unwrap();
-    sqlx::query("update asks set taken_at = taken_at - 91 * 60 * 1000 where id = ?")
-        .bind(job.id)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
-    drop(conn);
-    let view = one(&app, "rust").await;
-    assert_eq!(part(&view, "Errors are one enum").check, PartCheck::Waiting);
-    let run = view.running.unwrap();
-    assert_eq!((run.stage, run.quiet), (CheckStage::Waiting, true));
-
-    // Taken again and set aside, with no run started: waiting after ten
-    // minutes, long enough to prepare the runs.
-    let mut conn = app.db.acquire().await.unwrap();
-    let again = kelve_store::asks::take(&mut conn, "claude")
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(again.id, job.id);
-    assert_eq!(
-        one(&app, "rust").await.running.unwrap().stage,
-        CheckStage::Checking
-    );
-    sqlx::query("update asks set taken_at = taken_at - 11 * 60 * 1000 where id = ?")
-        .bind(job.id)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
-    drop(conn);
-    let run = one(&app, "rust").await.running.unwrap();
-    assert_eq!(
-        (run.stage, run.done, run.quiet),
-        (CheckStage::Waiting, 0, true)
+    assert!(
+        part(&one(&app, "rust").await, "Errors are one enum")
+            .verdict
+            .is_some()
     );
 }
 

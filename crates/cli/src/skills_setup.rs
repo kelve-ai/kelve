@@ -2,8 +2,8 @@
 //! folder, so they work where kelve isn't running and in any agent that
 //! reads skills; and `kelve setup --remove`, which takes out what setup put
 //! in: those links, kelve's hook, from every agent that has them, and the
-//! permission for check runs in Claude Code's settings
-//! (`server::agent_loop::links`, `server::hooks`).
+//! yes to kelve starting the agent for skill checks
+//! (`server::agent_loop::links`, `server::hooks`, `server::check_runner`).
 
 use std::path::{Path, PathBuf};
 
@@ -63,7 +63,8 @@ pub fn offer(
 
 /// `kelve setup --remove`: takes kelve's links to the person's skills out of
 /// every agent's skills folder, and kelve's hook out of every agent's
-/// settings, leaving the rest as it was. The skills themselves stay.
+/// settings, leaving the rest as it was, and stops kelve starting their
+/// agent for skill checks. The skills themselves stay.
 pub async fn remove() -> anyhow::Result<()> {
     let (home, claude) = crate::hook::homes()?;
     let skills = skills_dir(&home);
@@ -88,22 +89,36 @@ pub async fn remove() -> anyhow::Result<()> {
             }
         }
     }
-    // The one permission setup adds for checks, in Claude Code's settings.
-    if kelve_server::hooks::runs_allowed(&claude) {
-        let runs = kelve_server::check_runs::dir_for(&kelve_server::config::data_dir());
-        match kelve_server::hooks::allow_runs(false, &claude, &runs) {
-            Ok(said) => {
-                style::line(&format!("✓ {said}"));
+    // kelve starting the agent for skill checks: off, so checks don't run.
+    let data = kelve_server::config::data_dir();
+    if kelve_server::check_runner::allowed(&data).is_some() {
+        match kelve_server::check_runner::allow(&data, None) {
+            Ok(()) => {
+                style::line(
+                    "✓ kelve no longer starts your agent for skill checks, so they don’t run.",
+                );
                 did = true;
             }
-            Err(e) => style::line(&e),
+            Err(e) => style::line(&format!(
+                "kelve couldn't stop starting your agent for checks: {e}. Turn it off in Settings, under Skill checks."
+            )),
         }
+    }
+    // The rule an older kelve added for its check runs, in Claude Code's
+    // settings.
+    match kelve_server::hooks::take_out_runs_rule(&claude) {
+        Ok(Some(said)) => {
+            style::line(&format!("✓ {said}"));
+            did = true;
+        }
+        Ok(None) => {}
+        Err(e) => style::line(&e),
     }
     if did {
         crate::hook::hook_changed().await;
     } else {
         style::line(
-            "kelve's hook, links to your skills and permission for check runs weren't in any agent's settings.",
+            "kelve's hook and links to your skills weren't in any agent's settings, and kelve wasn't starting your agent for checks.",
         );
     }
     style::line(

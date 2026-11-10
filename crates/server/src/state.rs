@@ -48,16 +48,15 @@ pub struct App {
     jobs: std::sync::Mutex<Jobs>,
     /// The repositories read for exploring the code beside a debrief.
     pub code: crate::code::Indexes,
+    /// The check runs kelve has going (`check_runner`).
+    pub runner: crate::check_runner::Runner,
 }
 
 /// How long after kelve last heard from its jobs session it's taken to be
 /// doing kelve's jobs still: ten minutes. `kelve wait` asks every two
 /// seconds, and ends within minutes to be run again; between, the session
 /// does a job, which it may hold ten minutes without a word
-/// (`asks::LEASE_MS`), calling kelve as it takes it, says how far it's got
-/// and hands it in. A check's runs are heard as they write their
-/// transcripts too (`check_runs::heard_lately`), so a long run is never
-/// taken for a session gone quiet.
+/// (`asks::LEASE_MS`), calling kelve as it takes it and as it hands it in.
 pub const JOBS_SESSION_GONE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// kelve's jobs session: the one session the person started to do kelve's
@@ -178,6 +177,7 @@ impl App {
             tabs: std::sync::Mutex::default(),
             jobs: std::sync::Mutex::default(),
             code: crate::code::Indexes::default(),
+            runner: crate::check_runner::Runner::default(),
         }))
     }
 
@@ -266,20 +266,9 @@ impl App {
     }
 
     /// kelve's jobs session, when one is doing kelve's jobs now: heard from
-    /// in the last ten minutes, itself or through a check's run it started.
+    /// in the last ten minutes.
     pub fn jobs_session(&self) -> Option<JobsSession> {
-        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
-        if jobs.active().is_none()
-            && jobs.session.is_some()
-            && let Some(ago) = crate::check_runs::heard_lately(&self.config.data)
-            && ago < JOBS_SESSION_GONE
-        {
-            let at = std::time::Instant::now().checked_sub(ago);
-            jobs.seen = at.or(jobs.seen);
-            if let Some(s) = jobs.session.as_mut() {
-                s.seen_at = kelve_store::now() - i64::try_from(ago.as_millis()).unwrap_or(0);
-            }
-        }
+        let jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
         jobs.active().cloned()
     }
 

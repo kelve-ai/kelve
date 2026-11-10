@@ -677,11 +677,11 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   )
 }
 
-/** A check under way, or only asked for, beside the skill's title: one line that moves, as the agent says how far it's got. */
+/** A check under way, or only asked for, beside the skill's title: one line that moves, as kelve starts and ends each run. */
 function Running({ run, onStop, example }: { run: CheckRun; onStop: () => void; example?: boolean }) {
   const runs = `${run.done} of ${run.runs} runs done`
   const line =
-    run.stage === 'checking' ? `Your agent is checking, ${runs}` : run.stage === 'comparing' ? 'Runs done, your agent is comparing them' : run.done > 0 ? `Waiting for your agent, ${runs}` : 'Waiting for your agent'
+    run.stage === 'checking' ? `kelve is checking, ${runs}` : run.stage === 'comparing' ? 'Runs done, kelve is comparing them' : !run.agent ? 'Not started' : run.done > 0 ? `Waiting for your agent, ${runs}` : 'Waiting for your agent'
   return (
     <div className="sk-note sk-running">
       <span className={`sk-st ${run.stage === 'waiting' ? 'waiting' : 'checking'}`} role="status">
@@ -690,9 +690,13 @@ function Running({ run, onStop, example }: { run: CheckRun; onStop: () => void; 
       </span>
       {run.stage === 'waiting' && (
         <span className="sk-hint">
-          {run.agent
-            ? <JobsNow later={run.quiet ? 'Your agent went quiet, so it’s waiting again.' : undefined} example={example} />
-            : 'No agent is connected, so nothing’s started. Connect one in Settings, and it starts when it does kelve’s jobs.'}
+          {run.agent ? (
+            <JobsNow example={example} />
+          ) : (
+            <>
+              kelve doesn’t start your agent for checks, so nothing’s started. <a href={hrefOf('settings/checks', example)}>Turn it on in Settings</a>
+            </>
+          )}
         </span>
       )}
       <button type="button" className="pa" onClick={onStop}>Stop the check</button>

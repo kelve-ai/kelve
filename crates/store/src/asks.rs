@@ -13,10 +13,12 @@ use crate::{Conn, Result, now};
 /// back soon. An answer handed in after still counts.
 const LEASE_MS: i64 = 10 * 60 * 1000;
 
-/// How long a check's runs (`compare`) or its blind judge may go without a
-/// word from the agent before they're offered again: a run is stopped at 40
-/// minutes (`core::skills::runs::TIMEOUT_S`), the two of a pair run side by
-/// side, and the build and tests come after. Each word renews it.
+/// How long a job's runs may go without a word from the agent before
+/// they're offered again, from when the agent ran a check's runs (`compare`,
+/// before kelve started them itself); and how long a check's part stays
+/// held back from what's sent with nothing heard of its check
+/// (`server::skill_checks::held`): a run is stopped at 40 minutes
+/// (`core::skills::runs::TIMEOUT_S`), and each run's start and end renews it.
 pub const QUIET_MS: i64 = 90 * 60 * 1000;
 
 /// How long an agent may hold a check before it says a run started: long
@@ -457,31 +459,6 @@ pub async fn let_go_of_lapsed(conn: &mut Conn) -> Result<()> {
         .await?;
     }
     Ok(())
-}
-
-/// Says how far the agent has got with a job it holds: a run of it started,
-/// or finished. Each word renews its hold on the job, and one let go while
-/// the agent was still at it is its again. The job as it is now, or None
-/// when it isn't open.
-pub async fn progress(
-    conn: &mut Conn,
-    id: i64,
-    agent: &str,
-    finished: bool,
-) -> Result<Option<Ask>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "update asks set state = 'taken', taken_at = ?3, heard_at = ?3, agent = ?2,
-                runs_started = runs_started + (not ?4),
-                runs_done = runs_done + ?4
-          where id = ?1 and state in ('waiting', 'taken')
-          returning {COLUMNS}"
-    )))
-    .bind(id)
-    .bind(agent)
-    .bind(now())
-    .bind(finished)
-    .fetch_optional(&mut *conn)
-    .await?)
 }
 
 /// Lets go of every Do next: something new was opened, and comes first.

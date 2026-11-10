@@ -135,7 +135,7 @@ fn answer(debrief: i64, key: &str, words: &str) -> AnswerIn {
 
 #[tokio::test]
 async fn the_hand_over_asks_one_question_and_its_answer_becomes_a_part() {
-    let app = common::kelve(None).await;
+    let app = common::kelve_checking().await;
     let retry = written(&app, &fetch(), "Retry failed downloads", RETRY, 60_000).await;
     let progress = written(
         &app,

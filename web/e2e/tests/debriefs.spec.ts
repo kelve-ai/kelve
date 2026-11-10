@@ -95,7 +95,7 @@ test('the first run opens on the first question, on the latest work kelve can sc
     await expect(next.getByRole('heading', { name: 'Your first question' })).toBeVisible()
     await expect(next).toContainText('It goes into Rust.')
   } finally {
-    fresh.stop()
+    await fresh.stop()
   }
 })
 

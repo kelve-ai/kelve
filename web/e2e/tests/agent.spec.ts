@@ -59,7 +59,7 @@ test('meet your agent, once its first part holds: pick a look, give it a name, a
     expect(kept.look.robot.parts.head).toBe('box')
     expect(kept.look.robot.colours.body).toBe('#ffd166')
   } finally {
-    fresh.stop()
+    await fresh.stop()
   }
 })
 

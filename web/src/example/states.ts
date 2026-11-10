@@ -23,7 +23,7 @@ export type State = {
 export function states(): State[] {
   return [
     // kelve's screens under its header (Shell).
-    { name: 'home', title: 'Home: a check going under your agent’s name, Rust’s track, and Teach Rust next', path: '#/example/home', phone: true },
+    { name: 'home', title: 'Home: kelve checking a part under your agent’s name, Rust’s track, and Teach Rust next', path: '#/example/home', phone: true },
     { name: 'home-held', title: 'Home: a part held, what showed it, and the track filling', path: '#/example/home?as=held', phone: true },
     { name: 'home-flat', title: 'Home: a part that changed nothing, one heading and one sentence', path: '#/example/home?as=flat' },
     { name: 'home-no-session', title: 'Home: nothing doing kelve’s jobs, and the command to start it, on lines that never wrap', path: '#/example/home?as=no-session', phone: true },
@@ -84,11 +84,10 @@ export function states(): State[] {
     { name: 'skill-ask-drafting', title: 'One question under a part that changed nothing, your agent drafting its answer', path: '#/example/skills/rust?as=drafting&part=2' },
     { name: 'skill-ask-found', title: 'One question under a part: a ? line, and what your agent found, faint under it', path: '#/example/skills/rust?as=found&part=2' },
     { name: 'skill-check-offer', title: 'Three new parts, Check Rust, which checks them again, and Teach Rust under it', path: '#/example/skills/rust?as=confirm' },
-    { name: 'skill-check-waiting', title: 'Three new parts waiting for your agent: nothing’s started', path: '#/example/skills/rust?as=waiting' },
-    { name: 'skill-check-no-agent', title: 'Three new parts waiting, with no agent connected', path: '#/example/skills/rust?as=no-agent' },
-    { name: 'skill-check-running', title: 'Your agent checking three new parts, the runs done so far (CheckRunning)', path: '#/example/skills/rust?as=running' },
-    { name: 'skill-check-comparing', title: 'The runs done, your agent comparing them', path: '#/example/skills/rust?as=comparing' },
-    { name: 'skill-check-quiet', title: 'Your agent took the check and went quiet: waiting again', path: '#/example/skills/rust?as=quiet' },
+    { name: 'skill-check-waiting', title: 'Three new parts waiting for your agent to say what to look for: nothing’s started', path: '#/example/skills/rust?as=waiting' },
+    { name: 'skill-check-no-agent', title: 'Three new parts not started: kelve doesn’t start your agent for checks, and how to let it', path: '#/example/skills/rust?as=no-agent' },
+    { name: 'skill-check-running', title: 'kelve checking three new parts, the runs done so far (CheckRunning)', path: '#/example/skills/rust?as=running' },
+    { name: 'skill-check-comparing', title: 'The runs done, kelve comparing them', path: '#/example/skills/rust?as=comparing' },
     { name: 'skill-new', title: 'Writing a new skill, in place', path: '#/example/skills/new' },
     { name: 'agent-new', title: 'Your agent, new: its look, and one skill’s track with none holding yet', path: '#/example/agent?as=new' },
     { name: 'agent-one-holds', title: 'Your agent: every skill a row with its track, one part holding in each', path: '#/example/agent?as=one-holds' },
@@ -115,7 +114,7 @@ export function states(): State[] {
     { name: 'settings-account-out', title: 'Settings: account, signed out', path: '#/example/settings/account?as=signed-out', phone: true },
     { name: 'settings-account-waiting', title: 'Settings: account, finishing signing in in the browser', path: '#/example/settings/account?as=signing-in' },
     { name: 'settings-account-delete', title: 'Settings: account, deleting it asked once more', path: '#/example/settings/account', clicks: ['Delete'] },
-    { name: 'settings-checks', title: 'Settings: skill checks, when they run, how many a week, and the token kept for them', path: '#/example/settings/checks' },
+    { name: 'settings-checks', title: 'Settings: skill checks, kelve starting your agent for them, when they run, how many a week, and the token kept for them', path: '#/example/settings/checks' },
     { name: 'settings-reading', title: 'Settings: reading, how code and text look', path: '#/example/settings/reading' },
     { name: 'settings-privacy', title: 'Settings: privacy, what leaves, counts and deleting everything', path: '#/example/settings/privacy' },
     { name: 'settings-about', title: 'Settings: about, this kelve and where its docs are', path: '#/example/settings/about' },

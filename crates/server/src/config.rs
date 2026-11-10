@@ -53,6 +53,14 @@ pub struct Config {
     /// `DO_NOT_TRACK` set to anything but `0` or `false`, or
     /// `KELVE_TELEMETRY=off`.
     pub counts_off: Option<String>,
+    /// Where a skill check's runs are kept (`check_runs::dir_for`, or
+    /// `KELVE_RUNS`): the system's temporary folder, where no instruction
+    /// file above can reach a run.
+    pub runs: PathBuf,
+    /// Folders the check runs kelve starts look in first for the person's
+    /// agent, before their own PATH (`KELVE_RUN_PATH`): a stand-in agent,
+    /// for the tests and the sandbox. None for the person's PATH as it is.
+    pub run_path: Option<std::ffi::OsString>,
 }
 
 /// kelve's hosted service.
@@ -191,6 +199,10 @@ impl Config {
         Ok(Config {
             updates,
             counts_off: counts_off(var("DO_NOT_TRACK"), var("KELVE_TELEMETRY")),
+            run_path: std::env::var_os("KELVE_RUN_PATH").filter(|p| !p.is_empty()),
+            runs: var("KELVE_RUNS")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| crate::check_runs::dir_for(&data)),
             claude_dir,
             agents_home,
             skills_dir,
@@ -418,6 +430,10 @@ pub fn test_config() -> Config {
         // Never GitHub.
         updates: None,
         counts_off: None,
+        // Never the person's own agent: a test gives its stand-in.
+        run_path: None,
+        // With the test's data, so removing that folder removes its runs.
+        runs: data.join("runs"),
     }
 }
 

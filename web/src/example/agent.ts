@@ -80,6 +80,8 @@ export const EXAMPLE_SETTINGS: AgentSettings = {
   checksAWeek: 100,
   checksThisWeek: 4,
   checkToken: true,
+  checkRuns: 'Claude Code',
+  checkRunsCant: null,
 }
 
 export const EXAMPLE_DRAWINGS: DrawingView[] = [

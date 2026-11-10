@@ -223,7 +223,7 @@ test('someone new starts on their first question, from their latest work, with n
     const skill = (await (await page.request.get(`${fresh.base}/api/skills/rust`)).json()) as { markdown: string }
     expect(skill.markdown).toContain(`### ${heading}`)
   } finally {
-    fresh.stop()
+    await fresh.stop()
   }
 })
 
@@ -302,6 +302,6 @@ test('on the first run, the question asked and the first skill agree, and only y
     await expect(page.getByText('Nothing waits to be asked in Python for now.')).toBeVisible()
     await expect(page.getByRole('link', { name: /Home/ }).last()).toBeVisible()
   } finally {
-    fresh.stop()
+    await fresh.stop()
   }
 })

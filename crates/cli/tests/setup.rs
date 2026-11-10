@@ -1,8 +1,9 @@
-//! `kelve setup` adds one narrow permission to Claude Code's settings, for
-//! starting kelve's check runs and nothing else, says what it added, and
-//! `kelve setup --remove` takes it out: the `kelve` command as built, on a
-//! folder, a port and agents' homes of its own, with a stand-in `claude` on
-//! the PATH, so the person's own Claude Code is never touched.
+//! `kelve setup` lets kelve start the person's agent for skill check runs,
+//! with their yes, and says so; takes out the permission an older kelve
+//! added to Claude Code's settings for its runs; and `kelve setup --remove`
+//! takes the yes back: the `kelve` command as built, on a folder, a port and
+//! agents' homes of its own, with a stand-in `claude` on the PATH, so the
+//! person's own Claude Code is never touched or started.
 
 #![cfg(unix)]
 #![allow(clippy::expect_used, clippy::unwrap_used)]
@@ -85,63 +86,77 @@ impl Drop for Place {
     }
 }
 
+/// What it said, its lines unwrapped.
 fn said(out: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     )
+    .split_whitespace()
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
+fn consent(place: &Place) -> Option<String> {
+    std::fs::read_to_string(place.dir.join("data/check-runs.json")).ok()
 }
 
 #[test]
-fn setup_lets_claude_code_start_kelves_runs_alone_and_remove_takes_it_out() {
+fn setup_lets_kelve_start_the_agent_for_checks_takes_out_the_old_rule_and_remove_takes_it_back() {
     let place = Place::new();
-    // What the person had: kept as it was, in and out.
+    // What the person had, with the rule an older kelve added for its check
+    // runs: theirs kept as it was, kelve's taken out.
+    let runs = std::env::temp_dir().join("kelve-runs-0a1b2c3d4e");
+    let rule = format!("Bash({}/run.sh *)", runs.display());
     std::fs::create_dir_all(place.dir.join("claude")).unwrap();
     std::fs::write(
         place.dir.join("claude/settings.json"),
-        "{\"permissions\":{\"allow\":[\"Bash(npm test *)\"]},\"model\":\"opus\"}\n",
+        format!("{{\"permissions\":{{\"allow\":[\"Bash(npm test *)\",\"{rule}\"]}},\"model\":\"opus\"}}\n"),
     )
     .unwrap();
 
     let out = place.kelve(&["setup", "--agent", "claude"]);
     let text = said(&out);
     assert!(out.status.success(), "{text}");
-    let runs = kelve_server::check_runs::dir_for(&place.dir.join("data"));
-    let rule = format!("Bash({}/run.sh *)", runs.display());
-    // It says what it added, and how to take it out.
-    assert!(text.contains(&rule), "{text}");
+    // Run by the agent, with no one to ask: installing kelve is the yes,
+    // said plainly, with how to take it back.
     assert!(
-        text.contains("`kelve setup --remove` takes it out"),
+        text.contains("to starting your agent for skill checks"),
+        "{text}"
+    );
+    assert!(
+        text.contains("✓ Skill checks: kelve starts Claude Code for each check’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`."),
+        "{text}"
+    );
+    assert_eq!(consent(&place).as_deref(), Some("{\"agent\":\"claude\"}\n"));
+    // The old rule is out, and it says so.
+    assert!(
+        text.contains("Took kelve's rule for its check runs out of"),
         "{text}"
     );
     let settings = place.settings();
-    let allow: Vec<&str> = settings["permissions"]["allow"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .collect();
-    // One rule, for kelve's run script alone: never the agent, never Bash.
-    assert_eq!(allow, ["Bash(npm test *)", rule.as_str()]);
-    assert_eq!(settings["model"], "opus");
-    // Set up again, it's there once.
-    place.kelve(&["setup", "--agent", "claude"]);
     assert_eq!(
-        place.settings()["permissions"]["allow"]
-            .as_array()
-            .unwrap()
-            .len(),
-        2
+        settings["permissions"]["allow"],
+        serde_json::json!(["Bash(npm test *)"])
+    );
+    assert_eq!(settings["model"], "opus");
+    // Set up again, nothing more is added.
+    let again = said(&place.kelve(&["setup", "--agent", "claude"]));
+    assert!(!again.contains("Took kelve's rule"), "{again}");
+    assert_eq!(
+        place.settings()["permissions"]["allow"],
+        serde_json::json!(["Bash(npm test *)"])
     );
 
     let out = place.kelve(&["setup", "--remove"]);
     let text = said(&out);
     assert!(out.status.success(), "{text}");
     assert!(
-        text.contains("asks again before it starts kelve's check runs"),
+        text.contains("kelve no longer starts your agent for skill checks, so they don’t run."),
         "{text}"
     );
+    assert_eq!(consent(&place), None);
     let settings = place.settings();
     assert_eq!(
         settings["permissions"]["allow"],

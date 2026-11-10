@@ -173,8 +173,8 @@ test('the jobs session is one line under the agent’s name, and never wraps', a
     expect(box.height, 'one line').toBeLessThan(30)
   }
   await page.goto('/?example#/example/home')
-  // With how far the check's runs have got, as the agent says.
-  await expect(who.getByText('Checking “Walk folders with walkdir” on past work, 2 of 4 runs done')).toBeVisible()
+  // kelve is checking, not an agent: with how far its runs have got.
+  await expect(who.getByText('kelve is checking “Walk folders with walkdir” on past work, 1 of 2 runs done')).toBeVisible()
   await page.goto('/?example#/example/home?as=held')
   await expect(who.getByText('Ready for the next job')).toBeVisible()
 })

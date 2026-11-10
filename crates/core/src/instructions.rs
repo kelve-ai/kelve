@@ -32,25 +32,19 @@ pub const LEARN: &str = "learn";
 pub const RESEARCH: &str = "research";
 /// Explaining an idea the work rests on.
 pub const EXPLAIN: &str = "explain";
-/// Starting a check's runs, each as its own agent, headless, in the
-/// folders kelve prepared, and saying how they went.
-pub const COMPARE: &str = "compare";
 /// Proposing what kelve looks for in code to tell whether a run did what a
 /// part says.
 pub const SIGNAL: &str = "signal";
-/// Asking a fresh session, blind, which of two changes does what a part
-/// says.
-pub const JUDGE: &str = "judge";
 /// Drawing a part for the robot, or a whole character.
 pub const DRAW: &str = "draw";
 /// Drafting the answer to the one question under a part of a skill, and
 /// the question too when kelve has none.
 pub const QUESTION: &str = "question";
 
-/// Every job there are instructions for.
-pub const NAMES: [&str; 9] = [
-    DEBRIEF, LEARN, RESEARCH, EXPLAIN, COMPARE, SIGNAL, JUDGE, DRAW, QUESTION,
-];
+/// Every job there are instructions for. A check's runs and its blind
+/// judge were the `compare` and `judge` jobs until kelve started them
+/// itself: they're no longer the agent's (`server::check_runner`).
+pub const NAMES: [&str; 7] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, SIGNAL, DRAW, QUESTION];
 
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
@@ -59,9 +53,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         LEARN => yours(LEARN, 5, learn()),
         RESEARCH => yours(RESEARCH, 7, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
-        COMPARE => yours(COMPARE, 7, compare()),
         SIGNAL => yours(SIGNAL, 1, signal()),
-        JUDGE => yours(JUDGE, 2, judge()),
         DRAW => yours(DRAW, 2, draw()),
         QUESTION => yours(QUESTION, 2, question()),
         _ => return None,
@@ -77,9 +69,7 @@ pub fn tags(name: &str) -> &'static [&'static str] {
         LEARN => &["said", "edit", "taught", "skill"],
         RESEARCH => &["question", "decision", "lines", "written", "marks"],
         EXPLAIN => &["lines", "marks"],
-        COMPARE => &["request"],
         SIGNAL => &["part"],
-        JUDGE => &["request"],
         DRAW => &["asked"],
         QUESTION => &["skill", "part", "found"],
         _ => &[],
@@ -272,29 +262,6 @@ Answer with explanation: markdown, at most about 200 words. Say what the idea is
     )
 }
 
-/// Starting a check's runs, each as its own agent, headless.
-fn compare() -> String {
-    format!(
-        "Run a check of a part of the person's skills: whether it changes what an agent does on their own past work. kelve has prepared each run in its own folder: a fresh copy of the commit a past task started from, with no history, and the request the person made, as a file. Both runs are your agent as the person has it set up, their sign-in, settings and skills, the same in both: while the part is checked, kelve holds it back from everything it sends your agent, and only the run with it gets it, in its own copy. kelve never starts an agent, so you start each run, with the command its spec gives: a script kelve wrote, that starts your agent headless, as its own agent, inside your agent's own sandbox, set for that run alone. You never see which run has the part, and you mustn't look: don't read or compare the skills in the runs' copies.
-
-1. Get the specs: run `{prepare}`, with your agent's name (claude, codex, gemini, qwen, copilot, droid, augment or cursor), once, before the runs: it makes each run's copy afresh. It prints a spec for each run, as JSON: its folder, its copy (work), the request, its sandbox, setup, command, and outputs.
-2. When it prints one spec with warm and no run instead, that's the task's warm build: its project built once, so both runs start warm. Start its command as it is, in the background (it can take a while), wait for it to end (it writes outputs.warm), then run `{prepare}` again for the runs. Whether it passed or failed, prepare again: kelve uses what it built, or starts the runs cold.
-3. For each run, run its setup lines, then its command, exactly as written: `run.sh` with the run's name. That one command is all kelve's setup let your agent start without asking. Start both runs of a job at the same time, in the background, and wait for both: they run on the same version of your agent, and a run waits its turn when the machine is busy. Never run one inside this session, or as a subagent, and never start your agent for a run any other way, or outside its sandbox: a run has to start fresh, with nothing of this conversation, and only in the sandbox kelve set for it. The spec's sandbox says how it's confined: what it may write, the network it may reach, and the commands it may run. Leave the run alone while it works: don't help it, and don't change what it wrote.
-4. Say how far you've got with kelve's progress tool, with the job's number: run started as each starts, run finished as each ends. The person watches the check by it, and it's how kelve knows you're still doing its jobs.
-5. When a run ends, build its change and run the project's own tests in its copy, the way the project does (its README, its CI, or its manifest says how), and write what happened to the run's guards file, as outputs says: `{{\"build\": \"passed\", \"tests\": \"failed\"}}`, each passed, failed or none when there's none to run. Its copy starts from the warm build, when there was one, so this is quick. Run only the project's own build and tests, in the run's copy, never in the person's project.
-6. Hand it in: run `{collect}`, which reads each run's guards and hands in the job. Or hand in with hand_in yourself: runs, each with run, finished, build, tests and, if you like, what the run said as it ended, in a line.
-
-kelve reads each run's change from its copy and its transcript itself, and decides in code what the runs show. Never judge them yourself, and never change a run's copy after it ends, but for building it and running its tests.
-
-Only when the person's own set-up has a copy of the part kelve can't hold back does a spec say its isolation is a temporary home, and why: then its command gives the run that home, and signs in with what isolation names (signIn), from where you run, or the token kelve keeps for Claude Code. Never copy a sign-in into it yourself. When a run ends saying it can't sign in, or that its sandbox couldn't start, hand the job in all the same, with `{collect}`: kelve says what to do. Never ask the person for an API key, and never loosen a run's sandbox or permissions to make it go. When your agent isn't one of those named in step 1, set the job aside, saying it can't run headless. Never run a check's runs another way: a run that sees the part when it shouldn't makes the check say what isn't so.
-
-{} Never put a secret in an answer. {MATERIAL}",
-        material_line(COMPARE),
-        prepare = "kelve check prepare <job> --agent <your agent>",
-        collect = "kelve check collect <job> --agent <your agent>",
-    )
-}
-
 /// Proposing a part's signal: what kelve looks for in code.
 fn signal() -> String {
     format!(
@@ -310,23 +277,6 @@ Look for the one thing that shows the part was followed and that an agent wouldn
 
 {} Never put a secret in an answer. {MATERIAL}",
         material_line(SIGNAL)
-    )
-}
-
-/// Asking a fresh session, blind, which of two changes does what a part
-/// says.
-fn judge() -> String {
-    format!(
-        "Ask a fresh session of your agent, blind, which of two changes does what a part of the person's skills says. kelve has written the question in a file, with the part, the request and the two changes, as A and B, and keeps to itself which change had the part. Never answer it yourself: you may have seen the runs, and the answer has to come from a session that hasn't.
-
-1. Get the spec: run `kelve check prepare <job> --agent <your agent>`. It prints the question's file, an empty folder to run in, setup and command.
-2. Run its setup lines, then its command, as they are: it starts your agent headless, as the person has it set up, in the empty folder, with the question, and writes the answer where outputs says. Don't run it in this session, or as a subagent.
-3. Read the answer: a, b, both, neither or unclear.
-
-Answer with does: exactly what the fresh session answered, a, b, both, neither or unclear. When it answered anything else, or nothing, answer unclear. kelve asks again with A and B the other way round, and counts an answer only when both agree.
-
-{} Never put a secret in an answer. {MATERIAL}",
-        material_line(JUDGE)
     )
 }
 

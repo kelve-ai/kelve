@@ -504,50 +504,6 @@ pub async fn aside(
     Ok(Json(serde_json::json!({ "setAside": true })))
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct ProgressIn {
-    pub job: i64,
-    pub run: agent::Run,
-    #[serde(flatten)]
-    pub caller: Caller,
-}
-
-/// A run of a job started, or finished, as the agent says.
-pub async fn progress(
-    State(app): State<Shared>,
-    _agent: Agent,
-    Json(given): Json<ProgressIn>,
-) -> ApiResult<Json<Value>> {
-    agent::progress(&app, &given.caller, given.job, given.run).await?;
-    Ok(Json(serde_json::json!({ "kept": true })))
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct PrepareIn {
-    pub job: i64,
-    /// The agent that will run them, by name: claude, codex, gemini and so on.
-    #[serde(rename = "runAs")]
-    pub run_as: String,
-    /// `kelve check collect`, reading the runs as they are, not making them
-    /// afresh.
-    #[serde(default)]
-    pub collect: bool,
-    #[serde(flatten)]
-    pub caller: Caller,
-}
-
-/// Prepares a check's runs, or a blind judge's, for the agent that holds
-/// the job: each run's spec (`core::skills::runs`).
-pub async fn prepare(
-    State(app): State<Shared>,
-    _agent: Agent,
-    Json(given): Json<PrepareIn>,
-) -> ApiResult<Json<Value>> {
-    agent::hello(&app, &given.caller).await?;
-    let specs = crate::skill_checks::prepare(&app, given.job, &given.run_as, given.collect).await?;
-    Ok(Json(serde_json::json!({ "runs": specs })))
-}
-
 /// What's kept for the agent, the most wanted first.
 pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Vec<Kept>>> {
     let mut conn = app.db.acquire().await?;
@@ -644,6 +600,13 @@ pub async fn waiting(
 pub async fn hook_changed(State(app): State<Shared>, _agent: Agent) -> Json<serde_json::Value> {
     // Setup may have linked the person's skills into an agent's folder too.
     crate::agent_loop::links::sync_setting(&app).await;
+    // And `kelve setup --remove` takes back the yes to kelve starting the
+    // agent for skill checks: any check going stops, its runs with it.
+    if crate::check_runner::allowed(&app.config.data).is_none()
+        && let Err(e) = crate::skill_checks::stop_all(&app).await
+    {
+        tracing::warn!(error = %e.message, "couldn't stop the checks going");
+    }
     app.publish(kelve_core::views::ServerEvent::Settings);
     Json(serde_json::json!({}))
 }

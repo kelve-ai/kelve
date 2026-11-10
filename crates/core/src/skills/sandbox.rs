@@ -1,13 +1,16 @@
 //! How a check's runs are confined, and made fast: what kelve works out of
 //! a run's copy (the project's own build and test commands, its warm build,
-//! the caches it reads), and the scripts and settings kelve writes for the
-//! person's agent to start, never starting anything itself.
+//! the caches it reads), and the scripts and settings kelve writes, which
+//! kelve starts, as the person, with their yes at setup
+//! (`server::check_runner`).
 //!
 //! Each run starts inside its agent's own sandbox, set for that run alone
 //! (`runs::Recipe`): a full shell to build and test, writes only in its own
 //! copy, its own caches and its own temporary folder, and, where the agent
 //! can say so, network only to the package registries. An agent with no
-//! sandbox is let run only the project's own build and test commands.
+//! sandbox is let run only the project's own build and test commands. Its
+//! last step builds its change and runs the project's own tests, inside the
+//! same sandbox, by a script kelve writes in its copy (`guards_script`).
 //!
 //! For speed, each task's start commit is built once, warm, in a base kelve
 //! keeps beside the runs, confined by the system's own sandbox
@@ -32,10 +35,20 @@ pub const REGISTRIES: [&str; 6] = [
     "files.pythonhosted.org",
 ];
 
-/// The name of the script in each of kelve's run folders, and of the one
-/// at the top of them that starts a run by its name: the only command the
-/// permission kelve adds at setup allows.
+/// The name of the script in each of kelve's run folders, and in a base's
+/// for its warm build: what kelve starts.
 pub const SCRIPT: &str = "run.sh";
+
+/// The script in a run's copy that builds its change and runs the project's
+/// own tests, as the run's last step, and what it writes of how they went.
+pub const GUARDS_SCRIPT: &str = ".kelve-guards.sh";
+pub const GUARDS: &str = ".kelve-guards.json";
+
+/// What a run is asked to do last, after the request, when its project has
+/// a build or tests kelve knows: the same in both runs of a pair. kelve's
+/// script runs them, so the commands a run's transcript shows stay its own
+/// (a signal that looks for `cargo test` isn't fooled by it).
+pub const LAST_STEP: &str = "When you've finished, as your last step, run `sh .kelve-guards.sh` in this folder, once: it builds your change and runs the project's own tests, and writes how they went. Leave it and what it writes as they are.";
 
 /// How many runs a machine with this many cores runs at once: the two of a
 /// pair on most, more on big machines, one on small ones. A build already
@@ -136,6 +149,32 @@ impl Project {
             }
         }
         out
+    }
+
+    /// What builds a change, and what runs its tests, as the project does:
+    /// the harm guards a run's last step runs. None where there's none.
+    pub fn guards(&self) -> (Option<String>, Option<String>) {
+        let mut build = Vec::new();
+        let mut tests = Vec::new();
+        if self.rust {
+            build.push("cargo test --no-run".to_string());
+            tests.push("cargo test".to_string());
+        }
+        if let Some(pm) = self.node {
+            tests.push(match pm {
+                "bun" => "bun run test".to_string(),
+                _ => format!("{pm} test"),
+            });
+        }
+        if self.python {
+            tests.push(if self.requirements.is_empty() {
+                "python3 -m pytest".to_string()
+            } else {
+                ".venv/bin/python -m pytest".to_string()
+            });
+        }
+        let joined = |c: Vec<String>| (!c.is_empty()).then(|| c.join(" && "));
+        (joined(build), joined(tests))
     }
 
     /// What builds it warm, once for a start commit, in order: what the
@@ -339,10 +378,9 @@ pub fn seatbelt(base: &Base) -> String {
     )
 }
 
-/// The script that builds a base warm, as the person's agent starts it
-/// (through the one at the top of the runs, by its name): the project's own
-/// commands, in the base's build folder, confined; then how it went, in its
-/// outcome file. Bubblewrap mounts everything read-only but the base and
+/// The script that builds a base warm, as kelve starts it: the project's
+/// own commands, in the base's build folder, confined; then how it went, in
+/// its outcome file. Bubblewrap mounts everything read-only but the base and
 /// what `writes` names, which must be there first.
 pub fn warm_script(base: &Base, commands: &[String], confiner: Confiner) -> String {
     let folder = quote(&base.folder);
@@ -372,8 +410,8 @@ pub fn warm_script(base: &Base, commands: &[String], confiner: Confiner) -> Stri
     format!(
         "#!/bin/sh
 # kelve's warm build for one task's start commit: built once, here, and
-# cloned into each run's copy, so the runs start warm. Written by kelve;
-# your agent starts it. It writes only here, its caches with it.
+# cloned into each run's copy, so the runs start warm. Written and started
+# by kelve. It writes only here, its caches with it.
 set -u
 base={folder}
 cd \"$base/build\" || exit 1
@@ -383,64 +421,38 @@ export TMPDIR=\"$base/tmp\"
 if {confine} /bin/sh -c {inner} > \"$base/warm.log\" 2>&1; then said=passed; else said=failed; fi
 took=$(( $(date +%s) - start ))
 printf '{{\"warm\":\"%s\",\"seconds\":%s}}\\n' \"$said\" \"$took\" > \"$base/warm.json\"
-echo \"kelve: the warm build $said in ${{took}}s. Run kelve check prepare again for the runs.\"
+echo \"kelve: the warm build $said in ${{took}}s.\"
 ",
         make = make.join(" "),
     )
 }
 
-/// The script at the top of kelve's run folders that starts a run, a warm
-/// build or a judge by its name, as its spec gives it: the one command the
-/// permission kelve adds at setup allows. A run waits for one of the
-/// machine's `at_once` places, so a pair runs together and a machine is
-/// never asked for more than it can build at once.
-pub fn dispatcher(runs: &str, at_once: usize) -> String {
-    format!(
-        "#!/bin/sh
-# kelve's check runs: starts the run named, as kelve prepared it in its own
-# folder here, inside its agent's sandbox. Written by kelve; your agent
-# starts it, as a check's spec says. kelve never does.
-set -u
-runs={runs}
-name=\"${{1:-}}\"
-case \"$name\" in
-  r-*|b-*|j-*) ;;
-  *) echo \"kelve: say which run, as its spec names it.\" >&2; exit 2 ;;
-esac
-case \"$name\" in
-  *[!a-z0-9-]*) echo \"kelve: there's no run called $name.\" >&2; exit 2 ;;
-esac
-run=\"$runs/$name\"
-if [ ! -f \"$run/{SCRIPT}\" ]; then
-  echo \"kelve: there's no run called $name. Run kelve check prepare for the job again.\" >&2
-  exit 2
-fi
-slot=
-if [ \"${{name#r-}}\" != \"$name\" ]; then
-  mkdir -p \"$runs/.at-once\"
-  while [ -z \"$slot\" ]; do
-    i=0
-    while [ $i -lt {at_once} ]; do
-      if mkdir \"$runs/.at-once/$i\" 2>/dev/null; then
-        echo $$ > \"$runs/.at-once/$i/pid\"
-        slot=\"$runs/.at-once/$i\"
-        break
-      fi
-      p=$(cat \"$runs/.at-once/$i/pid\" 2>/dev/null)
-      if [ -n \"$p\" ] && ! kill -0 \"$p\" 2>/dev/null; then
-        rm -rf \"$runs/.at-once/$i\"
-        continue
-      fi
-      i=$((i + 1))
-    done
-    [ -n \"$slot\" ] || sleep 3
-  done
-  trap 'rm -rf \"$slot\"' EXIT INT TERM
-fi
-sh \"$run/{SCRIPT}\"
-",
-        runs = quote(runs),
-    )
+/// The script a run's last step runs in its copy, inside its sandbox:
+/// builds its change, then runs the project's own tests, and writes how
+/// each went (`GUARDS`). None for a project with neither.
+pub fn guards_script(project: &Project) -> Option<String> {
+    let (build, tests) = project.guards();
+    if build.is_none() && tests.is_none() {
+        return None;
+    }
+    let step = |name: &str, command: Option<String>, after: &str| match command {
+        Some(c) => format!(
+            "{name}=none\n{after}if /bin/sh -c {} > {}.log 2>&1; then {name}=passed; else {name}=failed; fi\n",
+            quote(&c),
+            quote(&format!(".kelve-{name}"))
+        ),
+        None => format!("{name}=none\n"),
+    };
+    let tests_after = if build.is_some() {
+        "[ \"$build\" = failed ] || "
+    } else {
+        ""
+    };
+    let build = step("build", build, "");
+    let tests = step("tests", tests, tests_after);
+    Some(format!(
+        "#!/bin/sh\n# kelve: builds this change and runs the project's own tests, then writes how they went. Written by kelve.\ncd \"$(dirname \"$0\")\" || exit 1\n{build}{tests}printf '{{\"build\":\"%s\",\"tests\":\"%s\"}}\\n' \"$build\" \"$tests\" > {GUARDS}\nrm -f .kelve-build.log .kelve-tests.log\n"
+    ))
 }
 
 /// Claude Code's settings for one run, passed with `--settings`: its
@@ -633,14 +645,26 @@ mod tests {
     }
 
     #[test]
-    fn the_dispatcher_starts_only_kelves_runs_by_name_a_few_at_a_time() {
-        let d = dispatcher("/t/kelve-runs-ab", 2);
-        assert!(d.starts_with("#!/bin/sh\n"));
-        assert!(d.contains("runs='/t/kelve-runs-ab'"));
-        assert!(d.contains("r-*|b-*|j-*) ;;"));
-        assert!(d.contains("*[!a-z0-9-]*)"));
-        assert!(d.contains("while [ $i -lt 2 ]"));
-        assert!(d.contains("sh \"$run/run.sh\""));
+    fn a_runs_last_step_builds_then_tests_and_says_how_each_went() {
+        let rust = Project::of(&["Cargo.toml"], None);
+        assert_eq!(
+            rust.guards(),
+            (
+                Some("cargo test --no-run".to_string()),
+                Some("cargo test".to_string())
+            )
+        );
+        let script = guards_script(&rust).unwrap();
+        assert!(script.starts_with("#!/bin/sh\n"));
+        assert!(script.contains("if /bin/sh -c 'cargo test --no-run' > '.kelve-build'.log 2>&1; then build=passed; else build=failed; fi"));
+        // The tests run only once it builds.
+        assert!(script.contains("[ \"$build\" = failed ] || if /bin/sh -c 'cargo test'"));
+        assert!(script.contains("> .kelve-guards.json"));
+        let pkg = r#"{"scripts":{"test":"vitest run"}}"#;
+        let node = Project::of(&["package.json"], Some(pkg));
+        assert_eq!(node.guards(), (None, Some("npm test".to_string())));
+        assert!(guards_script(&node).unwrap().contains("build=none\n"));
+        assert_eq!(guards_script(&Project::of(&["README.md"], None)), None);
     }
 
     #[test]

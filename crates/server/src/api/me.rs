@@ -115,6 +115,7 @@ pub async fn jobs_session(
         check_sign_in: crate::skill_checks::asks_for_token(&app).await?,
         waiting,
         waits,
+        checking: crate::skill_checks::checking(&app).await?,
     }))
 }
 
@@ -131,9 +132,10 @@ pub fn waits_said(kinds: &[(String, i64, String)]) -> Option<String> {
         .map(|(q, _)| q.trim())
         .filter(|q| !q.is_empty());
     Some(match (kind.as_str(), quoted) {
-        ("compare", Some(h)) if one => format!("your “{h}” part waits to be checked"),
-        ("compare", _) if one => "your part waits to be checked".into(),
-        ("compare", _) => "your parts wait to be checked".into(),
+        // What shows a part in code, which its check waits for.
+        ("signal", Some(h)) if one => format!("your “{h}” part waits to be checked"),
+        ("signal", _) if one => "your part waits to be checked".into(),
+        ("signal", _) => "your parts wait to be checked".into(),
         ("debrief", _) => "the question on your work waits to be written".into(),
         ("learn", _) => "what you taught waits to go into your skills".into(),
         ("research", _) => "what you asked waits to be looked into".into(),
@@ -207,15 +209,15 @@ mod tests {
         assert_eq!(waits_said(&[]), None);
         assert_eq!(
             waits_said(&k(
-                "compare",
+                "signal",
                 1,
-                "Checking “Walk folders with walkdir” on past work"
+                "What shows “Walk folders with walkdir” in code"
             ))
             .as_deref(),
             Some("your “Walk folders with walkdir” part waits to be checked")
         );
         assert_eq!(
-            waits_said(&k("compare", 3, "Checking “A” on past work")).as_deref(),
+            waits_said(&k("signal", 3, "What shows “A” in code")).as_deref(),
             Some("your parts wait to be checked")
         );
         assert_eq!(

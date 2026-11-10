@@ -15,10 +15,20 @@ use serde_json::Value;
 /// A kelve with a store of its own, using the stand-in hosted service when
 /// there is one.
 pub async fn kelve(graph: Option<&StandIn>) -> Shared {
+    kelve_with(graph, |_| {}).await
+}
+
+/// A kelve as `kelve` makes one, its config changed first: the folders its
+/// check runs find a stand-in agent in, say.
+pub async fn kelve_with(
+    graph: Option<&StandIn>,
+    change: impl FnOnce(&mut kelve_server::config::Config),
+) -> Shared {
     let mut config = test_config();
     if let Some(g) = graph {
         config.endpoints.graph = g.url.clone();
     }
+    change(&mut config);
     let pool = kelve_store::open(&config.store).await.unwrap();
     kelve_store::migrate(&pool).await.unwrap();
     App::new(config, pool).await.unwrap()
@@ -113,4 +123,123 @@ pub fn unfenced(text: &Value) -> String {
         .map(|(b, _)| b)
         .unwrap_or(body)
         .to_string()
+}
+
+/// The stand-in for Claude Code that kelve's check runs find first on their
+/// PATH. As a run it reads the person's skills from its own folder (a
+/// temporary home's, when the check runs apart) and the project's from the
+/// copy, notes what it read, loads each, and makes errors an enum only when
+/// the part is in what it read, unless it's told it always does; it writes
+/// how its last step went, and a transcript, as Claude Code would. As a
+/// judge it answers from the two changes. What it does is told it in files
+/// in `log`: `mode` (follows, always, breaks, signed-out, no-sandbox or
+/// slow) and `judge` (enum or first).
+const STAND_IN: &str = r##"#!/bin/sh
+# A stand-in for Claude Code, for kelve's tests. Never a real agent.
+log='@@LOG@@'
+mode=$(cat "$log/mode" 2>/dev/null || echo follows)
+judge=$(cat "$log/judge" 2>/dev/null || echo enum)
+prompt="$2"
+case " $* " in
+  *" --tools Read "*)
+    printf '%s' "$prompt" > "$log/judge-$$.txt"
+    if [ "$judge" = first ]; then echo a; exit 0; fi
+    a=$(printf '%s\n' "$prompt" | awk '/^Change A:/{f=1;next} /^Change B:/{f=0} f')
+    if printf '%s' "$a" | grep -q 'pub enum Error'; then echo a; else echo b; fi
+    exit 0 ;;
+esac
+case "$mode" in
+  no-sandbox) echo "Error: sandbox is required but not available: install bubblewrap and socat" >&2; exit 1 ;;
+  signed-out) echo '{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}'; exit 1 ;;
+esac
+personal="${CLAUDE_CONFIG_DIR:-@@CLAUDE@@}/skills"
+rec="$log/run-$(basename "$(dirname "$PWD")")"
+mkdir -p "$rec"
+cp ../spec.json "$rec/spec.json" 2>/dev/null
+for f in "$personal"/*/SKILL.md; do [ -f "$f" ] && cat "$f"; done > "$rec/personal.txt"
+ls .claude/skills 2>/dev/null > "$rec/project.txt"
+printf '%s' "$prompt" > "$rec/prompt.txt"
+[ -d .git ] && echo yes > "$rec/git.txt"
+if [ "$mode" = slow ]; then echo $$ > "$rec/pid"; sleep 60; fi
+has=no
+if grep -qs '### Errors are one enum' "$rec/personal.txt" .claude/skills/*/SKILL.md; then has=yes; fi
+for d in "$personal"/*/ .claude/skills/*/; do
+  [ -f "$d/SKILL.md" ] || continue
+  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"%s"}}]}}\n' "$(basename "$d")"
+done
+mkdir -p src
+if [ "$has" = yes ] || [ "$mode" = always ]; then
+  echo 'pub enum Error { Timeout, Status(u16) }' > src/errors.rs
+else
+  echo 'pub type Error = Box<dyn std::error::Error>;' > src/errors.rs
+fi
+tests=passed
+if [ "$has" = yes ] && [ "$mode" = breaks ]; then tests=failed; fi
+printf '{"build":"passed","tests":"%s"}\n' "$tests" > .kelve-guards.json
+if [ "$has" = yes ]; then tokens=1200; else tokens=1000; fi
+printf '{"type":"result","usage":{"input_tokens":%s,"output_tokens":0}}\n' "$tokens"
+"##;
+
+/// Where a kelve's stand-in agent is, and where it notes what it did.
+pub fn stand_in_bin(app: &Shared) -> PathBuf {
+    app.config.data.join("bin")
+}
+
+pub fn stand_in_log(app: &Shared) -> PathBuf {
+    app.config.data.join("stand-in")
+}
+
+/// A kelve that may run checks, for a test: as it ends, however it ends,
+/// its runs stop and its data folder goes, its runs folder with it, bases,
+/// builds, cloned caches and all.
+pub struct Checking(Shared);
+
+impl std::ops::Deref for Checking {
+    type Target = Shared;
+
+    fn deref(&self) -> &Shared {
+        &self.0
+    }
+}
+
+impl Drop for Checking {
+    fn drop(&mut self) {
+        self.0.runner.stop_all();
+        std::fs::remove_dir_all(kelve_server::check_runs::dir(&self.0)).ok();
+        std::fs::remove_dir_all(&self.0.config.data).ok();
+    }
+}
+
+/// A kelve whose check runs start the stand-in, never a real agent, with
+/// the person's yes to kelve starting their agent for checks.
+pub async fn kelve_checking() -> Checking {
+    let app = kelve_with(None, |c| {
+        c.run_path = Some(c.data.join("bin").into_os_string());
+    })
+    .await;
+    std::fs::create_dir_all(stand_in_bin(&app)).unwrap();
+    std::fs::create_dir_all(stand_in_log(&app)).unwrap();
+    let script = STAND_IN
+        .replace("@@LOG@@", &stand_in_log(&app).display().to_string())
+        .replace("@@CLAUDE@@", &app.config.claude_dir.display().to_string());
+    std::fs::write(stand_in_bin(&app).join("claude"), script).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            stand_in_bin(&app).join("claude"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    // Claude Code, whose stand-in this is; on Windows, where its sandbox
+    // doesn't run and so its checks don't, Codex, whose runs these tests
+    // never get as far as starting there.
+    let agent = if cfg!(windows) {
+        kelve_core::hook::Agent::Codex
+    } else {
+        kelve_core::hook::Agent::Claude
+    };
+    kelve_server::check_runner::allow(&app.config.data, Some(agent)).unwrap();
+    Checking(app)
 }
