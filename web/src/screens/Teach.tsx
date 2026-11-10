@@ -284,6 +284,12 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
 
   const current = entries[entries.length - 1] as Entry | undefined
   const asking = phase === 'asking' && !!current && !current.part
+  // The corner says Esc lets the question go while one waits.
+  useEffect(() => {
+    if (!asking) return
+    document.body.dataset.asking = '1'
+    return () => { delete document.body.dataset.asking }
+  }, [asking])
   const underPart = current?.part?.ask ?? null
 
   // A question shown is seen: two weeks unseen, it drops out.
