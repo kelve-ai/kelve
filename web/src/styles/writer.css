@@ -73,3 +73,37 @@
 /* A long prompt wraps: out of the line's way, so the caret is one line tall whatever it says. */
 .wr .cm-line:has(.cm-placeholder) { position: relative; }
 .wr .cm-editor .cm-placeholder { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
+
+/* A `?` line's research (ui/Research.tsx): on the empty line under it, the
+   caret before it. Faint, as a draft is, with the line's own type: one line
+   while your agent looks into it, then what it found, its blocks a line
+   apart as Tab will write them. Lines taken stay in the agent's ink until
+   they're changed. */
+.wr .cm-line.wr-look-line { position: relative; }
+.wr .wr-look { position: absolute; top: 0; left: 3px; right: 0; pointer-events: none; }
+.wr-look > * { animation: wr-arrive 0.3s ease-out both; }
+.wr-said { display: block; }
+.wr-said.drafting { color: var(--ev-check-ink); }
+.wr-said.drafting > span { animation: wr-breathe 1.8s ease-in-out infinite; }
+.wr-said.waiting { color: var(--ev-score-ink); }
+.wr-said.failed { color: var(--quiet); }
+.wr-found { display: block; color: var(--mute); }
+:root[data-theme='dark'] .wr-found { color: var(--dim); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .wr-found { color: var(--dim); } }
+.wr-found .pcol { display: block; }
+.wr-found .pcol > * { margin: 0; }
+.wr-found .pcol > * + * { margin-top: 1lh; }
+.wr-found .pcol p, .wr-found .pcol li { font: inherit; color: inherit; }
+.wr-found .pcol li { margin: 0; }
+.wr-found .pcol ul, .wr-found .pcol ol { display: block; padding-left: 22px; }
+.wr-found .pcol p code, .wr-found .pcol li code { color: inherit; background: none; box-shadow: inset 0 0 0 1px var(--rule); }
+.wr-found .pcol strong { font-weight: 650; color: inherit; }
+.wr-found pre { margin: 0; padding: 10px 14px; border-radius: 8px; background: none; box-shadow: inset 0 0 0 1.5px var(--rule); font-size: 14px; line-height: 23px; color: inherit; }
+.wr-found pre * { color: inherit !important; font-style: normal !important; }
+.wr-ks { display: inline-flex; gap: 6px; margin-left: 12px; vertical-align: 3px; white-space: nowrap; }
+.wr-ks kbd { font-family: var(--mono); font-size: 11px; font-weight: 400; line-height: 16px; color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; }
+.wr .cm-line.wr-ag { color: var(--quiet); }
+@keyframes wr-arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wr-breathe { 50% { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .wr-look > *, .wr-said.drafting > span { animation: none; } }
+@media (max-width: 700px) { .wr-ks { display: none; } }

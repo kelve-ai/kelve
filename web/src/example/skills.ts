@@ -9,6 +9,7 @@
 // off mid-sentence.
 
 import { VERDICT_WORDS } from '../ui/partWords'
+import { type ExampleAnswer, looked } from './teach'
 import type { CheckVerdict, PartAskView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
 type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; verdict?: [CheckVerdict, string, string?]; notSent?: boolean; uncheckable?: string; partial?: string; ask?: PartAskView; id?: number }
@@ -149,6 +150,14 @@ function rust(as: string | null): SkillView {
       ],
     },
   ])
+}
+
+/** The answer under the part that changed nothing, as the example's `as` draws it: `as=found`, a `?` line and what came back. */
+export function exampleAskAnswer(): ExampleAnswer | null {
+  const as = typeof location === 'undefined' ? null : new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')
+  if (as !== 'found') return null
+  const asked = 'is unwrap fine in a build script'
+  return { text: `Only where input comes from outside.\n? ${asked}\n`, taken: false, looks: [looked(asked, 'found')] }
 }
 
 /** The one question under the part that changed nothing, as the example's `as` draws it. */

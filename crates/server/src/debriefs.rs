@@ -883,7 +883,7 @@ async fn latest_research(
     Ok(kelve_store::home::research_of(conn, id)
         .await?
         .into_iter()
-        .map(|r| (r.decision, r))
+        .filter_map(|r| Some((r.decision?, r)))
         .collect())
 }
 

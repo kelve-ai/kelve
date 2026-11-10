@@ -1,14 +1,21 @@
-//! Research on a decision (docs/skills.md, "Research"): the person asks,
-//! from a debrief, for their agent to look into a decision. kelve keeps a
-//! `research` job holding their question, the decision as the debrief has
-//! it, its lines of code and what `marks.md` says they know; the agent's
-//! answer, in its fixed shape, is kept under the decision.
+//! Research (docs/skills.md, "Research"): as the person answers a question
+//! kelve asked, a line that starts with `?` is a question for their agent
+//! (boards LoopHandOver and PartHintsAsk). kelve keeps a `research` job for
+//! the jobs session, holding their question, what it's about as it was when
+//! they asked (the choice as the debrief has it, or the part under which the
+//! question sits), its lines, what they'd written so far and what
+//! `marks.md` says they know; the agent's answer, in its fixed shape, lands
+//! faint under their line. Research on a decision, from the old debrief
+//! page, is answered the same way.
 
 use std::collections::BTreeMap;
 
 use kelve_core::fence::fence;
+use kelve_core::views::{ResearchAskView, ServerEvent};
+use kelve_store::debriefs::{NewResearch, ResearchAt};
 use kelve_store::handovers::{self, HandedFile};
 use kelve_store::{agent_loop as store, debriefs};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::fail;
@@ -20,38 +27,165 @@ use crate::v2jobs;
 
 /// The most lines of code given with a decision.
 const MOST_LINES: usize = 200;
+/// The most a question holds, and what was written with it, in characters.
+const MOST_QUESTION: usize = 1_000;
+const MOST_WRITTEN: usize = 4_000;
 
-/// Asks the agent to look into a decision, with the person's question:
-/// the research's id.
-pub async fn ask_for(app: &Shared, decision: i64, question: &str) -> ApiResult<i64> {
-    let question = question.trim();
+/// Where research is asked, as the page names it: on a question kelve
+/// asked, by its debrief and key, or on the one question under a part, by
+/// its id.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AtIn {
+    #[serde(default)]
+    pub debrief: Option<i64>,
+    #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default)]
+    pub part: Option<i64>,
+}
+
+impl AtIn {
+    fn at(&self) -> ApiResult<ResearchAt<'_>> {
+        match (self.debrief, self.key.as_deref(), self.part) {
+            (Some(debrief), Some(key), None) => Ok(ResearchAt::Question { debrief, key }),
+            (None, None, Some(id)) => Ok(ResearchAt::Part(id)),
+            _ => Err(ApiError::bad_request(
+                "Say which question it's for: its debrief and key, or the question under a part.",
+            )),
+        }
+    }
+}
+
+/// A `?` line, as the page sends it: where, the question, and what the
+/// person had written in answer.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AskIn {
+    #[serde(flatten)]
+    pub at: AtIn,
+    pub question: String,
+    #[serde(default)]
+    pub written: String,
+}
+
+/// Research the person lets go of, where it was asked.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForgetIn {
+    #[serde(flatten)]
+    pub at: AtIn,
+    pub id: i64,
+}
+
+/// The agent's job for a research, by its id.
+fn ask_key(id: i64) -> String {
+    format!("research:{id}")
+}
+
+/// What the agent found, as the page puts it under the question: without
+/// the heading it's written under.
+fn found_of(answer: &str) -> String {
+    let mut lines = answer.trim_start().lines();
+    let first = lines.clone().next().unwrap_or_default();
+    if first.trim_start().starts_with('#') {
+        lines.next();
+    }
+    lines.collect::<Vec<_>>().join("\n").trim().to_string()
+}
+
+/// The research asked where an answer is written, as the page shows it, in
+/// the order it was asked.
+pub async fn at(app: &Shared, at: &AtIn) -> ApiResult<Vec<ResearchAskView>> {
+    let at = at.at()?;
+    let here = app.jobs_session_here();
+    let mut conn = app.db.acquire().await?;
+    let mut out = Vec::new();
+    for r in debriefs::research_at(&mut conn, &at).await? {
+        let taken = r.state == "running"
+            || kelve_store::asks::by_key(&mut conn, &ask_key(r.id))
+                .await?
+                .is_some_and(|a| a.state == "taken");
+        out.push(ResearchAskView {
+            id: r.id,
+            question: r.question,
+            found: r
+                .answer
+                .as_deref()
+                .filter(|_| r.state == "ready")
+                .map(found_of),
+            looking: taken || here,
+            failed: r.state == "failed",
+        });
+    }
+    Ok(out)
+}
+
+/// Asks the agent what a `?` line asks, as the person answers: the research
+/// as the page shows it.
+pub async fn ask_for(app: &Shared, a: &AskIn) -> ApiResult<ResearchAskView> {
+    let at = a.at.at()?;
+    let question = kelve_core::redact::redact(a.question.trim().trim_start_matches('?').trim());
     if question.is_empty() {
         return Err(ApiError::bad_request(
-            "Say what you'd like your agent to find out.",
+            "Say what you'd like your agent to find out, after the ?.",
         ));
     }
+    let (about, lines) = match at {
+        ResearchAt::Question { debrief, key } => crate::teach::about(app, debrief, key).await?,
+        ResearchAt::Part(id) => (crate::under_part::about(app, id).await?, String::new()),
+    };
+    let written = kelve_core::redact::redact(&kelve_core::questions::without_asked(&a.written));
     let id = {
         let mut conn = app.db.acquire().await?;
-        debriefs::decision(&mut conn, decision)
-            .await?
-            .ok_or_else(|| ApiError::not_found("That decision isn't kept any more."))?;
-        debriefs::ask_research(
+        debriefs::ask_research_at(
             &mut conn,
-            decision,
-            &kelve_core::text::clip(question, 1_000),
+            &NewResearch {
+                at,
+                question: &kelve_core::text::clip(&question, MOST_QUESTION),
+                about: &about,
+                lines: &lines,
+                written: &kelve_core::text::clip(&written, MOST_WRITTEN),
+            },
         )
         .await?
     };
     v2jobs::queue(
         app,
         v2jobs::RESEARCH,
-        // By the question, as a choice can have several.
         &id.to_string(),
-        json!({ "decision": decision, "research": id }),
+        json!({ "research": id }),
     )
     .await?;
-    app.publish(kelve_core::views::ServerEvent::Debriefs);
-    Ok(id)
+    app.wake.notify_one();
+    app.publish(ServerEvent::Debriefs);
+    Ok(at_one(app, &a.at, id).await?.unwrap_or(ResearchAskView {
+        id,
+        question,
+        found: None,
+        looking: app.jobs_session_here(),
+        failed: false,
+    }))
+}
+
+async fn at_one(app: &Shared, a: &AtIn, id: i64) -> ApiResult<Option<ResearchAskView>> {
+    Ok(at(app, a).await?.into_iter().find(|r| r.id == id))
+}
+
+/// The person let research go: it's gone, and so is the agent's job for it
+/// if it isn't done.
+pub async fn forget(app: &Shared, f: &ForgetIn) -> ApiResult<()> {
+    let at = f.at.at()?;
+    let mut conn = app.db.acquire().await?;
+    if debriefs::forget_research_at(&mut conn, &at, f.id).await?
+        && let Some(job) = kelve_store::asks::by_key(&mut conn, &ask_key(f.id)).await?
+    {
+        kelve_store::asks::drop(&mut conn, job.id).await?;
+    }
+    drop(conn);
+    app.publish(ServerEvent::Debriefs);
+    app.publish(ServerEvent::Asks);
+    Ok(())
 }
 
 /// The lines of a decision, numbered, from the files as they were handed
@@ -120,7 +254,7 @@ pub fn shape(value: &Value) -> Result<(), String> {
 /// A decision or choice as research is given it: its question, the ways
 /// the person is weighing, or what else it could have done, what it rests
 /// on, and why. Only the fields it has.
-fn decision_text(w: &kelve_core::debrief::Decision) -> String {
+pub(crate) fn decision_text(w: &kelve_core::debrief::Decision) -> String {
     let mut fields = vec![format!("- from: {}", w.from.words())];
     if let Some(ask) = &w.ask {
         fields.push(format!("- ask: {ask}"));
@@ -159,52 +293,72 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     if r.state == "ready" {
         return Ok(Then::Done);
     }
-    let Some(decision) = debriefs::decision(&mut conn, r.decision).await? else {
-        return Ok(Then::Done);
-    };
-    let Some(d) = debriefs::get(&mut conn, decision.debrief).await? else {
-        return Ok(Then::Done);
-    };
-    let handed = match d.handover {
-        Some(h) => handovers::files(&mut conn, h).await?,
-        None => Vec::new(),
-    };
-    // What the work was opened as: "do what's waiting for it" takes this too.
-    let opened = match d.handover {
-        Some(h) => handovers::get(&mut conn, h).await?.and_then(|h| h.opened),
-        None => None,
-    };
-    drop(conn);
-    // The decision or choice as the debrief has it, its fields and why. As it
-    // was kept: it passed its checks then, and the work may have moved on.
-    let written = d
-        .markdown
-        .as_deref()
-        .and_then(|m| kelve_core::debrief::read_kept(m).ok())
-        .and_then(|read| {
-            read.items()
-                .nth(usize::try_from(decision.number - 1).unwrap_or(usize::MAX))
-                .cloned()
-        });
-    let about = match &written {
-        Some(w) => decision_text(w),
-        None => format!("### {}", decision.title),
+    // What it's about: kept with it as the person answered, or the decision
+    // as its debrief has it.
+    let (about, lines, written, opened, title) = match r.decision {
+        None => {
+            let Some(kept) = debriefs::research_about(&mut conn, id).await? else {
+                return Ok(Then::Done);
+            };
+            drop(conn);
+            (
+                kept.about,
+                kept.lines,
+                kept.written,
+                None,
+                r.question.clone(),
+            )
+        }
+        Some(decision) => {
+            let Some(decision) = debriefs::decision(&mut conn, decision).await? else {
+                return Ok(Then::Done);
+            };
+            let Some(d) = debriefs::get(&mut conn, decision.debrief).await? else {
+                return Ok(Then::Done);
+            };
+            let handed = match d.handover {
+                Some(h) => handovers::files(&mut conn, h).await?,
+                None => Vec::new(),
+            };
+            // What the work was opened as: "do what's waiting for it" takes this too.
+            let opened = match d.handover {
+                Some(h) => handovers::get(&mut conn, h).await?.and_then(|h| h.opened),
+                None => None,
+            };
+            drop(conn);
+            // The decision or choice as the debrief has it, its fields and
+            // why. As it was kept: it passed its checks then, and the work
+            // may have moved on.
+            let kept = d
+                .markdown
+                .as_deref()
+                .and_then(|m| kelve_core::debrief::read_kept(m).ok())
+                .and_then(|read| {
+                    read.items()
+                        .nth(usize::try_from(decision.number - 1).unwrap_or(usize::MAX))
+                        .cloned()
+                });
+            let about = match &kept {
+                Some(w) => decision_text(w),
+                None => format!("### {}", decision.title),
+            };
+            let lines = lines_text(&handed, &decision.lines);
+            (about, lines, String::new(), opened, decision.title)
+        }
     };
     let material = json!({
         "question": fence("question", &r.question),
         "decision": fence("decision", &about),
-        "lines": Some(lines_text(&handed, &decision.lines)).filter(|l| !l.is_empty()).map(|l| fence("lines", &l)),
+        "lines": Some(lines).filter(|l| !l.is_empty()).map(|l| fence("lines", &l)),
+        "written": Some(written).filter(|w| !w.trim().is_empty()).map(|w| fence("written", &w)),
         "marks": fence("marks", &marks(app)),
     });
     let answer = agent::ask(
         app,
-        &format!("research:{id}"),
+        &ask_key(id),
         Ask {
             kind: kelve_core::instructions::RESEARCH,
-            about: format!(
-                "Looking into “{}”",
-                kelve_core::text::clip(&decision.title, 80)
-            ),
+            about: format!("Looking into “{}”", kelve_core::text::clip(&title, 80)),
             opened,
             material,
             schema: schema(),

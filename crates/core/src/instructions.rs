@@ -27,7 +27,8 @@ pub const DEBRIEF: &str = "debrief";
 /// Turning what the person corrected, changed or kept into parts of their
 /// skills.
 pub const LEARN: &str = "learn";
-/// Looking into a decision in a debrief, as the person asked.
+/// Looking into what the person asked, with a `?` line, as they answer a
+/// question kelve asked about the agent's work or a part of their skill.
 pub const RESEARCH: &str = "research";
 /// Explaining an idea the work rests on.
 pub const EXPLAIN: &str = "explain";
@@ -56,7 +57,7 @@ pub fn get(name: &str) -> Option<Instructions> {
     Some(match name {
         DEBRIEF => yours(DEBRIEF, 12, debrief()),
         LEARN => yours(LEARN, 5, learn()),
-        RESEARCH => yours(RESEARCH, 6, research()),
+        RESEARCH => yours(RESEARCH, 7, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
         COMPARE => yours(COMPARE, 5, compare()),
         SIGNAL => yours(SIGNAL, 1, signal()),
@@ -74,7 +75,7 @@ pub fn tags(name: &str) -> &'static [&'static str] {
     match name {
         DEBRIEF => &["change", "said", "skill", "project-file", "debrief"],
         LEARN => &["said", "edit", "taught", "skill"],
-        RESEARCH => &["question", "decision", "lines", "marks"],
+        RESEARCH => &["question", "decision", "lines", "written", "marks"],
         EXPLAIN => &["lines", "marks"],
         COMPARE => &["request"],
         SIGNAL => &["part"],
@@ -226,10 +227,10 @@ When you're given taught, it's the person's own words, teaching you something, a
     )
 }
 
-/// Looking into a decision, as the person asked.
+/// Looking into what the person asked, as they answer a question.
 fn research() -> String {
     format!(
-        "The person asked you to look into a decision in your work. You're given their question, and the decision as the debrief has it: the question you asked them, the ways they're weighing, why it was made, and its lines. Find out what's known: read the docs, standards and other sources that answer it, with your own tools, and the code around the lines. Compare the ways that could answer it, starting from the ways they're weighing, the one there now among them, and suggest one. Change nothing in their project: your answer goes onto the page they're writing a part of their skill on, under their question, as markdown they can keep, change or delete. What's left on that page goes into the skill as it is, so write what they'd want to keep: plain, short, and true in any project.
+        "The person is answering a question kelve asked them, about a choice in your work or a part of one of their skills, and their answer becomes a part of the skill. On a line of that answer they asked you something. You're given their question; what it's about, in decision: the choice as the debrief has it (the question kelve asked them, the ways they're weighing, why it was made) or the part of their skill; its lines, when it has any; and what they've written in answer so far, in written. Find out what's known: read the docs, standards and other sources that answer it, with your own tools, and the code around the lines. Compare the ways that could answer it, starting from the ways they're weighing, the one there now among them, and suggest one. Change nothing in their project: your answer goes into their answer, under their question, as markdown they can keep, change or delete. What they keep goes into the skill as it is, so write what they'd want to keep: plain, short, and true in any project.
 
 Answer with research: markdown, in exactly this shape:
 

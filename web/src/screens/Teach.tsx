@@ -3,7 +3,8 @@
 // went about it: what it did, in its own words, leading to its lines; the
 // question, in italics, kelve's and never saved; and the agent's draft of
 // your answer, faint. Tab takes the draft, typing writes your own, ↵ ends it,
-// and Esc lets it go. The answer settles into the right skill as a part, the
+// and Esc lets it go. A line that starts with `?` asks your agent, and what
+// it finds lands faint under it, the same way (ui/Research.tsx). The answer settles into the right skill as a part, the
 // agent's heading over your words, and its check starts by itself. Then one
 // quiet offer, One more? ↵, the next question most worth teaching, from any
 // pile. Going deeper in a skill is the same page, its pile a question at a
@@ -15,13 +16,14 @@ import type { Extension } from '@codemirror/state'
 import { post } from '../api/client'
 import type { AnsweredView, DebriefChangeView, PartAskView, QuestionPage, QuestionView } from '../api/types'
 import { exampleChange } from '../example/debriefs'
-import { answeredIn, exampleDeeper, exampleHandOver, exampleNext, exampleQuestionChange, type ExampleLoop } from '../example/teach'
+import { answeredIn, exampleDeeper, exampleHandOver, exampleNext, exampleQuestionChange, type ExampleAnswer, type ExampleLoop } from '../example/teach'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
 import { useToast } from '../ui/kit'
 import { statusOf, statusSaid } from '../ui/partWords'
 import { type Marking, MarkingContext, Prose } from '../ui/markdown'
-import { Writer } from '../ui/Writer'
+import { Looks, type ResearchAt, useResearch } from '../ui/Research'
+import { Writer, type WriterHandle } from '../ui/Writer'
 import { FirstRunInto, FirstRunJobs, FirstRunWork, useIsFirstRun } from './FirstRun'
 import { type Hot, hotKey, Viewer, type Zoom } from './Viewer'
 import '../styles/teach.css'
@@ -85,24 +87,40 @@ function checkLine(p: AnsweredView): { dot: string; words: string } {
 /**
  * Where you answer: writing in the page, with the agent's draft faint under
  * the caret until you write. Tab takes the draft, typing writes over it, ↵
- * ends it, and Esc lets the question go.
+ * ends it, and Esc lets the question go. ↵ on a line that starts with `?`
+ * asks your agent instead, and what it finds lands faint on the line under
+ * it: Tab takes that, typing writes over it, and Esc lets it go.
  */
-function Answer({ draft, coming, label, busy, start, onEnd, onLetGo, size = 'big' }: {
+function Answer({ draft, coming, label, busy, start, at, example, onEnd, onLetGo, size = 'big' }: {
   draft: string | null
   /** With no draft yet: the agent is drafting it now, or it waits for one. */
   coming?: 'drafting' | 'waiting'
   label: string
   busy: boolean
   /** In the example: the answer as it's drawn. */
-  start?: { text: string; taken: boolean } | null
+  start?: ExampleAnswer | null
+  /** Where research a `?` line asks is kept. */
+  at: ResearchAt
+  example?: boolean
   onEnd: (text: string, taken: boolean) => void
   onLetGo: () => void
   size?: 'big' | 'part'
 }) {
   const [text, setText] = useState(start?.text ?? '')
   const [taken, setTaken] = useState(start?.taken ?? false)
-  const latest = useRef({ draft, text, taken, busy, onEnd, onLetGo })
-  latest.current = { draft, text, taken, busy, onEnd, onLetGo }
+  const research = useResearch(at, example, start?.looks)
+  const writer = useRef<WriterHandle>(null)
+  const [ready, setReady] = useState(false)
+  // Where each research shows in the editor, as it places them.
+  const [slots, setSlots] = useState<Record<number, HTMLElement>>({})
+  const parts = useRef<typeof import('../ui/writerParts') | null>(null)
+  const onAsk = (q: string) => research.ask(q, writer.current?.value() ?? text)
+  const onLooks = (v: NonNullable<ReturnType<WriterHandle['view']>>) => {
+    const found = parts.current?.lookSlots(v) ?? {}
+    setSlots((was) => (Object.keys(found).length === Object.keys(was).length && Object.entries(found).every(([k, el]) => was[Number(k)] === el) ? was : found))
+  }
+  const latest = useRef({ draft, text, taken, busy, onEnd, onLetGo, onAsk, onForget: research.forget, onLooks })
+  latest.current = { draft, text, taken, busy, onEnd, onLetGo, onAsk, onForget: research.forget, onLooks }
   // The keys, asked before the editor's own: given once, reading what's latest.
   // They come with the editor, which is fetched as it's first needed.
   const [keys, setKeys] = useState<Extension | null>(null)
@@ -110,12 +128,20 @@ function Answer({ draft, coming, label, busy, start, onEnd, onLetGo, size = 'big
     let on = true
     void import('../ui/writerParts').then((m) => {
       if (!on) return
+      parts.current = m
       setKeys(m.answerKeys(() => latest.current, () => setTaken(true)))
     })
     return () => {
       on = false
     }
   }, [])
+  // The research, as it comes, placed under the lines that ask it.
+  const looks = research.looks
+  useEffect(() => {
+    const v = writer.current?.view()
+    if (!v || !parts.current) return
+    parts.current.showLooks(v, looks.map((r) => ({ id: r.id, question: r.question, found: r.found })), start?.took)
+  }, [looks, ready, start?.took])
   const empty = !text
   const ink = empty ? '' : taken && text === draft ? ' taken' : ' mine'
   return (
@@ -132,32 +158,40 @@ function Answer({ draft, coming, label, busy, start, onEnd, onLetGo, size = 'big
           <p className={`qp-coming ${coming}`} role="status">{coming === 'drafting' ? 'Your agent is drafting an answer.' : 'Waiting for your agent to draft an answer.'}</p>
         )}
         {keys && <Writer
+          ref={writer}
           value={start?.text ?? ''}
           placeholder={draft || coming ? '' : 'Write your own.'}
           label={label}
           autoFocus
           extensions={keys}
+          onLayout={() => setReady(true)}
           onChange={(t) => {
             setText(t)
             if (!t) setTaken(false)
           }}
         />}
+        <Looks slots={slots} looks={looks} onDrawn={() => {
+          const v = writer.current?.view()
+          if (v) parts.current?.sizeLooks(v)
+        }} />
       </div>
     </div>
   )
 }
 
 /** One question under a part (board PartHintsAsk): kelve's question, and the agent's draft once it's there. */
-function UnderPart({ ask, busy, onEnd, onLetGo }: {
+function UnderPart({ ask, busy, start, example, onEnd, onLetGo }: {
   ask: PartAskView
   busy: boolean
+  start?: ExampleAnswer | null
+  example?: boolean
   onEnd: (text: string) => void
   onLetGo: () => void
 }) {
   return (
     <div className="qp-qa">
       <p className="qp-uq">{ask.question}</p>
-      <Answer key={ask.draft ? 'drafted' : 'coming'} size="part" draft={ask.draft} coming={ask.drafting ? 'drafting' : 'waiting'} label={ask.question} busy={busy} onEnd={(t) => onEnd(t)} onLetGo={onLetGo} />
+      <Answer key={ask.draft ? 'drafted' : 'coming'} size="part" draft={ask.draft} coming={ask.drafting ? 'drafting' : 'waiting'} label={ask.question} busy={busy} start={start} at={{ part: ask.id }} example={example} onEnd={(t) => onEnd(t)} onLetGo={onLetGo} />
     </div>
   )
 }
@@ -478,7 +512,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                       taken={e.taken}
                       settling={settled === e.part.key}
                       example={example}
-                      under={last && e.part.ask ? (ask) => <UnderPart ask={ask} busy={busy} onEnd={(t) => void settlePart('answer', t)} onLetGo={() => void settlePart('dismiss')} /> : undefined}
+                      under={last && e.part.ask ? (ask) => <UnderPart ask={ask} busy={busy} start={drawn?.answer} example={example} onEnd={(t) => void settlePart('answer', t)} onLetGo={() => void settlePart('dismiss')} /> : undefined}
                     />
                     {firstRun && debrief && i === 0 && <FirstRunJobs debrief={debrief} example={example} />}
                   </>
@@ -491,6 +525,8 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                       label={e.q.question}
                       busy={busy}
                       start={drawn?.answer}
+                      at={{ debrief: e.q.debrief, key: e.q.key }}
+                      example={example}
                       onEnd={(t, taken) => void end(t, taken)}
                       // Lines open beside take Esc first: the question stays.
                       onLetGo={() => (hot ? setHot(null) : letGo())}

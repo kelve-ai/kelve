@@ -142,7 +142,7 @@ kelve never starts your agent. It works through what your agent already has: kel
 
 | In kelve | What your agent does |
 |---|---|
-| A line starting with `?`, on a choice | Researches the question, and answers under it |
+| A line starting with `?`, in an answer | Researches the question, and answers under it |
 | **Explain it in this code**, under an idea you asked about, or a term in the prose elsewhere | Writes a short explanation of an idea |
 | **Send**, with what you taught | Gives your words a heading and a place in your skills |
 | **Check it**, on a skill | Redoes past tasks with and without the part, only once you've started it, because it costs runs |
@@ -231,15 +231,15 @@ The question and the heading are about a habit that holds in any project in that
 
 #### Research
 
-A line starting with `?`, on a choice in How it went about it, is a question for your agent.
+A line starting with `?`, in an answer on the question page (at the hand-over, going deeper, or under a part, on the skills page too), is a question for your agent. ↵ on it asks.
 
-1. kelve queues a `research` job, holding the choice, its lines of code and the question.
-2. Your agent takes it the next time it's free, or straight away if you tell it "Do kelve's jobs".
-3. It answers in a fixed shape: a short answer, the ways it compared (each with one thing for it and one against), the one it suggests, and where it looked.
-4. The answer lands under the question, in your notes on the choice. Until then, it says your agent will look into it next time it works. On home, the next thing to do is **Read what I found** for that debrief. Research never gets a line of its own on home.
-5. From the answer, you can teach your agent, in your own words or starting from what it suggests, or leave it.
+1. kelve queues a `research` job for the jobs session, holding the question, what it's about (the choice, with kelve's question, the ways you're weighing and why, or the part), its lines of code, and what you've written so far.
+2. Under your line, faintly, the page says **Your agent is looking into it.** while a jobs session is doing kelve's jobs, or **Waiting for your agent to look into it.** while none is, in the same colours as a draft being written.
+3. Your agent answers in a fixed shape: a short answer, the ways it compared (a list, never a table, each with one thing for it and one against), the one it suggests, and where it looked.
+4. The answer lands in place, faint, under your line. Tab takes it, as with a draft; typing over it writes your own; Esc lets it go. What you take is your text, to keep or change.
+5. `?` lines never go into the skill: ↵ on any other line ends the answer, without them.
 
-The answer is kept with the debrief, in kelve's store.
+What's asked, and what it's about, is kept in kelve's store, with the question it was asked on.
 
 It answers in markdown too, in a fixed shape:
 
@@ -249,17 +249,15 @@ It answers in markdown too, in a fixed shape:
 Retry **429** too. It means the server is busy, not that the request
 is wrong, and it usually says when to come back.
 
-| Option | For | Against |
-|---|---|---|
-| Leave 429 alone | Nothing to change | A busy server stops the download |
-| **Retry 429, as Retry-After says** | Does what the server asked | A few more lines |
+- Leave 429 alone: nothing to change, but a busy server stops the download.
+- **Retry 429, as Retry-After says**: does what the server asked, for a few more lines.
 
 **It suggests** retrying 429, waiting at least as long as `Retry-After`.
 
 Sources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585), [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)
 ````
 
-kelve renders it under the question, with **Start from what I'd do**, **Hide this** and **Take it away**.
+kelve leaves out its heading, and shows the rest as it'll read.
 
 #### Explain
 

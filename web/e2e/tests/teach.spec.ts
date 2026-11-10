@@ -4,12 +4,12 @@
 // asked for by itself; One more is the next question, never a list; Esc lets
 // a question go and stops; going deeper in a skill is the same page; a part
 // left hanging gets one question under it, whose answer is its next
-// paragraph; and someone new starts their first skill from their latest
-// work. The stand-in agent writes the debriefs, as kelve asks
+// paragraph; a `?` line asks the agent, and what it finds lands faint under
+// it; and someone new starts their first skill from their latest work. The stand-in agent writes the debriefs, as kelve asks
 // (e2e/debriefs.ts).
 
 import { expect, type Page, test } from '@playwright/test'
-import { debriefed, freshWords } from '../debriefs'
+import { debriefed, freshWords, researched } from '../debriefs'
 import { agent } from '../agent'
 import { startKelve } from '../stack'
 import { ledger, secret, signIn, world } from '../world'
@@ -104,6 +104,57 @@ test('Esc on a first question lets it go, offers the next if there is one, and E
   // Esc again is home.
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)
+})
+
+test('a ? line asks your agent: it says it’s looking, what it finds lands faint under the line, Tab takes it, and the question stays out of the skill', async ({ page }) => {
+  const words = freshWords()
+  const { id } = await debriefed(unique('Retries, looked into'), undefined, words)
+  await signIn(page)
+  await onlyThisWaiting(page, id)
+  await page.goto(`/#/q/${id}`)
+  const looks = () => page.request.get(`/api/q/${id}`).then(async (r) => {
+    const { question } = (await r.json()) as { question: { debrief: number; key: string } }
+    return (await (await page.request.get(`/api/teach/research?debrief=${question.debrief}&key=${encodeURIComponent(question.key)}`)).json()) as Array<{ question: string }>
+  })
+
+  // ↵ on a `?` line asks, rather than ending the answer; the line under it says so, faintly.
+  await answerOf(page).click()
+  await page.keyboard.type('By hand.')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('? is 5 tries too many')
+  await page.keyboard.press('Enter')
+  const said = page.locator('.qp-a .wr-said')
+  await expect(said).toHaveText(/^(Your agent is looking into it\.|Waiting for your agent to look into it\.)$/)
+  await expect(page.locator('.qp-part')).toHaveCount(0)
+  // Esc lets it go: the question stays, and nothing waits for your agent.
+  await page.keyboard.press('Escape')
+  await expect(said).toHaveCount(0)
+  await expect(page.locator('.qp-qq')).toBeVisible()
+  expect(await looks()).toEqual([])
+
+  // Asked on the line under, what the agent finds lands there, faint, with its sources, never a table.
+  await page.keyboard.type('? does a crate retry 429')
+  await page.keyboard.press('Enter')
+  await expect(said).toBeVisible()
+  await researched(id, 0, '#### What your agent found\n\nA crate retries **429** only if you ask it to.\n\n- **By hand**: no dependency, but more to look after.\n- A crate: less code, but a dependency.\n\n**It suggests** keeping it by hand.\n\nSources: [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585)\n')
+  const found = page.locator('.qp-a .wr-found')
+  await expect(found).toContainText('A crate retries 429 only if you ask it to.')
+  await expect(found).toContainText('Sources: RFC 6585')
+  await expect(found.locator('table')).toHaveCount(0)
+  await expect(said).toHaveCount(0)
+
+  // Tab takes it, in place; ↵ makes the answer a part, without the `?` lines.
+  await page.keyboard.press('Tab')
+  await expect(found).toHaveCount(0)
+  await expect(answerOf(page)).toContainText('It suggests keeping it by hand.')
+  await page.keyboard.press('Enter')
+  const part = page.locator('.qp-part')
+  await expect(part.locator('.qp-body')).toContainText('A crate retries 429 only if you ask it to.')
+  await expect(part.locator('.qp-body')).not.toContainText('does a crate retry')
+  const skill = (await (await page.request.get('/api/skills/rust')).json()) as { markdown: string }
+  expect(skill.markdown).toContain('By hand.')
+  expect(skill.markdown).not.toContain('? does a crate retry 429')
+  expect(skill.markdown).not.toContain('? is 5 tries too many')
 })
 
 test('going deeper is the same page: your own words, and one question under a part left hanging', async ({ page }) => {

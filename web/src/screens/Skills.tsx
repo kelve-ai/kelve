@@ -11,12 +11,15 @@
 
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import type { Extension } from '@codemirror/state'
 import { ApiError, post } from '../api/client'
 import type { CheckRun, PartAskView, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
+import { exampleAskAnswer } from '../example/skills'
 import { Wait } from './SkillsWait'
 import { hrefOf, type Route } from '../routes'
 import { Btn, NOT_A_LOGIN, Toast } from '../ui/kit'
 import { Markdown } from '../ui/markdown'
+import { Looks, useResearch } from '../ui/Research'
 import { Writer, type WriterHandle } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 import { JobsNow } from '../ui/AsTheyCome'
@@ -250,64 +253,92 @@ function placeNotes(view: ReturnType<WriterHandle['view']>, margin: HTMLElement 
 /**
  * The one question under a part (board PartHintsAsk): kelve's question in
  * italics, never saved, and the agent's draft faint under it. Tab takes the
- * draft, typing writes your own, ↵ ends it and Esc lets the question go.
+ * draft, typing writes your own, ↵ ends it and Esc lets the question go. A
+ * line that starts with `?` asks your agent, as on the question page, and
+ * what it finds lands faint under it (ui/Research.tsx).
  */
-function PartAsk({ ask, onAnswer, onDismiss }: { ask: PartAskView; onAnswer: (text: string) => Promise<void>; onDismiss: () => Promise<void> }) {
-  const [text, setText] = useState('')
+function PartAsk({ ask, example, onAnswer, onDismiss }: { ask: PartAskView; example?: boolean; onAnswer: (text: string) => Promise<void>; onDismiss: () => Promise<void> }) {
+  const start = useMemo(() => (example ? exampleAskAnswer() : null), [example])
+  const [text, setText] = useState(start?.text ?? '')
   const [taken, setTaken] = useState(false)
   const [busy, setBusy] = useState(false)
-  const box = useRef<HTMLTextAreaElement>(null)
-  const fit = () => {
-    const t = box.current
-    if (!t) return
-    t.style.height = 'auto'
-    t.style.height = `${t.scrollHeight}px`
-  }
-  useLayoutEffect(fit, [text])
+  const research = useResearch({ part: ask.id }, example, start?.looks)
+  const writer = useRef<WriterHandle>(null)
+  const [ready, setReady] = useState(false)
+  const [slots, setSlots] = useState<Record<number, HTMLElement>>({})
+  const parts = useRef<typeof import('../ui/writerParts') | null>(null)
   const go = async (what: () => Promise<void>) => {
     if (busy) return
     setBusy(true)
-    box.current?.blur()
+    writer.current?.view()?.contentDOM.blur()
     try {
       await what()
     } finally {
       setBusy(false)
     }
   }
+  const onLooks = (v: NonNullable<ReturnType<WriterHandle['view']>>) => {
+    const found = parts.current?.lookSlots(v) ?? {}
+    setSlots((was) => (Object.keys(found).length === Object.keys(was).length && Object.entries(found).every(([k, el]) => was[Number(k)] === el) ? was : found))
+  }
+  const latest = useRef({
+    draft: ask.draft, text, taken, busy,
+    onEnd: (t: string) => void go(() => onAnswer(t)),
+    onLetGo: () => void go(onDismiss),
+    onAsk: (q: string) => research.ask(q, writer.current?.value() ?? text),
+    onForget: research.forget,
+    onLooks,
+  })
+  latest.current = {
+    draft: ask.draft, text, taken, busy,
+    onEnd: (t: string) => void go(() => onAnswer(t)),
+    onLetGo: () => void go(onDismiss),
+    onAsk: (q: string) => research.ask(q, writer.current?.value() ?? text),
+    onForget: research.forget,
+    onLooks,
+  }
+  // Its keys come with the editor, which the skill's own page has fetched already.
+  const [keys, setKeys] = useState<Extension | null>(null)
+  useEffect(() => {
+    let on = true
+    void import('../ui/writerParts').then((m) => {
+      if (!on) return
+      parts.current = m
+      setKeys(m.answerKeys(() => latest.current, () => setTaken(true), false))
+    })
+    return () => {
+      on = false
+    }
+  }, [])
+  const looks = research.looks
+  useEffect(() => {
+    const v = writer.current?.view()
+    if (!v || !parts.current) return
+    parts.current.showLooks(v, looks.map((r) => ({ id: r.id, question: r.question, found: r.found })))
+  }, [looks, ready])
   const ink = !text ? '' : taken && text === ask.draft ? ' taken' : ' mine'
   return (
     <div className="sk-qa">
       <p className="sk-q">{ask.question}</p>
       {!ask.draft && !text && <p className={`sk-coming ${ask.drafting ? 'drafting' : 'waiting'}`}>{ask.drafting ? 'Your agent is drafting an answer.' : 'Waiting for your agent to draft an answer.'}</p>}
-      <div className={`sk-a${ink}${!text && ask.draft ? ' drafted' : ''}`}>
+      <div className={`sk-a${ink}${busy ? ' busy' : ''}${!text && ask.draft ? ' drafted' : ''}`}>
         {!text && ask.draft && <div className="sk-draft" aria-hidden="true"><Markdown text={ask.draft} size="small" /></div>}
-        <textarea
-          ref={box}
-          rows={1}
-          value={text}
-          aria-label={ask.question}
-          spellCheck
-          disabled={busy}
-          {...NOT_A_LOGIN}
-          onChange={(e) => {
-            setText(e.target.value)
-            if (!e.target.value) setTaken(false)
+        {keys && <Writer
+          ref={writer}
+          value={start?.text ?? ''}
+          placeholder=""
+          label={ask.question}
+          extensions={keys}
+          onLayout={() => setReady(true)}
+          onChange={(t) => {
+            setText(t)
+            if (!t) setTaken(false)
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Tab' && !text && ask.draft) {
-              e.preventDefault()
-              setText(ask.draft)
-              setTaken(true)
-            } else if (e.key === 'Enter' && !e.shiftKey && !(text.split(/^\s*```/m).length % 2 === 0)) {
-              e.preventDefault()
-              if (text.trim()) void go(() => onAnswer(text))
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              e.stopPropagation()
-              void go(onDismiss)
-            }
-          }}
-        />
+        />}
+        <Looks slots={slots} looks={looks} onDrawn={() => {
+          const v = writer.current?.view()
+          if (v) parts.current?.sizeLooks(v)
+        }} />
         <span className="sk-ks" aria-hidden="true">{!text && ask.draft ? <kbd>Tab</kbd> : <kbd>↵</kbd>}<kbd>Esc</kbd></span>
       </div>
     </div>
@@ -609,7 +640,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
           const ask = part.ask
           const slot = ask && !answeredHere.includes(ask.id) ? slots[ask.id] : undefined
           return ask && slot ? createPortal(
-            <PartAsk ask={ask} onAnswer={(w) => answerAsk(part, ask, 'answer', w)} onDismiss={() => answerAsk(part, ask, 'dismiss')} />,
+            <PartAsk ask={ask} example={example} onAnswer={(w) => answerAsk(part, ask, 'answer', w)} onDismiss={() => answerAsk(part, ask, 'dismiss')} />,
             slot,
             `ask${ask.id}`,
           ) : null

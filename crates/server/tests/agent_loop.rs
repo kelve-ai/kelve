@@ -434,28 +434,30 @@ async fn research_and_explanations_are_asked_and_kept() {
     let app = common::kelve(None).await;
     let opened = show(&app, &dir, "worktree", json!({})).await;
     let id = debriefed(&app, &opened).await;
-    let decision = {
-        let mut conn = app.db.acquire().await.unwrap();
-        kelve_store::debriefs::decisions(&mut conn, id)
-            .await
-            .unwrap()[0]
-            .id
-    };
-    let research =
-        kelve_server::agent_loop::research::ask_for(&app, decision, "Is 5 tries too many?")
-            .await
-            .unwrap();
-    // Looking into a choice in how it went about the work is given its why.
-    let choice = {
-        let mut conn = app.db.acquire().await.unwrap();
-        kelve_store::debriefs::decisions(&mut conn, id)
-            .await
-            .unwrap()[1]
-            .id
-    };
-    kelve_server::agent_loop::research::ask_for(&app, choice, "Is a crate better?")
+    // A `?` line, as the work's question is answered: research on the
+    // choice it's about, with its why, its lines and what was written.
+    let q = kelve_server::teach::handed_over(&app, id)
         .await
-        .unwrap();
+        .unwrap()
+        .question
+        .expect("the work's question");
+    let at: kelve_server::agent_loop::research::AtIn =
+        serde_json::from_value(json!({ "debrief": q.debrief, "key": q.key })).unwrap();
+    let asked = kelve_server::agent_loop::research::ask_for(
+        &app,
+        &serde_json::from_value(json!({
+            "debrief": q.debrief, "key": q.key,
+            "question": "? Is a crate better?", "written": "By hand.\n? Is a crate better?",
+        }))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(asked.question, "Is a crate better?");
+    assert!(
+        asked.found.is_none() && !asked.looking,
+        "no jobs session: it waits"
+    );
     let explanation = kelve_server::agent_loop::explain::ask_for(&app, id, "Exponential backoff")
         .await
         .unwrap();
@@ -464,14 +466,13 @@ async fn research_and_explanations_are_asked_and_kept() {
         .await
         .unwrap();
     let given = work(&app, |job| match job.kind.as_str() {
-        "research" if job.material["question"].as_str().unwrap().contains("Is a crate better?") => {
-            assert!(job.material["decision"].as_str().unwrap().contains("no new dependency"));
-            json!({ "research": "#### What your agent found\n\nA few lines are fine here.\n\n- **By hand**: no dependency, but more to look after.\n- A crate: less code, but a dependency.\n\n**It suggests** keeping it by hand.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
-        }
         "research" => {
-            assert!(job.material["question"].as_str().unwrap().contains("Is 5 tries too many?"));
+            assert!(job.material["question"].as_str().unwrap().contains("Is a crate better?"));
+            assert!(job.material["decision"].as_str().unwrap().contains("no new dependency"));
             assert!(job.material["lines"].as_str().unwrap().contains("with_retries"));
-            json!({ "research": "#### What your agent found\n\nFive is right for a minute of waiting.\n\n- **Keep 5**: covers a minute, but slower to fail.\n- Use 3: fails sooner, but misses longer outages.\n\n**It suggests** keeping 5 tries.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
+            let written = job.material["written"].as_str().unwrap();
+            assert!(written.contains("By hand.") && !written.contains("? Is"), "{written}");
+            json!({ "research": "#### What your agent found\n\nA few lines are fine here.\n\n- **By hand**: no dependency, but more to look after.\n- A crate: less code, but a dependency.\n\n**It suggests** keeping it by hand.\n\nSources: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)\n" })
         }
         "explain" if job.material["idea"] == "Jitter" => {
             assert!(job.material["lines"].as_str().unwrap().contains("--- src/retry.rs"));
@@ -484,14 +485,30 @@ async fn research_and_explanations_are_asked_and_kept() {
         other => panic!("a {other} job"),
     })
     .await;
-    assert_eq!(given.len(), 4);
-    let mut conn = app.db.acquire().await.unwrap();
-    let r = kelve_store::agent_loop::research(&mut conn, research)
+    assert_eq!(given.len(), 3);
+    // What it found lands under the line, without its heading; let go, it's gone.
+    let found = kelve_server::agent_loop::research::at(&app, &at)
         .await
-        .unwrap()
         .unwrap();
-    assert_eq!(r.state, "ready");
-    assert!(r.answer.unwrap().contains("It suggests"));
+    let found = found[0].found.as_deref().expect("found");
+    assert!(
+        found.starts_with("A few lines") && found.contains("It suggests"),
+        "{found}"
+    );
+    kelve_server::agent_loop::research::forget(
+        &app,
+        &serde_json::from_value(json!({ "debrief": q.debrief, "key": q.key, "id": asked.id }))
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert!(
+        kelve_server::agent_loop::research::at(&app, &at)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let mut conn = app.db.acquire().await.unwrap();
     let e = kelve_store::agent_loop::explanation(&mut conn, explanation)
         .await
         .unwrap()

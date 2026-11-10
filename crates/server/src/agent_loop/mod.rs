@@ -4,8 +4,8 @@
 //! - As the agent hands work over, kelve decides whether it's worth a
 //!   debrief, and asks for one at once, while the agent remembers why
 //!   (`debrief`). One piece of work has one debrief till it's sent.
-//! - From a debrief, the person can ask for research on a decision
-//!   (`research`), or an explanation of an idea (`explain`).
+//! - As they answer a question, the person can ask their agent something
+//!   with a `?` line (`research`); and an idea can be explained (`explain`).
 //! - What the person corrects while the agent works, what they change after
 //!   it hands over, and what they send from a debrief, become parts of
 //!   their skills (`learn`), written into the files in place, and undone
