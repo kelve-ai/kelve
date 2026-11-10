@@ -915,6 +915,10 @@ pub async fn answer(app: &Shared, a: &AnswerIn) -> ApiResult<AnsweredView> {
 /// check's own way in (`skill_checks::start`): or why it can't start, in a
 /// sentence.
 pub async fn start_check(app: &Shared, root: &str, name: &str, heading: &str) -> Option<String> {
+    // How you work isn't checked: there's nothing to start, or to say of it.
+    if crate::how_you_work::is(root, name) {
+        return None;
+    }
     let id = match files::sync(app, root, name).await {
         Ok(Some(id)) => id,
         Ok(None) => return None,

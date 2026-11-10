@@ -4,6 +4,9 @@
 
 import type { CheckProgress, CheckRun, CheckVerdict, PartCheck, PartVerdict } from '../api/types'
 
+/** Whether a skill, by name, is How you work, kept as `everywhere`: it's never checked, so its parts show no state, and it can't be scored. */
+export const neverChecked = (skill: string) => skill === 'everywhere'
+
 /** Each verdict's state colour, as kelve's core gives it: holds, a grey finding, not, or waiting. */
 export const VERDICT_COLOUR: Record<CheckVerdict, 'holds' | 'finding' | 'not' | 'waiting'> = {
   changes: 'holds',

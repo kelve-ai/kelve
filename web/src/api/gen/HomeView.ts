@@ -32,6 +32,12 @@ next: HomeNext | null,
  */
 tracks: Array<SkillTrack>, 
 /**
+ * Where each of `tracks` opens, in their order: the skill's questions,
+ * `teach/rust`, when one waits or the skill isn't written yet; else
+ * the skill, `skills/rust`.
+ */
+trackTo: Array<string>, 
+/**
  * The person's other skills, by name, for one quiet line that opens
  * Your agent: "Also SQL, Python".
  */

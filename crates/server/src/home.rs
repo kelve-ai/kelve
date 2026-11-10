@@ -165,8 +165,8 @@ const MOST_TRACKS: usize = 3;
 /// The skills with verified tasks closest to a score, up to three, as Your
 /// agent tracks them (`your_agent::tracks`): a scored one is past it, so
 /// counts as there; then the ones worked on last. The person's other skills,
-/// by title, the latest first.
-async fn tracks(app: &Shared) -> ApiResult<(Vec<SkillTrack>, Vec<String>)> {
+/// by title, the latest first. And the skills written so far, by name.
+async fn tracks(app: &Shared) -> ApiResult<(Vec<SkillTrack>, Vec<String>, Vec<String>)> {
     let all = crate::your_agent::tracks(app).await?;
     let worked = {
         let mut conn = app.db.acquire().await?;
@@ -188,15 +188,10 @@ async fn tracks(app: &Shared) -> ApiResult<(Vec<SkillTrack>, Vec<String>)> {
     let mut shown: Vec<SkillTrack> = all.iter().filter(|t| t.work.is_some()).cloned().collect();
     shown.sort_by_key(|t| (std::cmp::Reverse(near(t)), latest(t)));
     shown.truncate(MOST_TRACKS);
-    // What holds everywhere isn't a skill to name beside the others.
-    let everywhere = |t: &SkillTrack| {
-        worked
-            .iter()
-            .any(|w| w.name == t.skill && w.work == "everywhere")
-    };
+    // How you work isn't among them: it has no track (`your_agent::tracks`).
     let mut others: Vec<&SkillTrack> = all
         .iter()
-        .filter(|t| !shown.iter().any(|k| k.skill == t.skill) && !everywhere(t))
+        .filter(|t| !shown.iter().any(|k| k.skill == t.skill))
         .collect();
     others.sort_by_key(|t| latest(t));
     let mut also: Vec<String> = Vec::new();
@@ -205,7 +200,12 @@ async fn tracks(app: &Shared) -> ApiResult<(Vec<SkillTrack>, Vec<String>)> {
             also.push(t.title.clone());
         }
     }
-    Ok((shown, also))
+    let written = worked
+        .into_iter()
+        .filter(|w| w.root.is_empty())
+        .map(|w| w.name)
+        .collect();
+    Ok((shown, also, written))
 }
 
 /// Home, as it is now.
@@ -213,7 +213,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     let now = Utc::now().timestamp_millis();
     let since = now - DAYS * 24 * 60 * 60 * 1000;
     let first_run = crate::first_run::view(app).await?;
-    let (tracks, also) = tracks(app).await?;
+    let (tracks, also, written) = tracks(app).await?;
     let mut conn = app.db.acquire().await?;
     // Working: from what its hook saw, session by session (`working`).
     let working = crate::working::now(&mut conn).await?.working;
@@ -471,16 +471,44 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     drop(conn);
     let (teach, _) = crate::teach::home(app).await?;
     let mut conn = app.db.acquire().await?;
+    // How you work's are last (`core::questions`), so they're the top line
+    // only when no other skill has a question waiting.
     if let Some(t) = teach.first() {
+        let how = crate::how_you_work::is("", &t.skill.name);
         nexts.push(make(
             format!("teach:{}:{}", t.skill.name, t.first),
             HomeAskKind::Teach,
-            format!("Teach {}", t.skill.title),
-            "Questions from your work, best first.".into(),
-            &format!("Open {}’s questions", t.skill.title),
+            if how {
+                "Teach your agent how you work".into()
+            } else {
+                format!("Teach {}", t.skill.title)
+            },
+            if how {
+                "Questions from what you corrected, best first.".into()
+            } else {
+                "Questions from your work, best first.".into()
+            },
+            &if how {
+                "Open its questions".to_string()
+            } else {
+                format!("Open {}’s questions", t.skill.title)
+            },
             &format!("teach/{}", t.skill.name),
         ));
     }
+
+    // A track opens its skill's questions when one waits, or there's no
+    // skill to open yet, where the page says nothing waits; else the skill.
+    let track_to = tracks
+        .iter()
+        .map(|t| {
+            if teach.iter().any(|w| w.skill.name == t.skill) || !written.contains(&t.skill) {
+                format!("teach/{}", t.skill)
+            } else {
+                format!("skills/{}", t.skill)
+            }
+        })
+        .collect();
 
     nexts.extend(quiet);
     let next = nexts
@@ -630,6 +658,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         moving,
         next,
         tracks,
+        track_to,
         also,
         days,
         first_run: first_run.filter(|f| !f.answered),

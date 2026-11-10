@@ -6,7 +6,7 @@
    result arrives, a track fills. */
 
 /* A key, as the boards draw one: a small cap beside what it does. */
-:is(.hm-go, .meet-go, .fx) kbd { font: 400 11.5px/17px var(--mono); color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+:is(.hm-go, .meet-go, .fx, .hm-trk) kbd { font: 400 11.5px/17px var(--mono); color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- home */
 .hm { max-width: 860px; margin: 0 auto; padding: 44px 40px 160px; display: flex; flex-direction: column; }
@@ -38,7 +38,14 @@
 /* Up to three tracks, the closest to a score first, with room, and the rest in a line. */
 .hm-tracks { display: flex; flex-wrap: wrap; gap: 16px 56px; margin: 34px 0 0; padding: 22px 0 0; border-top: 1px solid var(--rule); }
 .hm-trk { display: flex; flex-direction: column; gap: 8px; min-width: 200px; margin: 0; }
+/* A track opens its skill's questions: its name underlines, as the top line's way on does. */
+a.hm-trk { text-decoration: none; border-radius: 6px; }
+a.hm-trk:hover { text-decoration: none; }
+a.hm-trk:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
 .hm-tn { display: flex; align-items: center; gap: 14px; font-size: 16px; line-height: 21px; font-weight: 650; color: var(--ink); }
+.hm-tn b { font-weight: inherit; text-decoration: underline 1.5px transparent; text-underline-offset: 4px; transition: text-decoration-color 0.15s ease; }
+a.hm-trk:hover .hm-tn b, a.hm-trk:focus-visible .hm-tn b { text-decoration-color: var(--accent); }
+.hm-tn kbd { margin-left: -4px; }
 .hm-bar { display: inline-flex; gap: 4px; }
 .hm-bar i { display: block; width: 30px; height: 6px; border-radius: 3px; background: var(--rule); background-image: linear-gradient(var(--state-holds), var(--state-holds)); background-repeat: no-repeat; background-size: 0 100%; }
 /* A part that holds fills its bar from the left, one after another. */
@@ -105,8 +112,6 @@
 /* Where you do one thing: no header, only the way home, quietly. */
 .fx { height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 40px; font-size: 14px; color: var(--quiet); }
 .fx a { color: var(--soft); font-weight: 500; text-decoration: none; border-radius: 6px; }
-.fx-let { display: none; margin-left: 14px; color: var(--quiet); }
-body[data-asking] .fx-let { display: inline; }
 .fx a:hover { color: var(--ink); text-decoration: none; }
 .fx a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .fx kbd { margin: 0; }
@@ -168,7 +173,7 @@ body[data-asking] .fx-let { display: inline; }
   .hm-tracks { gap: 14px 32px; margin-top: 26px; }
   .hm-next { margin: 32px 0 28px; }
   .hm-hn { font-size: 26px; line-height: 32px; }
-  .hm-go kbd { display: none; }
+  .hm-go kbd, .hm-trk kbd { display: none; }
   .hm-hs { font-size: 16px; line-height: 25px; }
   .hm-rsq { vertical-align: 3px; margin-left: 10px; }
   /* A phone has no room for one line: they wrap, the command kept whole. */

@@ -1,7 +1,9 @@
 // Home (board LoopHome): where you see your progress. Your agent, with the
 // jobs session's one line under its name (board JobsSessionLine) and nothing
 // else beside it; the skills closest to a verified score as tracks, up to
-// three, the rest on one quiet line that opens Your agent; the top line, which only
+// three, each opening its skill's questions, by a click or its key, 1, 2 or
+// 3, or the skill when nothing waits to be asked in it; the rest on one
+// quiet line that opens Your agent; the top line, which only
 // tells and opens, ending with what ↵ does; then what happened, a day at a
 // time, each line with its pixel icon. Nothing is edited or done here.
 
@@ -74,7 +76,7 @@ export function Home({ example }: { example?: boolean }) {
 
       {(home.tracks.length > 0 || home.also.length > 0) && (
         <section className="hm-tracks" aria-label="Your skills">
-          {home.tracks.map((t) => <Track key={t.skill} t={t} />)}
+          {home.tracks.map((t, i) => <Track key={t.skill} t={t} n={i + 1} to={hrefOf(home.trackTo[i] ?? `skills/${t.skill}`, example)} />)}
           {home.also.length > 0 && (
             <p className="hm-trk also"><a href={hrefOf('agent', example)}>Also {and(home.also)}</a></p>
           )}
@@ -111,19 +113,29 @@ export function Home({ example }: { example?: boolean }) {
   )
 }
 
-/** A skill's way to a verified score: its parts that hold, of the three a score needs. */
-function Track({ t }: { t: SkillTrack }) {
+/** A skill's way to a verified score: its parts that hold, of the three a score needs. It opens the skill's questions, or the skill when none waits, by a click or its key, said quietly beside it. */
+function Track({ t, n, to }: { t: SkillTrack; n: number; to: string }) {
   const scored = t.score != null
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== String(n) || !homeKey(e)) return
+      e.preventDefault()
+      location.hash = to
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [n, to])
   return (
-    <div className="hm-trk">
+    <a className="hm-trk" href={to} aria-keyshortcuts={String(n)}>
       <span className="hm-tn">
-        {t.title}
+        <b>{t.title}</b>
         <span className="hm-bar" role="img" aria-label={scored ? `Verified, ${t.score}` : `${Math.min(t.holds, t.needs)} of ${t.needs} parts hold`}>
           {Array.from({ length: t.needs }, (_, i) => <i key={i} className={scored || i < t.holds ? 'h' : ''} style={{ animationDelay: `${0.3 + 0.14 * i}s` }} />)}
         </span>
+        <Key k={String(n)} />
       </span>
       <span className="hm-tw">{scored ? `Verified: ${t.score}.` : t.line}</span>
-    </div>
+    </a>
   )
 }
 

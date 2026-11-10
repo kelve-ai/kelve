@@ -588,8 +588,21 @@ async fn the_page_shows_what_it_knows_and_how_it_fits_you() {
     drop(conn);
 
     let page = k.json("GET", "/api/your-agent", None).await;
-    assert_eq!(page["knows"][0]["title"], "Everywhere", "everywhere first");
+    assert_eq!(
+        page["knows"][0]["title"], "How you work",
+        "how you work first"
+    );
     assert_eq!(page["knows"][0]["parts"], json!(["notChecked"]));
+    // It has no track: it can't be scored.
+    assert!(
+        page["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["skill"] != "everywhere"),
+        "{}",
+        page["tracks"]
+    );
     assert_eq!(page["knows"][1]["name"], "rust");
     assert_eq!(page["knows"][1]["title"], "Rust");
     assert_eq!(page["knows"][1]["kind"], "like");

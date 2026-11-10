@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::md;
+use crate::skills::WorkKind;
 use crate::text::re;
 
 /// What the front matter's `kelve:` says of a debrief in this format.
@@ -1141,6 +1142,31 @@ fn decision(
                 ));
             }
         }
+        // How you work is filled only from what the person corrected: a
+        // choice of the agent's own goes in a skill for a kind of work,
+        // named, or the one its lines are in.
+        if approach && from == Some(Origin::Own) {
+            let named = skill.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            // With none named, its first file's kind of work, as kelve
+            // places it.
+            let into = named.unwrap_or_else(|| {
+                lines
+                    .first()
+                    .and_then(|l| crate::skills::work::kind_of(&l.path))
+                    .unwrap_or(WorkKind::Everywhere)
+                    .name()
+            });
+            if WorkKind::how_you_work(into) {
+                problems.push(match named {
+                    Some(s) => format!(
+                        "{name} is your own call, and says `skill: {s}`. That skill is how the person works, and takes only what they corrected (`from: what you said` or `from: your edit`). Name the skill for the kind of work it's a practice in, such as the language's; or, for one they don't have yet, add `- about:` with what it's for, starting “Use when”."
+                    ),
+                    None => format!(
+                        "{name} is your own call, in files of no kind of work kelve has a skill for, so its answer would have nowhere to go. Add `- skill:` with the skill for the kind of work it's a practice in; for one the person doesn't have yet, add `- about:` too, with what it's for, starting “Use when”."
+                    ),
+                });
+            }
+        }
         if let (Some(s), Some(_)) = (&skill, &about) {
             if let Some(p) = crate::skills::name_problem(s) {
                 problems.push(format!("{name}'s new skill, `{s}`: {p}"));
@@ -2075,6 +2101,65 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
             given_problems(&none, &given)
                 .iter()
                 .any(|p| p.contains("`skill: tests`, which isn't one of the skills given"))
+        );
+    }
+
+    #[test]
+    fn how_you_work_is_named_only_on_what_the_person_corrected() {
+        let rust = ["rust".to_string(), "everywhere".to_string()];
+        let given = Given {
+            skills: Some(&rust),
+            ..Given::default()
+        };
+        // The agent's own call can't go there.
+        let own = CHOICE.replace("- skill: rust", "- skill: everywhere");
+        let found = given_problems(&own, &given);
+        assert!(
+            found.iter().any(
+                |p| p.contains("is your own call, and says `skill: everywhere`")
+                    && p.contains("takes only what they corrected")
+            ),
+            "{found:?}"
+        );
+        // What the person said, or changed after, can.
+        for from in ["what you said", "your edit"] {
+            let theirs = own.replace(
+                "- lines: a.rs 1-2\n- could have",
+                &format!("- from: {from}\n- lines: a.rs 1-2\n- could have"),
+            );
+            let d = read_given(&theirs, &choice_change(), &given).expect(from);
+            assert_eq!(d.approach[0].skill.as_deref(), Some("everywhere"));
+        }
+        // Its own call in a file of no kind of work, with no skill named,
+        // would land there too: it's sent back to name one.
+        let nowhere = CHOICE
+            .replace("a.rs", "notes.xyz")
+            .replace("- skill: rust\n", "");
+        let change = vec![Changed {
+            path: "notes.xyz".into(),
+            ranges: vec![Range::new(1, 9)],
+        }];
+        let found = read_given(&nowhere, &change, &given).unwrap_err();
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("in files of no kind of work kelve has a skill for")),
+            "{found:?}"
+        );
+        // Named for the kind of work it's a practice in, it's taken.
+        let named = nowhere.replace(
+            "- ask:",
+            "- skill: notes\n- about: Use when writing notes.\n- ask:",
+        );
+        assert!(read_given(&named, &change, &given).is_ok());
+        // With none named, in a file of a kind kelve knows, it goes there.
+        assert!(
+            read_given(
+                &CHOICE.replace("- skill: rust\n", ""),
+                &choice_change(),
+                &given
+            )
+            .is_ok()
         );
     }
 

@@ -11,7 +11,8 @@
 // session, `?as=found` what it found, faint, `?as=found-taken` taken with
 // Tab, and `?as=asked-found` under a part. `#/example/teach/rust` is going
 // deeper in Rust, with `?as=taken`, `?as=part`, `?as=more`, `?as=found`,
-// `?as=stopped` and `?as=empty`, nothing to ask in it. What's done in them changes only the page.
+// `?as=stopped` and `?as=empty`, nothing to ask in it. `#/example/teach/everywhere` goes deeper in
+// How you work, and `?as=part` is its answer, which is never checked. What's done in them changes only the page.
 
 import type { AnsweredView, CheckVerdict, DebriefChangeView, PartAskView, QuestionPage, QuestionView, ResearchAskView } from '../api/types'
 import { VERDICT_WORDS } from '../ui/partWords'
@@ -77,13 +78,26 @@ const BLOCKING = (): QuestionView => ({
   heading: 'Blocking file work in spawn_blocking', section: 'howYouLikeIt', firstSkill: false,
 })
 
+/** How you work, kept as `everywhere`: only what you corrected goes in it, and it's never checked. */
+const HOW = { name: 'everywhere', title: 'How you work', new: false }
+
+/** Going deeper in How you work: a correction about how to work itself. */
+const ASK_FIRST = (): QuestionView => ({
+  debrief: 10, key: 'approach:Ask before going further', skill: HOW, file: 'everywhere/SKILL.md', from: 'corrected',
+  work: 'the retry module', project: 'fetch', at: at('09:30', 1), recurs: 1,
+  context: 'I rewrote the whole retry module while I was fixing one wait. You stopped me and said to ask first.',
+  question: 'When should I stop and ask before changing more than I was asked to?',
+  draft: 'Ask before changing anything I didn’t ask for, however small it looks.',
+  heading: 'Ask before going further', section: 'howYouLikeIt', firstSkill: false,
+})
+
 export type ExampleLoop = {
   page: QuestionPage
   /** Answered already, as `as` draws the page. */
   answered: Array<{ q: QuestionView; part: AnsweredView; taken: boolean }>
   /** One more, asked under what was answered. */
   more?: QuestionView
-  /** Let go with Esc before any was answered. */
+  /** Skipped before any was answered. */
   gone?: QuestionView[]
   /** What the page is doing: asking, offering one more, or stopped. */
   phase: 'asking' | 'more' | 'stopped'
@@ -211,6 +225,13 @@ export function exampleHandOver(as: string | null): ExampleLoop {
 
 /** The page going deeper in a skill, as `as` draws it. */
 export function exampleDeeper(skill: string, as: string | null): ExampleLoop {
+  // How you work's pile: what you corrected about how to work; answered, it's never checked.
+  if (skill === HOW.name) {
+    const ask = ASK_FIRST()
+    const page: QuestionPage = { work: null, at: null, writing: false, stopped: false, question: ask, pile: HOW.title }
+    if (as === 'part') return { page, answered: [{ q: ask, part: { ...answeredIn(ask, ask.draft), check: 'notChecked', progress: null }, taken: true }], phase: 'more', answer: null }
+    return { page, answered: [], phase: 'asking', answer: null }
+  }
   const errors = ERRORS()
   const page = (question: QuestionView | null): QuestionPage => ({ work: null, at: null, writing: false, stopped: false, question: question && { ...question, skill: { ...question.skill, name: skill, title: skill === 'rust' ? 'Rust' : question.skill.title } }, pile: skill === 'rust' ? 'Rust' : skill })
   switch (as) {

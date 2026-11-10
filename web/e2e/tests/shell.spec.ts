@@ -148,11 +148,35 @@ test('on home with nothing new, ↵ does nothing', async ({ page }) => {
   expect(new URL(page.url()).hash).toBe(was)
 })
 
+test('on home, a track opens its skill’s questions, or the skill when none waits, by a click or its key', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/home?as=many')
+  const skills = page.getByRole('region', { name: 'Your skills' })
+  // Each says its key, quietly, beside it.
+  await expect(skills.locator('.hm-trk kbd')).toHaveText(['1', '2', '3'])
+  // Rust has questions waiting: its track opens them, by a click.
+  await skills.getByRole('link', { name: /^Rust/ }).click()
+  await expect(page).toHaveURL(/#\/example\/teach\/rust$/)
+  await expect(page.locator('.qp-qq')).toBeVisible()
+  // And by its key; Esc comes back, and the question's kept.
+  await page.goto('/?example#/example/home?as=many')
+  await expect(skills).toBeVisible()
+  await page.keyboard.press('1')
+  await expect(page).toHaveURL(/#\/example\/teach\/rust$/)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/example\/home$/)
+  // Python has nothing to ask: its track opens the skill.
+  await page.goto('/?example#/example/home?as=many')
+  await expect(skills.getByRole('link', { name: /^Python/ })).toHaveAttribute('href', '#/example/skills/python')
+  await page.keyboard.press('2')
+  await expect(page).toHaveURL(/#\/example\/skills\/python$/)
+})
+
 test('on home, up to three tracks have room, and the other skills are one quiet line that opens Your agent', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/home?as=many')
   const skills = page.getByRole('region', { name: 'Your skills' })
-  await expect(skills.locator('.hm-tn')).toHaveText(['Rust', 'Python', 'TypeScript'])
+  await expect(skills.locator('.hm-tn b')).toHaveText(['Rust', 'Python', 'TypeScript'])
   await expect(skills.getByRole('img', { name: '2 of 3 parts hold' })).toBeVisible()
   await expect(skills.locator('.hm-bar i.h')).toHaveCount(3)
   await expect(skills.getByText('2 parts hold on Sonnet 5.5. 1 more for a verified score.')).toBeVisible()

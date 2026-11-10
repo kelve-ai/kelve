@@ -438,19 +438,12 @@ async fn the_persons_own_commit_is_still_learned_from() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[tokio::test]
-async fn a_debrief_brought_up_to_date_by_one_commit_keeps_the_earlier_work() {
-    let dir = repo();
-    let app = common::kelve(None).await;
-    commit(&dir, "src/audit.rs", &code("audit"), "audit");
-    let one = hand_over(&app, &dir, "main", "Kept every entry, I chose.", "s1").await;
-    let id = handed(&one).debrief.expect("a debrief");
-    commit(&dir, "src/budget.rs", &code("budget"), "budget");
-    // The same session hands over only its latest commit.
+/// The agent hands over only its latest commit in `dir`, in `session`.
+async fn hand_over_commit(app: &Shared, dir: &Path, said: &str, session: &str) -> Opened {
     let head = String::from_utf8(
         std::process::Command::new("git")
             .args(["rev-parse", "HEAD"])
-            .current_dir(&dir)
+            .current_dir(dir)
             .output()
             .unwrap()
             .stdout,
@@ -460,27 +453,48 @@ async fn a_debrief_brought_up_to_date_by_one_commit_keeps_the_earlier_work() {
         "what": "change",
         "path": dir.display().to_string(),
         "commit": head.trim(),
-        "title": "Budget",
-        "said": "A limit a month, I chose.",
+        "title": "One commit",
+        "said": said,
         "agent": "stand-in-agent",
     }))
     .unwrap();
-    let two = open(State(app.clone()), Agent, Json(asked))
+    let opened = open(State(app.clone()), Agent, Json(asked))
         .await
         .unwrap()
         .0;
     at(
-        &app,
+        app,
         MomentIn {
             what: "opened".into(),
-            session: "s1".into(),
+            session: session.into(),
             cwd: dir.display().to_string(),
-            opened: Some(two.id),
+            opened: Some(opened.id),
             ..MomentIn::default()
         },
     )
     .await;
+    opened
+}
+
+#[tokio::test]
+async fn a_debrief_brought_up_to_date_by_one_commit_keeps_the_earlier_work() {
+    let dir = repo();
+    let app = common::kelve(None).await;
+    commit(&dir, "src/audit.rs", &code("audit"), "audit");
+    let one = hand_over(&app, &dir, "main", "Kept every entry, I chose.", "s1").await;
+    let id = handed(&one).debrief.expect("a debrief");
+    // The same session hands over only its latest commit, which goes on in
+    // a file the earlier work changed: more on the same work.
+    std::fs::write(dir.join("src/budget.rs"), code("budget")).unwrap();
+    commit(
+        &dir,
+        "src/audit.rs",
+        &format!("{}{}", code("audit"), code("audited")),
+        "budget",
+    );
+    let two = hand_over_commit(&app, &dir, "A limit a month, I chose.", "s1").await;
     assert_eq!(handed(&two).debrief, Some(id));
+    assert!(handed(&two).again, "brought up to date");
     // The earlier work's files still show, and what it says of them can stay.
     for f in ["src/audit.rs", "src/budget.rs"] {
         let file = kelve_server::debriefs::diff(&app, id, f).await.unwrap();
@@ -491,6 +505,58 @@ async fn a_debrief_brought_up_to_date_by_one_commit_keeps_the_earlier_work() {
             "{f}"
         );
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn one_commit_in_other_files_is_its_own_piece_of_work_and_a_trivial_one_asks_nothing() {
+    let dir = repo();
+    let app = common::kelve(None).await;
+    commit(&dir, "src/audit.rs", &code("audit"), "audit");
+    let one = hand_over(&app, &dir, "main", "Kept every entry, I chose.", "s1").await;
+    let id = handed(&one).debrief.expect("a debrief");
+
+    // A small fix elsewhere on the same branch, with nothing to teach,
+    // handed over as its one commit: it asks nothing, and the earlier
+    // debrief isn't touched, nor said to cover it.
+    commit(
+        &dir,
+        "README.md",
+        "# Ledger\n\nIt keeps the books.\n",
+        "readme",
+    );
+    let quiet = hand_over_commit(&app, &dir, "Said what it does.", "s1").await;
+    assert!(!handed(&quiet).due, "{}", handed(&quiet).reason);
+    assert_eq!(handed(&quiet).debrief, None);
+    assert!(!handed(&quiet).again);
+
+    // Another commit, in other files, with a choice in it: a debrief of its
+    // own, never the earlier one brought up to date.
+    commit(&dir, "src/budget.rs", &code("budget"), "budget");
+    let two = hand_over_commit(&app, &dir, "A limit a month, I chose.", "s1").await;
+    let own = handed(&two).debrief.expect("its own debrief");
+    assert!(handed(&two).due);
+    assert_ne!(own, id);
+    assert!(!handed(&two).again, "a new piece of work");
+    // It's of its commit alone, and the earlier one of its own work alone.
+    let change = change_in_job(&app, &two).await;
+    assert!(change.contains("--- src/budget.rs"), "{change}");
+    assert!(!change.contains("--- src/audit.rs"), "{change}");
+    assert!(!change.contains("--- README.md"), "{change}");
+    assert!(
+        kelve_server::debriefs::diff(&app, id, "src/budget.rs")
+            .await
+            .is_err(),
+        "the earlier debrief isn't of the later commit"
+    );
+
+    // The branch handed over again is its work going on: the latest
+    // debrief not yet sent is brought up to date, and each keeps its own.
+    commit(&dir, "src/closing.rs", &code("closing"), "closing");
+    let three = hand_over(&app, &dir, "main", "Monthly, rather than weekly.", "s1").await;
+    assert_eq!(handed(&three).debrief, Some(own));
+    assert!(handed(&three).again);
+    assert_eq!(debriefs(&app).await.len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

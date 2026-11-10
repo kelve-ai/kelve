@@ -25,10 +25,15 @@ const LATELY: i64 = 50;
 /// told once.
 static TOLD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
-/// Where each session was last told, as a turn ended, to hand its work
-/// over, and its last edit then: it's told once for each piece of work,
-/// till that's handed over.
-static TOLD_DONE: LazyLock<Mutex<HashMap<String, (String, i64)>>> = LazyLock::new(Default::default);
+/// Each folder a session was told, as a turn ended, to hand its work over
+/// in, and its last edit there then: it's told once for each piece of work,
+/// till that's handed over. Every folder is kept, not only the last, so work
+/// in one, a subagent's in another worktree say, never brings back what was
+/// said of another.
+static TOLD_DONE: LazyLock<Mutex<HashMap<String, Vec<Told>>>> = LazyLock::new(Default::default);
+
+/// A folder a session was told of, and its last edit there then.
+type Told = (String, i64);
 
 /// A folder as the hook gives it, with a `~` for the home folder put right.
 pub fn at_home(path: &str) -> PathBuf {
@@ -116,24 +121,27 @@ pub async fn done(app: &Shared, session: &str) -> ApiResult<String> {
         return Ok(String::new());
     }
     // Told already of this piece of work: it's the same piece till it's
-    // handed over.
+    // handed over, whatever the session edits elsewhere meanwhile.
     let told = TOLD_DONE
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .get(session)
-        .cloned();
-    if let Some((was, at)) = told
-        && overlap(Path::new(&was), Path::new(&root))
-        && !opened_since(app, &root, at).await?
-    {
-        return Ok(String::new());
+        .cloned()
+        .unwrap_or_default();
+    for (was, at) in &told {
+        if overlap(Path::new(was), Path::new(&root)) && !opened_since(app, &root, *at).await? {
+            return Ok(String::new());
+        }
     }
     {
         let mut told = TOLD_DONE.lock().unwrap_or_else(|p| p.into_inner());
         if told.len() > 512 {
             told.clear();
         }
-        told.insert(session.to_string(), (root, edited));
+        // What was said of this folder before was of work handed over since.
+        let folders = told.entry(session.to_string()).or_default();
+        folders.retain(|(was, _)| !overlap(Path::new(was), Path::new(&root)));
+        folders.push((root, edited));
     }
     Ok(format!(
         "You've changed files and haven't handed them over in kelve. If you've finished what the person asked, hand your work over now, {HOW} If you haven't finished, say so in a line and carry on: kelve won't ask again till you've handed this work over."

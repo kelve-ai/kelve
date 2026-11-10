@@ -50,8 +50,8 @@ pub const NAMES: [&str; 7] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, SIGNAL, DRAW, Q
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
     Some(match name {
-        DEBRIEF => yours(DEBRIEF, 12, debrief()),
-        LEARN => yours(LEARN, 5, learn()),
+        DEBRIEF => yours(DEBRIEF, 13, debrief()),
+        LEARN => yours(LEARN, 6, learn()),
         RESEARCH => yours(RESEARCH, 7, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
         SIGNAL => yours(SIGNAL, 1, signal()),
@@ -171,7 +171,7 @@ I retry [timeouts and server errors only](src/fetch.rs:59-66). A 4xx means the r
   - from: `what you said` when it's about what the person corrected while you worked, `your edit` when it's about what they changed after you handed over. Leave it out for your own call.
   - lines: the file's path from the project's root, then its line ranges as the file is now (`src/fetch.rs 59-66, 70`), with more files after a semicolon. Only lines the change added or changed.
   - rests on: the ideas it uses, by their usual names, separated by commas.
-  - skill: the skill its answer would go in, by name, from those you're given. When none fits, name the skill it should start: a short name in lowercase, with hyphens (`tests`, `sql`), and add `about:` on the first question that names it.
+  - skill: the skill its answer would go in, by name, from those you're given: the one for the kind of work it's a practice in, such as the language's (`rust`), whenever the answer can be said as a practice in that kind of work, which it nearly always can. When none fits, name the skill it should start: a short name in lowercase, with hyphens (`tests`, `sql`), and add `about:` on the first question that names it. `everywhere` is the person's skill for how they work with an agent, whatever the work is, which they read as How you work: it's the last resort, only for a question with `from: what you said` or `from: your edit` that's about how to work itself (when to stop and ask, how much to change at once, what to say as you hand over) and can't be said as a practice in any kind of work. Never for your own call: kelve sends back a debrief that names it on one.
   - about: only for a skill the person doesn't have yet, and only once: on the first question that names it, as the others that go in it name it with `skill:` alone. What it's for, as one sentence starting “Use when”, with no list of what it covers (`Use when writing or changing tests.`).
   - ask: always. One short question about the habit under this case, that anyone doing this kind of work could answer for their own project in a sentence, and whose answer is a rule for next time: `How should I walk a folder?`, `Which failures are worth trying again?`, not `What do you think of dependencies?`.
   - draft: always. The answer the person would most likely give, in a sentence or two, at most 50 words, as a rule for next time: from their own words when they corrected you; else from the reason you gave. kelve shows it faint, as yours, until they take it or write their own.
@@ -201,8 +201,9 @@ fn learn() -> String {
 
 A part earns its place only when it tells an agent something it wouldn't do on its own: a default that isn't the model's, a step it skips, or a mistake it makes. Skills an agent writes from what it already believes make it worse, so add only what the person said or did, kept or changed: never what you think is good practice. Keep it general: no paths, names or values from the work it came from, and never a fix to particular lines. An example from their code is fine, shown as an example.
 
+Which skill a part goes in is about what it says, never which file was open: a rule about Rust goes in the Rust skill, and how something looks, reads or is worded goes in a skill for that (design, writing) when one is given, whatever kind of file the agent had just edited. Whenever it can be said as a practice in a kind of work, such as a language, it goes in that kind's skill. `everywhere` is the person's skill for how they work with an agent, whatever the work is, which they read as How you work: it's the last resort, only for what's about how to work itself (when to stop and ask, how much to change at once, what to say when handing over). A correction or an edit doesn't go straight into a skill: it waits in that skill's pile, for the person to keep, change or skip, so choosing the skill well is your part.
+
 Answer with:
-Which skill a part goes in is about what it says, never which file was open: how something looks, reads or is worded goes in a skill for that (design, writing) when one is given, or in everywhere, whatever kind of file the agent had just edited; a rule about Rust goes in the Rust skill. A correction or an edit doesn't go straight into a skill: it waits in that skill's pile, for the person to keep, change or skip, so choosing the skill well is your part.
 
 - additions: each a part for one of the skills given. skill: its name, exactly as given. section: howYouLikeIt for a default, steps for a step in a procedure, watchOutFor for a mistake to stop making. after: the heading of the part it belongs next to, exactly as written, or empty for the end of its section. heading: the rule itself, in a few words (\"Bad arguments exit 1, the tool's own failures exit 2\"). ask: the one question the correction or edit answers, as kelve puts it to the person, short and about the habit, never this project's names (\"How should I walk a folder?\"). body: from a correction, the person's own words, exactly as they said them, the message itself: never rewritten, shortened or improved, as kelve keeps their words as the start of the rule; from an edit, what they changed, in a line or two, with the example. A step ends with how to check it's done. evidence: what showed it, in a line, in the person's own words where you can.
 - same: where a part already says it: skill, the part's heading exactly as written, and evidence. The file doesn't change; kelve counts the evidence.

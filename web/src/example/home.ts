@@ -2,7 +2,7 @@
 // with no server (boards LoopHome, JobsSessionLine and LoopFirstRun).
 // `#/example/home?as=…` draws each state: `checking` (the default: a check
 // going, Teach Rust next), `held`, `flat`, `no-session`, `three`, `score`,
-// `many`, `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
+// `many`, `how` (only How you work has questions waiting), `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
 // after), `quiet` (a session gone quiet), `sign-in` (a check waiting for
 // Claude Code's command line to be signed in), `stopping` (a check stopped,
 // its runs ending), `attention` and `new`.
@@ -58,9 +58,14 @@ const next = (id: string, kind: HomeNext['kind'], title: string, sub: string, go
 const TEACH = next('teach:rust:3', 'teach', 'Teach Rust', 'Questions from your work, best first.', 'Open Rust’s questions', 'teach/rust')
 const HELD_NEXT = next('result:1', 'held', 'Changes what your agent does', 'Your “Walk folders with walkdir” part: with it, your agent walked folders with walkdir on 3 past tasks. Without it, on 1.', 'Open the part in Rust', 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
 
-/** Home, as the example draws it: `as` picks a state. */
+/** Home, as the example draws it: `as` picks a state. Rust has questions waiting, so its track opens them; the others open their skill. */
 export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, tracks: [track(0)], also: [], days: today(ADDED, HANDED), firstRun: null }
+  const home = drawn(as)
+  return { ...home, trackTo: home.tracks.map((t) => (t.skill === 'rust' && as !== 'how' ? 'teach/rust' : `skills/${t.skill}`)) }
+}
+
+function drawn(as: string | null): HomeView {
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, tracks: [track(0)], trackTo: [], also: [], days: today(ADDED, HANDED), firstRun: null }
   switch (as) {
     case 'held':
       return { ...base, moving: 'happy', next: HELD_NEXT, tracks: [track(1)], days: today(HELD, ADDED, HANDED) }
@@ -95,6 +100,9 @@ export function exampleHome(as: string | null): HomeView {
         ...base, state: 'attention',
         next: next('hook', 'hook', 'kelve’s hook is gone from Claude Code’s settings', 'Without it, your agent doesn’t hand its work over, so there’s nothing to ask about.', 'Open Settings', 'settings/agent'),
       }
+    case 'how':
+      // Nothing waits in a skill that can be scored: How you work's questions are the top line.
+      return { ...base, tracks: [track(1)], days: today(HELD, ADDED), next: next('teach:everywhere:1', 'teach', 'Teach your agent how you work', 'Questions from what you corrected, best first.', 'Open its questions', 'teach/everywhere') }
     case 'working':
       return { ...base, state: 'working', moving: 'work' }
     case 'new':

@@ -289,3 +289,21 @@ test('a check can be stopped, and its parts wait to be checked again', async ({ 
   await page.reload()
   await expect(page.getByRole('button', { name: 'Check Stopped' })).toBeVisible()
 })
+
+test('How you work is never checked: its page says so, with no Check and no state beside its parts', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?example#/example/skills/everywhere')
+  await expect(page.getByLabel('Title')).toHaveValue('How you work')
+  await expect(page.getByRole('note').filter({ hasText: 'kelve doesn’t check this skill, and it can’t be scored.' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Check / })).toHaveCount(0)
+  // What it was followed in, in real work, still shows: that's no check.
+  const margin = page.locator('.sk-margin')
+  await expect(margin.getByText('Followed 2 times this week')).toBeVisible()
+  await expect(margin).not.toContainText(/checked|Checking|Changes what|Waiting/)
+  // The list names it as people read it.
+  await expect(page.getByRole('navigation', { name: 'Your skills' }).getByRole('link', { name: /^How you work/ })).toBeVisible()
+  // A skill for a kind of work has its Check, and each part's state.
+  await page.goto('/?example#/example/skills/rust')
+  await expect(page.getByRole('button', { name: 'Check Rust' })).toBeVisible()
+  await expect(page.locator('.sk-margin')).toContainText('Changes what your agent does')
+})

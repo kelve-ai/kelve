@@ -33,16 +33,39 @@ pub struct Work<'a> {
     pub branch: &'a str,
     pub session: &'a str,
     pub since: i64,
+    /// A handover that's more of a debrief's work only when it changes a
+    /// file that work changed: one commit, or only what isn't committed.
+    /// None for a branch handed over whole, which is always its branch's
+    /// work going on.
+    pub shares: Option<i64>,
 }
 
-const OPEN_FOR_WORK: &str = "select d.id from debriefs d join handovers h on h.id = d.handover
+/// A debrief `d` whose work changed a file the handover `?5` changes, when
+/// one is given (`Work::shares`): its files as its debrief reads them.
+macro_rules! shares_a_file {
+    () => {
+        "(?5 is null or exists (
+          select 1 from handovers e
+            join handover_files ef on ef.handover = e.id and ef.seen = 0
+            join handover_files nf on nf.handover = ?5 and nf.path = ef.path
+           where e.debrief = d.id))"
+    };
+}
+
+/// The debrief not yet sent that a handover is more of.
+const OPEN_FOR_WORK: &str = concat!(
+    "select d.id from debriefs d join handovers h on h.id = d.handover
       where h.branch = ?2 and d.state != 'sent' and d.made_at >= ?3
         and (case when ?4 != '' and h.repo != '' then h.repo = ?4 else d.root = ?1 end)
-      order by d.made_at desc, d.id desc limit 1";
+        and ",
+    shares_a_file!(),
+    " order by d.made_at desc, d.id desc limit 1"
+);
 
 /// The debrief of a piece of work, brought up to the latest handover: the
 /// one not yet sent for the same repository and branch, begun within the
-/// working day, whichever session did the work, or a new one, after
+/// working day, whichever session did the work, which one commit is more of
+/// only when they share a file (`Work::shares`), or a new one, after
 /// `follows` when it's what's new since the person read that. Its id, and
 /// whether it's new. Bringing it up to date sets it waiting again, with its
 /// tries forgotten.
@@ -73,6 +96,7 @@ async fn debrief_for_work_in(
         .bind(work.branch)
         .bind(work.since)
         .bind(work.repo)
+        .bind(work.shares)
         .fetch_optional(&mut *conn)
         .await?;
     if let Some(id) = open {
@@ -540,30 +564,35 @@ pub async fn set_branch(conn: &mut Conn, handover: i64, branch: &str) -> Result<
 }
 
 /// The debrief not yet sent of the work on a repository's branch, begun
-/// within the working day, when there is one.
+/// within the working day, that a handover is more of, when there is one.
 pub async fn open_debrief(conn: &mut Conn, work: &Work<'_>) -> Result<Option<i64>> {
     Ok(sqlx::query_scalar(OPEN_FOR_WORK)
         .bind(work.root)
         .bind(work.branch)
         .bind(work.since)
         .bind(work.repo)
+        .bind(work.shares)
         .fetch_optional(&mut *conn)
         .await?)
 }
 
-/// The debrief the person sent last of the work on a repository's branch,
-/// sent within the working day: what's new since goes after it.
+/// The debrief the person sent last of the work on a repository's branch
+/// that a handover is more of, sent within the working day: what's new
+/// since goes after it.
 pub async fn sent_debrief(conn: &mut Conn, work: &Work<'_>) -> Result<Option<i64>> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(concat!(
         "select d.id from debriefs d join handovers h on h.id = d.handover
           where h.branch = ?2 and d.state = 'sent' and d.sent_at >= ?3
             and (case when ?4 != '' and h.repo != '' then h.repo = ?4 else d.root = ?1 end)
-          order by d.sent_at desc, d.id desc limit 1",
-    )
+            and ",
+        shares_a_file!(),
+        " order by d.sent_at desc, d.id desc limit 1"
+    ))
     .bind(work.root)
     .bind(work.branch)
     .bind(work.since)
     .bind(work.repo)
+    .bind(work.shares)
     .fetch_optional(&mut *conn)
     .await?)
 }

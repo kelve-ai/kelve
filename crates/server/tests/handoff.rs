@@ -222,6 +222,73 @@ async fn finished_work_is_asked_for_once_a_piece_and_the_same_thing_is_brought_u
 }
 
 #[tokio::test]
+async fn later_edits_elsewhere_dont_bring_the_reminder_back() {
+    // One session works in two folders: its own, and another worktree a
+    // subagent of it edits in.
+    let dirs: Vec<_> = (0..2)
+        .map(|_| {
+            let dir = common::folder(&[("src/retry.rs", "pub fn again() {}\n")]);
+            git(&dir, &["init", "-q", "-b", "main"], None);
+            git(&dir, &["add", "."], None);
+            git(&dir, &["commit", "-q", "-m", "Start"], None);
+            dir
+        })
+        .collect();
+    let (own, other) = (dirs[0].display().to_string(), dirs[1].display().to_string());
+    let app = common::kelve(None).await;
+    let edit = |root: &str| {
+        let (app, root) = (app.clone(), root.to_string());
+        async move {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            let mut conn = app.db.acquire().await.unwrap();
+            kelve_store::moments::touch(&mut conn, "many", &root, "src/retry.rs", true)
+                .await
+                .unwrap();
+        }
+    };
+    let asked = "If you haven't finished, say so in a line";
+
+    // It edits its own folder, and is asked once.
+    edit(&own).await;
+    assert!(done(&app, "many").await.unwrap().contains(asked));
+    assert_eq!(done(&app, "many").await.unwrap(), "");
+
+    // Its subagent edits the other worktree: another piece of work, asked
+    // about once.
+    edit(&other).await;
+    assert!(done(&app, "many").await.unwrap().contains(asked));
+
+    // Back and forth, turn after turn: neither is asked about again.
+    for _ in 0..3 {
+        for root in [&own, &other] {
+            edit(root).await;
+            assert_eq!(done(&app, "many").await.unwrap(), "", "{root}");
+        }
+    }
+
+    // It hands its own folder's work over, and edits there again: a new
+    // piece of work, asked about once. The other's is still the same piece.
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::reader::open(&mut conn, "change", &own, "", "since main", "Retries")
+            .await
+            .unwrap();
+    }
+    edit(&other).await;
+    assert_eq!(done(&app, "many").await.unwrap(), "");
+    edit(&own).await;
+    assert!(done(&app, "many").await.unwrap().contains(asked));
+    edit(&other).await;
+    assert_eq!(done(&app, "many").await.unwrap(), "");
+    edit(&own).await;
+    assert_eq!(done(&app, "many").await.unwrap(), "");
+
+    for dir in dirs {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test]
 async fn work_outside_a_repository_has_nothing_to_hand_over() {
     use axum::Json;
     use axum::extract::State;

@@ -24,7 +24,7 @@ import { Writer, type WriterHandle } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 import { JobsNow } from '../ui/AsTheyCome'
 import { ToDo } from '../ui/JobsSession'
-import { type Status, statusOf } from '../ui/partWords'
+import { neverChecked, type Status, statusOf } from '../ui/partWords'
 
 export type SkillsRoute = Extract<Route, { screen: 'skills' | 'skill' | 'skill-new' | 'skill-suggested' }>
 
@@ -285,7 +285,7 @@ function PartAsk({ ask, example, onAnswer, onDismiss }: { ask: PartAskView; exam
   const latest = useRef({
     draft: ask.draft, text, taken, busy,
     onEnd: (t: string) => void go(() => onAnswer(t)),
-    onLetGo: () => void go(onDismiss),
+    onEscape: () => void go(onDismiss),
     onAsk: (q: string) => research.ask(q, writer.current?.value() ?? text),
     onForget: research.forget,
     onLooks,
@@ -293,7 +293,7 @@ function PartAsk({ ask, example, onAnswer, onDismiss }: { ask: PartAskView; exam
   latest.current = {
     draft: ask.draft, text, taken, busy,
     onEnd: (t: string) => void go(() => onAnswer(t)),
-    onLetGo: () => void go(onDismiss),
+    onEscape: () => void go(onDismiss),
     onAsk: (q: string) => research.ask(q, writer.current?.value() ?? text),
     onForget: research.forget,
     onLooks,
@@ -573,6 +573,8 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   }
 
   const checkable = s?.offer.parts.length ?? 0
+  // How you work is never checked: its parts show no state, and its page says so.
+  const unchecked = !!s && !s.project && neverChecked(s.name)
   const label = isNew ? 'A new skill' : sheet.title || s?.title || ''
   return (
     <div className="sk-doc">
@@ -606,6 +608,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
             {...NOT_A_LOGIN}
           />
           {problems.length > 0 && <p className="sk-error" role="alert">{problems.join(' ')}</p>}
+          {unchecked && <p className="sk-held sk-never" role="note">kelve doesn’t check this skill, and it can’t be scored. Your agent always gets all of it.</p>}
           {s?.offer.held && (
             <p className="sk-held" role="note">
               {s.offer.held} <a href={hrefOf('settings/checks', example)}>Open settings</a>
@@ -657,18 +660,18 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         <div className="sk-margin" ref={margin}>
           {parts.map((part) => (
             <div key={part.key} className="sk-note" data-heading={headingKey(part.markdown.split('\n')[0].replace(/^###\s+/, ''))}>
-              {/* The skill's check says it waits for your agent, once, beside the title. */}
-              {!(s?.running?.stage === 'waiting' && part.check === 'waiting') && (
+              {/* The skill's check says it waits for your agent, once, beside the title. How you work's parts have no check to say anything of. */}
+              {!unchecked && !(s?.running?.stage === 'waiting' && part.check === 'waiting') && (
                 <>
                   <PartState status={statusOfPart(part)} />
                   {hintOf(part) && <span className="sk-hint">{hintOf(part)}</span>}
                 </>
               )}
-              {showsVerdict(part) && part.verdict?.used && <span className="sk-hint">{part.verdict.used}</span>}
-              {showsVerdict(part) && part.verdict?.partial && <span className="sk-hint">{part.verdict.partial}</span>}
-              {showsVerdict(part) && part.verdict?.checkedWith && <span className="sk-hint">{part.verdict.checkedWith}</span>}
-              {!part.sent && <span className="sk-notsent">Not sent to your agent: it changed nothing twice. Rewrite it, or delete it.</span>}
-              {part.uncheckable && part.check === 'notChecked' && <span className="sk-hint">{part.uncheckable}</span>}
+              {!unchecked && showsVerdict(part) && part.verdict?.used && <span className="sk-hint">{part.verdict.used}</span>}
+              {!unchecked && showsVerdict(part) && part.verdict?.partial && <span className="sk-hint">{part.verdict.partial}</span>}
+              {!unchecked && showsVerdict(part) && part.verdict?.checkedWith && <span className="sk-hint">{part.verdict.checkedWith}</span>}
+              {!unchecked && !part.sent && <span className="sk-notsent">Not sent to your agent: it changed nothing twice. Rewrite it, or delete it.</span>}
+              {!unchecked && part.uncheckable && part.check === 'notChecked' && <span className="sk-hint">{part.uncheckable}</span>}
               {part.real && (
                 <span className={`sk-real${part.real.missed ? ' missed' : ''}`}>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

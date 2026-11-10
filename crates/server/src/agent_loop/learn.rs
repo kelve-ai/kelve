@@ -255,6 +255,10 @@ fn given_for(
 
 /// What a skill given is to the agent, in a few words.
 fn about(g: &GivenSkill) -> String {
+    // How you work, the last resort (`core::instructions`).
+    if g.root.is_empty() && WorkKind::how_you_work(&g.name) {
+        return "How the person works with an agent, whatever the work is: only for what's about how to work itself, when no kind of work's skill fits.".into();
+    }
     match (g.kind.as_str(), g.exists) {
         ("like", true) => format!("The person's defaults for {}.", label(&g.work)),
         ("like", false) => format!(

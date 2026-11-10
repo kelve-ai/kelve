@@ -9,6 +9,7 @@ import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState
 import type { CodePlaces, DebriefChangeView, DebriefDiffView, DebriefFile, DiffNote, IdeaView, ItemLines } from '../api/types'
 import { exampleDiff } from '../example/debriefs'
 import { FileTree, inOrder, tree } from '../ui/FileTree'
+import { Grip, LEAST_FILES, usePaneWidths } from '../reader/widths'
 import { highlight, useColours } from '../ui/highlight'
 import { Key, keyOf } from '../ui/keys'
 import { useLoad } from '../useLoad'
@@ -660,6 +661,9 @@ export function Viewer({
     return () => window.removeEventListener('keydown', on)
   }, [])
 
+  // How wide the list of files is at full width, as you dragged it: kept in this browser.
+  const [widths, setWidth] = usePaneWidths()
+
   // Handed over with nothing in it: said, with nothing to find.
   const nothing = !!change && change.files === 0
   const tree_ = nothing ? (
@@ -725,7 +729,9 @@ export function Viewer({
         </div>
       </div>
       <div className="vw-b">
-        {full && <nav className="rail" aria-label="Files">{tree_}</nav>}
+        {full && <nav className="rail" aria-label="Files" style={widths.files ? { flexBasis: widths.files } : undefined}>{tree_}</nav>}
+        {/* Its edge drags wider or narrower, and stays where you leave it. */}
+        {full && <Grip after least={LEAST_FILES} width={widths.files} set={(w) => setWidth('files', w)} label="The width of the list of files" />}
         <div
           className={`vw-s${under ? ' to' : ''}`}
           ref={scroller}

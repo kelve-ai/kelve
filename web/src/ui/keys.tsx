@@ -15,6 +15,12 @@ export function keyOf(e: KeyboardEvent): { key: string; held: boolean } {
   return { key: '', held: true }
 }
 
+/** What Skip, in the answer's own editor, says to the question page as it's clicked: the event rises from it. */
+export const SKIP = 'kelve-skip'
+
+/** A letter's key as it's pressed while you're writing: ⌥S on a Mac, Alt+S elsewhere. */
+export const heldKey = (k: string) => `${HELD}${k.toUpperCase()}`
+
 /** A key, as a button shows it: while you're writing, what it takes then. */
 export function Key({ k }: { k: string }) {
   const writing = /^[a-z]$/.test(k) ? `${HELD}${k}` : k === '[' ? `${HELD}↑` : k === ']' ? `${HELD}↓` : undefined

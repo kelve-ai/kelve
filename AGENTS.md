@@ -63,7 +63,8 @@ crates/server   The local service: the jobs it keeps for the person's agent (age
                 list (list.rs), the agent loop (agent_loop/: debriefs, research, explanations,
                 learning, and skills to the agent), what was handed over (handover.rs), debriefs
                 and home, the one-question loop (teach.rs), one question under a part
-                (under_part.rs), what came of checks (results.rs), skills and their checks, starting
+                (under_part.rs), what came of checks (results.rs), skills and their checks, How
+                you work, the skill that's never checked (how_you_work.rs), starting
                 the person's agent for a check's runs (check_runner.rs), with the person's
                 own environment (run_env.rs), your agent,
                 kelve.ai (hosted.rs), the hook's router (moment.rs) and the hook (hooks.rs),

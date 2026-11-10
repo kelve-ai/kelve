@@ -113,7 +113,7 @@ export const EXAMPLE_AGENT: YourAgentView = {
   areas: areas(true),
   person: 'Sam',
   knows: [
-    { name: 'everywhere', title: 'Everywhere', kind: 'like', parts: parts('wwwwwzn') },
+    { name: 'everywhere', title: 'How you work', kind: 'like', parts: parts('nnnnnnn') },
     { name: 'rust', title: 'Rust', kind: 'like', parts: parts('wcwnwf') },
     { name: 'words', title: 'Words', kind: 'like', parts: parts('wwwwwwnnn') },
     { name: 'adding-a-cli-flag', title: 'Adding a CLI flag', kind: 'do', parts: parts('wwn') },

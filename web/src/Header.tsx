@@ -4,8 +4,9 @@
 // or dark, one click away. It sits at the top of the page and scrolls away
 // with it. Where you do one thing, a focus moment, there's no header: only
 // "Home Esc" in the corner (`Corner`), and Esc goes home once nothing on the
-// page has used it, so a question is let go first. Changing how your agent
-// looks goes back to Your agent, and has Undo across from it.
+// page has used it, so the code beside a question closes first. A question
+// is never let go by it: it stays. Changing how your agent looks goes back
+// to Your agent, and has Undo across from it.
 
 import { type ReactNode, useEffect } from 'react'
 import { hrefOf } from './routes'
@@ -63,11 +64,11 @@ function somethingOpen(): boolean {
 
 /**
  * A focus moment's one way back (board LoopHeader): "Home Esc", quietly, in
- * the corner; "Home  Let go Esc" while a question waits, as Esc lets it go
- * first (`body[data-asking]`, set by Teach). Esc goes home, once nothing on the page used it first: a
- * question let go, a pane closed, or a field left, which takes an Esc of
- * its own. `back` is where else it leads, as changing how your agent looks
- * goes back to Your agent; `children` sit across from it, as Undo does there.
+ * the corner. Esc goes home, once nothing on the page used it first: a pane
+ * closed, or a field left, which takes an Esc of its own. On the question
+ * page it goes home from the answer at once, and the question stays (Teach).
+ * `back` is where else it leads, as changing how your agent looks goes back
+ * to Your agent; `children` sit across from it, as Undo does there.
  */
 export function Corner({ example, back, children }: { example?: boolean; back?: { path: string; label: string }; children?: ReactNode }) {
   const to = hrefOf(back?.path ?? '', example)
@@ -91,8 +92,6 @@ export function Corner({ example, back, children }: { example?: boolean; back?: 
   return (
     <div className="fx">
       <a href={to}>{back?.label ?? 'Home'}</a>
-      {/* While a question waits, Esc lets it go first (Teach), and says so. */}
-      <span className="fx-let">Let go</span>
       <kbd aria-hidden="true">Esc</kbd>
       <Unanswered />
       {children}

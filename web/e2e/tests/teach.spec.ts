@@ -1,8 +1,9 @@
 // The one-question loop, as people use it (boards LoopHandOver, LoopGoDeeper,
 // PartHintsAsk): work handed over opens on one question, its lines beside on
 // a link; Tab takes the draft and ↵ makes it a part of the skill, its check
-// asked for by itself; One more is the next question, never a list; Esc lets
-// a question go and stops; going deeper in a skill is the same page; a part
+// asked for by itself; One more is the next question, never a list; Skip,
+// beside the answer's keys, lets a question go, and Esc never does: it goes
+// home, and the question stays; going deeper in a skill is the same page; a part
 // left hanging gets one question under it, whose answer is its next
 // paragraph; a `?` line asks the agent, and what it finds lands faint under
 // it; and someone new starts their first skill from their latest work. The stand-in agent writes the debriefs, as kelve asks
@@ -71,37 +72,77 @@ test('work handed over opens on one question: take the draft, it becomes a part,
   await expect(page.locator('body')).not.toContainText(/\d+ (more|questions|choices)/)
   await page.keyboard.press('Enter')
   await expect(page.locator('.qp-qq')).toHaveText(`What pause for ${words.split(' ').map((w) => [...w].reverse().join('')).join(' ')}?`)
-  // Esc lets it go, and stops: what was added stays, and nothing waits.
+  // Skip's own key lets it go, and stops: what was added stays, and nothing waits.
   await answerOf(page).click()
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('Alt+KeyS')
   await expect(page.locator('.qp-qq')).toHaveCount(0)
   await expect(more).toHaveCount(0)
   await expect(part.getByRole('heading', { level: 2, name: `Libraries for ${words}` })).toBeVisible()
-  // Esc again is home.
+  // Esc is home.
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)
 })
 
-test('Esc on a first question lets it go, offers the next if there is one, and Esc again goes home', async ({ page }) => {
+test('Esc goes home and keeps the question; Skip, beside the answer’s keys, lets it go and offers the next', async ({ page }) => {
   const { id } = await debriefed(unique('Retries, let go'), undefined, freshWords())
   await signIn(page)
   await onlyThisWaiting(page, id)
+  const skips: string[] = []
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/teach/skip')) skips.push(r.postData() ?? '')
+  })
   await page.goto(`/#/q/${id}`)
   const first = await page.locator('.qp-qq').textContent()
   await expect(answerOf(page)).toBeFocused()
-  // The first Esc lets the question go: it stays on the page, never home in one press.
+  // The corner says where Esc goes, and nothing else: it never lets a question go.
+  await expect(page.locator('.fx')).toHaveText(/^Home\s*Esc$/)
+  // Esc goes home, at once, from where you write, and the question is kept.
   await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/$/)
+  expect(skips).toEqual([])
+  await page.goto(`/#/q/${id}`)
+  await expect(page.locator('.qp-qq')).toHaveText(first ?? '')
+  // With the code open beside it, the first Esc closes that, and the next goes home.
+  await page.locator('.qp-ctx').getByRole('link').first().click()
+  const code = page.getByRole('complementary', { name: 'The code' })
+  await expect(code).toBeVisible()
+  // The code sits at the top of the page from the start, with nothing to scroll.
+  expect((await code.boundingBox())?.y).toBe(0)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(code).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`#/q/${id}`))
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/$/)
+  expect(skips).toEqual([])
+  await page.goto(`/#/q/${id}`)
+  await expect(page.locator('.qp-qq')).toHaveText(first ?? '')
+
+  // Skip is its own action, beside the draft's Tab. A letter s is a letter.
+  const skip = page.getByRole('button', { name: 'Skip' })
+  await expect(page.locator('.qp-draft').getByRole('button', { name: 'Skip' })).toBeVisible()
+  await answerOf(page).click()
+  await page.keyboard.type('s')
+  await expect(answerOf(page)).toContainText('s')
+  await expect(page.locator('.qp-qq')).toBeVisible()
+  expect(skips).toEqual([])
+  // Written in, it's beside ↵, at the end of what you wrote: a click lets the question go.
+  await skip.click()
   await expect(page.locator('.qp-qq')).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(`#/q/${id}`))
+  expect(skips).toHaveLength(1)
   const more = page.getByRole('button', { name: /One more\?/ })
   await expect(more).toBeVisible()
   // One more is the next, never the one let go.
   await page.keyboard.press('Enter')
   await expect(page.locator('.qp-qq')).toBeVisible()
   expect(await page.locator('.qp-qq').textContent()).not.toBe(first)
-  await page.keyboard.press('Escape')
+  // Its own key, S with Option or Alt while you write, lets that one go too.
+  await expect(answerOf(page)).toBeFocused()
+  await page.keyboard.press('Alt+KeyS')
   await expect(page.locator('.qp-qq')).toHaveCount(0)
-  // Esc again is home.
+  expect(skips).toHaveLength(2)
+  // Esc is home.
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)
 })
@@ -227,7 +268,7 @@ test('someone new starts on their first question, from their latest work, with n
   }
 })
 
-test('on the first run, the question asked and the first skill agree, and only your own Esc lets a question go', async ({ page, browserName }) => {
+test('on the first run, the question asked and the first skill agree, and only your own Skip lets a question go', async ({ page, browserName }) => {
   const port = Number(process.env.E2E_PICK_PORT ?? 4665) + 1 + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.first-skill-${browserName}.log` })
   try {
@@ -275,10 +316,10 @@ test('on the first run, the question asked and the first skill agree, and only y
     await expect(page.locator('.qp-qq')).toBeVisible()
     expect(skips).toEqual([])
 
-    // Your own Esc lets it go, once; One more is the next, in Rust, and the
+    // Your own Skip lets it go, once; One more is the next, in Rust, and the
     // line under it says so.
     await answerOf(page).click()
-    await page.keyboard.press('Escape')
+    await page.keyboard.press('Alt+KeyS')
     await expect(page.getByRole('button', { name: /One more\?/ })).toBeVisible()
     expect(skips).toHaveLength(1)
     await page.keyboard.press('Enter')

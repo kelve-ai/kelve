@@ -52,6 +52,46 @@ test('a change’s files sit inside their folders, and [ and ] step down them', 
   await expect(files.getByRole('button', { name: /fetch\.rs/ })).toHaveCount(0)
 })
 
+test('the list of files shares a row between folders that hold only a folder, keeps a long name’s end, and its width is yours', async ({ page }) => {
+  await signIn(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/?example#/example/handover/1')
+  const code = page.getByRole('complementary', { name: 'The code' })
+  const files = code.getByRole('navigation', { name: 'Files' })
+  // .github holds only workflows: one row, saying its whole path on hover.
+  const folder = files.getByRole('button', { name: /\.github\/workflows/ })
+  await expect(folder).toHaveAttribute('title', '.github/workflows')
+  await expect(files.getByRole('button', { name: /^\.github\s/ })).toHaveCount(0)
+  await folder.click()
+  await expect(files.getByRole('button', { name: /test\.yml/ })).toHaveAttribute('title', '.github/workflows/test.yml')
+  // Wide enough by default to read every name whole.
+  const width = async () => (await files.boundingBox())?.width ?? 0
+  const start = await width()
+  expect(start).toBeGreaterThanOrEqual(320)
+  const long = files.getByRole('button', { name: /retry_gives_up\.rs/ }).locator('.ft-n')
+  const whole = async () => long.locator('.ft-n-a').evaluate((el) => el.scrollWidth <= el.clientWidth)
+  expect(await whole()).toBe(true)
+  // Its edge moves with the arrow keys, as it drags: narrower, the long name loses its middle, never its end.
+  const edge = code.getByRole('separator', { name: 'The width of the list of files' })
+  await edge.focus()
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBeLessThan(start - 100)
+  expect(await whole()).toBe(false)
+  const end = long.locator('.ft-n-z span')
+  await expect(end).toHaveText('es_up.rs')
+  const [box, row] = [await end.boundingBox(), await long.boundingBox()]
+  // Its end is inside its row, to within a pixel of rounding.
+  expect(box!.x + box!.width).toBeLessThanOrEqual(row!.x + row!.width + 1.5)
+  // And it's kept: the same after a reload.
+  const narrow = await width()
+  await page.reload()
+  await expect(files).toBeVisible()
+  await expect.poll(width).toBe(narrow)
+  await edge.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(width).toBeGreaterThan(narrow)
+})
+
 test('every line of a file is coloured, the lines it took out as well as those it kept', async ({ page }) => {
   await signIn(page)
   await page.goto('/?example#/example/handover/1?file=README.md')
