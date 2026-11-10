@@ -79,7 +79,7 @@ When a request fails, it now [waits before trying again](src/retry.rs:1-4), twic
 - lines: src/retry.rs 1-4
 - rests on: Exponential backoff
 - ask: When is a crate worth it, rather than a few lines by hand?
-- draft: By hand while it's a few lines and a fixed number of tries; a crate once it needs more.
+- draft: Write it by hand while it's under 20 lines and a fixed number of tries, and add a crate once it needs more, because a crate brings its own ideas with it.
 - way: a few lines by hand, under a screenful [as here](src/retry.rs:1-4)
 - way: a crate whenever one does the job
 - way: look in the manifest for one first

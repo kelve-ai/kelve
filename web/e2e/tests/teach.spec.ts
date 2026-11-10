@@ -42,7 +42,7 @@ test('work handed over opens on one question: take the draft, it becomes a part,
   // What the agent did, the question, and the draft, with no header: one quiet way back.
   await expect(page.getByText(`Your agent handed over ${title}`, { exact: false })).toBeVisible()
   await expect(page.locator('.qp-qq')).toHaveText(`Which libraries for ${words}?`)
-  await expect(page.locator('.qp-draft')).toContainText('By hand while it')
+  await expect(page.locator('.qp-draft')).toContainText('Write it by hand while it')
   await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible()
 
@@ -56,7 +56,7 @@ test('work handed over opens on one question: take the draft, it becomes a part,
   // Tab takes the draft; ↵ makes it a part of Rust, under the agent's heading, checked unasked.
   await answerOf(page).click()
   await page.keyboard.press('Tab')
-  await expect(answerOf(page)).toContainText('By hand while it')
+  await expect(answerOf(page)).toContainText('Write it by hand while it')
   await page.keyboard.press('Enter')
   const part = page.locator('.qp-part')
   await expect(part.getByRole('heading', { level: 2, name: `Libraries for ${words}` })).toBeVisible()
@@ -64,7 +64,7 @@ test('work handed over opens on one question: take the draft, it becomes a part,
   await expect(part.locator('.qp-st')).toBeVisible()
   const skill = (await (await page.request.get('/api/skills/rust')).json()) as { markdown: string }
   expect(skill.markdown).toContain(`### Libraries for ${words}`)
-  expect(skill.markdown).toContain('By hand while it')
+  expect(skill.markdown).toContain('Write it by hand while it')
 
   // One more: the next question, never counted.
   const more = page.getByRole('button', { name: /One more\?/ })

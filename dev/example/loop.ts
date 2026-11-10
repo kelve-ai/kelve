@@ -59,7 +59,7 @@ const LEDGER: Decision[] = [
     restsOn: 'Exponential backoff, Jitter',
     why: 'Clients that failed together would otherwise come back together, and knock the bank over again. A random wait spreads them out.',
     ask: 'How long should a retry wait before it tries again?',
-    draft: 'A random time below a ceiling that doubles each try, so clients that failed together come back apart.',
+    draft: 'Wait a random time below a ceiling that doubles each try, with `gen_range` from `rand`, because clients that failed together would otherwise come back together.',
     heading: 'Retries wait a random time',
   },
   {
@@ -70,7 +70,7 @@ const LEDGER: Decision[] = [
     restsOn: 'Circuit breaker',
     why: 'While the bank is down, every retry only adds to the queue. Letting one call through after a pause tells kelve when it is back.',
     ask: 'When should calls to a failing service stop for a while?',
-    draft: 'After a few failures in a row: stop, then let one call through after a pause to see if it is back.',
+    draft: "Don't keep retrying a service that's down; after a few failures in a row, stop calling it and let one call through after a pause, because each retry only adds to its queue.",
     heading: 'Stop calling a service that keeps failing',
   },
   {
@@ -81,7 +81,7 @@ const LEDGER: Decision[] = [
     restsOn: 'Idempotence, Advisory locks',
     why: 'Two copies of the same charge can arrive together. Whoever claims the key first goes to the bank; the other is told to ask again.',
     ask: 'When should a request take its lock: before the call, or after?',
-    draft: 'Before anything leaves for the other side, so a second copy that arrives at once is told to ask again.',
+    draft: 'Claim the key with `INSERT … ON CONFLICT` before anything leaves for the other side, so a second copy that arrives at once is told to ask again.',
     heading: 'Lock first, then call',
   },
 ]
@@ -123,7 +123,7 @@ export function debrief(job: LoopJob) {
           restsOn: 'Separation of concerns',
           why: 'Everything that changed for this lives together, so the next change to it is made in one place.',
           ask: 'Where should the code for one change live?',
-          draft: 'Together, in one place, so the next change to it is made in one place too.',
+          draft: 'Keep the code for one change together, unless something else already owns it, so the next change to it is made in one place too.',
           heading: 'One change, one place',
         }))
   const title = (work.title || 'The work handed over').slice(0, 100)
@@ -164,7 +164,7 @@ export function debrief(job: LoopJob) {
           `- lines: ${linesOf(runs, first.path)}`,
           `- rests on: ${first.restsOn}`,
           '- ask: When does a library earn its place over a little code by hand?',
-          '- draft: By hand while it fits on a screen; a library once it would need more than that.',
+          '- draft: Write it by hand while it is under 50 lines, and add a library once it would need more, because a library brings its own ideas with it.',
           '- heading: Libraries or code by hand',
           '- section: How you like it',
           '',
@@ -287,7 +287,7 @@ export function learn(job: LoopJob) {
 export function question(job: LoopJob) {
   const draft = '```rust\nfor entry in WalkDir::new(&root).max_depth(3) {\n    let entry = entry?;\n}\n```'
   if (job.material.question) return { draft }
-  return { draft: 'Only where it changes what the code does: one level deep, it changes nothing.', question: 'This changed nothing on your past tasks. When should it apply?' }
+  return { draft: 'Only past the first level: for one level, `read_dir` is enough, because there is nothing to recurse into.', question: 'This changed nothing on your past tasks. When should it apply?' }
 }
 
 /**
