@@ -679,14 +679,18 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
 
 /** A check under way, or only asked for, beside the skill's title: one line that moves, as kelve starts and ends each run. */
 function Running({ run, onStop, example }: { run: CheckRun; onStop: () => void; example?: boolean }) {
+  // Two short lines, so neither wraps in the margin: what's happening, then how far it's got.
   const runs = `${run.done} of ${run.runs} runs done`
-  const line =
-    run.stage === 'checking' ? `kelve is checking, ${runs}` : run.stage === 'comparing' ? 'Runs done, kelve is comparing them' : !run.agent ? 'Not started' : run.done > 0 ? `Waiting for your agent, ${runs}` : 'Waiting for your agent'
+  const [line, far] =
+    run.stage === 'checking' ? ['kelve is checking', runs] : run.stage === 'comparing' ? ['kelve is comparing the runs', runs] : !run.agent ? ['Not started', ''] : ['Waiting for your agent', run.done > 0 ? runs : '']
   return (
     <div className="sk-note sk-running">
       <span className={`sk-st ${run.stage === 'waiting' ? 'waiting' : 'checking'}`} role="status">
         <i className={`sk-dot${run.stage === 'waiting' ? '' : ' sk-dot-spin'}`} aria-hidden="true" />
-        {line}
+        <span className="sk-st-t">
+          {line}
+          {far && <span className="sk-st-far"><span className="sr-only">, </span>{far}</span>}
+        </span>
       </span>
       {run.stage === 'waiting' && (
         <span className="sk-hint">

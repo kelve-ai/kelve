@@ -81,6 +81,12 @@ ul.sk-error { padding-left: 18px; }
 .sk-note .go.quiet { color: var(--soft); }
 .sk-note .go.quiet:hover { color: var(--ink); }
 .sk-running { gap: 10px; }
+/* A check's line: what's happening, then how far it's got on a line of its own, the dot beside the first. */
+.sk-running .sk-st { align-items: flex-start; }
+.sk-running .sk-st .sk-dot { margin-top: 5px; }
+.sk-running .sk-st .sk-dot-spin { margin-top: 4px; }
+.sk-st-t { display: flex; flex-direction: column; min-width: 0; }
+.sk-st-far { font-weight: 400; color: var(--soft); white-space: nowrap; }
 
 .sk-st { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; line-height: 19px; font-weight: 600; color: var(--ink-2); }
 .sk-st.checking { color: var(--state-checking); }

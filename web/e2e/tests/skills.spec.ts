@@ -199,7 +199,7 @@ test('new parts are checked on past work unasked, as kelve redoes it with your a
 
 test('while kelve checks, the line says kelve is checking, with its runs done', async ({ page }) => {
   await page.goto('/?example#/example/skills/rust?as=running')
-  await expect(page.locator('.sk-running [role=status]')).toHaveText('kelve is checking, 5 of 12 runs done')
+  await expect(page.locator('.sk-running [role=status]')).toHaveText('kelve is checking, 5 of 12 runs done', { useInnerText: false })
   await page.goto('/?example#/example/skills/rust?as=no-agent')
   await page.reload()
   await expect(page.locator('.sk-running [role=status]')).toHaveText('Not started')
