@@ -52,7 +52,8 @@
    then one thing at a time under them. Hairlines, never boxes; the state
    colours are app.css's own. */
 .ya { max-width: 800px; margin: 18px auto 0; }
-.ya button { all: unset; cursor: pointer; }
+/* Its own buttons are words; the kit's (signing in, over it) keep their look. */
+.ya button:where(:not(.btn)) { all: unset; cursor: pointer; }
 .ya button:focus-visible, .ya a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .ya button[disabled] { cursor: default; opacity: 0.45; }
 .ya-top { display: flex; align-items: center; gap: 30px; margin: 0 0 50px; }
@@ -107,6 +108,8 @@
 .ya-none { margin: 0; font-size: 16px; line-height: 26px; color: var(--quiet); }
 .ya-sc .run { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; line-height: 25px; color: var(--ink-2); }
 .ya-sc .run .sd { margin-right: 0; }
+.ya-sc .run button { margin-left: 14px; font-size: 14.5px; color: var(--quiet); white-space: nowrap; }
+.ya-sc .run button:hover { color: var(--ink); }
 .ya-run { display: flex; flex-direction: column; gap: 12px; }
 .ya-run .hn { margin: 0; font-size: 34px; line-height: 42px; font-weight: 700; letter-spacing: -0.015em; color: var(--ink); }
 .ya-run .hs { margin: 0; font-size: 16.5px; line-height: 26px; color: var(--ink-2); }

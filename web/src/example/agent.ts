@@ -1,6 +1,6 @@
 // Sam's agent, as the example shows it with no server: its character, a
-// party hat it drew, what it knows, Fits you, and its settings (boards
-// YourAgent, Customise and Settings).
+// party hat it drew, what it knows, and its settings (boards LoopYourAgent,
+// Customise and Settings).
 
 import type { AgentSettings, CharacterView, DrawingView, DrawnPart, FirstSkillView, SkillTrack, YourAgentView } from '../api/types'
 
@@ -101,8 +101,11 @@ export function exampleAgent(as: string | null): YourAgentView {
     case 'pays-openrouter':
     case 'filtering':
     case 'running':
+    case 'stopped':
       return { ...EXAMPLE_AGENT, character: named, tracks: [track('rust', 'Rust', 3), track('sql', 'SQL', 1)] }
     case 'score':
+    case 'not-now':
+    case 'taken':
       return { ...EXAMPLE_AGENT, character: named, tracks: [track('rust', 'Rust', 3, true), track('sql', 'SQL', 1)] }
     default:
       return { ...EXAMPLE_AGENT, character: named }

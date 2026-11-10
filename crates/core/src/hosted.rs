@@ -276,9 +276,11 @@ pub fn settings_model(text: &str) -> Option<String> {
     })
 }
 
-/// Every way to pay, with the models each pays for: the person's own
-/// agent's model first, then as the offer has them, each once, with the
-/// agents it runs in, the first the one it runs in unless changed.
+/// Every way to pay that pays for something kelve.ai runs, with the models
+/// each pays for: the person's own agent's model first, then as the offer
+/// has them, each once, with the agents it runs in, the first the one it
+/// runs in unless changed. A way that pays for nothing yet, such as a
+/// Google key while kelve.ai runs no Gemini, isn't offered.
 pub fn payers(
     agents: &[AgentChoice],
     your_model: Option<&str>,
@@ -313,6 +315,7 @@ pub fn payers(
                 models,
             }
         })
+        .filter(|c| !c.models.is_empty())
         .collect()
 }
 
@@ -324,7 +327,8 @@ pub struct PayerChoice {
     pub payer: Payer,
     /// Whether kelve keeps its key or token already, sealed.
     pub kept: bool,
-    /// What it pays for: none when kelve.ai can't run anything on it yet.
+    /// What it pays for: never none, since a way that pays for nothing
+    /// isn't offered.
     pub models: Vec<ModelPick>,
 }
 
@@ -439,6 +443,9 @@ pub struct HostedView {
     pub runs: Option<RunsLeft>,
     /// A run under way, by its ID, to go back to.
     pub going: Option<String>,
+    /// The latest run, by its ID, when it stopped without a score, so Your
+    /// agent says so rather than showing nothing.
+    pub stopped: Option<String>,
     /// The model providers' keys kept for runs.
     pub keys: Vec<ProviderKey>,
     /// Why kelve.ai couldn't be asked, in a sentence.
@@ -650,38 +657,6 @@ pub struct SkillFileView {
     pub bytes: u32,
 }
 
-/// What a run will take, before anything runs: kelve.ai has your skills,
-/// and waits for you to confirm.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct EstimateView {
-    pub run: String,
-    pub kind_name: String,
-    pub agent_name: String,
-    pub model_name: String,
-    pub tasks: u32,
-    pub runs_per_task: u32,
-    /// About how long it takes.
-    pub minutes: u32,
-    pub provider: String,
-    pub provider_name: String,
-    /// About what it costs on your own key, in US dollars.
-    pub dollars: f64,
-    /// How many times the agent runs with your skills: what a run uses of
-    /// a subscription's plan.
-    pub agent_runs: u32,
-    /// The runs left today after this one.
-    pub runs_left: u32,
-    /// What can pay for it.
-    pub accepts: Vec<CredentialKind>,
-    /// What kelve keeps already for this provider.
-    pub kept: Vec<CredentialKind>,
-    /// What it was estimated for: what pays when it's confirmed.
-    pub paying: CredentialKind,
-    pub skills: Vec<SkillFileView>,
-}
-
 /// How a run stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -715,6 +690,8 @@ pub enum TaskSquare {
 pub struct RunView {
     pub run: String,
     pub state: RunState,
+    /// The kind of work it runs, by ID: `rust`.
+    pub kind: String,
     pub kind_name: String,
     pub agent_name: String,
     pub model_name: String,
@@ -961,7 +938,8 @@ mod tests {
         assert!(of(Payer::Subscription).models[0].yours);
         assert_eq!(names(Payer::OpenAi), ["gpt-5.5"]);
         assert!(of(Payer::OpenAi).kept && !of(Payer::Anthropic).kept);
-        assert!(names(Payer::Google).is_empty());
+        // kelve.ai runs no Gemini, so a Google key isn't offered at all.
+        assert!(all.iter().all(|c| c.payer != Payer::Google));
         assert_eq!(names(Payer::OpenRouter).len(), 4);
         // Opus runs in Claude Code, unless that's changed to OpenCode.
         let opus = &of(Payer::OpenRouter).models[0];

@@ -269,6 +269,7 @@ pub async fn view(app: &Shared) -> ApiResult<HostedView> {
         public: false,
         runs: None,
         going: None,
+        stopped: None,
         keys: kept_keys(app).await?,
         problem: None,
     };
@@ -285,6 +286,7 @@ pub async fn view(app: &Shared) -> ApiResult<HostedView> {
     {
         let mut conn = app.db.acquire().await?;
         view.going = kelve_store::hosted::going(&mut conn).await?.map(|r| r.id);
+        view.stopped = kelve_store::hosted::stopped(&mut conn).await?.map(|r| r.id);
     }
     match asked {
         Ok(Ok(a)) => {
@@ -303,6 +305,7 @@ pub async fn view(app: &Shared) -> ApiResult<HostedView> {
             view.signed_in = false;
             view.handle = None;
             view.going = None;
+            view.stopped = None;
             view.keys = Vec::new();
         }
         Ok(Err(e)) => view.problem = Some(e.to_string()),

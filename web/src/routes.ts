@@ -9,9 +9,7 @@
 //   skills/suggested/<id>       a skill kelve suggests
 //   agent                       your agent
 //   agent/look                  changing how it looks
-//   agent/address               choosing your page's address on kelve.ai
-//   agent/score/new             getting a verified score
-//   agent/score/<id>            a verified score
+//   agent/score/new             your agent, the verified run's step open
 //   settings/<section>          settings: agent, account, checks, reading, privacy, about
 //   welcome                     meeting your agent, once its first part holds
 //   first-run                   the first question, or what kelve needs for one
@@ -32,9 +30,7 @@ export type Route =
   | { screen: 'skill-suggested'; id: string }
   | { screen: 'agent' }
   | { screen: 'look' }
-  | { screen: 'address' }
   | { screen: 'score-new' }
-  | { screen: 'score'; id: string }
   | { screen: 'settings'; section: Section }
   | { screen: 'welcome' }
   | { screen: 'first-run' }
@@ -54,9 +50,7 @@ export function routeOf(parts: string[]): Route | null {
   if (a === 'skills' && b && none(c)) return { screen: 'skill', name: b }
   if (a === 'agent' && none(b)) return { screen: 'agent' }
   if (a === 'agent' && b === 'look' && none(c)) return { screen: 'look' }
-  if (a === 'agent' && b === 'address' && none(c)) return { screen: 'address' }
   if (a === 'agent' && b === 'score' && c === 'new' && none(d)) return { screen: 'score-new' }
-  if (a === 'agent' && b === 'score' && c && none(d)) return { screen: 'score', id: c }
   if (a === 'settings' && none(b)) return { screen: 'settings', section: 'agent' }
   if (a === 'settings' && SECTIONS.includes(b as Section) && none(c)) return { screen: 'settings', section: b as Section }
   if (a === 'welcome' && none(b)) return { screen: 'welcome' }
@@ -89,9 +83,7 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
       return 'skills'
     case 'agent':
     case 'look':
-    case 'address':
     case 'score-new':
-    case 'score':
       return 'agent'
     case 'settings':
       return 'settings'

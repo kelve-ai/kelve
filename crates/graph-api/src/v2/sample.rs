@@ -11,17 +11,15 @@ use super::{
 /// stand-in agent does.
 pub const EXPERT: &str = "standin-expert";
 
-/// What the stand-ins offer: every way to pay has models to pay for. A
-/// model's provider pays for it, and an OpenRouter key for nearly any; the
-/// open models only through OpenRouter, in OpenCode.
+/// What the stand-ins offer, as kelve.ai's runner does: Claude models in
+/// Claude Code, GPT models in Codex. A model's provider pays for it, and an
+/// OpenRouter key for any of them; a Claude subscription for Claude Code.
+/// No Gemini and no open models: kelve.ai doesn't run them yet, so nothing
+/// a Google key could pay for is offered.
 pub fn the_offer() -> Offer {
     let model = |model: &str, name: &str| {
-        let (provider, provider_name) = if model.starts_with("gpt") || model.starts_with("o5") {
+        let (provider, provider_name) = if model.starts_with("gpt") {
             ("openai", "OpenAI")
-        } else if model.starts_with("gemini") {
-            ("google", "Google")
-        } else if model.contains('/') {
-            ("openrouter", "OpenRouter")
         } else {
             ("anthropic", "Anthropic")
         };
@@ -30,11 +28,7 @@ pub fn the_offer() -> Offer {
             name: name.into(),
             provider: provider.into(),
             provider_name: provider_name.into(),
-            also_paid_by: if provider == "openrouter" {
-                Vec::new()
-            } else {
-                vec!["openrouter".into()]
-            },
+            also_paid_by: vec!["openrouter".into()],
         }
     };
     Offer {
@@ -78,25 +72,6 @@ pub fn the_offer() -> Offer {
                 models: vec![
                     model("gpt-5.5", "GPT-5.5"),
                     model("gpt-5.5-mini", "GPT-5.5 mini"),
-                ],
-                credentials: vec![Credential::ApiKey],
-            },
-            AgentOffer {
-                agent: "gemini-cli".into(),
-                name: "Gemini CLI".into(),
-                models: vec![
-                    model("gemini-3-pro", "Gemini 3 Pro"),
-                    model("gemini-3-flash", "Gemini 3 Flash"),
-                ],
-                credentials: vec![Credential::ApiKey],
-            },
-            AgentOffer {
-                agent: "opencode".into(),
-                name: "OpenCode".into(),
-                models: vec![
-                    model("qwen/qwen4-coder", "Qwen 4 Coder"),
-                    model("deepseek/deepseek-v4", "DeepSeek V4"),
-                    model("moonshotai/kimi-k3", "Kimi K3"),
                 ],
                 credentials: vec![Credential::ApiKey],
             },

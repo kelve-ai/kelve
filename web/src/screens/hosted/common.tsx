@@ -1,10 +1,10 @@
-// What kelve.ai's screens share: asking kelve, the account, a row of
-// squares, and signing in (board SignIn), from wherever it's needed.
+// What kelve.ai's screens share: asking kelve, the account, signing in (board SignIn), a page's address written in place, and
+// a key pasted in, shown masked, from wherever they're needed.
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { get, inExample, post } from '../../api/client'
-import type { HostedSignIn, HostedView, ScoreSquare, ScoreView, TaskSquare } from '../../api/types'
-import { Btn, Spinner } from '../../ui/kit'
+import type { HandleView, HostedSignIn, HostedView, ScoreSquare, TaskSquare } from '../../api/types'
+import { Btn, NOT_A_LOGIN, Spinner } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import '../../styles/hosted.css'
 
@@ -20,76 +20,14 @@ export const useHosted = () => useLoad<HostedView>('/api/hosted', ['settings'])
 /** A link as people read it: `kelve.ai/@sam`, `kelve.ai/s/k3x9`. */
 export const shortLink = (link: string) => link.replace(/^https?:\/\//, '')
 
-/**
- * How often one run of the person's agent beat one run of the standard
- * agent, as people say it: "about 3 times in 4". Half is no difference.
- */
-export function timesIn(superiority: number): string {
-  if (superiority >= 0.9) return 'about 9 times in 10'
-  if (superiority >= 0.8) return 'about 4 times in 5'
-  if (superiority >= 0.7) return 'about 3 times in 4'
-  if (superiority >= 0.6) return 'about 2 times in 3'
-  if (superiority >= 0.55) return 'a little more often than not'
-  return 'about as often as not'
-}
-
 /** A score's gain as it's said everywhere: "+18%". */
 export const pctOf = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}%`
 
 /** "November 2026". */
 export const monthOf = (at: string) => new Date(at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 
-/** A score in a line, as the result screen says it: "Better than standard, about 3 times in 4". */
-export function scoreLine(s: ScoreView) {
-  if (s.verified) return `Better than standard, ${timesIn(s.superiority)}`
-  return s.judgeCounted ? 'No clear difference this time' : 'Not verified'
-}
-
-/** A file's size: `2.4 KB`. */
-export function size(bytes: number) {
-  if (bytes < 1000) return `${bytes} bytes`
-  return `${(bytes / 1024).toFixed(1)} KB`
-}
-
 /** "1 run", "3 runs". */
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
-/** How each square is said. */
-const SAID: Record<TaskSquare, string> = { better: 'Better', same: 'The same', worse: 'Worse', running: 'Running now', waiting: 'Waiting' }
-
-/** A square for each task, in a grid as wide as there are tasks. */
-/** How many squares a row has room for at least: a bank's tasks. */
-const ROW = 12
-
-export function Squares({ squares, small, result, dim, label }: {
-  squares: Array<TaskSquare | ScoreSquare>
-  small?: boolean
-  /** Coming in one by one, as a result does. */
-  result?: boolean
-  dim?: boolean
-  /** Said for all of them at once, as a picture; without it, each is said. */
-  label?: string
-}) {
-  const cls = ['hs-sqs', small && 'small', result && 'result', dim && 'dim'].filter(Boolean).join(' ')
-  // Room for a whole bank's squares, so a run of a few keeps them square-sized.
-  const style = { gridTemplateColumns: `repeat(${Math.max(squares.length, ROW)}, minmax(0, 1fr))` }
-  if (label) {
-    return (
-      <div className={cls} style={style} role="img" aria-label={label}>
-        {squares.map((s, i) => <span key={i} className={`hs-sq ${s}`} style={result ? { animationDelay: `${i * 60}ms` } : undefined} />)}
-      </div>
-    )
-  }
-  return (
-    <div className={cls} style={style} role="list">
-      {squares.map((s, i) => (
-        <span key={i} role="listitem" aria-label={`Task ${i + 1}: ${SAID[s]}`} className={`hs-sq ${s}`}>
-          {s === 'running' && <span className="spin" aria-hidden="true" />}
-        </span>
-      ))}
-    </div>
-  )
-}
 
 /** How many better, the same and worse, said for a row of squares. */
 export function tally(squares: Array<TaskSquare | ScoreSquare>) {
@@ -190,5 +128,157 @@ export function SignInSheet({ onClose, onDone }: { onClose: () => void; onDone: 
   )
 }
 
-/** Where getting a verified score starts. A page's address is needed only to publish your page. */
-export const START = 'agent/score/new'
+
+/** An address as kelve.ai would take it, from a name: "Sam’s agent" is `sams-agent`. */
+export function addressOf(name: string) {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[’']/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24)
+      .replace(/-+$/g, '') || 'my-agent'
+  )
+}
+
+/**
+ * The address, written in the sentence and changed in place: no box. It's
+ * checked as it's typed, and what kelve.ai says follows it.
+ */
+export function AddressInPlace({ value, onChange, onDone, check }: { value: string; onChange: (v: string) => void; onDone: () => void; check: HandleView | null }) {
+  const fresh = check && check.handle === value.trim().replace(/^@/, '').toLowerCase()
+  const tone = !value.trim() || !fresh ? 'none' : check.available ? 'ok' : 'no'
+  return (
+    <>
+      <span className={`hs-inplace ${tone}`}>
+        <span className="pre" aria-hidden="true">
+          kelve.ai/@
+        </span>
+        <input
+          {...NOT_A_LOGIN}
+          value={value}
+          size={Math.max(value.length, 4)}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && tone === 'ok') onDone()
+          }}
+          maxLength={30}
+          spellCheck={false}
+          aria-label="Your agent’s page’s address"
+          aria-describedby="hs-inplace-status"
+        />
+      </span>{' '}
+      <span id="hs-inplace-status" className={`hs-inplace-said ${tone}`} role="status" aria-live="polite">
+        {tone === 'ok' && (check?.why ?? 'You can have that one.')}
+        {tone === 'no' && (
+          <>
+            {check?.why ?? 'Someone has that one.'}
+            {check && check.instead.length > 0 && (
+              <>
+                {' Try '}
+                {check.instead.map((x, i) => (
+                  <span key={x}>
+                    {i > 0 && (i === check.instead.length - 1 ? ' or ' : ', ')}
+                    <button type="button" className="hs-sug-in" onClick={() => onChange(x)}>
+                      {x}
+                    </button>
+                  </span>
+                ))}
+                .
+              </>
+            )}
+          </>
+        )}
+      </span>
+    </>
+  )
+}
+
+/** The beginnings of keys and tokens, shown in the clear so a key can be told from another. */
+const PREFIXES = ['sk-ant-oat01-', 'sk-ant-api03-', 'sk-or-v1-', 'sk-proj-', 'sk-ant-', 'sk-or-', 'sk-test-', 'sk-', 'AIza']
+
+/** A key as it's shown: its kind's beginning, then dots. */
+export function masked(key: string): string {
+  if (!key) return ''
+  const pre = PREFIXES.find((p) => key.startsWith(p) && key.length > p.length) ?? ''
+  return pre + '•'.repeat(Math.min(16, Math.max(1, key.length - pre.length)))
+}
+
+/**
+ * A key or token, pasted in: a plain text field, never a password one, so a
+ * browser never offers to save it as a login, shown masked as it's kept
+ * (`sk-or-••••`). A key is pasted or typed in, and taken out whole.
+ */
+export function KeyField({ value, onChange, className, placeholder, label, inputRef, autoFocus }: {
+  value: string
+  onChange: (key: string) => void
+  className?: string
+  placeholder?: string
+  label: string
+  inputRef?: React.Ref<HTMLInputElement>
+  autoFocus?: boolean
+}) {
+  const own = useRef<HTMLInputElement>(null)
+  const key = useRef(value)
+  key.current = value
+  const change = useRef(onChange)
+  change.current = onChange
+  useEffect(() => {
+    const el = own.current
+    if (!el) return
+    // What's typed or pasted changes the key, never what's shown: all of it
+    // chosen, or nothing there yet, and it's replaced; else it's added to.
+    const before = (e: InputEvent) => {
+      const all = el.selectionStart === 0 && el.selectionEnd === el.value.length
+      if (e.inputType.startsWith('delete')) {
+        e.preventDefault()
+        change.current('')
+      } else if (e.inputType.startsWith('insert') && e.inputType !== 'insertFromPaste') {
+        const text = (e.data ?? e.dataTransfer?.getData('text/plain') ?? '').replace(/\s/g, '')
+        e.preventDefault()
+        change.current(all ? text : key.current + text)
+      }
+    }
+    const paste = (e: ClipboardEvent) => {
+      e.preventDefault()
+      const text = (e.clipboardData?.getData('text/plain') ?? '').trim()
+      const all = el.selectionStart === 0 && el.selectionEnd === el.value.length
+      change.current(all ? text : key.current + text)
+    }
+    el.addEventListener('beforeinput', before)
+    el.addEventListener('paste', paste)
+    return () => {
+      el.removeEventListener('beforeinput', before)
+      el.removeEventListener('paste', paste)
+    }
+  }, [])
+  const setRefs = (el: HTMLInputElement | null) => {
+    own.current = el
+    if (typeof inputRef === 'function') inputRef(el)
+    else if (inputRef) (inputRef as React.MutableRefObject<HTMLInputElement | null>).current = el
+  }
+  return (
+    <input
+      {...NOT_A_LOGIN}
+      ref={setRefs}
+      className={className}
+      type="text"
+      inputMode="text"
+      spellCheck={false}
+      autoCapitalize="off"
+      autoCorrect="off"
+      autoFocus={autoFocus}
+      value={masked(value)}
+      // Anything a browser changes without saying so first (a drop, say): the key is what was added.
+      onChange={(e) => {
+        const now = e.target.value
+        const shown = masked(value)
+        if (now.length < shown.length) onChange('')
+        else onChange(now.startsWith(shown) ? value + now.slice(shown.length) : now)
+      }}
+      placeholder={placeholder}
+      aria-label={label}
+    />
+  )
+}

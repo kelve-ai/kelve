@@ -11,6 +11,7 @@ export type PayerChoice = { payer: Payer,
  */
 kept: boolean, 
 /**
- * What it pays for: none when kelve.ai can't run anything on it yet.
+ * What it pays for: never none, since a way that pays for nothing
+ * isn't offered.
  */
 models: Array<ModelPick>, };

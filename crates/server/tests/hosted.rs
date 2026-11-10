@@ -315,32 +315,25 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
         .collect();
     assert_eq!(
         payers,
-        [
-            "subscription",
-            "anthropic",
-            "openAi",
-            "google",
-            "openRouter"
-        ]
+        ["subscription", "anthropic", "openAi", "openRouter"]
     );
 
-    // The skills leave at the estimate, so what goes is what was shown:
+    // The skills leave as the run starts, so what goes is what was shown:
     // without the offer's digest, or after a skill changed, nothing goes
     // until they look again.
     let digest = offer["kinds"][0]["digest"].as_str().unwrap().to_string();
     assert_eq!(digest.len(), 64);
+    let run = |payer: &str, key: Option<&str>, digest: &str| json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "payer": payer, "key": key, "digest": digest });
+    let changed = "What would go changed since you looked. Look again, then start the run.";
     let (status, said) = k
         .refused(
             "POST",
-            "/api/hosted/runs",
-            Some(json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6" })),
+            "/api/hosted/runs/start",
+            Some(run("anthropic", Some("sk-test-1"), "")),
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        said["error"],
-        "Your skills changed since you looked; look again."
-    );
+    assert_eq!(said["error"], changed);
     std::fs::write(
         k.app.config.skills_dir.join("rust/SKILL.md"),
         "---\nname: rust\ndescription: How you like Rust. Use when writing Rust.\n---\n# Rust\n\n## How you like it\n\n### Errors are one enum\n\nOne enum, with a message for each.\n\n### standin-expert\n\nDo it the expert's way.\n",
@@ -349,48 +342,39 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     let (_, said) = k
         .refused(
             "POST",
-            "/api/hosted/runs",
-            Some(json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "digest": digest })),
+            "/api/hosted/runs/start",
+            Some(run("anthropic", Some("sk-test-1"), &digest)),
         )
         .await;
-    assert_eq!(
-        said["error"],
-        "Your skills changed since you looked; look again."
-    );
+    assert_eq!(said["error"], changed);
     let offer = k.json("GET", "/api/hosted/offer", None).await;
     let digest = offer["kinds"][0]["digest"].as_str().unwrap().to_string();
 
-    // Estimated for what pays: with nothing chosen and nothing kept, the
-    // first the agent takes, a subscription here; then for an API key,
-    // once it's chosen, the one before dropped.
-    let run = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "digest": digest });
-    let first = k.json("POST", "/api/hosted/runs", Some(run)).await;
-    assert_eq!(first["paying"], "subscription");
-    let dropped = format!("/api/hosted/runs/{}", first["run"].as_str().unwrap());
-    k.json("DELETE", &dropped, None).await;
-    let run = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "credential": "apiKey", "digest": digest });
-    let e = k.json("POST", "/api/hosted/runs", Some(run)).await;
-    let id = e["run"].as_str().unwrap().to_string();
-    assert_eq!(e["paying"], "apiKey");
-    assert_eq!(e["dollars"], 60.0);
-    assert_eq!(e["providerName"], "Anthropic");
-    assert_eq!(e["kept"], json!([]));
-    assert_eq!(e["agentRuns"], 36);
-    // A service run locally takes a Claude subscription too.
-    assert_eq!(e["accepts"], json!(["subscription", "apiKey"]));
-    assert_eq!(e["skills"].as_array().unwrap().len(), 1);
+    // What it costs on an Anthropic key, before anything goes.
+    let quote = k
+        .json(
+            "POST",
+            "/api/hosted/runs/quote",
+            Some(json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "payer": "anthropic" })),
+        )
+        .await;
+    assert_eq!(quote["dollars"], 60.0);
+    assert_eq!(quote["providerName"], "Anthropic");
+    assert_eq!(quote["agentRuns"], 36);
 
     // The provider's key: asked for the first time, and turned away when
     // the provider won't take it, then kept, sealed, once a run starts.
-    let confirm = format!("/api/hosted/runs/{id}/confirm");
-    let (_, said) = k.refused("POST", &confirm, Some(json!({}))).await;
+    let start = "/api/hosted/runs/start";
+    let (_, said) = k
+        .refused("POST", start, Some(run("anthropic", None, &digest)))
+        .await;
     assert_eq!(said["error"], "Paste your Anthropic key to start the run.");
     assert_eq!(said["key"], true);
     let (_, said) = k
         .refused(
             "POST",
-            &confirm,
-            Some(json!({ "key": "sk-ant-not-a-test" })),
+            start,
+            Some(run("anthropic", Some("sk-ant-not-a-test"), &digest)),
         )
         .await;
     assert!(
@@ -408,8 +392,8 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     let (_, said) = k
         .refused(
             "POST",
-            &confirm,
-            Some(json!({ "kind": "subscription", "key": "sk-ant-api03-x" })),
+            start,
+            Some(run("subscription", Some("sk-ant-api03-x"), &digest)),
         )
         .await;
     assert!(
@@ -420,8 +404,13 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
         "{said}"
     );
     let started = k
-        .json("POST", &confirm, Some(json!({ "key": " sk-test-1 " })))
+        .json(
+            "POST",
+            start,
+            Some(run("anthropic", Some(" sk-test-1 "), &digest)),
+        )
         .await;
+    let id = started["run"].as_str().unwrap().to_string();
     assert_eq!(started["state"], "queued");
     assert_eq!(started["squares"].as_array().unwrap().len(), 12);
     let sealed = k.sealed("keys.provider.anthropic").await.unwrap();
@@ -553,8 +542,8 @@ async fn signing_in_choosing_an_address_and_a_run_to_a_shared_score() {
     assert!(!String::from_utf8_lossy(&sealed).contains("sk-test-sub"));
 
     // A second run today is one too many.
-    let again = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-sonnet-5-6", "digest": digest });
-    let (status, said) = k.refused("POST", "/api/hosted/runs", Some(again)).await;
+    let again = run("anthropic", Some("sk-test-1"), &digest);
+    let (status, said) = k.refused("POST", start, Some(again)).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert!(
         said["error"]
@@ -589,7 +578,17 @@ async fn a_run_starts_in_one_go_from_what_pays_then_the_model() {
         .iter()
         .map(|m| m["model"].as_str().unwrap())
         .collect();
-    assert!(models.contains(&"claude-opus-5-5") && models.contains(&"qwen/qwen4-coder"));
+    // Only what kelve.ai runs: Claude and GPT, and no open models.
+    assert!(models.contains(&"claude-opus-5-5") && models.contains(&"gpt-5.5"));
+    assert!(models.iter().all(|m| !m.contains('/')));
+    // And no Google key, while kelve.ai runs no Gemini.
+    assert!(
+        offer["payers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["payer"] != "google")
+    );
 
     // What it costs comes first, before anything goes.
     let ask = json!({ "kind": "rust", "agent": "claude-code", "model": "claude-opus-5-5", "payer": "openRouter" });
@@ -598,7 +597,7 @@ async fn a_run_starts_in_one_go_from_what_pays_then_the_model() {
     assert_eq!(quote["dollars"], 120.0);
     assert_eq!(quote["agentRuns"], 36);
     // A way to pay that can't pay for that model says so.
-    let ask = json!({ "kind": "rust", "agent": "opencode", "model": "qwen/qwen4-coder", "payer": "anthropic" });
+    let ask = json!({ "kind": "rust", "agent": "codex", "model": "gpt-5.5", "payer": "anthropic" });
     let (status, said) = k.refused("POST", "/api/hosted/runs/quote", Some(ask)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(
@@ -644,6 +643,17 @@ async fn a_run_starts_in_one_go_from_what_pays_then_the_model() {
     assert!(k.sealed("keys.provider.openrouter").await.is_some());
     let account = k.json("GET", "/api/hosted", None).await;
     assert_eq!(account["going"], run["run"]);
+    assert_eq!(account["stopped"], Value::Null);
+
+    // kelve.ai fails it: no longer going, and said to have stopped, with why.
+    let id = run["run"].as_str().unwrap();
+    k.graph.hosted.fail(id, "It couldn’t be finished.");
+    let account = k.json("GET", "/api/hosted", None).await;
+    assert_eq!(account["going"], Value::Null);
+    assert_eq!(account["stopped"], id);
+    let failed = k.json("GET", &format!("/api/hosted/runs/{id}"), None).await;
+    assert_eq!(failed["state"], "failed");
+    assert_eq!(failed["why"], "It couldn’t be finished.");
 }
 
 #[tokio::test]

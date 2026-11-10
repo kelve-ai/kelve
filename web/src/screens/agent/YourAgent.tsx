@@ -3,12 +3,15 @@
 // track of parts that hold, out of 3; and under them one thing at a time:
 // how a score is earned, a skill ready for one, the verified run's step
 // (what pays, then the model, the agent following quietly, then what it
-// costs and what goes), the run going, and a score arriving, with only
-// "Give your agent a page" or "Not now". Once the page is live, each score
-// is a row of its own, a model a row: Copy image, Save image, On your page.
+// costs and what goes), the run going, with Cancel, a run that stopped, and
+// a score arriving, with only "Give your agent a page" or "Not now". After
+// "Not now", "Give your agent a page" stays beside "Change its look" until
+// it has one. Each score is a row of its own, a model a row, with "Score
+// Rust on another model" under them; once the page is live, each row has
+// Copy image, Save image and On your page.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ApiError } from '../../api/client'
+import { ApiError, del } from '../../api/client'
 import type { HandleView, HostedView, KindChoice, ModelPick, OfferView, Payer, PayerChoice, QuoteView, RunView, ScoreView, SkillTrack, YourAgentView } from '../../api/types'
 import { exampleAgent } from '../../example/agent'
 import { Loading } from '../../Loader'
@@ -17,8 +20,7 @@ import { Character } from '../../ui/Character'
 import { NOT_A_LOGIN, useToast } from '../../ui/kit'
 import { madeOf } from '../../ui/pixels'
 import { useLoad } from '../../useLoad'
-import { SignInSheet, monthOf, pctOf, send, shortLink, useHosted } from '../hosted/common'
-import { AddressInPlace, addressOf } from '../hosted/Run'
+import { AddressInPlace, KeyField, SignInSheet, addressOf, monthOf, pctOf, send, shortLink, useHosted } from '../hosted/common'
 import { useAgentLoad } from './looks'
 
 /** The example's state, from `?as=` in its address. */
@@ -95,7 +97,10 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
   // The verified run's step, open for a kind of work.
   const [step, setStep] = useState<string | null>(null)
   const [signing, setSigning] = useState<string | null>(as === 'sign-in' ? 'rust' : null)
-  const [offerGone, setOfferGone] = useState<string[]>([])
+  // Scores whose page offer was put off; in the example, the one it shows put off.
+  const [offerGone, setOfferGone] = useState<string[]>(as === 'not-now' ? ['s1'] : [])
+  // The page offered again, from "Give your agent a page" beside its look.
+  const [offering, setOffering] = useState<string | null>(null)
   const [justLive, setJustLive] = useState(false)
   const p = page.data
   const list = useMemo(() => scores.data ?? [], [scores.data])
@@ -126,15 +131,27 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
 
   if (!p) return <Loading error={page.error} />
   const c = p.character
-  // The newest verified score not yet offered a page, while there's none.
-  const hero = live ? undefined : [...list].sort((a, b) => b.at.localeCompare(a.at)).find((s) => s.verified && !offerGone.includes(s.id) && !remembered(`kelve:page-offer:${s.id}`))
+  // While there's no page: the newest verified score, and that one if it's not yet been offered a page.
+  const newest = live ? undefined : [...list].sort((a, b) => b.at.localeCompare(a.at)).find((s) => s.verified)
+  const offered = offering ? list.find((s) => s.id === offering) : undefined
+  const hero = offered ?? (newest && !offerGone.includes(newest.id) && (example || !remembered(`kelve:page-offer:${newest.id}`)) ? newest : undefined)
   const going = h?.going ?? null
+  const stopped = h?.stopped && !offerGone.includes(`run:${h.stopped}`) && (example || !remembered(`kelve:run-stopped:${h.stopped}`)) ? h.stopped : null
   const ready = tracks.find((t) => t.ready && !scoresOf(list, t.work).some((s) => s.verified))
 
   const notNow = (s: ScoreView) => {
-    remember(`kelve:page-offer:${s.id}`)
+    if (!example) remember(`kelve:page-offer:${s.id}`)
     setOfferGone((g) => [...g, s.id])
+    setOffering(null)
   }
+  const cancel = (id: string) =>
+    void del<RunView>(`/api/hosted/runs/${encodeURIComponent(id)}`).then(
+      () => {
+        hosted.reload()
+        say('The run is cancelled. kelve.ai deleted your parts.')
+      },
+      (e: Error) => say(e.message),
+    )
   const takeDown = () =>
     void send<HostedView>('/api/hosted/page', { public: false }).then(
       () => {
@@ -159,8 +176,19 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
         }}
       />
     )
-  } else if (going) {
-    moment = <Running id={going} example={example} holds={(r) => tracks.find((t) => t.title === r.kindName)?.holds ?? 0} />
+  } else if (going && !offered) {
+    moment = <Running id={going} example={example} holds={(r) => tracks.find((t) => t.work === r.kind)?.holds ?? 0} onCancel={() => cancel(going)} />
+  } else if (stopped && !offered) {
+    moment = (
+      <Stopped
+        id={stopped}
+        onAgain={(work) => open(work ?? ready?.work ?? tracks.find((t) => t.ready)?.work ?? 'rust')}
+        onNotNow={() => {
+          if (!example) remember(`kelve:run-stopped:${stopped}`)
+          setOfferGone((g) => [...g, `run:${stopped}`])
+        }}
+      />
+    )
   } else if (hero) {
     moment = (
       <PageOffer
@@ -169,9 +197,11 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
         h={h}
         person={p.person}
         example={example}
+        taken={as === 'taken'}
         onNotNow={() => notNow(hero)}
         onLive={(address) => {
           remember(`kelve:page-offer:${hero.id}`)
+          setOffering(null)
           setJustLive(true)
           hosted.reload()
           scores.reload()
@@ -181,7 +211,7 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
     )
   } else if (ready) {
     moment = <Ready track={ready} flat={scoresOf(list, ready.work)[0]} onGo={() => ready.work && open(ready.work)} />
-  } else if (!live && !tracks.some((t) => t.scored)) {
+  } else if (tracks.length === 0) {
     moment = <p className="ya-none">Three parts that hold in one skill earn a verified score.</p>
   }
 
@@ -199,6 +229,17 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
               </a>
             )}
             <a href={hrefOf('agent/look', example)}>Change its look</a>
+            {newest && !hero && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStep(null)
+                  setOffering(newest.id)
+                }}
+              >
+                Give your agent a page
+              </button>
+            )}
             {live && (
               <button type="button" onClick={takeDown}>
                 Take the page down
@@ -208,7 +249,7 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
         </div>
       </section>
 
-      <Tracks tracks={tracks} scores={list} live={live} example={example} say={say} onAnother={open} onShown={scores.reload} />
+      <Tracks tracks={tracks} scores={list} live={live} another={!step && !going && !hero} example={example} say={say} onAnother={open} onShown={scores.reload} />
 
       {moment && <div className="ya-sc">{moment}</div>}
       {signing && (
@@ -226,10 +267,12 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
 }
 
 /** Every skill a row with its track; a skill with scores, a row for each model under it. */
-function Tracks({ tracks, scores, live, example, say, onAnother, onShown }: {
+function Tracks({ tracks, scores, live, another, example, say, onAnother, onShown }: {
   tracks: SkillTrack[]
   scores: ScoreView[]
   live: boolean
+  /** Whether another model can be scored now: not while a run goes or its step is open, nor while a score offers a page, which has only its two choices. */
+  another: boolean
   example?: boolean
   say: (text: string) => void
   onAnother: (work: string) => void
@@ -255,7 +298,7 @@ function Tracks({ tracks, scores, live, example, say, onAnother, onShown }: {
             </li>,
           ]
         }
-        const more = live && t.work
+        const more = another && t.work
         return [
           <li key={t.skill} className="head">
             <b>{t.title}</b>
@@ -382,8 +425,8 @@ function Ready({ track, flat, onGo }: { track: SkillTrack; flat?: ScoreView; onG
 /** How often the run is asked how it stands, while it goes. */
 const EVERY = 2_000
 
-/** The run going: real progress, and what it runs as. */
-function Running({ id, example, holds }: { id: string; example?: boolean; holds: (r: RunView) => number }) {
+/** The run going: real progress, what it runs as, and a way to stop it. */
+function Running({ id, example, holds, onCancel }: { id: string; example?: boolean; holds: (r: RunView) => number; onCancel: () => void }) {
   const run = useLoad<RunView>(`/api/hosted/runs/${encodeURIComponent(id)}`, ['settings'])
   const r = run.data
   const { reload } = run
@@ -414,24 +457,71 @@ function Running({ id, example, holds }: { id: string; example?: boolean; holds:
         ? `Paused: your Claude plan reached its limit. The ${what} go on by themselves at ${paused}.`
         : `Running ${what}: ${done} of ${r.squares.length}, with your ${n === 1 ? 'part' : `${n} parts`} and without them.`
   return (
-    <p className="run" role="status" aria-live="polite">
+    <p className="run">
       <i className="sd checking" aria-hidden="true" />
-      {line}
+      <span role="status" aria-live="polite">
+        {line}
+      </span>
+      <button type="button" onClick={onCancel}>
+        Cancel the run
+      </button>
     </p>
   )
 }
 
+/** A run that stopped without a score: what happened, and trying again. */
+function Stopped({ id, onAgain, onNotNow }: { id: string; onAgain: (work: string | null) => void; onNotNow: () => void }) {
+  const run = useLoad<RunView>(`/api/hosted/runs/${encodeURIComponent(id)}`, ['settings'])
+  const r = run.data
+  const again = useCallback(() => onAgain(r?.kind ?? null), [onAgain, r?.kind])
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || own(e)) return
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        again()
+      } else if (e.key === 'Escape' && !(e.target as HTMLElement).closest('.scrim')) {
+        e.preventDefault()
+        onNotNow()
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [again, onNotNow])
+  if (!r && !run.error) return null
+  return (
+    <div className="ya-run" role="region" aria-label="The run stopped">
+      <p className="hn">{r ? `The verified ${r.kindName} run stopped` : 'The verified run stopped'}</p>
+      <p className="hs">
+        {r ? `With ${r.agentName} on ${r.modelName}. ` : ''}
+        {r?.why ?? 'kelve.ai couldn’t finish it.'} Nothing was scored, and kelve.ai deleted your parts.
+      </p>
+      <p className="acts">
+        <button type="button" onClick={again}>
+          <b>Try again</b>
+          <kbd aria-hidden="true">↵</kbd>
+        </button>
+        <button type="button" onClick={onNotNow}>
+          Not now
+        </button>
+      </p>
+    </div>
+  )
+}
+
 /** A score arrived: what it is, and a page offered, or not now. Giving one chooses its address, in place: the person's name. */
-function PageOffer({ score: s, h, person, example, onNotNow, onLive }: {
+function PageOffer({ score: s, h, person, example, taken, onNotNow, onLive }: {
   score: ScoreView
   h?: HostedView
   person: string | null
   example?: boolean
+  /** The example's address someone has, typed in. */
+  taken?: boolean
   onNotNow: () => void
   onLive: (address: string) => void
 }) {
-  const [choosing, setChoosing] = useState(false)
-  const [typed, setTyped] = useState<string | null>(null)
+  const [choosing, setChoosing] = useState(!!taken)
+  const [typed, setTyped] = useState<string | null>(taken ? 'alex' : null)
   const [check, setCheck] = useState<HandleView | null>(null)
   const [said, setSaid] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -540,7 +630,7 @@ const PAYS: Record<Payer, { label: string; small: string; field: string; kept: s
   anthropic: { label: 'An Anthropic key', small: '', field: 'Your Anthropic API key', kept: 'sk-ant-api03-', your: 'an Anthropic key' },
   openAi: { label: 'An OpenAI key', small: '', field: 'Your OpenAI API key', kept: 'sk-', your: 'an OpenAI key' },
   google: { label: 'A Google key', small: '', field: 'Your Google API key', kept: 'AIza', your: 'a Google key' },
-  openRouter: { label: 'An OpenRouter key', small: 'nearly every model', field: 'Your OpenRouter API key', kept: 'sk-or-', your: 'an OpenRouter key' },
+  openRouter: { label: 'An OpenRouter key', small: 'Claude and GPT models', field: 'Your OpenRouter API key', kept: 'sk-or-', your: 'an OpenRouter key' },
 }
 
 /** More models than this, and they're filtered, by family, in two columns. */
@@ -563,7 +653,7 @@ function RunStep({ work, holds, as, onClose, onStarted }: { work: string; holds:
   const [model, setModel] = useState<string | null>(null)
   const [agentAt, setAgentAt] = useState(0)
   const [key, setKey] = useState(as === 'filtering' ? 'sk-or-v1-0000000000' : '')
-  const [filter, setFilter] = useState(as === 'filtering' ? 'qwen' : '')
+  const [filter, setFilter] = useState(as === 'filtering' ? 'mini' : '')
   const [quote, setQuote] = useState<QuoteView | null>(null)
   const [quoteSaid, setQuoteSaid] = useState<string>()
   const [seeing, setSeeing] = useState(false)
@@ -706,16 +796,13 @@ function RunStep({ work, holds, as, onClose, onStarted }: { work: string; holds:
       </ul>
       {choice && (
         <>
-          <input
-            {...NOT_A_LOGIN}
-            ref={keyIn}
+          <KeyField
+            inputRef={keyIn}
             className={`keyin${key ? ' mine' : choice.kept ? ' kept' : ''}`}
-            type="password"
-            spellCheck={false}
             value={key}
-            onChange={(e) => setKey(e.target.value)}
+            onChange={setKey}
             placeholder={choice.kept ? `${PAYS[choice.payer].kept}••••••••••••••••` : PAYS[choice.payer].field}
-            aria-label={choice.kept ? `${PAYS[choice.payer].field}. kelve keeps one: paste another to use it instead.` : PAYS[choice.payer].field}
+            label={choice.kept ? `${PAYS[choice.payer].field}. kelve keeps one: paste another to use it instead.` : PAYS[choice.payer].field}
           />
           <p className="hint">kelve keeps it sealed, and sends it only with a run you start. Forget it any time in Settings, Account.</p>
         </>
@@ -725,7 +812,7 @@ function RunStep({ work, holds, as, onClose, onStarted }: { work: string; holds:
         Which model?
       </p>
       {models.length === 0 ? (
-        <p className="ya-none">kelve.ai can’t run a model on {choice ? PAYS[choice.payer].your : 'that'} yet. Choose another way to pay.</p>
+        <p className="ya-none">kelve.ai can’t run a model for you yet. Try again later.</p>
       ) : (
         <>
           {long && (

@@ -7,8 +7,8 @@ import { useState } from 'react'
 import { del, post } from '../../api/client'
 import type { HostedView } from '../../api/types'
 import { hrefOf } from '../../routes'
-import { Btn, Toggle, useToast, NOT_A_LOGIN } from '../../ui/kit'
-import { SignInSheet, count, send, shortLink, useHosted } from './common'
+import { Btn, Toggle, useToast } from '../../ui/kit'
+import { KeyField, SignInSheet, count, send, shortLink, useHosted } from './common'
 
 function Row({ title, what, children }: { title: React.ReactNode; what?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -91,9 +91,8 @@ function SignedIn({ h, act, example }: { h: HostedView; act: (run: () => Promise
   const runs = h.runs
   return (
     <div>
-      <Row title={h.handle ? <>Signed in as <span className="mono">@{h.handle}</span></> : 'Signed in to kelve.ai'} what={h.handle ? undefined : 'Choose an address to give your agent a page.'}>
+      <Row title={h.handle ? <>Signed in as <span className="mono">@{h.handle}</span></> : 'Signed in to kelve.ai'} what={h.handle ? undefined : 'Your agent gets a page, at an address you choose, when it has a verified score.'}>
         <div className="hs-row">
-          {!h.handle && <Btn size="small" href={hrefOf('agent/address', example)}>Choose an address</Btn>}
           <Btn size="small" onClick={() => act(() => send<HostedView>('/api/hosted/signout'), 'Signed out of kelve.ai.')}>Sign out</Btn>
         </div>
       </Row>
@@ -111,7 +110,7 @@ function SignedIn({ h, act, example }: { h: HostedView; act: (run: () => Promise
       )}
       {h.going && (
         <Row title="A verified run is going" what="It carries on by itself.">
-          <Btn size="small" href={hrefOf(`agent/score/${encodeURIComponent(h.going)}`, example)}>See how it’s going</Btn>
+          <Btn size="small" href={hrefOf('agent', example)}>See how it’s going</Btn>
         </Row>
       )}
       {runs && <Row title="Verified runs" what={`${count(runs.left, 'run')} left today, of ${runs.aDay}.`} />}
@@ -135,7 +134,7 @@ function SignedIn({ h, act, example }: { h: HostedView; act: (run: () => Promise
                   setKey('')
                 }}
               >
-                <input {...NOT_A_LOGIN} className="field" type="password" spellCheck={false} aria-label={`Your new ${name}`} value={key} onChange={(e) => setKey(e.target.value)} autoFocus />
+                <KeyField className="field" label={`Your new ${name}`} value={key} onChange={setKey} autoFocus />
                 <Btn size="small" kind="primary" type="submit" disabled={!key.trim()}>Save</Btn>
                 <Btn size="small" kind="quiet" onClick={() => setChanging(null)}>Cancel</Btn>
               </form>
