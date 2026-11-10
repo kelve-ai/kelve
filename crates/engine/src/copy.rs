@@ -122,6 +122,40 @@ pub fn export(
     Ok(copied)
 }
 
+/// Adds a file to a copy, or adds `text` to the end of the one there when
+/// `append`, as kelve writes it before the run: kept as written, so it's
+/// never read as the run's change. Only a plain relative path.
+pub fn add(
+    dest: &Path,
+    copied: &mut Copied,
+    path: &str,
+    text: &str,
+    append: bool,
+) -> std::io::Result<()> {
+    if path
+        .split('/')
+        .any(|p| p.is_empty() || p == "." || p == "..")
+    {
+        return Err(std::io::Error::other("not a plain relative path"));
+    }
+    let at = dest.join(path);
+    let text = match std::fs::read_to_string(&at) {
+        Ok(there) if append && !there.trim().is_empty() => {
+            format!("{}\n\n{text}", there.trim_end())
+        }
+        _ => text.to_string(),
+    };
+    if let Some(parent) = at.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&at, &text)?;
+    if let Some(id) = blob_id(text.as_bytes()) {
+        copied.files.insert(path.to_string(), id);
+    }
+    copied.written.insert(path.to_string(), text);
+    Ok(())
+}
+
 /// One file a run changed: its path, and the lines it took out and added,
 /// in order, `true` for added.
 pub type Changed = (String, Vec<(bool, String)>);
@@ -269,6 +303,23 @@ mod tests {
             "### Other\nKept.\n"
         );
         assert_eq!(copied.files.len(), 3);
+        // A file kelve adds before the run, and one it adds to, aren't the
+        // run's change.
+        let mut copied = copied;
+        add(
+            &dest,
+            &mut copied,
+            ".claude/skills/a/SKILL.md",
+            "# A\n",
+            false,
+        )
+        .unwrap();
+        add(&dest, &mut copied, "old.txt", "## More\n", true).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dest.join("old.txt")).unwrap(),
+            "gone soon\n\n## More\n"
+        );
+        assert!(add(&dest, &mut copied, "../out", "x", false).is_err());
         // An existing folder isn't written over.
         assert!(export(&repo, &start, &dest, &|_, _| Edit::Keep).is_err());
 
@@ -296,7 +347,11 @@ mod tests {
                 ("new.rs".to_string(), vec![(true, "fn c() {}".to_string())]),
                 (
                     "old.txt".to_string(),
-                    vec![(false, "gone soon".to_string())]
+                    vec![
+                        (false, "gone soon".to_string()),
+                        (false, "".to_string()),
+                        (false, "## More".to_string())
+                    ]
                 ),
                 (
                     "src/lib.rs".to_string(),

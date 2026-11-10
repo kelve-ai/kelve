@@ -3,7 +3,10 @@
 //! own folder and started by the jobs session, the verdict in code, the
 //! blind judge, harm guards, and a part that changed nothing twice no longer
 //! sent. The person's agent is a stand-in: it "runs" each run by writing
-//! what an agent with the skill installed in the run's home would write.
+//! what their own agent would, reading their skills from its skills folder,
+//! where kelve links them, and the project's from the run's copy. While a
+//! part is checked, neither run reads it from the person's skills; only the
+//! run with it reads it, in its copy.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -80,6 +83,14 @@ async fn with_skill(text: &str) -> Shared {
     .await
     .unwrap();
     kelve_server::skills_home::write(&app.config.skills_dir, "rust", text).unwrap();
+    // The person's skills in their agent's own skills folder, as setup links them.
+    kelve_server::agent_loop::links::link(
+        kelve_core::hook::Agent::Claude,
+        &app.config.agents_home,
+        &app.config.claude_dir,
+        &app.config.skills_dir,
+    )
+    .unwrap();
     one(&app).await;
     let mut conn = app.db.acquire().await.unwrap();
     sqlx::query("update parts set tried = body_hash")
@@ -200,6 +211,26 @@ const FOLLOWS: Agent = Agent {
 struct Seen {
     kinds: Vec<String>,
     specs: Vec<Value>,
+    /// For each run, the person's own skills as its agent read them, and the
+    /// skills it read from its copy of the project, by name.
+    personal: Vec<String>,
+    project: Vec<Vec<String>>,
+}
+
+/// Every skill in a skills folder, by its name, as an agent reads it,
+/// following kelve's links.
+fn skills_in(dir: &Path) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let text = std::fs::read_to_string(e.path().join("SKILL.md")).ok()?;
+            Some((e.file_name().to_string_lossy().into_owned(), text))
+        })
+        .collect();
+    out.sort();
+    out
 }
 
 /// Does kelve's jobs as the stand-in jobs session: the signal it's told,
@@ -229,11 +260,38 @@ async fn jobs_session(
                     agent::progress(app, &caller(), job.job, agent::Run::Started)
                         .await
                         .unwrap();
-                    let installed = Path::new(spec["skills"]["installed"].as_str().unwrap())
-                        .join("rust/SKILL.md");
-                    let skill = std::fs::read_to_string(installed).unwrap();
-                    let has_part = skill.contains("### Errors are one enum");
                     let work = Path::new(spec["work"].as_str().unwrap());
+                    // The person's own agent: their skills from its folder
+                    // (from a temporary home's, when the check runs apart),
+                    // and the project's from the copy.
+                    let personal = match spec["home"].as_str() {
+                        Some(home) => skills_in(&Path::new(home).join(".claude/skills")),
+                        None => skills_in(&app.config.claude_dir.join("skills")),
+                    };
+                    let project = skills_in(&work.join(".claude/skills"));
+                    seen.personal.push(
+                        personal
+                            .iter()
+                            .map(|(_, t)| t.as_str())
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    );
+                    seen.project
+                        .push(project.iter().map(|(n, _)| n.clone()).collect());
+                    let has_part = personal
+                        .iter()
+                        .chain(&project)
+                        .any(|(_, t)| t.contains("### Errors are one enum"));
+                    // It loads each skill it has for the work.
+                    let loads: String = personal
+                        .iter()
+                        .chain(&project)
+                        .map(|(n, _)| {
+                            format!(
+                                "{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"tool_use\",\"name\":\"Skill\",\"input\":{{\"skill\":\"{n}\"}}}}]}}}}\n"
+                            )
+                        })
+                        .collect();
                     let enumed = has_part || agent.always;
                     std::fs::write(
                         work.join("src/errors.rs"),
@@ -248,7 +306,7 @@ async fn jobs_session(
                     std::fs::write(
                         spec["outputs"]["transcript"].as_str().unwrap(),
                         format!(
-                            "{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"tool_use\",\"name\":\"Skill\",\"input\":{{\"skill\":\"rust\"}}}}]}}}}\n{{\"type\":\"result\",\"usage\":{{\"input_tokens\":{tokens},\"output_tokens\":0}}}}\n"
+                            "{loads}{{\"type\":\"result\",\"usage\":{{\"input_tokens\":{tokens},\"output_tokens\":0}}}}\n"
                         ),
                     )
                     .unwrap();
@@ -369,7 +427,30 @@ async fn a_part_that_changes_what_the_agent_does_is_found_on_four_relevant_tasks
         );
         assert!(spec["command"].as_str().unwrap().contains("claude -p"));
         assert_eq!(spec["isolation"]["repo"], "single-commit");
+        // The person's own agent as it is: no temporary home, nothing carried.
+        assert_eq!(spec["isolation"]["agent"], "yours");
+        assert!(spec.get("home").is_none());
     }
+    // While it was checked, neither run read the part in the person's own
+    // skills, which kept their other parts; only the run with it read it,
+    // in its copy, as a skill of its own.
+    assert_eq!(seen.personal.len(), 8);
+    for personal in &seen.personal {
+        assert!(!personal.contains("### Errors are one enum"), "{personal}");
+        assert!(personal.contains("### Never unwrap"), "{personal}");
+    }
+    let named = "rust-errors-are-one-enum-with-a-message-for-each".to_string();
+    let with: Vec<&Vec<String>> = seen.project.iter().filter(|p| p.contains(&named)).collect();
+    assert_eq!(with.len(), 4, "one run of each pair");
+    assert!(
+        seen.project
+            .iter()
+            .all(|p| p.is_empty() || *p == [named.clone()])
+    );
+    // Put back once it's decided: in the hook, the skills tool and the
+    // folder the agent reads.
+    assert!(sent_now(&app).await.contains("### Errors are one enum"));
+    assert!(linked(&app).contains("### Errors are one enum"));
 
     // Home gets the result.
     let next = home_result(&app).await;
@@ -419,6 +500,13 @@ async fn a_part_the_agent_already_follows_ends_early_and_twice_is_no_longer_sent
         !seen.kinds.contains(&"signal".to_string()),
         "the signal is kept for the text"
     );
+    // Checked again, though it was sent: held back while it was checked.
+    assert!(!seen.personal.is_empty());
+    assert!(
+        seen.personal
+            .iter()
+            .all(|p| !p.contains("### Errors are one enum"))
+    );
     let view = one(&app).await;
     let errors = part(&view, "Errors are one enum");
     assert!(!errors.sent);
@@ -462,6 +550,245 @@ async fn a_part_the_agent_already_follows_ends_early_and_twice_is_no_longer_sent
     let errors = part(&one(&app).await, "Errors are one enum").clone();
     assert!(errors.sent);
     assert_eq!(errors.verdict, None);
+}
+
+/// The person's Rust skill as it's sent to their agent now, through the
+/// hook.
+async fn sent_now(app: &Shared) -> String {
+    let on_disk = kelve_server::agent_loop::files::all(app, None)
+        .into_iter()
+        .find(|s| s.name == "rust")
+        .unwrap();
+    let mut conn = app.db.acquire().await.unwrap();
+    kelve_server::agent_loop::deliver::as_sent(&mut conn, &on_disk)
+        .await
+        .unwrap()
+}
+
+/// The person's Rust skill as their agent reads it in its own skills
+/// folder.
+fn linked(app: &Shared) -> String {
+    std::fs::read_to_string(app.config.claude_dir.join("skills/rust/SKILL.md")).unwrap()
+}
+
+/// The person's Rust skill as kelve's skills tool gives it.
+async fn told(app: &Shared) -> String {
+    let told = kelve_server::api::agent_loop::skills(
+        State(app.clone()),
+        kelve_server::auth::Agent,
+        axum::extract::Query::try_from_uri(&"http://kelve/?name=rust".parse().unwrap()).unwrap(),
+    )
+    .await
+    .unwrap()
+    .0;
+    told[0].markdown.clone().unwrap()
+}
+
+#[tokio::test]
+async fn a_part_is_held_back_while_its_checked_and_put_back_if_the_check_lapses_or_stops() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    assert!(linked(&app).contains("### Errors are one enum"));
+    check(&app, "Errors are one enum").await.unwrap();
+    common::jobs(&app).await;
+    // Being checked: out of the hook, the skills tool and the agent's own
+    // folder, while the rest of the skill stays.
+    for text in [sent_now(&app).await, told(&app).await, linked(&app)] {
+        assert!(!text.contains("### Errors are one enum"), "{text}");
+        assert!(text.contains("### Never unwrap"), "{text}");
+    }
+    // The check lapses: nothing of it taken up for longer than a job may
+    // go quiet. It's put back as kelve next looks, or as it restarts.
+    let old = kelve_store::now() - 2 * kelve_store::asks::QUIET_MS;
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        sqlx::query("update parts set batch = ? where state = 'running'")
+            .bind(old)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    assert!(sent_now(&app).await.contains("### Errors are one enum"));
+    kelve_server::skill_checks::check_job(&app, &json!({ "held": true }))
+        .await
+        .unwrap();
+    assert!(linked(&app).contains("### Errors are one enum"));
+    // An agent takes it up again: held back again.
+    let job = agent::next(&app, &caller()).await.unwrap().unwrap();
+    assert_eq!(job.kind, "signal");
+    assert!(!sent_now(&app).await.contains("### Errors are one enum"));
+    kelve_server::skill_checks::check_job(&app, &json!({ "held": true }))
+        .await
+        .unwrap();
+    assert!(!linked(&app).contains("### Errors are one enum"));
+    // Stopped: put back at once.
+    let view = one(&app).await;
+    assert!(view.running.is_some());
+    let skill = {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::skills::by_name(&mut conn, "", "rust")
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    kelve_server::skill_checks::stop(&app, &skill)
+        .await
+        .unwrap();
+    assert!(sent_now(&app).await.contains("### Errors are one enum"));
+    assert!(linked(&app).contains("### Errors are one enum"));
+}
+
+#[tokio::test]
+async fn two_parts_of_one_skill_checked_at_once_are_each_held_back_from_both_runs_of_the_other() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    let view = one(&app).await;
+    let keys: Vec<String> = ["Errors are one enum", "Bad arguments exit 1"]
+        .iter()
+        .map(|h| part(&view, h).key.clone())
+        .collect();
+    skills::check(
+        State(app.clone()),
+        Me,
+        UrlPath("rust".into()),
+        Json(CheckIn { keys }),
+    )
+    .await
+    .map(|_| ())
+    .unwrap();
+    let seen = jobs_session(&app, the_enum(), FOLLOWS, &no_judge).await;
+    assert!(seen.personal.len() >= 8);
+    // Each pair's two runs read the same of the person's own skills, the
+    // other part's check or not; neither read the part its check was of,
+    // which only the run with it read, alone, in its copy.
+    for (i, pair) in seen.personal.chunks(2).enumerate() {
+        assert_eq!(pair[0], pair[1], "pair {i}");
+        let projects = &seen.project[i * 2..i * 2 + 2];
+        let added: Vec<&String> = projects.iter().flatten().collect();
+        assert_eq!(added.len(), 1, "{projects:?}");
+        let heading = if added[0].starts_with("rust-bad-arguments") {
+            "### Bad arguments exit 1"
+        } else {
+            "### Errors are one enum"
+        };
+        assert!(!pair[0].contains(heading), "pair {i}: {}", pair[0]);
+        assert!(pair[0].contains("### Never unwrap"));
+    }
+    // While both were being checked, neither was in the person's skills.
+    assert!(
+        !seen.personal[0].contains("### Errors are one enum")
+            && !seen.personal[0].contains("### Bad arguments exit 1")
+    );
+    assert!(
+        seen.project
+            .iter()
+            .any(|p| p.iter().any(|n| n.starts_with("rust-bad-arguments")))
+    );
+    // Both decided, both put back.
+    let view = one(&app).await;
+    assert!(part(&view, "Errors are one enum").verdict.is_some());
+    assert!(part(&view, "Bad arguments exit 1").verdict.is_some());
+    let sent = sent_now(&app).await;
+    assert!(sent.contains("### Errors are one enum") && sent.contains("### Bad arguments exit 1"));
+    let linked = linked(&app);
+    assert!(
+        linked.contains("### Errors are one enum") && linked.contains("### Bad arguments exit 1")
+    );
+}
+
+#[tokio::test]
+async fn an_own_copy_of_the_part_kelve_cant_hold_back_runs_apart_said_plainly() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    // The person's Claude Code has a skill of its own with the part in it.
+    let mine = app.config.claude_dir.join("skills/mine");
+    std::fs::create_dir_all(&mine).unwrap();
+    std::fs::write(
+        mine.join("SKILL.md"),
+        RUST.replace("name: rust", "name: mine"),
+    )
+    .unwrap();
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = jobs_session(&app, the_enum(), FOLLOWS, &no_judge).await;
+    for spec in &seen.specs {
+        assert_eq!(spec["isolation"]["agent"], "a temporary home");
+        assert!(
+            spec["isolation"]["why"]
+                .as_str()
+                .unwrap()
+                .contains("has its own copy of this part"),
+            "{spec}"
+        );
+        assert!(spec["home"].as_str().is_some());
+    }
+    // Neither run's home had the part; the run with it had it in its copy.
+    assert!(
+        seen.personal
+            .iter()
+            .all(|p| !p.contains("### Errors are one enum") && p.contains("### Never unwrap"))
+    );
+    let v = part(&one(&app).await, "Errors are one enum")
+        .verdict
+        .clone()
+        .unwrap();
+    assert_eq!(v.verdict, CheckVerdict::Changes);
+    assert!(
+        v.partial.as_deref().is_some_and(|p| p.starts_with(
+            "Its runs used a temporary home: your Claude Code has its own copy of this part"
+        )),
+        "{:?}",
+        v.partial
+    );
+}
+
+#[tokio::test]
+async fn a_run_that_cant_sign_in_on_the_persons_own_agent_stops_the_check_and_asks_for_no_token() {
+    let app = with_rust().await;
+    past_tasks(&app, 2).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    common::jobs(&app).await;
+    let job = agent::next(&app, &caller()).await.unwrap().unwrap();
+    agent::hand_in(
+        &app,
+        &caller(),
+        job.job,
+        json!({ "signal": the_enum(), "why": "x" }),
+    )
+    .await
+    .unwrap();
+    common::jobs(&app).await;
+    let job = agent::next(&app, &caller()).await.unwrap().unwrap();
+    let specs = kelve_server::skill_checks::prepare(&app, job.job, "claude", false)
+        .await
+        .unwrap();
+    let mut runs = Vec::new();
+    for spec in &specs {
+        std::fs::write(
+            spec["outputs"]["transcript"].as_str().unwrap(),
+            "{\"type\":\"result\",\"is_error\":true,\"result\":\"Not logged in · Please run /login\"}\n",
+        )
+        .unwrap();
+        runs.push(
+            json!({ "run": spec["run"], "finished": true, "build": "none", "tests": "none" }),
+        );
+    }
+    agent::hand_in(&app, &caller(), job.job, json!({ "runs": runs }))
+        .await
+        .unwrap();
+    common::jobs(&app).await;
+    let errors = part(&one(&app).await, "Errors are one enum").clone();
+    assert_eq!(errors.check, PartCheck::NotChecked);
+    assert_eq!(
+        errors.hint,
+        "Your agent couldn’t sign in for this check’s runs. Sign it in where your jobs session runs, then check again."
+    );
+    assert!(
+        !kelve_server::skill_checks::asks_for_token(&app)
+            .await
+            .unwrap()
+    );
+    assert!(sent_now(&app).await.contains("### Errors are one enum"));
+    assert!(linked(&app).contains("### Errors are one enum"));
 }
 
 /// Commits a person made before kelve, in a project kelve knows: each the
@@ -727,6 +1054,26 @@ async fn a_checks_runs_never_count_as_the_persons_work() {
     );
     drop(conn);
     assert_eq!(kelve_server::handoff::done(&app, "jobs").await.unwrap(), "");
+    // The run is the person's own agent, kelve's tools and all: from its
+    // folder, it takes none of kelve's jobs, and can't hand work over.
+    let from_run = Caller {
+        path: Some(work.clone()),
+        ..caller()
+    };
+    assert!(agent::next(&app, &from_run).await.unwrap().is_none());
+    let handed: kelve_server::api::agent::OpenIn = serde_json::from_value(json!({
+        "what": "worktree", "path": work, "base": "main", "agent": "claude",
+    }))
+    .unwrap();
+    let refused =
+        kelve_server::api::agent::open(State(app.clone()), kelve_server::auth::Agent, Json(handed))
+            .await
+            .unwrap_err();
+    assert!(
+        refused.message.contains("a check's run"),
+        "{}",
+        refused.message
+    );
     // An unknown agent can't run them, and says which can.
     let no = kelve_server::skill_checks::prepare(&app, job.job, "kiro", false)
         .await

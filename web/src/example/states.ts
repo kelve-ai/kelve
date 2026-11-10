@@ -39,7 +39,7 @@ export function states(): State[] {
     { name: 'first-run-passed', title: 'The first run: the latest commit isn’t one kelve can score, so the latest Rust work', path: '#/example/q/1?as=first-passed' },
     { name: 'first-run-jobs', title: 'The first run, answered: start your agent on kelve’s jobs, with Copy', path: '#/example/q/1?as=first-answered' },
     { name: 'first-run-checking', title: 'The first run: the jobs session ticked over, checking the part', path: '#/example/q/1?as=first-checking' },
-    { name: 'first-run-sign-in', title: 'The first run: Claude Code couldn’t sign in for a check’s runs, so a token from claude setup-token, once', path: '#/example/q/1?as=first-sign-in' },
+    { name: 'first-run-sign-in', title: 'The first run: a check had to run Claude Code apart, and it couldn’t sign in there, so a token from claude setup-token, once', path: '#/example/q/1?as=first-sign-in' },
     { name: 'first-run-none', title: 'The first run: none of the recent work can be scored, said plainly', path: '#/example/first-run?as=none', phone: true },
     // The one-question loop (boards LoopHandOver, LoopGoDeeper, PartHintsAsk).
     { name: 'q', title: 'The hand-over question: what the agent did, the question, and the draft from your correction', path: '#/example/q/7', phone: true },

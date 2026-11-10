@@ -1797,7 +1797,8 @@ pub struct AgentSettings {
     /// How many ran this week so far.
     pub checks_this_week: u32,
     /// Whether kelve keeps a token from `claude setup-token`, sealed, for
-    /// check runs, which it uses for nothing else.
+    /// checks that run apart from the person's own set-up, in a temporary
+    /// home, which it uses for nothing else.
     pub check_token: bool,
 }
 

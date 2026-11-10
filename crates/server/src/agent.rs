@@ -277,6 +277,15 @@ pub async fn next_after(
     caller: &Caller,
     after: asks::After<'_>,
 ) -> ApiResult<Option<Job>> {
+    // A check's run is the person's own agent, kelve's tools and all: it
+    // never takes kelve's jobs, its own check's among them.
+    if caller
+        .path
+        .as_deref()
+        .is_some_and(|p| crate::check_runs::inside(app, std::path::Path::new(p)))
+    {
+        return Ok(None);
+    }
     hello(app, caller).await?;
     let name = caller.name();
     let jobs = app.jobs_session();

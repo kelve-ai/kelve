@@ -5,8 +5,9 @@
 //! until the person says no, in setup or in settings. Each skill folder is
 //! linked, not copied, so an edit is everywhere at once; kelve keeps the links
 //! in step as skills come and go, and touches nothing in those folders that
-//! isn't its own link. A skill with parts no longer sent to the agent
-//! (`skill_checks::sent`) is linked to a copy as it's sent instead, in
+//! isn't its own link. A skill with parts not sent to the agent, as one
+//! being checked (`skill_checks::held`) or one that changed nothing twice
+//! (`skill_checks::sent`), is linked to a copy as it's sent instead, in
 //! `.sent` in kelve's skills folder, so an agent reading its folder never
 //! reads what the hook and the `skills` tool leave out.
 //!
@@ -352,10 +353,16 @@ pub async fn sync_setting(app: &Shared) {
     }
 }
 
+/// One at a time: a check starting, its runs being prepared and kelve's
+/// look at what's held back can come together, and two never relink one
+/// skill at once.
+static IN_STEP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Keeps each of the person's skills' copies as sent in step with what's
 /// sent of it now, then the links: what changed a part's being sent, a
 /// check or an edit, changes what an agent reads in its folder too.
 pub async fn sent_in_step(app: &Shared) {
+    let _one = IN_STEP.lock().await;
     let skills = &app.config.skills_dir;
     for s in super::files::all(app, None) {
         let sent = match app.db.acquire().await {

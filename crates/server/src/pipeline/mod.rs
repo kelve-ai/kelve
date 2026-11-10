@@ -76,6 +76,19 @@ async fn schedule(app: &Shared) {
             tracing::warn!(error = %e, job = kind, "couldn't schedule a job");
         }
     }
+    // What checks hold back from the agent, looked at again now and then.
+    let held = format!("{}:held", crate::v2jobs::CHECK);
+    if let Err(e) = jobs::add_once(
+        &mut conn,
+        crate::v2jobs::CHECK,
+        &held,
+        &json!({ "held": true }),
+        now,
+    )
+    .await
+    {
+        tracing::warn!(error = %e, job = %held, "couldn't schedule a job");
+    }
 }
 
 async fn work(app: &Shared) {

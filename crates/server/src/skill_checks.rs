@@ -18,6 +18,14 @@
 //! 4. Without a signal, a blind judge, both ways round (`judge` jobs).
 //! 5. The verdict, in code (`core::skills::verdict`), in the person's words.
 //!
+//! While a part is checked it's held back from everything sent to the agent
+//! (`held`): the hook, the `skills` tool and the copies agents read in their
+//! skills folders. So both runs are the person's own agent as it is, the
+//! same but for the part, which only the run with it gets, in its copy of
+//! the project. It's put back as the check ends, as its verdict says, or as
+//! the check is stopped; and if no agent takes the check up for a while,
+//! till one does.
+//!
 //! Checks cost runs of the agent, so they run within the runs a week the
 //! person allows, and as they set them in settings: unasked, for every new
 //! and changed part, whatever taught it (`auto`), or never. The one Check on
@@ -108,11 +116,13 @@ pub fn shape(kind: &str, material: &Value, value: &Value) -> Result<(), String> 
     }
 }
 
-/// The secret a Claude Code token for check runs is kept sealed as.
+/// The secret a Claude Code token for check runs is kept sealed as: only
+/// for checks that run apart from the person's own set-up, in a temporary
+/// home.
 const TOKEN: &str = "checks.claude-token";
 
-/// How long after a run couldn't sign in kelve waits before trying again
-/// without a token: a day.
+/// How long after a run in a temporary home couldn't sign in kelve waits
+/// before trying again without a token: a day.
 const SIGNED_OUT_FOR_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// The Claude Code token kept for check runs, unsealed: never sent
@@ -162,18 +172,32 @@ pub async fn keep_token(app: &Shared, token: Option<&str>) -> ApiResult<()> {
     resume(app).await
 }
 
-/// Whether a check's run couldn't sign in lately, so checks wait for a
-/// token rather than ask for runs that would fail the same way.
+/// Whether a check's run in a temporary home couldn't sign in lately, so
+/// checks wait for a token rather than ask for runs that would fail the
+/// same way.
 fn waiting_to_sign_in(app: &Shared) -> bool {
     let at = app.settings().check_sign_in;
     at > 0 && kelve_store::now() - at < SIGNED_OUT_FOR_MS
 }
 
-/// Whether the jobs step asks for a token: a run couldn't sign in lately,
-/// and none is kept.
+/// Whether the jobs step asks for a token: a Claude Code run in a temporary
+/// home couldn't sign in lately, and none is kept.
 pub async fn asks_for_token(app: &Shared) -> ApiResult<bool> {
     Ok(waiting_to_sign_in(app) && token(app).await?.is_none())
 }
+
+/// The parts of a skill held back from the agent while they're checked,
+/// by id: each whose check is going and was begun or touched by an agent in
+/// the time a check's job may go without a word before it's let go
+/// (`asks::QUIET_MS`). A check no agent takes up for that long puts its
+/// part back till one does.
+pub async fn held(conn: &mut kelve_store::Conn, skill: i64) -> kelve_store::Result<Vec<i64>> {
+    checking::held_for_checks(conn, skill, kelve_store::now() - asks::QUIET_MS).await
+}
+
+/// How often kelve looks again at what's held back, so a check that lapsed
+/// puts its part back in the skills folders agents read too.
+pub const HELD_EVERY_MIN: i64 = 10;
 
 /// Checks are started one at a time, so two never take the same runs.
 static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -324,6 +348,8 @@ async fn begin(app: &Shared, parts: &[skills::Part]) -> ApiResult<usize> {
         skills::in_batch(&mut conn, part.id, batch).await?;
     }
     drop(conn);
+    // Held back from the agent from now on, in its skills folders too.
+    crate::agent_loop::links::sent_in_step(app).await;
     for part in parts {
         queue_advance(app, part.id, batch).await;
     }
@@ -672,37 +698,59 @@ pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiR
 /// the agent's list, and its parts aren't checked. How many checks stopped.
 pub async fn stop(app: &Shared, skill: &skills::Skill) -> ApiResult<u64> {
     let mut conn = app.db.acquire().await?;
-    let open = checking::open_checks(&mut conn, skill.id).await?;
     let mut stopped = 0;
-    for (check, _) in &open {
+    let open: Vec<i64> = checking::open_checks(&mut conn, skill.id)
+        .await?
+        .into_iter()
+        .map(|(_, part)| part)
+        .collect();
+    for part in skills::parts(&mut conn, skill.id, false).await? {
+        if part.state == "running" || open.contains(&part.id) {
+            stopped += stop_part(app, &mut conn, &part, None).await?;
+        }
+    }
+    drop(conn);
+    // Put back in what's sent, as before the check.
+    crate::agent_loop::links::sent_in_step(app).await;
+    app.publish(ServerEvent::Skills);
+    app.publish(ServerEvent::Asks);
+    Ok(stopped)
+}
+
+/// Stops one part's check, saying why when `note` does: its jobs off the
+/// agent's list, its runs' folders taken away, and the part not checked.
+/// How many checks stopped. What's sent changes: the caller keeps the
+/// skills folders in step.
+async fn stop_part(
+    app: &Shared,
+    conn: &mut kelve_store::Conn,
+    part: &skills::Part,
+    note: Option<&str>,
+) -> kelve_store::Result<u64> {
+    for (check, of) in checking::open_checks(conn, part.skill).await? {
+        if of != part.id {
+            continue;
+        }
         for key in [
-            check_key(*check),
-            judge_key(*check, true),
-            judge_key(*check, false),
+            check_key(check),
+            judge_key(check, true),
+            judge_key(check, false),
         ] {
-            if let Some(ask) = asks::by_key(&mut conn, &key).await? {
-                asks::drop(&mut conn, ask.id).await?;
+            if let Some(ask) = asks::by_key(conn, &key).await? {
+                asks::drop(conn, ask.id).await?;
             }
         }
-        if let Some(ran) = checking::ran(&mut conn, *check).await? {
+        if let Some(ran) = checking::ran(conn, check).await? {
             for run in [ran.with_run, ran.without_run].into_iter().flatten() {
                 check_runs::remove(&check_runs::place(app, &run));
             }
         }
     }
-    for part in skills::parts(&mut conn, skill.id, false).await? {
-        if part.state != "running" {
-            continue;
-        }
-        if let Some(ask) = asks::by_key(&mut conn, &signal_key(part.id, &part.body_hash)).await? {
-            asks::drop(&mut conn, ask.id).await?;
-        }
-        stopped += checks::stop(&mut conn, part.id).await?;
-        skills::checked(&mut conn, part.id, "unchecked", None, None).await?;
+    if let Some(ask) = asks::by_key(conn, &signal_key(part.id, &part.body_hash)).await? {
+        asks::drop(conn, ask.id).await?;
     }
-    drop(conn);
-    app.publish(ServerEvent::Skills);
-    app.publish(ServerEvent::Asks);
+    let stopped = checks::stop(conn, part.id).await?;
+    skills::checked(conn, part.id, "unchecked", note, None).await?;
     Ok(stopped)
 }
 
@@ -846,6 +894,14 @@ fn evidence(rows: &[Ran]) -> (Option<Screen>, Vec<Pair>) {
 /// The checks' background work: a part's next step, a check's runs, a
 /// judge's answer, or a part's signal.
 pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
+    if payload["held"] == true {
+        // What's held back, looked at again: a check that lapsed puts its
+        // part back in the skills folders agents read.
+        crate::agent_loop::links::sent_in_step(app).await;
+        return Ok(Then::Again(
+            chrono::Utc::now() + chrono::Duration::minutes(HELD_EVERY_MIN),
+        ));
+    }
     if let (Some(part), Some(batch)) = (payload["part"].as_i64(), payload["batch"].as_i64()) {
         advance(app, part, batch).await?;
     } else if let Some(id) = payload["judge"].as_i64() {
@@ -875,6 +931,7 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
     let Some(written) = found.filter(|_| part.removed_at.is_none()) else {
         skills::checked(&mut conn, part.id, "unchecked", None, None).await?;
         drop(conn);
+        crate::agent_loop::links::sent_in_step(app).await;
         app.publish(ServerEvent::Skills);
         return Ok(());
     };
@@ -946,7 +1003,7 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
     match verdict::decide(screen.as_ref(), &pairs, next_task.is_some()) {
         Next::Decided(v, line) => {
             let tally = Tally::of(screen.as_ref(), &pairs);
-            let agent = rows.iter().rev().find_map(|r| r.agent.clone());
+            let apart = rows.iter().rev().find_map(|r| r.apart.clone());
             settle(
                 app,
                 &mut conn,
@@ -955,12 +1012,12 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
                 v,
                 &line,
                 &tally,
-                agent.as_deref(),
+                apart.as_deref(),
             )
             .await?;
             drop(conn);
-            // What's sent may have changed: so may what agents read in their
-            // folders.
+            // Put back, as its verdict says: what agents read in their
+            // folders too.
             crate::agent_loop::links::sent_in_step(app).await;
         }
         Next::Another if waiting_to_sign_in(app) => {
@@ -997,7 +1054,8 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
 }
 
 /// Keeps a part's verdict: its state, the line that says why, and what the
-/// batch decided, at the part's text.
+/// batch decided, at the part's text, with why its runs ran apart from the
+/// person's own agent, when they did.
 #[allow(clippy::too_many_arguments)]
 async fn settle(
     app: &Shared,
@@ -1007,13 +1065,9 @@ async fn settle(
     v: CheckVerdict,
     line: &str,
     tally: &Tally,
-    agent: Option<&str>,
+    apart: Option<&str>,
 ) -> kelve_store::Result<()> {
-    let partial = agent
-        .and_then(Agent::parse)
-        .and_then(runs::recipe)
-        .and_then(|r| r.partial)
-        .map(str::to_string);
+    let partial = apart.map(str::to_string);
     let known = checking::tasks_known(conn).await?;
     checking::decided(
         conn,
@@ -1109,6 +1163,20 @@ fn about(heading: &str, kind: &str) -> String {
     }
 }
 
+/// Why a check stopped when its runs couldn't sign in, and what to do: on
+/// the person's own agent, sign it in; apart from it, set what it signs in
+/// with there.
+fn signed_out_note(recipe: Option<&Recipe>, apart: bool) -> String {
+    match recipe {
+        Some(r) if apart && !r.sign_in.is_empty() => format!(
+            "{} couldn’t sign in for this check’s runs, which had to run apart from your own set-up. Set {} where your jobs session runs, then check again.",
+            r.agent.shown(),
+            r.sign_in.join(" or ")
+        ),
+        _ => "Your agent couldn’t sign in for this check’s runs. Sign it in where your jobs session runs, then check again.".into(),
+    }
+}
+
 /// Keeps the `compare` job for a check's runs, and, once the agent says
 /// they're done, reads each run's change and transcript.
 async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
@@ -1182,33 +1250,63 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
         }
     };
     let signal = signal_of(&part).flatten();
-    // A run that couldn't sign in shows nothing: the check waits for a
-    // token, and its task is tried again then.
-    let signed_out = [&with_run, &without_run].into_iter().flatten().any(|run| {
-        let place = check_runs::place(app, run);
-        check_runs::signed_out(&place)
-    });
-    if signed_out {
-        for run in [&with_run, &without_run].into_iter().flatten() {
-            check_runs::remove(&check_runs::place(app, run));
+    let recipe = ran
+        .agent
+        .as_deref()
+        .and_then(Agent::parse)
+        .and_then(runs::recipe);
+    // A run that couldn't sign in shows nothing.
+    let places: Vec<runs::Place> = [&with_run, &without_run]
+        .into_iter()
+        .flatten()
+        .map(|run| check_runs::place(app, run))
+        .collect();
+    if places.iter().any(check_runs::signed_out) {
+        let apart = places.iter().any(check_runs::apart);
+        for place in &places {
+            check_runs::remove(place);
         }
         let mut conn = app.db.acquire().await?;
-        checking::signed_out(&mut conn, id).await?;
-        drop(conn);
-        tracing::info!(
-            check = id,
-            "a check's run couldn't sign in from its temporary home"
-        );
-        app.update_settings(|s| {
-            s.check_sign_in = kelve_store::now();
-            Ok(())
-        })
-        .await
-        .map_err(|e| pipeline::Failed::Other(e.message))?;
+        match recipe {
+            // Claude Code in a temporary home: the check waits for a token,
+            // and its task is tried again then.
+            Some(r) if apart && r.agent == Agent::Claude => {
+                checking::signed_out(&mut conn, id).await?;
+                drop(conn);
+                tracing::info!(
+                    check = id,
+                    "a check's run couldn't sign in from its temporary home"
+                );
+                app.update_settings(|s| {
+                    s.check_sign_in = kelve_store::now();
+                    Ok(())
+                })
+                .await
+                .map_err(|e| pipeline::Failed::Other(e.message))?;
+            }
+            // Any other: the check stops, saying what to do, and the part
+            // is put back.
+            _ => {
+                let note = signed_out_note(recipe.as_ref(), apart);
+                tracing::info!(
+                    check = id,
+                    apart,
+                    "a check's run couldn't sign in; the check stopped"
+                );
+                stop_part(app, &mut conn, &part, Some(&note)).await?;
+                drop(conn);
+                crate::agent_loop::links::sent_in_step(app).await;
+            }
+        }
         app.publish(ServerEvent::Agent);
         app.publish(ServerEvent::Skills);
         return Ok(());
     }
+    // Whether a run loaded the part: the skill it was added as, where it
+    // was one; where it was a section of AGENTS.md, it can't say.
+    let added = recipe
+        .and_then(|r| r.project)
+        .map(|_| runs::part_name(&skill.name, &part.heading));
     let mut finished_any = false;
     for (with, run) in [(true, &with_run), (false, &without_run)] {
         let Some(run) = run else {
@@ -1216,9 +1314,9 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
         };
         let place = check_runs::place(app, run);
         let done = answer.runs.iter().find(|r| r.run == *run);
-        let (root, skill_name, p) = (task.root.clone(), skill.name.clone(), place.clone());
+        let (root, name, p) = (task.root.clone(), added.clone(), place.clone());
         let read = tokio::task::spawn_blocking(move || {
-            check_runs::read(&p, Path::new(&root), &skill_name)
+            check_runs::read(&p, Path::new(&root), name.as_deref().unwrap_or_default())
         })
         .await
         .ok()
@@ -1239,7 +1337,7 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
             followed,
             broke,
             tokens: read.transcript.tokens.and_then(|t| i64::try_from(t).ok()),
-            loaded: read.transcript.loaded,
+            loaded: read.transcript.loaded.filter(|_| added.is_some()),
             diff: kelve_core::text::clip(&diff, compare::MOST_DIFF),
         };
         let mut conn = app.db.acquire().await?;
@@ -1447,36 +1545,68 @@ pub async fn prepare(
     let task = checks::task(&mut conn, ran.task)
         .await?
         .ok_or_else(|| ApiError::conflict("The past task it checks is gone."))?;
-    checking::prepared(&mut conn, id, recipe.agent.name()).await?;
-    let mut all = Vec::new();
-    for s in crate::agent_loop::files::all(app, Some(&task.root)) {
-        let text = crate::agent_loop::deliver::as_sent(&mut conn, &s).await?;
-        all.push((s.name.clone(), text));
-    }
     drop(conn);
-    // The checked skill as written, with the part, whatever was sent before.
-    let mut answer = Vec::new();
-    if let Some((text, parsed)) = on_disk(app, &skill) {
-        if let Some(written) = parsed.part(&part.heading) {
-            answer = tasks::answer_words(&written.body, signal_of(&part).flatten().as_ref());
-        }
-        all.retain(|(n, _)| *n != skill.name);
-        all.push((skill.name.clone(), text));
-    }
+    // The checked skill as written, with the part.
+    let (text, parsed) =
+        on_disk(app, &skill).ok_or_else(|| ApiError::conflict("The skill it checks is gone."))?;
+    let written = parsed
+        .part(&part.heading)
+        .ok_or_else(|| ApiError::conflict("The part it checks isn’t in the skill any more."))?;
+    let addition = runs::addition(&recipe, &skill.name, &text, &part.heading)
+        .ok_or_else(|| ApiError::conflict("The part it checks isn’t in the skill any more."))?;
     // Never the part's own answer in what the run is asked.
+    let answer = tasks::answer_words(&written.body, signal_of(&part).flatten().as_ref());
     let request = tasks::without_the_answer(&task.request, &answer);
-    let names: Vec<String> = all.iter().map(|(n, _)| n.clone()).collect();
-    // Claude Code's token for check runs, when kelve keeps one.
-    let token = match recipe.agent {
-        Agent::Claude => token(app).await?,
+    // Both runs are the person's agent as it is, the part held back from
+    // what it reads, in its skills folders too, before they start; unless a
+    // copy of the part kelve can't hold back is there, which both runs
+    // would read: then, and only then, a temporary home.
+    let apart = if collecting {
+        ran.apart.clone()
+    } else {
+        crate::agent_loop::links::sent_in_step(app).await;
+        let folders =
+            check_runs::personal(&recipe, &app.config.agents_home, &app.config.claude_dir);
+        let heading = part.heading.clone();
+        tokio::task::spawn_blocking(move || check_runs::own_copy(&folders, &heading))
+            .await
+            .map_err(ApiError::internal)?
+            .map(|file| {
+                format!(
+                    "Its runs used a temporary home: your {} has its own copy of this part, in {}, which kelve can’t hold back while it’s checked.",
+                    recipe.agent.shown(),
+                    crate::reader::shown(&file)
+                )
+            })
+    };
+    let mut conn = app.db.acquire().await?;
+    checking::prepared(&mut conn, id, recipe.agent.name(), apart.as_deref()).await?;
+    // In a temporary home, the person's skills as they're sent, the part
+    // held back, the same in both runs.
+    let home = match &apart {
+        None => None,
+        Some(_) => {
+            let mut all = Vec::new();
+            for s in crate::agent_loop::files::all(app, Some(&task.root)) {
+                let sent = crate::agent_loop::deliver::as_sent(&mut conn, &s).await?;
+                let sent = compare::without_part(&sent, &part.heading).unwrap_or(sent);
+                all.push((s.name.clone(), sent));
+            }
+            Some(all)
+        }
+    };
+    drop(conn);
+    // Claude Code's token for check runs in a temporary home, when kelve
+    // keeps one.
+    let token = match (recipe.agent, &apart) {
+        (Agent::Claude, Some(_)) => token(app).await?,
         _ => None,
     };
-    let skills_given = check_runs::Skills {
-        all,
-        checked: skill.name.clone(),
+    let given = std::sync::Arc::new(check_runs::Given {
         heading: part.heading.clone(),
-    };
-    let skills_given = std::sync::Arc::new(skills_given);
+        addition,
+        home,
+    });
     let mut specs = Vec::new();
     for (with, run) in [(true, &ran.with_run), (false, &ran.without_run)] {
         let Some(run) = run else {
@@ -1488,7 +1618,7 @@ pub async fn prepare(
             task.root.clone(),
             task.start.clone(),
             request.clone(),
-            skills_given.clone(),
+            given.clone(),
             token.clone(),
         );
         tokio::task::spawn_blocking(move || {
@@ -1510,7 +1640,13 @@ pub async fn prepare(
             tracing::warn!(error = %e, "couldn't prepare a check's run");
             ApiError::conflict("kelve couldn’t copy the project at the commit this task started from. Set the job aside, saying so.")
         })?;
-        specs.push(runs::spec(&recipe, job, &place, &task.start, &names));
+        specs.push(runs::spec(
+            &recipe,
+            job,
+            &place,
+            &task.start,
+            apart.as_deref(),
+        ));
     }
     specs.sort_by(|a, b| a["run"].as_str().cmp(&b["run"].as_str()));
     Ok(specs)

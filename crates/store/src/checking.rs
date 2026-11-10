@@ -73,6 +73,35 @@ pub async fn being_done(conn: &mut Conn, skill: i64) -> Result<Vec<i64>> {
     .await?)
 }
 
+/// The parts of a skill held back from the agent while they're checked:
+/// each with a check going whose batch began, or whose jobs an agent took,
+/// said how far it's got with, or handed in, at `since` or after. A check
+/// no agent has touched since, as one whose jobs lapsed, or that waits for
+/// an agent that's gone, holds nothing back till one takes it up again.
+pub async fn held_for_checks(conn: &mut Conn, skill: i64, since: i64) -> Result<Vec<i64>> {
+    Ok(sqlx::query_scalar(
+        "select p.id from parts p
+          where p.skill = ?1 and p.state = 'running' and p.batch is not null
+            and max(p.batch,
+                    coalesce((select max(max(coalesce(a.taken_at, 0), coalesce(a.heard_at, 0),
+                                             coalesce(a.answered_at, 0)))
+                                from checks c join asks a
+                                  on a.key in ('compare:check:' || c.id,
+                                               'judge:check:' || c.id || ':first',
+                                               'judge:check:' || c.id || ':second')
+                               where c.part = p.id and c.batch = p.batch), 0),
+                    coalesce((select max(max(coalesce(a.taken_at, 0), coalesce(a.heard_at, 0),
+                                             coalesce(a.answered_at, 0)))
+                                from asks a where a.key like 'signal:part:' || p.id || ':%'), 0)
+                ) >= ?2
+          order by p.id",
+    )
+    .bind(skill)
+    .bind(since)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// A check in a skill's running batch, with its agent's job as it stands.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct CheckJobRow {
@@ -152,12 +181,15 @@ pub struct Ran {
     pub without_diff: Option<String>,
     pub judge_first: Option<String>,
     pub judge_second: Option<String>,
+    /// Why its runs ran in a temporary home, apart from the person's own
+    /// agent, when they did.
+    pub apart: Option<String>,
 }
 
 const RAN: &str = "select id, part, task, batch, kind, state, verdict, already, agent, with_run,
      without_run, with_followed, without_followed, with_broke, without_broke, with_tokens,
      without_tokens, with_loaded, without_loaded, with_diff, without_diff, judge_first,
-     judge_second from checks";
+     judge_second, apart from checks";
 
 /// Asks for a check in a part's batch: a `screen` or a `pair`, with whether
 /// the code at the task's start already does what the part says. Its id.
@@ -232,14 +264,16 @@ pub async fn name_runs(conn: &mut Conn, id: i64, with: Option<&str>, without: &s
     Ok(())
 }
 
-/// A check's runs were prepared, for an agent: it's running.
-pub async fn prepared(conn: &mut Conn, id: i64, agent: &str) -> Result<()> {
+/// A check's runs were prepared, for an agent, on its own set-up or apart
+/// from it, saying why: it's running.
+pub async fn prepared(conn: &mut Conn, id: i64, agent: &str, apart: Option<&str>) -> Result<()> {
     sqlx::query(
-        "update checks set agent = ?,
+        "update checks set agent = ?, apart = ?,
                 state = case when state = 'waiting' then 'running' else state end
           where id = ?",
     )
     .bind(agent)
+    .bind(apart)
     .bind(id)
     .execute(&mut *conn)
     .await?;

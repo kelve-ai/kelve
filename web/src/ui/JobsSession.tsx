@@ -3,8 +3,9 @@
 // the next job, or, with jobs waiting and none doing them, the command that
 // starts one, with Copy. In the first run, the same as a step: start your
 // agent on kelve's jobs, ticking over as soon as kelve sees the session.
-// When a check's run couldn't sign in to Claude Code, both ask, once, for a
-// token from `claude setup-token`, which kelve keeps sealed for check runs.
+// When a check had to run Claude Code apart from the person's own set-up,
+// in a temporary home, and it couldn't sign in there, both ask, once, for a
+// token from `claude setup-token`, which kelve keeps sealed for those runs.
 
 import { useEffect, useState } from 'react'
 import { ApiError, changed, post } from '../api/client'
@@ -69,9 +70,10 @@ export function Copyable({ command }: { command: string }) {
 }
 
 /**
- * Claude Code couldn't sign in from a check's run, so kelve asks, once, for
- * a token from `claude setup-token`: pasted as writing in the line, kept
- * sealed, used only for check runs. Never an API key.
+ * A check had to run Claude Code apart from the person's own set-up, and it
+ * couldn't sign in there, so kelve asks, once, for a token from
+ * `claude setup-token`: pasted as writing in the line, kept sealed, used
+ * only for checks that run apart. Never an API key.
  */
 export function SignIn() {
   const [token, setToken] = useState('')
@@ -88,7 +90,7 @@ export function SignIn() {
   }
   return (
     <div className="js-sign" role="group" aria-label="A token for check runs">
-      <p className="js-st">Claude Code couldn’t sign in for a check’s runs. Run <code className="js-cmd">claude setup-token</code> in a terminal, and paste the token it gives here.</p>
+      <p className="js-st">A check has to run Claude Code apart from your own set-up this time, and it couldn’t sign in there. Run <code className="js-cmd">claude setup-token</code> in a terminal, and paste the token it gives here.</p>
       <input
         className="js-token"
         type="text"
@@ -99,7 +101,7 @@ export function SignIn() {
         onKeyDown={(e) => e.key === 'Enter' && void keep()}
         {...NOT_A_LOGIN}
       />
-      <p className="js-st fine">kelve keeps it sealed, and uses it only for check runs. Forget it in Settings, under Skill checks.</p>
+      <p className="js-st fine">kelve keeps it sealed, and uses it only for checks that run apart. Forget it in Settings, under Skill checks.</p>
       {said && <p className="js-st warn" role="alert">{said}</p>}
     </div>
   )

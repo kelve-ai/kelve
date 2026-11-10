@@ -65,9 +65,9 @@ fn render(skills: &[OnDisk], room: usize) -> (String, Vec<String>) {
 }
 
 /// Gives the session the skills it hasn't had, of those given: what to say.
-/// A part that changed nothing in two checks is left out
-/// (`skill_checks::sent`): it stays in the skill, for the person to rewrite
-/// or take out.
+/// A part being checked is left out, and so is one that changed nothing in
+/// two checks (`skill_checks::sent`): it stays in the skill, for the person
+/// to rewrite or take out.
 async fn give(app: &Shared, session: &str, skills: Vec<OnDisk>) -> ApiResult<String> {
     let mut fresh = Vec::new();
     {
@@ -87,18 +87,21 @@ async fn give(app: &Shared, session: &str, skills: Vec<OnDisk>) -> ApiResult<Str
     Ok(text)
 }
 
-/// A skill's text as it's sent to the agent: without the parts that
-/// changed nothing in two checks at their text, unless the person kept them
-/// anyway; and the parts the person answered a question with first in their
-/// sections, where an agent reads first.
+/// A skill's text as it's sent to the agent: without the parts being
+/// checked (`skill_checks::held`), so the agent the runs start as never
+/// reads them; without the parts that changed nothing in two checks at
+/// their text, unless the person kept them anyway; and the parts the person
+/// answered a question with first in their sections, where an agent reads
+/// first.
 pub async fn as_sent(conn: &mut kelve_store::Conn, s: &OnDisk) -> ApiResult<String> {
     let Some(skill) = kelve_store::skills::by_name(conn, &s.root, &s.name).await? else {
         return Ok(s.text.clone());
     };
+    let checked = crate::skill_checks::held(conn, skill.id).await?;
     let mut held_back = Vec::new();
     let mut answered = Vec::new();
     for p in kelve_store::skills::parts(conn, skill.id, false).await? {
-        if !crate::skill_checks::sent(conn, &p).await? {
+        if checked.contains(&p.id) || !crate::skill_checks::sent(conn, &p).await? {
             held_back.push(p.heading);
         } else if kelve_store::candidates::evidence_for_part(conn, p.id)
             .await?
