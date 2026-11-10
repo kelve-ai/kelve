@@ -74,49 +74,27 @@ pub fn up_to_date(home: &Path, claude: &Path) {
     }
 }
 
-/// Whether Claude Code may start kelve's check runs without asking.
-pub fn runs_allowed(claude: &Path) -> bool {
-    let text = std::fs::read_to_string(claude.join("settings.json")).unwrap_or_default();
-    kelve_core::hook::allows_runs(&text)
-}
-
-/// Adds the one permission kelve asks for at setup, with the person's yes,
-/// or takes it out: in Claude Code's settings, a rule that lets it start
-/// kelve's check runs, from kelve's folder for runs in `runs`, each inside
-/// its own sandbox, and nothing else (`core::skills::runs::start_rule`).
-/// What was done, in a sentence, or why not.
-pub fn allow_runs(on: bool, claude: &Path, runs: &Path) -> Result<String, String> {
+/// Takes the rule kelve once added to Claude Code's settings for its check
+/// runs out, leaving the rest as it was: kelve starts its runs itself now,
+/// so it's no longer needed. What was done, in a sentence, when it was
+/// there; or why it couldn't be.
+pub fn take_out_runs_rule(claude: &Path) -> Result<Option<String>, String> {
     let path = claude.join("settings.json");
-    let cant = |e: std::io::Error| {
+    let was = std::fs::read_to_string(&path).unwrap_or_default();
+    if !kelve_core::hook::allows_runs(&was) {
+        return Ok(None);
+    }
+    let now = kelve_core::hook::disallow_runs(&was)?;
+    std::fs::write(&path, now).map_err(|e| {
         format!(
             "kelve couldn't change {}: {e}. Check you can write there, and try again.",
             shown(&path)
         )
-    };
-    let was = std::fs::read_to_string(&path).unwrap_or_default();
-    let rule = kelve_core::skills::runs::start_rule(&runs.display().to_string());
-    let now = if on {
-        kelve_core::hook::allow_runs(&was, &rule)?
-    } else {
-        kelve_core::hook::disallow_runs(&was)?
-    };
-    if now != was {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(cant)?;
-        }
-        std::fs::write(&path, now).map_err(cant)?;
-    }
-    Ok(if on {
-        format!(
-            "Claude Code starts kelve's check runs, each in its own sandbox, without asking: one rule in {}, `{rule}`.",
-            shown(&path)
-        )
-    } else {
-        format!(
-            "Claude Code asks again before it starts kelve's check runs: the rule is out of {}.",
-            shown(&path)
-        )
-    })
+    })?;
+    Ok(Some(format!(
+        "Took kelve's rule for its check runs out of {}: kelve starts them itself now.",
+        shown(&path)
+    )))
 }
 
 fn shown(path: &Path) -> String {

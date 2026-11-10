@@ -63,7 +63,17 @@ function useAgentSettings(example?: boolean) {
     setSaid(undefined)
     if (example) {
       // The example answers itself: choices show, and go nowhere.
-      setS((now) => (now ? { ...now, ...Object.fromEntries(Object.entries(change).filter(([k]) => k !== 'disconnect')), connected: now.connected.filter((a) => a.agent !== change.disconnect) } : now))
+      const { checkRuns, ...rest } = change
+      setS((now) =>
+        now
+          ? {
+              ...now,
+              ...Object.fromEntries(Object.entries(rest).filter(([k]) => k !== 'disconnect')),
+              ...(checkRuns === undefined ? {} : { checkRuns: checkRuns ? 'Claude Code' : null }),
+              connected: now.connected.filter((a) => a.agent !== change.disconnect),
+            }
+          : now,
+      )
       return true
     }
     try {
@@ -125,6 +135,13 @@ function AgentSection({ example }: { example?: boolean }) {
   )
 }
 
+/** What kelve starting the person's agent for checks means, as it stands. */
+function startsWhat(s: AgentSettings): string {
+  if (!s.checkRuns) return 'Off, checks don’t run. kelve never starts your agent for anything else.'
+  if (s.checkRunsCant) return s.checkRunsCant
+  return `kelve starts ${s.checkRuns} for each run, inside its own sandbox, on your plan. Never for anything else.`
+}
+
 function ChecksSection({ example }: { example?: boolean }) {
   const { s, set, said } = useAgentSettings(example)
   if (!s) return null
@@ -132,6 +149,9 @@ function ChecksSection({ example }: { example?: boolean }) {
   return (
     <>
       <p className="lede">A check redoes a past task with and without part of a skill.</p>
+      <Opt title="Let kelve start your agent for checks" what={startsWhat(s)}>
+        <Toggle label="Let kelve start your agent for checks" on={!!s.checkRuns} onChange={(checkRuns) => void set({ checkRuns })} />
+      </Opt>
       <Opt stack title="When to run checks" what={when.what}>
         <Segmented label="When to run checks" options={CHECKS} value={s.checks} onChange={(checks) => void set({ checks })} />
       </Opt>

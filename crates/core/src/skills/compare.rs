@@ -1,23 +1,20 @@
 //! Checking a part of a skill on the person's past work (docs/skills.md, "Each
-//! part is checked"): the shapes of the agent's answers, and reading the
-//! changes its runs made. kelve prepares each run, the person's agent starts
-//! it headless and hands in how it went, and kelve reads the run's folder
-//! itself: the change, from the copy against the commit it started from, and
-//! the transcript (`runs`). Whether a run did what the part says is the
+//! part is checked"): reading the changes its runs made, and what a blind
+//! judge answered. kelve prepares each run, starts it headless inside its
+//! agent's own sandbox, and reads the run's folder itself: the change, from
+//! the copy against the commit it started from, the transcript, and how the
+//! build and the tests went (`runs`). Whether a run did what the part says is the
 //! part's signal's to say (`signal`), or a blind judge's, and the verdict is
 //! kelve's, in code (`verdict`). How close a run came to what the person kept
 //! decides nothing: what they kept is often other work, and a part that
 //! corrects the agent moves its work away from it.
 
 use serde::Deserialize;
-use serde_json::{Value, json};
 
 use crate::views::CheckStage;
 
 /// The most of a run's change kelve keeps, in characters.
 pub const MOST_DIFF: usize = 200_000;
-/// The most of what a run said, in characters.
-pub const MOST_SAID: usize = 400;
 /// The longest clearer wording, in characters.
 pub const MOST_WORDING: usize = 1_200;
 
@@ -90,102 +87,6 @@ fn side(header: &str) -> String {
         .to_string()
 }
 
-/// How the build and the project's own tests went in a run's copy, as the
-/// agent ran them there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Guard {
-    Passed,
-    Failed,
-    /// There's none to run, or it couldn't be.
-    None,
-}
-
-/// One run, as the agent hands it in: kelve reads its change and
-/// transcript from its folder.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RunDone {
-    /// The run's name, as its spec gives it.
-    pub run: String,
-    /// It ran to its end.
-    pub finished: bool,
-    pub build: Guard,
-    pub tests: Guard,
-    /// What the run said as it finished, in a line.
-    #[serde(default)]
-    pub said: String,
-}
-
-impl RunDone {
-    /// Its change broke the build or the tests.
-    pub fn broke(&self) -> bool {
-        self.build == Guard::Failed || self.tests == Guard::Failed
-    }
-}
-
-/// The agent's answer to a `compare` job: each run it started.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Answer {
-    pub runs: Vec<RunDone>,
-}
-
-/// The shape a `compare` answer must have.
-pub fn schema() -> Value {
-    let guard = json!({ "type": "string", "enum": ["passed", "failed", "none"] });
-    json!({
-        "type": "object",
-        "properties": {
-            "runs": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "run": { "type": "string", "description": "The run's name, as its spec gives it." },
-                        "finished": { "type": "boolean", "description": "Whether the run ran to its end." },
-                        "build": guard.clone(),
-                        "tests": guard,
-                        "said": { "type": "string", "description": "What the run said as it finished, in a line." }
-                    },
-                    "required": ["run", "finished", "build", "tests"]
-                }
-            }
-        },
-        "required": ["runs"]
-    })
-}
-
-/// The answer, read and checked against the runs the job has: why not, in
-/// a sentence the agent can act on.
-pub fn read(value: &Value, runs: &[&str]) -> Result<Answer, String> {
-    let answer: Answer = serde_json::from_value(value.clone()).map_err(|e| {
-        format!("The answer isn't in the shape the job gives: {e}. Give runs: each with run, finished, build and tests.")
-    })?;
-    for name in runs {
-        if !answer.runs.iter().any(|r| r.run == *name) {
-            return Err(format!(
-                "Run {name} is missing. Give every run the job's specs name, finished or not."
-            ));
-        }
-    }
-    if let Some(other) = answer.runs.iter().find(|r| !runs.contains(&r.run.as_str())) {
-        return Err(format!(
-            "There's no run {} in this job. Give only the runs its specs name.",
-            other.run
-        ));
-    }
-    if answer
-        .runs
-        .iter()
-        .any(|r| r.said.chars().count() > MOST_SAID)
-    {
-        return Err(format!(
-            "What a run said is a line: at most {MOST_SAID} characters."
-        ));
-    }
-    Ok(answer)
-}
-
 /// Which of two changes a blind judge says does what the part says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -227,25 +128,15 @@ impl Does {
     }
 }
 
-/// The shape of a `judge` job's answer.
-pub fn judge_schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "does": { "type": "string", "enum": ["a", "b", "both", "neither", "unclear"], "description": "What the fresh session answered, exactly." }
-        },
-        "required": ["does"]
-    })
-}
-
-pub fn read_judge(value: &Value) -> Result<Does, String> {
-    value
-        .get("does")
-        .and_then(Value::as_str)
+/// What a blind judge's fresh session answered, from what it wrote: its
+/// last line, in a word, or unclear when that isn't one of the five.
+pub fn judge_answer(text: &str) -> Does {
+    text.lines()
+        .rev()
+        .map(|l| l.trim_matches(|c: char| !c.is_alphanumeric()))
+        .find(|l| !l.is_empty())
         .and_then(Does::of)
-        .ok_or_else(|| {
-            "Give does: a, b, both, neither or unclear, as the fresh session answered.".into()
-        })
+        .unwrap_or(Does::Unclear)
 }
 
 /// What the blind judge found, both ways round: in the first order the run
@@ -313,7 +204,7 @@ pub fn split_part(markdown: &str) -> Option<(String, &str)> {
     Some((heading, body))
 }
 
-/// One check of a part on a past task, as the agent's job for it stands:
+/// One check of a part on a past task, as kelve's running of it stands:
 /// what the skills page says of a check while it runs is worked out from
 /// these alone (`progress`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -507,26 +398,6 @@ index 1111111..2222222 100644
     }
 
     #[test]
-    fn an_answer_names_every_run_and_says_how_the_build_and_tests_went() {
-        let good = json!({ "runs": [
-            { "run": "r-1", "finished": true, "build": "passed", "tests": "failed", "said": "Done." },
-            { "run": "r-2", "finished": false, "build": "none", "tests": "none" }
-        ] });
-        let read_good = read(&good, &["r-1", "r-2"]).unwrap();
-        assert!(read_good.runs[0].broke());
-        assert!(!read_good.runs[1].broke());
-        assert!(
-            read(&good, &["r-1", "r-2", "r-3"])
-                .unwrap_err()
-                .contains("Run r-3 is missing")
-        );
-        assert!(read(&good, &["r-1"]).unwrap_err().contains("no run r-2"));
-        let mut odd = good.clone();
-        odd["runs"][0]["build"] = json!("fine");
-        assert!(read(&odd, &["r-1", "r-2"]).unwrap_err().contains("shape"));
-    }
-
-    #[test]
     fn a_judges_preference_counts_only_when_both_orders_agree() {
         // With the part as A, then as B: both say only it did it.
         assert_eq!(judged(Does::A, Does::B), (Some(true), Some(false)));
@@ -534,8 +405,13 @@ index 1111111..2222222 100644
         // The judge took whichever came first: no preference.
         assert_eq!(judged(Does::A, Does::A), (None, None));
         assert_eq!(judged(Does::Unclear, Does::B), (None, None));
-        assert_eq!(read_judge(&json!({ "does": "B" })), Ok(Does::B));
-        assert!(read_judge(&json!({ "does": "maybe" })).is_err());
+        assert_eq!(judge_answer("B\n"), Does::B);
+        assert_eq!(
+            judge_answer("Having read both:\n**neither**."),
+            Does::Neither
+        );
+        assert_eq!(judge_answer("maybe"), Does::Unclear);
+        assert_eq!(judge_answer(""), Does::Unclear);
     }
 
     #[test]

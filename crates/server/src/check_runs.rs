@@ -1,7 +1,6 @@
-//! A check's runs on disk, in kelve's own folder for them (`<data>/runs`):
-//! each prepared for the person's agent to start headless, and read back
-//! once it's done (research/checks-design-round-two.md, "Paired runs,
-//! isolated"). kelve writes files and reads them; it starts nothing.
+//! A check's runs on disk, in kelve's own folder for them: each prepared
+//! for kelve to start headless (`check_runner`), and read back once it's
+//! done (research/checks-design-round-two.md, "Paired runs, isolated").
 //!
 //! A run's folder holds the copy the agent works in (`work`: the commit the
 //! task started from, alone, with the part taken out of any skill file in
@@ -12,8 +11,9 @@
 //! in both runs. Nothing in a run's path says whether it has the part.
 //!
 //! Each run starts inside its agent's sandbox, from the script kelve writes
-//! in its folder (`core::skills::sandbox`), through the one at the top of
-//! the runs. For speed, the commit a task started from is exported once,
+//! in its folder (`core::skills::sandbox`), and its last step builds its
+//! change and runs the project's own tests, inside the same sandbox, by a
+//! script kelve writes in its copy. For speed, the commit a task started from is exported once,
 //! into a base (`b-`), built there warm where the system's sandbox can
 //! confine the build, and each run's copy, its warm build and its caches
 //! are cloned copy-on-write from the base and the person's own caches.
@@ -40,29 +40,37 @@ const SETTING: &str = "setting.json";
 /// project: an agent reads instruction files (`CLAUDE.md`, `AGENTS.md`)
 /// from every folder above where it works, and none may reach a run.
 pub fn dir(app: &Shared) -> PathBuf {
-    dir_for(&app.config.data)
+    app.config.runs.clone()
 }
 
-/// Where the runs of the kelve keeping its data in `data` are.
+/// Where the runs of the kelve keeping its data in `data` are: a folder of
+/// its own in the system's temporary folder, named for its data folder; or,
+/// when its data is itself in the temporary folder, as a test's and the
+/// end-to-end tests' are, `runs` inside it, so removing the data removes
+/// its runs.
 pub fn dir_for(data: &Path) -> PathBuf {
+    let temp = std::env::temp_dir();
+    if data.starts_with(&temp) || real_or_near(data).starts_with(real_or_near(&temp)) {
+        return data.join("runs");
+    }
     use sha2::Digest;
     let hash = sha2::Sha256::digest(data.to_string_lossy().as_bytes());
     let short: String = hash.iter().take(5).map(|b| format!("{b:02x}")).collect();
-    std::env::temp_dir().join(format!("kelve-runs-{short}"))
+    temp.join(format!("kelve-runs-{short}"))
 }
 
-/// How long ago a check's run last wrote its transcript, of the runs of the
-/// kelve keeping its data in `data`: a run the jobs session started, going.
-/// None with none.
-pub fn heard_lately(data: &Path) -> Option<std::time::Duration> {
-    let now = std::time::SystemTime::now();
-    std::fs::read_dir(dir_for(data))
-        .ok()?
-        .flatten()
-        .filter_map(|e| std::fs::metadata(e.path().join("transcript.jsonl")).ok())
-        .filter_map(|m| m.modified().ok())
-        .filter_map(|at| now.duration_since(at).ok())
-        .min()
+/// A path as the system has it, links resolved as far as it exists: a
+/// folder not made yet is under what its nearest folder that is resolves to.
+fn real_or_near(path: &Path) -> PathBuf {
+    for near in path.ancestors() {
+        if let Ok(real) = std::fs::canonicalize(near) {
+            return match path.strip_prefix(near) {
+                Ok(rest) if !rest.as_os_str().is_empty() => real.join(rest),
+                _ => real,
+            };
+        }
+    }
+    path.to_path_buf()
 }
 
 /// Whether a path is in a check's run: what a run does there is never the
@@ -289,10 +297,10 @@ fn var(name: &str) -> Option<String> {
 }
 
 /// A task's warm build, when it needs one: the base's build folder made
-/// from its copy, and the script that builds it, confined, for the person's
-/// agent to start once before the runs. None when it's built already, when
-/// the project builds nothing warm, where nothing can confine a build, or
-/// when it was offered once and not run: then the runs start cold.
+/// from its copy, and the script that builds it, confined, for kelve to
+/// start once before the runs. None when it's built already, when the
+/// project builds nothing warm, where nothing can confine a build, or when
+/// it was started once and cut short: then the runs start cold.
 pub fn warm(base: &Base) -> Result<Option<sandbox::Base>, String> {
     let commands = base.project.warm();
     let Some(confiner) = confiner() else {
@@ -347,19 +355,6 @@ pub fn warm(base: &Base) -> Result<Option<sandbox::Base>, String> {
     Ok(Some(spec))
 }
 
-/// Writes the script at the top of kelve's runs that starts a run by its
-/// name, with as many at once as the machine can build.
-pub fn dispatcher(runs: &Path) -> Result<(), String> {
-    let cores = std::thread::available_parallelism().map_or(4, usize::from);
-    std::fs::create_dir_all(runs).map_err(|e| e.to_string())?;
-    let at = runs.join(sandbox::SCRIPT);
-    let text = sandbox::dispatcher(&runs.display().to_string(), sandbox::most_at_once(cores));
-    if std::fs::read_to_string(&at).ok().as_deref() != Some(text.as_str()) {
-        std::fs::write(&at, text).map_err(|e| e.to_string())?;
-    }
-    executable(&at)
-}
-
 #[cfg(unix)]
 fn executable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
@@ -372,15 +367,24 @@ fn executable(_: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Takes away bases no run has used lately, and the oldest past the most
-/// kept, but never `keep`, nor one a run may still be using.
-pub fn sweep(runs: &Path, keep: &str) {
+/// How long after a base was last used it's never taken away, whatever the
+/// count: a check that has just found it may not have said so yet.
+const JUST_USED: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Takes away bases, each with its warm build and its clones of the
+/// person's caches, that no run has used lately, and the oldest past the
+/// most kept, but never one in `keep`, the bases of the checks going, nor
+/// one used a moment ago.
+pub fn sweep(runs: &Path, keep: &[String]) {
     let now = std::time::SystemTime::now();
     let mut bases: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(runs)
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("b-") && e.file_name() != keep)
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with("b-") && !keep.contains(&name)
+        })
         .map(|e| {
             let at = std::fs::metadata(e.path().join("used"))
                 .and_then(|m| m.modified())
@@ -389,17 +393,27 @@ pub fn sweep(runs: &Path, keep: &str) {
         })
         .collect();
     bases.sort();
-    let over = bases.len().saturating_sub(MOST_BASES - 1);
+    let over = (bases.len() + keep.len()).saturating_sub(MOST_BASES);
     for (i, (at, path)) in bases.iter().enumerate() {
         let ago = now.duration_since(*at).unwrap_or_default();
-        // Never one a run may still be using: its caches are the base's.
-        let going = ago < std::time::Duration::from_secs(runs::TIMEOUT_S);
         if (ago > BASE_KEPT || i < over)
-            && !going
+            && ago >= JUST_USED
             && let Err(e) = std::fs::remove_dir_all(path)
         {
             tracing::warn!(error = %e, "couldn't take a check's base away");
         }
+    }
+}
+
+/// Takes away everything in kelve's folder for runs, and the folder: every
+/// base, with its warm build and its cloned caches, and any run left. For
+/// when no check is going and none is asked for, and as kelve stops: the
+/// next check makes what it needs again.
+pub fn clear(runs: &Path) {
+    if let Err(e) = std::fs::remove_dir_all(runs)
+        && runs.exists()
+    {
+        tracing::warn!(error = %e, "couldn't clear kelve's folder for check runs");
     }
 }
 
@@ -531,6 +545,16 @@ pub fn prepare(
         cache,
         warm: Vec::new(),
     };
+    // Its last step, the same in both runs: the project's build and tests,
+    // by kelve's script in the copy, inside the run's sandbox.
+    let guards = sandbox::guards_script(&base.project);
+    if let Some(text) = &guards {
+        copy::add(work, &mut copied, sandbox::GUARDS_SCRIPT, text, false)
+            .map_err(|e| e.to_string())?;
+        setting
+            .commands
+            .push(format!("sh {}", sandbox::GUARDS_SCRIPT));
+    }
     // What its agent reads of its sandbox in the project, the same in both.
     for (path, text) in runs::in_copy(recipe, place, &setting) {
         copy::add(work, &mut copied, &path, &text, false).map_err(|e| e.to_string())?;
@@ -573,6 +597,10 @@ pub fn prepare(
             write_private(&folder.join(runs::TOKEN_FILE), token).map_err(|e| e.to_string())?;
         }
     }
+    let request = match guards {
+        Some(_) => format!("{}\n\n{}\n", request.trim_end(), sandbox::LAST_STEP),
+        None => request.to_string(),
+    };
     std::fs::write(&place.request, request).map_err(|e| e.to_string())?;
     for (path, text) in runs::files(recipe, place, &setting) {
         std::fs::write(path, text).map_err(|e| e.to_string())?;
@@ -658,7 +686,7 @@ pub struct Read {
     /// Its change, file by file.
     pub changed: Vec<copy::Changed>,
     pub transcript: Transcript,
-    /// What the agent wrote of the build and the tests, if it did.
+    /// What its last step wrote of the build and the tests, if it did.
     pub guards: Option<Value>,
 }
 
@@ -681,6 +709,12 @@ pub fn read(place: &Place, root: &Path, skill: &str) -> Option<Read> {
     let folder = Path::new(&place.folder);
     let copied: Copied =
         serde_json::from_str(&std::fs::read_to_string(folder.join(WRITTEN)).ok()?).ok()?;
+    // How its build and tests went, as its last step wrote it in its copy:
+    // read, then taken away, so it's never the run's change.
+    let guards = std::fs::read_to_string(place.guards())
+        .ok()
+        .and_then(|g| serde_json::from_str(&g).ok());
+    let _ = std::fs::remove_file(place.guards());
     let changed = copy::changed_from(root, Path::new(&place.work), &copied).unwrap_or_default();
     let transcript = std::fs::metadata(place.transcript())
         .ok()
@@ -688,9 +722,6 @@ pub fn read(place: &Place, root: &Path, skill: &str) -> Option<Read> {
         .and_then(|_| std::fs::read_to_string(place.transcript()).ok())
         .map(|t| runs::read_transcript(&t, skill))
         .unwrap_or_default();
-    let guards = std::fs::read_to_string(place.guards())
-        .ok()
-        .and_then(|g| serde_json::from_str(&g).ok());
     Some(Read {
         changed,
         transcript,
@@ -735,6 +766,18 @@ mod tests {
 
     const RUST: &str = "---\nname: rust\ndescription: Use when writing Rust.\n---\n\n# Rust\n\n## How you like it\n\n### Walking directories\n`walkdir` with `max_depth`.\n\n### Never unwrap\nReturn the error.\n";
 
+    /// The folders a test made, taken away as it ends, however it ends: a
+    /// runs folder holds bases, builds and cloned caches.
+    struct Gone(Vec<PathBuf>);
+
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            for path in &self.0 {
+                std::fs::remove_dir_all(path).ok();
+            }
+        }
+    }
+
     fn walk(dir: &Path) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -746,18 +789,6 @@ mod tests {
             }
         }
         out
-    }
-
-    #[test]
-    fn a_run_writing_its_transcript_is_the_jobs_session_heard() {
-        let data =
-            std::env::temp_dir().join(format!("kelve-data-{}", uuid::Uuid::now_v7().simple()));
-        assert_eq!(heard_lately(&data), None, "no runs, nothing heard");
-        let run = dir_for(&data).join(name());
-        std::fs::create_dir_all(&run).unwrap();
-        std::fs::write(run.join("transcript.jsonl"), "{}\n").unwrap();
-        assert!(heard_lately(&data).is_some_and(|ago| ago < std::time::Duration::from_secs(60)));
-        std::fs::remove_dir_all(dir_for(&data)).ok();
     }
 
     #[test]
@@ -778,6 +809,7 @@ mod tests {
 
         let runs =
             std::env::temp_dir().join(format!("kelve-runs-{}", uuid::Uuid::now_v7().simple()));
+        let _gone = Gone(vec![runs.clone(), repo.clone()]);
         let recipe = runs::recipe(Agent::Claude).unwrap();
         let given = Given {
             heading: "Walking directories".into(),
@@ -961,8 +993,6 @@ mod tests {
         remove(&with);
         assert!(!Path::new(&with.folder).exists());
         assert!(read(&with, &repo, "rust").is_none());
-        std::fs::remove_dir_all(&runs).ok();
-        std::fs::remove_dir_all(&repo).ok();
     }
 
     #[test]
@@ -980,6 +1010,7 @@ mod tests {
             std::env::temp_dir().join(format!("kelve-runs-{}", uuid::Uuid::now_v7().simple()));
         // The person's own Cargo, in a folder of the test's: never theirs.
         let cargo = runs.with_extension("cargo");
+        let _gone = Gone(vec![runs.clone(), cargo.clone(), repo.clone()]);
         std::fs::create_dir_all(cargo.join("registry/index")).unwrap();
         std::fs::create_dir_all(cargo.join("registry/cache")).unwrap();
         std::fs::write(cargo.join("registry/index/walkdir"), "{}\n").unwrap();
@@ -1036,7 +1067,10 @@ mod tests {
         let setting = prepare(&place, &recipe, &base, "Walk.", &given, false, true, None).unwrap();
         assert_eq!(setting.warm, ["target"]);
         assert_eq!(setting.caches, [Cache::Cargo]);
-        assert_eq!(setting.commands, ["cargo check", "cargo test"]);
+        assert_eq!(
+            setting.commands,
+            ["cargo check", "cargo test", "sh .kelve-guards.sh"]
+        );
         let work = Path::new(&place.work);
         assert_eq!(
             std::fs::read_to_string(work.join("target/debug/a.rlib")).unwrap(),
@@ -1079,32 +1113,24 @@ mod tests {
             setting
         );
 
-        // The script at the top starts only kelve's runs, by name, a few at
-        // a time, and gives the place back.
-        dispatcher(&runs).unwrap();
-        let top = runs.join("run.sh");
-        let fake = runs.join("r-0a0b0c");
-        std::fs::create_dir_all(&fake).unwrap();
+        // Its last step, the project's own build and tests, by kelve's
+        // script in the copy, the same in both runs: asked for after the
+        // request, and allowed where an allow-list holds the run.
+        assert!(work.join(sandbox::GUARDS_SCRIPT).is_file());
+        assert_eq!(
+            std::fs::read_to_string(&place.request).unwrap(),
+            format!("Walk.\n\n{}\n", sandbox::LAST_STEP)
+        );
+        // What it writes is read, and never the run's change.
         std::fs::write(
-            fake.join("run.sh"),
-            "echo ran > \"$(dirname \"$0\")/out\"\n",
+            work.join(sandbox::GUARDS),
+            "{\"build\":\"passed\",\"tests\":\"failed\"}\n",
         )
         .unwrap();
-        let sh = |arg: &str| {
-            std::process::Command::new("sh")
-                .arg(&top)
-                .arg(arg)
-                .output()
-                .unwrap()
-                .status
-                .code()
-        };
-        assert_eq!(sh("r-0a0b0c"), Some(0));
-        assert_eq!(std::fs::read_to_string(fake.join("out")).unwrap(), "ran\n");
-        assert!(!runs.join(".at-once/0").exists(), "its place given back");
-        for bad in ["", "../etc", "r-a;b", "r-NOPE", "x-1", "r-missing"] {
-            assert_eq!(sh(bad), Some(2), "{bad}");
-        }
+        let got = read(&place, &repo, "").unwrap();
+        assert!(runs::broke(got.guards.as_ref().unwrap()));
+        assert_eq!(got.lines().len(), 1);
+        assert!(!work.join(sandbox::GUARDS).exists());
 
         // Bases no run has used lately go, the one in use stays.
         let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
@@ -1119,7 +1145,7 @@ mod tests {
         // One used a moment ago stays, whatever the count: a run may be on it.
         std::fs::create_dir_all(runs.join("b-now")).unwrap();
         std::fs::write(runs.join("b-now/used"), "").unwrap();
-        sweep(&runs, &base.name);
+        sweep(&runs, std::slice::from_ref(&base.name));
         let left: Vec<String> = std::fs::read_dir(&runs)
             .unwrap()
             .flatten()
@@ -1130,15 +1156,37 @@ mod tests {
         assert!(left.contains(&"b-now".to_string()), "{left:?}");
         assert!(left.contains(&"b-old3".to_string()), "{left:?}");
         assert_eq!(left.len(), 3, "{left:?}");
-        std::fs::remove_dir_all(&runs).ok();
-        std::fs::remove_dir_all(&cargo).ok();
-        std::fs::remove_dir_all(&repo).ok();
+    }
+
+    #[test]
+    fn a_runs_last_step_runs_the_projects_tests_and_says_how_they_went() {
+        let dir = std::env::temp_dir().join(format!("kelve-guards-{}", name()));
+        let _gone = Gone(vec![dir.clone()]);
+        std::fs::create_dir_all(&dir).unwrap();
+        // A project whose tests fail: `false test`.
+        let pkg = r#"{"scripts":{"test":"vitest run"}}"#;
+        let mut fails = Project::of(&["package.json"], Some(pkg));
+        fails.node = Some("false");
+        let text = sandbox::guards_script(&fails).unwrap();
+        std::fs::write(dir.join(sandbox::GUARDS_SCRIPT), text).unwrap();
+        let ran = std::process::Command::new("sh")
+            .arg(sandbox::GUARDS_SCRIPT)
+            .current_dir(&dir)
+            .status()
+            .unwrap();
+        assert!(ran.success());
+        assert_eq!(
+            std::fs::read_to_string(dir.join(sandbox::GUARDS)).unwrap(),
+            "{\"build\":\"none\",\"tests\":\"failed\"}\n"
+        );
+        assert!(!dir.join(".kelve-tests.log").exists());
     }
 
     #[test]
     fn a_copy_of_the_part_in_the_agents_own_skills_is_found_and_kelves_held_copy_isnt() {
         let base =
             std::env::temp_dir().join(format!("kelve-own-{}", uuid::Uuid::now_v7().simple()));
+        let _gone = Gone(vec![base.clone()]);
         let (home, claude) = (base.join("home"), base.join("claude"));
         let recipe = runs::recipe(Agent::Claude).unwrap();
         let folders = personal(&recipe, &home, &claude);
@@ -1161,6 +1209,30 @@ mod tests {
             own_copy(&folders, "walking directories"),
             Some(claude.join("skills/mine/SKILL.md"))
         );
-        std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn a_store_in_the_temporary_folder_keeps_its_runs_with_it_and_any_other_apart() {
+        // A test's, the end-to-end tests': gone with their data.
+        let data = std::env::temp_dir().join("kelve-test-of-runs");
+        assert_eq!(dir_for(&data), data.join("runs"));
+        // The person's: in the temporary folder, named for their data, where
+        // no instruction file above can reach a run.
+        let theirs = dir_for(Path::new("/home/sam/.config/kelve"));
+        assert_eq!(theirs.parent(), Some(std::env::temp_dir().as_path()));
+        let name = theirs.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            name.starts_with("kelve-runs-") && name.len() == 21,
+            "{name}"
+        );
+        assert_eq!(theirs, dir_for(Path::new("/home/sam/.config/kelve")));
+        // Everything in a runs folder goes when it's cleared.
+        let runs = std::env::temp_dir().join(format!("kelve-runs-{}", name_suffix()));
+        let _gone = Gone(vec![runs.clone()]);
+        std::fs::create_dir_all(runs.join("b-1/cache/cargo")).unwrap();
+        std::fs::create_dir_all(runs.join("r-1/work")).unwrap();
+        clear(&runs);
+        assert!(!runs.exists());
+        clear(&runs);
     }
 }

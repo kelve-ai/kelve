@@ -10,15 +10,16 @@ export type CheckRun = {
  */
 parts: number, 
 /**
- * Runs of the agent done, of how many, as the agent says them.
+ * Runs of the agent done, of how many, as kelve starts and ends them.
  */
 done: number, runs: number, stage: CheckStage, 
 /**
- * An agent took some of it, then said nothing for a while, so it
- * waits for an agent again.
+ * What it waits for, from before kelve started runs itself: always
+ * false now.
  */
 quiet: boolean, 
 /**
- * Whether any agent could: one has kelve's hook, or called kelve lately.
+ * Whether kelve may start the person's agent for check runs, here: they
+ * said yes, and its sandbox runs on this system. Else nothing starts.
  */
 agent: boolean, };

@@ -1,6 +1,5 @@
 //! The `kelve` command: open kelve, and run it.
 
-mod check;
 mod client;
 mod config;
 mod hook;
@@ -89,27 +88,13 @@ enum Command {
         /// Only the jobs for one piece of work handed over, by its number.
         #[arg(long = "for", global = true)]
         only: Option<i64>,
-        /// Only jobs of one kind: debrief, learn, research, explain, compare,
-        /// signal, judge or draw.
+        /// Only jobs of one kind: debrief, learn, research, explain, signal,
+        /// question or draw.
         #[arg(long)]
         kind: Option<String>,
         /// One job, by its number.
         #[arg(long)]
         job: Option<i64>,
-    },
-    /// A check's runs: prepare them, then hand them in
-    ///
-    /// For kelve's jobs session, doing a check (a compare or judge job).
-    /// kelve prepares each run in its own folder and prints its spec, one a
-    /// line, as JSON; you start each headless with its command, write how
-    /// its build and tests went to its guards file, then collect.
-    ///
-    ///   kelve check prepare 12 --agent claude
-    ///   kelve check collect 12 --agent claude
-    #[command(verbatim_doc_comment)]
-    Check {
-        #[command(subcommand)]
-        what: CheckCommand,
     },
     /// What's kept for your agent to do
     Kept,
@@ -154,10 +139,11 @@ enum Command {
         #[arg(long, value_name = "SKILLS")]
         bench: Option<std::path::PathBuf>,
     },
-    /// Set kelve up: connect your agent, and add its hook
+    /// Set kelve up: connect your agent, add its hook, and let kelve start it for checks
     ///
     /// The installer runs this. It connects the agent running it, or the one
-    /// installed, and adds kelve's hook so it gets your skills as it works.
+    /// installed, adds kelve's hook so it gets your skills as it works, and
+    /// lets kelve start it for skill checks, each run inside its own sandbox.
     ///
     ///   kelve setup
     ///   kelve setup --agent codex
@@ -167,9 +153,9 @@ enum Command {
         /// The agent to connect: claude, codex, cursor or gemini.
         #[arg(long)]
         agent: Option<String>,
-        /// Take out what setup put in: kelve's hook, the links to your
-        /// skills in each agent's skills folder, and Claude Code's
-        /// permission to start kelve's check runs.
+        /// Take out what setup put in: kelve's hook and the links to your
+        /// skills in each agent's skills folder; and stop kelve starting
+        /// your agent for skill checks.
         #[arg(long)]
         remove: bool,
     },
@@ -210,27 +196,6 @@ enum HookCommand {
     /// Take kelve's hook out of an agent's settings
     Remove {
         /// The agent, as for install.
-        agent: String,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-enum CheckCommand {
-    /// Prepare a job's runs, and print their specs
-    Prepare {
-        /// The job's number.
-        job: i64,
-        /// Your agent, which runs them: claude, codex, gemini, qwen,
-        /// copilot, droid, augment or cursor.
-        #[arg(long)]
-        agent: String,
-    },
-    /// Hand in a job's runs, as their folders stand
-    Collect {
-        /// The job's number.
-        job: i64,
-        /// Your agent, as for prepare.
-        #[arg(long)]
         agent: String,
     },
 }
@@ -303,12 +268,6 @@ async fn main() -> std::process::ExitCode {
             model,
             ..
         } => jobs::aside(job, &why, &agent, model.as_deref()).await,
-        Command::Check {
-            what: CheckCommand::Prepare { job, agent },
-        } => check::prepare(job, &agent).await,
-        Command::Check {
-            what: CheckCommand::Collect { job, agent },
-        } => check::collect(job, &agent).await,
         Command::Kept => jobs::kept().await,
         Command::Wait {
             minutes,

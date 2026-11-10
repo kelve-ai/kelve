@@ -1,7 +1,8 @@
 //! Setting kelve up, as the installer does once kelve is in place: connecting
-//! the person's agent, and adding kelve's hook so it gets their skills as it
-//! works. Run by their agent, which they asked to install kelve, it does both.
-//! Run by the person in a terminal, it asks.
+//! the person's agent, adding kelve's hook so it gets their skills as it
+//! works, and letting kelve start it for skill check runs, each inside its
+//! own sandbox. Run by their agent, which they asked to install kelve, it
+//! does each. Run by the person in a terminal, it asks.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
@@ -379,7 +380,7 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     // what it did.
     if !person {
         style::line(
-            "No terminal to ask in, so kelve takes installing it as yes to its hook and to linking your skills, and says what it did.",
+            "No terminal to ask in, so kelve takes installing it as yes to its hook, to starting your agent for skill checks and to linking your skills, and says what it did.",
         );
     }
     // The hook: asked of the person; added for the agent they asked to
@@ -413,23 +414,46 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     }
 
-    // Claude Code's one permission for checks: starting kelve's runs, each
-    // inside its own sandbox, by kelve's one script for them. Asked of the
-    // person; for the agent they asked to install kelve, their yes.
-    if chosen.agent == Agent::Claude {
-        let yes = !person
-            || ask(
-                "Let Claude Code start kelve’s check runs without asking? Each starts inside its own sandbox. It adds one rule to its settings, for kelve’s run script alone.",
-                &["Yes", "No"],
-                0,
-            )? == 0;
-        if yes {
-            let runs = kelve_server::check_runs::dir_for(&kelve_server::config::data_dir());
-            match kelve_server::hooks::allow_runs(true, &claude, &runs) {
-                Ok(said) => style::line(&format!("✓ {said} `kelve setup --remove` takes it out.")),
-                Err(e) => style::line(&e),
+    // Starting their agent for skill checks: kelve starts each run itself,
+    // inside the agent's own sandbox, on their plan. Asked of the person;
+    // for the agent they asked to install kelve, their yes.
+    let data = kelve_server::config::data_dir();
+    let checks = !person
+        || ask(
+            &format!(
+                "Let kelve start {} for skill checks? Each run starts inside {}’s own sandbox, on your plan.",
+                chosen.shown, chosen.shown
+            ),
+            &["Yes", "No"],
+            0,
+        )? == 0;
+    let said = kelve_server::check_runner::allow(&data, checks.then_some(chosen.agent));
+    match (said, checks) {
+        (Ok(()), true) => {
+            let runnable = kelve_core::skills::runs::recipe(chosen.agent).map(|r| {
+                kelve_core::skills::runs::runnable(&r, kelve_core::skills::runs::Os::this())
+            });
+            match runnable {
+                Some(Err(why)) => style::line(&why),
+                _ => style::line(&format!(
+                    "✓ Skill checks: kelve starts {} for each check’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`.",
+                    chosen.shown
+                )),
             }
         }
+        (Ok(()), false) => style::line(
+            "Skill checks don’t run until you let kelve start your agent for them, in Settings, under Skill checks.",
+        ),
+        (Err(e), _) => style::line(&format!(
+            "kelve couldn't keep whether it starts your agent for checks: {e}. Run `kelve setup` again."
+        )),
+    }
+    // The rule an older kelve added so Claude Code could start its check
+    // runs: kelve starts them itself now, so it comes out.
+    match kelve_server::hooks::take_out_runs_rule(&claude) {
+        Ok(Some(said)) => style::line(&format!("✓ {said}")),
+        Ok(None) => {}
+        Err(e) => style::line(&e),
     }
 
     // The skills folder: asked of the person; for the agent they asked to

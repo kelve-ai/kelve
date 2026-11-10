@@ -1,20 +1,25 @@
 //! A check's runs, in any agent: the portable run spec kelve writes for
 //! each, close to Harbor's task format (an instruction, an environment, and
-//! what comes back), and how kelve reads what comes back.
+//! what comes back), the script that starts each, and how kelve reads what
+//! comes back.
 //!
-//! kelve never starts an agent. Both runs of a pair are the person's own
-//! agent as it is: their home, sign-in, settings, other skills and
-//! instruction files, the same in both. What makes them a pair is the part
-//! alone. While a part is checked it's held back from everything sent to the
-//! agent (`server::skill_checks::held`), so their own skills don't carry it
-//! in either run; and only the run with it gets it, in its own copy of the
+//! kelve starts the person's agent only for these runs, each inside the
+//! agent's own sandbox, with the person's yes at setup (`server::check_runner`).
+//! Both runs of a pair are the person's own agent as it is: their home,
+//! sign-in, settings, other skills and instruction files, the same in both.
+//! What makes them a pair is the part alone. While a part is checked it's
+//! held back from everything sent to the agent
+//! (`server::skill_checks::held`), so their own skills don't carry it in
+//! either run; and only the run with it gets it, in its own copy of the
 //! project, through the agent's project skills folder, or, for an agent with
 //! none, as a section of the copy's `AGENTS.md` (`addition`). Each run is a
 //! fresh copy of the commit the task started from, with no history, and the
-//! request, cleaned. The person's agent (kelve's jobs session) starts each
-//! run headless, as its own agent, with the command here, and kelve reads
-//! the folder, the transcript and what the agent says of the build and the
-//! tests (research/checks-review-method.md, §5 and §7).
+//! request, cleaned, with one last step: building the change and running the
+//! project's own tests, inside the same sandbox, by a script kelve writes in
+//! the copy (`sandbox::guards_script`). kelve starts each run headless, as
+//! its own agent, with the script here, and reads the folder, the transcript
+//! and how the build and the tests went (research/checks-review-method.md,
+//! §5 and §7).
 //!
 //! Only when the agent's own set-up would carry the part in both runs, as a
 //! copy of it kelve can't hold back, does a check fall back to a temporary
@@ -23,10 +28,10 @@
 //! the token kelve keeps for it. Said plainly, as the check's `apart`.
 //!
 //! Every run starts inside its agent's own sandbox, set for that run alone
-//! (`sandbox`), from a script kelve writes in the run's folder; the agent
-//! starts it by name, through the one script at the top of the runs, which
-//! is all the permission kelve adds at setup allows. An agent with no
-//! sandbox runs only the project's own build and test commands.
+//! (`sandbox`), from a script kelve writes in the run's folder. An agent
+//! with no sandbox runs only the project's own build and test commands; an
+//! agent with no sandbox on the system kelve runs on doesn't run at all
+//! (`runnable`).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -76,6 +81,9 @@ pub struct Recipe {
     /// a temporary folder of its own, which its sandbox can be told to let
     /// it write. Else it uses the shared ones, as its sandbox allows them.
     pub own_caches: bool,
+    /// Whether its sandbox runs on Windows itself, not only in WSL. On macOS
+    /// and Linux every sandbox here does.
+    pub windows: bool,
 }
 
 /// The file in a run's folder holding the Claude Code token kelve keeps
@@ -90,7 +98,11 @@ pub const TOKEN_FILE: &str = "sign-in";
 // and Qwen Code only through a proxy of their own, so their runs have the
 // network open; Copilot CLI takes its sandbox's hosts only from its own
 // home, so its runs keep the network it allows and are held to the
-// project's build and tests too; Auggie has no sandbox at all.
+// project's build and tests too; Auggie has no sandbox at all. On Windows
+// itself (not WSL): Codex has its own sandbox, Gemini CLI and Qwen Code
+// theirs in Docker or Podman, and Copilot CLI's runs on recent Windows 11;
+// Claude Code's runs only in WSL, and neither Droid's nor Cursor's is
+// documented to hold there, so kelve doesn't run those.
 const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Claude,
@@ -103,6 +115,7 @@ const RECIPES: [Recipe; 8] = [
         registries: true,
         allow_list: false,
         own_caches: true,
+        windows: false,
     },
     Recipe {
         agent: Agent::Codex,
@@ -115,6 +128,7 @@ const RECIPES: [Recipe; 8] = [
         registries: false,
         allow_list: false,
         own_caches: true,
+        windows: true,
     },
     Recipe {
         agent: Agent::Gemini,
@@ -127,6 +141,7 @@ const RECIPES: [Recipe; 8] = [
         registries: false,
         allow_list: false,
         own_caches: true,
+        windows: true,
     },
     Recipe {
         agent: Agent::Qwen,
@@ -139,6 +154,7 @@ const RECIPES: [Recipe; 8] = [
         registries: false,
         allow_list: false,
         own_caches: true,
+        windows: true,
     },
     Recipe {
         agent: Agent::Copilot,
@@ -151,6 +167,7 @@ const RECIPES: [Recipe; 8] = [
         registries: false,
         allow_list: true,
         own_caches: false,
+        windows: true,
     },
     Recipe {
         agent: Agent::Droid,
@@ -163,6 +180,7 @@ const RECIPES: [Recipe; 8] = [
         registries: true,
         allow_list: false,
         own_caches: true,
+        windows: false,
     },
     Recipe {
         agent: Agent::Augment,
@@ -175,6 +193,7 @@ const RECIPES: [Recipe; 8] = [
         registries: false,
         allow_list: true,
         own_caches: true,
+        windows: true,
     },
     Recipe {
         agent: Agent::Cursor,
@@ -192,6 +211,7 @@ const RECIPES: [Recipe; 8] = [
         registries: true,
         allow_list: false,
         own_caches: true,
+        windows: false,
     },
 ];
 
@@ -204,6 +224,42 @@ pub fn recipe(agent: Agent) -> Option<Recipe> {
 /// The agents a check can run in, by name.
 pub fn agents() -> Vec<&'static str> {
     RECIPES.iter().map(|r| r.agent.name()).collect()
+}
+
+/// The system kelve runs on, as far as a run's sandbox cares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Os {
+    MacOs,
+    Linux,
+    Windows,
+}
+
+impl Os {
+    /// The one this kelve was built for.
+    pub fn this() -> Os {
+        if cfg!(windows) {
+            Os::Windows
+        } else if cfg!(target_os = "macos") {
+            Os::MacOs
+        } else {
+            Os::Linux
+        }
+    }
+}
+
+/// Whether kelve can start this agent's runs here, inside its own sandbox:
+/// why not, in a sentence that says what to do, for one with no sandbox on
+/// this system. An agent with no sandbox anywhere runs held to the
+/// project's own build and tests (`confined_note`), never loose.
+pub fn runnable(r: &Recipe, os: Os) -> Result<(), String> {
+    if os == Os::Windows && r.sandbox.is_some() && !r.windows {
+        return Err(format!(
+            "{} has no sandbox on Windows, so kelve doesn’t start it for checks there: a run never goes without one. To check your skills, run kelve and {} in WSL.",
+            r.agent.shown(),
+            r.agent.shown()
+        ));
+    }
+    Ok(())
 }
 
 /// A path, quoted for a POSIX shell.
@@ -248,8 +304,11 @@ impl Place {
         format!("{}/transcript.jsonl", self.folder)
     }
 
+    /// How the build and the tests went, as the run's last step wrote it in
+    /// its copy (`sandbox::GUARDS`): read, then taken away before its change
+    /// is.
     pub fn guards(&self) -> String {
-        format!("{}/guards.json", self.folder)
+        format!("{}/{}", self.work, sandbox::GUARDS)
     }
 
     /// For a judge: the question, as a file, and its answer.
@@ -273,42 +332,9 @@ impl Place {
         format!("{}/tmp", self.folder)
     }
 
-    /// How the person's agent starts the run: the script at the top of the
-    /// runs, with its name. The permission kelve adds at setup allows this,
-    /// and nothing else (`start_rule`).
-    pub fn start(&self) -> String {
-        format!("{} {}", dispatcher(&self.runs), self.run)
-    }
-}
-
-/// The script at the top of kelve's folder for runs, as a command: a word
-/// as it is, unless it needs quoting.
-pub fn dispatcher(runs: &str) -> String {
-    word(&format!(
-        "{}/{}",
-        runs.trim_end_matches('/'),
-        sandbox::SCRIPT
-    ))
-}
-
-/// The one rule that lets Claude Code start kelve's runs without asking:
-/// the script at the top of the runs, and a run's name after it. Never the
-/// agent in general.
-pub fn start_rule(runs: &str) -> String {
-    format!("Bash({} *)", dispatcher(runs))
-}
-
-/// A path as a shell word: as it is when it holds nothing a shell reads,
-/// else quoted.
-pub fn word(path: &str) -> String {
-    if !path.is_empty()
-        && path
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "/._-+".contains(c))
-    {
-        path.to_string()
-    } else {
-        quote(path)
+    /// For a judge: what it answered.
+    pub fn answer(&self) -> String {
+        format!("{}/answer.txt", self.folder)
     }
 }
 
@@ -488,17 +514,17 @@ fn command(
             "gemini --sandbox -p {ask} -o stream-json --approval-mode yolo{}",
             add("--include-directories")
         ),
-        (Agent::Gemini, true) => format!("gemini -p {ask}"),
+        (Agent::Gemini, true) => format!("gemini --sandbox -p {ask}"),
         (Agent::Qwen, false) => format!(
             "qwen --sandbox -p {ask} -o stream-json --approval-mode yolo{}",
             add("--include-directories")
         ),
-        (Agent::Qwen, true) => format!("qwen -p {ask}"),
+        (Agent::Qwen, true) => format!("qwen --sandbox -p {ask}"),
         (Agent::Copilot, false) => format!(
             "copilot -p {ask} --sandbox --no-ask-user --output-format json --allow-tool {}",
             allowed()
         ),
-        (Agent::Copilot, true) => format!("copilot -p {ask} --no-ask-user"),
+        (Agent::Copilot, true) => format!("copilot -p {ask} --sandbox --no-ask-user"),
         (Agent::Droid, false) => format!(
             "droid exec --auto medium --settings {settings} -o stream-json --cwd {work} {ask}"
         ),
@@ -510,7 +536,9 @@ fn command(
         (Agent::Cursor, false) => format!(
             "cursor-agent -p {ask} --force --trust --sandbox enabled --output-format stream-json --workspace {work}"
         ),
-        (Agent::Cursor, true) => format!("cursor-agent -p {ask} --trust --workspace {work}"),
+        (Agent::Cursor, true) => {
+            format!("cursor-agent -p {ask} --trust --sandbox enabled --workspace {work}")
+        }
         _ => String::new(),
     };
     // The run's own temporary folder and caches, which its sandbox lets it
@@ -537,8 +565,8 @@ fn command(
     )
 }
 
-/// The script in a run's folder that starts it, as the person's agent
-/// starts it, by name, through the one at the top of the runs.
+/// The script in a run's folder that starts it: kelve starts it, as the
+/// person, in a process group of its own.
 pub fn script(r: &Recipe, place: &Place, apart: bool, setting: &Setting) -> String {
     let how = match r.sandbox {
         Some(s) => format!("{}, inside {s}", r.agent.shown()),
@@ -548,8 +576,9 @@ pub fn script(r: &Recipe, place: &Place, apart: bool, setting: &Setting) -> Stri
         ),
     };
     format!(
-        "#!/bin/sh\n# kelve's check run {}: {how}. Written by kelve; your agent starts it.\n{}",
+        "#!/bin/sh\n# kelve's check run {}: {how}. Written and started by kelve.\n{} > /dev/null 2>&1 || exit 1\n{}",
         place.run,
+        setup(place, setting),
         command(
             r,
             place,
@@ -563,17 +592,19 @@ pub fn script(r: &Recipe, place: &Place, apart: bool, setting: &Setting) -> Stri
 }
 
 /// The script in a judge's folder: a fresh session of the person's agent,
-/// reading the question and answering in a word.
+/// in an empty folder, that only reads, inside its sandbox where it takes
+/// one for reading (Claude Code's judge has only its Read tool), reading the
+/// question and answering in a word.
 pub fn judge_script(r: &Recipe, place: &Place) -> String {
     format!(
-        "#!/bin/sh\n# kelve's blind judge {}: a fresh session of {}, that only reads. Written by kelve; your agent starts it.\n{}",
+        "#!/bin/sh\n# kelve's blind judge {}: a fresh session of {}, that only reads. Written and started by kelve.\n{}",
         place.run,
         r.agent.shown(),
         command(
             r,
             place,
             &place.prompt(),
-            &format!("{}/answer.txt", place.folder),
+            &place.answer(),
             true,
             false,
             &Setting::default()
@@ -676,19 +707,12 @@ fn isolation(r: &Recipe, apart: Option<&str>) -> Value {
     }
 }
 
-/// A run's spec, as the jobs session is given it: the same for both runs of
-/// a pair, but for their names and folders. `apart` says why the check runs
-/// in a temporary home, when it does.
-pub fn spec(
-    r: &Recipe,
-    job: i64,
-    place: &Place,
-    start: &str,
-    apart: Option<&str>,
-    setting: &Setting,
-) -> Value {
+/// What makes a run's copy a repository of one commit, before its agent
+/// starts: run by its script, with no hooks and no signing, so nothing the
+/// person's git does runs in it. The warm build's output never goes into
+/// that commit.
+pub fn setup(place: &Place, setting: &Setting) -> String {
     let work = quote(&place.work);
-    // The warm build's output never goes into the run's one commit.
     let exclude = if setting.warm.is_empty() {
         String::new()
     } else {
@@ -698,12 +722,25 @@ pub fn spec(
             lines.iter().map(|l| quote(l)).collect::<Vec<_>>().join(" ")
         )
     };
-    let setup = vec![format!(
-        "cd {work} && git init -q{exclude} && git add -A && git -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start"
-    )];
+    format!(
+        "cd {work} && git init -q{exclude} && git add -A && git -c core.hooksPath=/dev/null -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start"
+    )
+}
+
+/// A run's spec, as kelve writes it beside the run (`spec.json`), to say
+/// plainly how it was set up and confined: the same for both runs of a
+/// pair, but for their names and folders. `apart` says why the check runs
+/// in a temporary home, when it does.
+pub fn spec(
+    r: &Recipe,
+    place: &Place,
+    start: &str,
+    apart: Option<&str>,
+    setting: &Setting,
+) -> Value {
+    let setup = vec![setup(place, setting)];
     let mut spec = json!({
         "spec": SPEC,
-        "job": job,
         "run": place.run,
         "agent": r.agent.name(),
         "folder": place.folder,
@@ -712,7 +749,7 @@ pub fn spec(
         "isolation": isolation(r, apart),
         "sandbox": confinement(r, place, setting),
         "setup": setup,
-        "command": place.start(),
+        "command": place.script(),
         "limits": { "timeoutSeconds": TIMEOUT_S, "maxTurns": MOST_TURNS },
         "outputs": {
             "transcript": place.transcript(),
@@ -727,42 +764,6 @@ pub fn spec(
         spec["home"] = json!(place.home);
     }
     spec
-}
-
-/// The spec of a task's warm build: the one step before its runs, built
-/// once for the start commit and cloned into each run's copy. The agent
-/// starts it, then prepares the job again for the runs.
-pub fn warm_spec(job: i64, base: &sandbox::Base, runs: &str, name: &str, then: &str) -> Value {
-    json!({
-        "spec": SPEC,
-        "job": job,
-        "warm": name,
-        "folder": base.folder,
-        "command": format!("{} {name}", dispatcher(runs)),
-        "outputs": { "warm": base.outcome() },
-        "then": then,
-        "limits": { "timeoutSeconds": TIMEOUT_S },
-    })
-}
-
-/// A blind judge's spec: a fresh session of the person's agent, in an empty
-/// folder, reading the question kelve wrote and answering in a word.
-pub fn judge_spec(r: &Recipe, job: i64, place: &Place) -> Value {
-    let answer = format!("{}/answer.txt", place.folder);
-    json!({
-        "spec": SPEC,
-        "job": job,
-        "run": place.run,
-        "agent": r.agent.name(),
-        "folder": place.folder,
-        "work": place.work,
-        "task": { "prompt": place.prompt() },
-        "isolation": { "agent": "yours" },
-        "setup": [format!("mkdir -p {}", quote(&place.work))],
-        "command": place.start(),
-        "limits": { "timeoutSeconds": 600 },
-        "outputs": { "answer": answer },
-    })
 }
 
 /// What a run's transcript shows: whether it loaded the skill, the tokens
@@ -928,17 +929,15 @@ mod tests {
         let place = Place::new("/k/runs", "r-ab12cd");
         let claude = recipe(Agent::Claude).unwrap();
         let setting = rust_setting();
-        let spec = spec(&claude, 7, &place, "8fff36a", None, &setting);
-        // Started by name, through the one script the setup permission allows.
-        assert_eq!(spec["command"], "/k/runs/run.sh r-ab12cd");
-        assert_eq!(start_rule("/k/runs/"), "Bash(/k/runs/run.sh *)");
-        assert_eq!(dispatcher("/k/my runs"), "'/k/my runs/run.sh'");
+        let spec = spec(&claude, &place, "8fff36a", None, &setting);
+        // kelve starts the run's own script.
+        assert_eq!(spec["command"], "/k/runs/r-ab12cd/run.sh");
         let script = script(&claude, &place, false, &setting);
         // Their own home, sign-in and settings, inside Claude Code's sandbox
         // as kelve sets it for this run alone, with caches of its own.
         assert_eq!(
             script,
-            "#!/bin/sh\n# kelve's check run r-ab12cd: Claude Code, inside Claude Code’s sandbox. Written by kelve; your agent starts it.\ncd '/k/runs/r-ab12cd/work' || exit 1\nmkdir -p '/k/runs/r-ab12cd/tmp'\nexport TMPDIR='/k/runs/r-ab12cd/tmp'\nexport CARGO_HOME='/k/runs/b-1/cache/cargo'\nenv -u CLAUDECODE CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p \"$(cat '/k/runs/r-ab12cd/request.md')\" --output-format stream-json --verbose --settings '/k/runs/r-ab12cd/sandbox.json' --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns 80 > '/k/runs/r-ab12cd/transcript.jsonl' 2> '/k/runs/r-ab12cd/stderr.txt'\n"
+            "#!/bin/sh\n# kelve's check run r-ab12cd: Claude Code, inside Claude Code’s sandbox. Written and started by kelve.\ncd '/k/runs/r-ab12cd/work' && git init -q && printf '%s\\n' '/target' >> .git/info/exclude && git add -A && git -c core.hooksPath=/dev/null -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start > /dev/null 2>&1 || exit 1\ncd '/k/runs/r-ab12cd/work' || exit 1\nmkdir -p '/k/runs/r-ab12cd/tmp'\nexport TMPDIR='/k/runs/r-ab12cd/tmp'\nexport CARGO_HOME='/k/runs/b-1/cache/cargo'\nenv -u CLAUDECODE CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p \"$(cat '/k/runs/r-ab12cd/request.md')\" --output-format stream-json --verbose --settings '/k/runs/r-ab12cd/sandbox.json' --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns 80 > '/k/runs/r-ab12cd/transcript.jsonl' 2> '/k/runs/r-ab12cd/stderr.txt'\n"
         );
         // Bash is never allowed outright: only inside the sandbox.
         assert!(!script.contains("Bash,"));
@@ -990,8 +989,8 @@ mod tests {
             ] {
                 assert!(!c.contains(off), "{off} in {c}");
             }
-            let s = super::spec(&r, 7, &place, "8fff36a", None, &setting);
-            assert_eq!(s["command"], "/k/runs/run.sh r-ab12cd");
+            let s = super::spec(&r, &place, "8fff36a", None, &setting);
+            assert_eq!(s["command"], "/k/runs/r-ab12cd/run.sh");
             assert!(s["sandbox"]["by"].is_string(), "{name}");
             // Its own caches only where its sandbox can let it write them.
             assert_eq!(c.contains("export CARGO_HOME="), r.own_caches, "{name}");
@@ -1018,7 +1017,7 @@ mod tests {
         let rules = in_copy(&augment, &place, &setting);
         assert_eq!(rules[0].0, ".augment/settings.local.json");
         assert!(rules[0].1.contains("^(cargo check|cargo test)(\\\\s|$)"));
-        let s = super::spec(&augment, 7, &place, "8fff36a", None, &setting);
+        let s = super::spec(&augment, &place, "8fff36a", None, &setting);
         assert_eq!(s["sandbox"]["by"], "an allow-list");
         assert_eq!(
             s["sandbox"]["commands"],
@@ -1033,14 +1032,7 @@ mod tests {
 
         // Apart, in a temporary home, said plainly, with what it signs in
         // with, and the token kelve keeps for Claude Code when there's one.
-        let apart = super::spec(
-            &claude,
-            7,
-            &place,
-            "8fff36a",
-            Some("Its own copy."),
-            &setting,
-        );
+        let apart = super::spec(&claude, &place, "8fff36a", Some("Its own copy."), &setting);
         let command = super::script(&claude, &place, true, &setting);
         assert!(command.contains(
             "\nif [ -s '/k/runs/r-ab12cd/sign-in' ]; then export CLAUDE_CODE_OAUTH_TOKEN="
@@ -1056,32 +1048,46 @@ mod tests {
         );
         assert!(!apart.to_string().contains("security"));
         // A judge is a fresh session of the person's own agent, that only
-        // reads, started the same way.
-        let judge = judge_spec(&claude, 7, &place);
-        assert_eq!(judge["command"], "/k/runs/run.sh r-ab12cd");
+        // reads, in an empty folder, inside its sandbox where it takes one.
         let j = judge_script(&claude, &place);
         assert!(j.contains("claude -p \"$(cat '/k/runs/r-ab12cd/prompt.md')\""));
         assert!(j.contains("--tools Read"));
+        assert!(j.contains("> '/k/runs/r-ab12cd/answer.txt'"));
         assert!(!j.contains("HOME=") && !j.contains("TMPDIR"));
+        for a in [Agent::Gemini, Agent::Qwen, Agent::Copilot, Agent::Cursor] {
+            assert!(
+                judge_script(&recipe(a).unwrap(), &place).contains(" --sandbox"),
+                "{a:?}"
+            );
+        }
+        assert!(
+            judge_script(&recipe(Agent::Codex).unwrap(), &place).contains("--sandbox read-only")
+        );
         // A path with a quote in it stays one argument.
         assert_eq!(quote("/a'b"), "'/a'\\''b'");
-        assert_eq!(word("/a b"), "'/a b'");
-        // A warm build is started the same way, by its name.
-        let base = sandbox::Base {
-            folder: "/k/runs/b-1".into(),
-            writes: vec![],
-            files: vec![],
-            env: vec![],
-        };
-        let w = warm_spec(
-            7,
-            &base,
-            "/k/runs",
-            "b-1",
-            "kelve check prepare 7 --agent claude",
+    }
+
+    #[test]
+    fn an_agent_with_no_sandbox_on_windows_isnt_started_there_and_says_so() {
+        for name in agents() {
+            let r = recipe(Agent::parse(name).unwrap()).unwrap();
+            assert_eq!(runnable(&r, Os::MacOs), Ok(()), "{name}");
+            assert_eq!(runnable(&r, Os::Linux), Ok(()), "{name}");
+        }
+        let on_windows = |a: Agent| runnable(&recipe(a).unwrap(), Os::Windows);
+        for a in [Agent::Codex, Agent::Gemini, Agent::Qwen, Agent::Copilot] {
+            assert_eq!(on_windows(a), Ok(()), "{a:?}");
+        }
+        assert_eq!(
+            on_windows(Agent::Claude).unwrap_err(),
+            "Claude Code has no sandbox on Windows, so kelve doesn’t start it for checks there: a run never goes without one. To check your skills, run kelve and Claude Code in WSL."
         );
-        assert_eq!(w["command"], "/k/runs/run.sh b-1");
-        assert_eq!(w["outputs"]["warm"], "/k/runs/b-1/warm.json");
+        assert!(on_windows(Agent::Droid).is_err());
+        assert!(on_windows(Agent::Cursor).is_err());
+        // An agent with no sandbox anywhere runs held to the project's own
+        // build and tests, said plainly, on every system.
+        assert_eq!(on_windows(Agent::Augment), Ok(()));
+        assert!(confined_note(&recipe(Agent::Augment).unwrap()).is_some());
     }
 
     const RUST: &str = "---\nname: rust\ndescription: Use when writing Rust.\n---\n\n# Rust\n\n## How you like it\n\n### Walking directories\n`walkdir` with `max_depth`.\n\n### Never unwrap\nReturn the error.\n";

@@ -544,34 +544,6 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
     Ok(HandedIn::Yes)
 }
 
-/// A run of a job, as the agent says how far it's got.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Run {
-    Started,
-    Finished,
-}
-
-/// The agent says a run of a job it holds started, or finished: the skills
-/// page follows it, and the job stays the agent's while it says so.
-pub async fn progress(app: &Shared, caller: &Caller, job: i64, run: Run) -> ApiResult<()> {
-    hello(app, caller).await?;
-    let mut conn = app.db.acquire().await?;
-    let held = asks::progress(&mut conn, job, &caller.name(), run == Run::Finished)
-        .await?
-        .ok_or_else(|| {
-            ApiError::conflict("That job isn't open any more. Take the next one with next_job.")
-        })?;
-    // Saying how far it's got is hearing from the jobs session.
-    if let Some(by) = held.taken_by.as_deref() {
-        app.jobs_session_heard_from(by);
-    }
-    drop(conn);
-    app.publish(ServerEvent::Asks);
-    app.publish(ServerEvent::Skills);
-    Ok(())
-}
-
 /// Whether an answer is in the shape its kind of job asks for: why not,
 /// in a sentence the agent can act on.
 fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), String> {
@@ -583,9 +555,7 @@ fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), 
         RESEARCH => crate::agent_loop::research::shape(value),
         EXPLAIN => crate::agent_loop::explain::shape(value),
         LEARN => crate::agent_loop::learn::shape(material, value),
-        kelve_core::instructions::COMPARE
-        | kelve_core::instructions::SIGNAL
-        | kelve_core::instructions::JUDGE => crate::skill_checks::shape(kind, material, value),
+        kelve_core::instructions::SIGNAL => crate::skill_checks::shape(kind, value),
         kelve_core::instructions::DRAW => crate::your_agent::shape(value),
         kelve_core::instructions::QUESTION => crate::under_part::shape(material, value),
         _ => Ok(()),

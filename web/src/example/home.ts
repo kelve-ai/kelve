@@ -97,7 +97,7 @@ export function exampleHome(as: string | null): HomeView {
 
 const SESSION: JobsSession = {
   active: true, agent: 'claude-code', model: 'Opus 4.7', folder: 'kelve', since: at('09:12'), lastSeen: at('15:30'),
-  now: null, today: [], checkSignIn: false, waiting: 0, waits: null,
+  now: null, today: [], checkSignIn: false, waiting: 0, waits: null, checking: null,
 }
 
 /** kelve's jobs session, as the example's home and first run draw it. */
@@ -106,7 +106,7 @@ export function exampleJobs(as: string | null): JobsSession | null {
     case null:
     case 'checking':
     case 'first-checking':
-      return { ...SESSION, now: { job: 4, kind: 'compare', about: 'Checking “Walk folders with walkdir” on past work', at: at('15:20'), came: 'doing', why: null, progress: { done: 2, of: 4 } } }
+      return { ...SESSION, checking: { about: 'Checking “Walk folders with walkdir” on past work', progress: { done: 1, of: 2 } } }
     case 'no-session':
     case 'first-answered':
       return { ...SESSION, active: false, agent: null, model: null, folder: null, since: null, lastSeen: null, waiting: 4, waits: 'your “Walk folders with walkdir” part waits to be checked' }

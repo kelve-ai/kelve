@@ -748,9 +748,15 @@ async fn the_jobs_session_shows_what_its_doing_and_what_it_did_today() {
     assert!(!none.active && none.agent.is_none() && none.today.is_empty());
     {
         let mut conn = app.db.acquire().await.unwrap();
-        kelve_store::asks::add(&mut conn, &job_of("check", "compare"))
-            .await
-            .unwrap();
+        kelve_store::asks::add(
+            &mut conn,
+            &kelve_store::asks::New {
+                priority: 3,
+                ..job_of("check", "signal")
+            },
+        )
+        .await
+        .unwrap();
         kelve_store::asks::add(&mut conn, &job_of("learn", "learn"))
             .await
             .unwrap();
@@ -762,8 +768,8 @@ async fn the_jobs_session_shows_what_its_doing_and_what_it_did_today() {
     )
     .await
     .unwrap();
-    // Learning comes before the check, though asked for after it. The
-    // session sets it aside, then takes the check.
+    // Learning comes before the check, wanted sooner, though asked for
+    // after it. The session sets it aside, then takes the check.
     let caller = Caller {
         agent: "claude-code".into(),
         as_they_come: true,
@@ -776,7 +782,7 @@ async fn the_jobs_session_shows_what_its_doing_and_what_it_did_today() {
         .await
         .unwrap();
     let check = agent::next(&app, &caller).await.unwrap().unwrap();
-    assert_eq!(check.kind, "compare");
+    assert_eq!(check.kind, "signal");
     let seen = view(app.clone()).await;
     assert!(seen.active);
     assert_eq!(seen.agent.as_deref(), Some("claude-code"));

@@ -8,7 +8,8 @@ import type { Timestamp } from "./Timestamp";
  */
 export type JobDone = { job: number, 
 /**
- * `debrief`, `learn`, `research`, `explain`, `compare` or `draw`.
+ * `debrief`, `learn`, `research`, `explain`, `signal`, `question` or
+ * `draw`.
  */
 kind: string, 
 /**

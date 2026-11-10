@@ -1,7 +1,9 @@
 //! Checking each part of the person's skills on their own past work
 //! (research/checks-design-round-two.md): whether the part changes what
-//! their agent does. kelve never starts the agent and has no model. It
-//! keeps jobs for the person's agent, and does the rest itself:
+//! their agent does. kelve has no model. It starts the person's agent for
+//! a check's runs, and for nothing else, each inside the agent's own
+//! sandbox, with their yes at setup (`check_runner`); it keeps the signal
+//! for the person's jobs session, and does the rest itself:
 //!
 //! 1. A signal: the agent proposes what kelve can look for in code to tell
 //!    whether a run did what the part says (`signal` job, once for the
@@ -12,10 +14,12 @@
 //! 3. Pairs: on past tasks where the part is relevant, the task it came from
 //!    left out, one run with it and one without, one task at a time, until
 //!    the verdict is clear, at most `verdict::CAP` tasks. kelve prepares each
-//!    run in its own folder (`check_runs`); the jobs session starts them
-//!    headless, each as its own agent, and says how the build and the tests
-//!    went (`compare` job); kelve reads each change and transcript itself.
-//! 4. Without a signal, a blind judge, both ways round (`judge` jobs).
+//!    run in its own folder (`check_runs`) and starts it headless, as its
+//!    own agent, inside its sandbox; each run's last step builds its change
+//!    and runs the project's tests there; kelve reads each change, how the
+//!    build and tests went, and the transcript itself.
+//! 4. Without a signal, a blind judge, both ways round: a fresh session of
+//!    the person's agent kelve starts in an empty folder.
 //! 5. The verdict, in code (`core::skills::verdict`), in the person's words.
 //!
 //! While a part is checked it's held back from everything sent to the agent
@@ -23,8 +27,8 @@
 //! skills folders. So both runs are the person's own agent as it is, the
 //! same but for the part, which only the run with it gets, in its copy of
 //! the project. It's put back as the check ends, as its verdict says, or as
-//! the check is stopped; and if no agent takes the check up for a while,
-//! till one does.
+//! the check is stopped; and if nothing takes the check up for a while, as
+//! when its signal waits for a jobs session that's gone, till it goes on.
 //!
 //! Checks cost runs of the agent, so they run within the runs a week the
 //! person allows, and as they set them in settings: unasked, for every new
@@ -37,7 +41,7 @@ use std::path::Path;
 
 use kelve_core::fence::fence_with;
 use kelve_core::hook::Agent;
-use kelve_core::instructions::{COMPARE, JUDGE, SIGNAL, judge_prompt};
+use kelve_core::instructions::{SIGNAL, judge_prompt};
 use kelve_core::skills::compare::{self, CheckJob, Does, Line};
 use kelve_core::skills::runs::{self, Recipe};
 use kelve_core::skills::signal::{self, Signal};
@@ -55,6 +59,7 @@ use kelve_store::{asks, skills};
 use serde_json::{Value, json};
 
 use crate::agent::{self, Ask, Priority, Resume};
+use crate::check_runner;
 use crate::check_runs;
 use crate::error::{ApiError, ApiResult};
 use crate::pipeline::{self, Then};
@@ -69,49 +74,18 @@ use crate::v2jobs::{self, CHECK};
 /// of the week's runs till it's done, then counts what it used.
 pub const RUNS_A_PART: i64 = 1 + 2 * verdict::CAP as i64;
 
-/// How lately an agent with no hook must have called kelve to count as one
-/// that could take a check: a week.
-const AGENT_LATELY_MS: i64 = 7 * 24 * 60 * 60 * 1000;
-
 /// The past tasks read to pick a part's from, the newest first.
 const MOST_TASKS: i64 = 60;
-
-/// The ask's key for a check's runs.
-fn check_key(check: i64) -> String {
-    format!("compare:check:{check}")
-}
-
-fn judge_key(check: i64, first: bool) -> String {
-    format!(
-        "judge:check:{check}:{}",
-        if first { "first" } else { "second" }
-    )
-}
 
 fn signal_key(part: i64, hash: &str) -> String {
     format!("signal:part:{part}:{}", &hash[..hash.len().min(16)])
 }
 
-/// The check and order a judge's ask is for, from its key.
-fn judge_of(key: &str) -> Option<(i64, bool)> {
-    let rest = key.strip_prefix("judge:check:")?;
-    let (id, order) = rest.split_once(':')?;
-    Some((id.parse().ok()?, order == "first"))
-}
-
 /// Whether an answer to one of the checks' jobs is in the shape it asks
 /// for: why not, in a sentence the agent can act on.
-pub fn shape(kind: &str, material: &Value, value: &Value) -> Result<(), String> {
+pub fn shape(kind: &str, value: &Value) -> Result<(), String> {
     match kind {
-        COMPARE => {
-            let runs: Vec<&str> = material["runs"]
-                .as_array()
-                .map(|r| r.iter().filter_map(Value::as_str).collect())
-                .unwrap_or_default();
-            compare::read(value, &runs).map(|_| ())
-        }
         SIGNAL => signal::read(value).map(|_| ()),
-        JUDGE => compare::read_judge(value).map(|_| ()),
         _ => Ok(()),
     }
 }
@@ -205,6 +179,20 @@ static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Said where a check would be offered, when checks are off.
 const OFF: &str =
     "Checks are off. To check new parts, turn them on in Settings, under Skill checks.";
+
+/// Said where a check would be offered, when kelve may not start the
+/// person's agent for checks: they didn't say yes at setup, or turned it off.
+pub const NOT_STARTED: &str = "Checks don’t run until you let kelve start your agent for them. Turn it on in Settings, under Skill checks.";
+
+/// Whether kelve may start the person's agent for check runs here, or why
+/// not, in a sentence.
+fn may_run(app: &Shared) -> Result<(), String> {
+    match check_runner::agent(app) {
+        None => Err(NOT_STARTED.into()),
+        Some(Err(why)) => Err(why),
+        Some(Ok(_)) => Ok(()),
+    }
+}
 
 /// Runs of the agent the person's checks have used this week: one for each
 /// screen and two for each pair asked for, but for those stopped before
@@ -310,15 +298,18 @@ pub async fn offer(app: &Shared, skill: &skills::Skill) -> ApiResult<CheckOffer>
     let tasks = checking::tasks_known(&mut conn)
         .await?
         .min(verdict::CAP as i64) as u32;
+    let may = may_run(app);
     let fit = match when {
         ChecksWhen::Never => 0,
+        _ if may.is_err() => 0,
         _ if tasks == 0 => parts.len(),
         _ => (i64::from(left) / RUNS_A_PART) as usize,
     };
     let waiting = parts.len().saturating_sub(fit);
     let most = app.settings().checks_a_week;
-    let held = (waiting > 0).then(|| match when {
-        ChecksWhen::Never => OFF.to_string(),
+    let held = (waiting > 0).then(|| match (when, may) {
+        (ChecksWhen::Never, _) => OFF.to_string(),
+        (_, Err(why)) => why,
         _ => over_limit_of(fit, waiting, Some(most)),
     });
     parts.truncate(fit);
@@ -478,9 +469,15 @@ fn distinct(mut past: Vec<PastTask>, origin: Option<&PastTask>) -> Vec<PastTask>
 }
 
 /// Picks up the checks a restart left between steps: each part being
-/// checked whose batch has nothing out takes its next step.
+/// checked whose batch has nothing out takes its next step, and each check
+/// whose runs kelve isn't running starts them again, from the start.
 pub async fn resume(app: &Shared) -> ApiResult<()> {
     let mut conn = app.db.acquire().await?;
+    for (id, _) in checking::open(&mut conn).await? {
+        if !app.runner.going(id) {
+            v2jobs::queue(app, CHECK, &id.to_string(), json!({ "check": id })).await?;
+        }
+    }
     let mut due = Vec::new();
     for skill in skills::all(&mut conn, "made").await? {
         for p in skills::parts(&mut conn, skill.id, false).await? {
@@ -511,7 +508,7 @@ pub async fn auto(app: &Shared) -> ApiResult<u32> {
     if app.settings().checks != ChecksWhen::Never {
         resume(app).await?;
     }
-    if app.settings().checks.now() != ChecksWhen::WhenFree {
+    if app.settings().checks.now() != ChecksWhen::WhenFree || may_run(app).is_err() {
         return Ok(0);
     }
     let _one = STARTING.lock().await;
@@ -550,15 +547,13 @@ pub async fn auto(app: &Shared) -> ApiResult<u32> {
     Ok(u32::try_from(asked).unwrap_or(u32::MAX))
 }
 
-/// The parts of a skill an agent really is checking now: a job an agent took
-/// and stopped answering doesn't count.
+/// The parts of a skill kelve really is checking now: their runs started.
 pub async fn being_done(conn: &mut kelve_store::Conn, skill: i64) -> kelve_store::Result<Vec<i64>> {
-    asks::let_go_of_lapsed(conn).await?;
     checking::being_done(conn, skill).await
 }
 
-/// A skill's check, while it's asked for: how far it's got, as the agent
-/// says, and whether an agent could do it.
+/// A skill's check, while it's asked for: how far kelve has got, and
+/// whether it may start the agent for it.
 pub async fn running(app: &Shared, skill: i64) -> ApiResult<Option<CheckRun>> {
     let mut conn = app.db.acquire().await?;
     asks::let_go_of_lapsed(&mut conn).await?;
@@ -575,20 +570,20 @@ pub async fn running(app: &Shared, skill: i64) -> ApiResult<Option<CheckRun>> {
     if !open && parts_running == 0 {
         return Ok(None);
     }
-    let fresh_since = kelve_store::now() - asks::START_MS;
     let jobs: Vec<CheckJob> = rows
         .iter()
         .map(|r| {
-            let taken = matches!(r.job.as_deref(), Some("taken" | "answered"));
+            // Started by kelve: preparing and building warm count as going.
+            let taken = r.job.is_some();
             CheckJob {
                 runs: if r.kind == "screen" { 1 } else { 2 },
                 done: !matches!(r.state.as_str(), "waiting" | "running" | "judging"),
                 taken,
-                answered: r.job.as_deref() == Some("answered"),
+                answered: r.state == "judging",
                 started: u32::try_from(r.runs_started).unwrap_or(0),
                 finished: u32::try_from(r.runs_done).unwrap_or(0),
-                fresh: taken && r.runs_started == 0 && r.taken_at.is_some_and(|t| t >= fresh_since),
-                heard: !taken && r.heard_at.is_some(),
+                fresh: taken && r.runs_started == 0,
+                heard: false,
             }
         })
         .collect();
@@ -602,18 +597,28 @@ pub async fn running(app: &Shared, skill: i64) -> ApiResult<Option<CheckRun>> {
         runs,
         stage,
         quiet,
-        agent: an_agent_could(app).await?,
+        agent: may_run(app).is_ok(),
     }))
 }
 
-/// Whether any agent could take a job: one has kelve's hook, or called kelve
-/// lately.
-async fn an_agent_could(app: &Shared) -> ApiResult<bool> {
+/// The check kelve is running itself, for the jobs line: what it's for, and
+/// its runs done of how many. None when kelve has none going.
+pub async fn checking(app: &Shared) -> ApiResult<Option<kelve_core::views::KelveChecking>> {
+    if !app.runner.any() {
+        return Ok(None);
+    }
     let mut conn = app.db.acquire().await?;
-    let seen = asks::latest_agent(&mut conn)
-        .await?
-        .is_some_and(|a| kelve_store::now() - a.last_seen_at < AGENT_LATELY_MS);
-    Ok(seen || !crate::your_agent::connected(app).is_empty())
+    let Some(c) = checking::checking(&mut conn).await? else {
+        return Ok(None);
+    };
+    let of: u32 = if c.kind == "screen" { 1 } else { 2 };
+    Ok(Some(kelve_core::views::KelveChecking {
+        about: about(&c.heading, &c.kind),
+        progress: kelve_core::views::CheckProgress {
+            done: u32::try_from(c.runs_done).unwrap_or(0).min(of),
+            of,
+        },
+    }))
 }
 
 /// Starts checking a skill's parts, or those named by `keys`, again where
@@ -623,6 +628,7 @@ pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiR
     if app.settings().checks == ChecksWhen::Never {
         return Err(ApiError::conflict(OFF));
     }
+    may_run(app).map_err(ApiError::conflict)?;
     let _one = STARTING.lock().await;
     let left = runs_left(app).await?;
     let mut conn = app.db.acquire().await?;
@@ -689,7 +695,7 @@ pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiR
             runs: 0,
             stage: CheckStage::Waiting,
             quiet: false,
-            agent: an_agent_could(app).await?,
+            agent: may_run(app).is_ok(),
         }),
     }
 }
@@ -712,13 +718,28 @@ pub async fn stop(app: &Shared, skill: &skills::Skill) -> ApiResult<u64> {
     drop(conn);
     // Put back in what's sent, as before the check.
     crate::agent_loop::links::sent_in_step(app).await;
+    sweep(app).await;
     app.publish(ServerEvent::Skills);
     app.publish(ServerEvent::Asks);
     Ok(stopped)
 }
 
-/// Stops one part's check, saying why when `note` does: its jobs off the
-/// agent's list, its runs' folders taken away, and the part not checked.
+/// Stops every check going, its runs with it: the person turned off
+/// kelve starting their agent for checks. How many checks stopped.
+pub async fn stop_all(app: &Shared) -> ApiResult<u64> {
+    let mut conn = app.db.acquire().await?;
+    let made = skills::all(&mut conn, "made").await?;
+    drop(conn);
+    let mut stopped = 0;
+    for skill in &made {
+        stopped += stop(app, skill).await?;
+    }
+    Ok(stopped)
+}
+
+/// Stops one part's check, saying why when `note` does: its runs ended, its
+/// signal's job off the agent's list, its runs' folders taken away, and the
+/// part not checked.
 /// How many checks stopped. What's sent changes: the caller keeps the
 /// skills folders in step.
 async fn stop_part(
@@ -731,17 +752,15 @@ async fn stop_part(
         if of != part.id {
             continue;
         }
-        for key in [
-            check_key(check),
-            judge_key(check, true),
-            judge_key(check, false),
-        ] {
-            if let Some(ask) = asks::by_key(conn, &key).await? {
-                asks::drop(conn, ask.id).await?;
-            }
-        }
+        // Its runs end, group and all, and their folders go.
+        app.runner.stop(check);
         if let Some(ran) = checking::ran(conn, check).await? {
-            for run in [ran.with_run, ran.without_run].into_iter().flatten() {
+            let judges = [format!("j-{check}-1"), format!("j-{check}-2")];
+            for run in [ran.with_run, ran.without_run]
+                .into_iter()
+                .flatten()
+                .chain(judges)
+            {
                 check_runs::remove(&check_runs::place(app, &run));
             }
         }
@@ -891,24 +910,24 @@ fn evidence(rows: &[Ran]) -> (Option<Screen>, Vec<Pair>) {
     (screen, pairs)
 }
 
-/// The checks' background work: a part's next step, a check's runs, a
-/// judge's answer, or a part's signal.
+/// The checks' background work: a part's next step, a check's runs and its
+/// blind judge, or a part's signal.
 pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     if payload["held"] == true {
         // What's held back, looked at again: a check that lapsed puts its
         // part back in the skills folders agents read.
         crate::agent_loop::links::sent_in_step(app).await;
+        sweep(app).await;
         return Ok(Then::Again(
             chrono::Utc::now() + chrono::Duration::minutes(HELD_EVERY_MIN),
         ));
     }
     if let (Some(part), Some(batch)) = (payload["part"].as_i64(), payload["batch"].as_i64()) {
         advance(app, part, batch).await?;
-    } else if let Some(id) = payload["judge"].as_i64() {
-        judge_job(app, id, payload["first"].as_bool().unwrap_or(true)).await?;
     } else if let (Some(part), Some(batch)) = (payload["signal"].as_i64(), payload["of"].as_i64()) {
         signal_job(app, part, batch).await?;
-    } else if let Some(id) = payload["check"].as_i64() {
+    } else if let Some(id) = payload["check"].as_i64().or(payload["judge"].as_i64()) {
+        // A check's runs, or, from before kelve started them, its judge's.
         runs_job(app, id).await?;
     }
     Ok(Then::Done)
@@ -1032,6 +1051,7 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
             // Put back, as its verdict says: what agents read in their
             // folders too.
             crate::agent_loop::links::sent_in_step(app).await;
+            sweep(app).await;
         }
         Next::Another if waiting_to_sign_in(app) => {
             // Runs can't sign in yet: they wait for a token (`keep_token`).
@@ -1167,8 +1187,8 @@ async fn signal_job(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<
     Ok(())
 }
 
-/// What a check is about, for the person and the agent.
-fn about(heading: &str, kind: &str) -> String {
+/// What a check is about, for the person.
+pub(crate) fn about(heading: &str, kind: &str) -> String {
     if kind == "screen" {
         format!("Checking “{heading}” on the work it came from")
     } else {
@@ -1182,11 +1202,16 @@ fn about(heading: &str, kind: &str) -> String {
 fn signed_out_note(recipe: Option<&Recipe>, apart: bool) -> String {
     match recipe {
         Some(r) if apart && !r.sign_in.is_empty() => format!(
-            "{} couldn’t sign in for this check’s runs, which had to run apart from your own set-up. Set {} where your jobs session runs, then check again.",
+            "{} couldn’t sign in for this check’s runs, which had to run apart from your own set-up. Set {} where kelve runs, then check again.",
             r.agent.shown(),
             r.sign_in.join(" or ")
         ),
-        _ => "Your agent couldn’t sign in for this check’s runs. Sign it in where your jobs session runs, then check again.".into(),
+        Some(r) => format!(
+            "{} couldn’t sign in for this check’s runs. Sign it in, then check again.",
+            r.agent.shown()
+        ),
+        None => "Your agent couldn’t sign in for this check’s runs. Sign it in, then check again."
+            .into(),
     }
 }
 
@@ -1195,112 +1220,242 @@ fn signed_out_note(recipe: Option<&Recipe>, apart: bool) -> String {
 fn sandbox_note(recipe: Option<&Recipe>) -> String {
     let (who, needs) = match recipe.map(|r| r.agent) {
         Some(Agent::Claude) => ("Claude Code", " On Linux it needs bubblewrap and socat."),
-        Some(a @ (Agent::Gemini | Agent::Qwen)) => {
-            (a.shown(), " On Linux it needs Docker or Podman.")
-        }
+        Some(a @ (Agent::Gemini | Agent::Qwen)) => (
+            a.shown(),
+            " It needs Docker or Podman, or Seatbelt on macOS.",
+        ),
         Some(a) => (a.shown(), ""),
         None => ("Your agent", ""),
     };
     format!(
-        "{who} couldn’t start its sandbox for this check’s runs, and kelve never runs them without one.{needs} Set it up where your jobs session runs, then check again."
+        "{who} couldn’t start its sandbox for this check’s runs, and kelve never runs them without one.{needs} Set it up, then check again."
     )
 }
 
-/// Keeps the `compare` job for a check's runs, and, once the agent says
-/// they're done, reads each run's change and transcript.
+/// How long a judge's fresh session may take.
+const JUDGE_MOST: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Takes up a check's runs: kelve starts them itself, in the background,
+/// when the person said it may start their agent for checks. A check
+/// already going in this kelve is left to go on; one kelve may not run
+/// waits, and one whose agent has no sandbox here stops, saying why.
 async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
     let mut conn = app.db.acquire().await?;
     let Some(ran) = checking::ran(&mut conn, id).await? else {
         return Ok(());
     };
-    if !matches!(ran.state.as_str(), "waiting" | "running") {
+    if !matches!(ran.state.as_str(), "waiting" | "running" | "judging") || app.runner.going(id) {
         return Ok(());
     }
-    let part = skills::part(&mut conn, ran.part).await?;
-    let skill = match &part {
-        Some(p) => skills::get(&mut conn, p.skill).await?,
-        None => None,
-    };
-    let task = checks::task(&mut conn, ran.task).await?;
-    let (Some(part), Some(skill), Some(task)) = (part, skill, task) else {
+    let Some(part) = skills::part(&mut conn, ran.part).await? else {
         checks::check_failed(&mut conn, id, "What it was checking is gone.").await?;
         return Ok(());
     };
-    // Each run's name, chosen once: the screen runs without the part alone.
-    let (with_run, without_run) = match (&ran.with_run, &ran.without_run) {
-        (None, None) => {
-            let with = (ran.kind != "screen").then(check_runs::name);
-            let without = check_runs::name();
-            checking::name_runs(&mut conn, id, with.as_deref(), &without).await?;
-            (with, Some(without))
-        }
-        (w, wo) => (w.clone(), wo.clone()),
-    };
-    drop(conn);
-    let mut names: Vec<String> = with_run.iter().chain(&without_run).cloned().collect();
-    names.sort();
-    let key = check_key(id);
-    let asked = agent::ask(
-        app,
-        &key,
-        Ask {
-            kind: COMPARE,
-            about: about(&part.heading, &ran.kind),
-            opened: None,
-            material: json!({
-                "runs": names,
-                "request": fence_with("request", &[], &task.request),
-                "prepare": "kelve check prepare <job> --agent <your agent>",
-                "collect": "kelve check collect <job> --agent <your agent>",
-            }),
-            schema: compare::schema(),
-            priority: Priority::Rest,
-            follows: None,
-        },
-        Resume::job(CHECK, key.clone(), json!({ "check": id })),
-    )
-    .await?;
-    let Some(answer) = asked else {
-        let mut conn = app.db.acquire().await?;
-        checks::running(&mut conn, id).await?;
-        return Ok(());
-    };
-    let answer = match compare::read(
-        &answer.value,
-        &names.iter().map(String::as_str).collect::<Vec<_>>(),
-    ) {
-        Ok(a) => a,
-        Err(why) => {
-            let mut conn = app.db.acquire().await?;
-            checks::check_failed(&mut conn, id, &why).await?;
+    let recipe = match check_runner::agent(app) {
+        // No yes: nothing starts; the check waits for one.
+        None => return Ok(()),
+        Some(Err(why)) => {
+            tracing::info!(
+                check = id,
+                "a check's agent can't run here; the check stopped"
+            );
+            stop_part(app, &mut conn, &part, Some(&why)).await?;
             drop(conn);
-            queue_advance(app, part.id, ran.batch).await;
+            crate::agent_loop::links::sent_in_step(app).await;
+            app.publish(ServerEvent::Skills);
             return Ok(());
         }
+        Some(Ok(r)) => r,
     };
-    let signal = signal_of(&part).flatten();
-    let recipe = ran
-        .agent
-        .as_deref()
-        .and_then(Agent::parse)
-        .and_then(runs::recipe);
-    // A run that couldn't sign in shows nothing.
-    let places: Vec<runs::Place> = [&with_run, &without_run]
-        .into_iter()
-        .flatten()
-        .map(|run| check_runs::place(app, run))
-        .collect();
-    if places.iter().any(check_runs::signed_out) {
-        let apart = places.iter().any(check_runs::apart);
-        for place in &places {
+    // Each run's name, chosen once: the screen runs without the part alone.
+    if ran.with_run.is_none() && ran.without_run.is_none() {
+        let with = (ran.kind != "screen").then(check_runs::name);
+        let without = check_runs::name();
+        checking::name_runs(&mut conn, id, with.as_deref(), &without).await?;
+    }
+    if !app.runner.take(id) {
+        return Ok(());
+    }
+    checking::started(&mut conn, id).await?;
+    drop(conn);
+    app.publish(ServerEvent::Skills);
+    app.publish(ServerEvent::Asks);
+    let app = app.clone();
+    tokio::spawn(async move {
+        let _working = app.working();
+        let went = run_check(&app, id, recipe).await;
+        let stopped = app.runner.stopped(id);
+        // Whatever came of it, nothing of its runs is left behind.
+        tidy(&app, id).await;
+        if let Err(e) = went {
+            tracing::warn!(check = id, error = %e, "a check's runs couldn't be done");
+            if !stopped && let Ok(mut conn) = app.db.acquire().await {
+                let _ = checks::check_failed(&mut conn, id, "Its runs couldn’t be done.").await;
+            }
+        }
+        // What comes next, once this check is done with, unless it was
+        // stopped: a stopped part takes no step. Queued before the check is
+        // let go, so kelve is never between steps with nothing going.
+        if !stopped
+            && let Ok(mut conn) = app.db.acquire().await
+            && let Ok(Some(ran)) = checking::ran(&mut conn, id).await
+        {
+            drop(conn);
+            queue_advance(&app, ran.part, ran.batch).await;
+        }
+        app.runner.done(id);
+        // Bases no check needs go now, not when the next check starts.
+        sweep(&app).await;
+        app.publish(ServerEvent::Skills);
+        app.publish(ServerEvent::Asks);
+    });
+    Ok(())
+}
+
+/// Keeps kelve's folder for runs small: with no check going and no part
+/// being checked, everything in it goes, every base with its warm build and
+/// its cloned caches; else the bases no check going uses, past the few kept
+/// and the time they're kept (`check_runs::sweep`). As a check ends, a
+/// verdict is kept or a check is stopped, and every ten minutes.
+pub async fn sweep(app: &Shared) {
+    // No check starts while it looks: one starting would find its base gone.
+    let _one = STARTING.lock().await;
+    let running = match app.db.acquire().await {
+        Ok(mut conn) => checking::parts_running(&mut conn).await.unwrap_or(1),
+        Err(_) => 1,
+    };
+    let idle = running == 0 && !app.runner.any();
+    let (dir, keep) = (check_runs::dir(app), app.runner.bases());
+    let swept = tokio::task::spawn_blocking(move || {
+        if idle {
+            check_runs::clear(&dir);
+        } else {
+            check_runs::sweep(&dir, &keep);
+        }
+    })
+    .await;
+    if let Err(e) = swept {
+        tracing::warn!(error = %e, "couldn't sweep kelve's folder for check runs");
+    }
+}
+
+/// Takes away what's left of a check's runs and its judge's: their folders.
+async fn tidy(app: &Shared, id: i64) {
+    let Ok(mut conn) = app.db.acquire().await else {
+        return;
+    };
+    let ran = checking::ran(&mut conn, id).await.ok().flatten();
+    drop(conn);
+    let judges = [format!("j-{id}-1"), format!("j-{id}-2")];
+    let runs = ran.map(|r| [r.with_run, r.without_run]).unwrap_or_default();
+    for run in runs.into_iter().flatten().chain(judges) {
+        let place = check_runs::place(app, &run);
+        if Path::new(&place.folder).exists() {
+            check_runs::remove(&place);
+        }
+    }
+}
+
+/// Why a check's runs couldn't go on: said in the log, never shown.
+type Failed = String;
+
+fn failed(e: impl std::fmt::Display) -> Failed {
+    e.to_string()
+}
+
+/// A check's runs, as kelve does them: prepared, the warm build, both runs
+/// of a pair at once, then what each did, read; a blind judge's runs where
+/// nothing in code can say; and what it showed. A check found judging, as
+/// after a restart, is judged from what its runs showed.
+async fn run_check(app: &Shared, id: i64, recipe: Recipe) -> Result<(), Failed> {
+    let mut conn = app.db.acquire().await.map_err(failed)?;
+    let ran = checking::ran(&mut conn, id)
+        .await
+        .map_err(failed)?
+        .ok_or("the check is gone")?;
+    drop(conn);
+    if ran.state != "judging" {
+        let Some(ran) = pair(app, id, &recipe).await? else {
+            return Ok(());
+        };
+        if ran.state != "judging" {
+            return Ok(());
+        }
+    }
+    judge(app, id, &recipe).await
+}
+
+/// Prepares a check's runs and starts them, then reads what each did. The
+/// check, as it stands after; none when it ended here: stopped, or stopped
+/// with why.
+async fn pair(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Ran>, Failed> {
+    let Some(prepared) = prepare(app, id, recipe).await? else {
+        return Ok(None);
+    };
+    let Prepared {
+        part,
+        skill,
+        task,
+        places,
+        apart,
+    } = prepared;
+    // The two runs of a pair start at once, each waiting its turn when the
+    // machine is building as much as it can.
+    let ends = futures::future::join_all(places.iter().map(|(_, place)| async move {
+        if let Ok(mut conn) = app.db.acquire().await {
+            let _ = checking::run_went(&mut conn, id, false).await;
+        }
+        app.publish(ServerEvent::Skills);
+        tracing::info!(check = id, run = %place.run, agent = recipe.agent.name(), "a check's run started");
+        let ended = check_runner::run(
+            app,
+            id,
+            Path::new(&place.script()),
+            Path::new(&place.folder),
+            std::time::Duration::from_secs(runs::TIMEOUT_S),
+        )
+        .await;
+        tracing::info!(check = id, run = %place.run, ended = ?ended, "a check's run ended");
+        if let Ok(mut conn) = app.db.acquire().await {
+            let _ = checking::run_went(&mut conn, id, true).await;
+        }
+        app.publish(ServerEvent::Skills);
+        ended
+    }))
+    .await;
+    if app.runner.stopped(id) || ends.contains(&Ok(check_runner::Ended::Stopped)) {
+        for (_, place) in &places {
             check_runs::remove(place);
         }
-        let mut conn = app.db.acquire().await?;
-        match recipe {
+        return Ok(None);
+    }
+    if let Some(Err(why)) = ends.iter().find(|e| e.is_err()) {
+        for (_, place) in &places {
+            check_runs::remove(place);
+        }
+        if why == check_runner::NO_SHELL {
+            stop_with(app, &part, why).await?;
+            return Ok(None);
+        }
+        return Err(why.clone());
+    }
+    let finished: Vec<bool> = ends
+        .iter()
+        .map(|e| matches!(e, Ok(check_runner::Ended::Ran(_))))
+        .collect();
+    let signal = signal_of(&part).flatten();
+    // A run that couldn't sign in shows nothing.
+    let just_places: Vec<runs::Place> = places.iter().map(|(_, p)| p.clone()).collect();
+    if just_places.iter().any(check_runs::signed_out) {
+        for place in &just_places {
+            check_runs::remove(place);
+        }
+        let mut conn = app.db.acquire().await.map_err(failed)?;
+        match apart {
             // Claude Code in a temporary home: the check waits for a token,
             // and its task is tried again then.
-            Some(r) if apart && r.agent == Agent::Claude => {
-                checking::signed_out(&mut conn, id).await?;
+            true if recipe.agent == Agent::Claude => {
+                checking::signed_out(&mut conn, id).await.map_err(failed)?;
                 drop(conn);
                 tracing::info!(
                     check = id,
@@ -1311,66 +1466,54 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
                     Ok(())
                 })
                 .await
-                .map_err(|e| pipeline::Failed::Other(e.message))?;
+                .map_err(|e| e.message)?;
+                app.publish(ServerEvent::Agent);
             }
             // Any other: the check stops, saying what to do, and the part
             // is put back.
             _ => {
-                let note = signed_out_note(recipe.as_ref(), apart);
+                drop(conn);
                 tracing::info!(
                     check = id,
                     apart,
                     "a check's run couldn't sign in; the check stopped"
                 );
-                stop_part(app, &mut conn, &part, Some(&note)).await?;
-                drop(conn);
-                crate::agent_loop::links::sent_in_step(app).await;
+                stop_with(app, &part, &signed_out_note(Some(recipe), apart)).await?;
             }
         }
-        app.publish(ServerEvent::Agent);
-        app.publish(ServerEvent::Skills);
-        return Ok(());
+        return Ok(None);
     }
     // A run whose sandbox couldn't start did nothing: the check stops,
     // saying what to do, and the part is put back.
-    if places.iter().any(check_runs::sandbox_failed) {
-        for place in &places {
+    if just_places.iter().any(check_runs::sandbox_failed) {
+        for place in &just_places {
             check_runs::remove(place);
         }
-        let note = sandbox_note(recipe.as_ref());
         tracing::info!(
             check = id,
             "a check's run couldn't start its sandbox; the check stopped"
         );
-        let mut conn = app.db.acquire().await?;
-        stop_part(app, &mut conn, &part, Some(&note)).await?;
-        drop(conn);
-        crate::agent_loop::links::sent_in_step(app).await;
-        app.publish(ServerEvent::Agent);
-        app.publish(ServerEvent::Skills);
-        return Ok(());
+        stop_with(app, &part, &sandbox_note(Some(recipe))).await?;
+        return Ok(None);
     }
     // Whether a run loaded the part: the skill it was added as, where it
     // was one; where it was a section of AGENTS.md, it can't say.
     let added = recipe
-        .and_then(|r| r.project)
+        .project
         .map(|_| runs::part_name(&skill.name, &part.heading));
     let mut finished_any = false;
-    for (with, run) in [(true, &with_run), (false, &without_run)] {
-        let Some(run) = run else {
-            continue;
-        };
-        let place = check_runs::place(app, run);
-        let done = answer.runs.iter().find(|r| r.run == *run);
+    for ((with, place), finished) in places.iter().zip(finished) {
         let (root, name, p) = (task.root.clone(), added.clone(), place.clone());
+        // It ran to its end when its script did and it wrote a transcript.
+        let wrote = std::fs::metadata(place.transcript()).is_ok_and(|m| m.len() > 0);
         let read = tokio::task::spawn_blocking(move || {
             check_runs::read(&p, Path::new(&root), name.as_deref().unwrap_or_default())
         })
         .await
         .ok()
         .flatten();
-        let Some(read) = read.filter(|_| done.is_some_and(|d| d.finished)) else {
-            check_runs::remove(&place);
+        let Some(read) = read.filter(|_| finished && wrote) else {
+            check_runs::remove(place);
             continue;
         };
         finished_any = true;
@@ -1378,8 +1521,7 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
         let followed = signal
             .as_ref()
             .and_then(|s| s.followed(&lines, &read.transcript.commands));
-        let broke = done.is_some_and(compare::RunDone::broke)
-            || read.guards.as_ref().is_some_and(runs::broke);
+        let broke = read.guards.as_ref().is_some_and(runs::broke);
         let diff = kelve_core::redact::redact(&compare::diff_text(&read.changed));
         let r = RunRead {
             followed,
@@ -1388,42 +1530,233 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
             loaded: read.transcript.loaded.filter(|_| added.is_some()),
             diff: kelve_core::text::clip(&diff, compare::MOST_DIFF),
         };
-        let mut conn = app.db.acquire().await?;
-        checking::run_read(&mut conn, id, with, &r).await?;
+        let mut conn = app.db.acquire().await.map_err(failed)?;
+        checking::run_read(&mut conn, id, *with, &r)
+            .await
+            .map_err(failed)?;
         drop(conn);
-        check_runs::remove(&place);
+        check_runs::remove(place);
     }
-    let mut conn = app.db.acquire().await?;
+    let mut conn = app.db.acquire().await.map_err(failed)?;
     if !finished_any {
-        checks::check_failed(&mut conn, id, "The runs didn’t finish.").await?;
-        drop(conn);
-        queue_advance(app, part.id, ran.batch).await;
-        return Ok(());
+        checks::check_failed(&mut conn, id, "The runs didn’t finish.")
+            .await
+            .map_err(failed)?;
+        return Ok(None);
     }
-    let Some(ran) = checking::ran(&mut conn, id).await? else {
-        return Ok(());
-    };
+    let ran = checking::ran(&mut conn, id)
+        .await
+        .map_err(failed)?
+        .ok_or("the check is gone")?;
     if ran.kind == "pair" && signal.is_none() {
         // Nothing in code can say: a blind judge, both ways round.
-        checking::judging(&mut conn, id).await?;
-        drop(conn);
-        for first in [true, false] {
-            v2jobs::queue(
-                app,
-                CHECK,
-                &format!("judge:{id}:{first}"),
-                json!({ "judge": id, "first": first }),
-            )
-            .await?;
-        }
-        app.wake.notify_one();
-        app.publish(ServerEvent::Skills);
-        return Ok(());
+        checking::judging(&mut conn, id).await.map_err(failed)?;
+        return checking::ran(&mut conn, id).await.map_err(failed);
     }
-    shown(app, &mut conn, &ran).await?;
+    shown(app, &mut conn, &ran).await.map_err(failed)?;
+    Ok(Some(ran))
+}
+
+/// Stops a part's check, saying why, and puts the part back in what's sent.
+async fn stop_with(app: &Shared, part: &skills::Part, why: &str) -> Result<(), Failed> {
+    let mut conn = app.db.acquire().await.map_err(failed)?;
+    stop_part(app, &mut conn, part, Some(why))
+        .await
+        .map_err(failed)?;
     drop(conn);
-    queue_advance(app, part.id, ran.batch).await;
+    crate::agent_loop::links::sent_in_step(app).await;
+    app.publish(ServerEvent::Agent);
+    app.publish(ServerEvent::Skills);
     Ok(())
+}
+
+/// A check's runs, prepared: what it checks, and each run's place, the run
+/// with the part first.
+struct Prepared {
+    part: skills::Part,
+    skill: skills::Skill,
+    task: PastTask,
+    places: Vec<(bool, runs::Place)>,
+    /// Its runs ran in a temporary home, apart from the person's own agent.
+    apart: bool,
+}
+
+/// Prepares a check's runs for `recipe`'s agent: the part held back from
+/// what it reads, a temporary home only when a copy of the part kelve can't
+/// hold back is in the agent's own skills, the task's base, built warm
+/// first where it can be, and each run made afresh. None when it was
+/// stopped meanwhile.
+async fn prepare(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Prepared>, Failed> {
+    let recipe = *recipe;
+    let mut conn = app.db.acquire().await.map_err(failed)?;
+    let ran = checking::ran(&mut conn, id)
+        .await
+        .map_err(failed)?
+        .ok_or("the check is gone")?;
+    let part = skills::part(&mut conn, ran.part)
+        .await
+        .map_err(failed)?
+        .ok_or("the part it checks is gone")?;
+    let skill = skills::get(&mut conn, part.skill)
+        .await
+        .map_err(failed)?
+        .ok_or("the skill it checks is gone")?;
+    let task = checks::task(&mut conn, ran.task)
+        .await
+        .map_err(failed)?
+        .ok_or("the past task it checks is gone")?;
+    drop(conn);
+    // The checked skill as written, with the part.
+    let (text, parsed) = on_disk(app, &skill).ok_or("the skill it checks is gone")?;
+    let written = parsed
+        .part(&part.heading)
+        .ok_or("the part it checks isn't in the skill any more")?;
+    let addition = runs::addition(&recipe, &skill.name, &text, &part.heading)
+        .ok_or("the part it checks isn't in the skill any more")?;
+    // Never the part's own answer in what the run is asked.
+    let answer = tasks::answer_words(&written.body, signal_of(&part).flatten().as_ref());
+    let request = tasks::without_the_answer(&task.request, &answer);
+    // Both runs are the person's agent as it is, the part held back from
+    // what it reads, in its skills folders too, before they start; unless a
+    // copy of the part kelve can't hold back is there, which both runs
+    // would read: then, and only then, a temporary home.
+    crate::agent_loop::links::sent_in_step(app).await;
+    let folders = check_runs::personal(&recipe, &app.config.agents_home, &app.config.claude_dir);
+    let heading = part.heading.clone();
+    let apart = tokio::task::spawn_blocking(move || check_runs::own_copy(&folders, &heading))
+        .await
+        .map_err(failed)?
+        .map(|file| {
+            format!(
+                "Its runs used a temporary home: your {} has its own copy of this part, in {}, which kelve can’t hold back while it’s checked.",
+                recipe.agent.shown(),
+                crate::reader::shown(&file)
+            )
+        });
+    let mut conn = app.db.acquire().await.map_err(failed)?;
+    checking::prepared(&mut conn, id, recipe.agent.name(), apart.as_deref())
+        .await
+        .map_err(failed)?;
+    // In a temporary home, the person's skills as they're sent, the part
+    // held back, the same in both runs.
+    let home = match &apart {
+        None => None,
+        Some(_) => {
+            let mut all = Vec::new();
+            for s in crate::agent_loop::files::all(app, Some(&task.root)) {
+                let sent = crate::agent_loop::deliver::as_sent(&mut conn, &s)
+                    .await
+                    .map_err(|e| e.message)?;
+                let sent = compare::without_part(&sent, &part.heading).unwrap_or(sent);
+                all.push((s.name.clone(), sent));
+            }
+            Some(all)
+        }
+    };
+    drop(conn);
+    // Claude Code's token for check runs in a temporary home, when kelve
+    // keeps one.
+    let token = match (recipe.agent, &apart) {
+        (Agent::Claude, Some(_)) => token(app).await.map_err(|e| e.message)?,
+        _ => None,
+    };
+    let given = std::sync::Arc::new(check_runs::Given {
+        heading: part.heading.clone(),
+        addition,
+        home,
+    });
+    // The base for the task's start commit: exported once, shared by every
+    // run on it, and built warm first, where it can be, so the runs start
+    // warm.
+    let runs_dir = check_runs::dir(app);
+    let (dir, root, start) = (runs_dir.clone(), task.root.clone(), task.start.clone());
+    let mut keep = app.runner.bases();
+    let base = tokio::task::spawn_blocking(move || {
+        let base = check_runs::base(&dir, Path::new(&root), &start)?;
+        keep.push(base.name.clone());
+        check_runs::sweep(&dir, &keep);
+        Ok::<_, String>(base)
+    })
+    .await
+    .map_err(failed)??;
+    app.runner.uses(id, &base.name);
+    let base = std::sync::Arc::new(base);
+    let b = base.clone();
+    let warm = tokio::task::spawn_blocking(move || check_runs::warm(&b))
+        .await
+        .map_err(failed)??;
+    if let Some(warm) = warm {
+        tracing::info!(check = id, "a check's warm build started");
+        let ended = check_runner::run(
+            app,
+            id,
+            Path::new(&warm.script()),
+            Path::new(&warm.folder),
+            std::time::Duration::from_secs(runs::TIMEOUT_S),
+        )
+        .await?;
+        tracing::info!(check = id, ended = ?ended, "a check's warm build ended");
+        if ended == check_runner::Ended::Stopped {
+            return Ok(None);
+        }
+        if let Ok(mut conn) = app.db.acquire().await {
+            let _ = checking::heard(&mut conn, id).await;
+        }
+    }
+    let mut places = Vec::new();
+    let mut conn = app.db.acquire().await.map_err(failed)?;
+    let ran = checking::ran(&mut conn, id)
+        .await
+        .map_err(failed)?
+        .ok_or("the check is gone")?;
+    drop(conn);
+    for (with, run) in [(true, &ran.with_run), (false, &ran.without_run)] {
+        let Some(run) = run else {
+            continue;
+        };
+        let place = check_runs::place(app, run);
+        let (p, base, request, given, sign_in) = (
+            place.clone(),
+            base.clone(),
+            request.clone(),
+            given.clone(),
+            token.clone(),
+        );
+        let setting = tokio::task::spawn_blocking(move || {
+            check_runs::prepare(
+                &p,
+                &recipe,
+                &base,
+                &request,
+                &given,
+                with,
+                true,
+                sign_in.as_deref(),
+            )
+        })
+        .await
+        .map_err(failed)??;
+        // How it was set up and confined, said plainly beside it.
+        let spec = runs::spec(&recipe, &place, &task.start, apart.as_deref(), &setting);
+        let _ = std::fs::write(
+            Path::new(&place.folder).join("spec.json"),
+            serde_json::to_string_pretty(&spec).unwrap_or_default(),
+        );
+        places.push((with, place));
+    }
+    if app.runner.stopped(id) {
+        for (_, place) in &places {
+            check_runs::remove(place);
+        }
+        return Ok(None);
+    }
+    Ok(Some(Prepared {
+        part,
+        skill,
+        task,
+        places,
+        apart: apart.is_some(),
+    }))
 }
 
 /// Marks a check done with what it showed.
@@ -1452,291 +1785,95 @@ async fn shown(app: &Shared, conn: &mut kelve_store::Conn, ran: &Ran) -> kelve_s
     Ok(())
 }
 
-/// Keeps a judge's job for one order of a pair, and, once both orders are
-/// in, whether each run did what the part says, where they agree.
-async fn judge_job(app: &Shared, id: i64, first: bool) -> pipeline::Result<()> {
-    let mut conn = app.db.acquire().await?;
-    let Some(ran) = checking::ran(&mut conn, id).await? else {
-        return Ok(());
-    };
-    if ran.state != "judging" {
-        return Ok(());
-    }
-    let task = checks::task(&mut conn, ran.task).await?;
-    drop(conn);
-    let request = task.map(|t| t.request).unwrap_or_default();
-    let key = judge_key(id, first);
-    let asked = agent::ask(
-        app,
-        &key,
-        Ask {
-            kind: JUDGE,
-            about: "Judging two changes, blind".into(),
-            opened: None,
-            material: json!({
-                "run": format!("j-{id}-{}", if first { 1 } else { 2 }),
-                "request": fence_with("request", &[], &request),
-                "prepare": "kelve check prepare <job> --agent <your agent>",
-            }),
-            schema: compare::judge_schema(),
-            priority: Priority::Rest,
-            follows: None,
-        },
-        Resume::job(CHECK, key.clone(), json!({ "judge": id, "first": first })),
-    )
-    .await?;
-    let Some(answer) = asked else {
-        return Ok(());
-    };
-    let does = compare::read_judge(&answer.value).unwrap_or(Does::Unclear);
-    let mut conn = app.db.acquire().await?;
-    checking::judge_said(&mut conn, id, first, does.name()).await?;
-    let Some(ran) = checking::ran(&mut conn, id).await? else {
-        return Ok(());
-    };
-    let (Some(a), Some(b)) = (
-        ran.judge_first.as_deref().and_then(Does::of),
-        ran.judge_second.as_deref().and_then(Does::of),
-    ) else {
-        return Ok(());
-    };
-    let (with, without) = compare::judged(a, b);
-    checking::followed(&mut conn, id, with, without).await?;
-    let Some(ran) = checking::ran(&mut conn, id).await? else {
-        return Ok(());
-    };
-    shown(app, &mut conn, &ran).await?;
-    drop(conn);
-    for place in [format!("j-{id}-1"), format!("j-{id}-2")] {
-        check_runs::remove(&check_runs::place(app, &place));
-    }
-    queue_advance(app, ran.part, ran.batch).await;
-    Ok(())
-}
-
-/// Prepares the runs of a job the agent holds, for its agent, and gives
-/// their specs: the `compare` job's runs, or a judge's fresh session. Each
-/// run is made afresh but when `collecting` it, which reads it as it is.
-pub async fn prepare(
-    app: &Shared,
-    job: i64,
-    agent_name: &str,
-    collecting: bool,
-) -> ApiResult<Vec<Value>> {
-    let recipe: Recipe = Agent::parse(agent_name)
-        .and_then(runs::recipe)
-        .ok_or_else(|| {
-            ApiError::bad_request(format!(
-                "kelve can’t run a check’s runs in {agent_name}. Say which agent you are: {}.",
-                runs::agents().join(", ")
-            ))
-        })?;
-    let mut conn = app.db.acquire().await?;
-    let ask = asks::get(&mut conn, job)
-        .await?
-        .filter(|a| matches!(a.state.as_str(), "waiting" | "taken" | "answered"))
-        .ok_or_else(|| {
-            ApiError::conflict("That job isn’t open any more. Take the next one with next_job.")
-        })?;
-    if let Some((id, first)) = judge_of(&ask.key) {
-        let ran = checking::ran(&mut conn, id)
-            .await?
-            .ok_or_else(|| ApiError::conflict("That check is gone."))?;
-        let part = skills::part(&mut conn, ran.part).await?;
-        let skill = match &part {
-            Some(p) => skills::get(&mut conn, p.skill).await?,
-            None => None,
-        };
-        let task = checks::task(&mut conn, ran.task).await?;
-        drop(conn);
-        let markdown = skill
-            .as_ref()
-            .and_then(|s| on_disk(app, s))
-            .zip(part.as_ref())
-            .and_then(|((_, s), p)| s.part(&p.heading))
-            .map(|p| p.markdown)
-            .unwrap_or_default();
-        let (w, wo) = (
-            ran.with_diff.unwrap_or_default(),
-            ran.without_diff.unwrap_or_default(),
-        );
-        // kelve alone knows which is which: first, the part's run is A.
-        let (a, b) = if first { (w, wo) } else { (wo, w) };
-        let prompt = judge_prompt(
-            &markdown,
-            &task.map(|t| t.request).unwrap_or_default(),
-            &a,
-            &b,
-        );
-        let place = check_runs::place(app, &format!("j-{id}-{}", if first { 1 } else { 2 }));
-        let (p, runs) = (place.clone(), check_runs::dir(app));
-        tokio::task::spawn_blocking(move || {
-            check_runs::dispatcher(&runs)?;
-            check_runs::prepare_judge(&p, &recipe, &prompt)
-        })
-        .await
-        .map_err(ApiError::internal)?
-        .map_err(ApiError::internal)?;
-        return Ok(vec![runs::judge_spec(&recipe, job, &place)]);
-    }
-    let id = ask
-        .key
-        .strip_prefix("compare:check:")
-        .and_then(|i| i.parse::<i64>().ok())
-        .ok_or_else(|| ApiError::bad_request("That job isn’t a check’s runs or a judge’s."))?;
+/// The blind judge: a fresh session of the person's agent, in an empty
+/// folder, both ways round at once, reading the part, the request and the
+/// two changes as A and B; kelve alone knows which is which. Whether each
+/// run did what the part says counts where both orders agree.
+async fn judge(app: &Shared, id: i64, recipe: &Recipe) -> Result<(), Failed> {
+    let mut conn = app.db.acquire().await.map_err(failed)?;
     let ran = checking::ran(&mut conn, id)
-        .await?
-        .ok_or_else(|| ApiError::conflict("That check is gone."))?;
-    let part = skills::part(&mut conn, ran.part)
-        .await?
-        .ok_or_else(|| ApiError::conflict("The part it checks is gone."))?;
-    let skill = skills::get(&mut conn, part.skill)
-        .await?
-        .ok_or_else(|| ApiError::conflict("The skill it checks is gone."))?;
-    let task = checks::task(&mut conn, ran.task)
-        .await?
-        .ok_or_else(|| ApiError::conflict("The past task it checks is gone."))?;
-    drop(conn);
-    // The checked skill as written, with the part.
-    let (text, parsed) =
-        on_disk(app, &skill).ok_or_else(|| ApiError::conflict("The skill it checks is gone."))?;
-    let written = parsed
-        .part(&part.heading)
-        .ok_or_else(|| ApiError::conflict("The part it checks isn’t in the skill any more."))?;
-    let addition = runs::addition(&recipe, &skill.name, &text, &part.heading)
-        .ok_or_else(|| ApiError::conflict("The part it checks isn’t in the skill any more."))?;
-    // Never the part's own answer in what the run is asked.
-    let answer = tasks::answer_words(&written.body, signal_of(&part).flatten().as_ref());
-    let request = tasks::without_the_answer(&task.request, &answer);
-    // Both runs are the person's agent as it is, the part held back from
-    // what it reads, in its skills folders too, before they start; unless a
-    // copy of the part kelve can't hold back is there, which both runs
-    // would read: then, and only then, a temporary home.
-    let apart = if collecting {
-        ran.apart.clone()
-    } else {
-        crate::agent_loop::links::sent_in_step(app).await;
-        let folders =
-            check_runs::personal(&recipe, &app.config.agents_home, &app.config.claude_dir);
-        let heading = part.heading.clone();
-        tokio::task::spawn_blocking(move || check_runs::own_copy(&folders, &heading))
-            .await
-            .map_err(ApiError::internal)?
-            .map(|file| {
-                format!(
-                    "Its runs used a temporary home: your {} has its own copy of this part, in {}, which kelve can’t hold back while it’s checked.",
-                    recipe.agent.shown(),
-                    crate::reader::shown(&file)
-                )
-            })
-    };
-    let mut conn = app.db.acquire().await?;
-    checking::prepared(&mut conn, id, recipe.agent.name(), apart.as_deref()).await?;
-    // In a temporary home, the person's skills as they're sent, the part
-    // held back, the same in both runs.
-    let home = match &apart {
-        None => None,
-        Some(_) => {
-            let mut all = Vec::new();
-            for s in crate::agent_loop::files::all(app, Some(&task.root)) {
-                let sent = crate::agent_loop::deliver::as_sent(&mut conn, &s).await?;
-                let sent = compare::without_part(&sent, &part.heading).unwrap_or(sent);
-                all.push((s.name.clone(), sent));
-            }
-            Some(all)
-        }
-    };
-    drop(conn);
-    // Claude Code's token for check runs in a temporary home, when kelve
-    // keeps one.
-    let token = match (recipe.agent, &apart) {
-        (Agent::Claude, Some(_)) => token(app).await?,
-        _ => None,
-    };
-    let given = std::sync::Arc::new(check_runs::Given {
-        heading: part.heading.clone(),
-        addition,
-        home,
-    });
-    // The base for the task's start commit: exported once, shared by every
-    // run on it, and built warm first, where it can be, so the runs start
-    // warm.
-    let runs_dir = check_runs::dir(app);
-    let (dir, root, start) = (runs_dir.clone(), task.root.clone(), task.start.clone());
-    let base = tokio::task::spawn_blocking(move || {
-        check_runs::dispatcher(&dir)?;
-        let base = check_runs::base(&dir, Path::new(&root), &start)?;
-        check_runs::sweep(&dir, &base.name);
-        Ok::<_, String>(base)
-    })
-    .await
-    .map_err(ApiError::internal)?
-    .map_err(|e| {
-        tracing::warn!(error = %e, "couldn't prepare a check's base");
-        ApiError::conflict("kelve couldn’t copy the project at the commit this task started from. Set the job aside, saying so.")
-    })?;
-    let base = std::sync::Arc::new(base);
-    if !collecting {
-        let b = base.clone();
-        let warm = tokio::task::spawn_blocking(move || check_runs::warm(&b))
-            .await
-            .map_err(ApiError::internal)?
-            .map_err(|e| {
-                tracing::warn!(error = %e, "couldn't prepare a check's warm build");
-                ApiError::internal(e)
-            })?;
-        if let Some(warm) = warm {
-            return Ok(vec![runs::warm_spec(
-                job,
-                &warm,
-                &runs_dir.display().to_string(),
-                &base.name,
-                &format!("kelve check prepare {job} --agent {}", recipe.agent.name()),
-            )]);
-        }
-    }
-    let mut specs = Vec::new();
-    for (with, run) in [(true, &ran.with_run), (false, &ran.without_run)] {
-        let Some(run) = run else {
-            continue;
-        };
-        let place = check_runs::place(app, run);
-        let (p, base, request, given, sign_in) = (
-            place.clone(),
-            base.clone(),
-            request.clone(),
-            given.clone(),
-            token.clone(),
-        );
-        let setting = tokio::task::spawn_blocking(move || {
-            check_runs::prepare(
-                &p,
-                &recipe,
-                &base,
-                &request,
-                &given,
-                with,
-                !collecting,
-                sign_in.as_deref(),
-            )
-        })
         .await
-        .map_err(ApiError::internal)?
-        .map_err(|e| {
-            tracing::warn!(error = %e, "couldn't prepare a check's run");
-            ApiError::conflict("kelve couldn’t copy the project at the commit this task started from. Set the job aside, saying so.")
-        })?;
-        specs.push(runs::spec(
-            &recipe,
-            job,
-            &place,
-            &task.start,
-            apart.as_deref(),
-            &setting,
-        ));
+        .map_err(failed)?
+        .ok_or("the check is gone")?;
+    let part = skills::part(&mut conn, ran.part).await.map_err(failed)?;
+    let skill = match &part {
+        Some(p) => skills::get(&mut conn, p.skill).await.map_err(failed)?,
+        None => None,
+    };
+    let task = checks::task(&mut conn, ran.task).await.map_err(failed)?;
+    drop(conn);
+    let markdown = skill
+        .as_ref()
+        .and_then(|s| on_disk(app, s))
+        .zip(part.as_ref())
+        .and_then(|((_, s), p)| s.part(&p.heading))
+        .map(|p| p.markdown)
+        .unwrap_or_default();
+    let request = task.map(|t| t.request).unwrap_or_default();
+    let (w, wo) = (
+        ran.with_diff.clone().unwrap_or_default(),
+        ran.without_diff.clone().unwrap_or_default(),
+    );
+    let said = futures::future::join_all([true, false].map(|first| {
+        // First, the part's run is A; then B.
+        let (a, b) = if first { (&w, &wo) } else { (&wo, &w) };
+        let prompt = judge_prompt(&markdown, &request, a, b);
+        let place = check_runs::place(app, &format!("j-{id}-{}", if first { 1 } else { 2 }));
+        let recipe = *recipe;
+        async move {
+            let p = place.clone();
+            tokio::task::spawn_blocking(move || check_runs::prepare_judge(&p, &recipe, &prompt))
+                .await
+                .map_err(failed)??;
+            let ended = check_runner::run(
+                app,
+                id,
+                Path::new(&place.script()),
+                Path::new(&place.folder),
+                JUDGE_MOST,
+            )
+            .await?;
+            let answer = std::fs::read_to_string(place.answer()).unwrap_or_default();
+            check_runs::remove(&place);
+            Ok::<_, Failed>((ended, compare::judge_answer(&answer)))
+        }
+    }))
+    .await;
+    if app.runner.stopped(id) {
+        return Ok(());
     }
-    specs.sort_by(|a, b| a["run"].as_str().cmp(&b["run"].as_str()));
-    Ok(specs)
+    let mut does = Vec::new();
+    for s in said {
+        let (ended, d) = s?;
+        if ended == check_runner::Ended::Stopped {
+            return Ok(());
+        }
+        does.push(if matches!(ended, check_runner::Ended::Ran(_)) {
+            d
+        } else {
+            Does::Unclear
+        });
+    }
+    let mut conn = app.db.acquire().await.map_err(failed)?;
+    if let Ok(mut c) = app.db.acquire().await {
+        let _ = checking::heard(&mut c, id).await;
+    }
+    checking::judge_said(&mut conn, id, true, does[0].name())
+        .await
+        .map_err(failed)?;
+    checking::judge_said(&mut conn, id, false, does[1].name())
+        .await
+        .map_err(failed)?;
+    let (with, without) = compare::judged(does[0], does[1]);
+    checking::followed(&mut conn, id, with, without)
+        .await
+        .map_err(failed)?;
+    let ran = checking::ran(&mut conn, id)
+        .await
+        .map_err(failed)?
+        .ok_or("the check is gone")?;
+    shown(app, &mut conn, &ran).await.map_err(failed)?;
+    Ok(())
 }
 
 /// The latest verdict of a part, at its text now, in the person's words.

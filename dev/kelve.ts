@@ -51,10 +51,9 @@ import { randomBytes } from 'node:crypto'
 import { cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { connect } from 'node:net'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { answer, type Job } from './example/agent'
-import * as loop from './example/loop'
 import { changeFiles, exampleChange, git, makeLedger, writeChange } from './example/make'
 
 const repo = resolve(import.meta.dirname, '..')
@@ -105,6 +104,13 @@ const env = {
   KELVE_AGENTS_HOME: join(home, 'home'),
   // The sandbox's own skills, never yours.
   KELVE_SKILLS: join(home, 'skills'),
+  // A check's runs find the example's stand-in for Claude Code first, so the
+  // sandbox never starts a real agent, or spends your plan.
+  KELVE_RUN_PATH: join(repo, 'dev/example/bin'),
+  // Its check runs, in the system's temporary folder, where the repo's own
+  // AGENTS.md can't reach a run, by this sandbox's port: gone with `down`,
+  // and with a fresh `up`.
+  KELVE_RUNS: join(tmpdir(), `kelve-sandbox-runs-${port}`),
 }
 /** Where kelve itself answers, behind the web app. */
 const kelveUrl = `http://127.0.0.1:${port}`
@@ -209,6 +215,10 @@ function moment(event: Record<string, unknown>, session = 'example-session'): st
 }
 
 async function startKelve() {
+  // The person's yes to kelve starting their agent for skill checks, as
+  // setup keeps it: the agent is the stand-in above.
+  mkdirSync(env.KELVE_DATA, { recursive: true })
+  writeFileSync(join(env.KELVE_DATA, 'check-runs.json'), '{"agent":"claude"}\n')
   const kelve = start(kelveBin, ['serve'], 'kelve.log', { ...env, NO_COLOR: '1' })
   await waitFor(`${kelveUrl}/healthz`, 'kelve')
   return kelve
@@ -375,6 +385,8 @@ async function up() {
   }
   build()
   if (!flag('--keep')) rmSync(home, { recursive: true, force: true })
+  // Check runs from last time are never kept: bases, builds and cloned caches.
+  rmSync(env.KELVE_RUNS, { recursive: true, force: true })
   mkdirSync(home, { recursive: true })
   writeFileSync(join(home, 'env'), Object.entries(env).map(([k, v]) => `export ${k}=${v}`).join('\n') + '\n')
   if (!existsSync(ledger)) makeExample()
@@ -672,6 +684,9 @@ async function down() {
   docker('rm', '-f', forwarder)
   if (composed('ps', '-q').stdout.trim()) composed('down')
   rmSync(upFile, { force: true })
+  // kelve clears its check runs as it stops; whatever a kelve that didn't
+  // stop left goes here.
+  rmSync(env.KELVE_RUNS, { recursive: true, force: true })
   say(up ? `Stopped the sandbox: kelve, the web app and kelve.ai${up.graph === 'kelve-graph' ? ', with its runner, gateway and Postgres' : ''}.` : 'The sandbox wasn’t running. Anything it left is stopped.')
 }
 
@@ -833,10 +848,9 @@ async function work(live: boolean, only?: number) {
     const job = got
     quiet = 0
     if (live) say(`  next_job → ${job.about}`)
-    // A check's runs: kelve prepares them; the example's agent "runs" each.
-    const answered = job.kind === 'compare'
-      ? await loop.runs(await loop.prepared(() => agentCall<{ runs: loop.RunSpec[] }>('/api/agent/check/prepare', { ...caller, job: job.job, runAs: 'claude' })))
-      : answer(job)
+    // A check's runs are kelve's own: it starts the example's stand-in for
+    // them (dev/example/bin/claude), never this agent.
+    const answered = answer(job)
     const handed: { taken: string; why?: string; next: Job | null } = await agentCall('/api/agent/answer', { ...caller, for: only, job: job.job, answer: answered })
     if (handed.taken !== 'yes') throw new Error(`kelve didn’t take the answer to ${job.about}: ${handed.why}`)
     if (live) say(`  hand_in → taken`)

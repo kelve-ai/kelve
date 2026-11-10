@@ -157,7 +157,7 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('new parts are checked on past work unasked, as your agent redoes it with each and without', async ({ page }) => {
+test('new parts are checked on past work unasked, as kelve redoes it with your agent, with each and without', async ({ page }) => {
   const agent = me()
   await agent.hello()
   await agent.work()
@@ -170,7 +170,8 @@ test('new parts are checked on past work unasked, as your agent redoes it with e
   // New parts are checked unasked: nothing to press, no dialog.
   await page.goto(`/#/skills/${name}`)
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  // Asked for, and nothing's started: it says so until an agent takes it.
+  // Asked for, and nothing's started: it waits for your agent to say what
+  // to look for, and says so until a jobs session does.
   const status = page.locator('.sk-running [role=status]')
   await expect(status).toHaveText('Waiting for your agent')
   // Said once, beside the title, with how to start your agent on kelve's jobs.
@@ -178,35 +179,34 @@ test('new parts are checked on past work unasked, as your agent redoes it with e
   await expect(page.locator('.sk-running')).toContainText('Nothing is doing kelve’s jobs.')
   await expect(page.locator('.sk-running').getByRole('button', { name: /^Copy / })).toBeVisible()
 
-  // Taken, then each run as the agent says it starts and finishes: one line that moves.
-  let taken = await agent.work({ until: 'compare' })
-  let job = taken[taken.length - 1]
-  // Other skills' new parts are checked unasked too: theirs go on first.
-  while (job?.kind === 'compare' && !/Comment what the code is for|Keep functions short/.test(job.about)) {
-    taken = await agent.work({ holding: job, until: 'compare' })
-    job = taken[taken.length - 1]
-  }
-  await expect(status).toHaveText(/^Your agent is checking, 0 of \d+ runs done$/)
-  await agent.progress(job.job, 'started')
-  await agent.progress(job.job, 'started')
-  await agent.progress(job.job, 'finished')
-  await expect(status).toHaveText(/^Your agent is checking, 1 of \d+ runs done$/)
-  await expect(note(page, 'Keep functions short').or(note(page, 'Comment what the code is for')).locator('.sk-st.checking').first()).toBeVisible()
-  await expect(page.getByText('You can close this')).toHaveCount(0)
-
-  const jobs = await agent.work({ holding: job })
-  // Each of its parts, and any other skill's new parts, checked unasked too.
-  expect([...new Set(jobs.filter((j) => j.kind === 'compare').map((j) => j.about))]).toEqual(expect.arrayContaining([
-    'Checking “Comment what the code is for” on past work',
-    'Checking “Keep functions short” on past work',
+  // The agent says what to look for; kelve then starts the runs itself,
+  // each the example's stand-in for Claude Code, and says how far it's got.
+  const jobs = await agent.work()
+  expect(jobs.map((j) => j.kind)).not.toContain('compare')
+  expect(jobs.map((j) => j.kind)).not.toContain('judge')
+  expect([...new Set(jobs.filter((j) => j.kind === 'signal').map((j) => j.about))]).toEqual(expect.arrayContaining([
+    'What shows “Comment what the code is for” in code',
+    'What shows “Keep functions short” in code',
   ]))
-  // Each run was prepared by kelve, and "run" by the stand-in from the skills
+  // Each run was prepared by kelve, and run by the stand-in from the skills
   // in its copy of the project, where only the run with the part has it:
   // with the part, it follows it; without, it doesn't.
-  await expect(note(page, 'Keep functions short')).toContainText('Changes what your agent does')
+  await expect(note(page, 'Keep functions short')).toContainText('Changes what your agent does', { timeout: 60_000 })
   await expect(note(page, 'Keep functions short')).toContainText(/on 4 of 4 past tasks/)
-  await expect(note(page, 'Comment what the code is for')).toContainText('Changes what your agent does')
+  await expect(note(page, 'Comment what the code is for')).toContainText('Changes what your agent does', { timeout: 60_000 })
   await expect(page.locator('.sk-running')).toHaveCount(0)
+})
+
+test('while kelve checks, the line says kelve is checking, with its runs done', async ({ page }) => {
+  await page.goto('/?example#/example/skills/rust?as=running')
+  await expect(page.locator('.sk-running [role=status]')).toHaveText('kelve is checking, 5 of 12 runs done')
+  await page.goto('/?example#/example/skills/rust?as=no-agent')
+  await page.reload()
+  await expect(page.locator('.sk-running [role=status]')).toHaveText('Not started')
+  await expect(page.locator('.sk-running')).toContainText('kelve doesn’t start your agent for checks, so nothing’s started.')
+  await page.goto('/?example#/example/settings/checks')
+  await page.reload()
+  await expect(page.getByRole('switch', { name: 'Let kelve start your agent for checks' })).toHaveAttribute('aria-checked', 'true')
 })
 
 test('a check can be stopped, and its parts wait to be checked again', async ({ page }) => {

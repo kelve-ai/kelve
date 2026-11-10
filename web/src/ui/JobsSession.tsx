@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from 'react'
 import { ApiError, changed, post } from '../api/client'
-import type { AgentKind, JobDone, JobsSession, Settings } from '../api/types'
+import type { AgentKind, JobDone, JobsSession, KelveChecking, Settings } from '../api/types'
 import { AS_THEY_COME } from '../agentNow'
 import { NOT_A_LOGIN } from './kit'
 import { useLoad } from '../useLoad'
@@ -110,6 +110,14 @@ export function SignIn() {
 /** What the jobs session is doing, with how far a check's runs have got: "Checking “Walk folders with walkdir” on past work, 2 of 4 runs done". */
 const doing = (now: JobDone) => (now.progress ? `${now.about}, ${now.progress.done} of ${now.progress.of} runs done` : now.about)
 
+/** A check kelve is running itself, its runs done so far: "kelve is checking “Walk folders with walkdir” on past work, 1 of 2 runs done". */
+const checkingSaid = (c: KelveChecking) => `kelve is ${c.about.charAt(0).toLowerCase()}${c.about.slice(1)}, ${c.progress.done} of ${c.progress.of} runs done`
+
+/** That line, on its own: kelve, not an agent, is doing it. */
+function Checking({ checking }: { checking: KelveChecking }) {
+  return <span className="js-line" role="status"><i className="js-sq work" aria-hidden="true" /><span className="js-t">{checkingSaid(checking)}</span></span>
+}
+
 /** A clock time, as the line says when it last heard: "11:40". */
 const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
@@ -121,13 +129,19 @@ const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { hour: '
 export function JobsLine({ session, agent }: { session: JobsSession | null; agent: AgentKind | undefined }) {
   if (!session) return null
   if (session.checkSignIn) return <SignIn />
+  const checking = session.checking && <Checking checking={session.checking} />
   if (session.active) {
     if (session.now) {
-      return <span className="js-line" role="status"><i className="js-sq work" aria-hidden="true" /><span className="js-t">{doing(session.now)}</span></span>
+      return (
+        <>
+          {checking}
+          <span className="js-line" role="status"><i className="js-sq work" aria-hidden="true" /><span className="js-t">{doing(session.now)}</span></span>
+        </>
+      )
     }
-    return <span className="js-line" role="status"><i className="js-sq ready" aria-hidden="true" /><span className="js-t">Ready for the next job</span></span>
+    return checking || <span className="js-line" role="status"><i className="js-sq ready" aria-hidden="true" /><span className="js-t">Ready for the next job</span></span>
   }
-  if (session.waiting <= 0) return null
+  if (session.waiting <= 0) return checking || null
   const waits = session.waits ?? 'its jobs wait'
   // One that was there and went quiet says when kelve last heard from it.
   const quiet = session.agent && session.lastSeen
@@ -137,6 +151,7 @@ export function JobsLine({ session, agent }: { session: JobsSession | null; agen
   const { lead, command } = startCommand(agent)
   return (
     <>
+      {checking}
       <span className="js-line" role="status"><i className="js-sq wait" aria-hidden="true" /><span className="js-t">{first}</span></span>
       <span className="js-line sub"><span className="js-t">{lead}</span> <span className="js-c"><Copyable command={command} /></span></span>
     </>
@@ -161,7 +176,7 @@ export function JobsStep({ session, agent }: { session: JobsSession | null; agen
     return (
       <div className="js-step on" role="status">
         <p className="js-st"><i className="js-dot holds" aria-hidden="true" /><b>{agentName(session.agent)} is doing kelve’s jobs</b>{session.model && <span className="js-model">{session.model}</span>}</p>
-        <p className="js-st"><i className="js-dot checking" aria-hidden="true" />{session.now ? `${doing(session.now)}.` : 'It checks your part as soon as it’s ready, with your answer and without.'}</p>
+        <p className="js-st"><i className="js-dot checking" aria-hidden="true" />{session.now ? `${doing(session.now)}.` : session.checking ? `${checkingSaid(session.checking)}.` : 'It checks your part as soon as it’s ready, with your answer and without.'}</p>
       </div>
     )
   }

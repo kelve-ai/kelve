@@ -73,7 +73,7 @@ test('kelve wait ends when an answer asks your agent for something, the page say
     await expect(page.locator('.qp-draft')).toBeVisible()
   } finally {
     wait?.kill()
-    fresh.stop()
+    await fresh.stop()
   }
 })
 

@@ -9,7 +9,7 @@
 // KELVE_BIN for a kelve built somewhere else.
 
 import { type ChildProcess, spawn } from 'node:child_process'
-import { createWriteStream, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { WORLD_FILE } from './world'
@@ -56,6 +56,11 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
   const base = `http://localhost:${port}`
   const logFile = opts.log ?? 'e2e/.server.log'
   const log = createWriteStream(join(web, logFile))
+  // The person's yes to kelve starting their agent for skill checks, as
+  // setup keeps it: the agent is the example's stand-in, first on a run's
+  // PATH, so no real agent ever starts.
+  mkdirSync(join(dir, 'data'), { recursive: true })
+  writeFileSync(join(dir, 'data', 'check-runs.json'), '{"agent":"claude"}\n')
   const server = spawn(kelve, ['serve'], {
     env: {
       ...process.env,
@@ -71,6 +76,7 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
       KELVE_AGENTS_HOME: join(claudeDir, '..', 'home'),
       // Its own skills folder: never the person's.
       KELVE_SKILLS: join(dir, 'skills'),
+      KELVE_RUN_PATH: resolve(web, '../dev/example/bin'),
       NO_COLOR: '1',
       RUST_LOG: process.env.RUST_LOG ?? 'info,tower_http=warn,sqlx=warn',
     },
@@ -78,13 +84,25 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
   })
   server.stdout?.on('data', (c) => log.write(c))
   server.stderr?.on('data', (c) => log.write(c))
+  // Stopped, its folder goes once it has: its store, and its check runs,
+  // which are kept inside its data (bases, builds and cloned caches).
+  const stop = () =>
+    new Promise<void>((done) => {
+      const gone = () => {
+        rmSync(dir, { recursive: true, force: true })
+        done()
+      }
+      if (server.exitCode !== null || server.signalCode !== null) return gone()
+      server.once('exit', gone)
+      server.kill()
+    })
   try {
     await up(`${base}/healthz`, server, 'kelve', logFile)
   } catch (e) {
-    server.kill()
+    void stop()
     throw e
   }
-  return { base, secretFile, kelve, logFile, claudeDir, skillsDir: join(dir, 'skills'), dataDir: join(dir, 'data'), stop: () => server.kill() }
+  return { base, secretFile, kelve, logFile, claudeDir, skillsDir: join(dir, 'skills'), dataDir: join(dir, 'data'), stop }
 }
 
 export default async function stack() {
@@ -96,12 +114,12 @@ export default async function stack() {
     const { stop: _, ...world } = kelve
     writeFileSync(WORLD_FILE, JSON.stringify({ ...world, graph: graph.url }, null, 2))
   } catch (e) {
-    kelve?.stop()
+    void kelve?.stop()
     graph.stop()
     throw e
   }
   return async () => {
-    kelve.stop()
+    await kelve.stop()
     graph.stop()
   }
 }

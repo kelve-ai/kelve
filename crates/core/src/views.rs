@@ -218,8 +218,8 @@ pub enum ServerEvent {
 pub struct Kept {
     #[ts(type = "number")]
     pub id: i64,
-    /// `debrief`, `learn`, `research`, `explain`, `compare`, `signal`,
-    /// `judge` or `draw`.
+    /// `debrief`, `learn`, `research`, `explain`, `signal`, `question` or
+    /// `draw`.
     pub kind: String,
     /// What it's for: "Debriefing kelve since main".
     pub about: String,
@@ -261,6 +261,20 @@ pub struct JobsSession {
     /// session: "your “Walk folders with walkdir” part waits to be checked".
     /// None with nothing waiting.
     pub waits: Option<String>,
+    /// A check kelve is running itself, with how far it's got: "Checking
+    /// “Walk folders with walkdir” on past work", 2 of 4 runs done. None
+    /// when none is.
+    pub checking: Option<KelveChecking>,
+}
+
+/// A check kelve is running itself, starting the person's agent for its
+/// runs: what it's for, and its runs done of how many.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct KelveChecking {
+    pub about: String,
+    pub progress: CheckProgress,
 }
 
 /// A job kelve's jobs session took, and what came of it.
@@ -270,7 +284,8 @@ pub struct JobsSession {
 pub struct JobDone {
     #[ts(type = "number")]
     pub job: i64,
-    /// `debrief`, `learn`, `research`, `explain`, `compare` or `draw`.
+    /// `debrief`, `learn`, `research`, `explain`, `signal`, `question` or
+    /// `draw`.
     pub kind: String,
     /// What it's for: "Checking “Exit 1 on a bad argument” on past work".
     pub about: String,
@@ -563,27 +578,29 @@ pub struct OfferedPart {
 pub struct CheckRun {
     /// The parts being checked.
     pub parts: u32,
-    /// Runs of the agent done, of how many, as the agent says them.
+    /// Runs of the agent done, of how many, as kelve starts and ends them.
     pub done: u32,
     pub runs: u32,
     pub stage: CheckStage,
-    /// An agent took some of it, then said nothing for a while, so it
-    /// waits for an agent again.
+    /// What it waits for, from before kelve started runs itself: always
+    /// false now.
     pub quiet: bool,
-    /// Whether any agent could: one has kelve's hook, or called kelve lately.
+    /// Whether kelve may start the person's agent for check runs, here: they
+    /// said yes, and its sandbox runs on this system. Else nothing starts.
     pub agent: bool,
 }
 
-/// Where a check is: only what the agent says counts as under way.
+/// Where a check is: only runs kelve has started count as under way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum CheckStage {
-    /// No agent is at it: none has taken it, or one took it and said nothing.
+    /// No run is going: its signal is still to come from the jobs session,
+    /// a run waits its turn, or kelve may not start the agent.
     Waiting,
-    /// An agent is redoing past tasks, and says as each run starts and finishes.
+    /// kelve is redoing past tasks with the person's agent, a run at a time.
     Checking,
-    /// Every run is done, and the agent is comparing them.
+    /// Every run is done, and kelve is comparing them.
     Comparing,
 }
 
@@ -1800,6 +1817,14 @@ pub struct AgentSettings {
     /// checks that run apart from the person's own set-up, in a temporary
     /// home, which it uses for nothing else.
     pub check_token: bool,
+    /// The agent kelve starts for skill check runs, each inside its own
+    /// sandbox, as people name it ("Claude Code"): the person said yes at
+    /// setup, or turned it on here. None when they haven't, or turned it
+    /// off: then checks don't run.
+    pub check_runs: Option<String>,
+    /// Why kelve can't start that agent's runs where it runs, when it
+    /// can't: its sandbox doesn't run on this system.
+    pub check_runs_cant: Option<String>,
 }
 
 /// A change to those settings: only what's given changes.
@@ -1819,6 +1844,9 @@ pub struct AgentSettingsIn {
     /// forgets the one kept.
     #[ts(optional)]
     pub check_token: Option<String>,
+    /// Let kelve start the person's agent for skill check runs, or stop it.
+    #[ts(optional)]
+    pub check_runs: Option<bool>,
     /// Take kelve's hook out of this agent's settings, by kelve's name for it.
     #[ts(optional)]
     pub disconnect: Option<String>,

@@ -28,4 +28,16 @@ checksThisWeek: number,
  * checks that run apart from the person's own set-up, in a temporary
  * home, which it uses for nothing else.
  */
-checkToken: boolean, };
+checkToken: boolean, 
+/**
+ * The agent kelve starts for skill check runs, each inside its own
+ * sandbox, as people name it ("Claude Code"): the person said yes at
+ * setup, or turned it on here. None when they haven't, or turned it
+ * off: then checks don't run.
+ */
+checkRuns: string | null, 
+/**
+ * Why kelve can't start that agent's runs where it runs, when it
+ * can't: its sandbox doesn't run on this system.
+ */
+checkRunsCant: string | null, };

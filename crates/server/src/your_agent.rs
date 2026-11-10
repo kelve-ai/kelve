@@ -961,6 +961,28 @@ pub async fn settings(app: &Shared) -> ApiResult<AgentSettings> {
         checks_a_week: s.checks_a_week,
         checks_this_week: this_week,
         check_token: crate::skill_checks::token(app).await?.is_some(),
+        check_runs: crate::check_runner::allowed(&app.config.data).map(|a| a.shown().to_string()),
+        check_runs_cant: crate::check_runner::agent(app).and_then(Result::err),
+    })
+}
+
+/// The agent kelve starts for check runs when the person turns them on in
+/// Settings: the one they said yes to before, else the first connected one
+/// kelve can run headless, else the one settings name.
+fn agent_for_checks(app: &Shared) -> Option<Agent> {
+    if let Some(a) = crate::check_runner::allowed(&app.config.data) {
+        return Some(a);
+    }
+    let connected = connected(app)
+        .into_iter()
+        .filter_map(|c| Agent::parse(&c.agent))
+        .find(|a| kelve_core::skills::runs::recipe(*a).is_some());
+    connected.or(match app.settings().agent {
+        kelve_core::views::AgentKind::ClaudeCode => Some(Agent::Claude),
+        kelve_core::views::AgentKind::Codex => Some(Agent::Codex),
+        kelve_core::views::AgentKind::Cursor => Some(Agent::Cursor),
+        kelve_core::views::AgentKind::Gemini => Some(Agent::Gemini),
+        kelve_core::views::AgentKind::Other => None,
     })
 }
 
@@ -983,6 +1005,26 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
             );
             ApiError::bad_request(e)
         })?;
+    }
+    // Starting the person's agent for check runs: their yes, here, or
+    // taken back. Off, any check going stops, its runs with it.
+    if let Some(on) = change_in.check_runs {
+        let agent = if on {
+            Some(agent_for_checks(app).ok_or_else(|| {
+                ApiError::bad_request(
+                    "kelve doesn’t know which agent to start for checks. Run `kelve setup` where you use it, and say yes.",
+                )
+            })?)
+        } else {
+            None
+        };
+        crate::check_runner::allow(&app.config.data, agent).map_err(|e| {
+            tracing::warn!(error = %e, "couldn't keep whether kelve starts the agent for checks");
+            ApiError::internal(e)
+        })?;
+        if !on {
+            crate::skill_checks::stop_all(app).await?;
+        }
     }
     if let Some(n) = change_in.checks_a_week
         && !(1..=200).contains(&n)
@@ -1014,7 +1056,10 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
         crate::skill_checks::keep_token(app, Some(t.as_str())).await?;
     }
     // Checks that run by themselves start now, within the week's runs.
-    if change_in.checks.is_some() || change_in.checks_a_week.is_some() {
+    if change_in.checks.is_some()
+        || change_in.checks_a_week.is_some()
+        || change_in.check_runs == Some(true)
+    {
         crate::skill_checks::auto(app).await?;
     }
     settings(app).await

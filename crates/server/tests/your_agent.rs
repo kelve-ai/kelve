@@ -497,6 +497,8 @@ async fn settings_for_your_agent_and_for_checks() {
         json!({
             "connected": [], "debriefs": "worthOne", "skillsFolder": true,
             "checks": "whenFree", "checksAWeek": 100, "checksThisWeek": 0, "checkToken": false,
+            // Not till the person says kelve may start their agent for checks.
+            "checkRuns": null, "checkRunsCant": null,
         })
     );
     // Asking each time is gone: checks run unasked unless they're off.

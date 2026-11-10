@@ -5,8 +5,8 @@
  */
 export type Kept = { id: number, 
 /**
- * `debrief`, `learn`, `research`, `explain`, `compare`, `signal`,
- * `judge` or `draw`.
+ * `debrief`, `learn`, `research`, `explain`, `signal`, `question` or
+ * `draw`.
  */
 kind: string, 
 /**

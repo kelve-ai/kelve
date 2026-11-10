@@ -1,0 +1,28 @@
+#!/bin/sh
+# The example's stand-in for Claude Code, as kelve's check runs start it, for
+# the sandbox and the end-to-end tests: kelve finds it first on a run's PATH
+# (KELVE_RUN_PATH), so no real agent is ever started, and nothing is paid for.
+#
+# As a run, in its copy of the project, it "follows" every part of the skills
+# it reads in the copy's own skills folder (.claude/skills), where kelve adds
+# the part to the run with it alone: it writes a comment naming each, which
+# is what the example's signal looks for (loop.ts, `signal`). Its last step
+# says the build and the tests passed. As a blind judge it can't tell.
+case " $* " in
+  *" --tools Read "*) echo unclear; exit 0 ;;
+esac
+mkdir -p src
+{
+  for f in .claude/skills/*/SKILL.md; do
+    [ -f "$f" ] || continue
+    sed -n 's/^### \(.*\)$/\/\/ kelve-stand-in: \1/p' "$f"
+  done
+  echo 'fn stand_in() {}'
+} > src/stand_in.rs
+printf '{"build":"passed","tests":"passed"}\n' > .kelve-guards.json
+for d in .claude/skills/*/; do
+  [ -f "$d/SKILL.md" ] || continue
+  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"%s"}}]}}\n' "$(basename "$d")"
+done
+sleep "${KELVE_STAND_IN_SECONDS:-1}"
+echo '{"type":"result","usage":{"input_tokens":1000,"output_tokens":200}}'

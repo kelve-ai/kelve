@@ -15,7 +15,6 @@ export function answer(job: Job): unknown {
     case 'explain': return loop.explain(job)
     case 'learn': return loop.learn(job)
     case 'signal': return loop.signal(job)
-    case 'judge': return loop.judge()
     case 'draw': return loop.draw(job)
     case 'question': return loop.question(job)
     default: throw new Error(`a job the stand-in agent doesn't know: ${job.kind}`)
@@ -35,8 +34,6 @@ export type Agent = {
   work: (opts?: { until?: string; holding?: Job }) => Promise<Job[]>
   /** What's kept for it, as `kelve kept` reads it. */
   kept: () => Promise<Array<{ id: number; kind: string; about: string }>>
-  /** Says a run of a job it holds started or finished, as the `progress` tool does. */
-  progress: (job: number, run: 'started' | 'finished') => Promise<void>
 }
 
 /**
@@ -64,9 +61,6 @@ export function agent(base: string, key: string, name = 'claude-code', answering
       if (!res.ok) throw new Error(`kelve said no to what's kept: ${await res.text()}`)
       return res.json()
     },
-    progress: async (job, run) => {
-      await call('/api/agent/progress', { ...caller, job, run })
-    },
     work: async ({ until, holding } = {}) => {
       const given: Job[] = []
       // Some work is scheduled a moment ahead: kelve is asked again until
@@ -85,17 +79,9 @@ export function agent(base: string, key: string, name = 'claude-code', answering
         }
         quiet = 0
         if (job.kind === until) return [...given, job]
-        // A check's runs: prepared by kelve, each started as its own agent,
-        // saying as each starts and finishes, as its instructions ask.
-        let answered: unknown
-        if (job.kind === 'compare') {
-          const specs = await loop.prepared(() => call<{ runs: loop.RunSpec[] }>('/api/agent/check/prepare', { ...caller, job: job.job, runAs: 'claude' }))
-          for (const _ of specs) await call('/api/agent/progress', { ...caller, job: job.job, run: 'started' })
-          answered = await loop.runs(specs)
-          for (const _ of specs) await call('/api/agent/progress', { ...caller, job: job.job, run: 'finished' })
-        } else {
-          answered = answering(job)
-        }
+        // A check's runs are kelve's own: it starts the example's stand-in
+        // for them (dev/example/bin/claude), never this agent.
+        const answered = answering(job)
         const handed: { taken: string; why?: string; next: Job | null } = await call('/api/agent/answer', { ...caller, job: job.job, answer: answered })
         if (handed.taken !== 'yes') throw new Error(`kelve didn’t take the answer to ${job.about}: ${handed.why}`)
         given.push(job)

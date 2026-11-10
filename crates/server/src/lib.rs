@@ -8,6 +8,7 @@ pub mod agent;
 pub mod agent_loop;
 pub mod api;
 pub mod auth;
+pub mod check_runner;
 pub mod check_runs;
 pub mod code;
 pub mod config;
@@ -165,6 +166,9 @@ pub async fn serve(
         served = server => served?,
         () = grace => tracing::warn!("stopped with requests still in flight"),
     }
+    // A check's runs end, group and all: kelve started them, so none goes
+    // on without it. Its check runs again from the start when kelve does.
+    app.runner.stop_all();
     // Jobs running finish too, so what they did is kept, as when `kelve
     // update` restarts kelve. One cut short runs again from the start.
     tokio::select! {
@@ -172,6 +176,12 @@ pub async fn serve(
             tracing::warn!("stopped with jobs still running; they run again when kelve starts");
         },
         _ = tokio::signal::ctrl_c() => {},
+    }
+    // With no check's runs left going, nothing of them is kept on disk:
+    // every base, warm build and cloned cache goes, to be made again by the
+    // next check.
+    if !app.runner.any() {
+        check_runs::clear(&check_runs::dir(&app));
     }
     Ok(())
 }

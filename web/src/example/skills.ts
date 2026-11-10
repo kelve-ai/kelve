@@ -2,9 +2,10 @@
 // has a part of every state, Everywhere, Words, a procedure for adding a
 // flag, the fetch project's own, and a suggested skill. With `as=empty`
 // there are none; `as=confirm` draws Rust with three new parts not checked
-// yet, and Check Rust; `as=waiting` and `as=no-agent` while they wait for an agent,
-// `as=running` while they're checked, `as=comparing` once the runs are done,
-// and `as=quiet` when the agent took them and went quiet; `as=verdicts`
+// yet, and Check Rust; `as=waiting` while they wait for your agent's word
+// on what to look for, `as=no-agent` when kelve doesn't start your agent for
+// checks, `as=running` while kelve checks them, and `as=comparing` once the
+// runs are done; `as=verdicts`
 // draws a part of each of the six verdicts, one no longer sent, and one cut
 // off mid-sentence.
 
@@ -90,7 +91,7 @@ const ASYNC = '### Never block inside async code\n\nA `std::fs` call in an `asyn
 function rust(as: string | null): SkillView {
   const intro = 'Rust that fails clearly and reads plainly, in any project.'
   const description = 'How Sam wants Rust written. Use when reading, writing or reviewing Rust.'
-  if (as === 'confirm' || as === 'running' || as === 'comparing' || as === 'quiet' || as === 'waiting' || as === 'no-agent') {
+  if (as === 'confirm' || as === 'running' || as === 'comparing' || as === 'waiting' || as === 'no-agent') {
     const now: Part = as === 'running' || as === 'comparing' ? { md: '', check: 'checking', progress: [1, 2] } : as === 'confirm' ? { md: '' } : { md: '', check: 'waiting', progress: [0, 2] }
     const view = skill('rust', 'rust', 'Rust', intro, description, 'like', 'rust', [
       {
@@ -100,7 +101,6 @@ function rust(as: string | null): SkillView {
     ])
     if (as === 'running') view.running = { parts: 3, done: 5, runs: 12, stage: 'checking', quiet: false, agent: true }
     if (as === 'comparing') view.running = { parts: 3, done: 12, runs: 12, stage: 'comparing', quiet: false, agent: true }
-    if (as === 'quiet') view.running = { parts: 3, done: 4, runs: 12, stage: 'waiting', quiet: true, agent: true }
     if (as === 'waiting' || as === 'no-agent') view.running = { parts: 3, done: 0, runs: 12, stage: 'waiting', quiet: false, agent: as === 'waiting' }
     return view
   }

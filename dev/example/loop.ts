@@ -304,56 +304,6 @@ export function signal(job: LoopJob) {
   }
 }
 
-/** A run's spec, as `kelve check prepare` gives it. */
-export type RunSpec = { run: string; work: string; home?: string; warm?: string | string[]; task: { prompt?: string }; outputs: { transcript?: string; guards?: string; answer?: string } }
-
-/**
- * A job's run specs, as `kelve check prepare` gives them. When kelve first
- * offers the task's warm build (a spec with no run), the stand-in leaves it
- * unbuilt and prepares again, so its runs start cold.
- */
-export async function prepared(prepare: () => Promise<{ runs: RunSpec[] }>) {
-  let { runs } = await prepare()
-  if (runs.length === 1 && runs[0].warm && !runs[0].run) ({ runs } = await prepare())
-  return runs
-}
-
-/**
- * Starts a check's runs, as the jobs session would each as its own agent,
- * headless: here, the stand-in "runs" each by writing, in the run's copy, a
- * comment for every part of the skills it reads in the copy's own skills
- * folder (`.claude/skills`), where kelve adds the part to the run with it
- * alone, so a run with the part follows it and one without doesn't. Both
- * runs are the person's own agent, whose skills hold the part back while
- * it's checked; the stand-in has none of its own. Then its transcript, and
- * how its build and tests went. What to hand in.
- */
-export async function runs(specs: RunSpec[]) {
-  const { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } = await import('node:fs')
-  const { join } = await import('node:path')
-  const out = []
-  for (const s of specs) {
-    const headings: string[] = []
-    const project = join(s.work, '.claude', 'skills')
-    for (const name of existsSync(project) ? readdirSync(project) : []) {
-      const file = join(project, name, 'SKILL.md')
-      if (!existsSync(file)) continue
-      for (const line of readFileSync(file, 'utf8').split('\n')) if (line.startsWith('### ')) headings.push(line.slice(4).trim())
-    }
-    mkdirSync(join(s.work, 'src'), { recursive: true })
-    writeFileSync(join(s.work, 'src', 'stand_in.rs'), `${headings.map((h) => `// kelve-stand-in: ${h}`).join('\n')}\nfn stand_in() {}\n`)
-    if (s.outputs.transcript) writeFileSync(s.outputs.transcript, '{"type":"result","usage":{"input_tokens":1000,"output_tokens":200}}\n')
-    if (s.outputs.guards) writeFileSync(s.outputs.guards, JSON.stringify({ build: 'passed', tests: 'passed' }))
-    out.push({ run: s.run, finished: true, build: 'passed', tests: 'passed', said: 'Done.' })
-  }
-  return { runs: out }
-}
-
-/** A blind judge's fresh session, for `judge`: the stand-in can't tell. */
-export function judge() {
-  return { does: 'unclear' }
-}
-
 /**
  * A drawing, as the agent hands one in for `draw`: a whole character when
  * it's asked for a cat, else a party hat for the robot.

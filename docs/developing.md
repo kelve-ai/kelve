@@ -127,6 +127,7 @@ To try kelve's onboarding as someone new meets it: they ask their agent to insta
 
 - `base/` and `change/`: the ledger as it was, and the files its change touched. `change.json` says the change's commit message, and the title and line its agent gives.
 - `agent.ts` and `loop.ts`: the example's agent, answering kelve's jobs: its debrief of the change, research, explanations, what it learns and what it draws.
+- `bin/claude`: the example's stand-in for Claude Code, which kelve starts for a skill check's runs in the sandbox and the end-to-end tests (`KELVE_RUN_PATH` puts it first on a run's PATH, and both give kelve the yes setup would). As a run it follows each part in its copy's `.claude/skills` with a comment naming it, which is what the example's signal looks for; as a judge it can't tell. So pressing Check runs real pairs, and never starts your own agent or spends your plan. `KELVE_STAND_IN_SECONDS` makes each run take longer, to watch it go.
 - `make.ts`: makes the ledger as a git repository, for the sandbox and the tests.
 - `web/src/example/example.json`: the app's own example, every answer the app asks kelve for, recorded by `bun dev/kelve.ts example` from a fresh sandbox. Run it again after changing the example or what the app asks for.
 

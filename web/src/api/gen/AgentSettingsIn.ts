@@ -12,6 +12,10 @@ export type AgentSettingsIn = { debriefs?: DebriefsWhen, skillsFolder?: boolean,
  */
 checkToken?: string, 
 /**
+ * Let kelve start the person's agent for skill check runs, or stop it.
+ */
+checkRuns?: boolean, 
+/**
  * Take kelve's hook out of this agent's settings, by kelve's name for it.
  */
 disconnect?: string, };
