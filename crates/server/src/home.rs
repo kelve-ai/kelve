@@ -130,18 +130,6 @@ fn lower_first(said: &str) -> String {
         .unwrap_or_default()
 }
 
-/// A part's heading as a line names it: lower case to start, unless it
-/// starts with a name.
-fn heading_said(heading: &str) -> String {
-    let mut c = heading.chars();
-    match (c.next(), heading.chars().nth(1)) {
-        (Some(f), Some(n)) if f.is_uppercase() && n.is_lowercase() => {
-            f.to_lowercase().chain(c).collect()
-        }
-        _ => heading.to_string(),
-    }
-}
-
 /// Where a skill's page is: its name for the person's own, its id for a
 /// project's.
 fn address(skill: i64, name: &str, root: &str) -> String {
@@ -159,6 +147,20 @@ pub(crate) fn gain_said(gain: f64) -> String {
         format!("+{n:.0}%")
     } else {
         format!("{n:.0}%")
+    }
+}
+
+/// Which agent and model a score ran, and the month: "Claude Code on
+/// Sonnet 5.5, November 2026". A score always says which.
+fn ran_on(app: &Shared, v: &kelve_core::hosted::ScoreView, at_ms: i64) -> String {
+    let month = app
+        .config
+        .day_of(DateTime::<Utc>::from_timestamp_millis(at_ms).unwrap_or_default())
+        .format("%B %Y");
+    match (v.agent_name.trim(), v.model_name.trim()) {
+        ("", "") => format!("In {month}"),
+        (agent, "") | ("", agent) => format!("{agent}, {month}"),
+        (agent, model) => format!("{agent} on {model}, {month}"),
     }
 }
 
@@ -270,7 +272,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             ),
             "Its question can be asked for again where it was.".into(),
             "Open it",
-            &format!("debrief/{}", d.id),
+            &format!("q/{}", d.id),
         ));
     }
     // Someone new: their first question, or why there isn't one yet.
@@ -348,14 +350,14 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
                     HomeAskKind::Held,
                     title,
                     if r.of > 0 {
-                        format!(
-                            "{part}: better in {} of {} past {}, redone with it and without.",
+                        found(&format!(
+                            "changes what your agent does on {} of {} past {}, redone with it and without.",
                             r.better,
                             r.of,
                             if r.of == 1 { "task" } else { "tasks" },
-                        )
+                        ))
                     } else {
-                        format!("{part}: your agent does it your way now.")
+                        found("changes what your agent does: it does it your way now.")
                     },
                     if first { "Meet your agent" } else { "" },
                     if first { "welcome" } else { "" },
@@ -436,7 +438,10 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             } else {
                 format!("Your agent’s {skill} score: no clear difference yet")
             },
-            format!("Against the same model without your {skill} skill."),
+            format!(
+                "{}, against the same model without your {skill} skill.",
+                ran_on(app, &v, r.at)
+            ),
             "Open it in Your agent",
             "agent",
         ));
@@ -524,14 +529,19 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
                 title_of(&d.title, &mut conn, d.handover).await?
             ),
             d.made_at,
-            format!("debrief/{}", d.id),
+            format!("q/{}", d.id),
         ));
     }
-    for e in skills.iter().filter(|e| e.kind != "checked") {
+    // What went into skills: a skill started, and each part as it went
+    // in, once. What checks found is told below, from their results.
+    for e in skills
+        .iter()
+        .filter(|e| e.kind == "made" || e.kind == "added")
+    {
         let skill = titled(&e.skill);
         let title = match e.kind.as_str() {
             "made" => format!("Started your {skill} skill"),
-            _ => format!("Added to {skill}: {}", heading_said(&e.heading)),
+            _ => format!("Added to {skill}: {}", e.heading.trim()),
         };
         items.push(line(
             format!("{}:{}", e.kind, e.id),
@@ -541,15 +551,19 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             format!("skills/{}", e.skill),
         ));
     }
-    // What checks found, with a square for each past task redone.
-    for r in &results {
+    // What checks found, with a square for each past task redone. Not
+    // enough yet, with nothing redone, checked nothing.
+    for r in results
+        .iter()
+        .filter(|r| r.of > 0 || verdict_of(r) != CheckVerdict::NotEnough)
+    {
         let mut item = line(
             format!("checked:{}:{}", r.part, r.at),
             TimelineKind::Check,
             format!(
                 "Checked in {}: {}, {}",
                 titled(&r.name),
-                heading_said(&r.heading),
+                r.heading.trim(),
                 verdict_said(verdict_of(r))
             ),
             r.at,
@@ -596,8 +610,9 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             TimelineKind::Score,
             match v.filter(|v| v.verified) {
                 Some(v) => format!(
-                    "Verified score for {skill}: {} over the same model without your skill",
-                    gain_said(v.gain)
+                    "Verified score for {skill}: {}, {}",
+                    gain_said(v.gain),
+                    ran_on(app, &v, r.at)
                 ),
                 None => format!(
                     "A verified run on {skill} tasks, on {}: no clear difference",
@@ -622,7 +637,6 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         also,
         days,
         first_run: first_run.filter(|f| !f.answered),
-        latest_result: crate::results::latest(app).await?,
     })
 }
 
@@ -697,14 +711,6 @@ mod tests {
             "Monday 2 November"
         );
         assert_eq!(titled("rust"), "Rust");
-        assert_eq!(
-            heading_said("Walk folders with walkdir"),
-            "walk folders with walkdir"
-        );
-        assert_eq!(
-            heading_said("SQL goes in migrations"),
-            "SQL goes in migrations"
-        );
         assert_eq!(titled("retrying-network-calls"), "Retrying network calls");
     }
 }

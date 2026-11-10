@@ -10,7 +10,8 @@
 // is going deeper in Rust, with `?as=taken`, `?as=part`, `?as=more` and
 // `?as=stopped`. What's done in them changes only the page.
 
-import type { AnsweredView, DebriefChangeView, PartAskView, QuestionPage, QuestionView } from '../api/types'
+import type { AnsweredView, CheckVerdict, DebriefChangeView, PartAskView, QuestionPage, QuestionView } from '../api/types'
+import { VERDICT_WORDS } from '../ui/partWords'
 
 const at = (hhmm: string, days = 0) => {
   const [h, m] = hhmm.split(':').map(Number)
@@ -79,6 +80,8 @@ export type ExampleLoop = {
   answered: Array<{ q: QuestionView; part: AnsweredView; taken: boolean }>
   /** One more, asked under what was answered. */
   more?: QuestionView
+  /** Let go with Esc before any was answered. */
+  gone?: QuestionView[]
   /** What the page is doing: asking, offering one more, or stopped. */
   phase: 'asking' | 'more' | 'stopped'
   /** The answer as it's drawn: the draft taken, or your own words. */
@@ -89,14 +92,19 @@ export type ExampleLoop = {
 export function answeredIn(q: QuestionView, body: string, done = 0, ask: PartAskView | null = null): AnsweredView {
   return {
     skill: q.skill, file: q.file, key: `${q.skill.name}#${q.heading.toLowerCase()}`, heading: q.heading, body,
-    check: ask ? 'notChecked' : 'checking', hint: '', progress: ask ? null : { done, of: 4 }, held: null, ask, verdict: null,
+    check: ask ? 'notChecked' : 'checking', hint: '', progress: ask ? null : { done, of: 4 }, held: null, ask, verdict: null, run: null,
   }
+}
+
+/** A part as the example answers it, once its check has found something: in the verdict's own words. */
+function decided(q: QuestionView, body: string, verdict: CheckVerdict, line: string): AnsweredView {
+  return { ...answeredIn(q, body), check: verdict === 'notEnough' ? 'notChecked' : 'works', progress: null, verdict: { verdict, words: VERDICT_WORDS[verdict], line, used: null, partial: null, at: '2026-11-09T15:31:00Z' } }
 }
 
 /** The page for the question at a hand-over, as `as` draws it. */
 export function exampleHandOver(as: string | null): ExampleLoop {
   const walk = WALK()
-  const page = (question: QuestionView | null, writing = false): QuestionPage => ({ work: question?.work ?? 'skills from every folder', at: at('14:40'), writing, question })
+  const page = (question: QuestionView | null, writing = false): QuestionPage => ({ work: question?.work ?? 'skills from every folder', at: at('14:40'), writing, stopped: false, question })
   const own = 'Use `walkdir` with a `max_depth`. A function that calls itself over `read_dir` is for nested data only.'
   // The first run's question (board LoopFirstRun): on the latest commit, before anything's set up.
   if (as?.startsWith('first')) {
@@ -112,7 +120,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
     case 'writing':
       return { page: page(null, true), answered: [], phase: 'asking', answer: null }
     case 'none':
-      return { page: { work: 'renamed SkillRow to SkillItem', at: at('15:12'), writing: false, question: null }, answered: [], phase: 'asking', answer: null }
+      return { page: { work: 'renamed SkillRow to SkillItem', at: at('15:12'), writing: false, stopped: false, question: null }, answered: [], phase: 'asking', answer: null }
     case 'taken':
       return { page: page(walk), answered: [], phase: 'asking', answer: { text: walk.draft, taken: true } }
     case 'own':
@@ -123,6 +131,14 @@ export function exampleHandOver(as: string | null): ExampleLoop {
       return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, own, 1), taken: false }], more: INDEX(), phase: 'asking', answer: null }
     case 'stopped':
       return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, own, 2), taken: false }], phase: 'stopped', answer: null }
+    case 'let-go':
+      return { page: page(walk), answered: [], gone: [walk], phase: 'more', answer: null }
+    case 'held':
+      return { page: page(walk), answered: [{ q: walk, part: decided(walk, own, 'changes', 'With it, your agent walked folders with walkdir on 3 past tasks. Without it, on 1.'), taken: false }], phase: 'stopped', answer: null }
+    case 'not-enough':
+      return { page: page(walk), answered: [{ q: walk, part: decided(walk, own, 'notEnough', 'None of your past work so far touches what the part is about. It’s tried again as you work.'), taken: false }], phase: 'stopped', answer: null }
+    case 'agent-stopped':
+      return { page: { ...page(null), stopped: true }, answered: [], phase: 'asking', answer: null }
     case 'asked':
     case 'asked-draft': {
       const short = 'Use `walkdir`.'
@@ -140,7 +156,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
 /** The page going deeper in a skill, as `as` draws it. */
 export function exampleDeeper(skill: string, as: string | null): ExampleLoop {
   const errors = ERRORS()
-  const page = (question: QuestionView | null): QuestionPage => ({ work: null, at: null, writing: false, question: question && { ...question, skill: { ...question.skill, name: skill, title: skill === 'rust' ? 'Rust' : question.skill.title } } })
+  const page = (question: QuestionView | null): QuestionPage => ({ work: null, at: null, writing: false, stopped: false, question: question && { ...question, skill: { ...question.skill, name: skill, title: skill === 'rust' ? 'Rust' : question.skill.title } } })
   switch (as) {
     case 'taken':
       return { page: page(errors), answered: [], phase: 'asking', answer: { text: errors.draft, taken: true } }

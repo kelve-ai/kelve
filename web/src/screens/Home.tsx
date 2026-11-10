@@ -18,7 +18,7 @@ import { type Pixel, PixelIcon } from '../ui/PixelIcon'
 import { and } from '../words'
 import { firstRunLeft } from './FirstRun'
 
-const ACT: Record<TimelineAct, string> = { undo: 'Undo', debriefIt: 'Debrief it', open: 'Open', tryItOn: 'Try it on', seeIt: 'See it' }
+const ACT: Record<TimelineAct, string> = { undo: 'Undo', open: 'Open', tryItOn: 'Try it on', seeIt: 'See it' }
 
 /** Each kind of line's pixel icon: results and scores in the check's purple. */
 const ICON: Partial<Record<TimelineItem['kind'], Pixel>> = { score: 'check', held: 'check' }
@@ -87,12 +87,13 @@ export function Home({ example }: { example?: boolean }) {
         {home.days.length === 0 && (
           <div className="hm-empty"><span className="hm-ghost" aria-hidden="true" />What your agent does shows up here.</div>
         )}
+        {/* Each line comes in quickly: only the first few are staggered, so the timeline is readable at once. */}
         {home.days.map((d) => (
           <div className="hm-grp" key={d.label}>
             <h2 className="hm-day">{d.label}</h2>
             <ul className="hm-rows">
               {d.items.map((e, i) => (
-                <li className="hm-row" key={e.id} style={{ animationDelay: `${0.04 * i}s` }}>
+                <li className="hm-row" key={e.id} style={{ animationDelay: `${0.03 * Math.min(i, 5)}s` }}>
                   <PixelIcon kind={ICON[e.kind] ?? (e.kind as Pixel)} />
                   <span className="hm-t">
                     <Words text={e.title} />
@@ -126,11 +127,11 @@ function Track({ t }: { t: SkillTrack }) {
   )
 }
 
-/** A check's past tasks, a square each: better with the part, or not. */
+/** A check's past tasks, a square each: what the agent did changed with the part, or not. */
 function Squares({ squares, big }: { squares: ScoreSquare[]; big?: boolean }) {
-  const better = squares.filter((q) => q === 'better').length
+  const changed = squares.filter((q) => q === 'better').length
   return (
-    <span className={big ? 'hm-rsq' : 'hm-sq'} role="img" aria-label={`Better on ${better} of ${squares.length} past tasks`}>
+    <span className={big ? 'hm-rsq' : 'hm-sq'} role="img" aria-label={`Changes what your agent does on ${changed} of ${squares.length} past ${squares.length === 1 ? 'task' : 'tasks'}`}>
       {squares.map((q, j) => <i key={j} className={q} style={big ? { animationDelay: `${0.25 + 0.09 * j}s` } : undefined} />)}
     </span>
   )

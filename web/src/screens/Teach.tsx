@@ -13,12 +13,13 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Extension } from '@codemirror/state'
 import { post } from '../api/client'
-import type { AnsweredView, DebriefChangeView, PartAskView, PartCheck, QuestionPage, QuestionView } from '../api/types'
+import type { AnsweredView, DebriefChangeView, PartAskView, QuestionPage, QuestionView } from '../api/types'
 import { exampleChange } from '../example/debriefs'
 import { answeredIn, exampleDeeper, exampleHandOver, exampleNext, exampleQuestionChange, type ExampleLoop } from '../example/teach'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
 import { useToast } from '../ui/kit'
+import { statusOf, statusSaid } from '../ui/partWords'
 import { type Marking, MarkingContext, Prose } from '../ui/markdown'
 import { Writer } from '../ui/Writer'
 import { FirstRunInto, FirstRunJobs, FirstRunWork, useIsFirstRun } from './FirstRun'
@@ -66,22 +67,12 @@ function pileLine(q: QuestionView): string {
   return `From ${d.charAt(0)}${d.slice(1)} work on ${q.work}.`
 }
 
-/** How a part's check stands, in a line under it: the state's dot, and what's happening. */
+/** How a part's check stands, in a line under it: its dot, and the words the skills page uses too. */
 function checkLine(p: AnsweredView): { dot: string; words: string } {
-  const found = p.hint ? `: ${p.hint.charAt(0).toLowerCase()}${p.hint.slice(1).replace(/\.$/, '')}.` : '.'
-  const of = p.progress?.of ?? 0
-  const on = (n: number) => `${n} of ${of} past ${of === 1 ? 'task' : 'tasks'} redone`
-  const states: Record<PartCheck, () => { dot: string; words: string }> = {
-    checking: () => ({ dot: 'checking', words: p.progress ? (p.progress.done === 0 ? `Checking it now: ${on(0)}, with it and without.` : `Checking it now: ${on(p.progress.done)}.`) : 'Checking it now.' }),
-    waiting: () => ({ dot: 'waiting', words: p.progress ? `Waiting for your agent to check it: ${on(p.progress.done)}.` : 'Waiting for your agent to check it.' }),
-    works: () => ({ dot: 'holds', words: `It held${found}` }),
-    held: () => ({ dot: 'holds', words: 'It holds.' }),
-    // A flat result is a finding, never a mark against you.
-    noDifference: () => ({ dot: 'flat', words: `Your agent already does this${found}` }),
-    failed: () => ({ dot: 'not', words: `Your agent didn’t follow it${found}` }),
-    notChecked: () => ({ dot: 'taught', words: p.held ?? (p.ask ? 'Its check starts once you’ve answered.' : 'Not checked yet.') }),
-  }
-  return states[p.check]()
+  const status = statusOf(p)
+  // Not checked, and can't be yet: why, or that it starts once its one question is answered.
+  if (status.dot === 'unchecked' && (p.held || p.ask)) return { dot: 'unchecked', words: p.held ?? 'Its check starts once you’ve answered.' }
+  return { dot: status.dot, words: statusSaid(status) }
 }
 
 /**
@@ -165,12 +156,13 @@ function UnderPart({ ask, busy, onEnd, onLetGo }: {
 }
 
 /** A part the answer became: its file, the agent's heading in its ink, your words, and how its check stands. */
-function Part({ part, taken, settling, example, children }: {
+function Part({ part, taken, settling, example, under }: {
   part: AnsweredView
   taken: boolean
   settling: boolean
   example?: boolean
-  children?: ReactNode
+  /** Its one question, as it stands now: the agent's draft comes in as it's written. */
+  under?: (ask: PartAskView) => ReactNode
 }) {
   // Its check, as it goes: what the jobs session says, as it says it.
   const live = useLoad<AnsweredView>(example ? null : `/api/teach/part?skill=${encodeURIComponent(part.skill.name)}&key=${encodeURIComponent(part.key)}`, ['skills', 'asks'])
@@ -182,8 +174,8 @@ function Part({ part, taken, settling, example, children }: {
       <p className="qp-fn">{p.file}</p>
       <h2>{p.heading}</h2>
       <div className={`qp-body${taken ? ' ag' : ''}`}><Prose text={p.body} /></div>
-      {children}
-      {!(p.ask && children) && (
+      {p.ask && under?.(p.ask)}
+      {!(p.ask && under) && (
         <p className="qp-st" role="status">
           <i className={`sd ${line.dot}`} aria-hidden="true" />
           <span>{line.words}</span>
@@ -227,6 +219,8 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
   const [phase, setPhase] = useState<'asking' | 'more' | 'stopped'>(drawn?.phase ?? 'asking')
   const [next, setNext] = useState<QuestionView | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
+  // Questions let go with Esc before any was answered: One more comes from the rest.
+  const [gone, setGone] = useState<QuestionView[]>(() => drawn?.gone ?? [])
   // The part that just settled, for its moment of light.
   const [settled, setSettled] = useState<string | null>(null)
   // How many times One more was taken: going deeper, each next question rises in.
@@ -240,9 +234,9 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
 
   // The first question, once it's there: while the agent writes it, the page waits for it.
   useEffect(() => {
-    if (local || entries.length || !first?.question) return
+    if (local || entries.length || gone.length || !first?.question) return
     setEntries([{ q: first.question, part: null, taken: false }])
-  }, [local, first, entries.length])
+  }, [local, first, entries.length, gone.length])
 
   const current = entries[entries.length - 1] as Entry | undefined
   const asking = phase === 'asking' && !!current && !current.part
@@ -259,15 +253,16 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
   const offer = phase === 'more' && !underPart
   useEffect(() => {
     if (!offer || next !== undefined) return
+    const had = [...gone, ...entries.map((e) => e.q)]
     if (local) {
-      setNext(exampleNext(!!deeper, entries.map((e) => e.q.key)))
+      setNext(exampleNext(!!deeper, had.map((q) => q.key)))
       return
     }
-    const not = entries.map((e) => ({ debrief: e.q.debrief, key: e.q.key }))
+    const not = had.map((q) => ({ debrief: q.debrief, key: q.key }))
     post<QuestionPage>('/api/teach/next', { skill: deeper ?? null, not })
       .then((p) => setNext(p.question))
       .catch(() => setNext(null))
-  }, [offer, next, entries, local, deeper])
+  }, [offer, next, entries, gone, local, deeper])
 
   const end = useCallback(async (text: string, taken: boolean) => {
     if (!current || busy) return
@@ -304,15 +299,33 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
     }
   }, [current, busy, local, say])
 
-  // Esc lets the question go: twice, and it drops out. With nothing answered, that's home.
+  // Esc lets the question go (let go twice, it drops out). After an answer,
+  // that's stopping; with nothing answered, the next most worth asking is
+  // offered, and Esc again goes home.
   const letGo = useCallback(() => {
     if (!current) return
     if (!local) void post('/api/teach/skip', { debrief: current.q.debrief, key: current.q.key }).catch(() => {})
     if (entries.some((e) => e.part)) {
       setEntries((es) => es.filter((e) => e.part))
       setPhase('stopped')
-    } else location.hash = home
-  }, [current, local, entries, home])
+    } else {
+      setGone((g) => [...g, ...entries.map((e) => e.q)])
+      setEntries([])
+      setNext(undefined)
+      setTurns((t) => t + 1)
+      setPhase('more')
+    }
+  }, [current, local, entries])
+
+  // The agent stopped before it wrote its question: ask it again.
+  const askAgain = useCallback(() => {
+    if (local || !debrief || busy) return
+    setBusy(true)
+    post(`/api/debriefs/${debrief}/again`)
+      .then(() => loaded.reload())
+      .catch((e) => say((e as Error).message))
+      .finally(() => setBusy(false))
+  }, [local, debrief, busy, loaded, say])
 
   const more = useCallback(() => {
     if (!next) return
@@ -332,20 +345,23 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
       if (e.key === 'Escape') {
         if (hot) setHot(null)
         else if (asking) letGo()
-        else if (offer && next) setPhase('stopped')
+        else if (offer && next && entries.some((x) => x.part)) setPhase('stopped')
         else return
         e.preventDefault()
       } else if (e.key === 'Enter' && offer && next) {
         e.preventDefault()
         more()
-      } else if (e.key === 'Enter' && !current && first && !first.writing) {
+      } else if (e.key === 'Enter' && !current && first?.stopped && !gone.length) {
+        e.preventDefault()
+        askAgain()
+      } else if (e.key === 'Enter' && !current && first && !first.writing && !(offer && next === undefined)) {
         e.preventDefault()
         location.hash = home
       }
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [hot, asking, offer, next, more, letGo, home, current, first])
+  }, [hot, asking, offer, next, more, letGo, home, current, first, entries, gone, askAgain])
 
   // Code links open the lines beside.
   const marking = useMemo<Marking>(() => ({
@@ -403,9 +419,22 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
           {first.writing && !entries.length && (
             <p className="qp-wait" role="status"><i className="sd checking" aria-hidden="true" />Your agent is writing its question about this work.</p>
           )}
-          {!first.writing && !entries.length && (
+          {first.stopped && !entries.length && !gone.length && (
+            <div className="qp-none">
+              <p>Your agent stopped before it wrote its question about this work.</p>
+              <p className="qp-more"><button type="button" disabled={busy} onClick={askAgain}><b>Ask it again</b><kbd>↵</kbd></button></p>
+            </div>
+          )}
+          {!first.writing && !first.stopped && !entries.length && !gone.length && (
             <div className="qp-none">
               <p>{handOver ? 'Nothing in this one is worth a question.' : 'Nothing waits to be asked here for now.'}</p>
+              <p className="qp-more"><a href={home}><b>Home</b><kbd>↵</kbd></a></p>
+            </div>
+          )}
+          {/* A question let go, with nothing answered: the next, if there is one, else home. */}
+          {!entries.length && gone.length > 0 && next === null && (
+            <div className="qp-none arriving">
+              <p>Nothing else waits to be asked for now.</p>
               <p className="qp-more"><a href={home}><b>Home</b><kbd>↵</kbd></a></p>
             </div>
           )}
@@ -418,11 +447,13 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                 {!later && <div className="qp-ctx"><Prose text={e.q.context} links="marked" /></div>}
                 {e.part ? (
                   <>
-                    <Part part={e.part} taken={e.taken} settling={settled === e.part.key} example={example}>
-                      {last && e.part.ask && (
-                        <UnderPart ask={e.part.ask} busy={busy} onEnd={(t) => void settlePart('answer', t)} onLetGo={() => void settlePart('dismiss')} />
-                      )}
-                    </Part>
+                    <Part
+                      part={e.part}
+                      taken={e.taken}
+                      settling={settled === e.part.key}
+                      example={example}
+                      under={last && e.part.ask ? (ask) => <UnderPart ask={ask} busy={busy} onEnd={(t) => void settlePart('answer', t)} onLetGo={() => void settlePart('dismiss')} /> : undefined}
+                    />
                     {firstRun && debrief && i === 0 && <FirstRunJobs debrief={debrief} example={example} />}
                   </>
                 ) : last && phase === 'asking' ? (
@@ -435,7 +466,8 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                       busy={busy}
                       start={drawn?.answer}
                       onEnd={(t, taken) => void end(t, taken)}
-                      onLetGo={letGo}
+                      // Lines open beside take Esc first: the question stays.
+                      onLetGo={() => (hot ? setHot(null) : letGo())}
                     />
                     {firstRun && debrief && i === 0 && <FirstRunInto debrief={debrief} example={example} />}
                   </>

@@ -207,39 +207,28 @@ pub async fn research_ready(conn: &mut Conn, debrief: i64) -> Result<bool> {
 /// Something that happened in the person's skills, for home's timeline.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct SkillEvent {
-    /// `made`: a skill started; `added`: a part added to one; `checked`: a
-    /// part's check done.
+    /// `made`: a skill started; `added`: a part added to one.
     pub kind: String,
     pub id: i64,
     /// The skill's name.
     pub skill: String,
     /// The part's heading, for a part; '' for a skill.
     pub heading: String,
-    /// What a check found: `works`, `no_difference` or `failed`.
-    pub verdict: String,
     pub at: i64,
 }
 
 /// What happened in the person's skills since a time, the latest first:
-/// skills made, candidates accepted into them, and checks done.
+/// skills made, and parts added to them, each once. What checks found is
+/// home's from their results (`part_results`).
 pub async fn skill_events(conn: &mut Conn, since: i64, most: i64) -> Result<Vec<SkillEvent>> {
     Ok(sqlx::query_as(
         "select * from (
-           select 'made' as kind, s.id, s.name as skill, '' as heading, '' as verdict, s.made_at as at
+           select 'made' as kind, s.id, s.name as skill, '' as heading, s.made_at as at
              from skills s where s.state = 'made' and s.made_at >= ?1
            union all
-           select 'added', c.id, coalesce(s.name, ''), c.heading, '', c.decided_at
+           select 'added', c.id, coalesce(s.name, ''), c.heading, c.decided_at
              from candidates c left join skills s on s.id = c.skill
             where c.state = 'accepted' and c.decided_at >= ?1
-           union all
-           select 'checked', k.id, s.name, p.heading, coalesce(k.verdict, ''), k.done_at
-             from checks k join parts p on p.id = k.part join skills s on s.id = p.skill
-            where k.state = 'done' and k.done_at >= ?1
-              and k.verdict in ('works', 'no_difference', 'failed')
-           union all
-           select 'decided', v.id, s.name, p.heading, v.verdict, v.at
-             from check_verdicts v join parts p on p.id = v.part join skills s on s.id = p.skill
-            where v.at >= ?1
          ) order by at desc, id desc limit ?2",
     )
     .bind(since)

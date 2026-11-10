@@ -34,6 +34,8 @@
 .sk-what { font-size: 19px; line-height: 30px; color: var(--ink-2); resize: none; overflow: hidden; white-space: pre-wrap; }
 .sk-title::placeholder, .sk-what::placeholder { color: var(--placeholder); opacity: 1; }
 .sk-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Beside the title: Check Rust, and Teach Rust under it. */
+.sk-go { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .sk-error { margin: 0; font-size: 14.5px; line-height: 21px; color: var(--accent-ink); }
 .sk-held { margin: 0; font-size: 15px; line-height: 23px; color: var(--ink-2); max-width: 560px; }
 .sk-held a { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
@@ -82,13 +84,9 @@ ul.sk-error { padding-left: 18px; }
 .sk-st { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; line-height: 19px; font-weight: 600; color: var(--ink-2); }
 .sk-st.checking { color: var(--state-checking); }
 .sk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; box-sizing: border-box; background: transparent; }
-.sk-st.notChecked .sk-dot { border: 2px solid var(--state-unchecked); }
+.sk-st.unchecked .sk-dot { border: 2px solid var(--state-unchecked); }
 .sk-st.waiting .sk-dot { border: 2px solid var(--state-waiting); }
-.sk-st.works .sk-dot { background: var(--state-holds); }
-.sk-st.held .sk-dot { background: var(--state-holds); box-shadow: inset 0 0 0 2px var(--page); border: 1px solid var(--state-holds); }
-.sk-st.failed .sk-dot { background: var(--state-not); }
-.sk-st.noDifference .sk-dot { background: var(--state-not); }
-/* A check's verdict, in its state colour: holds, a grey finding, not, or waiting (as .waiting above). */
+/* How a part stands, in its state colour: holds, a grey finding, not, or waiting (as .waiting above). */
 .sk-st.holds .sk-dot { background: var(--state-holds); }
 .sk-st.finding .sk-dot { background: var(--state-unchecked); }
 .sk-st.not .sk-dot { background: var(--state-not); }

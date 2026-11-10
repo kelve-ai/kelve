@@ -16,9 +16,15 @@ import { ledger, secret, signIn, world } from '../world'
 
 const unique = (title: string) => `${title} ${Date.now().toString(36)}`
 
-/** Every earlier debrief is sent, as the tests share one kelve: only this one's questions wait. */
+/** Every earlier debrief's questions are let go, twice, as the tests share one kelve: only this one's wait. */
 async function onlyThisWaiting(page: Page, id: number) {
-  for (let other = 1; other < id; other++) await page.request.post(`/api/debriefs/${other}/send`)
+  for (let other = 1; other < id; other++) {
+    for (let i = 0; i < 6; i++) {
+      const { question } = (await (await page.request.get(`/api/q/${other}`)).json()) as { question: { debrief: number; key: string } | null }
+      if (!question) break
+      for (let twice = 0; twice < 2; twice++) await page.request.post('/api/teach/skip', { data: { debrief: question.debrief, key: question.key } })
+    }
+  }
 }
 
 /** The answer line, where you write. */
@@ -71,6 +77,30 @@ test('work handed over opens on one question: take the draft, it becomes a part,
   await expect(page.locator('.qp-qq')).toHaveCount(0)
   await expect(more).toHaveCount(0)
   await expect(part.getByRole('heading', { level: 2, name: `Libraries for ${words}` })).toBeVisible()
+  // Esc again is home.
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/$/)
+})
+
+test('Esc on a first question lets it go, offers the next if there is one, and Esc again goes home', async ({ page }) => {
+  const { id } = await debriefed(unique('Retries, let go'), undefined, freshWords())
+  await signIn(page)
+  await onlyThisWaiting(page, id)
+  await page.goto(`/#/q/${id}`)
+  const first = await page.locator('.qp-qq').textContent()
+  await expect(answerOf(page)).toBeFocused()
+  // The first Esc lets the question go: it stays on the page, never home in one press.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.qp-qq')).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`#/q/${id}`))
+  const more = page.getByRole('button', { name: /One more\?/ })
+  await expect(more).toBeVisible()
+  // One more is the next, never the one let go.
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.qp-qq')).toBeVisible()
+  expect(await page.locator('.qp-qq').textContent()).not.toBe(first)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.qp-qq')).toHaveCount(0)
   // Esc again is home.
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)

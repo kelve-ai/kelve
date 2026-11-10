@@ -613,6 +613,7 @@ async fn checks_run_unasked_and_the_one_check_checks_again() {
             .all(|p| p.check == PartCheck::Waiting),
         "each new part is checked without asking"
     );
+    // Home never offers it as a count of parts waiting for a yes.
     assert!(!home_offers_a_check(
         &kelve_server::home::view(&app).await.unwrap()
     ));
@@ -996,7 +997,7 @@ async fn what_checks_found_comes_to_home_and_the_hook_never_repeats_it() {
     assert!(
         lines
             .iter()
-            .any(|l| l.starts_with("Checked in Rust: errors are one enum")
+            .any(|l| l.starts_with("Checked in Rust: Errors are one enum")
                 && l.ends_with(", changes what your agent does")),
         "{lines:?}"
     );

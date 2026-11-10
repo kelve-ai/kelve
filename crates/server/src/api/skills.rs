@@ -342,6 +342,10 @@ async fn view(app: &Shared, skill: &kept::Skill) -> ApiResult<SkillView> {
         offer: skill_checks::offer(app, skill).await?,
         running: skill_checks::running(app, skill.id).await?,
         waiting: waiting_of(app, skill.id).await?,
+        teach: crate::teach::waiting(app)
+            .await?
+            .iter()
+            .any(|t| t.skill.name == skill.name),
         markdown: text,
     })
 }

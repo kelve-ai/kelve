@@ -193,22 +193,77 @@ async fn answered(app: &Shared, k: &Kept) -> ApiResult<bool> {
     )
 }
 
+/// The most debriefs looked through for work kelve can score, when none of
+/// the recent work fitted.
+const MOST_LOOKED: i64 = 20;
+
+/// Work handed over since, in a language with a verified benchmark, when
+/// none of the recent work was: it's the first question's, and its kind the
+/// first skill. Work in any other language leaves the first run as it is.
+async fn handed_over_since(app: &Shared) -> ApiResult<Option<Kept>> {
+    let mut conn = app.db.acquire().await?;
+    for d in kelve_store::debriefs::latest(&mut conn, MOST_LOOKED).await? {
+        let Some(h) = d.handover else { continue };
+        let Some(handed) = kelve_store::handovers::get(&mut conn, h).await? else {
+            continue;
+        };
+        let files = kelve_store::handovers::files(&mut conn, h).await?;
+        let kind = kelve_core::skills::work::dominant(
+            files.iter().filter(|f| f.skip.is_none()).map(|f| {
+                (
+                    f.path.as_str(),
+                    u32::try_from(f.added + f.removed).unwrap_or(0),
+                )
+            }),
+        );
+        let Some(kind) = kind.filter(|k| first_skill::has_tasks(*k)) else {
+            continue;
+        };
+        let title = [d.title.trim(), handed.title.trim()]
+            .into_iter()
+            .find(|t| !t.is_empty())
+            .unwrap_or("your work")
+            .to_string();
+        return Ok(Some(Kept {
+            debrief: Some(d.id),
+            skill: Some(kind.name().to_string()),
+            title,
+            project: std::path::Path::new(&handed.root)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            at: handed.at,
+            commits: usize::from(!handed.uncommitted),
+            passed_over: None,
+            none: None,
+        }));
+    }
+    Ok(None)
+}
+
 /// Someone's first run, as kelve chose it, until it's over: their first
-/// question answered, or, with none started, another question started on
-/// work handed over since.
+/// question answered. When none of their recent work fitted, it waits for
+/// work handed over in a language kelve can score, whose question becomes
+/// the first.
 pub async fn view(app: &Shared) -> ApiResult<Option<FirstRunView>> {
-    let Some(k) = app.settings().first_run.clone() else {
+    let Some(mut k) = app.settings().first_run.clone() else {
         return Ok(None);
     };
-    if k.debrief.is_none() {
-        // None fitted: until a question is started on work handed over since.
-        let mut conn = app.db.acquire().await?;
-        if !kelve_store::debriefs::latest(&mut conn, 1)
-            .await?
-            .is_empty()
-        {
-            return Ok(None);
-        }
+    if k.debrief.is_none()
+        && let Some(found) = handed_over_since(app).await?
+    {
+        let skill = found.skill.clone();
+        let since = Utc::now().timestamp_millis();
+        app.update_settings(|s| {
+            if s.first_skill.is_none() {
+                s.first_skill = skill;
+                s.first_since = since;
+            }
+            s.first_run = Some(found.clone());
+            Ok(())
+        })
+        .await?;
+        k = found;
     }
     let now = Utc::now().timestamp_millis();
     Ok(Some(FirstRunView {

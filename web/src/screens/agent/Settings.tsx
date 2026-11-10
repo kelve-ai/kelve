@@ -31,9 +31,9 @@ function Opt({ title, what, stack, children, label }: { title: ReactNode; what?:
 }
 
 const DEBRIEFS: Array<{ value: DebriefsWhen; label: string; what: string }> = [
-  { value: 'worthOne', label: 'For work worth one', what: 'Small changes get one line on home instead.' },
-  { value: 'every', label: 'For every handover', what: 'Every time your agent hands work over.' },
-  { value: 'onlyAsked', label: 'Only when I ask', what: 'Use Debrief it on home, or ask your agent.' },
+  { value: 'worthOne', label: 'For work worth one', what: 'Small changes are kept on home, with no question.' },
+  { value: 'every', label: 'For every hand-over', what: 'Every time your agent hands work over.' },
+  { value: 'onlyAsked', label: 'Only when I ask', what: 'Tell your agent “debrief this” as it hands work over.' },
 ]
 
 const CHECKS: Array<{ value: ChecksWhen; label: string; what: string }> = [
@@ -91,7 +91,7 @@ function AgentSection({ example }: { example?: boolean }) {
       <div className="me">
         <div className="me-r">
           <span className="nm">{c?.name ?? 'Name it'}</span>
-          <Btn size="small" href={hrefOf('agent/look', example)}>Change how it looks</Btn>
+          <Btn size="small" href={hrefOf('agent/look', example)}>Change its look</Btn>
         </div>
       </div>
       {s.connected.map((a) => (
@@ -107,8 +107,8 @@ function AgentSection({ example }: { example?: boolean }) {
         </Opt>
       ))}
       {s.connected.length === 0 && <Opt title="No agent is connected" what="kelve needs one to do anything. Connect it below." />}
-      <Opt stack title="Debriefs" what={debriefs.what}>
-        <Segmented label="Debriefs" options={DEBRIEFS} value={s.debriefs} onChange={(debriefs) => void set({ debriefs })} />
+      <Opt stack title="A question when your agent hands work over" what={debriefs.what}>
+        <Segmented label="A question when your agent hands work over" options={DEBRIEFS} value={s.debriefs} onChange={(debriefs) => void set({ debriefs })} />
       </Opt>
       <Opt stack title="Your jobs session" what={waiter ? 'A session of your agent is doing kelve’s jobs now, as they come.' : 'Start a session of your agent and leave it open for kelve’s jobs: type /kelve-jobs in it, or tell it this.'}>
         <CopyLine words text={AS_THEY_COME} />

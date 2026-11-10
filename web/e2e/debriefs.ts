@@ -49,6 +49,11 @@ async function doUntil(opened: number, kind: string, with_: (job: Job) => unknow
   throw new Error(`kelve never gave a ${kind} job.`)
 }
 
+/** The agent writes the debrief kelve asked for of what it opened, as the stand-in writes it. */
+export async function writeDebrief(opened: number, w: At = world()) {
+  await doUntil(opened, 'debrief', answer, w)
+}
+
 /** What each debrief's work was opened as, by the debrief's id. */
 const openedAs = new Map<number, number>()
 

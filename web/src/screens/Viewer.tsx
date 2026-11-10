@@ -2,10 +2,10 @@
 // DebriefTeach, DebriefTeachLarge and DebriefTeachNoDebrief). These lines, for
 // what you're reading; the whole file, with what's as before folded and each
 // decision where it is; and all files, in their folders. At full width the files
-// sit beside it. A debrief and work handed over with no debrief both use it.
+// sit beside it. The question page and work handed over with no question both
+// use it.
 
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { get } from '../api/client'
 import type { CodePlaces, DebriefChangeView, DebriefDiffView, DebriefFile, DiffNote, IdeaView, ItemLines } from '../api/types'
 import { exampleDiff } from '../example/debriefs'
 import { FileTree, inOrder, tree } from '../ui/FileTree'
@@ -38,14 +38,6 @@ const NEAR = 3
 /** The files already fetched, so moving between them shows them at once. */
 const diffs = new Map<string, DebriefDiffView>()
 const diffAt = (from: string, path: string) => `${from}/diff?path=${encodeURIComponent(path)}`
-
-/** Fetches the files a page leads to, a few, ahead of time. A failure just means they load when they're shown. */
-export function keepDiffs(from: string, paths: string[]) {
-  for (const path of paths.slice(0, 24)) {
-    const url = diffAt(from, path)
-    if (!diffs.has(url)) void get<DebriefDiffView>(url).then((d) => diffs.set(url, d), () => {})
-  }
-}
 
 type Row =
   | { type: 'line'; at: number; kind: string; n: number | null; text: string; html?: string; hot: boolean; linked: Hot | null }
@@ -290,20 +282,6 @@ export function rangesOf(item: ViewItem): Array<{ path: string; ranges: Hot[]; w
     at.ranges.push(...l.ranges.map((r) => ({ path: l.path, from: r.from, to: r.to })))
   }
   return out
-}
-
-/** The code of some lines, and how to name them, for what the person's teaching. */
-export async function linesOf(from: string, local: boolean, h: Hot): Promise<{ code: string; lang: string | null; label: string } | null> {
-  const file = local ? exampleDiff(h.path) : await get<DebriefDiffView>(`${from}/diff?path=${encodeURIComponent(h.path)}`)
-  if (!file) return null
-  const rows = file.lines.filter((l) => l.kind !== 'removed' && l.kind !== 'fold' && l.n != null && l.n >= h.from && l.n <= h.to)
-  if (!rows.length) return null
-  const name = h.path.split('/').pop() ?? h.path
-  return {
-    code: rows.map((l) => l.text).join('\n'),
-    lang: file.lang,
-    label: `${name}, ${h.from === h.to ? `line ${h.from}` : `lines ${h.from} to ${h.to}`}`,
-  }
 }
 
 export function Viewer({

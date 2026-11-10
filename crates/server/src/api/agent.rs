@@ -176,12 +176,18 @@ pub async fn open(
             tracing::warn!(error = %e.message, "couldn't keep what the agent handed over")
         }
     }
-    // Work goes to the browser only with a debrief to go through: to the tab
-    // they have, as its debrief shows on home anyway, or with none, to a tab
-    // of its own. Work with nothing to teach shows on home, where Debrief it
-    // asks for one, and opens nothing.
-    let worth = debrief.as_ref().is_some_and(|d| d.debrief.is_some());
-    let shown = worth && (app.show_in_tab(id) || show(&app, id).await?);
+    // Work goes to the browser only once kelve has a question about it: to
+    // the tab they have, or with none, to a tab of its own. A debrief still
+    // to be written opens nothing yet: its question opens the browser as it's
+    // handed in (`question_of`). With nothing worth asking, kelve says
+    // nothing, and the work is kept on home.
+    let asks = match debrief.as_ref().filter(|d| !d.due).and_then(|d| d.debrief) {
+        Some(d) => crate::teach::handed_over(&app, d)
+            .await
+            .is_ok_and(|p| p.question.is_some()),
+        None => false,
+    };
+    let shown = asks && (app.show_in_tab(id) || show(&app, id).await?);
     // Only kelve's jobs session does kelve's jobs: with none, and some
     // waiting, the agent tells the person how to start one, once a day.
     let waiting = if app.jobs_session_here() {
@@ -327,8 +333,14 @@ pub struct Answered {
     pub debrief: bool,
 }
 
+/// How many times, a quarter of a second apart, the hand-in waits for a
+/// debrief just taken to be kept, before saying whether it has a question.
+const QUESTION_TRIES: u32 = 40;
+
 /// The link to a hand-over's question, when its debrief, just taken, has
-/// one: as the agent gives it to the person.
+/// one: as the agent gives it to the person. The question opens in their
+/// browser now, and not before, so work with nothing worth asking opens
+/// nothing.
 async fn question_of(app: &Shared, kind: &str, key: &str) -> Option<String> {
     if kind != kelve_core::instructions::DEBRIEF {
         return None;
@@ -339,9 +351,37 @@ async fn question_of(app: &Shared, kind: &str, key: &str) -> Option<String> {
         .next()?
         .parse()
         .ok()?;
-    let page = crate::teach::handed_over(app, debrief).await.ok()?;
-    page.question
-        .map(|_| format!("{}/q/{debrief}", app.config.url))
+    // The debrief is kept by the pipeline's own job, which a worker may be
+    // running as the answer comes: its question is there once that's done.
+    let mut page = crate::teach::handed_over(app, debrief).await.ok()?;
+    for _ in 0..QUESTION_TRIES {
+        if !page.writing {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        page = crate::teach::handed_over(app, debrief).await.ok()?;
+    }
+    page.question.as_ref()?;
+    if let Some(opened) = opened_of(app, debrief).await
+        && !app.show_in_tab(opened)
+        && let Err(e) = show(app, opened).await
+    {
+        tracing::warn!(error = %e.message, "couldn't show a hand-over's question");
+    }
+    Some(format!("{}/q/{debrief}", app.config.url))
+}
+
+/// What was handed over for a debrief, as kelve's links name it (`#/o/<id>`).
+async fn opened_of(app: &Shared, debrief: i64) -> Option<i64> {
+    let mut conn = app.db.acquire().await.ok()?;
+    let handover = kelve_store::debriefs::get(&mut conn, debrief)
+        .await
+        .ok()??
+        .handover?;
+    kelve_store::handovers::get(&mut conn, handover)
+        .await
+        .ok()??
+        .opened
 }
 
 /// The most kelve waits, as an answer comes in, for work running then to

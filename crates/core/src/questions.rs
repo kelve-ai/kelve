@@ -206,10 +206,12 @@ pub fn benchmarked(skill: &str) -> bool {
 }
 
 /// What came of a part's check, in a line, as the next hand-over and home
-/// tell it: "Your “Walk folders with walkdir” part held: better on 3 of 4
-/// past tasks." `state` is as the store keeps it, and `verdict` what the
-/// check decided, in the six verdicts, when it did; `note`, what the check
-/// found. None for a part not settled.
+/// tell it, in its verdict's own words, then what showed it: "Your “Walk
+/// folders with walkdir” part: changes what your agent does. With it, your
+/// agent walked folders with walkdir on 3 past tasks." `state` is as the
+/// store keeps it, and `verdict` what the check decided, in the six
+/// verdicts, when it did; `note`, what showed it. None for a part not
+/// settled, and for Not enough yet, which isn't news.
 pub fn result_line(
     heading: &str,
     state: &str,
@@ -217,27 +219,31 @@ pub fn result_line(
     note: &str,
 ) -> Option<String> {
     use crate::views::CheckVerdict;
-    let found = {
+    // A check from before the six verdicts reads as its state.
+    let v = verdict.and_then(CheckVerdict::of).or(match state {
+        "works" => Some(CheckVerdict::Changes),
+        "no_difference" => Some(CheckVerdict::AlreadyDoes),
+        "failed" => Some(CheckVerdict::NotTakenUp),
+        _ => None,
+    })?;
+    if v == CheckVerdict::NotEnough {
+        return None;
+    }
+    let said = {
+        let words = v.words();
+        let mut c = words.chars();
+        c.next()
+            .map(|f| f.to_lowercase().chain(c).collect::<String>())
+            .unwrap_or_default()
+    };
+    let shown = {
         let note = note.trim().trim_end_matches('.');
         let mut c = note.chars();
         c.next()
-            .map(|f| format!(": {}{}", f.to_lowercase(), c.as_str()))
+            .map(|f| format!(" {}{}.", f.to_uppercase(), c.as_str()))
             .unwrap_or_default()
     };
-    let heading = heading.trim();
-    Some(match (verdict.and_then(CheckVerdict::of), state) {
-        (Some(CheckVerdict::NoClearChange), _) => {
-            format!("Your “{heading}” part made no clear change{found}.")
-        }
-        (Some(CheckVerdict::Worse), _) => {
-            format!("Your “{heading}” part made things worse{found}.")
-        }
-        (Some(CheckVerdict::NotEnough), _) => return None,
-        (_, "works") => format!("Your “{heading}” part held{found}."),
-        (_, "no_difference") => format!("Your “{heading}” part changed nothing{found}."),
-        (_, "failed") => format!("Your agent didn’t follow your “{heading}” part{found}."),
-        _ => return None,
-    })
+    Some(format!("Your “{}” part: {said}.{shown}", heading.trim()))
 }
 
 /// Why kelve asks a question under a part.
@@ -497,31 +503,32 @@ mod tests {
     }
 
     #[test]
-    fn what_came_of_a_check_is_one_line() {
+    fn what_came_of_a_check_is_one_line_in_its_verdicts_words() {
         assert_eq!(
             result_line(
                 "Walk folders with walkdir",
                 "works",
-                None,
-                "Better on 3 of 4 past tasks"
+                Some("changes"),
+                "with it, your agent walked folders with walkdir on 3 past tasks"
             )
             .as_deref(),
-            Some("Your “Walk folders with walkdir” part held: better on 3 of 4 past tasks.")
+            Some(
+                "Your “Walk folders with walkdir” part: changes what your agent does. With it, your agent walked folders with walkdir on 3 past tasks."
+            )
         );
         assert_eq!(
             result_line("Walk folders", "no_difference", Some("already_does"), "").as_deref(),
-            Some("Your “Walk folders” part changed nothing.")
+            Some("Your “Walk folders” part: your agent already does this.")
         );
-        assert!(
-            result_line(
-                "Walk folders",
-                "failed",
-                None,
-                "Not followed on 2 of 3 past tasks."
-            )
-            .is_some_and(|l| l.ends_with("not followed on 2 of 3 past tasks."))
+        assert_eq!(
+            result_line("Walk folders", "no_difference", Some("no_clear_change"), "").as_deref(),
+            Some("Your “Walk folders” part: no clear change.")
         );
-        // A part that made things worse wasn't missed: it says what it did.
+        // From before the six verdicts: its state, in a verdict's words.
+        assert_eq!(
+            result_line("Walk folders", "failed", None, "").as_deref(),
+            Some("Your “Walk folders” part: not taken up.")
+        );
         assert_eq!(
             result_line(
                 "Walk folders",
@@ -531,10 +538,20 @@ mod tests {
             )
             .as_deref(),
             Some(
-                "Your “Walk folders” part made things worse: with it, the tests broke on 2 past tasks."
+                "Your “Walk folders” part: makes things worse. With it, the tests broke on 2 past tasks."
             )
         );
+        // Not news: not enough yet, or nothing settled.
+        assert_eq!(
+            result_line("Walk folders", "unchecked", Some("not_enough"), "x"),
+            None
+        );
         assert_eq!(result_line("Walk folders", "running", None, ""), None);
+        // Never "better".
+        for v in crate::views::CheckVerdict::ALL {
+            let l = result_line("A", "works", Some(v.name()), "").unwrap_or_default();
+            assert!(!l.contains("better"), "{l}");
+        }
     }
 
     #[test]

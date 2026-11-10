@@ -506,6 +506,9 @@ pub struct SkillView {
     pub running: Option<CheckRun>,
     /// What's waiting to go in: what contradicts a part, and what wouldn't fit.
     pub waiting: Vec<WaitingPart>,
+    /// Questions from the person's work wait for this skill: going deeper
+    /// in it (`#/teach/<name>`) has one to ask.
+    pub teach: bool,
 }
 
 /// A part waiting for the person's say on the skills page.
@@ -1472,9 +1475,6 @@ pub struct HomeView {
     pub days: Vec<HomeDay>,
     /// Someone new, before their first answer: where their first run is.
     pub first_run: Option<FirstRunView>,
-    /// What came of the latest check of a part, in a line, as the next
-    /// hand-over tells it: Enter opens the part in its skill.
-    pub latest_result: Option<ResultLine>,
 }
 
 /// What home's top line tells.
@@ -1619,7 +1619,6 @@ pub enum TimelineKind {
 #[ts(export)]
 pub enum TimelineAct {
     Undo,
-    DebriefIt,
     Open,
     TryItOn,
     SeeIt,
@@ -1962,38 +1961,6 @@ pub struct FirstSkillView {
     pub run: Option<String>,
 }
 
-/// A kind of work that can be chosen to start with.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct WorkChoice {
-    pub name: String,
-    pub label: String,
-    /// Whether it can earn a verified score.
-    pub verified: bool,
-    /// Whether it's offered before "Something else".
-    pub common: bool,
-}
-
-/// Choosing what the agent gets better at first.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FirstSkillChoice {
-    pub current: Option<String>,
-    /// What the latest work was mostly in, when kelve can tell.
-    pub suggested: Option<String>,
-    pub kinds: Vec<WorkChoice>,
-}
-
-/// The kind of work chosen.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FirstSkillIn {
-    pub work: String,
-}
-
 /// A skill, in what the agent knows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -2120,6 +2087,9 @@ pub struct QuestionPage {
     pub at: Option<Timestamp>,
     /// The agent is still writing its question.
     pub writing: bool,
+    /// The agent stopped before it wrote its question: it can be asked for
+    /// again.
+    pub stopped: bool,
     /// The question, or none: nothing worth asking, or nothing left.
     pub question: Option<QuestionView>,
 }
@@ -2144,9 +2114,12 @@ pub struct AnsweredView {
     pub held: Option<String>,
     /// The one question under it, while it's asked.
     pub ask: Option<PartAskView>,
-    /// Its verdict at its text, in the six verdicts' words, as the skills
-    /// page has it: the same words wherever it's shown. None until one.
+    /// What its latest check found at its text now, in the six verdicts, as
+    /// the skills page's margin shows it.
     pub verdict: Option<PartVerdict>,
+    /// Its skill's check, while it waits or runs: how far, and whether the
+    /// agent went quiet.
+    pub run: Option<CheckRun>,
 }
 
 /// One question under a part (board PartHintsAsk): kelve's, never saved,
@@ -2164,20 +2137,4 @@ pub struct PartAskView {
     /// While there's no draft: an agent is drafting it now; else it waits
     /// for one.
     pub drafting: bool,
-}
-
-/// What came of a check of a part the person answered, in a line, as the
-/// next hand-over and home tell it: "Your “Walk folders with walkdir” part
-/// held: better on 3 of 4 past tasks."
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct ResultLine {
-    /// The skill, as the app addresses it, and the part's key there.
-    pub skill: String,
-    pub key: String,
-    pub heading: String,
-    pub check: PartCheck,
-    pub line: String,
-    pub at: Timestamp,
 }

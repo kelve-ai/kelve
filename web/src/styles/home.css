@@ -84,7 +84,7 @@
   content: ''; position: absolute; left: 16px; top: 24px; bottom: 24px; width: 2px;
   background-image: linear-gradient(var(--key-edge) 50%, transparent 50%); background-size: 2px 6px;
 }
-.hm-row { position: relative; display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 0; border-radius: 12px; animation: hm-in 0.4s ease both; }
+.hm-row { position: relative; display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 0; border-radius: 12px; animation: hm-in 0.25s ease-out both; }
 .hm-row .px-tile { position: relative; z-index: 1; box-shadow: 0 0 0 4px var(--page); }
 .hm-row:hover { background: var(--well-2); }
 .hm-row:hover .px-tile { box-shadow: 0 0 0 4px var(--well-2); }

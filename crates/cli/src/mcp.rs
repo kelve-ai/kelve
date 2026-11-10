@@ -742,7 +742,9 @@ fn home_text(answer: &Value, first: &str) -> String {
         "kelve couldn't open a browser, so it showed a link where it runs. Tell them, in a sentence, to run `kelve open` in a terminal"
     };
     if first.is_empty() {
-        format!("{shown}, and that their first debrief comes when you next hand your work over.")
+        format!(
+            "{shown}, and that kelve asks its first question when you next hand your work over."
+        )
     } else {
         format!("{shown}. {first}")
     }
@@ -753,10 +755,9 @@ fn home_text(answer: &Value, first: &str) -> String {
 /// back (`core::hook::opened_in`).
 fn debrief_text(o: &Value) -> String {
     let id = o["id"].as_i64().unwrap_or_default();
+    // Nothing opens in their browser yet: kelve opens its question once the
+    // debrief is in, if it has one.
     let mut text = crate::open::opened_line(o);
-    if !o["shown"].as_bool().unwrap_or(false) {
-        text.push_str(" kelve wasn't open in their browser, so it opened it there, or showed a link where kelve runs: if they don't see it, they can run `kelve open`.");
-    }
     let reason = o["debrief"]["reason"].as_str().unwrap_or_default();
     if o["debrief"]["again"] == true {
         text.push_str(" It's more on work whose debrief they haven't sent yet: bring that debrief up to date.");

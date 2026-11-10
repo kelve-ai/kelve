@@ -19,7 +19,7 @@ test('kelve’s screens under its header, and every control they’re built from
   await signIn(page)
   // Still, so nothing is read half way through coming in.
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const path of ['', 'debrief/1', 'skills', 'skills/new', 'agent', 'agent/look', 'agent/score/new', 'settings/agent', 'settings/checks', 'settings/reading', 'settings/privacy', 'settings/about', 'welcome']) {
+  for (const path of ['', 'skills', 'skills/new', 'agent', 'agent/look', 'agent/score/new', 'settings/agent', 'settings/checks', 'settings/reading', 'settings/privacy', 'settings/about', 'welcome']) {
     await page.goto(`/#/${path}`)
     await expect(page.locator('main h1, main h2').first()).toBeVisible()
     await scan(page)
@@ -31,9 +31,9 @@ test('kelve’s screens under its header, and every control they’re built from
     await expect(page.getByRole('heading', { level: 1, name: 'Controls' })).toBeVisible()
     await scan(page)
   }
-  // Home, the debrief in each of its states, and the change, light and dark.
+  // Home, the question in its states, and the change, light and dark.
   for (const theme of ['light', 'dark']) {
-    for (const path of ['home', 'home?as=attention', 'debrief/1', 'debrief/1?as=writing', 'debrief/3?as=sent', 'change/1']) {
+    for (const path of ['home', 'home?as=attention', 'q/7', 'q/7?as=part', 'q/7?as=not-enough', 'q/7?as=writing', 'handover/1']) {
       await page.goto(`/?${theme}#/example/${path}${path.includes('?') ? '&' : '?'}theme=${theme}`)
       await expect(page.locator('main h1, main h2').first()).toBeVisible()
       await scan(page)

@@ -2,10 +2,9 @@
 // agent downloads the installer kelve.ai serves and runs it, with no
 // terminal; it installs the newest release, from GitHub, into a home that's
 // never had kelve, and sets it up, connecting Claude Code and adding kelve's
-// hook. Then the agent starts kelve through the connection setup made, the
-// person signs a browser in with the link their own kelve shows, the agent
-// hands its work over and writes its debrief, and the debrief is there to
-// open. No model and no keys: Claude Code's own command makes the
+// hook. Then the agent starts kelve through the connection setup made,
+// hands its work over and writes its debrief, and kelve opens its one
+// question in a browser, signed in with the link their own kelve shows. No model and no keys: Claude Code's own command makes the
 // connection, as it would for them, and a stand-in agent does the rest
 // (mcp.ts). The hosted service is the stand-in, from the release's own
 // source, so it speaks as that release expects.
@@ -41,9 +40,8 @@ const STEPS = [
   'Claude Code’s connection to kelve starts kelve',
   'kelve’s hook runs as Claude Code runs it',
   'The agent hands its work over, and a debrief is due',
-  'A browser signs in with the link this kelve shows',
   'The agent writes its debrief, and kelve takes it',
-  'The debrief arrives in the page they have open',
+  'Its question opens in a browser, signed in with the link this kelve shows',
 ] as const
 
 /** What each step came to, for the run's summary. */
@@ -188,19 +186,8 @@ test('someone new installs kelve from kelve.ai, and their first debrief arrives 
       const opened = await agent!.call('open', { what: 'worktree', path: '.', base: 'main', title, said: line })
       expect(opened.failed, opened.text).toBe(false)
       expect(opened.text, 'kelve didn’t ask for a debrief').toContain('A debrief of this work is due')
+      expect(readFileSync(log, 'utf8'), 'a browser opened before there was a question').not.toMatch(/signin\?token=[\w-]+&opened=/)
       return Number(/giving for: (\d+)/.exec(opened.text)![1])
-    })
-
-    await step('A browser signs in with the link this kelve shows', async () => {
-      // The newest link in their kelve's own log: the one for what was opened.
-      const links = [...readFileSync(log, 'utf8').matchAll(/https?:\/\/\S+\/signin\?token=[\w-]+(?:&opened=\d+)?/g)].map((m) => m[0])
-      const link = links.findLast((l) => l.endsWith(`&opened=${id}`)) ?? links.at(-1)
-      expect(link, `kelve showed no link to sign in with: see ${log}`).toBeDefined()
-      await page.goto(link!)
-      // To the debrief that's on its way.
-      await expect(page, 'the link didn’t lead to the debrief on its way').toHaveURL(/#\/debrief\/\d+$/)
-      const origin = new URL(page.url()).origin
-      expect((await page.request.get(`${origin}/api/settings`)).ok(), 'the browser isn’t signed in').toBe(true)
     })
 
     await step('The agent writes its debrief, and kelve takes it', async () => {
@@ -217,12 +204,18 @@ test('someone new installs kelve from kelve.ai, and their first debrief arrives 
       expect(taken.text, `kelve didn’t take the debrief: ${taken.text}`).toMatch(/^Taken/)
     })
 
-    await step('The debrief arrives in the page they have open', async () => {
-      await expect(page, 'the page isn’t the debrief').toHaveURL(/#\/debrief\/\d+$/)
-      await expect(page.getByRole('heading', { level: 1, name: title }), 'the page isn’t this debrief').toBeVisible()
-      // Written, not still on its way: the first thing to go through, to write on, beside the code.
-      await expect(page.getByRole('textbox', { name: /Your notes on/ }).first(), 'the debrief didn’t arrive in the page').toBeVisible()
-      await expect(page.getByRole('complementary', { name: 'The code' }), 'the debrief has no code beside it').toBeVisible()
+    await step('Its question opens in a browser, signed in with the link this kelve shows', async () => {
+      // The newest link in their kelve's own log: the one for what was opened,
+      // shown once its debrief had a question.
+      const links = [...readFileSync(log, 'utf8').matchAll(/https?:\/\/\S+\/signin\?token=[\w-]+(?:&opened=\d+)?/g)].map((m) => m[0])
+      const link = links.findLast((l) => l.endsWith(`&opened=${id}`))
+      expect(link, `kelve showed no link to its question: see ${log}`).toBeDefined()
+      await page.goto(link!)
+      await expect(page, 'the link didn’t lead to its question').toHaveURL(/#\/q\/\d+$/)
+      const origin = new URL(page.url()).origin
+      expect((await page.request.get(`${origin}/api/settings`)).ok(), 'the browser isn’t signed in').toBe(true)
+      // One question about how the agent went about it, with its draft.
+      await expect(page.locator('.qp-qq'), 'there’s no question on the page').toBeVisible()
     })
   } finally {
     summary()

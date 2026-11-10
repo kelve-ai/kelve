@@ -119,7 +119,9 @@ test('a skill is edited in place and saved as you type, and a part that changed 
 
   sql(`update parts set state = 'no_difference', note = 'The same on both past tasks, with or without it' where key = 'never unwrap outside tests' and skill = (select id from skills where name = ${q(name)})`)
   await page.reload()
-  await expect(note(page, 'Never unwrap outside tests')).toContainText('Changed nothing')
+  // A finding, in the verdict's own words: the same on the question page.
+  await expect(note(page, 'Never unwrap outside tests')).toContainText('Your agent already does this')
+  await expect(note(page, 'Never unwrap outside tests').locator('.sk-st.finding')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Keep it anyway' })).toHaveCount(0)
 
@@ -139,13 +141,14 @@ test('a skill is edited in place and saved as you type, and a part that changed 
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'What it’s for' })).toHaveValue(`How Sam wants Style done. Use when doing Style.`)
 
-  // One Check, for the skill, with no dialog: it checks its parts again,
+  // One Check, named for the skill, never a count, with no dialog: it checks its parts again,
   // or, while they're being checked, there's that check to stop.
+  await expect(page.getByRole('button', { name: /Check \d+ new parts/ })).toHaveCount(0)
   const check = page.getByRole('button', { name: 'Check Style, mostly' })
   await expect(check.or(page.getByRole('button', { name: 'Stop the check' }))).toBeVisible()
   if (await check.isVisible()) {
     await check.click()
-    await expect(page.getByRole('status').filter({ hasText: /Asked\. Your agent checks it|no past work to check it on yet/ })).toBeVisible()
+    await expect(page.locator('.sk-running').or(page.getByRole('status').filter({ hasText: /past work|runs/ }))).toBeVisible()
   }
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })

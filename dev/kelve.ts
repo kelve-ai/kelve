@@ -19,7 +19,7 @@
 //   bun dev/kelve.ts down            stops all of it
 //   bun dev/kelve.ts story           the example's agent plays the whole story, through the real MCP
 //                                    and hook paths, while you play the person: watch home, the
-//                                    debrief, skills and Your agent fill up
+//                                    question, skills and Your agent fill up
 //   bun dev/kelve.ts agent           the example's agent hands its change over, and does every job
 //        --live                      print each call as it makes it
 //   bun dev/kelve.ts moment <json>   one of Claude Code's hook events, as kelve's hook gets it
@@ -594,7 +594,7 @@ async function up() {
     ...costs,
     '',
     'Try first:',
-    '  bun dev/kelve.ts story     the example’s agent plays the whole story while you watch home, the debrief, skills and Your agent',
+    '  bun dev/kelve.ts story     the example’s agent plays the whole story while you watch home, the question, skills and Your agent',
     '  bun dev/kelve.ts hosted skills, then Your agent, Get a verified score: sign in as a local person, and run it',
     '  bun dev/kelve.ts status    what’s running;  bun dev/kelve.ts down  stops it all, as Ctrl C does here',
     '',
@@ -796,7 +796,7 @@ async function newcomer() {
     '',
     '  > Open kelve.',
     '',
-    'Your first debrief comes when it next hands over work.',
+    'kelve asks its first question when it next hands over work.',
     '',
     `Their kelve runs on 4690, beside a stand-in hosted service on 4691 where they've no account yet. Logs: .sandbox/newcomer-graph.log, and kelve's in ${join(them, 'data')}.`,
     'Ctrl C stops the installer’s server and the hosted service; stop their kelve with `kelve stop` in that shell.',
@@ -854,7 +854,7 @@ async function agent() {
   const opened = await agentCall<{ title: string }>('/api/agent/open', { ...caller, what: 'change', path: ledger, commit: git(ledger, 'rev-parse', 'HEAD'), said: c.said, title: c.title, debrief: true })
   say(`Handed over ${opened.title}.`)
   const done = await work(live)
-  say(`Did ${done} of kelve’s jobs. Its debrief is on home.`)
+  say(`Did ${done} of kelve’s jobs. Its question, if it has one, is on home.`)
 }
 
 /** A browser's session, signed in with a link, for asking kelve what a person would. */
@@ -885,12 +885,11 @@ function person(cookie: string) {
  * The whole story, as it goes for someone using kelve: the example's agent,
  * through `kelve mcp` and kelve's hook as Claude Code runs them, makes the
  * ledger's change while they talk to it, and hands it over; kelve asks it
- * for the debrief, and it writes it. Then the person, through the app's own
- * calls, has one of its choices looked into, an idea explained, and teaches
- * it something, and sends it; the agent answers each, and places what they
- * taught in their skills.
- * They check a part, which the agent does by redoing past work with and
- * without it, and ask it to draw a hat. Jobs go through the calls `kelve
+ * for the debrief, and it writes it. The person keeps the work. Then,
+ * through the app's own calls, they answer kelve's one question with the
+ * agent's draft, which becomes a part of a skill; its check starts by
+ * itself, and the agent does it by redoing past work with and without it.
+ * One more is offered, and they ask it to draw a hat. Jobs go through the calls `kelve
  * mcp`'s next_job and hand_in make, since the example's agent reads their
  * material as data; everything else is the agent's own tools and hook.
  */
@@ -933,55 +932,33 @@ async function story() {
 
   const me = person(await session())
   const homeView = await me.get<unknown>('/api/home')
-  const id = Math.max(0, ...[...JSON.stringify(homeView).matchAll(/debrief\/(\d+)/g)].map((m) => Number(m[1])))
-  if (!id) throw new Error('No debrief came to home: see .sandbox/kelve.log')
-  type Choice = { n: number; title: string; restsOn: string[]; question: string; teaching: { key: string } | null }
-  let d = await me.get<{ title: string; approach: Choice[] }>(`/api/debriefs/${id}`)
-  say(`  The debrief, “${d.title}”: ${d.approach.length} choices.`)
+  const id = Math.max(0, ...[...JSON.stringify(homeView).matchAll(/q\/(\d+)/g)].map((m) => Number(m[1])))
+  if (!id) throw new Error('No hand-over came to home: see .sandbox/kelve.log')
 
-  step('You go through how it went about it: ask about one, have an idea explained, and teach it something.')
-  const how = d.approach[0]
-  if (how) {
-    await me.post(`/api/debriefs/${id}/look`, { n: how.n, question: 'Is it worth it for one bank, or does the retry alone do?' })
-    say(`  Asked: “${how.title}”.`)
-  }
-  const idea = how?.restsOn[0]
-  if (idea) {
-    await me.post(`/api/debriefs/${id}/explain`, { idea })
-    say(`  Explain: ${idea}.`)
-  }
-  const done = await work(live)
-  say(`  Your agent looked into it and explained it: ${jobs(done)}.`)
-  if (how?.teaching) {
-    await me.post(`/api/debriefs/${id}/teach`, { key: how.teaching.key, words: 'Keep the code that talks to a bank in **one place**, so one change covers every retry.', taught: true, target: null })
-    say(`  Taught your agent, from “${how.title}”.`)
-  }
-  await me.post(`/api/debriefs/${id}/reach`, { reached: d.approach.length })
-  d = await me.post(`/api/debriefs/${id}/send`, {})
-  say('  Sent to your agent.')
-
-  step('Your agent places what you taught in your skills.')
-  say(`  ${jobs(await work(live))}.`)
-  // You keep the work: commit it. kelve doesn't keep past work for checks
-  // by itself yet, so this keeps it as one, as the end-to-end tests do.
+  // You keep the work: commit it. kelve keeps it as past work to check
+  // skills on, as the end-to-end tests do, before the answer's check starts.
   const start = git(ledger, 'rev-parse', 'HEAD')
   git(ledger, 'add', '-A')
   git(ledger, 'commit', '-q', '-m', c.commit)
   pastTask(prompt, start, git(ledger, 'rev-parse', 'HEAD'))
   say('  You keep the work: it’s committed, and kept as past work to check skills on.')
-  type Skill = { id: string; name: string; sections: Array<{ parts: Array<{ key: string; heading: string; check: string }> }> }
-  const skills = await me.get<{ like: Array<{ id: string; name: string }>; doing: Array<{ id: string; name: string }>; project: Array<{ id: string; name: string }> }>('/api/skills')
-  const all = [...skills.like, ...skills.doing, ...skills.project]
-  say(`  Your skills: ${all.map((s) => s.name).join(', ') || 'none yet'}.`)
 
-  const withParts = await Promise.all(all.map((s) => me.get<Skill>(`/api/skills/${encodeURIComponent(s.id)}`)))
-  // A part not checked yet: a sandbox kept from before may have checked the rest.
-  const part = withParts.flatMap((s) => s.sections.flatMap((x) => x.parts.map((p) => ({ skill: s, p })))).find(({ p }) => p.check === 'notChecked')
-  if (part) {
-    step(`You check a part, “${part.p.heading}”: your agent redoes past work with it and without.`)
-    await me.post(`/api/skills/${encodeURIComponent(part.skill.id)}/check`, { keys: [part.p.key] })
+  type Question = { debrief: number; key: string; question: string; draft: string; skill: { title: string } }
+  type Part = { heading: string; file: string; held: string | null; ask: { question: string } | null }
+  const page = await me.get<{ question: Question | null }>(`/api/q/${id}`)
+  const q = page.question
+  if (q) {
+    step(`kelve asks you one question about how it went about it: “${q.question}”`)
+    say(`  Its draft of your answer: “${q.draft}”`)
+    const part = await me.post<Part>('/api/teach/answer', { debrief: q.debrief, key: q.key, answer: q.draft })
+    say(`  Tab takes it, and ↵: a part of ${q.skill.title}, “${part.heading}”, in ${part.file}.`)
+    if (part.ask) say(`  kelve asks one more thing under it: “${part.ask.question}”`)
+    else say(part.held ? `  Its check can’t start: ${part.held}` : '  Its check starts by itself.')
+    step('Your agent checks the part, redoing past work with it and without.')
     say(`  ${jobs(await work(live))}.`)
-  } else say('', 'Every part is checked already, from an earlier run, so none is checked again.')
+    const next = await me.post<{ question: Question | null }>('/api/teach/next', { skill: null, not: [{ debrief: q.debrief, key: q.key }] })
+    say(next.question ? `  One more waits, if you want it: “${next.question.question}”` : '  Nothing else waits to be asked.')
+  } else say('', 'Nothing in this work was worth a question, so kelve asked nothing.')
 
   step('You ask your agent to draw a party hat for its look.')
   await me.post('/api/character/draw', { asked: 'a party hat' })
@@ -992,7 +969,7 @@ async function story() {
     '',
     'That’s the story. Look at it in kelve:',
     `  home         ${env.KELVE_URL}/#/`,
-    `  the debrief  ${env.KELVE_URL}/#/debrief/${id}`,
+    `  the question ${env.KELVE_URL}/#/q/${id}`,
     `  skills       ${env.KELVE_URL}/#/skills`,
     `  your agent   ${env.KELVE_URL}/#/agent`,
   )
@@ -1217,7 +1194,7 @@ switch (command) {
       'with this environment:',
       ...Object.entries(env).map(([k, v]) => `  ${k}=${v}`),
       '',
-      'Then ask it: Open kelve. Your first debrief comes when it next hands over work.',
+      'Then ask it: Open kelve. kelve asks its first question when it next hands over work.',
     )
     break
   case 'hosted':

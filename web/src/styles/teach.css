@@ -81,15 +81,18 @@ a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); 
 @keyframes qp-lit { from { background: var(--accent-tint); box-shadow: 0 0 0 6px var(--accent-tint); } to { background: transparent; box-shadow: 0 0 0 6px transparent; } }
 
 /* How its check stands: the state's dot, and what's happening. */
-.qp-st { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font-size: 15px; line-height: 23px; color: var(--quiet); }
+.qp-st { display: flex; align-items: flex-start; gap: 10px; margin: 6px 0 0; font-size: 15px; line-height: 23px; color: var(--quiet); }
+/* The dot sits on the first line, however many the status takes. */
+.qp-st .sd { margin-top: 7.5px; }
 .qp-st span { min-width: 0; }
 .sd { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
-.sd.taught { box-shadow: inset 0 0 0 2px var(--state-unchecked); }
+.sd.unchecked { box-shadow: inset 0 0 0 2px var(--state-unchecked); }
 .sd.checking { background: var(--state-checking); animation: qp-pulse 1.6s ease-in-out infinite; }
 .sd.waiting { box-shadow: inset 0 0 0 2px var(--state-waiting); }
 .sd.holds { background: var(--state-holds); }
 .sd.not { background: var(--state-not); }
-.sd.flat { background: var(--state-unchecked); }
+/* A finding, never a mark against you: grey. */
+.sd.finding { background: var(--state-unchecked); }
 @keyframes qp-pulse { 50% { opacity: 0.25; } }
 
 /* One question under a part, kelve's, and its answer, the part's next paragraph. */
@@ -107,6 +110,8 @@ a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); 
 
 /* One quiet offer: the next question, never a list. */
 .qp-more { margin: 46px 0 0; font-size: 18px; color: var(--quiet); }
+/* Under a line that says there's nothing to ask: the way on, at the One more line's size. */
+.qp-none p.qp-more { margin-top: 14px; font-size: 18px; line-height: 26px; }
 .qp-more button, .qp-more a { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 8px; color: var(--quiet); border-radius: 6px; }
 .qp-more b { color: var(--ink); font-weight: 650; }
 .qp-more button:focus-visible, .qp-more a:focus-visible { outline: 2px solid var(--key-edge-2); outline-offset: 4px; }

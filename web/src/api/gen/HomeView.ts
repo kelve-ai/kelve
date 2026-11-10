@@ -4,7 +4,6 @@ import type { FirstRunView } from "./FirstRunView";
 import type { HomeDay } from "./HomeDay";
 import type { HomeNext } from "./HomeNext";
 import type { HomeState } from "./HomeState";
-import type { ResultLine } from "./ResultLine";
 import type { SkillTrack } from "./SkillTrack";
 
 /**
@@ -39,9 +38,4 @@ also: Array<string>, days: Array<HomeDay>,
 /**
  * Someone new, before their first answer: where their first run is.
  */
-firstRun: FirstRunView | null, 
-/**
- * What came of the latest check of a part, in a line, as the next
- * hand-over tells it: Enter opens the part in its skill.
- */
-latestResult: ResultLine | null, };
+firstRun: FirstRunView | null, };

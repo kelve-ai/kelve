@@ -1,8 +1,8 @@
 // kelve's jobs session: a session of their agent the person leaves open runs
 // `kelve wait`, which ends when one of kelve's jobs is waiting, as something
-// the person asks for in the browser, saying how to do it; the session takes
-// it as one doing jobs as they come. Its own kelve, so no other test's jobs
-// wake it.
+// the person does in the browser asks for one, saying how to do it; the
+// session takes it as one doing jobs as they come. Its own kelve, so no other
+// test's jobs wake it.
 
 import { spawn } from 'node:child_process'
 import { expect, test } from '@playwright/test'
@@ -13,7 +13,7 @@ import { secret, signIn, world } from '../world'
 
 const caller = { agent: 'claude-code', model: 'stand-in', plan: 'pro', asTheyCome: true }
 
-test('kelve wait ends when you ask in the browser, the page says it starts in a moment, and the agent left open does it', async ({ page, browserName }) => {
+test('kelve wait ends when an answer asks your agent for something, the page says so, and the agent left open does it', async ({ page, browserName }) => {
   const port = Number(process.env.E2E_WAIT_PORT ?? 4683) + (browserName === 'webkit' ? 2 : 0)
   const fresh = await startKelve(port, world().graph, { log: `e2e/.wait-${browserName}.log` })
   const call = async <T>(path: string, body: unknown): Promise<T> => {
@@ -50,16 +50,16 @@ test('kelve wait ends when you ask in the browser, the page says it starts in a 
     void ended.then(() => { over = true })
 
     await signIn(page, fresh)
-    await page.goto(`${fresh.base}/#/debrief/${id}`)
-    const notes = page.locator('.st.now').getByRole('textbox', { name: /Your notes on/ })
-    await expect(notes).toBeFocused()
+    await page.goto(`${fresh.base}/#/q/${id}`)
+    const answer = page.locator('.qp-a').last().getByRole('textbox')
+    await expect(answer).toBeFocused()
     await page.waitForTimeout(3_000)
     expect(over, 'kelve wait ended with nothing asked').toBe(false)
-    await page.keyboard.type('? when does a crate pay')
+    // An answer left hanging: kelve asks one question under the part, and your agent drafts its answer.
+    await page.keyboard.type('A crate once two callers need it, because')
     await page.keyboard.press('Enter')
-    // An agent is waiting for kelve's jobs, so the page says it starts in a moment, and asks nothing of you.
-    await expect(page.locator('.st.now').getByText('I’ll look into this in a moment: I’m doing kelve’s jobs as they come.')).toBeVisible()
-    await expect(page.locator('.st.now').getByText('To start now')).toHaveCount(0)
+    await expect(page.locator('.qp-uq')).toBeVisible()
+    await expect(page.locator('.qp-coming')).toBeVisible()
 
     // It ends, saying how many and how to do them; the agent does it.
     expect(await ended).toBe(0)
@@ -67,9 +67,10 @@ test('kelve wait ends when you ask in the browser, the page says it starts in a 
     expect(said).toContain('next_job, giving asTheyCome: true')
     expect(said).toContain('then run kelve wait again.')
     const job = await doNext()
-    expect(job?.kind).toBe('research')
-    // What it found lands in the page, in place of the line saying it would look.
-    await expect(page.locator('.st.now').getByText('I’ll look into this in a moment: I’m doing kelve’s jobs as they come.')).toHaveCount(0, { timeout: 10_000 })
+    expect(job?.kind).toBe('question')
+    // Its draft lands in the page, in place of the line saying it's coming.
+    await expect(page.locator('.qp-coming')).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.locator('.qp-draft')).toBeVisible()
   } finally {
     wait?.kill()
     fresh.stop()

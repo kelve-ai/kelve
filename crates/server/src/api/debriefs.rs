@@ -1,10 +1,11 @@
-//! Home, debriefs and their changes, for the person signed in on this
-//! browser (`Me`) only: their agent reaches debriefs through its jobs.
+//! Home, the first run, and the change handed over for a question, for the
+//! person signed in on this browser (`Me`) only: their agent reaches
+//! debriefs through its jobs.
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use kelve_core::views::{
-    CodeFound, CodePlaces, DebriefChangeView, DebriefDiffView, DebriefView, HomeView,
+    CodeFound, CodePlaces, DebriefChangeView, DebriefDiffView, HomeView, QuestionPage,
 };
 use serde::{Deserialize, Serialize};
 
@@ -43,188 +44,15 @@ pub async fn first_run(
     Ok(Json(crate::first_run::view(&app).await?))
 }
 
-pub async fn one(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-) -> ApiResult<Json<DebriefView>> {
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-/// What the person is teaching their agent from one place in a debrief.
-#[derive(Debug, Deserialize)]
-pub struct TeachIn {
-    pub key: String,
-    pub words: String,
-    #[serde(default)]
-    pub taught: bool,
-    #[serde(default)]
-    pub target: Option<String>,
-}
-
-pub async fn teach(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(t): Json<TeachIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::teach(&app, id, &t.key, &t.words, t.taught, t.target.as_deref()).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-/// Taking back what was taught, from a debrief that's been sent.
-#[derive(Debug, Deserialize)]
-pub struct TakeBackIn {
-    pub key: String,
-}
-
-pub async fn take_back(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(t): Json<TakeBackIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::take_back(&app, id, &t.key).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-/// Leaving something kelve caught, for now, or taking that back.
-#[derive(Debug, Deserialize)]
-pub struct LeaveIn {
-    pub candidate: i64,
-    pub left: bool,
-}
-
-pub async fn leave(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(l): Json<LeaveIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::leave(&app, id, l.candidate, l.left).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-/// How far the person has got through a debrief.
-#[derive(Debug, Deserialize)]
-pub struct ReachIn {
-    pub reached: u32,
-}
-
-pub async fn reach(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(r): Json<ReachIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::reach(&app, id, r.reached).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-/// Look into a choice: the person's question for their agent.
-#[derive(Debug, Deserialize)]
-pub struct LookIn {
-    pub n: u32,
-    pub question: String,
-}
-
-pub async fn look_into(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(l): Json<LookIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::look_into(&app, id, l.n, &l.question).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-/// An idea the work rests on, by name.
-#[derive(Debug, Deserialize)]
-pub struct IdeaIn {
-    pub idea: String,
-}
-
-pub async fn explain(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(i): Json<IdeaIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::explain(&app, id, &i.idea).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-pub async fn know(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(i): Json<IdeaIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::know(&app, &i.idea).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-pub async fn send(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-) -> ApiResult<Json<DebriefView>> {
-    Ok(Json(debriefs::send(&app, id).await?))
-}
-
-/// Saying which question.
-#[derive(Debug, Deserialize)]
-pub struct ForgetIn {
-    pub n: u32,
-    pub research: i64,
-}
-
-pub async fn forget_question(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(i): Json<ForgetIn>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::forget_question(&app, id, i.n, i.research).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
-/// What's written about a choice.
-#[derive(Debug, Deserialize)]
-pub struct NotesIn {
-    pub title: String,
-    pub markdown: String,
-    /// The research the page has put in these notes, by id.
-    #[serde(default)]
-    pub placed: Vec<i64>,
-}
-
-pub async fn keep_notes(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-    Json(i): Json<NotesIn>,
-) -> ApiResult<Json<()>> {
-    debriefs::keep_notes(&app, id, &i.title, &i.markdown, &i.placed).await?;
-    Ok(Json(()))
-}
-
-pub async fn ask_how(
-    State(app): State<Shared>,
-    _me: Me,
-    UrlPath(id): UrlPath<i64>,
-) -> ApiResult<Json<DebriefView>> {
-    debriefs::ask_how(&app, id).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
-}
-
+/// The agent stopped before it wrote its question: it's asked for again,
+/// and the question page waits for it.
 pub async fn again(
     State(app): State<Shared>,
     _me: Me,
     UrlPath(id): UrlPath<i64>,
-) -> ApiResult<Json<DebriefView>> {
+) -> ApiResult<Json<QuestionPage>> {
     debriefs::again(&app, id).await?;
-    Ok(Json(debriefs::view(&app, id).await?))
+    Ok(Json(crate::teach::handed_over(&app, id).await?))
 }
 
 /// The debrief asked for, of work too small for one.

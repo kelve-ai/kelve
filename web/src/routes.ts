@@ -1,9 +1,8 @@
 // kelve's screens, by their address after `#/`:
 //   (nothing)                   home
-//   debrief/<id>                a debrief
 //   teach/<skill>               going deeper in a skill: its pile, a question at a time
 //   q/<debrief>                 the one question at a hand-over
-//   change/<id>                 a debrief's change, file by file
+//   change/<id>                 work handed over with a debrief: its question
 //   handover/<id>               work handed over with no debrief, file by file
 //   skills, skills/<name>       your skills, and one of them
 //   skills/new                  writing a new one
@@ -11,20 +10,18 @@
 //   agent                       your agent
 //   agent/look                  changing how it looks
 //   agent/address               choosing your page's address on kelve.ai
-//   agent/first                 choosing what your agent gets better at first, or next
 //   agent/score/new             getting a verified score
 //   agent/score/<id>            a verified score
 //   settings/<section>          settings: agent, account, checks, reading, privacy, about
 //   welcome                     meeting your agent, once its first part holds
 //   first-run                   the first question, or what kelve needs for one
-// Work your agent handed over (#/o/<id>) is App's own: it leads to its debrief or handover.
+// Work your agent handed over (#/o/<id>) is App's own: it leads to its question, or the change file by file.
 
 export const SECTIONS = ['agent', 'account', 'checks', 'reading', 'privacy', 'about'] as const
 export type Section = (typeof SECTIONS)[number]
 
 export type Route =
   | { screen: 'home' }
-  | { screen: 'debrief'; id: string }
   | { screen: 'teach'; skill: string }
   | { screen: 'question'; id: string }
   | { screen: 'change'; id: string }
@@ -33,7 +30,6 @@ export type Route =
   | { screen: 'skill'; name: string }
   | { screen: 'skill-new' }
   | { screen: 'skill-suggested'; id: string }
-  | { screen: 'first' }
   | { screen: 'agent' }
   | { screen: 'look' }
   | { screen: 'address' }
@@ -48,7 +44,6 @@ export function routeOf(parts: string[]): Route | null {
   const [a = '', b, c, d] = parts
   const none = (...rest: Array<string | undefined>) => rest.every((p) => p === undefined || p === '')
   if ((a === '' || a === 'home') && none(b)) return { screen: 'home' }
-  if (a === 'debrief' && b && none(c)) return { screen: 'debrief', id: b }
   if (a === 'teach' && b && none(c)) return { screen: 'teach', skill: b }
   if (a === 'q' && b && none(c)) return { screen: 'question', id: b }
   if (a === 'change' && b && none(c)) return { screen: 'change', id: b }
@@ -60,7 +55,6 @@ export function routeOf(parts: string[]): Route | null {
   if (a === 'agent' && none(b)) return { screen: 'agent' }
   if (a === 'agent' && b === 'look' && none(c)) return { screen: 'look' }
   if (a === 'agent' && b === 'address' && none(c)) return { screen: 'address' }
-  if (a === 'agent' && b === 'first' && none(c)) return { screen: 'first' }
   if (a === 'agent' && b === 'score' && c === 'new' && none(d)) return { screen: 'score-new' }
   if (a === 'agent' && b === 'score' && c && none(d)) return { screen: 'score', id: c }
   if (a === 'settings' && none(b)) return { screen: 'settings', section: 'agent' }
@@ -83,7 +77,6 @@ export function hrefOf(path: string, example?: boolean): string {
 export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' | null {
   switch (route.screen) {
     case 'home':
-    case 'debrief':
     case 'teach':
     case 'question':
     case 'change':
@@ -97,7 +90,6 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
     case 'agent':
     case 'look':
     case 'address':
-    case 'first':
     case 'score-new':
     case 'score':
       return 'agent'
@@ -115,5 +107,5 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
  * around, have the header at the top, scrolling away with the page.
  */
 export function isFocus(route: Route): boolean {
-  return ['debrief', 'teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen)
+  return ['teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen)
 }

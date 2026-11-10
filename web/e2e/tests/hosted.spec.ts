@@ -171,7 +171,7 @@ test('three parts hold, then a verified run from what pays and the model, to a s
   await expect(page.getByRole('link', { name: /\/@sam$/ })).toHaveCount(0)
   // Both runs on home's timeline: a score as its gain, one with none clear as the run.
   await page.goto('/#/')
-  await expect(page.getByRole('region', { name: 'What happened' }).getByText(/^(Verified score for Rust: \+\d+% over the same model without your skill|A verified run on Rust tasks, on (Opus 5\.5|Sonnet 5\.6))/)).toHaveCount(2)
+  await expect(page.getByRole('region', { name: 'What happened' }).getByText(/^(Verified score for Rust: \+\d+%, |A verified run on Rust tasks, on (Opus 5\.5|Sonnet 5\.6))/)).toHaveCount(2)
 
   // The account in settings: the key kept, then forgotten; then the account deleted.
   await page.goto('/#/settings/account')

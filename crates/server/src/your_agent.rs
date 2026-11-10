@@ -26,8 +26,8 @@ use kelve_core::skills::{SkillKind, WorkKind};
 use kelve_core::time::Timestamp;
 use kelve_core::views::{
     AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, ConnectedAgent, DrawIn,
-    DrawingState, DrawingView, FirstSkillChoice, FirstSkillIn, FirstSkillView, KnowsRow, MadeView,
-    PartCheck, ServerEvent, SkillTrack, YourAgentView,
+    DrawingState, DrawingView, FirstSkillView, KnowsRow, MadeView, PartCheck, ServerEvent,
+    SkillTrack, YourAgentView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -905,49 +905,6 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
         run: scored.map(|(id, _)| id),
         work,
     }))
-}
-
-/// What can be chosen to start with, what was chosen, and what the latest
-/// work was mostly in.
-pub async fn first_choice(app: &Shared) -> ApiResult<FirstSkillChoice> {
-    let mut conn = app.db.acquire().await?;
-    let mut suggested = None;
-    if let Some(h) = kelve_store::home::last_handover(&mut conn).await? {
-        let mut count: BTreeMap<WorkKind, usize> = BTreeMap::new();
-        for f in kelve_store::handovers::files(&mut conn, h).await? {
-            if let Some(kind) = kelve_core::skills::work::kind_of(&f.path) {
-                *count.entry(kind).or_default() += 1;
-            }
-        }
-        suggested = count
-            .into_iter()
-            .filter(|(k, _)| first_skill::choosable(k.name()))
-            .max_by_key(|(k, n)| (*n, std::cmp::Reverse(*k)))
-            .map(|(k, _)| k.name().to_string());
-    }
-    Ok(FirstSkillChoice {
-        current: app.settings().first_skill.clone(),
-        suggested,
-        kinds: first_skill::choices(),
-    })
-}
-
-/// Chooses what the agent gets better at first, or chooses it again: proof
-/// counts from now, and what it knows stays.
-pub async fn choose_first(app: &Shared, change: FirstSkillIn) -> ApiResult<FirstSkillChoice> {
-    if !first_skill::choosable(&change.work) {
-        return Err(ApiError::bad_request(
-            "kelve doesn't know that kind of work. Reload the page, and try again.",
-        ));
-    }
-    app.update_settings(|s| {
-        s.first_skill = Some(change.work);
-        s.first_since = chrono::Utc::now().timestamp_millis();
-        Ok(())
-    })
-    .await?;
-    app.publish(ServerEvent::Settings);
-    first_choice(app).await
 }
 
 /// The Your agent page: its character, and what it knows. Verified scores
