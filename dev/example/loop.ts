@@ -305,14 +305,17 @@ export function signal(job: LoopJob) {
 }
 
 /** A run's spec, as `kelve check prepare` gives it. */
-export type RunSpec = { run: string; work: string; skills?: { installed: string }; task: { prompt?: string }; outputs: { transcript?: string; guards?: string; answer?: string } }
+export type RunSpec = { run: string; work: string; home?: string; task: { prompt?: string }; outputs: { transcript?: string; guards?: string; answer?: string } }
 
 /**
  * Starts a check's runs, as the jobs session would each as its own agent,
  * headless: here, the stand-in "runs" each by writing, in the run's copy, a
- * comment for every part of the skills installed in the run's home, so a
- * run with the part follows it and one without doesn't. Then its
- * transcript, and how its build and tests went. What to hand in.
+ * comment for every part of the skills it reads in the copy's own skills
+ * folder (`.claude/skills`), where kelve adds the part to the run with it
+ * alone, so a run with the part follows it and one without doesn't. Both
+ * runs are the person's own agent, whose skills hold the part back while
+ * it's checked; the stand-in has none of its own. Then its transcript, and
+ * how its build and tests went. What to hand in.
  */
 export async function runs(specs: RunSpec[]) {
   const { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } = await import('node:fs')
@@ -320,9 +323,9 @@ export async function runs(specs: RunSpec[]) {
   const out = []
   for (const s of specs) {
     const headings: string[] = []
-    const installed = s.skills?.installed ?? ''
-    for (const name of existsSync(installed) ? readdirSync(installed) : []) {
-      const file = join(installed, name, 'SKILL.md')
+    const project = join(s.work, '.claude', 'skills')
+    for (const name of existsSync(project) ? readdirSync(project) : []) {
+      const file = join(project, name, 'SKILL.md')
       if (!existsSync(file)) continue
       for (const line of readFileSync(file, 'utf8').split('\n')) if (line.startsWith('### ')) headings.push(line.slice(4).trim())
     }

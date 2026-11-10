@@ -193,8 +193,9 @@ test('new parts are checked on past work unasked, as your agent redoes it with e
     'Checking “Comment what the code is for” on past work',
     'Checking “Keep functions short” on past work',
   ]))
-  // Each run was prepared by kelve, and "run" by the stand-in from the skill
-  // installed in its own home: with the part, it follows it; without, it doesn't.
+  // Each run was prepared by kelve, and "run" by the stand-in from the skills
+  // in its copy of the project, where only the run with the part has it:
+  // with the part, it follows it; without, it doesn't.
   await expect(note(page, 'Keep functions short')).toContainText('Changes what your agent does')
   await expect(note(page, 'Keep functions short')).toContainText(/on 4 of 4 past tasks/)
   await expect(note(page, 'Comment what the code is for')).toContainText('Changes what your agent does')

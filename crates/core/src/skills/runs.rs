@@ -2,20 +2,31 @@
 //! each, close to Harbor's task format (an instruction, an environment, and
 //! what comes back), and how kelve reads what comes back.
 //!
-//! kelve never starts an agent. It prepares each run in its own folder: a
-//! fresh copy of the commit the task started from, with no history; a
-//! temporary home for the agent's config, so no global skills, memory or
-//! hook reach it; the person's skills installed in that home the way the
-//! agent reads them, the same in both runs but for the part; and the
+//! kelve never starts an agent. Both runs of a pair are the person's own
+//! agent as it is: their home, sign-in, settings, other skills and
+//! instruction files, the same in both. What makes them a pair is the part
+//! alone. While a part is checked it's held back from everything sent to the
+//! agent (`server::skill_checks::held`), so their own skills don't carry it
+//! in either run; and only the run with it gets it, in its own copy of the
+//! project, through the agent's project skills folder, or, for an agent with
+//! none, as a section of the copy's `AGENTS.md` (`addition`). Each run is a
+//! fresh copy of the commit the task started from, with no history, and the
 //! request, cleaned. The person's agent (kelve's jobs session) starts each
 //! run headless, as its own agent, with the command here, and kelve reads
 //! the folder, the transcript and what the agent says of the build and the
 //! tests (research/checks-review-method.md, §5 and §7).
+//!
+//! Only when the agent's own set-up would carry the part in both runs, as a
+//! copy of it kelve can't hold back, does a check fall back to a temporary
+//! home for the agent's settings, with the person's skills as they're sent
+//! installed there and a sign-in from the environment, or, for Claude Code,
+//! the token kelve keeps for it. Said plainly, as the check's `apart`.
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::hook::Agent;
+use crate::skills::{MOST_NAME, Skill, normalise};
 
 /// The spec's format.
 pub const SPEC: &str = "kelve.run/1";
@@ -24,123 +35,105 @@ pub const TIMEOUT_S: u64 = 40 * 60;
 /// The most turns a run takes, where the agent can be told.
 pub const MOST_TURNS: u32 = 80;
 
-/// How an agent is run headless for a check, and kept apart from the
-/// person's own set-up.
+/// How an agent is run headless for a check, and where it reads skills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Recipe {
     pub agent: Agent,
     /// The command the agent runs as.
     pub bin: &'static str,
-    /// Where it reads the person's own skills, from its home.
-    pub skills: &'static str,
-    /// Its own config folder variable, set inside the temporary home, with
-    /// the folder from the home: `CLAUDE_CONFIG_DIR`, `.claude`.
+    /// Where it reads a project's own skills, in the project: the run with
+    /// the part gets it there. None for an agent with no such folder, which
+    /// gets it as a section of the copy's `AGENTS.md`.
+    pub project: Option<&'static str>,
+    /// Where it reads the person's own skills, from their home: a copy of
+    /// the part kelve can't hold back there means a temporary home. The
+    /// first is where a temporary home has them.
+    pub personal: &'static [&'static str],
+    /// Its own config folder variable, set inside a temporary home, with the
+    /// folder from the home: `CLAUDE_CONFIG_DIR`, `.claude`.
     pub config: Option<(&'static str, &'static str)>,
-    /// What it signs in with, from the environment the jobs session runs
-    /// in, which the run keeps: none needed when the sign-in is carried by
-    /// `setup`.
+    /// What it signs in with in a temporary home, from the environment the
+    /// jobs session runs in, which the run keeps. kelve never copies a
+    /// sign-in.
     pub sign_in: &'static [&'static str],
-    /// A shell line that carries its sign-in into the temporary home, run
-    /// before the run, with `{home}` for the home.
-    pub carry: Option<&'static str>,
-    /// What can't be kept apart in its runs, said plainly.
-    pub partial: Option<&'static str>,
 }
 
-/// Carries Claude Code's sign-in into a run's temporary home, unless a
-/// token or key is given another way: its credentials, from the macOS
-/// keychain, where Claude Code keeps them for its own folder (a different
-/// folder reads a different entry), else from its credentials file, written
-/// so only the person can read them; and its first run marked done.
-const CLAUDE_CARRY: &str = "mkdir -p {home}/.claude && printf '{\"hasCompletedOnboarding\":true}' > {home}/.claude/.claude.json && if [ -z \"$CLAUDE_CODE_OAUTH_TOKEN$ANTHROPIC_API_KEY\" ] && [ ! -s {folder}/sign-in ]; then (umask 077; c=$(security find-generic-password -s 'Claude Code-credentials' -w 2>/dev/null) && printf '%s' \"$c\" > {home}/.claude/.credentials.json || cp \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json\" {home}/.claude/.credentials.json 2>/dev/null || true); fi";
-
 /// The file in a run's folder holding the Claude Code token kelve keeps
-/// sealed for check runs, when it keeps one: read into the run's
-/// environment by its command, and gone with the folder.
+/// sealed for check runs in a temporary home, when it keeps one: read into
+/// the run's environment by its command, and gone with the folder.
 pub const TOKEN_FILE: &str = "sign-in";
 
+// Where each agent reads skills, from its docs (November 2026): its own
+// project folder first, then the personal folders it reads, its own first.
 const RECIPES: [Recipe; 8] = [
-    // Claude Code on a subscription: its sign-in is carried into the
-    // temporary home, from the macOS keychain or its credentials file
-    // (`claude plugin eval` does the same for its own runs, but runs a suite
-    // of graded cases in empty folders, not a task in a copy of the
-    // project). A token from `claude setup-token`, or a key, in the
-    // environment, or a token kelve keeps sealed (`TOKEN_FILE`), goes first.
     Recipe {
         agent: Agent::Claude,
         bin: "claude",
-        skills: ".claude/skills",
+        project: Some(".claude/skills"),
+        personal: &[".claude/skills"],
         config: Some(("CLAUDE_CONFIG_DIR", ".claude")),
-        sign_in: &[],
-        carry: Some(CLAUDE_CARRY),
-        partial: None,
+        sign_in: &["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
     },
     Recipe {
         agent: Agent::Codex,
         bin: "codex",
-        skills: ".agents/skills",
+        project: Some(".agents/skills"),
+        personal: &[".agents/skills", ".codex/skills"],
         config: Some(("CODEX_HOME", ".codex")),
-        sign_in: &[],
-        carry: Some(
-            "mkdir -p {home}/.codex && cp \"$HOME/.codex/auth.json\" {home}/.codex/ 2>/dev/null || true",
-        ),
-        partial: None,
+        sign_in: &["CODEX_API_KEY"],
     },
     Recipe {
         agent: Agent::Gemini,
         bin: "gemini",
-        skills: ".gemini/skills",
+        project: Some(".gemini/skills"),
+        personal: &[".gemini/skills", ".agents/skills"],
         config: Some(("GEMINI_CLI_HOME", "")),
         sign_in: &["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-        carry: None,
-        partial: None,
     },
     Recipe {
         agent: Agent::Qwen,
         bin: "qwen",
-        skills: ".qwen/skills",
+        project: Some(".qwen/skills"),
+        personal: &[".qwen/skills", ".agents/skills"],
         config: None,
         sign_in: &["OPENAI_API_KEY", "DASHSCOPE_API_KEY"],
-        carry: None,
-        partial: None,
     },
     Recipe {
         agent: Agent::Copilot,
         bin: "copilot",
-        skills: ".copilot/skills",
+        project: Some(".github/skills"),
+        personal: &[".copilot/skills", ".agents/skills", ".claude/skills"],
         config: Some(("COPILOT_HOME", ".copilot")),
         sign_in: &["COPILOT_GITHUB_TOKEN", "GH_TOKEN"],
-        carry: None,
-        partial: Some("Skills your GitHub organisation shares with Copilot load in both runs."),
     },
     Recipe {
         agent: Agent::Droid,
         bin: "droid",
-        skills: ".factory/skills",
+        project: Some(".factory/skills"),
+        personal: &[".factory/skills", ".agents/skills"],
         config: None,
         sign_in: &["FACTORY_API_KEY"],
-        carry: None,
-        partial: None,
     },
     Recipe {
         agent: Agent::Augment,
         bin: "auggie",
-        skills: ".agents/skills",
+        project: Some(".augment/skills"),
+        personal: &[".augment/skills", ".claude/skills", ".agents/skills"],
         config: None,
         sign_in: &["AUGMENT_SESSION_AUTH"],
-        carry: None,
-        partial: None,
     },
     Recipe {
         agent: Agent::Cursor,
         bin: "cursor-agent",
-        skills: ".cursor/skills",
+        project: Some(".cursor/skills"),
+        personal: &[
+            ".cursor/skills",
+            ".agents/skills",
+            ".claude/skills",
+            ".codex/skills",
+        ],
         config: Some(("CURSOR_CONFIG_DIR", ".cursor")),
         sign_in: &["CURSOR_API_KEY"],
-        carry: None,
-        partial: Some(
-            "Your Cursor account’s own rules and plugins load in both runs: Cursor can’t run without them.",
-        ),
     },
 ];
 
@@ -170,7 +163,8 @@ pub struct Place {
     pub folder: String,
     /// The fresh copy the agent works in.
     pub work: String,
-    /// Its temporary home.
+    /// A temporary home, made only when a check can't run on the agent as
+    /// it is.
     pub home: String,
     /// The request, as a file.
     pub request: String,
@@ -202,28 +196,109 @@ impl Place {
     }
 }
 
+/// The name the part goes by, as a skill of its own in the run with it: the
+/// skill's name and the part's heading, as the format allows a name. Never
+/// the skill's own name: an agent reading the person's skill of that name
+/// first (Claude Code's personal skills win over a project's) would never
+/// read it.
+pub fn part_name(skill: &str, heading: &str) -> String {
+    let mut slug = String::new();
+    for c in normalise(heading).chars() {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c.to_ascii_lowercase());
+        } else if !slug.ends_with('-') && !slug.is_empty() {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_end_matches('-');
+    let slug = if slug.is_empty() { "part" } else { slug };
+    let name: String = format!("{skill}-{slug}").chars().take(MOST_NAME).collect();
+    name.trim_end_matches('-').to_string()
+}
+
+/// What the run with the part gets in its copy of the project, and the run
+/// without it doesn't: the file, from the copy's root, and its text, added
+/// to what's there when `append`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Addition {
+    pub path: String,
+    pub text: String,
+    pub append: bool,
+    /// The skill it's read as, when it's one: whether a run loaded it says
+    /// whether the part reached it.
+    pub name: Option<String>,
+}
+
+/// The part with this heading of the skill `text`, as the run with it gets
+/// it: a skill of its own in the agent's project skills folder, with the
+/// skill's description, so the agent reads it when it would read the
+/// skill; or, for an agent with none, a section of `AGENTS.md`. None when
+/// the skill has no such part.
+pub fn addition(r: &Recipe, skill: &str, text: &str, heading: &str) -> Option<Addition> {
+    let parsed = Skill::parse(text);
+    let part = parsed.part(heading)?;
+    let title = parsed.title().unwrap_or_else(|| skill.to_string());
+    let section = part.section.as_deref().filter(|s| !s.trim().is_empty());
+    Some(match r.project {
+        Some(folder) => {
+            let name = part_name(skill, heading);
+            let description = parsed
+                .description()
+                .filter(|d| !d.trim().is_empty())
+                .unwrap_or_else(|| format!("Use whenever the {skill} skill applies."));
+            let under = section.map(|s| format!("## {s}\n\n")).unwrap_or_default();
+            Addition {
+                path: format!("{folder}/{name}/SKILL.md"),
+                text: format!(
+                    "---\nname: {}\ndescription: {}\n---\n\n# {title}\n\n{under}{}\n",
+                    crate::md::quote(&name),
+                    crate::md::quote(description.trim()),
+                    part.markdown
+                ),
+                append: false,
+                name: Some(name),
+            }
+        }
+        None => {
+            let lead = match section {
+                Some(s) => format!("## {title}: {s}"),
+                None => format!("## {title}"),
+            };
+            Addition {
+                path: "AGENTS.md".into(),
+                text: format!("{lead}\n\n{}\n", part.markdown),
+                append: true,
+                name: None,
+            }
+        }
+    })
+}
+
 /// The headless command that runs the agent in `place`, reading the prompt
-/// from `input`, writing what it does to `out`: as its own agent, in the
-/// temporary home, with the request as given.
-fn command(r: &Recipe, place: &Place, input: &str, out: &str, judge: bool) -> String {
+/// from `input`, writing what it does to `out`: as its own agent, the
+/// person's as it is, or in the temporary home when `apart`.
+fn command(r: &Recipe, place: &Place, input: &str, out: &str, judge: bool, apart: bool) -> String {
     let home = quote(&place.home);
-    let mut env = vec![
-        format!("HOME={home}"),
-        format!("XDG_CONFIG_HOME={home}/.config"),
-    ];
-    if let Some((var, dir)) = r.config {
-        env.push(if dir.is_empty() {
-            format!("{var}={home}")
-        } else {
-            format!("{var}={home}/{dir}")
-        });
+    let mut env = Vec::new();
+    if apart {
+        env.push(format!("HOME={home}"));
+        env.push(format!("XDG_CONFIG_HOME={home}/.config"));
+        if let Some((var, dir)) = r.config {
+            env.push(if dir.is_empty() {
+                format!("{var}={home}")
+            } else {
+                format!("{var}={home}/{dir}")
+            });
+        }
     }
     if r.agent == Agent::Claude {
+        // A run's memory would be of a folder that's gone once it's read.
         env.push("CLAUDE_CODE_DISABLE_AUTO_MEMORY=1".into());
     }
     let ask = format!("\"$(cat {})\"", quote(input));
-    // The token kelve keeps for check runs, when it's there.
-    let token = if r.agent == Agent::Claude {
+    // The token kelve keeps for Claude Code's runs in a temporary home,
+    // when it's there.
+    let token = if r.agent == Agent::Claude && apart {
         let file = quote(&format!("{}/{TOKEN_FILE}", place.folder));
         format!("if [ -s {file} ]; then export CLAUDE_CODE_OAUTH_TOKEN=\"$(cat {file})\"; fi; ")
     } else {
@@ -232,11 +307,11 @@ fn command(r: &Recipe, place: &Place, input: &str, out: &str, judge: bool) -> St
     let work = quote(&place.work);
     let run = match (r.agent, judge) {
         (Agent::Claude, false) => format!(
-            "claude -p {ask} --output-format stream-json --verbose --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep,Skill --strict-mcp-config --max-turns {MOST_TURNS}"
+            "claude -p {ask} --output-format stream-json --verbose --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep,Skill --max-turns {MOST_TURNS}"
         ),
-        (Agent::Claude, true) => format!(
-            "claude -p {ask} --output-format text --strict-mcp-config --max-turns 3 --allowedTools Read"
-        ),
+        (Agent::Claude, true) => {
+            format!("claude -p {ask} --output-format text --max-turns 3 --allowedTools Read")
+        }
         (Agent::Codex, false) => format!(
             "codex exec --json --sandbox workspace-write --skip-git-repo-check --ephemeral {ask}"
         ),
@@ -247,85 +322,82 @@ fn command(r: &Recipe, place: &Place, input: &str, out: &str, judge: bool) -> St
         (Agent::Gemini, true) => format!("gemini -p {ask}"),
         (Agent::Qwen, false) => format!("qwen -p {ask} -o stream-json --approval-mode yolo"),
         (Agent::Qwen, true) => format!("qwen -p {ask}"),
-        (Agent::Copilot, false) => format!(
-            "copilot -p {ask} --allow-all-tools --no-ask-user --disable-builtin-mcps --output-format json"
-        ),
-        (Agent::Copilot, true) => format!("copilot -p {ask} --no-ask-user --disable-builtin-mcps"),
+        (Agent::Copilot, false) => {
+            format!("copilot -p {ask} --allow-all-tools --no-ask-user --output-format json")
+        }
+        (Agent::Copilot, true) => format!("copilot -p {ask} --no-ask-user"),
         (Agent::Droid, false) => {
             format!("droid exec --auto medium -o stream-json --cwd {work} {ask}")
         }
         (Agent::Droid, true) => format!("droid exec --cwd {work} {ask}"),
-        (Agent::Augment, false) => format!(
-            "auggie --print --mode json --no-session --no-rules --no-extensions -w {work} {ask}"
+        (Agent::Augment, false) => {
+            format!("auggie --print --mode json --no-session -w {work} {ask}")
+        }
+        (Agent::Augment, true) => format!("auggie --print --no-session -w {work} {ask}"),
+        (Agent::Cursor, false) => format!(
+            "cursor-agent -p {ask} --force --trust --output-format stream-json --workspace {work}"
         ),
-        (Agent::Augment, true) => {
-            format!("auggie --print --no-session --no-rules --no-extensions -w {work} {ask}")
-        }
-        (Agent::Cursor, false) => {
-            format!("cursor-agent -p {ask} --force --output-format stream-json --workspace {work}")
-        }
-        (Agent::Cursor, true) => format!("cursor-agent -p {ask} --workspace {work}"),
+        (Agent::Cursor, true) => format!("cursor-agent -p {ask} --trust --workspace {work}"),
         _ => String::new(),
     };
+    let env: String = env.iter().map(|e| format!("{e} ")).collect();
     format!(
-        "{token}cd {work} && env -u CLAUDECODE {} {run} > {} 2> {}",
-        env.join(" "),
+        "{token}cd {work} && env -u CLAUDECODE {env}{run} > {} 2> {}",
         quote(out),
         quote(&format!("{}/stderr.txt", place.folder)),
     )
 }
 
-/// A recipe's line carrying its sign-in, for a run's place.
-fn carried(carry: &str, place: &Place) -> String {
-    carry
-        .replace("{home}", &quote(&place.home))
-        .replace("{folder}", &quote(&place.folder))
+/// How a check's runs are kept apart, as a spec says it: on the person's
+/// own agent, or, when `apart` says why, in a temporary home.
+fn isolation(r: &Recipe, apart: Option<&str>) -> Value {
+    match apart {
+        None => json!({ "agent": "yours", "repo": "single-commit" }),
+        Some(why) => json!({
+            "agent": "a temporary home",
+            "why": why,
+            "repo": "single-commit",
+            "signIn": r.sign_in,
+        }),
+    }
 }
 
-/// A run's spec, as the jobs session is given it.
-pub fn spec(r: &Recipe, job: i64, place: &Place, start: &str, skills: &[String]) -> Value {
+/// A run's spec, as the jobs session is given it: the same for both runs of
+/// a pair, but for their names and folders. `apart` says why the check runs
+/// in a temporary home, when it does.
+pub fn spec(r: &Recipe, job: i64, place: &Place, start: &str, apart: Option<&str>) -> Value {
     let work = quote(&place.work);
-    let mut setup = vec![format!(
+    let setup = vec![format!(
         "cd {work} && git init -q && git add -A && git -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start"
     )];
-    if let Some(carry) = r.carry {
-        setup.push(carried(carry, place));
-    }
-    json!({
+    let mut spec = json!({
         "spec": SPEC,
         "job": job,
         "run": place.run,
         "agent": r.agent.name(),
         "folder": place.folder,
         "work": place.work,
-        "home": place.home,
         "task": { "request": place.request, "start": start },
-        "skills": { "installed": format!("{}/{}", place.home, r.skills), "names": skills },
-        "isolation": {
-            "home": "temporary",
-            "repo": "single-commit",
-            "signIn": r.sign_in,
-            "partial": r.partial,
-        },
+        "isolation": isolation(r, apart),
         "setup": setup,
-        "command": command(r, place, &place.request, &place.transcript(), false),
+        "command": command(r, place, &place.request, &place.transcript(), false, apart.is_some()),
         "limits": { "timeoutSeconds": TIMEOUT_S, "maxTurns": MOST_TURNS },
         "outputs": {
             "transcript": place.transcript(),
             "guards": place.guards(),
             "guardsShape": { "build": "passed | failed | none", "tests": "passed | failed | none" },
         },
-    })
+    });
+    if apart.is_some() {
+        spec["home"] = json!(place.home);
+    }
+    spec
 }
 
-/// A blind judge's spec: a fresh session in its own temporary home, with no
-/// skills, reading the question kelve wrote and answering in a word.
+/// A blind judge's spec: a fresh session of the person's agent, in an empty
+/// folder, reading the question kelve wrote and answering in a word.
 pub fn judge_spec(r: &Recipe, job: i64, place: &Place) -> Value {
     let answer = format!("{}/answer.txt", place.folder);
-    let mut setup = vec![format!("mkdir -p {}", quote(&place.work))];
-    if let Some(carry) = r.carry {
-        setup.push(carried(carry, place));
-    }
     json!({
         "spec": SPEC,
         "job": job,
@@ -333,11 +405,10 @@ pub fn judge_spec(r: &Recipe, job: i64, place: &Place) -> Value {
         "agent": r.agent.name(),
         "folder": place.folder,
         "work": place.work,
-        "home": place.home,
         "task": { "prompt": place.prompt() },
-        "isolation": { "home": "temporary", "signIn": r.sign_in, "partial": r.partial },
-        "setup": setup,
-        "command": command(r, place, &place.prompt(), &answer, true),
+        "isolation": { "agent": "yours" },
+        "setup": [format!("mkdir -p {}", quote(&place.work))],
+        "command": command(r, place, &place.prompt(), &answer, true, false),
         "limits": { "timeoutSeconds": 600 },
         "outputs": { "answer": answer },
     })
@@ -477,69 +548,145 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_headless_agent_has_a_recipe_and_cursor_says_what_it_cant_keep_apart() {
+    fn every_headless_agent_has_a_recipe_and_a_project_skills_folder() {
         for name in [
             "claude", "codex", "gemini", "qwen", "copilot", "droid", "augment", "cursor",
         ] {
-            assert!(recipe(Agent::parse(name).unwrap()).is_some(), "{name}");
+            let r = recipe(Agent::parse(name).unwrap()).unwrap();
+            assert!(r.project.is_some(), "{name}");
+            assert!(!r.personal.is_empty(), "{name}");
         }
         assert!(recipe(Agent::Kiro).is_none());
-        assert!(recipe(Agent::Cursor).unwrap().partial.is_some());
-        assert!(recipe(Agent::Claude).unwrap().partial.is_none());
+        assert_eq!(
+            recipe(Agent::Copilot).unwrap().project,
+            Some(".github/skills")
+        );
     }
 
     #[test]
-    fn a_spec_runs_the_agent_in_its_own_home_and_copy_and_names_no_arm() {
+    fn a_spec_runs_the_persons_own_agent_in_its_copy_and_names_no_arm() {
         let place = Place::new("/k/runs", "r-ab12cd");
-        let spec = spec(
-            &recipe(Agent::Claude).unwrap(),
-            7,
-            &place,
-            "8fff36a",
-            &["rust".into()],
-        );
+        let claude = recipe(Agent::Claude).unwrap();
+        let spec = spec(&claude, 7, &place, "8fff36a", None);
         let command = spec["command"].as_str().unwrap();
-        assert!(command.contains(
-            "cd '/k/runs/r-ab12cd/work' && env -u CLAUDECODE HOME='/k/runs/r-ab12cd/home'"
-        ));
-        assert!(command.contains("CLAUDE_CONFIG_DIR='/k/runs/r-ab12cd/home'/.claude"));
-        assert!(command.contains("claude -p \"$(cat '/k/runs/r-ab12cd/request.md')\""));
-        assert!(command.contains("> '/k/runs/r-ab12cd/transcript.jsonl'"));
+        // Their own home, sign-in and settings: nothing moved, nothing carried.
         assert_eq!(
-            spec["skills"]["installed"],
-            "/k/runs/r-ab12cd/home/.claude/skills"
+            command,
+            "cd '/k/runs/r-ab12cd/work' && env -u CLAUDECODE CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p \"$(cat '/k/runs/r-ab12cd/request.md')\" --output-format stream-json --verbose --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep,Skill --max-turns 80 > '/k/runs/r-ab12cd/transcript.jsonl' 2> '/k/runs/r-ab12cd/stderr.txt'"
         );
+        assert_eq!(spec["isolation"]["agent"], "yours");
+        assert!(spec.get("home").is_none());
+        assert_eq!(spec["setup"].as_array().unwrap().len(), 1);
         assert!(spec["setup"][0].as_str().unwrap().contains("git init -q"));
         let text = spec.to_string();
+        for never in ["security", "keychain", "credentials", "auth.json", "HOME="] {
+            assert!(!text.contains(never), "{never}");
+        }
         for arm in ["with", "without", "part"] {
             assert!(!text.contains(&format!("\"{arm}\"")), "{arm}");
         }
-        // Claude Code carries its sign-in into the home, and takes the
-        // token kelve keeps when there's one.
-        let carry = spec["setup"][1].as_str().unwrap();
-        assert!(carry.contains("security find-generic-password -s 'Claude Code-credentials'"));
-        assert!(carry.contains("'/k/runs/r-ab12cd/home'/.claude/.credentials.json"));
-        assert!(carry.contains("[ ! -s '/k/runs/r-ab12cd'/sign-in ]"));
+        // Every agent's run is its own command, in the copy, as it is.
+        for name in agents() {
+            let r = recipe(Agent::parse(name).unwrap()).unwrap();
+            let c = super::spec(&r, 7, &place, "8fff36a", None)["command"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            assert!(
+                c.starts_with("cd '/k/runs/r-ab12cd/work' && env -u CLAUDECODE "),
+                "{c}"
+            );
+            assert!(
+                c.contains(&format!(" {} ", r.bin)) || c.contains(&format!(" {}", r.bin)),
+                "{c}"
+            );
+            assert!(!c.contains("HOME="), "{c}");
+            for off in [
+                "--no-rules",
+                "--no-extensions",
+                "--disable-builtin-mcps",
+                "--strict-mcp-config",
+            ] {
+                assert!(!c.contains(off), "{off} in {c}");
+            }
+        }
+
+        // Apart, in a temporary home, said plainly, with what it signs in
+        // with, and the token kelve keeps for Claude Code when there's one.
+        let apart = super::spec(&claude, 7, &place, "8fff36a", Some("Its own copy."));
+        let command = apart["command"].as_str().unwrap();
         assert!(command.starts_with(
             "if [ -s '/k/runs/r-ab12cd/sign-in' ]; then export CLAUDE_CODE_OAUTH_TOKEN="
         ));
-        assert_eq!(spec["isolation"]["signIn"], json!([]));
-        // Codex carries its sign-in into the home by copying it.
-        let codex = super::spec(&recipe(Agent::Codex).unwrap(), 7, &place, "8fff36a", &[]);
-        assert!(
-            codex["setup"][1]
-                .as_str()
-                .unwrap()
-                .contains(".codex/auth.json")
+        assert!(command.contains("HOME='/k/runs/r-ab12cd/home'"));
+        assert!(command.contains("CLAUDE_CONFIG_DIR='/k/runs/r-ab12cd/home'/.claude"));
+        assert_eq!(apart["home"], "/k/runs/r-ab12cd/home");
+        assert_eq!(apart["isolation"]["agent"], "a temporary home");
+        assert_eq!(apart["isolation"]["why"], "Its own copy.");
+        assert_eq!(
+            apart["isolation"]["signIn"],
+            json!(["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"])
         );
-        assert!(
-            codex["command"]
-                .as_str()
-                .unwrap()
-                .contains("codex exec --json")
-        );
+        assert!(!apart.to_string().contains("security"));
+        // A judge is a fresh session of the person's own agent.
+        let judge = judge_spec(&claude, 7, &place);
+        let j = judge["command"].as_str().unwrap();
+        assert!(j.contains("claude -p \"$(cat '/k/runs/r-ab12cd/prompt.md')\""));
+        assert!(!j.contains("HOME="));
         // A path with a quote in it stays one argument.
         assert_eq!(quote("/a'b"), "'/a'\\''b'");
+    }
+
+    const RUST: &str = "---\nname: rust\ndescription: Use when writing Rust.\n---\n\n# Rust\n\n## How you like it\n\n### Walking directories\n`walkdir` with `max_depth`.\n\n### Never unwrap\nReturn the error.\n";
+
+    #[test]
+    fn the_run_with_the_part_gets_it_in_the_agents_project_skills_folder_or_agents_md() {
+        let claude = recipe(Agent::Claude).unwrap();
+        let add = addition(&claude, "rust", RUST, "walking directories").unwrap();
+        // A skill of its own, never the skill's own name: Claude Code reads
+        // the person's own skill of that name before a project's.
+        assert_eq!(add.name.as_deref(), Some("rust-walking-directories"));
+        assert_eq!(add.path, ".claude/skills/rust-walking-directories/SKILL.md");
+        assert!(!add.append);
+        assert_eq!(
+            add.text,
+            "---\nname: rust-walking-directories\ndescription: Use when writing Rust.\n---\n\n# Rust\n\n## How you like it\n\n### Walking directories\n`walkdir` with `max_depth`.\n"
+        );
+        assert!(
+            crate::skills::check(&add.text).is_empty(),
+            "{:?}",
+            crate::skills::check(&add.text)
+        );
+        assert!(!add.text.contains("Never unwrap"), "the part alone");
+        let codex = recipe(Agent::Codex).unwrap();
+        assert!(
+            addition(&codex, "rust", RUST, "Walking directories")
+                .unwrap()
+                .path
+                .starts_with(".agents/skills/")
+        );
+        // An agent with no project skills folder reads it in AGENTS.md.
+        let none = Recipe {
+            project: None,
+            ..claude
+        };
+        let add = addition(&none, "rust", RUST, "Walking directories").unwrap();
+        assert_eq!(add.path, "AGENTS.md");
+        assert!(add.append);
+        assert_eq!(add.name, None);
+        assert_eq!(
+            add.text,
+            "## Rust: How you like it\n\n### Walking directories\n`walkdir` with `max_depth`.\n"
+        );
+        assert_eq!(addition(&claude, "rust", RUST, "Not a part"), None);
+        // Names keep to the format, however long the heading.
+        let long = part_name("rust", &"A very long heading about walking ".repeat(5));
+        assert!(long.chars().count() <= MOST_NAME);
+        assert_eq!(crate::skills::name_problem(&long), None);
+        assert_eq!(
+            part_name("rust", "“Errors” are one enum!"),
+            "rust-errors-are-one-enum"
+        );
     }
 
     #[test]
