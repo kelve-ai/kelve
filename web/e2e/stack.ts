@@ -13,6 +13,7 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFil
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { WORLD_FILE } from './world'
+import { standInShell } from '../../dev/example/shell'
 
 const web = resolve(import.meta.dirname, '..')
 
@@ -61,6 +62,9 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
   // PATH, so no real agent ever starts.
   mkdirSync(join(dir, 'data'), { recursive: true })
   writeFileSync(join(dir, 'data', 'check-runs.json'), '{"agent":"claude"}\n')
+  // The login shell kelve asks for the environment a check's runs start
+  // with: the example's stand-in, never the person's own.
+  const { shell, told } = standInShell(join(dir, 'shell'))
   const server = spawn(kelve, ['serve'], {
     env: {
       ...process.env,
@@ -77,6 +81,14 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
       // Its own skills folder: never the person's.
       KELVE_SKILLS: join(dir, 'skills'),
       KELVE_RUN_PATH: resolve(web, '../dev/example/bin'),
+      SHELL: shell,
+      // kelve as an agent's session starts it, which is how it most often
+      // starts: none of this may reach a run, and the stand-in agent says it
+      // isn't signed in if any does.
+      CLAUDECODE: '1',
+      CLAUDE_CODE_ENTRYPOINT: 'cli',
+      CLAUDE_AGENT_SDK_VERSION: '0.0.0',
+      ANTHROPIC_BASE_URL: 'http://127.0.0.1:1/an-agent-session',
       NO_COLOR: '1',
       RUST_LOG: process.env.RUST_LOG ?? 'info,tower_http=warn,sqlx=warn',
     },
@@ -102,7 +114,7 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
     void stop()
     throw e
   }
-  return { base, secretFile, kelve, logFile, claudeDir, skillsDir: join(dir, 'skills'), dataDir: join(dir, 'data'), stop }
+  return { base, secretFile, kelve, logFile, claudeDir, skillsDir: join(dir, 'skills'), dataDir: join(dir, 'data'), standInDir: told, stop }
 }
 
 export default async function stack() {

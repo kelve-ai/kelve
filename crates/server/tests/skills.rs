@@ -683,7 +683,10 @@ async fn a_check_asked_for_waits_for_its_signal_then_kelve_runs_it() {
         State(app.clone()),
         Me,
         UrlPath("rust".into()),
-        Json(CheckIn { keys: vec![key] }),
+        Json(CheckIn {
+            keys: vec![key],
+            model: None,
+        }),
     )
     .await
     .unwrap()

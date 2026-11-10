@@ -45,7 +45,18 @@ scored: boolean,
  */
 score: string | null, 
 /**
- * What it says beside the track: "1 part holds. 2 more for a verified
- * score."
+ * What it says beside the track: "1 part holds on Sonnet 5.5. 2 more
+ * for a verified score."
  */
-line: string, };
+line: string, 
+/**
+ * The model those parts hold on, by its ID: a part holds on the model
+ * it was checked with, and a verified score is offered on that one.
+ * None for the model the person's agent uses itself, where parts held
+ * in their own work or kelve kept no model, and with nothing holding.
+ */
+model: string | null, 
+/**
+ * That model as people name it: "Sonnet 5.5".
+ */
+modelName: string | null, };

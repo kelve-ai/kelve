@@ -28,6 +28,7 @@ pub mod pipeline;
 pub mod problems;
 pub mod reader;
 pub mod results;
+pub mod run_env;
 pub mod settings;
 pub mod skill_checks;
 pub mod skills_home;

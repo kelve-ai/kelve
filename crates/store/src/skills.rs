@@ -167,6 +167,9 @@ pub struct Part {
     pub signal_for: Option<String>,
     /// The batch its check is in now, when one has started.
     pub batch: Option<i64>,
+    /// The model that check was asked for on, by its ID, when it was asked
+    /// for on one of its own: none for the model Settings names.
+    pub check_model: Option<String>,
 }
 
 /// A part as it's read from the file.
@@ -179,7 +182,7 @@ pub struct SeenPart<'a> {
 }
 
 const PART: &str = "select id, skill, key, heading, section, body_hash, state, checked_at, note,
-     wording, kept, seen_at, removed_at, tried, signal, signal_for, batch from parts";
+     wording, kept, seen_at, removed_at, tried, signal, signal_for, batch, check_model from parts";
 
 /// The parts of a skill as its file reads now: each kept, by its key, with
 /// its id; one whose words changed is to be checked again, and one no
@@ -403,10 +406,12 @@ pub async fn set_signal(conn: &mut Conn, id: i64, signal: &str, body_hash: &str)
     Ok(())
 }
 
-/// A part's check starts a batch.
-pub async fn in_batch(conn: &mut Conn, id: i64, batch: i64) -> Result<()> {
-    sqlx::query("update parts set batch = ? where id = ?")
+/// A part's check starts a batch, on a model of its own when it was asked
+/// for on one.
+pub async fn in_batch(conn: &mut Conn, id: i64, batch: i64, model: Option<&str>) -> Result<()> {
+    sqlx::query("update parts set batch = ?, check_model = ? where id = ?")
         .bind(batch)
+        .bind(model)
         .bind(id)
         .execute(&mut *conn)
         .await?;

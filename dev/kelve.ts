@@ -55,6 +55,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { answer, type Job } from './example/agent'
 import { changeFiles, exampleChange, git, makeLedger, writeChange } from './example/make'
+import { standInShell } from './example/shell'
 
 const repo = resolve(import.meta.dirname, '..')
 const home = join(repo, '.sandbox')
@@ -219,7 +220,12 @@ async function startKelve() {
   // setup keeps it: the agent is the stand-in above.
   mkdirSync(env.KELVE_DATA, { recursive: true })
   writeFileSync(join(env.KELVE_DATA, 'check-runs.json'), '{"agent":"claude"}\n')
-  const kelve = start(kelveBin, ['serve'], 'kelve.log', { ...env, NO_COLOR: '1' })
+  // The login shell kelve asks for the environment a check's runs start
+  // with: the example's stand-in, so the sandbox never runs your profile.
+  // It exports what you set for the stand-in agent, as your profile would.
+  const forStandIn = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[0].startsWith('KELVE_STAND_IN_') && e[1] !== undefined))
+  const { shell } = standInShell(join(home, 'shell'), forStandIn)
+  const kelve = start(kelveBin, ['serve'], 'kelve.log', { ...env, NO_COLOR: '1', SHELL: shell })
   await waitFor(`${kelveUrl}/healthz`, 'kelve')
   return kelve
 }

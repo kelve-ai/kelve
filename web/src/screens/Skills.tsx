@@ -23,6 +23,7 @@ import { Looks, useResearch } from '../ui/Research'
 import { Writer, type WriterHandle } from '../ui/Writer'
 import { useLoad } from '../useLoad'
 import { JobsNow } from '../ui/AsTheyCome'
+import { ToDo } from '../ui/JobsSession'
 import { type Status, statusOf } from '../ui/partWords'
 
 export type SkillsRoute = Extract<Route, { screen: 'skills' | 'skill' | 'skill-new' | 'skill-suggested' }>
@@ -396,6 +397,8 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   }, [server, draft])
 
   // The questions under parts, as the editor places them: once it's there, and as they change.
+  // A check being stopped, from the press of Stop till kelve says it has.
+  const [stopping, setStopping] = useState(false)
   const [answeredHere, setAnsweredHere] = useState<number[]>([])
   const asks = useMemo<Array<{ heading: string; id: number }>>(
     () => (s?.sections ?? []).flatMap((sec) => sec.parts).filter((p) => p.ask && !answeredHere.includes(p.ask.id)).map((p) => ({ heading: p.heading, id: p.ask?.id ?? 0 })),
@@ -522,7 +525,13 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
       await post<SkillView>(`${at}/waiting`, { candidate, act: what })
       return { text: what === 'use' ? 'It’s in the skill.' : 'The skill stays as it was.' }
     })
-  const stop = () => run(async () => ({ text: (await post<SkillChanged>(`${at}/check/stop`)).said }))
+  // Stopping: said from the press till its runs are gone, which is when
+  // kelve answers; then that it stopped.
+  const stop = async () => {
+    setStopping(true)
+    await run(async () => ({ text: (await post<SkillChanged>(`${at}/check/stop`)).said }))
+    setStopping(false)
+  }
   // Check: it starts at once; the line beside the title follows it.
   const check = async () => {
     if (example) return
@@ -605,7 +614,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         </div>
         <div className="sk-aside" ref={aside}>
           {s?.running ? (
-            <Running run={s.running} onStop={stop} example={example} />
+            <Running run={s.running} stopping={stopping} onStop={() => void stop()} onCheck={() => void check()} example={example} />
           ) : checkable > 0 || s?.teach ? (
             <div className="sk-go">
               {checkable > 0 && <Btn size="small" onClick={() => void check()}>Check {label}</Btn>}
@@ -657,6 +666,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
               )}
               {showsVerdict(part) && part.verdict?.used && <span className="sk-hint">{part.verdict.used}</span>}
               {showsVerdict(part) && part.verdict?.partial && <span className="sk-hint">{part.verdict.partial}</span>}
+              {showsVerdict(part) && part.verdict?.checkedWith && <span className="sk-hint">{part.verdict.checkedWith}</span>}
               {!part.sent && <span className="sk-notsent">Not sent to your agent: it changed nothing twice. Rewrite it, or delete it.</span>}
               {part.uncheckable && part.check === 'notChecked' && <span className="sk-hint">{part.uncheckable}</span>}
               {part.real && (
@@ -677,33 +687,54 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   )
 }
 
-/** A check under way, or only asked for, beside the skill's title: one line that moves, as kelve starts and ends each run. */
-function Running({ run, onStop, example }: { run: CheckRun; onStop: () => void; example?: boolean }) {
+/**
+ * A check under way, or only asked for, beside the skill's title: one line
+ * that moves, as kelve starts and ends each run. Waiting for the person, it
+ * says what to do, with the command to copy, and Check again. Stopped, it
+ * says it's stopping till its runs are gone.
+ */
+function Running({ run, stopping, onStop, onCheck, example }: { run: CheckRun; stopping: boolean; onStop: () => void; onCheck: () => void; example?: boolean }) {
   // Two short lines, so neither wraps in the margin: what's happening, then how far it's got.
   const runs = `${run.done} of ${run.runs} runs done`
-  const [line, far] =
-    run.stage === 'checking' ? ['kelve is checking', runs] : run.stage === 'comparing' ? ['kelve is comparing the runs', runs] : !run.agent ? ['Not started', ''] : ['Waiting for your agent', run.done > 0 ? runs : '']
+  const ending = stopping || run.stage === 'stopping'
+  const [line, far] = ending
+    ? ['Stopping the runs', '']
+    : run.stage === 'checking'
+      ? ['kelve is checking', runs]
+      : run.stage === 'comparing'
+        ? ['kelve is comparing the runs', runs]
+        : !run.agent
+          ? ['Not started', '']
+          : run.needs
+            ? ['Waiting for you', '']
+            : ['Waiting for your agent', run.done > 0 ? runs : '']
+  const still = !ending && run.stage === 'waiting'
   return (
     <div className="sk-note sk-running">
-      <span className={`sk-st ${run.stage === 'waiting' ? 'waiting' : 'checking'}`} role="status">
-        <i className={`sk-dot${run.stage === 'waiting' ? '' : ' sk-dot-spin'}`} aria-hidden="true" />
+      <span className={`sk-st ${still ? 'waiting' : 'checking'}`} role="status">
+        <i className={`sk-dot${still ? '' : ' sk-dot-spin'}`} aria-hidden="true" />
         <span className="sk-st-t">
           {line}
           {far && <span className="sk-st-far"><span className="sr-only">, </span>{far}</span>}
         </span>
       </span>
-      {run.stage === 'waiting' && (
+      {still && (
         <span className="sk-hint">
-          {run.agent ? (
-            <JobsNow example={example} />
-          ) : (
+          {!run.agent ? (
             <>
               kelve doesn’t start your agent for checks, so nothing’s started. <a href={hrefOf('settings/checks', example)}>Turn it on in Settings</a>
             </>
+          ) : run.needs ? (
+            <>
+              {run.needs.what} <ToDo needs={run.needs} />
+            </>
+          ) : (
+            <JobsNow example={example} />
           )}
         </span>
       )}
-      <button type="button" className="pa" onClick={onStop}>Stop the check</button>
+      {still && run.agent && run.needs && <button type="button" className="pa strong" onClick={onCheck}>Check again</button>}
+      {!ending && <button type="button" className="pa" onClick={onStop}>Stop the check</button>}
     </div>
   )
 }

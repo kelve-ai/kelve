@@ -53,6 +53,26 @@ pub struct Recipe {
     pub agent: Agent,
     /// The command the agent runs as.
     pub bin: &'static str,
+    /// Its headless command for a check's run, inside its own sandbox, and
+    /// for a blind judge, which only reads: as written, but for what kelve
+    /// fills in for each run. `{model}` and `{effort}` are the run's model
+    /// and effort, by the agent's own flags, when it's told them; `{ask}`
+    /// the request, read from its file; `{settings}` its settings for the
+    /// run, where it takes them as a file; `{work}` the run's copy;
+    /// `{caches}` the caches it may also write, by `caches_flag`;
+    /// `{allowed}` the project's own build and test commands, for an
+    /// allow-list; `{turns}` the most turns it takes.
+    pub run: &'static str,
+    pub judge: &'static str,
+    /// The flag its command takes a folder it may also write with: the
+    /// run's caches. None where its sandbox is told another way.
+    pub caches_flag: Option<&'static str>,
+    /// The flag its command takes a model with, for that run alone.
+    pub model_flag: &'static str,
+    /// The flag its command takes its effort with, where it has one, and
+    /// the effort a check's runs are told: none, for the agent's own.
+    pub effort_flag: Option<&'static str>,
+    pub effort: Option<&'static str>,
     /// Where it reads a project's own skills, in the project: the run with
     /// the part gets it there. None for an agent with no such folder, which
     /// gets it as a section of the copy's `AGENTS.md`.
@@ -64,10 +84,24 @@ pub struct Recipe {
     /// Its own config folder variable, set inside a temporary home, with the
     /// folder from the home: `CLAUDE_CONFIG_DIR`, `.claude`.
     pub config: Option<(&'static str, &'static str)>,
-    /// What it signs in with in a temporary home, from the environment the
-    /// jobs session runs in, which the run keeps. kelve never copies a
-    /// sign-in.
+    /// What it signs in with in a temporary home, from the person's own
+    /// environment, as their login shell has it (`env`), which the run
+    /// starts with. kelve never copies a sign-in.
     pub sign_in: &'static [&'static str],
+    /// What the person runs in a terminal to sign its command line in.
+    pub sign_in_with: &'static str,
+    /// How kelve asks, spending nothing, whether its command line is signed
+    /// in, before a check's first run: none for an agent with no such
+    /// command, whose first run says so itself (`signed_out`).
+    pub probe: Option<Probe>,
+    /// The models kelve offers to check with, the agent's own, each by what
+    /// its command takes for it and as people name it. None for an agent
+    /// whose models kelve doesn't know.
+    pub models: &'static [(&'static str, &'static str)],
+    /// The one of those checks use unless the person chooses: the agent's
+    /// own balanced model, where its maker's docs say which that is. None
+    /// where they don't: then checks run on the model the agent uses.
+    pub default_model: Option<&'static str>,
     /// Its own sandbox, as the run spec names it: none for an agent with
     /// none, which runs only the project's own build and tests.
     pub sandbox: Option<&'static str>,
@@ -91,6 +125,31 @@ pub struct Recipe {
 /// the run's environment by its command, and gone with the folder.
 pub const TOKEN_FILE: &str = "sign-in";
 
+// How each is signed in and asked whether it is, from its docs and source
+// (10 November 2026). Claude Code's
+// `claude auth status` and Codex's `codex login status` answer without a
+// request to a model; Gemini CLI, Qwen Code (whose `qwen auth` is gone),
+// Copilot CLI and Droid have no such command, and Cursor's `status` and
+// Auggie's `auth status` say nothing kelve can rely on of what they print or
+// how they end, so those six say so in their first run instead.
+//
+// Its models, and the one checks use unless the person chooses, from each
+// maker's own docs (10 November 2026): Claude Code's Sonnet, "for daily
+// coding tasks", before Opus; Codex's GPT-6.1 Sol, its docs' own example,
+// near its most capable at a lower cost, before GPT-6 Astra; Gemini CLI's
+// `flash`, "fast, balanced", before `pro`, each by its alias, since its
+// docs and its source name different models for them. Droid's docs list
+// its models, of several makers, and name none as the one in the middle,
+// so it offers two and uses the agent's own. Qwen Code's depend on the
+// provider the person set up, Copilot CLI's docs list none for its flag,
+// and Auggie's and Cursor's are found only by asking their command lines
+// (`auggie model list`, `agent models`): their checks run on the model the
+// agent uses. Every one of them takes a run's model as `--model`, with `=`
+// (Copilot CLI's docs write it no other way). Effort: Claude Code's and
+// Copilot CLI's `--effort` and Droid's `--reasoning-effort`; Codex takes it
+// as a setting, Auggie in the model's name, and Gemini CLI, Qwen Code and
+// Cursor have no flag. A check's runs are told none: each agent's own.
+//
 // Where each agent reads skills, from its docs (November 2026): its own
 // project folder first, then the personal folders it reads, its own first.
 // And its sandbox, from its docs and source (10 November 2026): Codex limits
@@ -107,10 +166,23 @@ const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Claude,
         bin: "claude",
+        run: "claude{model}{effort} -p {ask} --output-format stream-json --verbose --settings {settings} --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns {turns}",
+        judge: "claude{model}{effort} -p {ask} --output-format text --max-turns 3 --tools Read --allowedTools Read",
+        caches_flag: None,
+        model_flag: "--model",
+        effort_flag: Some("--effort"),
+        effort: None,
         project: Some(".claude/skills"),
         personal: &[".claude/skills"],
         config: Some(("CLAUDE_CONFIG_DIR", ".claude")),
         sign_in: &["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
+        sign_in_with: "claude",
+        probe: Some(Probe::Claude),
+        models: &[
+            ("claude-sonnet-5-5", "Sonnet 5.5"),
+            ("claude-opus-5-5", "Opus 5.5"),
+        ],
+        default_model: Some("claude-sonnet-5-5"),
         sandbox: Some("Claude Code’s sandbox"),
         registries: true,
         allow_list: false,
@@ -120,10 +192,23 @@ const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Codex,
         bin: "codex",
+        run: "codex exec{model}{effort} --json --sandbox workspace-write{caches} -c sandbox_workspace_write.network_access=true -c sandbox_workspace_write.exclude_slash_tmp=true --skip-git-repo-check --ephemeral {ask}",
+        judge: "codex exec{model}{effort} --sandbox read-only --skip-git-repo-check --ephemeral {ask}",
+        caches_flag: Some("--add-dir"),
+        model_flag: "--model",
+        effort_flag: None,
+        effort: None,
         project: Some(".agents/skills"),
         personal: &[".agents/skills", ".codex/skills"],
         config: Some(("CODEX_HOME", ".codex")),
         sign_in: &["CODEX_API_KEY"],
+        sign_in_with: "codex login",
+        probe: Some(Probe::Codex),
+        models: &[
+            ("gpt-6.1-sol", "GPT-6.1 Sol"),
+            ("gpt-6-astra", "GPT-6 Astra"),
+        ],
+        default_model: Some("gpt-6.1-sol"),
         sandbox: Some("Codex’s workspace-write sandbox"),
         registries: false,
         allow_list: false,
@@ -133,10 +218,20 @@ const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Gemini,
         bin: "gemini",
+        run: "gemini{model}{effort} --sandbox -p {ask} -o stream-json --approval-mode yolo{caches}",
+        judge: "gemini{model}{effort} --sandbox -p {ask}",
+        caches_flag: Some("--include-directories"),
+        model_flag: "--model",
+        effort_flag: None,
+        effort: None,
         project: Some(".gemini/skills"),
         personal: &[".gemini/skills", ".agents/skills"],
         config: Some(("GEMINI_CLI_HOME", "")),
         sign_in: &["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+        sign_in_with: "gemini",
+        probe: None,
+        models: &[("flash", "Gemini Flash"), ("pro", "Gemini Pro")],
+        default_model: Some("flash"),
         sandbox: Some("Gemini CLI’s sandbox"),
         registries: false,
         allow_list: false,
@@ -146,10 +241,20 @@ const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Qwen,
         bin: "qwen",
+        run: "qwen{model}{effort} --sandbox -p {ask} -o stream-json --approval-mode yolo{caches}",
+        judge: "qwen{model}{effort} --sandbox -p {ask}",
+        caches_flag: Some("--include-directories"),
+        model_flag: "--model",
+        effort_flag: None,
+        effort: None,
         project: Some(".qwen/skills"),
         personal: &[".qwen/skills", ".agents/skills"],
         config: None,
         sign_in: &["OPENAI_API_KEY", "DASHSCOPE_API_KEY"],
+        sign_in_with: "qwen",
+        probe: None,
+        models: &[],
+        default_model: None,
         sandbox: Some("Qwen Code’s sandbox"),
         registries: false,
         allow_list: false,
@@ -159,10 +264,20 @@ const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Copilot,
         bin: "copilot",
+        run: "copilot{model}{effort} -p {ask} --sandbox --no-ask-user --output-format json --allow-tool {allowed}",
+        judge: "copilot{model}{effort} -p {ask} --sandbox --no-ask-user",
+        caches_flag: None,
+        model_flag: "--model",
+        effort_flag: Some("--effort"),
+        effort: None,
         project: Some(".github/skills"),
         personal: &[".copilot/skills", ".agents/skills", ".claude/skills"],
         config: Some(("COPILOT_HOME", ".copilot")),
         sign_in: &["COPILOT_GITHUB_TOKEN", "GH_TOKEN"],
+        sign_in_with: "copilot login",
+        probe: None,
+        models: &[],
+        default_model: None,
         sandbox: Some("Copilot CLI’s sandbox"),
         registries: false,
         allow_list: true,
@@ -172,10 +287,23 @@ const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Droid,
         bin: "droid",
+        run: "droid exec{model}{effort} --auto medium --settings {settings} -o stream-json --cwd {work} {ask}",
+        judge: "droid exec{model}{effort} --cwd {work} {ask}",
+        caches_flag: None,
+        model_flag: "--model",
+        effort_flag: Some("--reasoning-effort"),
+        effort: None,
         project: Some(".factory/skills"),
         personal: &[".factory/skills", ".agents/skills"],
         config: None,
         sign_in: &["FACTORY_API_KEY"],
+        sign_in_with: "droid",
+        probe: None,
+        models: &[
+            ("claude-sonnet-5-5", "Sonnet 5.5"),
+            ("gpt-6.1-sol", "GPT-6.1 Sol"),
+        ],
+        default_model: None,
         sandbox: Some("Droid’s sandbox"),
         registries: true,
         allow_list: false,
@@ -185,10 +313,20 @@ const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Augment,
         bin: "auggie",
+        run: "auggie{model}{effort} --print --mode json --no-session -w {work} {ask}",
+        judge: "auggie{model}{effort} --print --no-session -w {work} {ask}",
+        caches_flag: None,
+        model_flag: "--model",
+        effort_flag: None,
+        effort: None,
         project: Some(".augment/skills"),
         personal: &[".augment/skills", ".claude/skills", ".agents/skills"],
         config: None,
         sign_in: &["AUGMENT_SESSION_AUTH"],
+        sign_in_with: "auggie auth login",
+        probe: None,
+        models: &[],
+        default_model: None,
         sandbox: None,
         registries: false,
         allow_list: true,
@@ -198,6 +336,12 @@ const RECIPES: [Recipe; 8] = [
     Recipe {
         agent: Agent::Cursor,
         bin: "cursor-agent",
+        run: "cursor-agent{model}{effort} -p {ask} --force --trust --sandbox enabled --output-format stream-json --workspace {work}",
+        judge: "cursor-agent{model}{effort} -p {ask} --trust --sandbox enabled --workspace {work}",
+        caches_flag: None,
+        model_flag: "--model",
+        effort_flag: None,
+        effort: None,
         project: Some(".cursor/skills"),
         personal: &[
             ".cursor/skills",
@@ -207,6 +351,10 @@ const RECIPES: [Recipe; 8] = [
         ],
         config: Some(("CURSOR_CONFIG_DIR", ".cursor")),
         sign_in: &["CURSOR_API_KEY"],
+        sign_in_with: "cursor-agent login",
+        probe: None,
+        models: &[],
+        default_model: None,
         sandbox: Some("Cursor’s sandbox"),
         registries: true,
         allow_list: false,
@@ -214,6 +362,137 @@ const RECIPES: [Recipe; 8] = [
         windows: false,
     },
 ];
+
+/// What any of them signs in with, from the environment.
+pub fn sign_ins() -> impl Iterator<Item = &'static str> {
+    RECIPES.iter().flat_map(|r| r.sign_in.iter().copied())
+}
+
+/// How kelve asks an agent whether its command line is signed in, without
+/// starting a run: a command of the agent's own that makes no request to a
+/// model, so it spends nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Probe {
+    /// `claude auth status`: JSON with `loggedIn`, ending 0 signed in and 1
+    /// not.
+    Claude,
+    /// `codex login status`: ends 0 signed in, and 1 saying "Not logged in".
+    Codex,
+}
+
+impl Probe {
+    /// What the agent's command is given.
+    pub fn args(self) -> &'static [&'static str] {
+        match self {
+            Probe::Claude => &["auth", "status"],
+            Probe::Codex => &["login", "status"],
+        }
+    }
+
+    /// Whether the agent said it's signed in, from how its command ended
+    /// and what it wrote: none when it said neither, as an older agent
+    /// without the command would, and then its first run says.
+    pub fn read(self, code: Option<i32>, said: &str) -> Option<bool> {
+        match self {
+            Probe::Claude => {
+                let json = said
+                    .find('{')
+                    .and_then(|at| serde_json::from_str::<Value>(said[at..].trim()).ok());
+                json.as_ref().and_then(|v| v["loggedIn"].as_bool())
+            }
+            Probe::Codex => match code {
+                Some(0) => Some(true),
+                Some(1) if said.to_lowercase().contains("not logged in") => Some(false),
+                _ => None,
+            },
+        }
+    }
+}
+
+/// What a check needs of the person before its runs can start: what's
+/// wrong, in a sentence, and what to do, as a sentence with a command in it
+/// to copy, by what leads up to the command, the command, and what follows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Needs {
+    pub what: String,
+    pub lead: String,
+    pub command: String,
+    pub after: String,
+}
+
+impl Needs {
+    /// All of it, the command as code.
+    pub fn said(&self) -> String {
+        format!(
+            "{} {} `{}` {}",
+            self.what, self.lead, self.command, self.after
+        )
+    }
+}
+
+/// Said when an agent's command line isn't signed in, with how to sign it
+/// in: the check waits till it is.
+pub fn sign_in_first(r: &Recipe) -> Needs {
+    Needs {
+        what: format!(
+            "{}’s command line isn’t signed in on this computer.",
+            r.agent.shown()
+        ),
+        lead: "Run".into(),
+        command: r.sign_in_with.to_string(),
+        after: "in a terminal and sign in, then check again.".into(),
+    }
+}
+
+/// Said when an agent's command isn't anywhere a run would find it.
+pub fn install_first(r: &Recipe) -> Needs {
+    Needs {
+        what: format!("kelve can’t find {}’s command line.", r.agent.shown()),
+        lead: "Install it, or put".into(),
+        command: r.bin.to_string(),
+        after: "on your PATH in your shell profile, then check again.".into(),
+    }
+}
+
+/// What "the model my agent uses" is kept as, in the person's settings.
+pub const OWN_MODEL: &str = "own";
+
+/// The model an agent's check runs use, of those kelve offers for it, by
+/// what its command takes and as people name it, as the person chose
+/// (`chosen`: one of them, `OWN_MODEL`, or nothing yet, or another agent's):
+/// the agent's own balanced one unless they chose. None for the model the
+/// agent uses itself, which no run is told.
+pub fn model(r: &Recipe, chosen: &str) -> Option<(&'static str, &'static str)> {
+    if chosen == OWN_MODEL {
+        return None;
+    }
+    let of = |id: &str| r.models.iter().find(|(m, _)| *m == id).copied();
+    of(chosen).or_else(|| r.default_model.and_then(of))
+}
+
+/// A model as people name it, of any family: as kelve offers it for
+/// checks, else as its ID reads ("Sonnet 5.6" for `claude-sonnet-5-6`,
+/// "GPT-5.5" for `gpt-5.5`), or as the agent itself said it.
+pub fn model_name(id: &str) -> String {
+    // Already a name, as Cursor reports its model: said as it is.
+    if id.contains(' ') || id.chars().any(char::is_uppercase) {
+        return id.to_string();
+    }
+    RECIPES
+        .iter()
+        .flat_map(|r| r.models.iter())
+        .find(|(m, _)| *m == id)
+        .map_or_else(|| crate::hosted::model_said(id), |(_, n)| (*n).to_string())
+}
+
+/// What a verdict says of what it was checked with, quietly: the agent,
+/// and the model when kelve chose it, by its ID.
+pub fn checked_with(agent: Agent, model: Option<&str>) -> String {
+    match model {
+        Some(id) => format!("Checked with {} on {}", agent.shown(), model_name(id)),
+        None => format!("Checked with {}", agent.shown()),
+    }
+}
 
 /// How an agent is run for a check: none for one that can't be run
 /// headless.
@@ -432,6 +711,10 @@ pub struct Setting {
     pub cache: Option<String>,
     /// The folders at the copy's root cloned in from the warm build.
     pub warm: Vec<String>,
+    /// The model the run is told to use, by its ID, the same in both runs
+    /// of a pair: none for the model the agent uses itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 /// The folders a run may write beside its copy, as its sandbox is told:
@@ -479,68 +762,37 @@ fn command(
     } else {
         String::new()
     };
-    let work = quote(&place.work);
-    let settings = quote(&place.settings());
-    // The caches it fills, where its sandbox takes a folder to write.
-    let add = |flag: &str| {
-        setting
-            .cache
-            .as_deref()
-            .map(|c| format!(" {flag} {}", quote(c)))
+    // The model the run is told to use, the same in both runs of a pair and
+    // for its judge, and its effort, each by the agent's own flag.
+    let flag = |flag: &str, value: Option<&str>| {
+        value
+            .map(|v| format!(" {}", quote(&format!("{flag}={v}"))))
             .unwrap_or_default()
+    };
+    let model = flag(r.model_flag, setting.model.as_deref());
+    let effort = match r.effort_flag {
+        Some(f) => flag(f, r.effort),
+        None => String::new(),
+    };
+    // The caches it fills, where its sandbox takes a folder to write.
+    let caches = match (r.caches_flag, setting.cache.as_deref()) {
+        (Some(flag), Some(cache)) => format!(" {flag} {}", quote(cache)),
+        _ => String::new(),
     };
     // What an allow-list lets a run's shell do: the project's own build and
     // tests, and writing files.
-    let allowed = || {
-        let mut tools = vec!["write".to_string()];
-        tools.extend(setting.commands.iter().map(|c| format!("shell({c})")));
-        quote(&tools.join(", "))
-    };
-    let run = match (r.agent, judge) {
-        (Agent::Claude, false) => format!(
-            "claude -p {ask} --output-format stream-json --verbose --settings {settings} --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns {MOST_TURNS}"
-        ),
-        (Agent::Claude, true) => format!(
-            "claude -p {ask} --output-format text --max-turns 3 --tools Read --allowedTools Read"
-        ),
-        (Agent::Codex, false) => format!(
-            "codex exec --json --sandbox workspace-write{} -c sandbox_workspace_write.network_access=true -c sandbox_workspace_write.exclude_slash_tmp=true --skip-git-repo-check --ephemeral {ask}",
-            add("--add-dir")
-        ),
-        (Agent::Codex, true) => {
-            format!("codex exec --sandbox read-only --skip-git-repo-check --ephemeral {ask}")
-        }
-        (Agent::Gemini, false) => format!(
-            "gemini --sandbox -p {ask} -o stream-json --approval-mode yolo{}",
-            add("--include-directories")
-        ),
-        (Agent::Gemini, true) => format!("gemini --sandbox -p {ask}"),
-        (Agent::Qwen, false) => format!(
-            "qwen --sandbox -p {ask} -o stream-json --approval-mode yolo{}",
-            add("--include-directories")
-        ),
-        (Agent::Qwen, true) => format!("qwen --sandbox -p {ask}"),
-        (Agent::Copilot, false) => format!(
-            "copilot -p {ask} --sandbox --no-ask-user --output-format json --allow-tool {}",
-            allowed()
-        ),
-        (Agent::Copilot, true) => format!("copilot -p {ask} --sandbox --no-ask-user"),
-        (Agent::Droid, false) => format!(
-            "droid exec --auto medium --settings {settings} -o stream-json --cwd {work} {ask}"
-        ),
-        (Agent::Droid, true) => format!("droid exec --cwd {work} {ask}"),
-        (Agent::Augment, false) => {
-            format!("auggie --print --mode json --no-session -w {work} {ask}")
-        }
-        (Agent::Augment, true) => format!("auggie --print --no-session -w {work} {ask}"),
-        (Agent::Cursor, false) => format!(
-            "cursor-agent -p {ask} --force --trust --sandbox enabled --output-format stream-json --workspace {work}"
-        ),
-        (Agent::Cursor, true) => {
-            format!("cursor-agent -p {ask} --trust --sandbox enabled --workspace {work}")
-        }
-        _ => String::new(),
-    };
+    let mut tools = vec!["write".to_string()];
+    tools.extend(setting.commands.iter().map(|c| format!("shell({c})")));
+    let run = (if judge { r.judge } else { r.run })
+        .replace("{model}", &model)
+        .replace("{effort}", &effort)
+        .replace("{caches}", &caches)
+        .replace("{turns}", &MOST_TURNS.to_string())
+        .replace("{settings}", &quote(&place.settings()))
+        .replace("{work}", &quote(&place.work))
+        .replace("{allowed}", &quote(&tools.join(", ")))
+        .replace("{ask}", &ask);
+    let work = quote(&place.work);
     // The run's own temporary folder and caches, which its sandbox lets it
     // write: the shared caches are only read.
     let mut own = String::new();
@@ -595,7 +847,11 @@ pub fn script(r: &Recipe, place: &Place, apart: bool, setting: &Setting) -> Stri
 /// in an empty folder, that only reads, inside its sandbox where it takes
 /// one for reading (Claude Code's judge has only its Read tool), reading the
 /// question and answering in a word.
-pub fn judge_script(r: &Recipe, place: &Place) -> String {
+pub fn judge_script(r: &Recipe, place: &Place, model: Option<&str>) -> String {
+    let setting = Setting {
+        model: model.map(str::to_string),
+        ..Setting::default()
+    };
     format!(
         "#!/bin/sh\n# kelve's blind judge {}: a fresh session of {}, that only reads. Written and started by kelve.\n{}",
         place.run,
@@ -607,7 +863,7 @@ pub fn judge_script(r: &Recipe, place: &Place) -> String {
             &place.answer(),
             true,
             false,
-            &Setting::default()
+            &setting
         )
     )
 }
@@ -760,6 +1016,9 @@ pub fn spec(
     if !setting.warm.is_empty() {
         spec["warm"] = json!(setting.warm);
     }
+    if let Some(model) = &setting.model {
+        spec["model"] = json!(model);
+    }
     if apart.is_some() {
         spec["home"] = json!(place.home);
     }
@@ -775,17 +1034,35 @@ pub struct Transcript {
     pub commands: Vec<String>,
     /// It ended because the agent couldn't sign in from the run's home.
     pub signed_out: bool,
+    /// The model the run used, as the agent itself reports it: the first
+    /// event that names one (Claude Code's, Gemini CLI's and Cursor's
+    /// `init`, Qwen Code's `session_start`), by its ID, or, from Cursor, as
+    /// people name it. None from an agent that reports none, as Codex.
+    pub model: Option<String>,
 }
 
 /// What an agent says when it can't sign in: Claude Code's "Invalid API
-/// key · Please run /login", "Not logged in", a token that's turned away.
-const SIGNED_OUT: [&str; 6] = [
+/// key · Please run /login", "Not logged in", a token that's turned away;
+/// and, from their source and docs (10 November 2026), Gemini CLI's
+/// (`validateNonInteractiveAuth`, `auth.ts`, `oauth2.ts`), Qwen Code's
+/// (`validateNonInteractiveAuth`), Copilot CLI's and Cursor's, as their
+/// troubleshooting pages name them. Codex is asked before a run
+/// (`Probe::Codex`), and a run of it that isn't signed in is reported to
+/// end on the API's "401 Unauthorized"; Droid and Auggie document none.
+const SIGNED_OUT: [&str; 13] = [
     "please run /login",
     "not logged in",
     "invalid api key",
     "invalid bearer token",
     "oauth token has expired",
     "authentication_error",
+    "please set an auth method",
+    "you must specify the gemini_api_key",
+    "manual authorization is required",
+    "no auth type is selected",
+    "no authentication information found",
+    "not authenticated",
+    "401 unauthorized",
 ];
 
 /// Whether what an agent wrote says it couldn't sign in.
@@ -820,6 +1097,9 @@ pub fn read_transcript(text: &str, skill: &str) -> Transcript {
                     .collect::<Vec<_>>()
                     .join(" "),
             ),
+            ("model", Value::String(m)) if t.model.is_none() && reported(m) => {
+                t.model = Some(m.trim().to_string());
+            }
             _ => {}
         });
         if names_skill(&event, skill) || line.contains(&path) {
@@ -850,6 +1130,23 @@ pub fn read_transcript(text: &str, skill: &str) -> Transcript {
         t.tokens = last.or((summed > 0).then_some(summed));
     }
     t
+}
+
+/// Whether a model's ID is one a run can be told, and kelve keeps: short,
+/// and of the letters, digits and marks model IDs are written in.
+pub fn model_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 100
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-:/[]".contains(c))
+}
+
+/// Whether what an agent reported as its model is something to keep and
+/// show: a short line of plain text.
+fn reported(model: &str) -> bool {
+    let m = model.trim();
+    !m.is_empty() && m.chars().count() <= 100 && !m.chars().any(char::is_control)
 }
 
 /// Calls `f` with every key and value in a JSON value, however deep.
@@ -921,6 +1218,7 @@ mod tests {
             caches: vec![Cache::Cargo],
             cache: Some("/k/runs/b-1/cache".into()),
             warm: vec!["target".into()],
+            model: Some("claude-sonnet-5-5".into()),
         }
     }
 
@@ -937,7 +1235,7 @@ mod tests {
         // as kelve sets it for this run alone, with caches of its own.
         assert_eq!(
             script,
-            "#!/bin/sh\n# kelve's check run r-ab12cd: Claude Code, inside Claude Code’s sandbox. Written and started by kelve.\ncd '/k/runs/r-ab12cd/work' && git init -q && printf '%s\\n' '/target' >> .git/info/exclude && git add -A && git -c core.hooksPath=/dev/null -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start > /dev/null 2>&1 || exit 1\ncd '/k/runs/r-ab12cd/work' || exit 1\nmkdir -p '/k/runs/r-ab12cd/tmp'\nexport TMPDIR='/k/runs/r-ab12cd/tmp'\nexport CARGO_HOME='/k/runs/b-1/cache/cargo'\nenv -u CLAUDECODE CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p \"$(cat '/k/runs/r-ab12cd/request.md')\" --output-format stream-json --verbose --settings '/k/runs/r-ab12cd/sandbox.json' --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns 80 > '/k/runs/r-ab12cd/transcript.jsonl' 2> '/k/runs/r-ab12cd/stderr.txt'\n"
+            "#!/bin/sh\n# kelve's check run r-ab12cd: Claude Code, inside Claude Code’s sandbox. Written and started by kelve.\ncd '/k/runs/r-ab12cd/work' && git init -q && printf '%s\\n' '/target' >> .git/info/exclude && git add -A && git -c core.hooksPath=/dev/null -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start > /dev/null 2>&1 || exit 1\ncd '/k/runs/r-ab12cd/work' || exit 1\nmkdir -p '/k/runs/r-ab12cd/tmp'\nexport TMPDIR='/k/runs/r-ab12cd/tmp'\nexport CARGO_HOME='/k/runs/b-1/cache/cargo'\nenv -u CLAUDECODE CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude '--model=claude-sonnet-5-5' -p \"$(cat '/k/runs/r-ab12cd/request.md')\" --output-format stream-json --verbose --settings '/k/runs/r-ab12cd/sandbox.json' --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns 80 > '/k/runs/r-ab12cd/transcript.jsonl' 2> '/k/runs/r-ab12cd/stderr.txt'\n"
         );
         // Bash is never allowed outright: only inside the sandbox.
         assert!(!script.contains("Bash,"));
@@ -954,6 +1252,7 @@ mod tests {
         assert_eq!(spec["sandbox"]["commands"], "any, inside the sandbox");
         assert_eq!(spec["isolation"]["agent"], "yours");
         assert_eq!(spec["warm"], json!(["target"]));
+        assert_eq!(spec["model"], "claude-sonnet-5-5");
         assert!(spec.get("home").is_none());
         let setup = spec["setup"][0].as_str().unwrap();
         assert!(setup.contains(
@@ -978,6 +1277,17 @@ mod tests {
                 "{c}"
             );
             assert!(c.contains(&format!(" {} ", r.bin)), "{c}");
+            // Told its model, by the agent's own flag, before anything else
+            // it's given; and told none when it's the agent's own.
+            assert_eq!(c.matches(" '--model=claude-sonnet-5-5' ").count(), 1, "{c}");
+            let own = Setting {
+                model: None,
+                ..setting.clone()
+            };
+            assert!(!super::script(&r, &place, false, &own).contains("--model"));
+            let judge = judge_script(&r, &place, Some("claude-sonnet-5-5"));
+            assert_eq!(judge.matches(" '--model=claude-sonnet-5-5' ").count(), 1);
+            assert!(!judge_script(&r, &place, None).contains("--model"));
             assert!(!c.contains(" HOME="), "{c}");
             assert!(!c.contains("--allow-all-tools"), "{c}");
             assert!(!c.contains("dangerously"), "{c}");
@@ -997,16 +1307,17 @@ mod tests {
         }
         let flags = |a: Agent| super::script(&recipe(a).unwrap(), &place, false, &setting);
         assert!(flags(Agent::Codex).contains(
-            "codex exec --json --sandbox workspace-write --add-dir '/k/runs/b-1/cache' -c sandbox_workspace_write.network_access=true"
+            "codex exec '--model=claude-sonnet-5-5' --json --sandbox workspace-write --add-dir '/k/runs/b-1/cache' -c sandbox_workspace_write.network_access=true"
         ));
-        assert!(flags(Agent::Gemini).contains("gemini --sandbox -p "));
-        assert!(flags(Agent::Qwen).contains("qwen --sandbox -p "));
+        assert!(flags(Agent::Gemini).contains("gemini '--model=claude-sonnet-5-5' --sandbox -p "));
+        assert!(flags(Agent::Qwen).contains("qwen '--model=claude-sonnet-5-5' --sandbox -p "));
         assert!(flags(Agent::Copilot).contains(
             "--sandbox --no-ask-user --output-format json --allow-tool 'write, shell(cargo check), shell(cargo test)'"
         ));
         assert!(
-            flags(Agent::Droid)
-                .contains("droid exec --auto medium --settings '/k/runs/r-ab12cd/sandbox.json'")
+            flags(Agent::Droid).contains(
+                "droid exec '--model=claude-sonnet-5-5' --auto medium --settings '/k/runs/r-ab12cd/sandbox.json'"
+            )
         );
         assert!(flags(Agent::Cursor).contains("--sandbox enabled"));
         // Cursor's sandbox and Augment's allow-list go in the copy, the
@@ -1049,19 +1360,20 @@ mod tests {
         assert!(!apart.to_string().contains("security"));
         // A judge is a fresh session of the person's own agent, that only
         // reads, in an empty folder, inside its sandbox where it takes one.
-        let j = judge_script(&claude, &place);
+        let j = judge_script(&claude, &place, None);
         assert!(j.contains("claude -p \"$(cat '/k/runs/r-ab12cd/prompt.md')\""));
         assert!(j.contains("--tools Read"));
         assert!(j.contains("> '/k/runs/r-ab12cd/answer.txt'"));
         assert!(!j.contains("HOME=") && !j.contains("TMPDIR"));
         for a in [Agent::Gemini, Agent::Qwen, Agent::Copilot, Agent::Cursor] {
             assert!(
-                judge_script(&recipe(a).unwrap(), &place).contains(" --sandbox"),
+                judge_script(&recipe(a).unwrap(), &place, None).contains(" --sandbox"),
                 "{a:?}"
             );
         }
         assert!(
-            judge_script(&recipe(Agent::Codex).unwrap(), &place).contains("--sandbox read-only")
+            judge_script(&recipe(Agent::Codex).unwrap(), &place, None)
+                .contains("--sandbox read-only")
         );
         // A path with a quote in it stays one argument.
         assert_eq!(quote("/a'b"), "'/a'\\''b'");
@@ -1168,11 +1480,177 @@ not json
         assert_eq!(read_transcript(gemini, "rust").loaded, Some(true));
         // Nothing to read says nothing.
         assert_eq!(read_transcript("", "rust"), Transcript::default());
+        // The model a run used, as its agent reports it, of any family.
+        assert_eq!(read_transcript(claude, "rust").model, None);
+        let init = r#"{"type":"system","subtype":"init","model":"claude-fable-5-2","tools":[]}
+{"type":"assistant","message":{"model":"claude-other","content":[]}}"#;
+        assert_eq!(
+            read_transcript(init, "rust").model.as_deref(),
+            Some("claude-fable-5-2")
+        );
+        // Qwen Code's first event, Gemini CLI's, and Cursor's, which says it
+        // as people name it; Codex reports none.
+        let qwen = r#"{"type":"system","subtype":"session_start","model":"qwen3-coder-plus"}"#;
+        assert_eq!(
+            read_transcript(qwen, "rust").model.as_deref(),
+            Some("qwen3-coder-plus")
+        );
+        let gemini = r#"{"type":"init","session_id":"s","model":"gemini-3.5-flash"}"#;
+        assert_eq!(
+            read_transcript(gemini, "rust").model.as_deref(),
+            Some("gemini-3.5-flash")
+        );
+        let cursor = r#"{"type":"system","subtype":"init","model":"GPT-5.6 Sol"}"#;
+        assert_eq!(
+            read_transcript(cursor, "rust").model.as_deref(),
+            Some("GPT-5.6 Sol")
+        );
+        assert_eq!(read_transcript(codex, "rust").model, None);
+        // Said as people name it, whatever the family.
+        assert_eq!(model_name("gpt-5.5"), "GPT-5.5");
+        assert_eq!(model_name("gpt-6.1-sol"), "GPT-6.1 Sol");
+        assert_eq!(model_name("flash"), "Gemini Flash");
+        assert_eq!(model_name("GPT-5.6 Sol"), "GPT-5.6 Sol");
+        assert_eq!(model_name("qwen3-coder-plus"), "qwen3-coder-plus");
+        assert!(model_id("gpt-6.1-sol") && !model_id("not a model; rm -rf"));
         // A run that couldn't sign in says so.
         let out =
             r#"{"type":"result","is_error":true,"result":"Invalid API key · Please run /login"}"#;
         assert!(read_transcript(out, "rust").signed_out);
         assert!(!read_transcript(claude, "rust").signed_out);
+    }
+
+    #[test]
+    fn an_agent_is_asked_whether_its_signed_in_where_it_has_a_command_that_spends_nothing() {
+        let claude = recipe(Agent::Claude).unwrap();
+        let probe = claude.probe.unwrap();
+        assert_eq!(probe.args(), ["auth", "status"]);
+        // As Claude Code says it, with the account it names passed over.
+        let yes = "{\n  \"loggedIn\": true,\n  \"authMethod\": \"claude.ai\",\n  \"email\": \"sam@example.com\"\n}\n";
+        assert_eq!(probe.read(Some(0), yes), Some(true));
+        let no = "{\"loggedIn\": false, \"authMethod\": \"none\"}";
+        assert_eq!(probe.read(Some(1), no), Some(false));
+        // One that says neither, as an older Claude Code would: its first
+        // run says.
+        assert_eq!(probe.read(Some(1), "error: unknown command 'auth'"), None);
+        let codex = recipe(Agent::Codex).unwrap().probe.unwrap();
+        assert_eq!(codex.args(), ["login", "status"]);
+        assert_eq!(codex.read(Some(0), "Logged in using ChatGPT"), Some(true));
+        assert_eq!(codex.read(Some(1), "Not logged in"), Some(false));
+        assert_eq!(codex.read(Some(1), "Error checking login status: x"), None);
+        assert_eq!(codex.read(Some(2), "error: unrecognized subcommand"), None);
+        // The rest have no such command: their first run says so itself.
+        for a in [
+            Agent::Gemini,
+            Agent::Qwen,
+            Agent::Copilot,
+            Agent::Droid,
+            Agent::Augment,
+            Agent::Cursor,
+        ] {
+            assert_eq!(recipe(a).unwrap().probe, None, "{a:?}");
+        }
+        for said in [
+            "Not logged in · Please run /login",
+            "Please set an Auth method in your /h/.gemini/settings.json or specify one of the following environment variables before running: GEMINI_API_KEY",
+            "No auth type is selected. Please configure an auth type (e.g. via settings or `--auth-type`) before running in non-interactive mode.",
+            "Error: No authentication information found.",
+        ] {
+            assert!(signed_out(said), "{said}");
+        }
+        assert!(!signed_out("error[E0432]: unresolved import"));
+
+        // What the person is told, with the command to copy.
+        let needs = sign_in_first(&claude);
+        assert_eq!(
+            needs.said(),
+            "Claude Code’s command line isn’t signed in on this computer. Run `claude` in a terminal and sign in, then check again."
+        );
+        assert_eq!(needs.command, "claude");
+        assert_eq!(
+            sign_in_first(&recipe(Agent::Codex).unwrap()).said(),
+            "Codex’s command line isn’t signed in on this computer. Run `codex login` in a terminal and sign in, then check again."
+        );
+        assert_eq!(
+            install_first(&claude).said(),
+            "kelve can’t find Claude Code’s command line. Install it, or put `claude` on your PATH in your shell profile, then check again."
+        );
+        for name in agents() {
+            let r = recipe(Agent::parse(name).unwrap()).unwrap();
+            assert!(r.sign_in_with.starts_with(r.bin), "{name}");
+        }
+    }
+
+    #[test]
+    fn checks_use_the_model_the_person_chose_and_say_what_they_were_checked_with() {
+        let claude = recipe(Agent::Claude).unwrap();
+        // Sonnet unless they choose; Opus, or the model their agent uses,
+        // when they do. One kelve doesn't offer is Sonnet again.
+        assert_eq!(
+            model(&claude, ""),
+            Some(("claude-sonnet-5-5", "Sonnet 5.5"))
+        );
+        assert_eq!(
+            model(&claude, "claude-opus-5-5"),
+            Some(("claude-opus-5-5", "Opus 5.5"))
+        );
+        assert_eq!(model(&claude, OWN_MODEL), None);
+        assert_eq!(
+            model(&claude, "gpt-5.5").map(|(id, _)| id),
+            Some("claude-sonnet-5-5")
+        );
+        // Each agent's own, never another's: Codex's and Gemini CLI's
+        // balanced models, as their makers' docs name them.
+        let of = |a: Agent, chosen: &str| model(&recipe(a).unwrap(), chosen);
+        assert_eq!(of(Agent::Codex, ""), Some(("gpt-6.1-sol", "GPT-6.1 Sol")));
+        assert_eq!(
+            of(Agent::Codex, "gpt-6-astra"),
+            Some(("gpt-6-astra", "GPT-6 Astra"))
+        );
+        // Set up with Claude Code before, and Sonnet chosen: Codex's own.
+        assert_eq!(
+            of(Agent::Codex, "claude-sonnet-5-5").map(|(id, _)| id),
+            Some("gpt-6.1-sol")
+        );
+        assert_eq!(of(Agent::Codex, OWN_MODEL), None);
+        assert_eq!(of(Agent::Gemini, ""), Some(("flash", "Gemini Flash")));
+        // Droid's docs name no model as the one in the middle: its own,
+        // unless the person chooses one of those kelve offers.
+        assert_eq!(of(Agent::Droid, ""), None);
+        assert_eq!(
+            of(Agent::Droid, "gpt-6.1-sol"),
+            Some(("gpt-6.1-sol", "GPT-6.1 Sol"))
+        );
+        // Where kelve doesn't know an agent's models, the model it uses.
+        for a in [Agent::Qwen, Agent::Copilot, Agent::Augment, Agent::Cursor] {
+            assert_eq!(of(a, ""), None, "{a:?}");
+            assert_eq!(of(a, "claude-opus-5-5"), None, "{a:?}");
+            assert!(recipe(a).unwrap().models.is_empty());
+        }
+        // Every row says how its agent takes a model, and no check is told
+        // an effort: each agent's own.
+        for name in agents() {
+            let r = recipe(Agent::parse(name).unwrap()).unwrap();
+            assert_eq!(r.model_flag, "--model", "{name}");
+            assert_eq!(r.effort, None, "{name}");
+            assert!(
+                r.default_model
+                    .is_none_or(|d| r.models.iter().any(|(m, _)| *m == d))
+            );
+        }
+        assert_eq!(
+            checked_with(Agent::Claude, Some("claude-sonnet-5-5")),
+            "Checked with Claude Code on Sonnet 5.5"
+        );
+        assert_eq!(
+            checked_with(Agent::Claude, Some("claude-opus-4-8")),
+            "Checked with Claude Code on Opus 4.8"
+        );
+        assert_eq!(checked_with(Agent::Codex, None), "Checked with Codex");
+        assert_eq!(
+            checked_with(Agent::Codex, Some("gpt-6.1-sol")),
+            "Checked with Codex on GPT-6.1 Sol"
+        );
     }
 
     #[test]

@@ -113,6 +113,7 @@ pub async fn jobs_session(
         now,
         today,
         check_sign_in: crate::skill_checks::asks_for_token(&app).await?,
+        check_needs: crate::skill_checks::waits_for(&app).await?,
         waiting,
         waits,
         checking: crate::skill_checks::checking(&app).await?,

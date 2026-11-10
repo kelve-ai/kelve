@@ -174,12 +174,18 @@ pub struct Ran {
     /// Why its runs ran in a temporary home, apart from the person's own
     /// agent, when they did.
     pub apart: Option<String>,
+    /// The model its runs were told to use, by its ID: none for the model
+    /// the agent uses itself, and till its runs are prepared.
+    pub model: Option<String>,
+    /// The model its runs said they used, as their agent reports it, where
+    /// it does: what "the model the agent uses" was.
+    pub reported: Option<String>,
 }
 
 const RAN: &str = "select id, part, task, batch, kind, state, verdict, already, agent, with_run,
      without_run, with_followed, without_followed, with_broke, without_broke, with_tokens,
      without_tokens, with_loaded, without_loaded, with_diff, without_diff, judge_first,
-     judge_second, apart from checks";
+     judge_second, apart, model, reported from checks";
 
 /// Asks for a check in a part's batch: a `screen` or a `pair`, with whether
 /// the code at the task's start already does what the part says. Its id.
@@ -255,18 +261,37 @@ pub async fn name_runs(conn: &mut Conn, id: i64, with: Option<&str>, without: &s
 }
 
 /// A check's runs were prepared, for an agent, on its own set-up or apart
-/// from it, saying why: it's running.
-pub async fn prepared(conn: &mut Conn, id: i64, agent: &str, apart: Option<&str>) -> Result<()> {
+/// from it, saying why, and on a model, when kelve tells it one: it's
+/// running.
+pub async fn prepared(
+    conn: &mut Conn,
+    id: i64,
+    agent: &str,
+    apart: Option<&str>,
+    model: Option<&str>,
+) -> Result<()> {
     sqlx::query(
-        "update checks set agent = ?, apart = ?,
+        "update checks set agent = ?, apart = ?, model = ?,
                 state = case when state = 'waiting' then 'running' else state end
           where id = ?",
     )
     .bind(agent)
     .bind(apart)
+    .bind(model)
     .bind(id)
     .execute(&mut *conn)
     .await?;
+    Ok(())
+}
+
+/// The model a check's runs used, as their agent reported it: kept, so a
+/// check told no model says which its verdict holds on.
+pub async fn ran_on(conn: &mut Conn, id: i64, model: &str) -> Result<()> {
+    sqlx::query("update checks set reported = ? where id = ? and reported is null")
+        .bind(model)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 
@@ -284,7 +309,8 @@ pub async fn started(conn: &mut Conn, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// A run of a check started, or ended: how far it's got.
+/// A run of a check started, or ran to its end: how far it's got. A run
+/// that was stopped never counts as done.
 pub async fn run_went(conn: &mut Conn, id: i64, ended: bool) -> Result<()> {
     let sql = if ended {
         "update checks set runs_done = runs_done + 1, heard_at = ? where id = ?"
@@ -475,11 +501,16 @@ pub struct Decided {
     pub line: String,
     pub used: Option<String>,
     pub partial: Option<String>,
+    /// What it was checked with: the agent, and the model kelve told it.
+    pub checked_with: Option<String>,
+    /// That model, by its ID: the part holds on it, when it does. None for
+    /// the model the agent uses itself, and from before kelve kept it.
+    pub model: Option<String>,
     pub tasks: i64,
     pub at: i64,
 }
 
-const DECIDED: &str = "select id, part, batch, body_hash, verdict, line, used, partial, tasks, at from check_verdicts";
+const DECIDED: &str = "select id, part, batch, body_hash, verdict, line, used, partial, checked_with, model, tasks, at from check_verdicts";
 
 /// How many checks have found a part changes what the agent does, ever.
 pub async fn changes_found(conn: &mut Conn) -> Result<i64> {
@@ -493,8 +524,8 @@ pub async fn changes_found(conn: &mut Conn) -> Result<i64> {
 /// Keeps what a part's check decided.
 pub async fn decided(conn: &mut Conn, d: &Decided) -> Result<i64> {
     Ok(sqlx::query_scalar(
-        "insert into check_verdicts (part, batch, body_hash, verdict, line, used, partial, tasks, at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning id",
+        "insert into check_verdicts (part, batch, body_hash, verdict, line, used, partial, checked_with, model, tasks, at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id",
     )
     .bind(d.part)
     .bind(d.batch)
@@ -503,6 +534,8 @@ pub async fn decided(conn: &mut Conn, d: &Decided) -> Result<i64> {
     .bind(&d.line)
     .bind(&d.used)
     .bind(&d.partial)
+    .bind(&d.checked_with)
+    .bind(&d.model)
     .bind(d.tasks)
     .bind(now())
     .fetch_one(&mut *conn)

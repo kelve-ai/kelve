@@ -3,13 +3,17 @@
 // `#/example/home?as=…` draws each state: `checking` (the default: a check
 // going, Teach Rust next), `held`, `flat`, `no-session`, `three`, `score`,
 // `many`, `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
-// after), `quiet` (a session gone quiet), `attention` and `new`.
+// after), `quiet` (a session gone quiet), `sign-in` (a check waiting for
+// Claude Code's command line to be signed in), `stopping` (a check stopped,
+// its runs ending), `attention` and `new`.
 // `#/example/first-run?as=none` is the plain screen when nothing fits, and
-// `#/example/q/1?as=first|first-answered|first-checking|first-sign-in` the
-// first question's page as the first run has it, the last with Claude Code
-// unable to sign in for a check's runs.
+// `#/example/q/1?as=first|first-answered|first-checking|first-sign-in|first-needs`
+// the first question's page as the first run has it, the last two with
+// Claude Code unable to sign in for a check's runs: apart from the person's
+// own set-up, and on it.
 
 import type { FirstRunView, HomeNext, HomeView, JobsSession, SkillTrack, TimelineItem } from '../api/types'
+import { EXAMPLE_NEEDS } from './agent'
 
 /** A time today, or `days` before, at `hh:mm`, in this browser's time. */
 function at(hhmm: string, days = 0): string {
@@ -42,7 +46,10 @@ const track = (holds: number, score: string | null = null, skill = 'rust', title
   ready: holds >= 3,
   scored: score !== null,
   score,
-  line: score ? (holds === 1 ? '1 part holds' : `${holds} parts hold`) : holds === 0 ? 'None hold yet. 3 for a verified score.' : holds >= 3 ? `${holds} parts hold. Ready for a verified score.` : `${holds} ${holds === 1 ? 'part holds' : 'parts hold'}. ${3 - holds} more for a verified score.`,
+  // Holding is on a model: the one its parts were checked with.
+  line: score ? (holds === 1 ? '1 part holds on Sonnet 5.5' : `${holds} parts hold on Sonnet 5.5`) : holds === 0 ? 'None hold yet. 3 for a verified score.' : holds >= 3 ? `${holds} parts hold on Sonnet 5.5. Ready for a verified score.` : `${holds} ${holds === 1 ? 'part holds' : 'parts hold'} on Sonnet 5.5. ${3 - holds} more for a verified score.`,
+  model: holds > 0 ? 'claude-sonnet-5-5' : null,
+  modelName: holds > 0 ? 'Sonnet 5.5' : null,
 })
 
 const next = (id: string, kind: HomeNext['kind'], title: string, sub: string, go: string | null, to: string | null, squares: HomeNext['squares'] = []): HomeNext =>
@@ -64,6 +71,8 @@ export function exampleHome(as: string | null): HomeView {
       }
     case 'no-session':
     case 'quiet':
+    case 'sign-in':
+    case 'stopping':
       return { ...base, next: null }
     case 'three':
       return {
@@ -97,7 +106,7 @@ export function exampleHome(as: string | null): HomeView {
 
 const SESSION: JobsSession = {
   active: true, agent: 'claude-code', model: 'Opus 4.7', folder: 'kelve', since: at('09:12'), lastSeen: at('15:30'),
-  now: null, today: [], checkSignIn: false, waiting: 0, waits: null, checking: null,
+  now: null, today: [], checkSignIn: false, checkNeeds: null, waiting: 0, waits: null, checking: null,
 }
 
 /** kelve's jobs session, as the example's home and first run draw it. */
@@ -106,7 +115,12 @@ export function exampleJobs(as: string | null): JobsSession | null {
     case null:
     case 'checking':
     case 'first-checking':
-      return { ...SESSION, checking: { about: 'Checking “Walk folders with walkdir” on past work', progress: { done: 1, of: 2 } } }
+      return { ...SESSION, checking: { about: 'Checking “Walk folders with walkdir” on past work', progress: { done: 1, of: 2 }, stopping: false } }
+    case 'stopping':
+      return { ...SESSION, checking: { about: 'Stopping the runs', progress: { done: 0, of: 0 }, stopping: true } }
+    case 'sign-in':
+    case 'first-needs':
+      return { ...SESSION, checkNeeds: EXAMPLE_NEEDS }
     case 'no-session':
     case 'first-answered':
       return { ...SESSION, active: false, agent: null, model: null, folder: null, since: null, lastSeen: null, waiting: 4, waits: 'your “Walk folders with walkdir” part waits to be checked' }
@@ -133,6 +147,7 @@ export function exampleFirstRun(as: string | null): FirstRunView | null {
     case 'first-answered':
     case 'first-checking':
     case 'first-sign-in':
+    case 'first-needs':
       return { debrief: 1, skill: 'Rust', work, none: null, answered: true }
     case 'none':
       return {

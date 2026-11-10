@@ -89,7 +89,11 @@ async fn with_rust() -> common::Checking {
 /// checks run by themselves for new and changed parts, so the others are
 /// taken as checked at their text already.
 async fn with_skill(text: &str) -> common::Checking {
-    let app = kelve().await;
+    skill_in(kelve().await, text).await
+}
+
+/// That skill, in a kelve made some other way.
+async fn skill_in(app: common::Checking, text: &str) -> common::Checking {
     app.update_settings(|s| {
         s.checks = kelve_core::views::ChecksWhen::Never;
         Ok(())
@@ -192,7 +196,10 @@ async fn check(app: &Shared, heading: &str) -> Result<(), String> {
         State(app.clone()),
         Me,
         UrlPath("rust".into()),
-        Json(CheckIn { keys: vec![key] }),
+        Json(CheckIn {
+            keys: vec![key],
+            model: None,
+        }),
     )
     .await
     .map(|_| ())
@@ -217,6 +224,13 @@ struct RunSeen {
     spec: Value,
     prompt: String,
     git: bool,
+    /// The model it was told to use: empty when it was told none.
+    model: String,
+    /// What it was started with, by name, and the key it had.
+    env: Vec<String>,
+    key: String,
+    /// The agent it was started as: `claude` or `codex`.
+    agent: String,
 }
 
 /// What came of kelve's checks: the jobs the jobs session was given, the
@@ -229,6 +243,8 @@ struct Seen {
     runs: Vec<RunSeen>,
     judged: usize,
     judge_prompts: Vec<String>,
+    /// The model each judge was told to use.
+    judge_models: Vec<String>,
 }
 
 impl Seen {
@@ -282,7 +298,7 @@ async fn checks(app: &Shared, signal: Value, mode: &str, judge: &str) -> Seen {
         let name = e.file_name().to_string_lossy().into_owned();
         if name.starts_with("run-") {
             std::fs::remove_dir_all(e.path()).unwrap();
-        } else if name.starts_with("judge-") {
+        } else if name.starts_with("judge-") || name.starts_with("told-") {
             std::fs::remove_file(e.path()).unwrap();
         }
     }
@@ -345,9 +361,16 @@ async fn finish(app: &Shared, mut seen: Seen) -> Seen {
                 spec: serde_json::from_str(&read("spec.json")).unwrap_or(Value::Null),
                 prompt: read("prompt.txt"),
                 git: !read("git.txt").is_empty(),
+                model: read("model.txt"),
+                env: read("env.txt").lines().map(str::to_string).collect(),
+                key: read("key.txt"),
+                agent: read("agent.txt"),
             });
         } else if name.starts_with("judge-") {
             judges.push(std::fs::read_to_string(e.path()).unwrap());
+        } else if name.starts_with("told-") {
+            seen.judge_models
+                .push(std::fs::read_to_string(e.path()).unwrap());
         }
     }
     runs.sort_by(|a, b| a.run.cmp(&b.run));
@@ -666,7 +689,7 @@ async fn two_parts_of_one_skill_checked_at_once_are_each_held_back_from_both_run
         State(app.clone()),
         Me,
         UrlPath("rust".into()),
-        Json(CheckIn { keys }),
+        Json(CheckIn { keys, model: None }),
     )
     .await
     .map(|_| ())
@@ -763,25 +786,271 @@ async fn an_own_copy_of_the_part_kelve_cant_hold_back_runs_apart_said_plainly() 
     );
 }
 
+/// What the person is told when Claude Code's command line isn't signed in.
+const SIGN_IN_FIRST: &str = "Claude Code’s command line isn’t signed in on this computer. Run `claude` in a terminal and sign in, then check again.";
+
+/// What a check waits for, as the skills page, home's line and Settings
+/// each say it: the same, or nothing.
+async fn needs_said(app: &Shared) -> [Option<String>; 3] {
+    let said = |n: Option<kelve_core::views::CheckNeeds>| {
+        n.map(|n| format!("{} {} `{}` {}", n.what, n.lead, n.command, n.after))
+    };
+    [
+        said(one(app).await.running.and_then(|r| r.needs)),
+        said(kelve_server::skill_checks::waits_for(app).await.unwrap()),
+        said(
+            kelve_server::your_agent::settings(app)
+                .await
+                .unwrap()
+                .check_needs,
+        ),
+    ]
+}
+
+/// How many times the stand-in was asked whether it's signed in.
+fn asked(app: &Shared) -> usize {
+    std::fs::read_to_string(log(app).join("asked"))
+        .map(|t| t.lines().count())
+        .unwrap_or(0)
+}
+
+async fn check_rows(app: &Shared) -> Vec<(String, Option<String>)> {
+    let mut conn = app.db.acquire().await.unwrap();
+    sqlx::query_as("select state, notes from checks order by id")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
-async fn a_run_that_cant_sign_in_on_the_persons_own_agent_stops_the_check_and_asks_for_no_token() {
+async fn a_check_waits_while_the_agents_command_line_isnt_signed_in_and_carries_on_once_it_is() {
     let app = with_rust().await;
-    past_tasks(&app, 2).await;
+    past_tasks(&app, 6).await;
+    // Claude Code's command line isn't signed in: it says so when asked.
+    std::fs::write(log(&app).join("signed-out"), "").unwrap();
     check(&app, "Errors are one enum").await.unwrap();
-    checks(&app, the_enum(), "signed-out", "enum").await;
-    let errors = part(&one(&app).await, "Errors are one enum").clone();
-    assert_eq!(errors.check, PartCheck::NotChecked);
+    // Asked before the check started: every page says what to do at once.
+    assert_eq!(asked(&app), 1);
     assert_eq!(
-        errors.hint,
-        "Claude Code couldn’t sign in for this check’s runs. Sign it in, then check again."
+        needs_said(&app).await,
+        [(); 3].map(|()| Some(SIGN_IN_FIRST.to_string()))
+    );
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    // Its signal is done, and no run started: the check waits, not stopped
+    // and not counted.
+    assert_eq!(seen.kinds, ["signal"]);
+    assert!(seen.runs.is_empty(), "{:?}", seen.runs);
+    assert!(check_rows(&app).await.is_empty());
+    let view = one(&app).await;
+    assert_eq!(part(&view, "Errors are one enum").check, PartCheck::Waiting);
+    let run = view.running.clone().unwrap();
+    assert_eq!((run.stage, run.done, run.runs), (CheckStage::Waiting, 0, 0));
+    assert_eq!(
+        run.needs.map(|n| n.command),
+        Some("claude".to_string()),
+        "the command to copy"
+    );
+    // Never a token: that's only for runs that must run apart.
+    assert!(
+        !kelve_server::skill_checks::asks_for_token(&app)
+            .await
+            .unwrap()
+    );
+    // What's found is kept a while: kelve's own steps don't ask again.
+    common::jobs(&app).await;
+    assert_eq!(asked(&app), 1);
+    // Still not signed in when they press Check again: asked at once, and
+    // it goes on waiting.
+    check(&app, "Errors are one enum").await.unwrap();
+    assert_eq!(asked(&app), 2);
+    assert!(needs_said(&app).await[0].is_some());
+
+    // Signed in, they press Check again: it carries on, to its verdict.
+    std::fs::remove_file(log(&app).join("signed-out")).unwrap();
+    check(&app, "Errors are one enum").await.unwrap();
+    assert_eq!(asked(&app), 3);
+    assert_eq!(needs_said(&app).await, [None, None, None]);
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    assert_eq!(seen.checks, ["pair", "pair", "pair", "pair"]);
+    assert_eq!(
+        part(&one(&app).await, "Errors are one enum")
+            .verdict
+            .as_ref()
+            .map(|v| v.verdict),
+        Some(CheckVerdict::Changes)
+    );
+    // Found signed in, it isn't asked again before each run.
+    assert_eq!(asked(&app), 3);
+}
+
+#[tokio::test]
+async fn a_run_that_says_its_agent_isnt_signed_in_makes_the_check_wait_and_asks_for_no_token() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    // Asked, it says it's signed in; its first run says it isn't, as an
+    // agent with no way to be asked would.
+    checks(&app, the_enum(), "signed-out", "enum").await;
+    // The check waits, saying what to do: its runs set aside, not counted,
+    // and nothing more started.
+    assert_eq!(
+        needs_said(&app).await,
+        [(); 3].map(|()| Some(SIGN_IN_FIRST.to_string()))
+    );
+    assert_eq!(
+        check_rows(&app).await,
+        [("stopped".to_string(), Some("signed out".to_string()))]
+    );
+    let view = one(&app).await;
+    let errors = part(&view, "Errors are one enum");
+    assert_eq!(errors.check, PartCheck::Waiting);
+    assert!(errors.verdict.is_none());
+    assert_eq!(
+        view.running.as_ref().map(|r| (r.stage, r.done, r.runs)),
+        Some((CheckStage::Waiting, 0, 0))
     );
     assert!(
         !kelve_server::skill_checks::asks_for_token(&app)
             .await
             .unwrap()
     );
+    // Nothing of its runs is left behind.
+    let left: Vec<String> = std::fs::read_dir(kelve_server::check_runs::dir(&app))
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with("r-"))
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(left.is_empty(), "{left:?}");
+    // Signed in, they press Check again: the same task is tried again, and
+    // the check goes on to its verdict.
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    assert_eq!(seen.checks, ["pair", "pair", "pair", "pair"]);
+    assert_eq!(needs_said(&app).await, [None, None, None]);
+    assert_eq!(
+        part(&one(&app).await, "Errors are one enum")
+            .verdict
+            .as_ref()
+            .map(|v| v.verdict),
+        Some(CheckVerdict::Changes)
+    );
     assert!(sent_now(&app).await.contains("### Errors are one enum"));
     assert!(linked(&app).contains("### Errors are one enum"));
+}
+
+/// kelve as an agent's session starts it: that session's address for its
+/// model, its ids and its switches, beside who the person is.
+fn started_in_a_session() -> kelve_server::config::StartedWith {
+    let mut all = kelve_server::config::StartedWith::now().0;
+    all.retain(|(n, _)| !n.starts_with("CLAUDE") && !n.starts_with("ANTHROPIC"));
+    for (name, value) in [
+        ("ANTHROPIC_BASE_URL", "http://127.0.0.1:1/a-session"),
+        ("ANTHROPIC_API_KEY", "a-session's-key"),
+        ("OPENAI_API_KEY", "a-session's-key"),
+        ("CLAUDECODE", "1"),
+        ("CLAUDE_CODE_ENTRYPOINT", "claude-desktop"),
+        ("CLAUDE_CODE_SESSION_ID", "s-1"),
+        ("CLAUDE_AGENT_SDK_VERSION", "0.3.0"),
+        ("CODEX_THREAD_ID", "t-1"),
+        ("KELVE_TEST_SESSION", "an agent's"),
+    ] {
+        all.push((name.into(), value.into()));
+    }
+    kelve_server::config::StartedWith(all)
+}
+
+#[tokio::test]
+async fn a_kelve_started_in_an_agents_session_starts_runs_with_the_login_shells_environment() {
+    // Their profile: the key they sign in with, their own address for the
+    // model, and something of their own.
+    let app = common::kelve_checking_with(|c| {
+        c.started_with = started_in_a_session();
+        c.shell = Some(common::login_shell(
+            &c.data.join("shell"),
+            "echo 'Welcome back'\nexport OPENAI_API_KEY=sk-test-theirs ANTHROPIC_BASE_URL=https://their.example KELVE_TEST_PROFILE=theirs",
+        ));
+    })
+    .await;
+    let app = skill_in(app, RUST).await;
+    past_tasks(&app, 6).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    // Nothing in code can say, so a blind judge runs too.
+    let seen = checks(&app, Value::Null, "follows", "enum").await;
+    assert!(seen.runs.len() >= 2, "{:?}", seen.runs.len());
+    assert!(seen.judged >= 2);
+    for run in &seen.runs {
+        let has = |name: &str| run.env.iter().any(|n| n == name);
+        // The login shell's: who they are, their PATH, and their profile's
+        // own, the key they sign in with among it.
+        for theirs in [
+            "HOME",
+            "PATH",
+            "KELVE_TEST_PROFILE",
+            "OPENAI_API_KEY",
+            "ANTHROPIC_BASE_URL",
+        ] {
+            assert!(has(theirs), "{theirs} in {:?}", run.env);
+        }
+        assert_eq!(run.key, "sk-test-theirs");
+        // Nothing of the session kelve was started in, nor of this test's
+        // own process, which is what kelve really was started with.
+        for never in [
+            "CLAUDECODE",
+            "CLAUDE_CODE_ENTRYPOINT",
+            "CLAUDE_CODE_SESSION_ID",
+            "CLAUDE_AGENT_SDK_VERSION",
+            "CODEX_THREAD_ID",
+            "ANTHROPIC_API_KEY",
+            "KELVE_TEST_SESSION",
+            "CARGO_MANIFEST_DIR",
+            "CARGO_PKG_NAME",
+        ] {
+            assert!(!has(never), "{never} in {:?}", run.env);
+        }
+    }
+    assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
+}
+
+#[tokio::test]
+async fn with_no_login_shell_to_ask_a_run_starts_with_who_the_person_is_and_little_else() {
+    let app = common::kelve_checking_with(|c| c.started_with = started_in_a_session()).await;
+    let app = skill_in(app, RUST).await;
+    past_tasks(&app, 6).await;
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    assert!(!seen.runs.is_empty());
+    for run in &seen.runs {
+        // What a run's own script sets aside, it's started with only this.
+        let mut env: Vec<&str> = run
+            .env
+            .iter()
+            .map(String::as_str)
+            .filter(|n| {
+                !matches!(
+                    *n,
+                    "PWD" | "OLDPWD" | "SHLVL" | "_" | "TMPDIR" | "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+                ) && !n.starts_with("LC_")
+                    && !n.starts_with("__")
+            })
+            .collect();
+        env.retain(|n| {
+            ![
+                "SSH_AUTH_SOCK",
+                "XDG_RUNTIME_DIR",
+                "DBUS_SESSION_BUS_ADDRESS",
+                "DISPLAY",
+                "WAYLAND_DISPLAY",
+            ]
+            .contains(n)
+        });
+        let mut most = vec!["HOME", "LANG", "LOGNAME", "PATH", "SHELL", "USER"];
+        most.retain(|n| env.contains(n) || matches!(*n, "HOME" | "PATH" | "LANG"));
+        assert_eq!(env, most, "{:?}", run.env);
+        assert_eq!(run.key, "");
+    }
 }
 
 #[tokio::test]
@@ -1016,20 +1285,33 @@ async fn a_part_cut_off_mid_sentence_cant_be_checked() {
 /// kelve has both runs of its first pair going: their records, each with
 /// the run's own process id.
 async fn going(app: &Shared, runs: usize) -> Vec<PathBuf> {
-    std::fs::write(log(app).join("mode"), "slow").unwrap();
+    going_as(app, runs, "slow").await
+}
+
+/// That, with the stand-in as `mode` says: `stubborn` won't end when it's
+/// asked to, so its runs take a few seconds to stop.
+async fn going_as(app: &Shared, runs: usize, mode: &str) -> Vec<PathBuf> {
+    for e in std::fs::read_dir(log(app)).unwrap().flatten() {
+        if e.file_name().to_string_lossy().starts_with("run-") {
+            std::fs::remove_dir_all(e.path()).unwrap();
+        }
+    }
+    std::fs::write(log(app).join("mode"), mode).unwrap();
     check(app, "Errors are one enum").await.unwrap();
     common::jobs(app).await;
-    let job = agent::next(app, &caller()).await.unwrap().unwrap();
-    assert_eq!(job.kind, "signal");
-    agent::hand_in(
-        app,
-        &caller(),
-        job.job,
-        json!({ "signal": the_enum(), "why": "x" }),
-    )
-    .await
-    .unwrap();
-    common::jobs(app).await;
+    // Its signal, the first time the part is checked at its text.
+    if let Some(job) = agent::next(app, &caller()).await.unwrap() {
+        assert_eq!(job.kind, "signal");
+        agent::hand_in(
+            app,
+            &caller(),
+            job.job,
+            json!({ "signal": the_enum(), "why": "x" }),
+        )
+        .await
+        .unwrap();
+        common::jobs(app).await;
+    }
     for _ in 0..1500 {
         let recs: Vec<PathBuf> = std::fs::read_dir(log(app))
             .unwrap()
@@ -1137,6 +1419,118 @@ async fn kelve_says_how_far_its_runs_have_got_and_stopping_ends_them() {
 }
 
 #[cfg(unix)]
+/// What the skills page and home's line say of the check, now.
+async fn said_now(app: &Shared) -> (Option<CheckStage>, Option<(String, bool)>) {
+    let stage = one(app).await.running.map(|r| r.stage);
+    let line = kelve_server::skill_checks::checking(app)
+        .await
+        .unwrap()
+        .map(|c| (c.about, c.stopping));
+    (stage, line)
+}
+
+/// Stops a check as `stop` does, and watches what's said till it's done:
+/// stopping from the moment it's asked till its runs' processes are gone,
+/// never comparing, and no stopped run counted as done.
+async fn watch_it_stop<F>(app: &Shared, recs: &[PathBuf], stop: F)
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    assert_eq!(said_now(app).await.0, Some(CheckStage::Checking));
+    let stopping = tokio::spawn(stop);
+    let mut seen = Vec::new();
+    for _ in 0..2000 {
+        if stopping.is_finished() {
+            break;
+        }
+        let (stage, line) = said_now(app).await;
+        // Whatever the stage, the runs that were stopped aren't done.
+        let done: i64 = {
+            let mut conn = app.db.acquire().await.unwrap();
+            sqlx::query_scalar("select coalesce(sum(runs_done), 0) from checks")
+                .fetch_one(&mut *conn)
+                .await
+                .unwrap()
+        };
+        assert_eq!(done, 0, "a stopped run counted as done");
+        seen.push((stage, line, recs.iter().any(|r| alive(r))));
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    stopping.await.unwrap();
+    // From the moment it was asked: stopping, on the skills page and on
+    // home's line, for as long as a run's process was still there.
+    let first = seen
+        .iter()
+        .position(|(stage, _, _)| *stage == Some(CheckStage::Stopping))
+        .unwrap_or_else(|| panic!("it never said it was stopping: {seen:?}"));
+    for (stage, line, alive) in &seen[first..] {
+        assert_ne!(*stage, Some(CheckStage::Comparing), "{seen:?}");
+        if *alive {
+            assert_eq!(*stage, Some(CheckStage::Stopping), "{seen:?}");
+            assert_eq!(
+                line.as_ref(),
+                Some(&("Stopping the runs".to_string(), true)),
+                "{seen:?}"
+            );
+        }
+    }
+    assert!(
+        seen[..first]
+            .iter()
+            .all(|(stage, _, _)| *stage == Some(CheckStage::Checking)),
+        "{seen:?}"
+    );
+    // Stopped: its runs are gone, and nothing says it's going.
+    assert!(recs.iter().all(|r| !alive(r)));
+    runs_ended(app).await;
+    assert_eq!(said_now(app).await, (None, None));
+    assert_eq!(
+        part(&one(app).await, "Errors are one enum").check,
+        PartCheck::NotChecked
+    );
+    let states: Vec<String> = check_rows(app).await.into_iter().map(|(s, _)| s).collect();
+    assert!(states.iter().all(|s| s == "stopped"), "{states:?}");
+}
+
+#[tokio::test]
+async fn a_stopped_check_says_its_stopping_till_its_runs_are_gone_and_never_that_its_comparing() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    // Stop the check, on the skills page.
+    let recs = going_as(&app, 2, "stubborn").await;
+    let (a, skill) = (app.clone(), rust_skill(&app).await);
+    watch_it_stop(&app, &recs, async move {
+        kelve_server::skill_checks::stop(&a, &skill).await.unwrap();
+    })
+    .await;
+    // Checks turned off in Settings, mid-run.
+    let recs = going_as(&app, 2, "stubborn").await;
+    let a = app.clone();
+    watch_it_stop(&app, &recs, async move {
+        kelve_server::your_agent::set_settings(
+            &a,
+            kelve_core::views::AgentSettingsIn {
+                check_runs: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    })
+    .await;
+    // The yes taken back by `kelve setup --remove`: the file gone, then
+    // kelve told.
+    kelve_server::check_runner::allow(&app.config.data, Some(kelve_core::hook::Agent::Claude))
+        .unwrap();
+    let recs = going_as(&app, 2, "stubborn").await;
+    kelve_server::check_runner::allow(&app.config.data, None).unwrap();
+    let a = app.clone();
+    watch_it_stop(&app, &recs, async move {
+        let _ = kelve_server::api::agent::hook_changed(State(a), kelve_server::auth::Agent).await;
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn kelve_stopping_ends_its_runs() {
     let app = with_rust().await;
@@ -1400,4 +1794,364 @@ async fn the_origin_task_screens_but_never_decides() {
             .map(|v| v.verdict),
         Some(CheckVerdict::Changes)
     );
+}
+
+/// The models the stand-in was told, run by run, and judge by judge.
+fn models_told(seen: &Seen) -> (Vec<&str>, Vec<&str>) {
+    (
+        seen.runs.iter().map(|r| r.model.as_str()).collect(),
+        seen.judge_models.iter().map(String::as_str).collect(),
+    )
+}
+
+async fn check_with(app: &Shared, model: &str) -> Result<kelve_core::views::AgentSettings, String> {
+    kelve_server::your_agent::set_settings(
+        app,
+        kelve_core::views::AgentSettingsIn {
+            check_model: Some(model.into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .map_err(|e| e.message)
+}
+
+#[tokio::test]
+async fn a_checks_runs_and_its_judge_use_the_model_chosen_and_its_verdict_says_which() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    // Sonnet unless they choose: not whatever their agent uses, which may
+    // be its dearest.
+    let settings = kelve_server::your_agent::settings(&app).await.unwrap();
+    assert_eq!(settings.check_model, "claude-sonnet-5-5");
+    let offered: Vec<(&str, &str)> = settings
+        .check_models
+        .iter()
+        .map(|m| (m.value.as_str(), m.label.as_str()))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("claude-sonnet-5-5", "Sonnet 5.5"),
+            ("claude-opus-5-5", "Opus 5.5"),
+            ("own", "The model my agent uses"),
+        ]
+    );
+    // Nothing in code can say here, so each pair is judged too: every run,
+    // both of each pair, and every judge on the one model.
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = checks(&app, Value::Null, "follows", "enum").await;
+    let (runs, judges) = models_told(&seen);
+    assert_eq!(runs.len(), 8);
+    assert!(runs.iter().all(|m| *m == "claude-sonnet-5-5"), "{runs:?}");
+    assert_eq!(judges.len(), 8);
+    assert!(
+        judges.iter().all(|m| *m == "claude-sonnet-5-5"),
+        "{judges:?}"
+    );
+    assert!(
+        seen.runs
+            .iter()
+            .all(|r| r.spec["model"] == "claude-sonnet-5-5")
+    );
+    let verdict = |view: &SkillView| part(view, "Errors are one enum").verdict.clone().unwrap();
+    assert_eq!(
+        verdict(&one(&app).await).checked_with.as_deref(),
+        Some("Checked with Claude Code on Sonnet 5.5")
+    );
+
+    // Checked again on another: the latest is what shows.
+    assert_eq!(
+        check_with(&app, "claude-opus-5-5")
+            .await
+            .unwrap()
+            .check_model,
+        "claude-opus-5-5"
+    );
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    let (runs, _) = models_told(&seen);
+    assert!(
+        !runs.is_empty() && runs.iter().all(|m| *m == "claude-opus-5-5"),
+        "{runs:?}"
+    );
+    assert_eq!(
+        verdict(&one(&app).await).checked_with.as_deref(),
+        Some("Checked with Claude Code on Opus 5.5")
+    );
+
+    // The model their agent uses: a run is told none, and the verdict
+    // names the one the agent itself says it ran on.
+    assert_eq!(check_with(&app, "own").await.unwrap().check_model, "own");
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    let (runs, _) = models_told(&seen);
+    assert!(
+        !runs.is_empty() && runs.iter().all(|m| m.is_empty()),
+        "{runs:?}"
+    );
+    assert!(seen.runs.iter().all(|r| r.spec.get("model").is_none()));
+    assert_eq!(
+        verdict(&one(&app).await).checked_with.as_deref(),
+        Some("Checked with Claude Code on Fable 5.2")
+    );
+    assert_eq!(
+        rust_track(&app).await.line,
+        "1 part holds on Fable 5.2. 2 more for a verified score."
+    );
+
+    // One kelve doesn't offer is turned away, and nothing changes.
+    assert_eq!(
+        check_with(&app, "gpt-5.5").await.unwrap_err(),
+        "kelve can’t check with that model. Choose one of those listed."
+    );
+    assert_eq!(app.settings().check_model, "own");
+}
+
+async fn check_on(app: &Shared, heading: &str, model: &str) -> Result<(), String> {
+    let key = part(&one(app).await, heading).key.clone();
+    skills::check(
+        State(app.clone()),
+        Me,
+        UrlPath("rust".into()),
+        Json(CheckIn {
+            keys: vec![key],
+            model: Some(model.into()),
+        }),
+    )
+    .await
+    .map(|_| ())
+    .map_err(|e| e.message)
+}
+
+/// Rust's track, as home and Your agent draw it.
+async fn rust_track(app: &Shared) -> kelve_core::views::SkillTrack {
+    kelve_server::your_agent::tracks(app)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|t| t.skill == "rust")
+        .unwrap()
+}
+
+async fn holds_on(app: &Shared, model: &str) -> kelve_core::views::HoldsOn {
+    kelve_server::your_agent::holds_on(app, kelve_core::skills::WorkKind::Rust, model)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_part_holds_on_the_model_it_was_checked_with_and_the_track_says_which() {
+    let app = with_rust().await;
+    past_tasks(&app, 6).await;
+    const SONNET: &str = "claude-sonnet-5-5";
+    const OPUS: &str = "claude-opus-5-5";
+    // Nothing holds yet, on any model.
+    let track = rust_track(&app).await;
+    assert_eq!((track.holds, track.model.clone()), (0, None));
+    assert_eq!(track.line, "None hold yet. 3 for a verified score.");
+
+    check(&app, "Errors are one enum").await.unwrap();
+    checks(&app, the_enum(), "follows", "enum").await;
+    let errors = part(&one(&app).await, "Errors are one enum").clone();
+    assert_eq!(errors.check, PartCheck::Works);
+    // It holds on the model it was checked with, and the track says so.
+    let track = rust_track(&app).await;
+    assert_eq!(
+        (
+            track.holds,
+            track.model.as_deref(),
+            track.model_name.as_deref()
+        ),
+        (1, Some(SONNET), Some("Sonnet 5.5"))
+    );
+    assert_eq!(
+        track.line,
+        "1 part holds on Sonnet 5.5. 2 more for a verified score."
+    );
+
+    // What the step before a verified run asks: on Sonnet, one part holds,
+    // and the rest are still to check.
+    let on = holds_on(&app, SONNET).await;
+    assert_eq!(
+        (on.holds, on.needs, on.ready, on.model_name.as_str()),
+        (1, 3, false, "Sonnet 5.5")
+    );
+    assert_eq!(on.skill.as_deref(), Some("rust"));
+    let to_check: Vec<&str> = on.to_check.iter().map(|p| p.heading.as_str()).collect();
+    assert_eq!(
+        to_check,
+        [
+            "Bad arguments exit 1, the tool's own failures exit 2",
+            "Never unwrap outside tests"
+        ]
+    );
+    // On Opus none holds yet: every part is still to check there.
+    let on = holds_on(&app, OPUS).await;
+    assert_eq!((on.holds, on.model_name.as_str()), (0, "Opus 5.5"));
+    assert_eq!(on.to_check.len(), 3);
+    assert_eq!(on.to_check[0].key, errors.key);
+
+    // One action checks them on the model a score will use: Check, with
+    // that model, whatever Settings names. Its runs are told it.
+    check_on(&app, "Errors are one enum", OPUS).await.unwrap();
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    assert!(!seen.runs.is_empty());
+    assert!(seen.runs.iter().all(|r| r.model == OPUS), "{:?}", seen.runs);
+    assert_eq!(app.settings().check_model, "");
+    let errors = part(&one(&app).await, "Errors are one enum").clone();
+    assert_eq!(
+        errors.verdict.unwrap().checked_with.as_deref(),
+        Some("Checked with Claude Code on Opus 5.5")
+    );
+    // Now it holds on both, each on its own; every part that holds on a
+    // model counts towards the three there.
+    assert_eq!(holds_on(&app, OPUS).await.holds, 1);
+    assert_eq!(holds_on(&app, SONNET).await.holds, 1);
+    // A model kelve.ai offers and kelve keeps no name for is said as its ID
+    // reads; one that's no model's ID is turned away.
+    assert_eq!(
+        holds_on(&app, "claude-sonnet-5-6").await.model_name,
+        "Sonnet 5.6"
+    );
+    assert_eq!(
+        check_on(&app, "Errors are one enum", "a model; rm -rf")
+            .await
+            .unwrap_err(),
+        "kelve can’t check with that model. Choose one of those listed."
+    );
+}
+
+/// A kelve set up with Codex for its checks, started in an agent's session,
+/// with a login shell whose profile has the key they sign in with.
+async fn with_codex() -> common::Checking {
+    let app = common::kelve_checking_as(kelve_core::hook::Agent::Codex, |c| {
+        c.started_with = started_in_a_session();
+        c.shell = Some(common::login_shell(
+            &c.data.join("shell"),
+            "export OPENAI_API_KEY=sk-test-theirs KELVE_TEST_PROFILE=theirs",
+        ));
+    })
+    .await;
+    skill_in(app, RUST).await
+}
+
+#[tokio::test]
+async fn an_agent_of_another_family_is_checked_the_same_way_in_its_own_words_and_models() {
+    let app = with_codex().await;
+    past_tasks(&app, 6).await;
+    // Settings offers Codex's own models, its balanced one unless they
+    // choose, never another maker's names.
+    let settings = kelve_server::your_agent::settings(&app).await.unwrap();
+    assert_eq!(settings.check_runs.as_deref(), Some("Codex"));
+    assert_eq!(settings.check_model, "gpt-6.1-sol");
+    let offered: Vec<&str> = settings
+        .check_models
+        .iter()
+        .map(|m| m.label.as_str())
+        .collect();
+    assert_eq!(
+        offered,
+        ["GPT-6.1 Sol", "GPT-6 Astra", "The model my agent uses"]
+    );
+
+    // Its command line isn't signed in: asked its own way, `codex login
+    // status`, and said in its own words, with its own command.
+    std::fs::write(log(&app).join("signed-out"), "").unwrap();
+    check(&app, "Errors are one enum").await.unwrap();
+    assert_eq!(asked(&app), 1);
+    const CODEX_FIRST: &str = "Codex’s command line isn’t signed in on this computer. Run `codex login` in a terminal and sign in, then check again.";
+    assert_eq!(
+        needs_said(&app).await,
+        [(); 3].map(|()| Some(CODEX_FIRST.to_string()))
+    );
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    assert!(seen.runs.is_empty());
+    assert!(check_rows(&app).await.is_empty());
+
+    // Signed in, Check again: its runs start as Codex's own command, in
+    // its own project skills folder, on its own model, with the login
+    // shell's environment and nothing of the session kelve started in.
+    std::fs::remove_file(log(&app).join("signed-out")).unwrap();
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    assert_eq!(seen.checks, ["pair", "pair", "pair", "pair"]);
+    assert_eq!(needs_said(&app).await, [None, None, None]);
+    for run in &seen.runs {
+        assert_eq!(run.agent, "codex");
+        assert_eq!(run.model, "gpt-6.1-sol");
+        assert_eq!(run.spec["agent"], "codex");
+        let has = |name: &str| run.env.iter().any(|n| n == name);
+        assert!(has("KELVE_TEST_PROFILE") && has("OPENAI_API_KEY"));
+        assert_eq!(run.key, "sk-test-theirs");
+        for never in ["CLAUDECODE", "CODEX_THREAD_ID", "ANTHROPIC_BASE_URL"] {
+            assert!(!has(never), "{never} in {:?}", run.env);
+        }
+    }
+    // Only the run with the part had it, where Codex reads a project's
+    // skills.
+    let pairs = seen.pairs(&named(&app).await);
+    assert_eq!(pairs.len(), 4);
+    for (with, without) in &pairs {
+        assert_eq!(
+            with.project,
+            ["rust-errors-are-one-enum-with-a-message-for-each"]
+        );
+        assert!(without.project.is_empty(), "{:?}", without.project);
+    }
+    let view = one(&app).await;
+    let verdict = part(&view, "Errors are one enum").verdict.clone().unwrap();
+    assert_eq!(verdict.verdict, CheckVerdict::Changes);
+    assert_eq!(
+        verdict.checked_with.as_deref(),
+        Some("Checked with Codex on GPT-6.1 Sol")
+    );
+    // It holds on that model, by its own name.
+    assert_eq!(
+        rust_track(&app).await.line,
+        "1 part holds on GPT-6.1 Sol. 2 more for a verified score."
+    );
+
+    // A run of it that says it isn't signed in, though it said it was when
+    // asked, makes the check wait the same way.
+    check(&app, "Errors are one enum").await.unwrap();
+    checks(&app, the_enum(), "signed-out", "enum").await;
+    assert_eq!(needs_said(&app).await[0].as_deref(), Some(CODEX_FIRST));
+
+    // They set kelve up with Claude Code instead: its checks are Claude
+    // Code's from then on, its models and its words, with nothing kept of
+    // what kelve found of Codex.
+    kelve_server::check_runner::allow(&app.config.data, Some(kelve_core::hook::Agent::Claude))
+        .unwrap();
+    let settings = kelve_server::your_agent::settings(&app).await.unwrap();
+    assert_eq!(settings.check_runs.as_deref(), Some("Claude Code"));
+    assert_eq!(settings.check_model, "claude-sonnet-5-5");
+    assert_eq!(settings.check_needs, None);
+    assert_eq!(
+        settings.check_models[0].label, "Sonnet 5.5",
+        "{:?}",
+        settings.check_models
+    );
+    check(&app, "Errors are one enum").await.unwrap();
+    let seen = checks(&app, the_enum(), "follows", "enum").await;
+    assert!(!seen.runs.is_empty());
+    assert!(
+        seen.runs
+            .iter()
+            .all(|r| r.agent == "claude" && r.model == "claude-sonnet-5-5"),
+        "{:?}",
+        seen.runs
+    );
+}
+
+#[tokio::test]
+async fn a_stopped_check_of_another_agent_says_its_stopping_too() {
+    let app = with_codex().await;
+    past_tasks(&app, 6).await;
+    let recs = going_as(&app, 2, "stubborn").await;
+    let (a, skill) = (app.clone(), rust_skill(&app).await);
+    watch_it_stop(&app, &recs, async move {
+        kelve_server::skill_checks::stop(&a, &skill).await.unwrap();
+    })
+    .await;
 }

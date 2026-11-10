@@ -25,4 +25,9 @@ used: string | null,
  * What couldn't be kept apart in the runs, said plainly: "Your Cursor
  * account's own rules loaded in both runs."
  */
-partial: string | null, at: Timestamp, };
+partial: string | null, 
+/**
+ * What it was checked with, said quietly: "Checked with Claude Code on
+ * Sonnet 5.5". None for a verdict from before kelve kept it.
+ */
+checkedWith: string | null, at: Timestamp, };

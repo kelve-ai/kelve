@@ -4,16 +4,19 @@
 // there are none; `as=confirm` draws Rust with three new parts not checked
 // yet, and Check Rust; `as=waiting` while they wait for your agent's word
 // on what to look for, `as=no-agent` when kelve doesn't start your agent for
-// checks, `as=running` while kelve checks them, and `as=comparing` once the
-// runs are done; `as=verdicts`
-// draws a part of each of the six verdicts, one no longer sent, and one cut
-// off mid-sentence.
+// checks, `as=sign-in` when Claude Code's command line isn't signed in, so
+// the check waits for the person, `as=running` while kelve checks them,
+// `as=comparing` once the runs are done, and `as=stopping` from the moment
+// the check is stopped till its runs are gone; `as=verdicts`
+// draws a part of each of the six verdicts, each saying what it was checked
+// with, one no longer sent, and one cut off mid-sentence.
 
 import { VERDICT_WORDS } from '../ui/partWords'
+import { EXAMPLE_NEEDS } from './agent'
 import { type ExampleAnswer, looked } from './teach'
 import type { CheckVerdict, PartAskView, PartCheck, SkillItem, SkillKind, SkillPartView, SkillSectionView, SkillView, SkillsView, SuggestedSkill, WorkKind } from '../api/types'
 
-type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; verdict?: [CheckVerdict, string, string?]; notSent?: boolean; uncheckable?: string; partial?: string; ask?: PartAskView; id?: number }
+type Part = { md: string; check?: PartCheck; hint?: string; progress?: [number, number]; failed?: [string, string]; kept?: boolean; held?: number; real?: string; missed?: string; verdict?: [CheckVerdict, string, string?]; notSent?: boolean; uncheckable?: string; partial?: string; with?: string; ask?: PartAskView; id?: number }
 
 /** The state a verdict leaves a part in, as kelve keeps it. */
 const STATE_OF: Record<CheckVerdict, PartCheck> = { changes: 'works', alreadyDoes: 'noDifference', noClearChange: 'noDifference', notTakenUp: 'failed', worse: 'failed', notEnough: 'notChecked' }
@@ -51,7 +54,7 @@ function skill(id: string, name: string, title: string, intro: string, descripti
         missed: p.missed ? 1 : 0,
         real: p.missed ? { line: `Missed last time, in ${p.missed}`, missed: true } : p.real ? { line: p.real, missed: false } : null,
         evidence: [],
-        verdict: p.verdict ? { verdict: p.verdict[0], words: VERDICT_WORDS[p.verdict[0]], line: p.verdict[1], used: p.verdict[2] ?? null, partial: p.partial ?? null, at: '2026-11-09T15:00:00Z' } : null,
+        verdict: p.verdict ? { verdict: p.verdict[0], words: VERDICT_WORDS[p.verdict[0]], line: p.verdict[1], used: p.verdict[2] ?? null, partial: p.partial ?? null, checkedWith: p.with ?? null, at: '2026-11-09T15:00:00Z' } : null,
         sent: !p.notSent,
         uncheckable: p.uncheckable ?? null,
         ask: p.ask ?? null,
@@ -83,6 +86,9 @@ function skill(id: string, name: string, title: string, intro: string, descripti
   }
 }
 
+/** What a verdict was checked with, as its margin says it, quietly. */
+const WITH = 'Checked with Claude Code on Sonnet 5.5'
+
 const ERRORS = '### Errors are one enum, with a message for each\n\nA string passed around loses what went wrong. `Display` turns each variant into a sentence a person can act on.\n\n```rust\npub enum FetchError {\n    Timeout,\n    Status(u16),\n}\n```'
 const EXIT = '### Bad arguments exit 1, the tool’s own failures exit 2\n\nSo scripts can tell “you called it wrong” from “it broke”.'
 const DURATION = '### A duration is a Duration, never a bare number\n\nA `u64` doesn’t say whether it means seconds or milliseconds.'
@@ -91,17 +97,21 @@ const ASYNC = '### Never block inside async code\n\nA `std::fs` call in an `asyn
 function rust(as: string | null): SkillView {
   const intro = 'Rust that fails clearly and reads plainly, in any project.'
   const description = 'How Sam wants Rust written. Use when reading, writing or reviewing Rust.'
-  if (as === 'confirm' || as === 'running' || as === 'comparing' || as === 'waiting' || as === 'no-agent') {
-    const now: Part = as === 'running' || as === 'comparing' ? { md: '', check: 'checking', progress: [1, 2] } : as === 'confirm' ? { md: '' } : { md: '', check: 'waiting', progress: [0, 2] }
+  if (as === 'confirm' || as === 'running' || as === 'comparing' || as === 'waiting' || as === 'no-agent' || as === 'sign-in' || as === 'stopping') {
+    const now: Part = as === 'running' || as === 'comparing' ? { md: '', check: 'checking', progress: [1, 2] } : as === 'confirm' || as === 'stopping' ? { md: '' } : { md: '', check: 'waiting', progress: [0, 2] }
     const view = skill('rust', 'rust', 'Rust', intro, description, 'like', 'rust', [
       {
         title: 'How you like it',
         parts: [{ md: ERRORS, verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.'] }, { ...now, md: EXIT }, { ...now, md: DURATION }, { ...now, md: ASYNC }],
       },
     ])
-    if (as === 'running') view.running = { parts: 3, done: 5, runs: 12, stage: 'checking', quiet: false, agent: true }
-    if (as === 'comparing') view.running = { parts: 3, done: 12, runs: 12, stage: 'comparing', quiet: false, agent: true }
-    if (as === 'waiting' || as === 'no-agent') view.running = { parts: 3, done: 0, runs: 12, stage: 'waiting', quiet: false, agent: as === 'waiting' }
+    if (as === 'running') view.running = { parts: 3, done: 5, runs: 12, stage: 'checking', quiet: false, agent: true, needs: null }
+    if (as === 'comparing') view.running = { parts: 3, done: 12, runs: 12, stage: 'comparing', quiet: false, agent: true, needs: null }
+    if (as === 'waiting' || as === 'no-agent') view.running = { parts: 3, done: 0, runs: 12, stage: 'waiting', quiet: false, agent: as === 'waiting', needs: null }
+    // Waiting for the person: their agent's command line isn't signed in.
+    if (as === 'sign-in') view.running = { parts: 3, done: 0, runs: 0, stage: 'waiting', quiet: false, agent: true, needs: EXAMPLE_NEEDS }
+    // Stopped, its runs still ending: its parts aren't being checked any more.
+    if (as === 'stopping') view.running = { parts: 0, done: 0, runs: 0, stage: 'stopping', quiet: false, agent: true, needs: null }
     return view
   }
   if (as === 'verdicts') {
@@ -109,18 +119,18 @@ function rust(as: string | null): SkillView {
       {
         title: 'How you like it',
         parts: [
-          { md: '### Walking directories\n\n`walkdir` with `max_depth`, for less code to get wrong.', verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.', 'It loaded the skill in every run with it (4).'] },
+          { md: '### Walking directories\n\n`walkdir` with `max_depth`, for less code to get wrong.', with: WITH, verdict: ['changes', 'Your agent did it with the part and not without it, on 4 of 4 past tasks.', 'It loaded the skill in every run with it (4).'] },
           { md: '### Blocking work in async code\n\n`spawn_blocking`, with a process-wide `static` behind a `Mutex`, because', uncheckable: 'It ends mid-sentence. Finish it, and it can be checked.' },
-          { md: ERRORS, verdict: ['noClearChange', 'Different on 1 past task, the same on 3.'] },
-          { md: EXIT, verdict: ['notEnough', 'None of your past work so far touches what the part is about. It’s tried again as you work.'] },
-          { md: DURATION, verdict: ['worse', 'With it, your agent’s change broke the build or the tests on 2 past tasks, where without it, it didn’t.'], partial: 'Your Cursor account’s own rules and plugins load in both runs: Cursor can’t run without them.' },
+          { md: ERRORS, with: WITH, verdict: ['noClearChange', 'Different on 1 past task, the same on 3.'] },
+          { md: EXIT, with: WITH, verdict: ['notEnough', 'None of your past work so far touches what the part is about. It’s tried again as you work.'] },
+          { md: DURATION, with: WITH, verdict: ['worse', 'With it, your agent’s change broke the build or the tests on 2 past tasks, where without it, it didn’t.'], partial: 'Your Cursor account’s own rules and plugins load in both runs: Cursor can’t run without them.' },
         ],
       },
       {
         title: 'Watch out for',
         parts: [
-          { md: '### Don’t silence warnings\n\nCI treats them as errors.', verdict: ['notTakenUp', 'With the part, your agent still didn’t do it, on 2 past tasks.', 'It never loaded the skill in the 2 runs with it: the part didn’t reach it.'] },
-          { md: '### Never unwrap outside tests\n\nReturn the error instead.', verdict: ['alreadyDoes', 'Without the part, your agent did it anyway, on 2 past tasks.'], notSent: true },
+          { md: '### Don’t silence warnings\n\nCI treats them as errors.', with: WITH, verdict: ['notTakenUp', 'With the part, your agent still didn’t do it, on 2 past tasks.', 'It never loaded the skill in the 2 runs with it: the part didn’t reach it.'] },
+          { md: '### Never unwrap outside tests\n\nReturn the error instead.', with: WITH, verdict: ['alreadyDoes', 'Without the part, your agent did it anyway, on 2 past tasks.'], notSent: true },
         ],
       },
     ])

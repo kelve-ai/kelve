@@ -8,6 +8,28 @@
 # the part to the run with it alone: it writes a comment naming each, which
 # is what the example's signal looks for (loop.ts, `signal`). Its last step
 # says the build and the tests passed. As a blind judge it can't tell.
+#
+# Asked whether it's signed in, as Claude Code is with `claude auth status`,
+# it says yes, unless there's a file `signed-out` in the folder its login
+# shell's profile names (KELVE_STAND_IN_DIR): then a check waits, and says
+# what to do, and a run started all the same says it isn't logged in. And
+# started inside another agent's session, it can't sign in, as a real one
+# can't: kelve never starts a run with that session's environment, so this
+# never happens.
+if [ "$1" = auth ]; then
+  if [ -n "$KELVE_STAND_IN_DIR" ] && [ -e "$KELVE_STAND_IN_DIR/signed-out" ]; then
+    echo '{"loggedIn": false, "authMethod": "none"}'
+    exit 1
+  fi
+  echo '{"loggedIn": true, "authMethod": "claude.ai"}'
+  exit 0
+fi
+signed_out=''
+[ -n "$KELVE_STAND_IN_DIR" ] && [ -e "$KELVE_STAND_IN_DIR/signed-out" ] && signed_out=1
+if [ -n "$signed_out$CLAUDECODE$CLAUDE_CODE_ENTRYPOINT$CLAUDE_AGENT_SDK_VERSION" ]; then
+  echo '{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}'
+  exit 1
+fi
 case " $* " in
   *" --tools Read "*) echo unclear; exit 0 ;;
 esac

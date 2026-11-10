@@ -254,6 +254,10 @@ pub struct JobsSession {
     /// home, and kelve keeps no token for check runs: the jobs step asks,
     /// once, for one from `claude setup-token`.
     pub check_sign_in: bool,
+    /// What checks wait for the person to do before their runs can start,
+    /// when they do: their agent's command line isn't signed in, or isn't
+    /// found. None when nothing's needed.
+    pub check_needs: Option<CheckNeeds>,
     /// How many of kelve's jobs wait for it.
     #[ts(type = "number")]
     pub waiting: i64,
@@ -275,6 +279,9 @@ pub struct JobsSession {
 pub struct KelveChecking {
     pub about: String,
     pub progress: CheckProgress,
+    /// The check was stopped, and its runs are ending: "Stopping the runs",
+    /// till they're gone.
+    pub stopping: bool,
 }
 
 /// A job kelve's jobs session took, and what came of it.
@@ -571,8 +578,34 @@ pub struct OfferedPart {
     pub heading: String,
 }
 
+/// What a check needs of the person before its runs can start: what's
+/// wrong ("Claude Code’s command line isn’t signed in on this computer."),
+/// and what to do, as a sentence with a command in it to copy: "Run",
+/// `claude`, "in a terminal and sign in, then check again." The check
+/// waits, not stopped and not counted, and carries on once it's done.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CheckNeeds {
+    pub what: String,
+    pub lead: String,
+    pub command: String,
+    pub after: String,
+}
+
+impl From<crate::skills::runs::Needs> for CheckNeeds {
+    fn from(n: crate::skills::runs::Needs) -> Self {
+        CheckNeeds {
+            what: n.what,
+            lead: n.lead,
+            command: n.command,
+            after: n.after,
+        }
+    }
+}
+
 /// A skill's check, while it runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CheckRun {
@@ -588,6 +621,9 @@ pub struct CheckRun {
     /// Whether kelve may start the person's agent for check runs, here: they
     /// said yes, and its sandbox runs on this system. Else nothing starts.
     pub agent: bool,
+    /// What it waits for the person to do before its runs can start, when
+    /// it does: sign their agent's command line in.
+    pub needs: Option<CheckNeeds>,
 }
 
 /// Where a check is: only runs kelve has started count as under way.
@@ -602,6 +638,10 @@ pub enum CheckStage {
     Checking,
     /// Every run is done, and kelve is comparing them.
     Comparing,
+    /// It was stopped, and its runs are ending: from the moment it's
+    /// stopped till their processes are gone. Never comparing: a run that
+    /// was stopped isn't done.
+    Stopping,
 }
 
 /// What saving a skill came to: saved, or what's wrong with it.
@@ -860,6 +900,9 @@ pub struct PartVerdict {
     /// What couldn't be kept apart in the runs, said plainly: "Your Cursor
     /// account's own rules loaded in both runs."
     pub partial: Option<String>,
+    /// What it was checked with, said quietly: "Checked with Claude Code on
+    /// Sonnet 5.5". None for a verdict from before kelve kept it.
+    pub checked_with: Option<String>,
     pub at: Timestamp,
 }
 
@@ -1835,6 +1878,25 @@ pub struct AgentSettings {
     /// Why kelve can't start that agent's runs where it runs, when it
     /// can't: its sandbox doesn't run on this system.
     pub check_runs_cant: Option<String>,
+    /// What checks wait for the person to do before their runs can start,
+    /// when they do: sign that agent's command line in.
+    pub check_needs: Option<CheckNeeds>,
+    /// The model check runs use, of `check_models`, by its value.
+    pub check_model: String,
+    /// The models to check with, for the agent kelve starts: its own that
+    /// kelve knows, the one checks use unless the person chooses first, and
+    /// last the model the agent uses itself. Empty with no agent to start.
+    pub check_models: Vec<CheckModel>,
+}
+
+/// A model to check with, as the setting offers it: its value, a model's
+/// ID or `own` for the model the agent uses, and as people name it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CheckModel {
+    pub value: String,
+    pub label: String,
 }
 
 /// A change to those settings: only what's given changes.
@@ -1857,6 +1919,9 @@ pub struct AgentSettingsIn {
     /// Let kelve start the person's agent for skill check runs, or stop it.
     #[ts(optional)]
     pub check_runs: Option<bool>,
+    /// The model check runs use, by its value in `check_models`.
+    #[ts(optional)]
+    pub check_model: Option<String>,
     /// Take kelve's hook out of this agent's settings, by kelve's name for it.
     #[ts(optional)]
     pub disconnect: Option<String>,
@@ -1891,9 +1956,42 @@ pub struct SkillTrack {
     /// Its latest verified score, as a gain, "+18%": home says it in place
     /// of the line, as Your agent has a row for each score.
     pub score: Option<String>,
-    /// What it says beside the track: "1 part holds. 2 more for a verified
-    /// score."
+    /// What it says beside the track: "1 part holds on Sonnet 5.5. 2 more
+    /// for a verified score."
     pub line: String,
+    /// The model those parts hold on, by its ID: a part holds on the model
+    /// it was checked with, and a verified score is offered on that one.
+    /// None for the model the person's agent uses itself, where parts held
+    /// in their own work or kelve kept no model, and with nothing holding.
+    pub model: Option<String>,
+    /// That model as people name it: "Sonnet 5.5".
+    pub model_name: Option<String>,
+}
+
+/// What holds of a kind of work on one model, for the step before a
+/// verified run: how many of its parts hold there, and the parts still to
+/// check on that model, with one action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HoldsOn {
+    /// The kind of work: `rust`.
+    pub work: String,
+    /// Its own skill, by name, where its parts are checked: none before
+    /// there is one.
+    pub skill: Option<String>,
+    /// The model, by its ID, and as people name it.
+    pub model: String,
+    pub model_name: String,
+    /// The parts that hold on it, of the three a verified score takes.
+    pub holds: u32,
+    pub needs: u32,
+    /// Whether enough hold there for a verified score, and there are tasks
+    /// for one.
+    pub ready: bool,
+    /// The skill's parts that don't hold on this model yet, held on another
+    /// or not checked: what "Check" on this model would take, by key.
+    pub to_check: Vec<OfferedPart>,
 }
 
 /// A kind of work kelve can score: one with a verified benchmark.

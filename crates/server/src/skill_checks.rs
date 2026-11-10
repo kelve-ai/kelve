@@ -30,6 +30,15 @@
 //! the check is stopped; and if nothing takes the check up for a while, as
 //! when its signal waits for a jobs session that's gone, till it goes on.
 //!
+//! Before a check's first run kelve asks the agent whether its command line
+//! is signed in, where it can without spending anything
+//! (`check_runner::ready`); an agent that can't be asked says so in its first
+//! run. Either way the check waits, not stopped and not counted, saying what
+//! to do (`needs`), and carries on once the agent is signed in: when the
+//! person presses Check again, or a while later. Each run is told the model
+//! the person chose to check with (`runs::model`), the same in both runs of
+//! a pair and for its judge, and the verdict says what it was checked with.
+//!
 //! Checks cost runs of the agent, so they run within the runs a week the
 //! person allows, and as they set them in settings: unasked, for every new
 //! and changed part, whatever taught it (`auto`), or never. The one Check on
@@ -59,7 +68,7 @@ use kelve_store::{asks, skills};
 use serde_json::{Value, json};
 
 use crate::agent::{self, Ask, Priority, Resume};
-use crate::check_runner;
+use crate::check_runner::{self, Ready};
 use crate::check_runs;
 use crate::error::{ApiError, ApiResult};
 use crate::pipeline::{self, Then};
@@ -192,6 +201,64 @@ fn may_run(app: &Shared) -> Result<(), String> {
         Some(Err(why)) => Err(why),
         Some(Ok(_)) => Ok(()),
     }
+}
+
+/// What checks wait for the person to do before their runs can start, as
+/// kelve last found it, without asking again: sign their agent's command
+/// line in, or put it where a run finds it. None when nothing's needed, or
+/// kelve hasn't looked yet.
+pub fn needs(app: &Shared) -> Option<runs::Needs> {
+    let recipe = check_runner::agent(app)?.ok()?;
+    match app.runner.found(recipe.agent)? {
+        Ready::Yes => None,
+        Ready::SignedOut => Some(runs::sign_in_first(&recipe)),
+        Ready::Missing => Some(runs::install_first(&recipe)),
+    }
+}
+
+/// What a check going waits for the person to do, for home's line: none
+/// when no part is being checked.
+pub async fn waits_for(app: &Shared) -> ApiResult<Option<kelve_core::views::CheckNeeds>> {
+    let Some(needs) = needs(app) else {
+        return Ok(None);
+    };
+    let mut conn = app.db.acquire().await?;
+    let running = checking::parts_running(&mut conn).await?;
+    Ok((running > 0).then(|| needs.into()))
+}
+
+/// Whether the agent kelve starts for checks is ready for runs: asked, when
+/// what's known is old, or at once when `now`. Whatever it finds that's
+/// new is told to every page that says it.
+async fn agent_ready(app: &Shared, recipe: &Recipe, now: bool) -> bool {
+    let before = app.runner.found(recipe.agent);
+    let ready = check_runner::ready(app, recipe, now).await;
+    if before != Some(ready) && (before.is_some() || ready != Ready::Yes) {
+        told(app);
+    }
+    ready == Ready::Yes
+}
+
+/// Every page that says what checks wait for looks again.
+fn told(app: &Shared) {
+    app.publish(ServerEvent::Skills);
+    app.publish(ServerEvent::Agent);
+    app.publish(ServerEvent::Settings);
+}
+
+/// Checks that waited for the agent to be signed in carry on, once it is:
+/// looked at every so often, as asking spends nothing.
+async fn wake(app: &Shared) -> ApiResult<()> {
+    if needs(app).is_none() {
+        return Ok(());
+    }
+    let Some(Ok(recipe)) = check_runner::agent(app) else {
+        return Ok(());
+    };
+    if agent_ready(app, &recipe, false).await {
+        resume(app).await?;
+    }
+    Ok(())
 }
 
 /// Runs of the agent the person's checks have used this week: one for each
@@ -329,14 +396,16 @@ pub async fn offer(app: &Shared, skill: &skills::Skill) -> ApiResult<CheckOffer>
     })
 }
 
-/// Starts each part's check: a batch of its own, from the signal on.
-async fn begin(app: &Shared, parts: &[skills::Part]) -> ApiResult<usize> {
+/// Starts each part's check: a batch of its own, from the signal on, on
+/// `model` when it's asked for on one of its own, else on the model
+/// Settings names.
+async fn begin(app: &Shared, parts: &[skills::Part], model: Option<&str>) -> ApiResult<usize> {
     let mut conn = app.db.acquire().await?;
     let batch = kelve_store::now();
     for part in parts {
         skills::checked(&mut conn, part.id, "running", None, None).await?;
         skills::tried(&mut conn, part.id).await?;
-        skills::in_batch(&mut conn, part.id, batch).await?;
+        skills::in_batch(&mut conn, part.id, batch, model).await?;
     }
     drop(conn);
     // Held back from the agent from now on, in its skills folders too.
@@ -540,7 +609,14 @@ pub async fn auto(app: &Shared) -> ApiResult<u32> {
         if parts.is_empty() {
             continue;
         }
-        let runs = RUNS_A_PART * begin(app, &parts).await? as i64;
+        // None starts by itself while the agent's command line isn't signed
+        // in: those going wait, and say what to do.
+        if let Some(Ok(recipe)) = check_runner::agent(app)
+            && !agent_ready(app, &recipe, false).await
+        {
+            break;
+        }
+        let runs = RUNS_A_PART * begin(app, &parts, None).await? as i64;
         left -= runs;
         asked += runs;
     }
@@ -555,6 +631,22 @@ pub async fn being_done(conn: &mut kelve_store::Conn, skill: i64) -> kelve_store
 /// A skill's check, while it's asked for: how far kelve has got, and
 /// whether it may start the agent for it.
 pub async fn running(app: &Shared, skill: i64) -> ApiResult<Option<CheckRun>> {
+    // Stopped, its runs still ending: said till they're gone, whatever its
+    // rows say meanwhile. A run that was stopped is never done.
+    let stopping = || {
+        app.runner.stopping(skill).then(|| CheckRun {
+            parts: 0,
+            done: 0,
+            runs: 0,
+            stage: CheckStage::Stopping,
+            quiet: false,
+            agent: may_run(app).is_ok(),
+            needs: None,
+        })
+    };
+    if let Some(run) = stopping() {
+        return Ok(Some(run));
+    }
     let mut conn = app.db.acquire().await?;
     asks::let_go_of_lapsed(&mut conn).await?;
     let rows = checking::jobs_for(&mut conn, skill).await?;
@@ -564,6 +656,10 @@ pub async fn running(app: &Shared, skill: i64) -> ApiResult<Option<CheckRun>> {
         .filter(|p| p.state == "running")
         .count();
     drop(conn);
+    // Stopped while its rows were read: they say nothing true of it now.
+    if let Some(run) = stopping() {
+        return Ok(Some(run));
+    }
     let open = rows
         .iter()
         .any(|r| matches!(r.state.as_str(), "waiting" | "running" | "judging"));
@@ -598,8 +694,15 @@ pub async fn running(app: &Shared, skill: i64) -> ApiResult<Option<CheckRun>> {
         stage,
         quiet,
         agent: may_run(app).is_ok(),
+        // What it waits for the person to do, while no run is going.
+        needs: needs(app)
+            .filter(|_| stage == CheckStage::Waiting)
+            .map(Into::into),
     }))
 }
+
+/// Said from the moment a check is stopped till its runs are gone.
+pub const STOPPING: &str = "Stopping the runs";
 
 /// The check kelve is running itself, for the jobs line: what it's for, and
 /// its runs done of how many. None when kelve has none going.
@@ -607,8 +710,26 @@ pub async fn checking(app: &Shared) -> ApiResult<Option<kelve_core::views::Kelve
     if !app.runner.any() {
         return Ok(None);
     }
+    let stopping = || {
+        app.runner
+            .any_stopping()
+            .then(|| kelve_core::views::KelveChecking {
+                about: STOPPING.into(),
+                progress: kelve_core::views::CheckProgress { done: 0, of: 0 },
+                stopping: true,
+            })
+    };
+    if let Some(line) = stopping() {
+        return Ok(Some(line));
+    }
     let mut conn = app.db.acquire().await?;
-    let Some(c) = checking::checking(&mut conn).await? else {
+    let found = checking::checking(&mut conn).await?;
+    drop(conn);
+    // Stopped while it was read.
+    if let Some(line) = stopping() {
+        return Ok(Some(line));
+    }
+    let Some(c) = found else {
         return Ok(None);
     };
     let of: u32 = if c.kind == "screen" { 1 } else { 2 };
@@ -618,17 +739,47 @@ pub async fn checking(app: &Shared) -> ApiResult<Option<kelve_core::views::Kelve
             done: u32::try_from(c.runs_done).unwrap_or(0).min(of),
             of,
         },
+        stopping: false,
     }))
 }
 
 /// Starts checking a skill's parts, or those named by `keys`, again where
 /// they have a verdict, as many as this week's runs allow, those never
-/// checked at their text first: the check as it starts.
-pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiResult<CheckRun> {
+/// checked at their text first: the check as it starts. On `model`, by its
+/// ID, when it's asked for on one, as the way to a verified score asks for
+/// the model the score will use; else on the model Settings names.
+pub async fn start(
+    app: &Shared,
+    skill: &skills::Skill,
+    keys: &[String],
+    model: Option<&str>,
+) -> ApiResult<CheckRun> {
     if app.settings().checks == ChecksWhen::Never {
         return Err(ApiError::conflict(OFF));
     }
+    let model = model.map(str::trim).filter(|m| !m.is_empty());
+    if model.is_some_and(|m| !runs::model_id(m)) {
+        return Err(ApiError::bad_request(
+            "kelve can’t check with that model. Choose one of those listed.",
+        ));
+    }
     may_run(app).map_err(ApiError::conflict)?;
+    // Asked now, whatever was found before: the person may have signed
+    // their agent in since. A check starts either way, and waits if not.
+    let waited = needs(app).is_some();
+    let ready = match check_runner::agent(app) {
+        Some(Ok(recipe)) => agent_ready(app, &recipe, true).await,
+        _ => true,
+    };
+    // Checking again while its check waited for that: the check carries on,
+    // or goes on waiting, and nothing else is started.
+    if waited && let Some(run) = running(app, skill.id).await? {
+        if ready {
+            resume(app).await?;
+            return Ok(running(app, skill.id).await?.unwrap_or(run));
+        }
+        return Ok(run);
+    }
     let _one = STARTING.lock().await;
     let left = runs_left(app).await?;
     let mut conn = app.db.acquire().await?;
@@ -659,7 +810,11 @@ pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiR
         .collect();
     if parts.is_empty() {
         drop(conn);
-        // Already being checked, as checks start by themselves: that check.
+        // Already being checked, as checks start by themselves: that check,
+        // carrying on if it waited for the agent to be signed in.
+        if ready {
+            resume(app).await?;
+        }
         if let Some(run) = running(app, skill.id).await? {
             return Ok(run);
         }
@@ -686,7 +841,7 @@ pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiR
         )));
     }
     parts.truncate(fit);
-    begin(app, &parts).await?;
+    begin(app, &parts, model).await?;
     match running(app, skill.id).await? {
         Some(run) => Ok(run),
         None => Ok(CheckRun {
@@ -696,6 +851,7 @@ pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiR
             stage: CheckStage::Waiting,
             quiet: false,
             agent: may_run(app).is_ok(),
+            needs: needs(app).map(Into::into),
         }),
     }
 }
@@ -705,17 +861,30 @@ pub async fn start(app: &Shared, skill: &skills::Skill, keys: &[String]) -> ApiR
 pub async fn stop(app: &Shared, skill: &skills::Skill) -> ApiResult<u64> {
     let mut conn = app.db.acquire().await?;
     let mut stopped = 0;
-    let open: Vec<i64> = checking::open_checks(&mut conn, skill.id)
-        .await?
-        .into_iter()
-        .map(|(_, part)| part)
-        .collect();
+    let checks = checking::open_checks(&mut conn, skill.id).await?;
+    // Its runs are told to end first, so every page says it's stopping
+    // from now till they're gone.
+    for (check, _) in &checks {
+        app.runner.stop(*check);
+    }
+    if app.runner.stopping(skill.id) {
+        app.publish(ServerEvent::Skills);
+        app.publish(ServerEvent::Asks);
+    }
+    let open: Vec<i64> = checks.into_iter().map(|(_, part)| part).collect();
     for part in skills::parts(&mut conn, skill.id, false).await? {
         if part.state == "running" || open.contains(&part.id) {
             stopped += stop_part(app, &mut conn, &part, None).await?;
         }
     }
     drop(conn);
+    // Stopped once its runs' processes are gone: a few seconds at most.
+    for _ in 0..200 {
+        if !app.runner.stopping(skill.id) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     // Put back in what's sent, as before the check.
     crate::agent_loop::links::sent_in_step(app).await;
     sweep(app).await;
@@ -918,6 +1087,10 @@ pub async fn check_job(app: &Shared, payload: &Value) -> pipeline::Result<Then> 
         // part back in the skills folders agents read.
         crate::agent_loop::links::sent_in_step(app).await;
         sweep(app).await;
+        // And checks that waited for the agent to be signed in.
+        if let Err(e) = wake(app).await {
+            tracing::warn!(error = %e.message, "couldn't take up the checks that waited");
+        }
         return Ok(Then::Again(
             chrono::Utc::now() + chrono::Duration::minutes(HELD_EVERY_MIN),
         ));
@@ -1036,6 +1209,16 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
                 .into_iter()
                 .flatten()
                 .reduce(|a, b| format!("{a} {b}"));
+            // What it was checked with, as its latest runs were: the agent,
+            // and the model kelve told it.
+            let latest = rows.iter().rev().find(|r| r.agent.is_some());
+            // The model kelve told them, else the one the agent said it
+            // used: the part holds on that, by name.
+            let model = latest.and_then(|r| r.model.clone().or(r.reported.clone()));
+            let with = latest.and_then(|r| {
+                let agent = r.agent.as_deref().and_then(Agent::parse)?;
+                Some(runs::checked_with(agent, model.as_deref()))
+            });
             settle(
                 app,
                 &mut conn,
@@ -1045,6 +1228,8 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
                 &line,
                 &tally,
                 apart.as_deref(),
+                with,
+                model,
             )
             .await?;
             drop(conn);
@@ -1057,6 +1242,13 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
             // Runs can't sign in yet: they wait for a token (`keep_token`).
         }
         Next::Another => {
+            // Its agent's command line, asked before a run starts: one
+            // that isn't signed in makes the check wait, saying what to do.
+            if let Some(Ok(recipe)) = check_runner::agent(app)
+                && !agent_ready(app, &recipe, false).await
+            {
+                return Ok(());
+            }
             // The screen first, on the task the part came from, when a signal
             // can read a run alone.
             let screened = rows.iter().any(|r| r.kind == "screen");
@@ -1088,7 +1280,7 @@ async fn advance(app: &Shared, part_id: i64, batch: i64) -> pipeline::Result<()>
 
 /// Keeps a part's verdict: its state, the line that says why, and what the
 /// batch decided, at the part's text, with why its runs ran apart from the
-/// person's own agent, when they did.
+/// person's own agent, when they did, and what it was checked with.
 #[allow(clippy::too_many_arguments)]
 async fn settle(
     app: &Shared,
@@ -1099,6 +1291,8 @@ async fn settle(
     line: &str,
     tally: &Tally,
     apart: Option<&str>,
+    checked_with: Option<String>,
+    model: Option<String>,
 ) -> kelve_store::Result<()> {
     let partial = apart.map(str::to_string);
     let known = checking::tasks_known(conn).await?;
@@ -1113,6 +1307,8 @@ async fn settle(
             line: line.into(),
             used: verdict::used(tally),
             partial,
+            checked_with,
+            model,
             tasks: known,
             at: 0,
         },
@@ -1196,23 +1392,23 @@ pub(crate) fn about(heading: &str, kind: &str) -> String {
     }
 }
 
-/// Why a check stopped when its runs couldn't sign in, and what to do: on
-/// the person's own agent, sign it in; apart from it, set what it signs in
-/// with there.
-fn signed_out_note(recipe: Option<&Recipe>, apart: bool) -> String {
-    match recipe {
-        Some(r) if apart && !r.sign_in.is_empty() => format!(
-            "{} couldn’t sign in for this check’s runs, which had to run apart from your own set-up. Set {} where kelve runs, then check again.",
-            r.agent.shown(),
-            r.sign_in.join(" or ")
-        ),
-        Some(r) => format!(
-            "{} couldn’t sign in for this check’s runs. Sign it in, then check again.",
-            r.agent.shown()
-        ),
-        None => "Your agent couldn’t sign in for this check’s runs. Sign it in, then check again."
-            .into(),
+/// Why a check stopped when its runs couldn't sign in from the temporary
+/// home they had to run in, apart from the person's own set-up, and what to
+/// do: set what the agent signs in with there in their shell profile, which
+/// a run starts with. (On the person's own agent a check waits instead:
+/// `needs`.)
+fn signed_out_note(recipe: &Recipe) -> String {
+    if recipe.sign_in.is_empty() {
+        return format!(
+            "{} couldn’t sign in for this check’s runs, which had to run apart from your own set-up. Sign it in, then check again.",
+            recipe.agent.shown()
+        );
     }
+    format!(
+        "{} couldn’t sign in for this check’s runs, which had to run apart from your own set-up. Set {} in your shell profile, then check again.",
+        recipe.agent.shown(),
+        recipe.sign_in.join(" or ")
+    )
 }
 
 /// Why a check stopped when its runs' sandbox couldn't start, and what to
@@ -1267,13 +1463,17 @@ async fn runs_job(app: &Shared, id: i64) -> pipeline::Result<()> {
         }
         Some(Ok(r)) => r,
     };
+    // A check asked for before its agent was found not signed in waits too.
+    if !agent_ready(app, &recipe, false).await {
+        return Ok(());
+    }
     // Each run's name, chosen once: the screen runs without the part alone.
     if ran.with_run.is_none() && ran.without_run.is_none() {
         let with = (ran.kind != "screen").then(check_runs::name);
         let without = check_runs::name();
         checking::name_runs(&mut conn, id, with.as_deref(), &without).await?;
     }
-    if !app.runner.take(id) {
+    if !app.runner.take(id, part.skill) {
         return Ok(());
     }
     checking::started(&mut conn, id).await?;
@@ -1416,7 +1616,11 @@ async fn pair(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Ran>, Fai
         )
         .await;
         tracing::info!(check = id, run = %place.run, ended = ?ended, "a check's run ended");
-        if let Ok(mut conn) = app.db.acquire().await {
+        // Done only when it ran to its end: a run that was stopped isn't.
+        if matches!(ended, Ok(check_runner::Ended::Ran(_)))
+            && !app.runner.stopped(id)
+            && let Ok(mut conn) = app.db.acquire().await
+        {
             let _ = checking::run_went(&mut conn, id, true).await;
         }
         app.publish(ServerEvent::Skills);
@@ -1451,10 +1655,10 @@ async fn pair(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Ran>, Fai
             check_runs::remove(place);
         }
         let mut conn = app.db.acquire().await.map_err(failed)?;
-        match apart {
+        match (apart, recipe.agent) {
             // Claude Code in a temporary home: the check waits for a token,
             // and its task is tried again then.
-            true if recipe.agent == Agent::Claude => {
+            (true, Agent::Claude) => {
                 checking::signed_out(&mut conn, id).await.map_err(failed)?;
                 drop(conn);
                 tracing::info!(
@@ -1469,16 +1673,29 @@ async fn pair(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Ran>, Fai
                 .map_err(|e| e.message)?;
                 app.publish(ServerEvent::Agent);
             }
-            // Any other: the check stops, saying what to do, and the part
-            // is put back.
-            _ => {
+            // Any other in a temporary home: the check stops, saying what
+            // to set, and the part is put back.
+            (true, _) => {
                 drop(conn);
                 tracing::info!(
                     check = id,
-                    apart,
-                    "a check's run couldn't sign in; the check stopped"
+                    "a check's run couldn't sign in from its temporary home; the check stopped"
                 );
-                stop_with(app, &part, &signed_out_note(Some(recipe), apart)).await?;
+                stop_with(app, &part, &signed_out_note(recipe)).await?;
+            }
+            // The person's own agent: its command line isn't signed in. The
+            // check is set aside, not stopped and not counted, and its part
+            // waits, saying what to do, till it is.
+            (false, agent) => {
+                checking::signed_out(&mut conn, id).await.map_err(failed)?;
+                drop(conn);
+                tracing::info!(
+                    check = id,
+                    agent = agent.name(),
+                    "a check's run said its agent isn't signed in; the check waits"
+                );
+                app.runner.signed_out(agent);
+                told(app);
             }
         }
         return Ok(None);
@@ -1534,6 +1751,13 @@ async fn pair(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Ran>, Fai
         checking::run_read(&mut conn, id, *with, &r)
             .await
             .map_err(failed)?;
+        // Told no model, it ran on its agent's own: which, as the agent
+        // itself says, so the part holds on a model with a name.
+        if let Some(model) = &read.transcript.model {
+            checking::ran_on(&mut conn, id, model)
+                .await
+                .map_err(failed)?;
+        }
         drop(conn);
         check_runs::remove(place);
     }
@@ -1633,10 +1857,24 @@ async fn prepare(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Prepar
                 crate::reader::shown(&file)
             )
         });
+    // The model its runs are told to use, as the person chose: read once,
+    // so both runs of a pair and its judge are on the same one.
+    let model = match part.check_model.as_deref() {
+        // Asked for on a model of its own.
+        Some(runs::OWN_MODEL) => None,
+        Some(id) => Some(id.to_string()),
+        None => runs::model(&recipe, &app.settings().check_model).map(|(id, _)| id.to_string()),
+    };
     let mut conn = app.db.acquire().await.map_err(failed)?;
-    checking::prepared(&mut conn, id, recipe.agent.name(), apart.as_deref())
-        .await
-        .map_err(failed)?;
+    checking::prepared(
+        &mut conn,
+        id,
+        recipe.agent.name(),
+        apart.as_deref(),
+        model.as_deref(),
+    )
+    .await
+    .map_err(failed)?;
     // In a temporary home, the person's skills as they're sent, the part
     // held back, the same in both runs.
     let home = match &apart {
@@ -1715,12 +1953,13 @@ async fn prepare(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Prepar
             continue;
         };
         let place = check_runs::place(app, run);
-        let (p, base, request, given, sign_in) = (
+        let (p, base, request, given, sign_in, model) = (
             place.clone(),
             base.clone(),
             request.clone(),
             given.clone(),
             token.clone(),
+            model.clone(),
         );
         let setting = tokio::task::spawn_blocking(move || {
             check_runs::prepare(
@@ -1732,6 +1971,7 @@ async fn prepare(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Prepar
                 with,
                 true,
                 sign_in.as_deref(),
+                model.as_deref(),
             )
         })
         .await
@@ -1820,11 +2060,15 @@ async fn judge(app: &Shared, id: i64, recipe: &Recipe) -> Result<(), Failed> {
         let prompt = judge_prompt(&markdown, &request, a, b);
         let place = check_runs::place(app, &format!("j-{id}-{}", if first { 1 } else { 2 }));
         let recipe = *recipe;
+        // On the model its runs used.
+        let model = ran.model.clone();
         async move {
             let p = place.clone();
-            tokio::task::spawn_blocking(move || check_runs::prepare_judge(&p, &recipe, &prompt))
-                .await
-                .map_err(failed)??;
+            tokio::task::spawn_blocking(move || {
+                check_runs::prepare_judge(&p, &recipe, &prompt, model.as_deref())
+            })
+            .await
+            .map_err(failed)??;
             let ended = check_runner::run(
                 app,
                 id,
@@ -1891,6 +2135,7 @@ pub async fn verdict_of(
                 line: d.line,
                 used: d.used,
                 partial: d.partial,
+                checked_with: d.checked_with,
                 at: kelve_core::Timestamp(kelve_store::at(d.at)),
             })
         }))

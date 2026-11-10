@@ -26,12 +26,13 @@ use kelve_core::hook::Agent;
 use kelve_core::hosted::HeldPart;
 use kelve_core::instructions::DRAW;
 use kelve_core::skills::SectionKind;
+use kelve_core::skills::runs;
 use kelve_core::skills::{SkillKind, WorkKind};
 use kelve_core::time::Timestamp;
 use kelve_core::views::{
-    AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, ConnectedAgent, DrawIn,
-    DrawingState, DrawingView, FirstSkillView, KnowsRow, MadeView, PartCheck, ScoredArea,
-    ServerEvent, SkillTrack, StartAreaIn, YourAgentView,
+    AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, CheckModel, ConnectedAgent, DrawIn,
+    DrawingState, DrawingView, FirstSkillView, HoldsOn, KnowsRow, MadeView, OfferedPart, PartCheck,
+    ScoredArea, ServerEvent, SkillTrack, StartAreaIn, YourAgentView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -825,12 +826,46 @@ pub(crate) fn holds(check: PartCheck) -> bool {
 }
 
 /// One of the person's own skills, as its way to a verified score reads
-/// it: each part that holds, with its section and what's under it, and the
-/// kinds of work it held on.
+/// it: each part that holds, with its section and what's under it, the
+/// kinds of work it held on, and the models it holds on.
 struct Holding {
     skill: kelve_store::skills::Skill,
     title: String,
-    parts: Vec<(HeldPart, Vec<WorkKind>)>,
+    parts: Vec<Held>,
+    /// Its parts that could be checked and don't hold everywhere yet: each
+    /// by its key and heading, with the models it holds on.
+    all: Vec<(OfferedPart, Vec<Option<String>>)>,
+}
+
+/// A part that holds, on some model at least.
+#[derive(Clone)]
+struct Held {
+    part: HeldPart,
+    /// The kinds of work it held in, in the person's own work.
+    on: Vec<WorkKind>,
+    /// The models it holds on, by ID: the model its latest check on each
+    /// found it changes what the agent does. None among them for the model
+    /// the agent uses itself, a check from before kelve kept its model, and
+    /// a part that held in the person's own work.
+    models: Vec<Option<String>>,
+}
+
+/// The models a part holds on, from every verdict at its text: the latest
+/// on each model, where it found the part changes what the agent does.
+fn held_models(decided: &[kelve_store::checking::Decided]) -> Vec<Option<String>> {
+    let mut latest: Vec<(&Option<String>, bool)> = Vec::new();
+    for d in decided {
+        let changes = d.verdict == kelve_core::views::CheckVerdict::Changes.name();
+        match latest.iter_mut().find(|(m, _)| *m == &d.model) {
+            Some(entry) => entry.1 = changes,
+            None => latest.push((&d.model, changes)),
+        }
+    }
+    latest
+        .into_iter()
+        .filter(|(_, changes)| *changes)
+        .map(|(m, _)| m.clone())
+        .collect()
 }
 
 /// Every skill of the person's own (a project's stay with the project),
@@ -857,26 +892,44 @@ async fn holding(app: &Shared) -> ApiResult<Vec<Holding>> {
             .unwrap_or_default();
         let written = kelve_core::skills::Skill::parse(&text).parts();
         let mut parts = Vec::new();
+        let mut all = Vec::new();
         for p in kelve_store::skills::parts(&mut conn, skill.id, false).await? {
             let check = check_of(
                 &p.state,
                 being_done.contains(&p.id),
                 held.get(&p.id).map_or(0, |h| h.0),
             );
-            if !holds(check) {
-                continue;
-            }
             let Some(w) = written.iter().find(|w| w.key == p.key) else {
                 continue;
             };
+            // The models it holds on: as each check on a model last found;
+            // and, held in the person's own work or by a check kelve kept no
+            // model of, on the model their agent uses.
+            let decided = kelve_store::checking::all_decided(&mut conn, p.id, &p.body_hash).await?;
+            let mut models = held_models(&decided);
+            if (decided.is_empty() && holds(check) || check == PartCheck::Held)
+                && !models.contains(&None)
+            {
+                models.push(None);
+            }
+            all.push((
+                OfferedPart {
+                    key: kelve_core::skills::PartKey::new(&skill.name, &p.key).to_string(),
+                    heading: w.heading.clone(),
+                },
+                models.clone(),
+            ));
+            if models.is_empty() {
+                continue;
+            }
             let on: Vec<WorkKind> = files
                 .iter()
                 .filter(|((part, _), _)| *part == p.id)
                 .map(|(_, kinds)| kelve_core::skills::work::one_kind(kinds))
                 .filter(|k| *k != WorkKind::Everywhere)
                 .collect();
-            parts.push((
-                HeldPart {
+            parts.push(Held {
+                part: HeldPart {
                     section: w
                         .section
                         .as_deref()
@@ -886,12 +939,14 @@ async fn holding(app: &Shared) -> ApiResult<Vec<Holding>> {
                     body: w.body.clone(),
                 },
                 on,
-            ));
+                models,
+            });
         }
         out.push(Holding {
             title: title(app, &skill),
             skill,
             parts,
+            all,
         });
     }
     Ok(out)
@@ -900,19 +955,19 @@ async fn holding(app: &Shared) -> ApiResult<Vec<Holding>> {
 /// The parts that hold on a kind of work, whichever skill they're in: the
 /// kind's own skill's, and any other's that held in work of that kind.
 /// What a verified run on it takes, and nothing more.
-fn held_on(all: &[Holding], kind: WorkKind) -> Vec<HeldPart> {
-    let mut out: Vec<HeldPart> = Vec::new();
+fn held_on(all: &[Holding], kind: WorkKind) -> Vec<Held> {
+    let mut out: Vec<Held> = Vec::new();
     for h in all {
         let its_own = h.skill.kind == "like" && h.skill.work == kind.name();
-        for (part, on) in &h.parts {
-            let fits = its_own || on.contains(&kind);
-            let key = kelve_core::skills::normalise(&part.heading);
+        for held in &h.parts {
+            let fits = its_own || held.on.contains(&kind);
+            let key = kelve_core::skills::normalise(&held.part.heading);
             if fits
                 && !out
                     .iter()
-                    .any(|o| kelve_core::skills::normalise(&o.heading) == key)
+                    .any(|o| kelve_core::skills::normalise(&o.part.heading) == key)
             {
-                out.push(part.clone());
+                out.push(held.clone());
             }
         }
     }
@@ -921,7 +976,112 @@ fn held_on(all: &[Holding], kind: WorkKind) -> Vec<HeldPart> {
 
 /// The parts that hold on a kind of work: what a verified run on it takes.
 pub async fn held_parts(app: &Shared, kind: WorkKind) -> ApiResult<Vec<HeldPart>> {
-    Ok(held_on(&holding(app).await?, kind))
+    Ok(held_on(&holding(app).await?, kind)
+        .into_iter()
+        .map(|h| h.part)
+        .collect())
+}
+
+/// What holds on a kind of work, on one model.
+struct OnModel {
+    /// The model, by its ID, or as the agent itself named it: none for the
+    /// model the person's agent uses, where parts held in their own work,
+    /// or kelve knows no name for it.
+    model: Option<String>,
+    holds: u32,
+}
+
+/// How many of the parts that hold on a kind of work hold on a model.
+fn on_model(held: &[Held], model: &Option<String>) -> OnModel {
+    let there = held.iter().filter(|h| h.models.contains(model)).count();
+    OnModel {
+        model: model.clone(),
+        holds: u32::try_from(there).unwrap_or(u32::MAX),
+    }
+}
+
+/// The model most of a kind of work's parts hold on, with how many hold
+/// there: the one checks use now when it's as many, then a named model
+/// before the agent's own. With nothing holding, the agent's own, and none.
+fn most_held(app: &Shared, held: &[Held]) -> OnModel {
+    let now = crate::check_runner::allowed(&app.config.data)
+        .and_then(runs::recipe)
+        .and_then(|r| runs::model(&r, &app.settings().check_model))
+        .map(|(id, _)| id.to_string());
+    let mut models: Vec<Option<String>> = Vec::new();
+    for h in held {
+        for m in &h.models {
+            if !models.contains(m) {
+                models.push(m.clone());
+            }
+        }
+    }
+    models
+        .iter()
+        .map(|m| on_model(held, m))
+        .max_by_key(|o| (o.holds, o.model == now && now.is_some(), o.model.is_some()))
+        .unwrap_or(OnModel {
+            model: None,
+            holds: 0,
+        })
+}
+
+/// A model as a track names it: as kelve offers it for checks, else as
+/// people say its ID.
+fn model_name(id: &str) -> String {
+    runs::model_name(id)
+}
+
+/// What the way to a verified score needs to know of a kind of work on one
+/// model, for the run step: how many of its parts hold there, and the parts
+/// still to check on it.
+pub async fn holds_on(app: &Shared, work: WorkKind, model: &str) -> ApiResult<HoldsOn> {
+    let all = holding(app).await?;
+    let held = held_on(&all, work);
+    // The model the person's agent uses itself, as its settings name it:
+    // what held in their own work, or with no model kept, held on that.
+    let own = crate::hosted::agents_model(app).is_some_and(|m| {
+        let m = m.to_lowercase();
+        let m = m.split('[').next().unwrap_or_default().trim().to_string();
+        !m.is_empty() && model.to_lowercase().contains(&m)
+    });
+    let named = Some(model.to_string());
+    let there =
+        |models: &[Option<String>]| models.contains(&named) || own && models.contains(&None);
+    let counted: Vec<Held> = held
+        .iter()
+        .filter(|h| there(&h.models))
+        .cloned()
+        .map(|mut h| {
+            h.models = vec![named.clone()];
+            h
+        })
+        .collect();
+    let on = on_model(&counted, &named);
+    // Its own skill's parts that don't hold there yet: checked there next.
+    let skill = all
+        .iter()
+        .find(|h| h.skill.kind == "like" && h.skill.work == work.name());
+    let to_check = skill
+        .map(|h| {
+            h.all
+                .iter()
+                .filter(|(_, models)| !there(models))
+                .map(|(part, _)| part.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let needs = first_skill::HOLDS_FOR_SCORE;
+    Ok(HoldsOn {
+        work: work.name().to_string(),
+        skill: skill.map(|h| h.skill.name.clone()),
+        model: model.to_string(),
+        model_name: model_name(model),
+        holds: on.holds,
+        needs,
+        ready: first_skill::has_tasks(work) && on.holds >= needs,
+        to_check,
+    })
 }
 
 /// The kinds of work with a verified score, as kelve keeps its runs, each
@@ -954,11 +1114,13 @@ pub async fn tracks(app: &Shared) -> ApiResult<Vec<SkillTrack>> {
                 .then(|| WorkKind::of(&h.skill.work))
                 .flatten()
                 .filter(|w| first_skill::has_tasks(*w));
-            let holds = match work {
-                Some(w) => held_on(&all, w).len(),
-                None => h.parts.len(),
+            // On the model most of its parts hold on: holding is per model.
+            let on = match work {
+                Some(w) => most_held(app, &held_on(&all, w)),
+                None => most_held(app, &h.parts),
             };
-            let holds = u32::try_from(holds).unwrap_or(u32::MAX);
+            let holds = on.holds;
+            let model_name = on.model.as_deref().map(model_name);
             // The latest first, as kelve keeps its runs.
             let score = work.and_then(|w| {
                 scored
@@ -976,7 +1138,14 @@ pub async fn tracks(app: &Shared) -> ApiResult<Vec<SkillTrack>> {
                 ready: work.is_some() && holds >= needs,
                 scored: is_scored,
                 score,
-                line: first_skill::track_line(holds, work.is_some(), is_scored),
+                line: first_skill::track_line(
+                    holds,
+                    work.is_some(),
+                    is_scored,
+                    model_name.as_deref(),
+                ),
+                model: on.model,
+                model_name,
             }
         })
         .collect();
@@ -988,11 +1157,13 @@ pub async fn tracks(app: &Shared) -> ApiResult<Vec<SkillTrack>> {
             .any(|t| t.work.as_deref() == Some(work.name()) || t.skill == work.name())
     {
         let tasks = first_skill::has_tasks(work);
-        let holds = if tasks {
-            u32::try_from(held_on(&all, work).len()).unwrap_or(u32::MAX)
+        let on = if tasks {
+            most_held(app, &held_on(&all, work))
         } else {
-            0
+            most_held(app, &[])
         };
+        let holds = on.holds;
+        let model_name = on.model.as_deref().map(model_name);
         out.push(SkillTrack {
             skill: work.name().to_string(),
             title: work.label().to_string(),
@@ -1002,7 +1173,9 @@ pub async fn tracks(app: &Shared) -> ApiResult<Vec<SkillTrack>> {
             ready: tasks && holds >= needs,
             scored: false,
             score: None,
-            line: first_skill::track_line(holds, tasks, false),
+            line: first_skill::track_line(holds, tasks, false, model_name.as_deref()),
+            model: on.model,
+            model_name,
         });
     }
     out.sort_by(|a, b| {
@@ -1178,6 +1351,10 @@ pub(crate) fn week_start(app: &Shared) -> i64 {
 pub async fn settings(app: &Shared) -> ApiResult<AgentSettings> {
     let s = app.settings();
     let this_week = crate::skill_checks::runs_this_week(app).await?;
+    // The agent kelve starts for checks, and the models it can be told.
+    let recipe = crate::check_runner::allowed(&app.config.data).and_then(runs::recipe);
+    let check_models = recipe.as_ref().map(models_for).unwrap_or_default();
+    let chosen = recipe.as_ref().and_then(|r| runs::model(r, &s.check_model));
     Ok(AgentSettings {
         connected: connected(app),
         debriefs: s.debriefs,
@@ -1188,7 +1365,34 @@ pub async fn settings(app: &Shared) -> ApiResult<AgentSettings> {
         check_token: crate::skill_checks::token(app).await?.is_some(),
         check_runs: crate::check_runner::allowed(&app.config.data).map(|a| a.shown().to_string()),
         check_runs_cant: crate::check_runner::agent(app).and_then(Result::err),
+        check_needs: crate::skill_checks::needs(app).map(Into::into),
+        check_model: check_models
+            .iter()
+            .find(|m| Some(m.value.as_str()) == chosen.map(|(id, _)| id))
+            .map_or(runs::OWN_MODEL, |m| m.value.as_str())
+            .to_string(),
+        check_models,
     })
+}
+
+/// What "the model my agent uses" is called, where a model is chosen.
+const OWN_MODEL: &str = "The model my agent uses";
+
+/// The models to check with, for an agent: its own that kelve knows, then
+/// the model the agent uses itself.
+fn models_for(recipe: &runs::Recipe) -> Vec<CheckModel> {
+    recipe
+        .models
+        .iter()
+        .map(|(id, name)| CheckModel {
+            value: (*id).to_string(),
+            label: (*name).to_string(),
+        })
+        .chain([CheckModel {
+            value: runs::OWN_MODEL.to_string(),
+            label: OWN_MODEL.to_string(),
+        }])
+        .collect()
 }
 
 /// The agent kelve starts for check runs when the person turns them on in
@@ -1251,6 +1455,19 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
             crate::skill_checks::stop_all(app).await?;
         }
     }
+    // The model to check with: one of those offered for the agent kelve
+    // starts.
+    if let Some(model) = &change_in.check_model {
+        let offered = crate::check_runner::allowed(&app.config.data)
+            .and_then(runs::recipe)
+            .map(|r| models_for(&r))
+            .unwrap_or_default();
+        if !offered.iter().any(|m| &m.value == model) {
+            return Err(ApiError::bad_request(
+                "kelve can’t check with that model. Choose one of those listed.",
+            ));
+        }
+    }
     if let Some(n) = change_in.checks_a_week
         && !(1..=200).contains(&n)
     {
@@ -1273,6 +1490,9 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
         if let Some(n) = change_in.checks_a_week {
             s.checks_a_week = n;
         }
+        if let Some(model) = &change_in.check_model {
+            s.check_model = model.clone();
+        }
         Ok(())
     })
     .await?;
@@ -1293,6 +1513,7 @@ pub async fn set_settings(app: &Shared, change_in: AgentSettingsIn) -> ApiResult
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kelve_core::views::CheckVerdict;
 
     #[test]
     fn a_run_takes_what_held_on_its_kind_whichever_skill_its_in() {
@@ -1308,37 +1529,89 @@ mod tests {
             made_at: 0,
             updated_at: 0,
         };
-        let part = |heading: &str| HeldPart {
-            section: SectionKind::HowYouLikeIt,
-            heading: heading.into(),
-            body: String::new(),
+        let held = |heading: &str, on: Vec<WorkKind>| Held {
+            part: HeldPart {
+                section: SectionKind::HowYouLikeIt,
+                heading: heading.into(),
+                body: String::new(),
+            },
+            on,
+            models: vec![None],
         };
         let all = vec![
             Holding {
                 skill: skill("rust", "like", "rust"),
                 title: "Rust".into(),
-                parts: vec![(part("Errors are one enum"), Vec::new())],
+                parts: vec![held("Errors are one enum", Vec::new())],
+                all: Vec::new(),
             },
             Holding {
                 skill: skill("everywhere", "like", "everywhere"),
                 title: "Everywhere".into(),
                 parts: vec![
-                    (part("Small commits"), vec![WorkKind::Rust]),
-                    (part("Plain words"), vec![WorkKind::Words]),
-                    (part("errors are ONE enum"), vec![WorkKind::Rust]),
+                    held("Small commits", vec![WorkKind::Rust]),
+                    held("Plain words", vec![WorkKind::Words]),
+                    held("errors are ONE enum", vec![WorkKind::Rust]),
                 ],
+                all: Vec::new(),
             },
         ];
         let rust: Vec<String> = held_on(&all, WorkKind::Rust)
             .into_iter()
-            .map(|p| p.heading)
+            .map(|p| p.part.heading)
             .collect();
         assert_eq!(rust, ["Errors are one enum", "Small commits"]);
         let words: Vec<String> = held_on(&all, WorkKind::Words)
             .into_iter()
-            .map(|p| p.heading)
+            .map(|p| p.part.heading)
             .collect();
         assert_eq!(words, ["Plain words"]);
+    }
+
+    #[test]
+    fn a_part_holds_on_the_model_its_latest_check_there_found_it_changes() {
+        let decided = |model: Option<&str>, verdict: CheckVerdict| kelve_store::checking::Decided {
+            id: 0,
+            part: 1,
+            batch: 1,
+            body_hash: "h".into(),
+            verdict: verdict.name().into(),
+            line: String::new(),
+            used: None,
+            partial: None,
+            checked_with: None,
+            model: model.map(str::to_string),
+            tasks: 4,
+            at: 0,
+        };
+        let sonnet = Some("claude-sonnet-5-5".to_string());
+        let sol = Some("gpt-6.1-sol".to_string());
+        // The latest verdict on each model says whether it holds there: on
+        // Sonnet it changes what the agent does; Sol does it anyway.
+        assert_eq!(
+            held_models(&[
+                decided(Some("claude-sonnet-5-5"), CheckVerdict::NotEnough),
+                decided(Some("claude-sonnet-5-5"), CheckVerdict::Changes),
+                decided(Some("gpt-6.1-sol"), CheckVerdict::Changes),
+                decided(Some("gpt-6.1-sol"), CheckVerdict::AlreadyDoes),
+                decided(None, CheckVerdict::Changes),
+            ]),
+            [sonnet.clone(), None]
+        );
+        let held = |models: &[&Option<String>]| Held {
+            part: HeldPart {
+                section: SectionKind::HowYouLikeIt,
+                heading: String::new(),
+                body: String::new(),
+            },
+            on: Vec::new(),
+            models: models.iter().map(|m| (*m).clone()).collect(),
+        };
+        // Every part that holds on a model counts there, and only there.
+        let parts = [held(&[&sonnet, &sol]), held(&[&sonnet]), held(&[&None])];
+        assert_eq!(on_model(&parts, &sonnet).holds, 2);
+        assert_eq!(on_model(&parts, &sol).holds, 1);
+        assert_eq!(on_model(&parts, &None).holds, 1);
     }
 
     #[test]

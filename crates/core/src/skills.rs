@@ -15,6 +15,7 @@
 //! and what its checks found are kept in kelve's store, never in the file.
 
 pub mod compare;
+pub mod env;
 pub mod runs;
 pub mod sandbox;
 pub mod signal;

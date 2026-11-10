@@ -155,7 +155,7 @@ test('on home, up to three tracks have room, and the other skills are one quiet 
   await expect(skills.locator('.hm-tn')).toHaveText(['Rust', 'Python', 'TypeScript'])
   await expect(skills.getByRole('img', { name: '2 of 3 parts hold' })).toBeVisible()
   await expect(skills.locator('.hm-bar i.h')).toHaveCount(3)
-  await expect(skills.getByText('2 parts hold. 1 more for a verified score.')).toBeVisible()
+  await expect(skills.getByText('2 parts hold on Sonnet 5.5. 1 more for a verified score.')).toBeVisible()
   await skills.getByRole('link', { name: 'Also SQL, Writing and Shell' }).click()
   await expect(page).toHaveURL(/#\/example\/agent$/)
 })
