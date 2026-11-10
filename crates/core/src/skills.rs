@@ -17,6 +17,7 @@
 pub mod compare;
 pub mod env;
 pub mod fit;
+pub mod give;
 pub mod runs;
 pub mod sandbox;
 pub mod signal;
