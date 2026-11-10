@@ -13,8 +13,12 @@
 //! checks of a part as it's written, each with the question it asks.
 
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::skills::work::WorkKind;
+use crate::text::re;
 
 /// How long a question waits unseen before it drops out, in ms: two weeks.
 pub const UNSEEN_MS: i64 = 14 * 24 * 60 * 60 * 1000;
@@ -261,6 +265,9 @@ pub enum Reason {
     Short,
     /// About code, with no code in it to show what to do.
     Example,
+    /// About code, and names nothing to use or do: no code, command, type,
+    /// flag or value.
+    Vague,
     /// A check found it changed nothing.
     Nothing,
     /// A check found an agent didn't follow it.
@@ -268,10 +275,11 @@ pub enum Reason {
 }
 
 impl Reason {
-    pub const ALL: [Reason; 5] = [
+    pub const ALL: [Reason; 6] = [
         Reason::Hanging,
         Reason::Short,
         Reason::Example,
+        Reason::Vague,
         Reason::Nothing,
         Reason::Missed,
     ];
@@ -282,6 +290,7 @@ impl Reason {
             Reason::Hanging => "hanging",
             Reason::Short => "short",
             Reason::Example => "example",
+            Reason::Vague => "vague",
             Reason::Nothing => "nothing",
             Reason::Missed => "missed",
         }
@@ -297,15 +306,25 @@ impl Reason {
         matches!(self, Reason::Nothing | Reason::Missed)
     }
 
-    /// kelve's question, for a part a check found wanting, until the agent
-    /// asks a sharper one.
+    /// kelve's question: for a part a check found wanting, until the agent
+    /// asks a sharper one; for a part as it's written, the one it asks. A
+    /// part left hanging is asked about its last word (`of_part`).
     pub fn asked(self) -> &'static str {
         match self {
+            Reason::Short => {
+                "When does it apply? A part that says when, and why, usually changes what your agent does."
+            }
+            Reason::Example => {
+                "What does it look like in code? A part with an example of what to do usually changes what your agent does."
+            }
+            Reason::Vague => {
+                "What exactly should your agent use, or do? A part that names it usually changes what your agent does."
+            }
             Reason::Nothing => "Your agent already does this. What should it do that it doesn’t?",
             Reason::Missed => {
                 "Your agent didn’t do this. When does it apply, and what does it look like?"
             }
-            Reason::Hanging | Reason::Short | Reason::Example => "",
+            Reason::Hanging => "",
         }
     }
 
@@ -315,6 +334,9 @@ impl Reason {
             Reason::Hanging => "The part ends on a word with nothing after it.",
             Reason::Short => "The part is too short for an agent to act on.",
             Reason::Example => "The part is about code, and has no code to show what to do.",
+            Reason::Vague => {
+                "The part is about code, and names nothing for an agent to use or do: no library, command, type, flag or value."
+            }
             Reason::Nothing => "A check on the person's past work found the part changed nothing.",
             Reason::Missed => {
                 "A check on the person's past work found an agent didn't follow the part."
@@ -326,11 +348,70 @@ impl Reason {
 /// The fewest words a part's body says what to do in.
 pub const LEAST_WORDS: usize = 6;
 
+/// What, in a part's words, names something for an agent to use or do: a
+/// code span, a number, a flag, or a name written as code (`std::fs`,
+/// `read_dir()`, `spawn_blocking`, `WalkDir`, `isReady`, `Cargo.toml`), or
+/// in capitals (`HTTP`, `JSON`).
+static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?x)
+        `
+      | \d
+      | (?:^|\s) --? [A-Za-z]
+      | \w :: \w | \w \(\) | [A-Za-z0-9] _ [A-Za-z0-9]
+      | \b [a-z]+ [A-Z] \w*
+      | \b [A-Z] [a-z0-9]+ [A-Z] \w*
+      | \b \w{2,} \. [a-z]{2,5} \b
+      | \b [A-Z]{2,} \b
+    ")
+});
+
+/// A word with a capital at its start.
+static CAPITAL: LazyLock<Regex> = LazyLock::new(|| re(r"\b[A-Z][a-z]+\b"));
+
+/// A word said to be a library, a command or the like: "the clap derive",
+/// "the walkdir crate", "the package requests".
+static KIND: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?ix)
+        \b([a-z][\w-]*)\s+(?:crate|library|package|module|command|gem|derive|macro|plugin)\b
+      | \b(?:crate|library|package|module|command|gem)\s+([a-z][\w-]*)
+    ")
+});
+
+/// Words before or after "library" and the like that aren't its name.
+const NOT_NAMES: &[&str] = &[
+    "a", "an", "the", "this", "that", "its", "their", "your", "our", "my", "one", "any", "some",
+    "every", "each", "no", "another", "other", "own", "new", "whole", "same", "single", "or",
+    "and", "to", "for", "of", "in", "is", "it", "once", "when", "with",
+];
+
+/// Whether a part's words name something for an agent to use or do: as
+/// `NAMED` says, a word said to be a library or a command ("the clap
+/// derive"), or a name with a capital where no sentence starts (Postgres,
+/// Tokio, `Duration`). A name written as a plain word in lower case with
+/// nothing to say what it is ("use thiserror") can't be told from a word,
+/// so it isn't one here.
+pub fn names_something(text: &str) -> bool {
+    NAMED.is_match(text)
+        || KIND.captures_iter(text).any(|c| {
+            c.get(1)
+                .or(c.get(2))
+                .is_some_and(|w| !NOT_NAMES.contains(&w.as_str().to_lowercase().as_str()))
+        })
+        || CAPITAL.find_iter(text).any(|m| {
+            let before = text[..m.start()].trim_end_matches([' ', '\t']);
+            !(before.is_empty()
+                || before.ends_with([
+                    '.', '!', '?', ':', ';', '\n', '#', '-', '*', '>', '“', '"', '(',
+                ]))
+        })
+}
+
 /// What kelve's own checks find of a part as it's written: why to ask, and
 /// kelve's question. The first that holds: left hanging, then too short,
-/// then, in a skill about code, no code at all to show what to do. None
-/// when it reads as a part that can hold.
-pub fn of_part(body: &str, skill: &str) -> Option<(Reason, String)> {
+/// then, in a skill about code, naming nothing for an agent to use or do,
+/// then no code at all to show what to do. None when it reads as a part
+/// that can hold.
+pub fn of_part(heading: &str, body: &str, skill: &str) -> Option<(Reason, String)> {
     if let Some(word) = crate::learn::unfinished(body) {
         return Some((
             Reason::Hanging,
@@ -338,10 +419,7 @@ pub fn of_part(body: &str, skill: &str) -> Option<(Reason, String)> {
         ));
     }
     if crate::md::words(body) < LEAST_WORDS {
-        return Some((
-            Reason::Short,
-            "When does it apply? A part that says when, and why, usually changes what your agent does.".into(),
-        ));
+        return Some((Reason::Short, Reason::Short.asked().into()));
     }
     let code = WorkKind::of(skill).is_some_and(|k| {
         !matches!(
@@ -349,12 +427,11 @@ pub fn of_part(body: &str, skill: &str) -> Option<(Reason, String)> {
             WorkKind::Everywhere | WorkKind::Docs | WorkKind::Words | WorkKind::Config
         )
     });
+    if code && !names_something(&format!("{heading}\n{body}")) {
+        return Some((Reason::Vague, Reason::Vague.asked().into()));
+    }
     if code && !body.contains('`') {
-        return Some((
-            Reason::Example,
-            "What does it look like in code? A part with an example of what to do usually changes what your agent does."
-                .into(),
-        ));
+        return Some((Reason::Example, Reason::Example.asked().into()));
     }
     None
 }
@@ -541,10 +618,12 @@ mod tests {
     }
 
     #[test]
-    fn kelve_asks_under_a_part_left_hanging_too_short_or_with_no_code_in_a_skill_about_code() {
-        let ask = |body: &str, skill: &str| of_part(body, skill).map(|(r, _)| r);
+    fn kelve_asks_under_a_part_left_hanging_too_short_vague_or_with_no_code_in_a_skill_about_code()
+    {
+        let ask =
+            |heading: &str, body: &str, skill: &str| of_part(heading, body, skill).map(|(r, _)| r);
         assert_eq!(
-            of_part("Use walkdir, because", "rust"),
+            of_part("Walk folders with walkdir", "Use walkdir, because", "rust"),
             Some((
                 Reason::Hanging,
                 "It ends on “because”. What comes after it?".into()
@@ -553,29 +632,37 @@ mod tests {
         // A finished sentence is never asked what comes after it.
         assert_eq!(
             ask(
+                "Libraries or code by hand",
                 "By hand while it fits on a screen; a library once it would need more than that.",
                 "everywhere"
             ),
             None
         );
-        assert_eq!(ask("Use walkdir.", "rust"), Some(Reason::Short));
+        assert_eq!(
+            ask("Walk folders", "Use walkdir.", "rust"),
+            Some(Reason::Short)
+        );
+        // Naming something, but with no code to show it.
         assert_eq!(
             ask(
-                "Use walkdir with a max depth, never a function that calls itself.",
+                "Walk folders with WalkDir",
+                "With a max depth, never a function that calls itself.",
                 "rust"
             ),
             Some(Reason::Example)
         );
         assert_eq!(
             ask(
+                "Walk folders with walkdir",
                 "Use `walkdir` with a `max_depth`, never a function that calls itself.",
                 "rust"
             ),
             None
         );
-        // Words need no code.
+        // Words need no code, and nothing named.
         assert_eq!(
             ask(
+                "Say what to do next",
                 "Say what happens, then what to do next, in plain words.",
                 "words"
             ),
@@ -584,6 +671,123 @@ mod tests {
         for r in Reason::ALL {
             assert_eq!(Reason::of(r.name()), Some(r));
         }
+    }
+
+    #[test]
+    fn a_part_that_names_nothing_is_asked_what_exactly_and_one_that_names_anything_never_is() {
+        let vague = Some((
+            Reason::Vague,
+            "What exactly should your agent use, or do? A part that names it usually changes what your agent does."
+                .to_string(),
+        ));
+        for (heading, body) in [
+            (
+                "Handle errors properly",
+                "Errors should be handled carefully and reported in a useful way.",
+            ),
+            (
+                "Keep functions small",
+                "A function should do one thing, so it's easy to read and test.",
+            ),
+            (
+                "Write good tests",
+                "Tests should cover what matters and fail when something breaks.",
+            ),
+            (
+                "Be careful with concurrency",
+                "Shared state is hard to get right, so think before you share it.",
+            ),
+            (
+                "Libraries or code by hand",
+                "By hand while it fits on a screen; a library once it would need more than that.",
+            ),
+        ] {
+            assert_eq!(of_part(heading, body, "rust"), vague, "{heading}");
+            assert_eq!(of_part(heading, body, "typescript"), vague, "{heading}");
+        }
+        // Real parts that name something: never asked what exactly.
+        for (heading, body) in [
+            (
+                "Walk folders with walkdir",
+                "Don't recurse over `read_dir` by hand; use `walkdir`, because it won't loop on a symlink.",
+            ),
+            (
+                "Retry timeouts and 5xx, never a 4xx",
+                "Retry only timeouts and server errors; a 4xx won't change by asking again, except a 429.",
+            ),
+            (
+                "Bad arguments exit 2",
+                "Exit 2 for bad arguments and 1 for the tool's own failures, so scripts can tell them apart.",
+            ),
+            (
+                "Run clippy before handing over",
+                "Run cargo clippy --all-targets before handing over, and fix every warning it gives.",
+            ),
+            (
+                "Errors are one enum",
+                "A library's errors are one enum, made with the thiserror derive, because callers match on Error variants.",
+            ),
+            (
+                "Blocking work off the runtime",
+                "Walking a folder goes in spawn_blocking, because it blocks the thread the runtime needs.",
+            ),
+            (
+                "Paths are PathBuf, never String",
+                "A path someone gives you may not be valid UTF-8, so keep it as the type that holds any path.",
+            ),
+            (
+                "A duration is a Duration",
+                "Never a bare number of seconds, because the unit is lost the moment it's passed on.",
+            ),
+            (
+                "Store money as integers",
+                "Keep amounts in the smallest unit, as Postgres bigint, so sums never round.",
+            ),
+            (
+                "Speak JSON at the edges",
+                "Everything that leaves the service goes out as JSON, so every client reads it the same way.",
+            ),
+            (
+                "Pin versions in the manifest",
+                "Each dependency's version is pinned in Cargo.toml, so a build next year builds the same.",
+            ),
+            (
+                "Keep async state small",
+                "Hold the lock only while you read, and use std::sync where nothing awaits under it.",
+            ),
+            (
+                "Parse arguments once",
+                "Parse arguments at the start with the clap derive, and pass the struct down, never the raw list.",
+            ),
+            (
+                "Name booleans as questions",
+                "Name a flag isReady or hasChildren, so a reader knows it's true or false without looking.",
+            ),
+        ] {
+            assert!(names_something(&format!("{heading}\n{body}")), "{heading}");
+            assert_ne!(
+                of_part(heading, body, "rust").map(|(r, _)| r),
+                Some(Reason::Vague),
+                "{heading}"
+            );
+        }
+        // How you work and words are never asked this, however vague.
+        for skill in ["everywhere", "words", "docs"] {
+            assert_eq!(
+                of_part(
+                    "Ask before going further",
+                    "Ask before changing anything I didn't ask for, however small it looks.",
+                    skill
+                ),
+                None,
+                "{skill}"
+            );
+        }
+        // Too short and left hanging come first.
+        assert_eq!(
+            of_part("Handle errors", "Handle them well.", "rust").map(|(r, _)| r),
+            Some(Reason::Short)
+        );
     }
 
     #[test]

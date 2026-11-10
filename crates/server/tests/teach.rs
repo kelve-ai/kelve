@@ -484,6 +484,89 @@ async fn kelve_asks_one_question_under_a_part_its_checks_find_wanting() {
 }
 
 #[tokio::test]
+async fn a_part_that_names_nothing_is_asked_what_exactly_and_can_be_let_go() {
+    let app = common::kelve(None).await;
+    let retry = written(&app, &fetch(), "Retry failed downloads", RETRY, 1_000).await;
+    let q = teach::handed_over(&app, retry)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    // In the Rust skill, a part that names nothing to use or do: kelve asks
+    // what exactly, as the answer becomes a part, and the check waits.
+    let part = teach::answer(
+        &app,
+        &answer(
+            retry,
+            &q.key,
+            "Handle failures carefully, and keep the waiting simple and easy to follow.",
+        ),
+    )
+    .await
+    .unwrap();
+    let ask = part.ask.expect("one question under it");
+    assert_eq!(
+        ask.question,
+        "What exactly should your agent use, or do? A part that names it usually changes what your agent does."
+    );
+    assert!(part.held.is_none());
+    // A nudge, never a gate: let go, the part stands as written, and its
+    // check is asked for.
+    let after = kelve_server::under_part::dismiss(&app, ask.id)
+        .await
+        .unwrap();
+    assert!(after.ask.is_none());
+    assert_eq!(
+        after.body,
+        "Handle failures carefully, and keep the waiting simple and easy to follow."
+    );
+    assert!(after.held.is_some());
+}
+
+#[tokio::test]
+async fn an_answer_under_a_part_is_held_to_the_skills_length() {
+    let app = common::kelve(None).await;
+    let retry = written(&app, &fetch(), "Retry failed downloads", RETRY, 1_000).await;
+    let q = teach::handed_over(&app, retry)
+        .await
+        .unwrap()
+        .question
+        .unwrap();
+    let part = teach::answer(&app, &answer(retry, &q.key, "Use walkdir."))
+        .await
+        .unwrap();
+    let ask = part.ask.expect("one question under it");
+    let before = skill_file(&app, "rust").unwrap();
+    // A list, so the answer's lines are kept as lines: past 150 in all.
+    let long: String = (1..=160).map(|n| format!("- step {n}\n")).collect();
+    let refused = kelve_server::under_part::answer(
+        &app,
+        &kelve_server::under_part::AnswerIn {
+            id: ask.id,
+            answer: long,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        refused.message,
+        "That would take the rust skill past 150 lines, so kelve left it as it is. Shorten your answer, or take out a part that makes no difference, then answer again."
+    );
+    assert_eq!(skill_file(&app, "rust").unwrap(), before);
+    // The question waits, and a short answer goes in.
+    let after = kelve_server::under_part::answer(
+        &app,
+        &kelve_server::under_part::AnswerIn {
+            id: ask.id,
+            answer: "When a walk goes more than one level down.".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(after.body.ends_with("more than one level down."));
+}
+
+#[tokio::test]
 async fn what_came_of_checks_is_told_once_at_the_next_hand_over() {
     let app = common::kelve(None).await;
     kelve_server::skills_home::write(
