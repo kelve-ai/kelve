@@ -140,14 +140,9 @@ fn address(skill: i64, name: &str, root: &str) -> String {
     }
 }
 
-/// A verified score's gain, as a percentage: "+18%".
-pub(crate) fn gain_said(gain: f64) -> String {
-    let n = gain.round();
-    if n >= 0.0 {
-        format!("+{n:.0}%")
-    } else {
-        format!("{n:.0}%")
-    }
+/// A verified score's gain, as its headline says it: "+18%".
+pub(crate) fn gain_said(percent: i32) -> String {
+    format!("{percent:+}%")
 }
 
 /// Which agent and model a score ran, and the month: "Claude Code on
@@ -434,7 +429,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             if v.verified {
                 format!(
                     "Your agent’s verified score: {} on {skill} tasks",
-                    gain_said(v.gain)
+                    gain_said(v.percent)
                 )
             } else {
                 format!("Your agent’s {skill} score: no clear difference yet")
@@ -612,7 +607,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             match v.filter(|v| v.verified) {
                 Some(v) => format!(
                     "Verified score for {skill}: {}, {}",
-                    gain_said(v.gain),
+                    gain_said(v.percent),
                     ran_on(app, &v, r.at)
                 ),
                 None => format!(
@@ -698,8 +693,8 @@ mod tests {
 
     #[test]
     fn a_score_is_said_as_its_gain() {
-        assert_eq!(gain_said(17.6), "+18%");
-        assert_eq!(gain_said(-2.2), "-2%");
+        assert_eq!(gain_said(18), "+18%");
+        assert_eq!(gain_said(-2), "-2%");
     }
 
     #[test]
