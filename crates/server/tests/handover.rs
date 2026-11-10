@@ -362,6 +362,28 @@ async fn what_the_person_commits_in_their_own_terminal_is_theirs() {
 }
 
 #[tokio::test]
+async fn an_agents_merge_of_work_done_elsewhere_is_never_the_persons() {
+    let (dir, app, handover) = handed_over().await;
+    // Another session's branch, from what was handed over, merged in after:
+    // the merge, and what it brought, are other work, not the person's edits.
+    git(&dir, &["checkout", "-q", "-b", "stream"]);
+    std::fs::write(dir.join("src/b.rs"), "pub fn b() { from_a_stream(); }\n").unwrap();
+    git(&dir, &["commit", "-qam", "A stream's work"]);
+    git(&dir, &["checkout", "-q", "work"]);
+    git(&dir, &["merge", "-q", "--no-ff", "--no-edit", "stream"]);
+    a_moment().await;
+    at(&app, seen("prompt", &dir, None)).await;
+    assert!(edits(&app, handover).await.is_empty());
+    // What the person then commits on the line they work on is still theirs.
+    std::fs::write(dir.join("src/lib.rs"), "pub fn a() { theirs(); }\n").unwrap();
+    git(&dir, &["commit", "-qam", "Mine"]);
+    a_moment().await;
+    at(&app, seen("prompt", &dir, None)).await;
+    assert_eq!(edits(&app, handover).await, vec!["src/lib.rs".to_string()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
 async fn a_push_of_what_was_compared_keeps_nothing_twice() {
     let (dir, app, handover) = handed_over().await;
     std::fs::write(dir.join("src/lib.rs"), "pub fn a() { theirs(); }\n").unwrap();

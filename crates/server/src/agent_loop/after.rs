@@ -11,7 +11,9 @@
 //! saw it write since the handover. As the agent's command ends, anything
 //! written during it is the agent's, not the person's, whatever commits it;
 //! what the person wrote and the agent that handed over committed is still
-//! theirs.
+//! theirs. Nor is a merge the person's, or what a merge brought in from
+//! elsewhere, or a commit made before the handover, or one a later
+//! handover, from any worktree, handed over.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -76,9 +78,11 @@ pub async fn look(
 }
 
 /// The files the person changed in commits of their own since a handover:
-/// those of commits that aren't merges, made while no other agent session
-/// was working in the repository, from any of its worktrees, and not by
-/// another agent as its hook saw it commit, since `agent_from`.
+/// those of commits on the line checked out that aren't merges or brought
+/// in by one, made after the handover, while no other agent session was
+/// working in the repository, from any of its worktrees, not by another
+/// agent as its hook saw it commit, since `agent_from`, and not handed over
+/// later.
 async fn theirs(
     app: &Shared,
     h: &handovers::Handover,
@@ -119,9 +123,35 @@ async fn theirs(
         .filter(|(_, same)| *same)
         .map(|((_, first, last), _)| (first - BEFORE_WORK, last + AFTER_WORK))
         .collect();
+    // The agent that handed over writing on: what it wrote is its own, file
+    // by file (`compare`), and what the person wrote and it committed is
+    // still theirs.
+    let later = {
+        let mut conn = app.db.acquire().await?;
+        handovers::heads_after(&mut conn, h.id, h.at).await?
+    };
+    // What a later handover, in any worktree of this repository, handed
+    // over: an agent's work, whoever committed it.
+    let (here, since) = (root.to_path_buf(), h.head.clone());
+    let covered: HashSet<String> = tokio::task::spawn_blocking(move || {
+        let repo = kelve_engine::git::repository(&here);
+        later
+            .iter()
+            .filter(|(r, _)| repo.is_some() && kelve_engine::git::repository(Path::new(r)) == repo)
+            .filter_map(|(_, head)| kelve_engine::git::made_between(&here, &since, head).ok())
+            .flatten()
+            .map(|m| m.id)
+            .collect()
+    })
+    .await
+    .map_err(ApiError::internal)?;
     Ok(made
         .into_iter()
-        .filter(|m| !m.merge)
+        .filter(|m| !m.merge && m.on_line)
+        // Made before the work was handed over: other work, merged since.
+        // Its time is to the second, so it may read a moment early.
+        .filter(|m| m.at + 1_000 >= h.at)
+        .filter(|m| !covered.contains(&m.id))
         // Its time is to the second, so it may read a moment before the command began.
         .filter(|m| agent_from.is_none_or(|from| m.at < from - 1_000))
         .filter(|m| !spans.iter().any(|(from, to)| (*from..=*to).contains(&m.at)))
