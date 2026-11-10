@@ -390,7 +390,7 @@ export function Customise({ example }: { example?: boolean }) {
           </span>
         )}
       </Corner>
-      <main className="wd">
+      <main className="wdr">
         <h1 className="sr-only">Change how it looks</h1>
         <section className="wd-left" aria-label="How it looks now">
           {/* Drawn afresh at each change, so it steps up as the thing goes on. */}
