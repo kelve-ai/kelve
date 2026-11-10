@@ -1220,16 +1220,19 @@ async fn keep(
             )
         })
         .collect();
-    let mut conn = app.db.acquire().await?;
+    // Kept in one go: a debrief reads as ready only with its decisions, so
+    // the hand-in, waiting for its question (`api::agent::question_of`),
+    // never finds it ready with none yet.
+    let mut tx = app.db.begin().await?;
     debriefs::written(
-        &mut conn,
+        &mut tx,
         d.id,
         &read.title,
         if large { "large" } else { "small" },
         text,
     )
     .await?;
-    crate::counts::count_on(app, &mut conn, "debriefs.ready").await;
+    crate::counts::count_on(app, &mut tx, "debriefs.ready").await;
     let new: Vec<debriefs::NewDecision<'_>> = decisions
         .iter()
         .enumerate()
@@ -1246,9 +1249,9 @@ async fn keep(
             },
         )
         .collect();
-    debriefs::keep_decisions(&mut conn, d.id, &new).await?;
-    debriefs::adopt_caught(&mut conn, d.id, &d.root).await?;
-    drop(conn);
+    debriefs::keep_decisions(&mut tx, d.id, &new).await?;
+    debriefs::adopt_caught(&mut tx, d.id, &d.root).await?;
+    tx.commit().await?;
     app.publish(kelve_core::views::ServerEvent::Debriefs);
     app.publish(kelve_core::views::ServerEvent::Asks);
     Ok(())

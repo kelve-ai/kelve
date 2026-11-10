@@ -336,6 +336,25 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
     setPhase('asking')
   }, [next, deeper])
 
+  // With the code open beside the question, the first Esc closes it and does
+  // nothing else, wherever the focus is (WebKit leaves it where it was when a
+  // link is clicked): taken before anything else sees it, the answer line,
+  // the question and the corner's way home included. Typing in the code's
+  // own find box, Esc stays the box's.
+  const codeOpen = useRef(false)
+  codeOpen.current = !!hot
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || !codeOpen.current) return
+      if (e.target instanceof Element && e.target.closest('#code input, #code textarea, #code select')) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      setHot(null)
+    }
+    window.addEventListener('keydown', close, true)
+    return () => window.removeEventListener('keydown', close, true)
+  }, [])
+
   // The page's own keys, outside where you write: ↵ for one more, Esc to stop, then home.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
