@@ -374,39 +374,9 @@ async fn a_part_can_be_kept_reworded_or_taken_out_and_each_undone() {
     .unwrap_err();
     assert!(twice.message.starts_with("The skill changed since"));
 
-    // It made no difference: kept anyway.
-    let mut conn = app.db.acquire().await.unwrap();
-    let skill = kept::by_name(&mut conn, "", "rust").await.unwrap().unwrap();
-    let row = kept::parts(&mut conn, skill.id, false)
-        .await
-        .unwrap()
-        .into_iter()
-        .find(|p| p.heading.starts_with("Never unwrap"))
-        .unwrap();
-    kept::checked(&mut conn, row.id, "failed", Some("Not followed on 1 of 2 past tasks"), Some("### Return errors with `?`, never unwrap\nOutside tests, a panic takes the whole tool down."))
-        .await
-        .unwrap();
-    drop(conn);
-    let failed = part(&one(&app, "rust").await, "Never unwrap")
-        .failed
-        .clone()
-        .unwrap();
-    assert!(failed.wording.starts_with("### Return errors with `?`"));
-
-    let reworded = act("wording", None).await.unwrap();
-    assert_eq!(reworded.said, "Rust has the clearer wording.");
+    // Their own words for a part: its `###` heading first, then saved.
     let view = one(&app, "rust").await;
-    // A new heading is a new part, not checked yet.
-    assert_eq!(
-        part(&view, "Return errors with").check,
-        PartCheck::NotChecked
-    );
-    assert!(
-        view.markdown
-            .contains("Outside tests, a panic takes the whole tool down.")
-    );
-
-    let key = part(&view, "Return errors with").key.clone();
+    let key = part(&view, "Never unwrap").key.clone();
     let own = skills::part(
         State(app.clone()),
         Me,

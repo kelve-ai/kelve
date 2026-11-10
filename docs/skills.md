@@ -10,7 +10,7 @@ Everyone gets the same agent. What one person knows that it doesn't is what make
 2. **kelve catches what you know that your agent didn't:** what you correct while it works, what you change after it hands over, and the calls it made that nothing told it how to make.
 3. **A debrief** says what your agent did, in a few sentences that lead to the code, then goes through how it went about it: what you corrected, and each choice it made, one at a time, with its question for you. What you teach goes into your skills, in your own words, and nothing else does.
 4. **Your skills are updated.** They're standard skill files, private to you, and every agent you use gets them.
-5. **Each part is checked.** A part that changes nothing is dropped, and one your agent still gets wrong is reworded.
+5. **Each part is checked.** A part that changes nothing twice is no longer sent, and one your agent still gets wrong gets one question for you: nothing rewrites a part but you.
 6. **kelve puts it to the test.** It runs your agent with your skills against a standard agent. You see the gain on your own work, and you can get a verified score to share.
 
 People don't do this to understand their agent's work. They do it because it makes their agent better, and because they can show it. Understanding is still there: to make a skill better, you have to know more. The debrief and the research behind it are how you get there.
@@ -337,7 +337,7 @@ Change the code itself. Never add #[allow] to make a warning go away.
 - **They're yours.** The files are the source of truth. You can edit them, and kelve rereads them.
 - **They're private.** They go nowhere but your agents, and, only when you ask for a verified score, kelve's hosted service for that run.
 
-**The skills page** lists skills by name, in one list: a skill can be called anything, and the agent finds it by what it says it's for. One way to edit: the skill is always editable in place, as live markdown, its title and what it's for included, and saved as you type; what's wrong is said in a sentence, and nothing's saved till it's right. Beside each part's `###` line, in the margin, is its state and what its check found; what needs you, such as clearer wording a check found, is above it. A part that does nothing, you delete, as you'd delete any line. One **Check**, for the skill's new parts.
+**The skills page** lists skills by name, in one list: a skill can be called anything, and the agent finds it by what it says it's for. One way to edit: the skill is always editable in place, as live markdown, its title and what it's for included, and saved as you type; what's wrong is said in a sentence, and nothing's saved till it's right. Beside each part's `###` line, in the margin, is its state and what its check found; what needs you, such as something you taught that goes against a part, is above it. A part that does nothing, you delete, as you'd delete any line. One **Check**, for the skill's new parts.
 
 #### What makes a part worth keeping
 
