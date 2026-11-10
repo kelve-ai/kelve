@@ -283,9 +283,64 @@ impl Agent {
         self.events().iter().any(|(event, _)| *event == "Stop")
     }
 
+    /// The most kelve says at one moment, in characters: what the agent's
+    /// own docs say a hook may add to its context, less a little, where
+    /// they say more than `MOST`; else `MOST`. From each agent's docs and
+    /// source (10 November 2026):
+    ///
+    /// | Agent | Documented limit on what a hook adds | kelve's |
+    /// |---|---|---|
+    /// | Claude Code | 10,000 characters a field, past which it's saved to a file (code.claude.com/docs/en/hooks) | 10,000 |
+    /// | Codex | about 2,500 tokens a message (learn.chatgpt.com/docs/hooks): no higher in characters for certain | 6,000 |
+    /// | GitHub Copilot CLI | 10 KB for postToolUse's `additionalContext`, shared by all its hooks (docs.github.com, cli-hooks-reference) | 6,000 |
+    /// | Kiro | 3,000 characters on PreCompact only, which kelve isn't on; none for the rest (kiro.dev/docs/hooks/types) | 6,000 |
+    /// | Qwen Code | 10,000 on UserPromptExpansion only, which kelve isn't on (its docs/users/features/hooks.md) | 6,000 |
+    /// | Gemini CLI, Cursor, Factory Droid, Qoder, Augment, Antigravity | none documented | 6,000 |
+    ///
+    /// Copilot's is shared with the person's other hooks, so kelve keeps to
+    /// its own; Codex's is in tokens, which code can use up in fewer
+    /// characters than 10,000.
+    pub fn most(self) -> usize {
+        match self {
+            Agent::Claude => 10_000,
+            _ => MOST,
+        }
+    }
+
+    /// The event kelve's hook runs on after the agent compacts its
+    /// conversation, where its docs name one whose text it adds to the
+    /// conversation, with what it's matched on: on it kelve forgets what the
+    /// session was given, and gives it again (10 November 2026). Claude
+    /// Code's and Qoder's `SessionStart` matched on `compact`; Codex's, Qwen
+    /// Code's and Droid's `SessionStart`, whose `source` says `compact`
+    /// (each says what follows a compaction no other way kelve can rely
+    /// on, so kelve reads the source itself); Kiro's `PostCompact`, whose
+    /// output it adds. Claude Code's, Codex's and Qwen Code's own
+    /// `PostCompact` don't add what a hook says. Gemini CLI, Cursor and
+    /// Copilot CLI have an event only before compacting; Augment and
+    /// Antigravity none: none documented, so nothing changes for them.
+    pub fn after_compacting(self) -> Option<(&'static str, Option<&'static str>)> {
+        match self {
+            Agent::Claude | Agent::Qoder => Some(("SessionStart", Some("compact"))),
+            Agent::Codex | Agent::Qwen | Agent::Droid => Some(("SessionStart", None)),
+            Agent::Kiro => Some(("PostCompact", None)),
+            Agent::Gemini
+            | Agent::Cursor
+            | Agent::Copilot
+            | Agent::Augment
+            | Agent::Antigravity => None,
+        }
+    }
+
     /// The events kelve's hook runs on, each with the tools it's for, if
-    /// only some.
+    /// only some: its own, and the one after compacting, where there is one.
     fn events(self) -> Vec<(&'static str, Option<&'static str>)> {
+        let mut events = self.own_events();
+        events.extend(self.after_compacting());
+        events
+    }
+
+    fn own_events(self) -> Vec<(&'static str, Option<&'static str>)> {
         match self {
             Agent::Claude | Agent::Qoder => vec![
                 ("UserPromptSubmit", None),
@@ -490,7 +545,11 @@ pub fn installed(agent: Agent, text: &str) -> bool {
         return false;
     };
     if let Layout::Owned = agent.layout() {
-        return is_kelves(&Value::Object(settings));
+        // kelve's own file: every event it runs on is in it.
+        return agent
+            .events()
+            .iter()
+            .all(|(event, _)| text.contains(&format!("--on {event}")));
     }
     let Some(events) = events_of(agent, &settings) else {
         return false;
@@ -655,7 +714,8 @@ pub fn disallow_runs(text: &str) -> Result<String, String> {
 pub struct Moment {
     /// `prompt`, `read`, `edit`, `ran`, `failed`, `next`: the agent is
     /// about to call its model, and can be given what was kept for it;
-    /// `opened`: it handed work over in kelve; or `end`: its turn ends.
+    /// `opened`: it handed work over in kelve; `compacted`: its
+    /// conversation was compacted; or `end`: its turn ends.
     pub what: String,
     pub agent: String,
     pub session: String,
@@ -1130,6 +1190,18 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         m.what = "next".into();
         return Some(m);
     }
+    // The conversation was compacted: what the session was given is
+    // forgotten, and given again. A session starting for any other reason
+    // is nothing to kelve: its first message says so.
+    if lower == "postcompact"
+        || lower == "sessionstart" && first_str(event, &["source"]).as_deref() == Some("compact")
+    {
+        m.what = "compacted".into();
+        return Some(m);
+    }
+    if lower == "sessionstart" {
+        return None;
+    }
     // A turn ends; but one kelve already held up goes on, never asked twice.
     if lower == "stop" {
         if event.get("stop_hook_active").and_then(Value::as_bool) == Some(true) {
@@ -1301,13 +1373,14 @@ fn absolute(cwd: &str, path: &str) -> String {
     }
 }
 
-/// The most kelve says at one moment, under every agent's cap.
+/// The most kelve says at one moment, where an agent's docs say no more
+/// (`Agent::most`).
 pub const MOST: usize = 6000;
 
 /// What the hook prints for kelve's text, as the agent takes it; None for
 /// nothing.
 pub fn reply(agent: Agent, on: &str, text: &str) -> Option<String> {
-    let text = crate::text::clip(text.trim(), MOST);
+    let text = crate::text::clip(text.trim(), agent.most());
     if text.is_empty() {
         return None;
     }
@@ -1653,6 +1726,92 @@ mod tests {
             Agent::Claude,
             r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}]}}"#
         ));
+    }
+
+    #[test]
+    fn a_hook_from_before_compaction_events_is_brought_up_to_date() {
+        // Every agent with an event after compacting has kelve's on it.
+        for agent in Agent::ALL {
+            let Some((event, matcher)) = agent.after_compacting() else {
+                continue;
+            };
+            let now = install(agent, "", HOME).unwrap();
+            assert!(installed(agent, &now), "{}", agent.name());
+            assert!(now.contains(&format!("--on {event}")), "{}", agent.name());
+            if let Some(m) = matcher {
+                assert!(now.contains(&format!("\"matcher\": \"{m}\"")), "{now}");
+            }
+        }
+        // Claude Code's, as setup wrote it before: kelve's on its other
+        // events only. Not up to date, and once it is, nothing twice.
+        let older = install(Agent::Claude, "", HOME).unwrap();
+        let mut v: Value = serde_json::from_str(&older).unwrap();
+        v["hooks"].as_object_mut().unwrap().remove("SessionStart");
+        let older = v.to_string();
+        assert!(partly(Agent::Claude, &older) && !installed(Agent::Claude, &older));
+        let now = install(Agent::Claude, &older, HOME).unwrap();
+        assert!(installed(Agent::Claude, &now));
+        let v: Value = serde_json::from_str(&now).unwrap();
+        assert_eq!(v["hooks"]["SessionStart"][0]["matcher"], "compact");
+        assert_eq!(v["hooks"]["UserPromptSubmit"].as_array().unwrap().len(), 1);
+        // Kiro's own file, written before PostCompact.
+        let kiro = install(Agent::Kiro, "", HOME).unwrap();
+        let older = kiro.replace("--on PostCompact", "--on PostToolUse");
+        assert!(partly(Agent::Kiro, &older) && !installed(Agent::Kiro, &older));
+        for agent in [
+            Agent::Gemini,
+            Agent::Cursor,
+            Agent::Copilot,
+            Agent::Augment,
+            Agent::Antigravity,
+        ] {
+            assert_eq!(agent.after_compacting(), None);
+        }
+    }
+
+    #[test]
+    fn a_compaction_is_a_moment_and_any_other_start_isnt() {
+        let compact = json!({ "session_id": "s", "cwd": "/w", "source": "compact" });
+        for agent in [
+            Agent::Claude,
+            Agent::Codex,
+            Agent::Qwen,
+            Agent::Droid,
+            Agent::Qoder,
+        ] {
+            let m = moment(agent, "SessionStart", &compact).unwrap();
+            assert_eq!((m.what.as_str(), m.session.as_str()), ("compacted", "s"));
+        }
+        let startup = json!({ "session_id": "s", "cwd": "/w", "source": "startup" });
+        assert_eq!(moment(Agent::Codex, "SessionStart", &startup), None);
+        let kiro = json!({ "session_id": "k", "cwd": "/w", "summary": "…" });
+        assert_eq!(
+            moment(Agent::Kiro, "PostCompact", &kiro).unwrap().what,
+            "compacted"
+        );
+        // What's said then is added as each agent takes it.
+        assert_eq!(
+            reply(Agent::Codex, "SessionStart", "skills").unwrap(),
+            json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": "skills" } }).to_string()
+        );
+        assert_eq!(
+            reply(Agent::Kiro, "PostCompact", "skills").unwrap(),
+            "skills"
+        );
+    }
+
+    #[test]
+    fn claude_code_is_given_up_to_its_documented_limit_and_the_rest_up_to_kelves() {
+        let long = "x".repeat(20_000);
+        let said = |agent| {
+            reply(agent, "UserPromptSubmit", &long)
+                .unwrap()
+                .chars()
+                .count()
+        };
+        assert_eq!(said(Agent::Claude), 10_000);
+        assert_eq!(said(Agent::Codex), MOST);
+        assert_eq!(said(Agent::Kiro), MOST);
     }
 
     #[test]

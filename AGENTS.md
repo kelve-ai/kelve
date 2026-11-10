@@ -47,7 +47,9 @@ crates/core     Everything pure: skills, their parts and kinds of work (skills.r
                 when one is due (debrief.rs, due.rs), what's a project's own, which a debrief's
                 questions may not name (own.rs), which question the loop asks next and which
                 drop out (questions.rs), where something learned goes (learn.rs), your
-                agent's character (character.rs), the hook for each agent (hook.rs), what the
+                agent's character (character.rs), the hook for each agent, with what it
+                takes at once and its event after compacting (hook.rs), a skill
+                given in part (skills/fit.rs), what the
                 person knows already (spec.rs, from marks.md), what's sent to the hosted
                 service (hosted.rs), secret stripping, fencing material, what agents are told for
                 each job (instructions.rs), updating, and the API's shapes (views.rs). No IO.

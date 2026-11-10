@@ -206,6 +206,48 @@ mod tests {
     }
 
     #[test]
+    fn a_hook_from_before_compaction_events_gets_them_as_kelve_starts() {
+        let home =
+            std::env::temp_dir().join(format!("kelve-hooks-{}", uuid::Uuid::now_v7().simple()));
+        let claude = home.join(".claude");
+        // Each agent with an event after compacting, its hook as an older
+        // kelve installed it, without it.
+        let agents: Vec<Agent> = Agent::ALL
+            .into_iter()
+            .filter(|a| a.after_compacting().is_some())
+            .collect();
+        for agent in &agents {
+            set(*agent, true, &home, &claude).unwrap();
+            let path = file(*agent, &home, &claude);
+            let (event, _) = agent.after_compacting().unwrap();
+            let was = std::fs::read_to_string(&path).unwrap();
+            let older = match serde_json::from_str::<serde_json::Value>(&was) {
+                // Kiro's own file: written whole, with its other events.
+                Ok(v) if v["hooks"].is_array() => {
+                    was.replace(&format!("--on {event}"), "--on PostToolUse")
+                }
+                Ok(mut v) => {
+                    let hooks = if v["hooks"].is_object() {
+                        &mut v["hooks"]
+                    } else {
+                        &mut v
+                    };
+                    hooks.as_object_mut().unwrap().remove(event);
+                    v.to_string()
+                }
+                Err(_) => panic!("{was}"),
+            };
+            std::fs::write(&path, &older).unwrap();
+            assert!(!installed(*agent, &home, &claude), "{}", agent.name());
+        }
+        up_to_date(&home, &claude);
+        for agent in &agents {
+            assert!(installed(*agent, &home, &claude), "{}", agent.name());
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
     fn a_hook_from_before_gets_kelve_jobs_and_one_the_person_changed_is_kept() {
         let home =
             std::env::temp_dir().join(format!("kelve-hooks-{}", uuid::Uuid::now_v7().simple()));

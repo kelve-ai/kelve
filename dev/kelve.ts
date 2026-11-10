@@ -224,7 +224,8 @@ async function startKelve() {
   // with: the example's stand-in, so the sandbox never runs your profile.
   // It exports what you set for the stand-in agent, as your profile would.
   const forStandIn = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[0].startsWith('KELVE_STAND_IN_') && e[1] !== undefined))
-  const { shell } = standInShell(join(home, 'shell'), forStandIn)
+  // And the kelve it runs kelve's hook with in a run: this one, never yours.
+  const { shell } = standInShell(join(home, 'shell'), { KELVE_STAND_IN_KELVE: kelveBin, ...forStandIn })
   const kelve = start(kelveBin, ['serve'], 'kelve.log', { ...env, NO_COLOR: '1', SHELL: shell })
   await waitFor(`${kelveUrl}/healthz`, 'kelve')
   return kelve

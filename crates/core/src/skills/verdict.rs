@@ -43,7 +43,10 @@ pub struct Arm {
     pub broke: bool,
     /// The tokens it used, when its transcript says.
     pub tokens: Option<u64>,
-    /// Whether it loaded the skill, when its transcript says.
+    /// Whether the part reached it, when that can be told: by loading the
+    /// skill it was added as, as its transcript says, where the run had it
+    /// in its skills folder; or by kelve's hook giving it, where the hook
+    /// did (`runs::Route`).
     pub loaded: Option<bool>,
 }
 
@@ -300,16 +303,28 @@ fn not_enough(t: &Tally) -> Next {
     Next::Decided(CheckVerdict::NotEnough, line)
 }
 
-/// Whether the agent loaded the skill in its runs with the part, in a line,
-/// when the transcripts say.
-pub fn used(t: &Tally) -> Option<String> {
-    match (t.said_loaded, t.loaded) {
-        (0, _) => None,
-        (n, l) if l == n => Some(format!("It loaded the skill in every run with it ({n}).")),
-        (n, 0) => Some(format!(
+/// Whether the part reached the agent in its runs with it, in a line, when
+/// that can be told: whether it loaded the skill, where the part was a
+/// skill in its skills folder; whether kelve's hook gave it the part, where
+/// it was given as the person's skills are (`pushed`). Never a load that
+/// didn't happen.
+pub fn used(t: &Tally, pushed: bool) -> Option<String> {
+    match (t.said_loaded, t.loaded, pushed) {
+        (0, _, _) => None,
+        (n, l, false) if l == n => Some(format!("It loaded the skill in every run with it ({n}).")),
+        (n, 0, false) => Some(format!(
             "It never loaded the skill in the {n} runs with it: the part didn’t reach it."
         )),
-        (n, l) => Some(format!("It loaded the skill in {l} of {n} runs with it.")),
+        (n, l, false) => Some(format!("It loaded the skill in {l} of {n} runs with it.")),
+        (n, l, true) if l == n => Some(format!(
+            "kelve’s hook gave it the part in every run with it ({n})."
+        )),
+        (n, 0, true) => Some(format!(
+            "kelve’s hook never gave it the part in the {n} runs with it: the part didn’t reach it."
+        )),
+        (n, l, true) => Some(format!(
+            "kelve’s hook gave it the part in {l} of {n} runs with it."
+        )),
     }
 }
 
@@ -542,16 +557,29 @@ mod tests {
         };
         let t = Tally::of(None, &[loaded(false), loaded(false)]);
         assert_eq!(
-            used(&t).as_deref(),
+            used(&t, false).as_deref(),
             Some("It never loaded the skill in the 2 runs with it: the part didn’t reach it.")
+        );
+        // Given by kelve's hook, it's said so, never that it loaded.
+        assert_eq!(
+            used(&t, true).as_deref(),
+            Some(
+                "kelve’s hook never gave it the part in the 2 runs with it: the part didn’t reach it."
+            )
         );
         // Loading it never counts as a win.
         assert_eq!(t.wins, 0);
         let t = Tally::of(None, &[loaded(true), loaded(false)]);
         assert_eq!(
-            used(&t).as_deref(),
+            used(&t, false).as_deref(),
             Some("It loaded the skill in 1 of 2 runs with it.")
         );
-        assert_eq!(used(&Tally::of(None, &[win()])), None);
+        assert_eq!(
+            used(&t, true).as_deref(),
+            Some("kelve’s hook gave it the part in 1 of 2 runs with it.")
+        );
+        let t = Tally::of(None, &[loaded(true)]);
+        assert!(!used(&t, true).unwrap().contains("loaded"));
+        assert_eq!(used(&Tally::of(None, &[win()]), true), None);
     }
 }

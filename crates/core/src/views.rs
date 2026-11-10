@@ -881,8 +881,10 @@ pub struct PartVerdict {
     /// What showed it, in a line: "Your agent did it with the part on 4 of
     /// 4 past tasks, and not without it."
     pub line: String,
-    /// Whether the agent loaded the skill in its runs with the part, when
-    /// the transcripts say: "It loaded the skill in 3 of 4 runs."
+    /// Whether the part reached the agent in its runs with it, when that
+    /// can be told: "It loaded the skill in 3 of 4 runs with it.", or, where
+    /// kelve's hook gave it the part, "kelve’s hook gave it the part in
+    /// every run with it (4)."
     pub used: Option<String>,
     /// What couldn't be kept apart in the runs, said plainly: "Your Cursor
     /// account's own rules loaded in both runs."

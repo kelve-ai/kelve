@@ -7,8 +7,12 @@
 //! starts. As the agent reads or edits a file: the skill for that kind of
 //! work, the first time. As the turn ends: to show its work in kelve, when
 //! it hasn't, and the jobs waiting for it. As it opens something in kelve:
-//! nothing, but kelve keeps that its session handed that work over. It
-//! reads the event on standard input,
+//! nothing, but kelve keeps that its session handed that work over. As the
+//! agent compacts its conversation, where its hook can say so: the skills
+//! again. In a check's run whose part kelve's hook gives, what the run's
+//! folder says to give, at the moment the person's own sessions would get
+//! it, without reaching kelve (`check_run`). It reads the event on
+//! standard input,
 //! answers in a fraction of a second (a few seconds as a turn ends, or as
 //! something is opened) or says nothing, and starts nothing when kelve isn't
 //! running. Never an error.
@@ -18,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use kelve_core::hook::{Agent, Moment, Skill, bench, moment, reply, skill};
+use kelve_core::skills::runs::{self, Pushed};
 use serde_json::Value;
 
 use crate::client::Kelve;
@@ -71,9 +76,16 @@ pub async fn run(
         }
         return Ok(());
     }
+    if let Some((folder, pushed)) = check_run(std::env::var_os(runs::RUN_VAR), &m) {
+        let text = in_run(&m, &folder, &pushed);
+        if let Some(out) = reply(agent, &on, &text) {
+            anstream::println!("{out}");
+        }
+        return Ok(());
+    }
     let wait = if matches!(m.what.as_str(), "end" | "opened") {
         END_WAIT
-    } else if first_moment(&m.session) {
+    } else if m.what == "compacted" || first_moment(&m.session) {
         FIRST_WAIT
     } else {
         WAIT
@@ -111,6 +123,69 @@ pub async fn run(
         anstream::println!("{out}");
     }
     Ok(())
+}
+
+/// The check's run this moment is in, when kelve's hook gives its part
+/// there: the run's folder, from the variable kelve's script for it sets,
+/// and what to give, from the file kelve wrote there. Only for a moment in
+/// that run's own copy, and a folder named as kelve names its runs.
+fn check_run(var: Option<std::ffi::OsString>, m: &Moment) -> Option<(PathBuf, Pushed)> {
+    let folder = PathBuf::from(var?);
+    if !folder.file_name()?.to_str()?.starts_with("r-") {
+        return None;
+    }
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    if !real(Path::new(&m.cwd)).starts_with(real(&folder.join("work"))) {
+        return None;
+    }
+    let text = std::fs::read_to_string(folder.join(runs::PUSHED)).ok()?;
+    Some((folder, serde_json::from_str(&text).ok()?))
+}
+
+/// What kelve's hook says at a moment in a check's run: the part, the first
+/// time the moment is one the person's sessions get the skill at, and again
+/// after a compaction, as they would. What it gave is kept in the run's
+/// temporary folder, by session; where that can't be written, it gives
+/// nothing, so it never says it twice, and the check says the part didn't
+/// reach the run.
+fn in_run(m: &Moment, folder: &Path, pushed: &Pushed) -> String {
+    let place = runs::Place::new(
+        &folder.parent().unwrap_or(folder).display().to_string(),
+        &folder.file_name().unwrap_or_default().to_string_lossy(),
+    );
+    let gave_file = PathBuf::from(place.gave());
+    let mut gave: Vec<String> = std::fs::read_to_string(&gave_file)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let keep = |gave: &Vec<String>| {
+        std::fs::write(&gave_file, serde_json::to_string(gave).unwrap_or_default()).is_ok()
+    };
+    if m.what == "compacted" && gave.contains(&m.session) {
+        gave.retain(|s| *s != m.session);
+        if !keep(&gave) {
+            return String::new();
+        }
+    }
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let work = real(Path::new(&place.work));
+    let file = m.file.as_deref().map(|f| {
+        real(Path::new(f))
+            .strip_prefix(&work)
+            .map(|r| r.display().to_string())
+            .unwrap_or_else(|_| f.to_string())
+    });
+    if pushed.text.is_empty()
+        || gave.contains(&m.session)
+        || !runs::gives_at(pushed, &m.what, file.as_deref())
+    {
+        return String::new();
+    }
+    gave.push(m.session.clone());
+    if !keep(&gave) {
+        return String::new();
+    }
+    pushed.text.clone()
 }
 
 /// A session's id as a file's name: its letters, digits and dashes, 64 at most.
@@ -204,6 +279,95 @@ mod tests {
         assert!(!first_moment(""), "no session, no first");
         let _ =
             std::fs::remove_file(std::env::temp_dir().join(format!("kelve-moment-seen-{session}")));
+    }
+
+    #[test]
+    fn a_check_run_is_given_its_part_by_the_hook_once_at_its_moment_and_after_compacting() {
+        let runs = std::env::temp_dir().join(format!("kelve-runs-test-{}", std::process::id()));
+        let folder = runs.join("r-0123456789ab");
+        let work = folder.join("work");
+        std::fs::create_dir_all(work.join("src")).unwrap();
+        std::fs::create_dir_all(folder.join("tmp")).unwrap();
+        let pushed = Pushed {
+            kind: Some("rust".into()),
+            text: "kelve: the person's own skills… No unwrap".into(),
+        };
+        std::fs::write(
+            folder.join(runs::PUSHED),
+            serde_json::to_string(&pushed).unwrap(),
+        )
+        .unwrap();
+        let w = work.display().to_string();
+        let prompt = moment(
+            Agent::Codex,
+            "UserPromptSubmit",
+            &json!({ "session_id": "s", "cwd": w, "prompt": "Fix it" }),
+        )
+        .unwrap();
+        let read = |file: &str, agent: Agent, on: &str, tool: &str| {
+            moment(
+                agent,
+                on,
+                &json!({ "session_id": "s", "cwd": w, "tool_name": tool,
+                    "tool_input": { "file_path": work.join(file).display().to_string() } }),
+            )
+            .unwrap()
+        };
+        let var = Some(folder.clone().into_os_string());
+        // Only with kelve's variable for this run, and in its copy.
+        assert!(check_run(None, &prompt).is_none());
+        assert!(check_run(Some(runs.join("x").into_os_string()), &prompt).is_none());
+        let mut elsewhere = prompt.clone();
+        elsewhere.cwd = runs.display().to_string();
+        assert!(check_run(var.clone(), &elsewhere).is_none());
+        let (f, p) = check_run(var.clone(), &prompt).unwrap();
+        assert_eq!(p, pushed);
+        // A kind's part: not on the message, nor a file of another kind;
+        // on the first Rust file, once, in Codex's and Gemini CLI's terms.
+        assert_eq!(in_run(&prompt, &f, &p), "");
+        let readme = read("README.md", Agent::Gemini, "AfterTool", "read_file");
+        assert_eq!(in_run(&readme, &f, &p), "");
+        let lib = read("src/lib.rs", Agent::Gemini, "AfterTool", "read_file");
+        assert_eq!(in_run(&lib, &f, &p), pushed.text);
+        assert_eq!(in_run(&lib, &f, &p), "", "once a session");
+        assert!(
+            std::path::Path::new(
+                &runs::Place::new(&runs.display().to_string(), "r-0123456789ab").gave()
+            )
+            .is_file()
+        );
+        // After compacting, again at its next moment.
+        let compacted = moment(
+            Agent::Codex,
+            "SessionStart",
+            &json!({ "session_id": "s", "cwd": w, "source": "compact" }),
+        )
+        .unwrap();
+        assert_eq!(in_run(&compacted, &f, &p), "");
+        let edit = read("src/lib.rs", Agent::Codex, "PostToolUse", "Edit");
+        assert_eq!(in_run(&edit, &f, &p), pushed.text);
+        // The run without the part: the same file, saying nothing.
+        let without = Pushed {
+            text: String::new(),
+            ..pushed.clone()
+        };
+        let other = read("src/main.rs", Agent::Claude, "PostToolUse", "Read");
+        let mut other = other;
+        other.session = "t".into();
+        assert_eq!(in_run(&other, &f, &without), "");
+        // How you work: on the message.
+        let start = Pushed {
+            kind: None,
+            ..pushed.clone()
+        };
+        let mut fresh = prompt.clone();
+        fresh.session = "u".into();
+        assert_eq!(in_run(&fresh, &f, &start), pushed.text);
+        // Where what it gave can't be kept, nothing.
+        std::fs::remove_dir_all(folder.join("tmp")).unwrap();
+        fresh.session = "v".into();
+        assert_eq!(in_run(&fresh, &f, &start), "");
+        let _ = std::fs::remove_dir_all(&runs);
     }
 
     #[test]

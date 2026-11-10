@@ -114,6 +114,14 @@ pub struct Given {
     /// by its name, installed where the agent reads them, the same in both
     /// runs. None on the person's own agent, as it is.
     pub home: Option<Vec<(String, String)>>,
+    /// When kelve's hook gives the run with the part its part
+    /// (`runs::Route::Hook`): what it gives, for that run's folder; the run
+    /// without has the same, saying nothing. Then nothing is added to the
+    /// copy.
+    pub push: Option<runs::Pushed>,
+    /// The agent the runs are of: in a temporary home, kelve's hook is put
+    /// in its settings there, when the hook gives the part.
+    pub agent: kelve_core::hook::Agent,
 }
 
 /// A skill file in a project, wherever an agent might find it.
@@ -527,9 +535,31 @@ pub fn prepare(
                 .map_err(|e| e.to_string())?;
         }
     }
-    if with {
-        let a = &given.addition;
-        copy::add(work, &mut copied, &a.path, &a.text, a.append).map_err(|e| e.to_string())?;
+    match &given.push {
+        // By kelve's hook: what it gives, beside the copy, and its own
+        // temporary folder to keep what it gave in. The same in both runs
+        // but for the part.
+        Some(push) => {
+            let pushed = runs::Pushed {
+                kind: push.kind.clone(),
+                text: if with {
+                    push.text.clone()
+                } else {
+                    String::new()
+                },
+            };
+            std::fs::write(
+                place.pushed(),
+                serde_json::to_string(&pushed).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(place.tmp()).map_err(|e| e.to_string())?;
+        }
+        None if with => {
+            let a = &given.addition;
+            copy::add(work, &mut copied, &a.path, &a.text, a.append).map_err(|e| e.to_string())?;
+        }
+        None => {}
     }
     let caches = if recipe.own_caches {
         base.project.caches()
@@ -594,6 +624,14 @@ pub fn prepare(
                 "{\"hasCompletedOnboarding\":true}",
             )
             .map_err(|e| e.to_string())?;
+        }
+        // kelve's hook, as the person has it, when it gives the part.
+        if given.push.is_some() {
+            let config = match recipe.config {
+                Some((_, dir)) if !dir.is_empty() => home.join(dir),
+                _ => home.join(".claude"),
+            };
+            crate::hooks::set(given.agent, true, home, &config)?;
         }
         // The token kept for check runs, for the run's command alone.
         if let Some(token) = token {
@@ -824,6 +862,8 @@ mod tests {
             heading: "Walking directories".into(),
             addition: runs::addition(&recipe, "rust", RUST, "Walking directories").unwrap(),
             home: None,
+            push: None,
+            agent: Agent::Claude,
         };
         // The commit, exported once, for every run on the task.
         let base = base(&runs, &repo, &start).unwrap();
@@ -1013,6 +1053,57 @@ mod tests {
             only,
             ["/work/.claude/skills/rust-walking-directories/SKILL.md"]
         );
+
+        // By kelve's hook: nothing added to either copy; beside each, what
+        // the hook gives, the same but for the part, and a temporary folder
+        // for the hook to keep what it gave in.
+        let pushed = runs::Pushed {
+            kind: Some("rust".into()),
+            text: "kelve: the person's own skills… ### Walking directories".into(),
+        };
+        let hook_given = Given {
+            push: Some(pushed.clone()),
+            ..given.clone()
+        };
+        made(&with, true, true, &hook_given, None);
+        made(&without, false, true, &hook_given, None);
+        let (a, b) = (files(&with), files(&without));
+        assert_eq!(a, b, "the copies are the same");
+        let read_pushed = |p: &Place| -> runs::Pushed {
+            serde_json::from_str(&std::fs::read_to_string(p.pushed()).unwrap()).unwrap()
+        };
+        assert_eq!(read_pushed(&with), pushed);
+        assert_eq!(
+            read_pushed(&without),
+            runs::Pushed {
+                kind: Some("rust".into()),
+                text: String::new()
+            }
+        );
+        for p in [&with, &without] {
+            assert!(Path::new(&p.tmp()).is_dir());
+            let script = std::fs::read_to_string(p.script()).unwrap();
+            assert!(
+                script.contains(&format!("{}='{}'", runs::RUN_VAR, p.folder)),
+                "{script}"
+            );
+        }
+        // Apart, kelve's hook is put in the temporary home, in both.
+        let apart_hooked = Given {
+            home: Some(vec![("rust".into(), "# Rust, as sent\n".into())]),
+            ..hook_given.clone()
+        };
+        made(&with, true, true, &apart_hooked, None);
+        made(&without, false, true, &apart_hooked, None);
+        for p in [&with, &without] {
+            let settings =
+                std::fs::read_to_string(format!("{}/.claude/settings.json", p.home)).unwrap();
+            assert!(
+                kelve_core::hook::installed(Agent::Claude, &settings),
+                "{settings}"
+            );
+        }
+
         remove(&with);
         assert!(!Path::new(&with.folder).exists());
         assert!(read(&with, &repo, "rust").is_none());
@@ -1085,6 +1176,8 @@ mod tests {
             heading: "Walking directories".into(),
             addition: runs::addition(&recipe, "rust", RUST, "Walking directories").unwrap(),
             home: None,
+            push: None,
+            agent: Agent::Claude,
         };
         let place = Place::new(&runs.to_string_lossy(), &name());
         let setting = prepare(
