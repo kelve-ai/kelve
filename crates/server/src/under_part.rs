@@ -343,6 +343,20 @@ async fn asked(app: &Shared, id: i64) -> ApiResult<PartQuestion> {
         .ok_or_else(|| ApiError::not_found("That question isn’t asked any more. Reload the page."))
 }
 
+/// What the one question under a part is about, for research the person
+/// asks as they answer it: the part as its skill has it now, and kelve's
+/// question.
+pub(crate) async fn about(app: &Shared, id: i64) -> ApiResult<String> {
+    let q = asked(app, id).await?;
+    let part = part_of(app, &q)
+        .map(|(_, p)| p)
+        .ok_or_else(|| ApiError::not_found("That part isn’t in the skill any more."))?;
+    Ok(format!(
+        "### {}\n- from: a part of the person's {} skill\n- ask: {}\n\n{}",
+        part.heading, q.skill, q.question, part.body
+    ))
+}
+
 /// Takes the agent's job off its list: the question is settled.
 async fn let_go(app: &Shared, id: i64) -> ApiResult<()> {
     let mut conn = app.db.acquire().await?;

@@ -2123,6 +2123,28 @@ pub struct AnsweredView {
     pub run: Option<CheckRun>,
 }
 
+/// A `?` line in an answer (boards LoopHandOver and PartHintsAsk): a
+/// question for the person's agent as they answer, and what it found, which
+/// lands faint under the line, for them to take with Tab, write over, or let
+/// go with Esc.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ResearchAskView {
+    #[ts(type = "number")]
+    pub id: i64,
+    /// The question, as its line asks it.
+    pub question: String,
+    /// What the agent found, in markdown, without its heading, once it's
+    /// back.
+    pub found: Option<String>,
+    /// While it isn't: the agent is looking into it now, as it took the job
+    /// or a jobs session is doing kelve's jobs; else it waits for one.
+    pub looking: bool,
+    /// It couldn't: its answer failed kelve's checks twice.
+    pub failed: bool,
+}
+
 /// One question under a part (board PartHintsAsk): kelve's, never saved,
 /// and the agent's draft of its answer, which becomes the part's next
 /// paragraph once the person takes it or writes their own.

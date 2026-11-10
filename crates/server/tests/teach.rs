@@ -418,13 +418,42 @@ async fn kelve_asks_one_question_under_a_part_its_checks_find_wanting() {
             .expect("a job to draft it")
     };
     assert_eq!(job.kind, "question");
-    // The answer is the part's next paragraph; nothing rewrites the part,
-    // and it's never asked again.
+    // A `?` line under it asks the agent, about the part as it is now.
+    let looked = kelve_server::agent_loop::research::ask_for(
+        &app,
+        &serde_json::from_value(serde_json::json!({
+            "part": ask.id, "question": "? Does walkdir follow links?", "written": "? Does walkdir follow links?",
+        }))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(looked.question, "Does walkdir follow links?");
+    common::jobs(&app).await;
+    let research = {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::asks::by_key(&mut conn, &format!("research:{}", looked.id))
+            .await
+            .unwrap()
+            .expect("a job to look into it")
+    };
+    let material: serde_json::Value = serde_json::from_str(&research.material).unwrap();
+    let about = material["decision"].as_str().unwrap();
+    assert!(
+        about.contains("Use walkdir.") && about.contains("When does it apply?"),
+        "{about}"
+    );
+    assert!(
+        material["written"].is_null(),
+        "only the `?` line was written"
+    );
+    // The answer is the part's next paragraph, without its `?` lines;
+    // nothing rewrites the part, and it's never asked again.
     let after = kelve_server::under_part::answer(
         &app,
         &kelve_server::under_part::AnswerIn {
             id: ask.id,
-            answer: "```rust\nfor e in WalkDir::new(&root).max_depth(3) {}\n```".into(),
+            answer: "? Does walkdir follow links?\n```rust\nfor e in WalkDir::new(&root).max_depth(3) {}\n```".into(),
         },
     )
     .await

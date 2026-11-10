@@ -267,6 +267,23 @@ async fn each_jobs_material_uses_only_the_tags_its_instructions_name_and_a_debri
     .unwrap();
     assert_eq!(taken, HandedIn::Yes);
     common::jobs(&app).await;
+    // Research, asked with a `?` line as the work's question is answered:
+    // what it's about is kept as it was then.
+    let q = kelve_server::teach::handed_over(&app, id)
+        .await
+        .unwrap()
+        .question
+        .expect("the work's question");
+    kelve_server::agent_loop::research::ask_for(
+        &app,
+        &serde_json::from_value(json!({
+            "debrief": q.debrief, "key": q.key,
+            "question": "? Is a crate better?", "written": "By hand.\n? Is a crate better?",
+        }))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
     // More, with a choice of its own, brings the debrief so far, fenced.
     std::fs::write(dir.join("src/lib.rs"), "pub mod retry;\npub mod big;\n").unwrap();
     let again = show(
@@ -282,17 +299,7 @@ async fn each_jobs_material_uses_only_the_tags_its_instructions_name_and_a_debri
     assert_eq!(found, named(DEBRIEF), "{found:?}");
     common::put_aside(&app, job.job).await;
 
-    // Research and an explanation: their tags, and no others.
-    let decision = {
-        let mut conn = app.db.acquire().await.unwrap();
-        kelve_store::debriefs::decisions(&mut conn, id)
-            .await
-            .unwrap()[0]
-            .id
-    };
-    kelve_server::agent_loop::research::ask_for(&app, decision, "Is a crate better?")
-        .await
-        .unwrap();
+    // An explanation, and the research asked above: their tags, and no others.
     kelve_server::agent_loop::explain::ask_for(&app, id, "Exponential backoff")
         .await
         .unwrap();

@@ -6,11 +6,14 @@
 // checked, and One more; `?as=more` the next question, from another pile;
 // `?as=stopped` stopped; `?as=asked` one question under the part, drafting,
 // and `?as=asked-draft` with its draft; `?as=writing` while the agent writes
-// its question; `?as=none` with nothing worth asking. `#/example/teach/rust`
-// is going deeper in Rust, with `?as=taken`, `?as=part`, `?as=more` and
+// its question; `?as=none` with nothing worth asking. A `?` line asks the
+// agent: `?as=looking` while it looks into it, `?as=waiting` with no jobs
+// session, `?as=found` what it found, faint, `?as=found-taken` taken with
+// Tab, and `?as=asked-found` under a part. `#/example/teach/rust` is going
+// deeper in Rust, with `?as=taken`, `?as=part`, `?as=more`, `?as=found` and
 // `?as=stopped`. What's done in them changes only the page.
 
-import type { AnsweredView, CheckVerdict, DebriefChangeView, PartAskView, QuestionPage, QuestionView } from '../api/types'
+import type { AnsweredView, CheckVerdict, DebriefChangeView, PartAskView, QuestionPage, QuestionView, ResearchAskView } from '../api/types'
 import { VERDICT_WORDS } from '../ui/partWords'
 
 const at = (hhmm: string, days = 0) => {
@@ -84,8 +87,44 @@ export type ExampleLoop = {
   gone?: QuestionView[]
   /** What the page is doing: asking, offering one more, or stopped. */
   phase: 'asking' | 'more' | 'stopped'
-  /** The answer as it's drawn: the draft taken, or your own words. */
-  answer: { text: string; taken: boolean } | null
+  /** The answer as it's drawn: the draft taken, or your own words; with what a `?` line in it asked, and whether that was taken. */
+  answer: ExampleAnswer | null
+}
+
+export type ExampleAnswer = { text: string; taken: boolean; looks?: ResearchAskView[]; took?: number[] }
+
+/** What the example's agent finds, for a `?` line: about walkdir and links, whatever's asked. */
+export function exampleFound(question: string): string {
+  if (/error|anyhow|enum/i.test(question)) {
+    return [
+      'A library’s callers match on what went wrong, so its errors are an enum of its own. `anyhow` hides the cause, which suits a binary that only reports it.',
+      '- **An enum, with `thiserror`**: callers can match, for a few lines per variant.',
+      '- `anyhow::Error`: least code, but callers can’t tell causes apart.',
+      '**It suggests** an enum with `thiserror` in `graph-api`, and `anyhow` only in the binary.',
+      'Sources: [thiserror](https://docs.rs/thiserror), [anyhow](https://docs.rs/anyhow)',
+    ].join('\n\n').replace('\n\n- `anyhow', '\n- `anyhow')
+  }
+  if (/unwrap|panic|build/i.test(question)) {
+    return [
+      '**Yes, in a build script.** A panic in `build.rs` stops the build with its message, which is what you want there.',
+      '- **`expect` in build scripts**: fails at once, saying what was missing.',
+      '- Return a `Result` from `main`: the same, for a few more lines.',
+      '**It suggests** `expect`, with a line that says what was missing.',
+      'Sources: [Build scripts](https://doc.rust-lang.org/cargo/reference/build-scripts.html)',
+    ].join('\n\n').replace('\n\n- Return', '\n- Return')
+  }
+  return [
+    '**Not by default.** `walkdir` follows a link only with `follow_links(true)`, and then it stops at a link that loops back.',
+    '- **Leave links alone**: no surprises, but a linked skills folder is skipped.',
+    '- `follow_links(true)`: finds linked folders, for one more line.',
+    '**It suggests** `follow_links(true)` with the `max_depth` you have.',
+    'Sources: [walkdir’s docs](https://docs.rs/walkdir/latest/walkdir/struct.WalkDir.html)',
+  ].join('\n\n').replace('\n\n- `follow', '\n- `follow')
+}
+
+/** A `?` line, as the example draws it: asked, waiting, or what came back. */
+export function looked(question: string, how: 'looking' | 'waiting' | 'found'): ResearchAskView {
+  return { id: 41, question, found: how === 'found' ? exampleFound(question) : null, looking: how === 'looking', failed: false }
 }
 
 /** A part as the example answers it: being checked, 0 of 4 past tasks redone. */
@@ -139,6 +178,23 @@ export function exampleHandOver(as: string | null): ExampleLoop {
       return { page: page(walk), answered: [{ q: walk, part: decided(walk, own, 'notEnough', 'None of your past work so far touches what the part is about. It’s tried again as you work.'), taken: false }], phase: 'stopped', answer: null }
     case 'agent-stopped':
       return { page: { ...page(null), stopped: true }, answered: [], phase: 'asking', answer: null }
+    case 'looking':
+    case 'waiting':
+    case 'found':
+    case 'found-taken': {
+      const asked = 'does walkdir follow links'
+      const text = `With \`walkdir\` and a \`max_depth\`.\n? ${asked}\n`
+      const look = looked(asked, as === 'found-taken' ? 'found' : as)
+      if (as === 'found-taken') return { page: page(walk), answered: [], phase: 'asking', answer: { text: `${text}${look.found}`, taken: false, looks: [look], took: [look.id] } }
+      return { page: page(walk), answered: [], phase: 'asking', answer: { text, taken: false, looks: [look] } }
+    }
+    case 'asked-found': {
+      const short = 'Use `walkdir`.'
+      const question = 'When does it apply? A part that says when, and why, usually changes what your agent does.'
+      const ask: PartAskView = { id: 3, question, draft: 'When a walk goes more than one level down. For one level, `read_dir` is fine.', drafting: false }
+      const asked = 'does walkdir follow links'
+      return { page: page(walk), answered: [{ q: walk, part: answeredIn(walk, short, 0, ask), taken: false }], phase: 'more', answer: { text: `When a walk goes more than one level down.\n? ${asked}\n`, taken: false, looks: [looked(asked, 'found')] } }
+    }
     case 'asked':
     case 'asked-draft': {
       const short = 'Use `walkdir`.'
@@ -164,6 +220,10 @@ export function exampleDeeper(skill: string, as: string | null): ExampleLoop {
       return { page: page(errors), answered: [{ q: errors, part: answeredIn(errors, errors.draft), taken: true }], phase: 'more', answer: null }
     case 'more':
       return { page: page(BLOCKING()), answered: [], phase: 'asking', answer: null }
+    case 'found': {
+      const asked = 'what do other Rust libraries do'
+      return { page: page(errors), answered: [], phase: 'asking', answer: { text: `An enum of its own.\n? ${asked}\n`, taken: false, looks: [{ ...looked(asked, 'found'), found: exampleFound('enum') }] } }
+    }
     case 'stopped':
       return { page: page(errors), answered: [{ q: errors, part: answeredIn(errors, errors.draft, 2), taken: true }], phase: 'stopped', answer: null }
     default:

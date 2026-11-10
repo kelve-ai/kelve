@@ -601,6 +601,47 @@ async fn item_of(app: &Shared, debrief: i64, key: &str) -> ApiResult<Gathered> {
         })
 }
 
+/// What a question is about, for research the person asks as they answer
+/// it: the choice as its debrief has it, with kelve's question, or what they
+/// corrected; and the choice's lines, numbered, when it has any.
+pub(crate) async fn about(app: &Shared, debrief: i64, key: &str) -> ApiResult<(String, String)> {
+    let i = item_of(app, debrief, key).await?;
+    if i.caught.is_some() {
+        let about = format!(
+            "### {}\n- from: what the person corrected\n- ask: {}\n\n{}",
+            i.heading, i.question, i.context
+        );
+        return Ok((about, String::new()));
+    }
+    let (row, decisions, handed) = {
+        let mut conn = app.db.acquire().await?;
+        let row = kelve_store::debriefs::get(&mut conn, debrief)
+            .await?
+            .ok_or_else(|| ApiError::not_found("There’s no work handed over by that number."))?;
+        let decisions = kelve_store::debriefs::decisions(&mut conn, debrief).await?;
+        let handed = match row.handover {
+            Some(h) => kelve_store::handovers::files(&mut conn, h).await?,
+            None => Vec::new(),
+        };
+        (row, decisions, handed)
+    };
+    let written = row
+        .markdown
+        .as_deref()
+        .and_then(|m| debrief::read_kept(m).ok())
+        .and_then(|d| d.approach.into_iter().find(|d| d.title == i.title));
+    let about = match &written {
+        Some(w) => crate::agent_loop::research::decision_text(w),
+        None => format!("### {}\n- ask: {}\n\n{}", i.title, i.question, i.context),
+    };
+    let lines = decisions
+        .iter()
+        .find(|d| d.title == i.title)
+        .map(|d| crate::agent_loop::research::lines_text(&handed, &d.lines))
+        .unwrap_or_default();
+    Ok((about, lines))
+}
+
 /// What's said when the skill has a part by that heading already.
 fn taken(name: &str, heading: &str) -> ApiError {
     ApiError::conflict(format!(
@@ -647,7 +688,9 @@ pub fn answer_text(answer: &str) -> ApiResult<String> {
             "That’s too long for one part of a skill. Say it in at most {MOST_ANSWER} characters."
         )));
     }
-    let body = kelve_core::learn::taught_text(&kelve_core::redact::redact(answer));
+    // A `?` line asked the agent something: it's never part of the answer.
+    let answer = kelve_core::questions::without_asked(answer);
+    let body = kelve_core::learn::taught_text(&kelve_core::redact::redact(&answer));
     if body.trim().is_empty() {
         return Err(ApiError::bad_request(
             "There’s no answer yet. Take the draft with Tab, or write your own.",

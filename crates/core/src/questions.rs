@@ -353,6 +353,37 @@ pub fn of_part(body: &str, skill: &str) -> Option<(Reason, String)> {
     None
 }
 
+/// A line of an answer that starts with `?`: a question for the person's
+/// agent, which looks into it, never part of the answer. Its question, when
+/// the line is one.
+pub fn asked(line: &str) -> Option<&str> {
+    line.trim_start()
+        .strip_prefix('?')
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+}
+
+/// An answer as it goes into a skill: without its `?` lines, outside code,
+/// and without the blank lines they leave.
+pub fn without_asked(answer: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut fence = false;
+    for line in answer.lines() {
+        let plain = line.trim_start();
+        if plain.starts_with("```") || plain.starts_with("~~~") {
+            fence = !fence;
+        }
+        if !fence && asked(line).is_some() {
+            continue;
+        }
+        if line.trim().is_empty() && out.last().is_none_or(|l| l.trim().is_empty()) {
+            continue;
+        }
+        out.push(line);
+    }
+    out.join("\n").trim().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -559,5 +590,22 @@ mod tests {
         assert!(benchmarked("rust"));
         assert!(!benchmarked("words"));
         assert!(!benchmarked("my-own"));
+    }
+
+    #[test]
+    fn a_question_for_the_agent_never_goes_into_the_skill() {
+        assert_eq!(
+            asked("? does walkdir follow links"),
+            Some("does walkdir follow links")
+        );
+        assert_eq!(asked("  ?Why"), Some("Why"));
+        assert_eq!(asked("?"), None);
+        assert_eq!(asked("Why?"), None);
+        let answer = "Use walkdir.\n? does it follow links\n\nIt doesn't, by default.\n\n```sh\n? not a question in code\n```";
+        assert_eq!(
+            without_asked(answer),
+            "Use walkdir.\n\nIt doesn't, by default.\n\n```sh\n? not a question in code\n```"
+        );
+        assert_eq!(without_asked("? only a question"), "");
     }
 }

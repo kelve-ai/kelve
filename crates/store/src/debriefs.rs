@@ -456,11 +456,13 @@ pub async fn adopt_caught(conn: &mut Conn, debrief: i64, root: &str) -> Result<(
     Ok(())
 }
 
-/// Research asked on a decision.
+/// Research asked on a decision, or as the person answers a question.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Research {
     pub id: i64,
-    pub decision: i64,
+    /// The decision it's on; none for research asked as the person answers
+    /// (`ResearchAt`).
+    pub decision: Option<i64>,
     /// `waiting`, `running`, `ready` or `failed`.
     pub state: String,
     pub question: String,
@@ -481,6 +483,104 @@ pub async fn ask_research(conn: &mut Conn, decision: i64, question: &str) -> Res
     .bind(question)
     .bind(now())
     .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Where research is asked as the person answers: on a question kelve
+/// asked, by its debrief and key, or on the one question under a part, by
+/// its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResearchAt<'a> {
+    Question { debrief: i64, key: &'a str },
+    Part(i64),
+}
+
+impl ResearchAt<'_> {
+    /// Its columns, as the table keeps them: debrief, key and part.
+    fn columns(&self) -> (Option<i64>, Option<&str>, Option<i64>) {
+        match *self {
+            Self::Question { debrief, key } => (Some(debrief), Some(key), None),
+            Self::Part(id) => (None, None, Some(id)),
+        }
+    }
+}
+
+/// Research the person asks for as they answer: a `?` line, with what it's
+/// about, its lines and what they'd written, as they were then.
+#[derive(Debug, Clone, Copy)]
+pub struct NewResearch<'a> {
+    pub at: ResearchAt<'a>,
+    pub question: &'a str,
+    pub about: &'a str,
+    pub lines: &'a str,
+    pub written: &'a str,
+}
+
+/// The person asks their agent something as they answer: its id.
+pub async fn ask_research_at(conn: &mut Conn, new: &NewResearch<'_>) -> Result<i64> {
+    let (debrief, key, part) = new.at.columns();
+    Ok(sqlx::query_scalar(
+        "insert into research (debrief, key, part, question, about, lines, written, asked_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?) returning id",
+    )
+    .bind(debrief)
+    .bind(key)
+    .bind(part)
+    .bind(new.question)
+    .bind(new.about)
+    .bind(new.lines)
+    .bind(new.written)
+    .bind(now())
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// The research asked where an answer is written, in the order it was asked.
+pub async fn research_at(conn: &mut Conn, at: &ResearchAt<'_>) -> Result<Vec<Research>> {
+    let (debrief, key, part) = at.columns();
+    Ok(sqlx::query_as(
+        "select id, decision, state, question, answer, asked_at, answered_at, placed_at from research
+          where (debrief = ?1 and key = ?2) or part = ?3 order by asked_at, id",
+    )
+    .bind(debrief)
+    .bind(key)
+    .bind(part)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Research let go where an answer is written, whatever's become of it.
+/// Whether it was there.
+pub async fn forget_research_at(conn: &mut Conn, at: &ResearchAt<'_>, id: i64) -> Result<bool> {
+    let (debrief, key, part) = at.columns();
+    let done = sqlx::query(
+        "delete from research where id = ?1 and ((debrief = ?2 and key = ?3) or part = ?4)",
+    )
+    .bind(id)
+    .bind(debrief)
+    .bind(key)
+    .bind(part)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// What research asked as the person answered is about, as it was then:
+/// the choice or part, its lines, and what they'd written. None for
+/// research on a decision.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct ResearchAbout {
+    pub about: String,
+    pub lines: String,
+    pub written: String,
+}
+
+pub async fn research_about(conn: &mut Conn, id: i64) -> Result<Option<ResearchAbout>> {
+    Ok(sqlx::query_as(
+        "select about, lines, written from research where id = ? and decision is null",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
     .await?)
 }
 
@@ -874,6 +974,63 @@ mod tests {
         assert!(kept[0].every_time && kept[0].skill == Some(skill));
         assert_eq!(kept[1].title, "Give up after five tries");
         assert_eq!(research(&mut conn, ids[0]).await.expect("read").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn research_asked_as_an_answer_is_written_stays_with_its_question() {
+        let pool = memory().await.expect("a store");
+        let mut conn = pool.acquire().await.expect("a connection");
+        let h = handover(&mut conn, "s").await;
+        let debrief = for_handover(&mut conn, h, "/w", "s").await.expect("made");
+        let at = ResearchAt::Question {
+            debrief,
+            key: "approach:Walk folders",
+        };
+        let id = ask_research_at(
+            &mut conn,
+            &NewResearch {
+                at,
+                question: "Does walkdir follow links?",
+                about: "### Walk folders",
+                lines: "",
+                written: "Use walkdir.",
+            },
+        )
+        .await
+        .expect("asked");
+        let other = ResearchAt::Question {
+            debrief,
+            key: "approach:Something else",
+        };
+        assert!(
+            research_at(&mut conn, &other)
+                .await
+                .expect("read")
+                .is_empty()
+        );
+        let found = research_at(&mut conn, &at).await.expect("read");
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].id, found[0].decision), (id, None));
+        let about = research_about(&mut conn, id)
+            .await
+            .expect("read")
+            .expect("there");
+        assert_eq!(about.written, "Use walkdir.");
+        answer_research(&mut conn, id, "#### What your agent found\n\nNo.")
+            .await
+            .expect("answered");
+        assert_eq!(
+            research_at(&mut conn, &at).await.expect("read")[0].state,
+            "ready"
+        );
+        // Let go only where it was asked.
+        assert!(
+            !forget_research_at(&mut conn, &other, id)
+                .await
+                .expect("gone")
+        );
+        assert!(forget_research_at(&mut conn, &at, id).await.expect("gone"));
+        assert!(research_at(&mut conn, &at).await.expect("read").is_empty());
     }
 
     #[tokio::test]

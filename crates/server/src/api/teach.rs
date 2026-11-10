@@ -1,13 +1,15 @@
 //! The one-question loop, for the person signed in on this browser (`Me`)
 //! only (`server::teach`, `server::under_part`): the question at the
 //! hand-over, going deeper in a skill's pile, one more, answering and
-//! letting go, and the one question under a part.
+//! letting go, the one question under a part, and research asked with a `?`
+//! line as an answer is written.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use kelve_core::views::{AnsweredView, QuestionPage, TeachWaiting};
+use kelve_core::views::{AnsweredView, QuestionPage, ResearchAskView, TeachWaiting};
 use serde::Deserialize;
 
+use crate::agent_loop::research::{self, AskIn, AtIn, ForgetIn};
 use crate::auth::Me;
 use crate::error::ApiResult;
 use crate::state::Shared;
@@ -99,6 +101,35 @@ pub async fn part_dismiss(
     Json(a): Json<under_part::AnswerIn>,
 ) -> ApiResult<Json<AnsweredView>> {
     Ok(Json(under_part::dismiss(&app, a.id).await?))
+}
+
+/// The research asked where an answer is written: on a question, or the
+/// one question under a part.
+pub async fn research(
+    State(app): State<Shared>,
+    _me: Me,
+    Query(at): Query<AtIn>,
+) -> ApiResult<Json<Vec<ResearchAskView>>> {
+    Ok(Json(research::at(&app, &at).await?))
+}
+
+/// A `?` line: the person's agent looks into it, in kelve's jobs session.
+pub async fn research_ask(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(a): Json<AskIn>,
+) -> ApiResult<Json<ResearchAskView>> {
+    Ok(Json(research::ask_for(&app, &a).await?))
+}
+
+/// Research let go with Esc.
+pub async fn research_forget(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(f): Json<ForgetIn>,
+) -> ApiResult<Json<()>> {
+    research::forget(&app, &f).await?;
+    Ok(Json(()))
 }
 
 /// The edit an answer made, to take it back.

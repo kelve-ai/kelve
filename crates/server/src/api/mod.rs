@@ -92,6 +92,12 @@ pub fn router() -> Router<Shared> {
         .route("/teach/part", get(teach::part))
         .route("/teach/part/answer", post(teach::part_answer))
         .route("/teach/part/dismiss", post(teach::part_dismiss))
+        // A `?` line in an answer: research for the person's agent.
+        .route(
+            "/teach/research",
+            get(teach::research).post(teach::research_ask),
+        )
+        .route("/teach/research/forget", post(teach::research_forget))
         .route("/teach/{skill}", get(teach::one))
         .route("/q/{debrief}", get(teach::handed_over))
         .route("/debriefs/{id}/again", post(debriefs::again))

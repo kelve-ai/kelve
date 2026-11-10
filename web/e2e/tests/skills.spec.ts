@@ -59,8 +59,8 @@ const runsAWeek = (page: Page, runs: number) =>
 /** The note beside a part's heading, in the margin. */
 const note = (page: Page, heading: string) => page.locator(`.sk-margin .sk-note[data-heading="${heading.toLowerCase()}"]`)
 
-/** The skill as you'd edit it, in place. */
-const sheet = (page: Page) => page.locator('.sk-sheet .cm-content')
+/** The skill as you'd edit it, in place: not the answer under a part's question, which sits inside it. */
+const sheet = (page: Page) => page.locator('.sk-sheet .cm-content:not(.sk-qa .cm-content)')
 
 // Others' specs share this kelve, and may leave skills behind.
 test.beforeEach(() => noSkills())
