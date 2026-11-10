@@ -317,7 +317,8 @@ pub fn shape(material: &Value, value: &Value) -> Result<(), String> {
             text: &g.text,
         })
         .collect();
-    learn::read(value, &given)
+    // A correction's body is the person's message: it's from what they said.
+    learn::read(value, &given, !material["said"].is_null())
         .map(|_| ())
         .map_err(|p| format!("Fix the answer, then hand it in again: {}", p.join(" ")))
 }
@@ -615,7 +616,7 @@ async fn keep(
                 text: &g.text,
             })
             .collect();
-        learn::read(value, &g)
+        learn::read(value, &g, matches!(from, From::Messages(_)))
     };
     let raw = {
         let mut conn = app.db.acquire().await?;
