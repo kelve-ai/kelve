@@ -1,4 +1,4 @@
-// Settings (board Settings): reading, with the ideas you know; your agent's
+// Settings (board Settings): reading, how text and code look; your agent's
 // hook; and privacy, with anonymous counts.
 
 import { readFileSync } from 'node:fs'
@@ -24,12 +24,13 @@ test('reading: text size and code colours change how code is drawn', async ({ pa
   await expect(page.locator('html')).toHaveAttribute('data-highlighting', 'full')
 })
 
-test('reading: the ideas you know, with nothing to fill in', async ({ page }) => {
+test('reading: how text and code look, and nothing left of ideas you know', async ({ page }) => {
   await signIn(page)
   await page.goto('/#/settings/reading')
   const reading = page.getByRole('region', { name: 'Reading' })
-  await expect(reading).toContainText('Ideas you know')
-  await expect(reading.getByRole('button', { name: 'Edit marks.md' })).toHaveCount(0)
+  await expect(reading.getByRole('group', { name: 'Text size' })).toBeVisible()
+  await expect(reading).not.toContainText('Ideas you know')
+  expect((await page.request.get('/api/known')).ok()).toBe(false)
 })
 
 test('the hook goes into Claude Code’s settings only when you turn it on', async ({ page }) => {

@@ -33,8 +33,6 @@ pub fn router() -> Router<Shared> {
         .route("/settings", get(settings::get).post(settings::post))
         .merge(your_agent::router())
         .route("/counts", get(settings::counts))
-        .route("/known", get(settings::known))
-        .route("/known/forget", post(settings::forget_known))
         .route("/hosted", get(hosted::account))
         .route("/hosted/signin", post(hosted::sign_in))
         .route("/hosted/signin/stop", post(hosted::stop_signing_in))

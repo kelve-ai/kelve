@@ -100,6 +100,17 @@ pub async fn added_since(conn: &mut Conn, since: i64) -> Result<Vec<Done>> {
     .await?)
 }
 
+/// The first choice the person added to a skill, still there: their first
+/// answer.
+pub async fn first_added(conn: &mut Conn) -> Result<Option<Done>> {
+    Ok(sqlx::query_as(
+        "select debrief, key, skill, how, edit, at, day from taught_choices
+          where how = 'added' order by at, rowid limit 1",
+    )
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
 /// Says what came of a choice: added to a skill, with its edit, or put off.
 pub async fn decide(
     conn: &mut Conn,
@@ -178,6 +189,10 @@ mod tests {
         let d = done(&mut conn, &[debrief]).await.unwrap();
         assert_eq!((d[0].how.as_str(), d[0].edit), ("added", Some(7)));
         assert_eq!(added_since(&mut conn, 0).await.unwrap().len(), 1);
+        assert_eq!(
+            first_added(&mut conn).await.unwrap().map(|d| d.skill),
+            Some("rust".to_string())
+        );
         assert_eq!(
             undo(&mut conn, 7).await.unwrap(),
             Some((debrief, sheet.key.clone()))

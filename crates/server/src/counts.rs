@@ -25,22 +25,38 @@ pub const KINDS: &[&str] = &[
     "opened.change",
     "jobs.done",
     "agent.connected",
-    // The loop (research/benchmarks-and-loop.md, §3.9): debriefs ready, opened
-    // and sent; parts taught, and what their checks found; parts that held
-    // in real work; verified runs started, verified and published. Numbers
-    // only.
-    "debriefs.ready",
-    "debriefs.opened",
-    "debriefs.sent",
-    "parts.taught",
-    "parts.works",
-    "parts.none",
-    "parts.failed",
+    // The one-question loop (research/round-two-2026-11-09.md, 9): questions
+    // asked, answered with the agent's draft or in the person's own words,
+    // and let go; research asked with a `?` line; parts made; checks
+    // finished, by each of the six verdicts; a jobs session started; the
+    // first part that changes what the agent does; parts that held in real
+    // work; verified runs started, verified and published. Numbers only.
+    "questions.asked",
+    "answers.draft",
+    "answers.own",
+    "questions.letgo",
+    "research.asked",
+    "parts.made",
+    "checks.changes",
+    "checks.alreadydoes",
+    "checks.nottakenup",
+    "checks.noclearchange",
+    "checks.notenough",
+    "checks.worse",
+    "jobs.started",
+    "parts.firstchanges",
     "parts.held",
     "scores.started",
     "scores.verified",
     "scores.published",
 ];
+
+/// A check's verdict, as it's counted: `checks.alreadydoes`. The hosted
+/// service takes two words of lower-case letters, so the verdict's name
+/// loses its underscores.
+pub fn verdict_kind(v: kelve_core::views::CheckVerdict) -> String {
+    format!("checks.{}", v.name().replace('_', ""))
+}
 
 /// How often kelve looks for a week to send.
 const EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
@@ -219,6 +235,34 @@ pub fn start(app: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_kind_is_two_lower_case_words_as_the_hosted_service_takes_them() {
+        for k in KINDS {
+            let words: Vec<&str> = k.split('.').collect();
+            assert_eq!(words.len(), 2, "{k}");
+            assert!(
+                words.iter().all(|w| !w.is_empty()
+                    && w.len() <= 20
+                    && w.chars().all(|c| c.is_ascii_lowercase())),
+                "{k}"
+            );
+        }
+        assert!(KINDS.len() <= 40);
+        // Each of the six verdicts is counted.
+        for v in kelve_core::views::CheckVerdict::ALL {
+            assert!(KINDS.contains(&verdict_kind(v).as_str()), "{v:?}");
+        }
+        // The old loop's are gone.
+        for old in [
+            "debriefs.ready",
+            "debriefs.opened",
+            "parts.works",
+            "parts.none",
+        ] {
+            assert!(!KINDS.contains(&old));
+        }
+    }
 
     #[test]
     fn a_week_starts_on_its_monday() {

@@ -412,6 +412,15 @@ pub struct Decided {
 
 const DECIDED: &str = "select id, part, batch, body_hash, verdict, line, used, partial, tasks, at from check_verdicts";
 
+/// How many checks have found a part changes what the agent does, ever.
+pub async fn changes_found(conn: &mut Conn) -> Result<i64> {
+    Ok(
+        sqlx::query_scalar("select count(*) from check_verdicts where verdict = 'changes'")
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
 /// Keeps what a part's check decided.
 pub async fn decided(conn: &mut Conn, d: &Decided) -> Result<i64> {
     Ok(sqlx::query_scalar(

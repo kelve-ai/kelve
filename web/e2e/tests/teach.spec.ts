@@ -9,7 +9,7 @@
 // (e2e/debriefs.ts).
 
 import { expect, type Page, test } from '@playwright/test'
-import { debriefed, freshWords, researched } from '../debriefs'
+import { debriefed, freshWords, researched, writeDebriefAs } from '../debriefs'
 import { agent } from '../agent'
 import { startKelve } from '../stack'
 import { ledger, secret, signIn, world } from '../world'
@@ -222,6 +222,85 @@ test('someone new starts on their first question, from their latest work, with n
     expect(heading).toBeTruthy()
     const skill = (await (await page.request.get(`${fresh.base}/api/skills/rust`)).json()) as { markdown: string }
     expect(skill.markdown).toContain(`### ${heading}`)
+  } finally {
+    fresh.stop()
+  }
+})
+
+test('on the first run, the question asked and the first skill agree, and only your own Esc lets a question go', async ({ page, browserName }) => {
+  const port = Number(process.env.E2E_PICK_PORT ?? 4665) + 1 + (browserName === 'webkit' ? 2 : 0)
+  const fresh = await startKelve(port, world().graph, { log: `e2e/.first-skill-${browserName}.log` })
+  try {
+    // The work is in Rust, but the agent's first question is about its
+    // TypeScript, as in a change across both: that's the first question.
+    const res = await fetch(`${fresh.base}/api/agent/first`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${secret(fresh)}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ path: ledger() }),
+    })
+    const { opened } = (await res.json()) as { opened: number }
+    await writeDebriefAs(opened, (d) => d.replace(/^(### .+)$/m, '$1\n- skill: typescript\n- about: Use when writing TypeScript.'), fresh)
+    await signIn(page, fresh)
+    const skips: string[] = []
+    page.context().on('request', (r) => {
+      if (r.url().endsWith('/api/teach/skip')) skips.push(r.postData() ?? '')
+    })
+    await page.goto(`${fresh.base}/#/first-run`)
+    await expect(page).toHaveURL(/#\/q\/\d+/)
+    const into = page.locator('.fr-into')
+    await expect(page.locator('.qp-qq')).toHaveText('When does a library earn its place over a little code by hand?')
+    await expect(into).toHaveText('It goes into TypeScript, your agent’s first skill.')
+    const firstRun = async () => (await (await page.request.get(`${fresh.base}/api/first-run`)).json()) as { skill: string; answered: boolean }
+    expect((await firstRun()).skill).toBe('TypeScript')
+
+    // Neither a second tab, a reload, nor the first Esc, which closes the
+    // code, lets it go.
+    const second = await page.context().newPage()
+    await second.goto(page.url())
+    await expect(second.locator('.qp-qq')).toBeVisible()
+    await second.close()
+    await page.reload()
+    await expect(page.locator('.qp-qq')).toHaveText('When does a library earn its place over a little code by hand?')
+    await page.locator('.qp-ctx').getByRole('link').first().click()
+    const code = page.getByRole('complementary', { name: 'The code' })
+    await expect(code).toBeVisible()
+    // Its edge drags, or steps with the arrow keys, wider.
+    const wide = async () => (await code.boundingBox())?.width ?? 0
+    const before = await wide()
+    await code.getByRole('separator', { name: 'The width of the code' }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(wide).toBeGreaterThan(before)
+    await page.keyboard.press('Escape')
+    await expect(code).toHaveCount(0)
+    await expect(page.locator('.qp-qq')).toBeVisible()
+    expect(skips).toEqual([])
+
+    // Your own Esc lets it go, once; One more is the next, in Rust, and the
+    // line under it says so.
+    await answerOf(page).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: /One more\?/ })).toBeVisible()
+    expect(skips).toHaveLength(1)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.qp-qq')).toBeVisible()
+    await expect(into).toHaveText('It goes into Rust, your agent’s first skill.')
+    // Answered, Rust is the first skill, and the first run is over.
+    await answerOf(page).click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.qp-part .qp-fn')).toHaveText('rust/SKILL.md')
+    await expect(into).toHaveCount(0)
+    await expect.poll(async () => (await firstRun()).answered).toBe(true)
+    expect((await firstRun()).skill).toBe('Rust')
+    // Leaving lets nothing else go, and home no longer offers the first question.
+    await page.getByRole('link', { name: 'Home', exact: true }).click()
+    await expect(page).toHaveURL(/#\/$/)
+    await expect(page.getByRole('heading', { name: 'Your first question' })).toHaveCount(0)
+    expect(skips).toHaveLength(1)
+    // A pile with nothing to ask says so, in a line, with the way home.
+    await page.goto(`${fresh.base}/#/teach/python`)
+    await expect(page.getByText('Nothing waits to be asked in Python for now.')).toBeVisible()
+    await expect(page.getByRole('link', { name: /Home/ }).last()).toBeVisible()
   } finally {
     fresh.stop()
   }

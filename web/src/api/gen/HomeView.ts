@@ -27,9 +27,10 @@ moving: CharacterMove,
  */
 next: HomeNext | null, 
 /**
- * The one skill closest to a verified score, or the one worked on last.
+ * The skills closest to a verified score, or worked on last: up to
+ * three, each with its track.
  */
-track: SkillTrack | null, 
+tracks: Array<SkillTrack>, 
 /**
  * The person's other skills, by name, for one quiet line that opens
  * Your agent: "Also SQL, Python".

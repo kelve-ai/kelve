@@ -1085,11 +1085,11 @@ async fn settle(
         },
     )
     .await?;
-    match v.state() {
-        "works" => crate::counts::count_on(app, conn, "parts.works").await,
-        "no_difference" => crate::counts::count_on(app, conn, "parts.none").await,
-        "failed" => crate::counts::count_on(app, conn, "parts.failed").await,
-        _ => {}
+    crate::counts::count_on(app, conn, &crate::counts::verdict_kind(v)).await;
+    // The first part ever found to change what the agent does: time to it
+    // is one of the loop's measures.
+    if v == CheckVerdict::Changes && checking::changes_found(conn).await? == 1 {
+        crate::counts::count_on(app, conn, "parts.firstchanges").await;
     }
     skills::checked(conn, part.id, v.state(), Some(line), None).await?;
     app.publish(ServerEvent::Skills);

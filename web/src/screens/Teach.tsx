@@ -11,7 +11,7 @@
 // time. Never a list, and never a count. The header steps aside: one quiet
 // way back, Home, Esc, in the corner.
 
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Extension } from '@codemirror/state'
 import { post } from '../api/client'
 import type { AnsweredView, DebriefChangeView, PartAskView, QuestionPage, QuestionView } from '../api/types'
@@ -24,6 +24,7 @@ import { statusOf, statusSaid } from '../ui/partWords'
 import { type Marking, MarkingContext, Prose } from '../ui/markdown'
 import { Looks, type ResearchAt, useResearch } from '../ui/Research'
 import { Writer, type WriterHandle } from '../ui/Writer'
+import { Grip, usePaneWidths } from '../reader/widths'
 import { FirstRunInto, FirstRunJobs, FirstRunWork, useIsFirstRun } from './FirstRun'
 import { type Hot, hotKey, Viewer, type Zoom } from './Viewer'
 import '../styles/teach.css'
@@ -271,6 +272,8 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
   const [zoom, setZoom] = useState<Zoom>('lines')
   const [file, setFile] = useState<string | null>(null)
   const [full, setFull] = useState(false)
+  // How wide the code is, as you dragged it: kept in this browser.
+  const [widths, setWidth] = usePaneWidths()
   const home = hrefOf('', example)
 
   // The first question, once it's there: while the agent writes it, the page waits for it.
@@ -464,7 +467,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
   // answer goes, and once it's answered, the jobs step (board LoopFirstRun).
   const firstRun = isFirst && !!debrief
   return (
-    <div className={`qp dt${hot ? ' qp-code' : ''}`}>
+    <div className={`qp dt${hot ? ' qp-code' : ''}`} style={widths.code ? ({ '--qp-code-w': `${widths.code}px` } as CSSProperties) : undefined}>
       <Shell>
         <MarkingContext.Provider value={marking}>
           {/* The line above: the work handed over, or the pile and where the question came from. */}
@@ -487,7 +490,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
           )}
           {!first.writing && !first.stopped && !entries.length && !gone.length && (
             <div className="qp-none">
-              <p>{handOver ? 'Nothing in this one is worth a question.' : 'Nothing waits to be asked here for now.'}</p>
+              <p>{handOver ? 'Nothing in this one is worth a question.' : first.pile ? `Nothing waits to be asked in ${first.pile} for now.` : 'Nothing waits to be asked here for now.'}</p>
               <p className="qp-more"><a href={home}><b>Home</b><kbd>↵</kbd></a></p>
             </div>
           )}
@@ -531,7 +534,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                       // Lines open beside take Esc first: the question stays.
                       onLetGo={() => (hot ? setHot(null) : letGo())}
                     />
-                    {firstRun && debrief && i === 0 && <FirstRunInto debrief={debrief} example={example} />}
+                    {firstRun && <FirstRunInto question={e.q} />}
                   </>
                 ) : null}
               </section>
@@ -557,6 +560,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
           drawer={false}
           back={zoom === 'file' ? { label: 'Back to these lines', go: () => setZoom('lines') } : null}
           close={<button type="button" className="vb" aria-keyshortcuts="Escape" onClick={() => setHot(null)}>Close<kbd aria-hidden="true">esc</kbd></button>}
+          grip={<Grip width={widths.code} set={(w) => setWidth('code', w)} label="The width of the code" />}
           onZoom={setZoom}
           onFile={(p, line) => {
             setZoom('file')

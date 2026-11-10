@@ -4,7 +4,6 @@
 use axum::Json;
 use axum::extract::State;
 use kelve_core::views::{CountsView, ServerEvent, Settings, SettingsIn};
-use serde::Deserialize;
 
 use crate::auth::Me;
 use crate::error::{ApiError, ApiResult};
@@ -88,28 +87,4 @@ pub async fn post(
 /// weeks sent.
 pub async fn counts(State(app): State<Shared>, _me: Me) -> ApiResult<Json<CountsView>> {
     Ok(Json(crate::counts::view(&app).await?))
-}
-
-/// The ideas the person said they know, from a debrief.
-pub async fn known(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<String>>> {
-    Ok(Json(crate::spec::read(&app)))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Known {
-    idea: String,
-}
-
-/// Takes back "I know this": the idea is new to them again.
-pub async fn forget_known(
-    State(app): State<Shared>,
-    _me: Me,
-    Json(known): Json<Known>,
-) -> ApiResult<Json<Vec<String>>> {
-    let mut ideas = crate::spec::read(&app);
-    ideas.retain(|i| *i != known.idea);
-    let ideas = crate::spec::save(&app, ideas)?;
-    app.publish(ServerEvent::Spec);
-    app.publish(ServerEvent::Debriefs);
-    Ok(Json(ideas))
 }

@@ -6,7 +6,7 @@
 // jobs step. Meeting the agent comes after the first part holds.
 
 import { useEffect, useState } from 'react'
-import type { FirstRunView } from '../api/types'
+import type { FirstRunView, QuestionView } from '../api/types'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
 import { JobsStep, useAgentKind, useJobsSession } from '../ui/JobsSession'
@@ -75,11 +75,11 @@ export function FirstRunWork({ debrief, example }: { debrief: string; example?: 
   return <p className="fr-wk">{run.lead} <b>{run.title}</b>{run.tail}</p>
 }
 
-/** Under the first question, until it's answered: the only thing said of setting up. */
-export function FirstRunInto({ debrief, example }: { debrief: string; example?: boolean }) {
-  const first = useFirstRunOf(debrief, example)?.first
-  if (!first?.skill || first.answered) return null
-  return <p className="fr-into">It goes into <b>{first.skill}</b>, your agent’s first skill.</p>
+/** Under the first question, until it's answered: the only thing said of
+ *  setting up. The skill is the question's own: the one its answer goes into. */
+export function FirstRunInto({ question }: { question: QuestionView }) {
+  if (!question.firstSkill) return null
+  return <p className="fr-into">It goes into <b>{question.skill.title}</b>, your agent’s first skill.</p>
 }
 
 /** Under the part the first answer made: the jobs step. */

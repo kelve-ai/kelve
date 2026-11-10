@@ -177,7 +177,7 @@ async fn someone_new_has_nothing_to_pick_on_home() {
     assert_eq!(home.state, HomeState::Empty);
     assert!(home.next.is_none(), "{:?}", home.next);
     assert!(home.first_run.is_none());
-    assert!(home.track.is_none());
+    assert!(home.tracks.is_empty());
     assert!(home.days.is_empty());
 }
 

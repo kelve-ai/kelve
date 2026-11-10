@@ -33,10 +33,10 @@ const SQL = item('added:2', 'skill', 'Added to SQL: An index goes in the migrati
 
 const today = (...items: TimelineItem[]): HomeView['days'] => [{ label: 'Today', items }]
 
-const track = (holds: number, score: string | null = null): SkillTrack => ({
-  skill: 'rust',
-  title: 'Rust',
-  work: 'rust',
+const track = (holds: number, score: string | null = null, skill = 'rust', title = 'Rust'): SkillTrack => ({
+  skill,
+  title,
+  work: skill,
   holds,
   needs: 3,
   ready: holds >= 3,
@@ -53,13 +53,13 @@ const HELD_NEXT = next('result:1', 'held', 'Changes what your agent does', 'Your
 
 /** Home, as the example draws it: `as` picks a state. */
 export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, track: track(0), also: [], days: today(ADDED, HANDED), firstRun: null }
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, tracks: [track(0)], also: [], days: today(ADDED, HANDED), firstRun: null }
   switch (as) {
     case 'held':
-      return { ...base, moving: 'happy', next: HELD_NEXT, track: track(1), days: today(HELD, ADDED, HANDED) }
+      return { ...base, moving: 'happy', next: HELD_NEXT, tracks: [track(1)], days: today(HELD, ADDED, HANDED) }
     case 'flat':
       return {
-        ...base, track: track(1), days: today(FLAT, HELD, ADDED),
+        ...base, tracks: [track(1)], days: today(FLAT, HELD, ADDED),
         next: next('result:2', 'flat', 'Your agent already does this', 'Your “`spawn_blocking` for blocking work” part changed nothing: your agent did it anyway, with the part and without.', 'Open the part and its question', 'skills/rust?part=2', ['same', 'same', 'same', 'same']),
       }
     case 'no-session':
@@ -67,20 +67,20 @@ export function exampleHome(as: string | null): HomeView {
       return { ...base, next: null }
     case 'three':
       return {
-        ...base, track: track(3), days: today(HELD, CACHE),
+        ...base, tracks: [track(3)], days: today(HELD, CACHE),
         next: next('ready:rust:3', 'ready', '3 Rust parts hold', 'Your agent can get a verified score.', 'Open the score in Your agent', 'agent'),
       }
     case 'score':
       return {
-        ...base, track: track(3, '+18%'), also: ['SQL'], days: today(SCORE, CACHE),
+        ...base, tracks: [track(3, '+18%')], also: ['SQL'], days: today(SCORE, CACHE),
         next: next('score:1', 'score', 'Your agent’s verified score: +18% on Rust tasks', 'Claude Code on Sonnet 5.5, November 2026, against the same model without your Rust skill.', 'Open it in Your agent', 'agent'),
       }
     case 'many':
-      return { ...base, next: null, track: track(2), also: ['SQL', 'Python', 'TypeScript', 'Writing'], days: [...today(HELD, ADDED, HANDED), { label: 'Yesterday', items: [SQL] }] }
+      return { ...base, next: null, tracks: [track(2), track(1, null, 'python', 'Python'), track(0, null, 'typescript', 'TypeScript')], also: ['SQL', 'Writing', 'Shell'], days: [...today(HELD, ADDED, HANDED), { label: 'Yesterday', items: [SQL] }] }
     case 'first-held':
-      return { ...base, name: 'Your agent', moving: 'happy', next: { ...HELD_NEXT, go: 'Meet your agent', to: 'welcome' }, track: track(1), days: today(HELD, ADDED) }
+      return { ...base, name: 'Your agent', moving: 'happy', next: { ...HELD_NEXT, go: 'Meet your agent', to: 'welcome' }, tracks: [track(1)], days: today(HELD, ADDED) }
     case 'met':
-      return { ...base, name: 'Ferris', next: null, track: track(1), days: today(HELD, ADDED) }
+      return { ...base, name: 'Ferris', next: null, tracks: [track(1)], days: today(HELD, ADDED) }
     case 'attention':
       return {
         ...base, state: 'attention',
@@ -89,7 +89,7 @@ export function exampleHome(as: string | null): HomeView {
     case 'working':
       return { ...base, state: 'working', moving: 'work' }
     case 'new':
-      return { ...base, state: 'empty', name: 'Your agent', moving: 'wave', next: null, track: null, days: [] }
+      return { ...base, state: 'empty', name: 'Your agent', moving: 'wave', next: null, tracks: [], days: [] }
     default:
       return base
   }

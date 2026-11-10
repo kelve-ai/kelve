@@ -35,7 +35,7 @@
 .js-copy:hover { color: var(--ink); }
 .js-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* The one track closest to a score, with room, and the rest in a line. */
+/* Up to three tracks, the closest to a score first, with room, and the rest in a line. */
 .hm-tracks { display: flex; flex-wrap: wrap; gap: 16px 56px; margin: 34px 0 0; padding: 22px 0 0; border-top: 1px solid var(--rule); }
 .hm-trk { display: flex; flex-direction: column; gap: 8px; min-width: 200px; margin: 0; }
 .hm-tn { display: flex; align-items: center; gap: 14px; font-size: 16px; line-height: 21px; font-weight: 650; color: var(--ink); }

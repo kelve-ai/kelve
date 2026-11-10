@@ -799,7 +799,7 @@ async fn place_taught(
     let Some(t) = found else {
         return Ok(());
     };
-    crate::counts::count(app, "parts.taught").await;
+    crate::counts::count(app, "parts.made").await;
     let (body, reference) = learn::taught_part(&t.words, &placed.heading);
     let on_disk = files::all(app, Some(&signs.root));
     // The skill: a new one is made now, as they asked for it.

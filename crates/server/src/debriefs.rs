@@ -381,23 +381,19 @@ pub async fn view(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     let mut conn = app.db.acquire().await?;
     kelve_store::asks::let_go_of_lapsed(&mut conn).await?;
     drop(conn);
-    shown(app, id, true).await
+    shown(app, id).await
 }
 
-/// A debrief, as the question loop reads it: not counted as opened, as the
-/// person hasn't.
+/// A debrief, as the question loop reads it, with nothing let go of first.
 pub(crate) async fn view_unopened(app: &Shared, id: i64) -> ApiResult<DebriefView> {
-    shown(app, id, false).await
+    shown(app, id).await
 }
 
-async fn shown(app: &Shared, id: i64, opened: bool) -> ApiResult<DebriefView> {
+async fn shown(app: &Shared, id: i64) -> ApiResult<DebriefView> {
     // Before kelve holds a connection of its own: this takes one too.
     let first_skill_now = crate::your_agent::first_skill(app).await?;
     let l = load(app, id).await?;
     let mut conn = app.db.acquire().await?;
-    if opened && (l.row.state == "ready" || l.row.state == "sent") {
-        crate::counts::count_once_on(app, &mut conn, "debriefs.opened", &id.to_string()).await;
-    }
     let state = match l.row.state.as_str() {
         "writing" => DebriefState::Writing,
         "ready" => DebriefState::Ready,

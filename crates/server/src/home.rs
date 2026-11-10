@@ -1,5 +1,5 @@
-//! Home (board LoopHome): the person's agent, the one skill closest to a
-//! verified score as a track and the rest in a line, the top line, which
+//! Home (board LoopHome): the person's agent, the skills closest to a
+//! verified score as tracks, up to three, and the rest in a line, the top line, which
 //! only tells and opens, and what happened lately, a day at a time. The
 //! line under the agent's name is the jobs session's (`/api/jobs-session`).
 //! Read from what kelve keeps: work handed over, what happened in the
@@ -164,11 +164,14 @@ fn ran_on(app: &Shared, v: &kelve_core::hosted::ScoreView, at_ms: i64) -> String
     }
 }
 
-/// The skill with verified tasks closest to a score, as Your agent tracks
-/// it (`your_agent::tracks`): a scored one is past it, so counts as there;
-/// then the one worked on last. The person's other skills, by title, the
-/// latest first.
-async fn tracks(app: &Shared) -> ApiResult<(Option<SkillTrack>, Vec<String>)> {
+/// How many skills' tracks home shows before the rest go in a line.
+const MOST_TRACKS: usize = 3;
+
+/// The skills with verified tasks closest to a score, up to three, as Your
+/// agent tracks them (`your_agent::tracks`): a scored one is past it, so
+/// counts as there; then the ones worked on last. The person's other skills,
+/// by title, the latest first.
+async fn tracks(app: &Shared) -> ApiResult<(Vec<SkillTrack>, Vec<String>)> {
     let all = crate::your_agent::tracks(app).await?;
     let worked = {
         let mut conn = app.db.acquire().await?;
@@ -187,11 +190,9 @@ async fn tracks(app: &Shared) -> ApiResult<(Option<SkillTrack>, Vec<String>)> {
             t.holds.min(t.needs)
         }
     };
-    let track = all
-        .iter()
-        .filter(|t| t.work.is_some())
-        .min_by_key(|t| (std::cmp::Reverse(near(t)), latest(t)))
-        .cloned();
+    let mut shown: Vec<SkillTrack> = all.iter().filter(|t| t.work.is_some()).cloned().collect();
+    shown.sort_by_key(|t| (std::cmp::Reverse(near(t)), latest(t)));
+    shown.truncate(MOST_TRACKS);
     // What holds everywhere isn't a skill to name beside the others.
     let everywhere = |t: &SkillTrack| {
         worked
@@ -200,16 +201,16 @@ async fn tracks(app: &Shared) -> ApiResult<(Option<SkillTrack>, Vec<String>)> {
     };
     let mut others: Vec<&SkillTrack> = all
         .iter()
-        .filter(|t| track.as_ref().is_none_or(|k| k.skill != t.skill) && !everywhere(t))
+        .filter(|t| !shown.iter().any(|k| k.skill == t.skill) && !everywhere(t))
         .collect();
     others.sort_by_key(|t| latest(t));
     let mut also: Vec<String> = Vec::new();
     for t in others {
-        if !also.contains(&t.title) && track.as_ref().is_none_or(|k| k.title != t.title) {
+        if !also.contains(&t.title) && !shown.iter().any(|k| k.title == t.title) {
             also.push(t.title.clone());
         }
     }
-    Ok((track, also))
+    Ok((shown, also))
 }
 
 /// Home, as it is now.
@@ -217,7 +218,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
     let now = Utc::now().timestamp_millis();
     let since = now - DAYS * 24 * 60 * 60 * 1000;
     let first_run = crate::first_run::view(app).await?;
-    let (track, also) = tracks(app).await?;
+    let (tracks, also) = tracks(app).await?;
     let mut conn = app.db.acquire().await?;
     // Working: from what its hook saw, session by session (`working`).
     let working = crate::working::now(&mut conn).await?.working;
@@ -447,7 +448,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         ));
     }
     // Enough parts hold for a verified score.
-    if let Some(t) = track.as_ref().filter(|t| t.ready && !t.scored) {
+    if let Some(t) = tracks.iter().find(|t| t.ready && !t.scored) {
         nexts.push(make(
             format!("ready:{}:{}", t.skill, t.holds),
             HomeAskKind::Ready,
@@ -633,7 +634,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         name,
         moving,
         next,
-        track,
+        tracks,
         also,
         days,
         first_run: first_run.filter(|f| !f.answered),

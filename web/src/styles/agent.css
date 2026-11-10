@@ -1,6 +1,6 @@
 /* Your agent (boards Customise, YourAgent and Settings): changing how it
-   looks, its page, and settings' sections; meeting it is home.css's. Its name is
-   in pixels, like the character it names; everything else is the shell's. */
+   looks, its page, and settings' sections; meeting it is home.css's. Its name
+   is drawn the same here and on Your agent; everything else is the shell's. */
 
 .field.big { font-size: 18px; padding: 12px 16px; border-radius: 12px; }
 
@@ -204,7 +204,8 @@
 .sets-body .mono { font-family: var(--mono); overflow-wrap: anywhere; }
 .me { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 28px; padding: 0 0 24px; }
 .me-r { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-bottom: 14px; }
-.me .nm { font-family: var(--pixel); font-size: 28px; line-height: 34px; font-weight: 700; }
+/* The agent's name as Your agent draws it, at the size of a section. */
+.me .nm { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .danger { color: var(--accent-ink); }
 .swho { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .swho li { max-width: 620px; font-size: 15.5px; line-height: 24px; color: var(--ink-2); }
@@ -212,10 +213,6 @@
 .slinks { margin: 0 0 22px; font-size: 14.5px; line-height: 22px; color: var(--soft); }
 .sreport-b { align-self: flex-start; margin: 2px 0 0 -11px; }
 .sreport { margin: 8px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--well-2); font: 400 12.5px/20px var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.sideas { list-style: none; margin: 0; padding: 0; }
-.sideas li { display: flex; align-items: center; gap: 16px; padding: 6px 0; }
-.sideas li span { flex: 1; min-width: 0; font-size: 15.5px; line-height: 24px; }
-.snone { margin: 0; font-size: 15px; line-height: 23px; color: var(--ink-2); }
 .spv { display: flex; flex-direction: column; gap: 14px; margin: 0 0 8px; padding: 18px 20px 20px; border-radius: 14px; background: var(--well-2); }
 .spv-code { margin: 0; font: var(--code-weight) var(--code-size) / 1.65 var(--mono); color: var(--code); white-space: pre; overflow-x: auto; }
 .spv p { margin: 0; max-width: 560px; font-size: var(--text-size); line-height: 1.6; color: var(--ink-2); }

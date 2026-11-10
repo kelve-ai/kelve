@@ -3,7 +3,8 @@
    back in the corner. What the agent did, in its ink; the question, kelve's,
    in italics; the draft faint under the caret. The answer settles into a
    part, and the next question rises in under it. The code opens beside, on
-   a link: the column steps aside for it, as wide as it was. */
+   a link: the column steps aside for it, and its edge drags wider or
+   narrower. */
 
 .qp {
   /* The agent's ink, and its draft, fainter still. */
@@ -19,7 +20,8 @@
   :root:not([data-theme='light']) .qp { --qp-draft: var(--dim); }
 }
 @media (min-width: 1000px) {
-  .qp.dt.qp-code { grid-template-columns: minmax(0, 1fr) min(600px, 44vw); }
+  /* The code takes half a wide screen until you drag its edge (reader/widths.tsx). */
+  .qp.dt.qp-code { grid-template-columns: minmax(0, 1fr) var(--qp-code-w, min(760px, 50vw)); }
   .qp.qp-code .qp-col { margin-left: max(0px, calc((100% - 780px) / 2 - 80px)); }
   .qp .vw:not(.full) { position: sticky; top: 0; height: 100vh; }
 }
