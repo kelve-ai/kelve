@@ -120,11 +120,11 @@ test('three parts hold, then a verified run from what pays and the model, to a s
   await start.click()
   await expect(step.getByRole('alert')).toContainText('Anthropic didn’t accept that key.')
   await key.fill('sk-test-e2e')
-  await key.press('Enter')
 
   // The key is shown masked, never as a password a browser would offer to save.
   await expect(key).toHaveAttribute('type', 'text')
   await expect(key).toHaveValue(/^sk-test-•+$/)
+  await key.press('Enter')
 
   // Going: real progress, and what it runs as.
   await expect(page.getByText(/^Running verified Rust tasks with Claude Code on Opus 5\.5: \d+ of 12, with your 3 parts and without them\.$/)).toBeVisible()

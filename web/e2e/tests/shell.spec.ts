@@ -163,6 +163,7 @@ test('on home, a track opens its skill’s questions, or the skill when none wai
   await expect(skills).toBeVisible()
   await page.keyboard.press('1')
   await expect(page).toHaveURL(/#\/example\/teach\/rust$/)
+  await expect(page.locator('.qp-qq')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/example\/home$/)
   // Python has nothing to ask: its track opens the skill.
