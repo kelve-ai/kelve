@@ -1054,6 +1054,98 @@ pub fn drawing(text: &str) -> Result<Drawing, Vec<String>> {
     }
 }
 
+/// The most drawings one ask brings back: three to choose from.
+pub const MOST_DRAWINGS: usize = 3;
+
+impl Slot {
+    /// The slot as a sentence names one part for it: "a hat", "eyes".
+    fn a(self) -> &'static str {
+        match self {
+            Slot::Head => "a head",
+            Slot::Antenna => "an antenna",
+            Slot::Hat => "a hat",
+            Slot::Eyes => "eyes",
+            Slot::Mouth => "a mouth",
+            Slot::Ears => "ears",
+            Slot::Body => "a body",
+            Slot::Chest => "a chest",
+            Slot::Hands => "hands",
+            Slot::Legs => "legs",
+        }
+    }
+
+    /// "has", or "have" for a slot named as more than one.
+    fn has(self) -> &'static str {
+        match self {
+            Slot::Eyes | Slot::Ears | Slot::Hands | Slot::Legs => "have",
+            _ => "has",
+        }
+    }
+}
+
+/// Why a drawing didn't fit, for the person who asked for it, when it's
+/// that it came out too big: "it came out 7 rows tall, and a hat has 4 on
+/// kelve’s grid". None when it fits, or is wrong some other way: that's
+/// for the agent to fix, and there's nothing in it the person can act on.
+pub fn too_big(text: &str) -> Option<String> {
+    let object = serde_json::from_str::<Value>(text).ok()?;
+    // How tall and how wide rows of pixels are.
+    let size = |rows: &Value| -> (usize, usize) {
+        let rows = rows.as_array().map(Vec::as_slice).unwrap_or_default();
+        let wide = rows
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|r| r.chars().count())
+            .max()
+            .unwrap_or(0);
+        (rows.len(), wide)
+    };
+    let most = |sizes: Vec<(usize, usize)>| {
+        sizes
+            .into_iter()
+            .fold((0, 0), |a, b| (a.0.max(b.0), a.1.max(b.1)))
+    };
+    if let Some(layers) = object.get("layers").and_then(Value::as_object) {
+        let (tall, wide) = most(layers.values().map(size).collect());
+        return if tall > HEIGHT {
+            Some(format!(
+                "it came out {tall} rows tall, and kelve’s grid has {HEIGHT}"
+            ))
+        } else if wide > WIDTH {
+            Some(format!(
+                "it came out {wide} pixels wide, and kelve’s grid has {WIDTH}"
+            ))
+        } else {
+            None
+        };
+    }
+    let slot = Slot::of(object.get("slot")?.as_str()?)?;
+    let within = library().slot(slot)?.within;
+    let (bw, bh) = (
+        usize::try_from(within[2]).ok()?,
+        usize::try_from(within[3]).ok()?,
+    );
+    let (tall, wide) = most(
+        ["pixels", "shut", "light"]
+            .iter()
+            .filter_map(|k| object.get(*k))
+            .map(size)
+            .collect(),
+    );
+    let (a, has) = (slot.a(), slot.has());
+    if tall > bh {
+        Some(format!(
+            "it came out {tall} rows tall, and {a} {has} {bh} on kelve’s grid"
+        ))
+    } else if wide > bw {
+        Some(format!(
+            "it came out {wide} pixels wide, and {a} {has} {bw} on kelve’s grid"
+        ))
+    } else {
+        None
+    }
+}
+
 /// The name the person's agent has until they give it one: "Sam’s agent".
 pub fn default_name(first_name: &str) -> String {
     let first = first_name.split_whitespace().next().unwrap_or_default();
@@ -1809,10 +1901,15 @@ mod tests {
         assert_eq!(&base[3][9..15], "gggggg");
     }
 
-    fn part_problems(change: impl Fn(&mut Value)) -> Vec<String> {
+    /// The party hat, changed.
+    fn part_text(change: impl Fn(&mut Value)) -> String {
         let mut v: Value = serde_json::from_str(HAT).unwrap();
         change(&mut v);
-        part(&v.to_string()).unwrap_err()
+        v.to_string()
+    }
+
+    fn part_problems(change: impl Fn(&mut Value)) -> Vec<String> {
+        part(&part_text(change)).unwrap_err()
     }
 
     #[test]
@@ -2362,5 +2459,32 @@ mod tests {
         assert!(matches!(drawing(GHOST), Ok(Drawing::Character(_))));
         assert!(drawing("{\"format\": \"kelve-hat/1\"}").unwrap_err()[0].contains("kelve-part/1"));
         assert!(drawing("not json").unwrap_err()[0].contains("isn't JSON"));
+    }
+
+    #[test]
+    fn a_drawing_that_came_out_too_big_says_so_plainly() {
+        assert_eq!(too_big(HAT), None);
+        let tall = part_text(|p| {
+            p["pixels"] = json!(["a", "a", "a", "a", "a", "a", "a"]);
+        });
+        assert_eq!(
+            too_big(&tall).as_deref(),
+            Some("it came out 7 rows tall, and a hat has 4 on kelve’s grid")
+        );
+        let wide = part_text(|p| {
+            p["slot"] = json!("eyes");
+            p["pixels"] = json!(["a".repeat(30)]);
+        });
+        let said = too_big(&wide).unwrap();
+        assert!(said.starts_with("it came out 30 pixels wide, and eyes have "));
+        let mut ghost: Value = serde_json::from_str(GHOST).unwrap();
+        ghost["layers"]["base"] = json!(vec!["a"; 30]);
+        assert_eq!(
+            too_big(&ghost.to_string()).as_deref(),
+            Some("it came out 30 rows tall, and kelve’s grid has 27")
+        );
+        // Wrong some other way: nothing the person can act on.
+        assert_eq!(too_big(&part_text(|p| p["at"] = json!([20, 0]))), None);
+        assert_eq!(too_big("not json"), None);
     }
 }

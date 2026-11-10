@@ -53,7 +53,7 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [key])
-  // Changing how your agent looks has a header of its own, with Cancel and Save.
+  // Changing how your agent looks has the corner to itself: the way back to Your agent, and Undo.
   if (route.screen === 'look') return <Customise example={example} />
   return (
     <div className="app">

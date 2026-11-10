@@ -8,7 +8,7 @@
 //   skills/new                  writing a new one
 //   skills/suggested/<id>       a skill kelve suggests
 //   agent                       your agent
-//   agent/look                  changing how it looks
+//   agent/look                  changing how it looks: a focus moment, back to your agent
 //   agent/score/new             your agent, the verified run's step open
 //   settings/<section>          settings: agent, account, checks, reading, privacy, about
 //   welcome                     meeting your agent, once its first part holds
@@ -95,9 +95,10 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
 
 /**
  * Whether a screen is a focus moment (board LoopHeader): doing one thing,
- * with no header, only "Home Esc" in the corner. The rest, where you look
- * around, have the header at the top, scrolling away with the page.
+ * with no header, only "Home Esc" in the corner, or "Your agent Esc" while
+ * changing how it looks. The rest, where you look around, have the header
+ * at the top, scrolling away with the page.
  */
 export function isFocus(route: Route): boolean {
-  return ['teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen)
+  return ['teach', 'question', 'change', 'handover', 'welcome', 'first-run', 'look'].includes(route.screen)
 }

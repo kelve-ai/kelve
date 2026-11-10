@@ -260,28 +260,40 @@ async fn your_agent_draws_what_you_ask_for_and_kelve_checks_it_first() {
     let shown = k.json("GET", "/api/character/drawings", None).await;
     assert_eq!(shown[0]["state"], "drawing");
 
-    // A part outside its slot goes back to the agent, with what to change.
-    let mut wide: Value = serde_json::from_str(HAT).unwrap();
+    // Three to choose from. One outside its slot sends the answer back to
+    // the agent, saying which, and what to change.
+    let hat: Value = serde_json::from_str(HAT).unwrap();
+    let named = |name: &str| {
+        let mut h = hat.clone();
+        h["name"] = json!(name);
+        h
+    };
+    let mut wide = named("Party hat, wide");
     wide["at"] = json!([20, 0]);
     let handed = agent::hand_in(
         &k.app,
         &common::caller(),
         job.job,
-        json!({ "drawing": wide }),
+        json!({ "drawings": [hat, wide, named("Party hat, tall")] }),
     )
     .await
     .unwrap();
     let HandedIn::No { why, put_aside } = handed else {
         panic!("a part outside its box was taken");
     };
-    assert!(why.contains("outside its slot's box"), "{why}");
+    assert!(
+        why.starts_with("In the second drawing: ") && why.contains("outside its slot's box"),
+        "{why}"
+    );
+    assert!(!why.contains("first drawing"), "{why}");
     assert!(!put_aside, "it gets another go");
-    // Its second go fits: kept, for the person to try on.
+    // Its second go still has one that doesn't fit: kelve keeps the two
+    // that do, for the person to try on. One as text reads the same.
     let handed = agent::hand_in(
         &k.app,
         &common::caller(),
         job.job,
-        json!({ "drawing": HAT }),
+        json!({ "drawings": [HAT, wide, named("Party hat, tall")] }),
     )
     .await
     .unwrap();
@@ -289,10 +301,19 @@ async fn your_agent_draws_what_you_ask_for_and_kelve_checks_it_first() {
     common::jobs(&k.app).await;
     let shown = k.json("GET", "/api/character/drawings", None).await;
     assert_eq!(shown[0]["state"], "done");
-    let key = shown[0]["made"].as_str().unwrap().to_string();
+    let keys: Vec<String> = serde_json::from_value(shown[0]["made"].clone()).unwrap();
+    assert_eq!(keys.len(), 2, "{}", shown[0]);
+    let key = keys[0].clone();
+    assert_eq!(keys[1], format!("{key}-2"));
+    // Home has one line for the ask, not one for each drawing.
+    let drew = kelve_server::your_agent::drawn_since(&k.app, 0);
+    assert_eq!(drew.len(), 1, "{drew:?}");
+    assert_eq!(drew[0].0, key);
+    assert_eq!(drew[0].1, "Party hat, two to choose from");
     let character = k.json("GET", "/api/character", None).await;
-    let made = &character["made"][0];
-    assert_eq!(made["key"], key.as_str());
+    let made = character["made"].as_array().unwrap();
+    assert_eq!(made.len(), 2);
+    let made = made.iter().find(|m| m["key"] == key.as_str()).unwrap();
     assert_eq!(made["name"], "Party hat");
     assert_eq!(made["slot"], "hat");
     assert_eq!(made["part"]["pixels"][3], "agggga");
@@ -305,7 +326,84 @@ async fn your_agent_draws_what_you_ask_for_and_kelve_checks_it_first() {
         .await;
     assert_eq!(worn["look"]["robot"]["parts"]["hat"], key.as_str());
 
-    // A drawing that never fits is dropped, and says why.
+    // Asked while wearing it, in words: the agent is given the hat as it
+    // drew it, to change. About anything else, it's given nothing.
+    let about = k
+        .json(
+            "POST",
+            "/api/character/draw",
+            Some(json!({ "asked": "make it taller", "about": key })),
+        )
+        .await;
+    assert_eq!(about["about"], key.as_str());
+    common::jobs(&k.app).await;
+    let job = agent::next(&k.app, &common::caller())
+        .await
+        .unwrap()
+        .expect("the change");
+    assert_eq!(job.about, "Drawing “Party hat” again: make it taller");
+    assert_eq!(job.material["about"]["format"], "kelve-part/1");
+    assert_eq!(job.material["about"]["name"], "Party hat");
+    assert_eq!(job.material["about"]["pixels"][3], "agggga");
+    // What it draws too tall, twice, is dropped, and says so plainly.
+    let mut tall = named("Party hat, taller");
+    tall["pixels"] = json!([
+        "..ww..", "..gg..", "..gg..", "..gg..", ".aaaa.", "agggga", "agggga"
+    ]);
+    for _ in 0..2 {
+        agent::hand_in(
+            &k.app,
+            &common::caller(),
+            job.job,
+            json!({ "drawings": [tall] }),
+        )
+        .await
+        .unwrap();
+    }
+    let shown = k.json("GET", "/api/character/drawings", None).await;
+    assert_eq!(shown[0]["asked"], "make it taller");
+    assert_eq!(shown[0]["state"], "failed");
+    assert_eq!(
+        shown[0]["tooBig"],
+        "it came out 7 rows tall, and a hat has 4 on kelve’s grid"
+    );
+    let gone = k
+        .json(
+            "POST",
+            "/api/character/draw",
+            Some(json!({ "asked": "a bow", "about": "made-gone" })),
+        )
+        .await;
+    assert_eq!(gone["about"], Value::Null);
+    common::jobs(&k.app).await;
+    let job = agent::next(&k.app, &common::caller())
+        .await
+        .unwrap()
+        .expect("the bow");
+    assert!(job.material.get("about").is_none(), "{}", job.material);
+    let handed = agent::hand_in(
+        &k.app,
+        &common::caller(),
+        job.job,
+        json!({ "drawings": [hat, hat, hat, hat] }),
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(&handed, HandedIn::No { why, .. } if why.contains("the most is 3")),
+        "{handed:?}"
+    );
+    agent::hand_in(
+        &k.app,
+        &common::caller(),
+        job.job,
+        json!({ "drawings": [hat] }),
+    )
+    .await
+    .unwrap();
+    common::jobs(&k.app).await;
+
+    // Drawings that never fit are dropped, and say why.
     k.json(
         "POST",
         "/api/character/draw",
@@ -322,7 +420,7 @@ async fn your_agent_draws_what_you_ask_for_and_kelve_checks_it_first() {
             &k.app,
             &common::caller(),
             job.job,
-            json!({ "drawing": { "format": "kelve-character/1", "name": "Cat" } }),
+            json!({ "drawings": [{ "format": "kelve-character/1", "name": "Cat" }] }),
         )
         .await
         .unwrap();
@@ -342,7 +440,97 @@ async fn your_agent_draws_what_you_ask_for_and_kelve_checks_it_first() {
         "{}",
         shown[0]
     );
+    assert_eq!(shown[0]["tooBig"], Value::Null);
     assert_eq!(shown[1]["state"], "done");
+}
+
+/// What an ask made was one key, or none, before there were three to choose
+/// from: settings kept then still read.
+#[tokio::test]
+async fn what_was_asked_before_there_were_three_still_reads() {
+    let asked: Vec<kelve_server::your_agent::Asked> = serde_json::from_value(json!([
+        { "id": "a", "asked": "a hat", "at": 1, "made": "made-a" },
+        { "id": "b", "asked": "a cat", "at": 2, "made": null },
+        { "id": "c", "asked": "a bow", "at": 3, "made": ["made-c", "made-c-2"], "about": "made-a" },
+    ]))
+    .unwrap();
+    assert_eq!(asked[0].made, vec!["made-a"]);
+    assert!(asked[1].made.is_empty());
+    assert_eq!(asked[2].made, vec!["made-c", "made-c-2"]);
+    assert_eq!(asked[2].about.as_deref(), Some("made-a"));
+}
+
+/// What kelve can score, on Your agent: every kind of work with a verified
+/// benchmark, those with no bank yet as coming, and starting a skill for
+/// one gives it a track.
+#[tokio::test]
+async fn your_agent_lists_what_kelve_can_score_and_starts_a_skill_for_one() {
+    let k = Kelve::new().await;
+    let page = k.json("GET", "/api/your-agent", None).await;
+    assert_eq!(
+        page["areas"],
+        json!([
+            { "work": "rust", "label": "Rust", "yours": false, "coming": false },
+            { "work": "python", "label": "Python", "yours": false, "coming": true },
+            { "work": "typescript", "label": "TypeScript", "yours": false, "coming": true },
+        ])
+    );
+    assert_eq!(page["tracks"], json!([]));
+    // One that's coming can't be started, nor one kelve doesn't score.
+    let (_, why) = k
+        .refused("POST", "/api/your-agent/areas", json!({ "work": "python" }))
+        .await;
+    assert!(why.contains("Python tasks are still coming"), "{why}");
+    let (_, why) = k
+        .refused("POST", "/api/your-agent/areas", json!({ "work": "go" }))
+        .await;
+    assert!(why.contains("Rust, Python and TypeScript"), "{why}");
+
+    let page = k
+        .json(
+            "POST",
+            "/api/your-agent/areas",
+            Some(json!({ "work": "rust" })),
+        )
+        .await;
+    assert_eq!(page["areas"][0]["yours"], true);
+    assert_eq!(page["tracks"][0]["skill"], "rust");
+    assert_eq!(page["tracks"][0]["work"], "rust");
+    assert_eq!(
+        page["tracks"][0]["line"],
+        "None hold yet. 3 for a verified score."
+    );
+    let written = std::fs::read_to_string(k.app.config.skills_dir.join("rust").join("SKILL.md"))
+        .expect("the skill, written");
+    assert!(written.contains("# Rust"), "{written}");
+    // Started again, theirs is left as it is.
+    std::fs::write(
+        k.app.config.skills_dir.join("rust").join("SKILL.md"),
+        format!(
+            "{written}\n## How you like it\n\n### Errors are one enum\n\nWith a message for each.\n"
+        ),
+    )
+    .unwrap();
+    k.json(
+        "POST",
+        "/api/your-agent/areas",
+        Some(json!({ "work": "rust" })),
+    )
+    .await;
+    let after =
+        std::fs::read_to_string(k.app.config.skills_dir.join("rust").join("SKILL.md")).unwrap();
+    assert!(after.contains("Errors are one enum"), "{after}");
+
+    // Only the person.
+    let (status, _, _) = k
+        .call(
+            "POST",
+            "/api/your-agent/areas",
+            Some(json!({ "work": "rust" })),
+            true,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

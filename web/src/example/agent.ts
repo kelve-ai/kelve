@@ -1,8 +1,8 @@
-// Sam's agent, as the example shows it with no server: its character, a
-// party hat it drew, what it knows, and its settings (boards LoopYourAgent,
-// Customise and Settings).
+// Sam's agent, as the example shows it with no server: its character, what
+// it drew for Sam, what it knows, and its settings (boards LoopYourAgent,
+// AgentEditorWardrobe and Settings).
 
-import type { AgentSettings, CharacterView, DrawingView, DrawnPart, FirstSkillView, SkillTrack, YourAgentView } from '../api/types'
+import type { AgentSettings, CharacterView, DrawingView, DrawnCharacter, DrawnPart, FirstSkillView, JobsSession, MadeView, ScoredArea, SkillTrack, YourAgentView } from '../api/types'
 
 const AT = '2026-11-02T10:00:00Z'
 
@@ -13,6 +13,56 @@ export const PARTY_HAT: DrawnPart = {
   colours: { a: 'light', g: '#f4c84a', w: '#ffffff' },
   pixels: ['..ww..', '..gg..', '.aaaa.', 'agggga'],
 }
+
+/** A part the agent drew, on kelve's grid. */
+const part = (name: string, slot: DrawnPart['slot'], at: [number, number], colours: Record<string, string>, pixels: string[], more: Partial<DrawnPart> = {}): DrawnPart => ({ name, slot, at, colours, pixels, ...more })
+
+const WIZARD = { a: '#6c4bd8', b: '#f4c84a', c: '#5236b4' }
+
+/** A crab, for Rust: a whole character the agent drew. */
+const CRAB: DrawnCharacter = {
+  name: 'Crab',
+  colours: { a: '#2b2f3a', b: '#ffffff', c: '#f2683c', d: '#ff8fab', e: '#d24f27', f: '#22304a' },
+  layers: {
+    legs: [...new Array<string>(22).fill(''), '....a.a.a......a.a.a', '...a.a.a........a.a.a', '...a.a.a........a.a.a', '..aa.aa.aa....aa.aa.aa'],
+    base: [
+      ...new Array<string>(7).fill(''),
+      '.......aa......aa', '......abba....abba', '......abba....abba', '.......aa......aa', '......aca......aca', '......aca......aca',
+      '....aaacaaaaaaaacaaa', '...acccccccccccccccca', '..acccccccccccccccccca', '..acccccccccccccccccca', '..acdccccccccccccccdca', '..accccccccaacccccccca',
+      '..acccccccccccccccccca', '...aceeeeeeeeeeeeeeca', '....aaccccccccccccaa', '......aaaaaaaaaaaa',
+    ],
+    eyes: [...new Array<string>(8).fill(''), '........f......f', '........f......f'],
+    shut: [...new Array<string>(8).fill(''), '.......cc......cc', '.......aa......aa'],
+    'arm-left-down': [...new Array<string>(15).fill(''), '.aa', 'acca', 'accca', 'ac.ca', 'aa.aa'],
+    'arm-left-up': [...new Array<string>(8).fill(''), 'aa.aa', 'ac.ca', 'accca', 'acca', '.acca', '..aca', '..aa'],
+    'arm-right-down': [...new Array<string>(15).fill(''), '.....................aa', '....................acca', '...................accca', '...................ac.ca', '...................aa.aa'],
+    'arm-right-up': [...new Array<string>(8).fill(''), '...................aa.aa', '...................ac.ca', '...................accca', '....................acca', '...................acca', '...................aca', '....................aa'],
+  },
+}
+
+const made = (key: string, drawn: DrawnPart | DrawnCharacter): MadeView =>
+  'slot' in drawn
+    ? { key, name: drawn.name, slot: drawn.slot, svg: '', at: AT, part: drawn, character: null }
+    : { key, name: drawn.name, slot: null, svg: '', at: AT, part: null, character: drawn }
+
+/** What Sam's agent drew, the newest first (board AgentEditorWardrobe). */
+const MADE: MadeView[] = [
+  made('made-wizard', part('Wizard hat', 'hat', [7, 0], WIZARD, ['....aa....', '...aaaa...', '..aabaaa..', 'cccccccccc'])),
+  made('made-top', part('Top hat', 'hat', [8, 0], { a: '#1d1c1a', b: 'light' }, ['.aaaaaa.', '.aaaaaa.', '.bbbbbb.', 'aaaaaaaa'])),
+  made('made-stars', part('Star eyes', 'eyes', [8, 7], { a: '#f4c84a' }, ['.a....a.', 'aaa..aaa', '.a....a.'], { shut: ['........', 'aaa..aaa', '........'] })),
+  made('made-teeth', part('Teeth', 'mouth', [9, 11], { a: '#ffffff' }, ['aaaaaa', 'a.aa.a'])),
+  made('made-badge', part('Crab badge', 'chest', [9, 18], { a: '#e2552c' }, ['a.aa.a', 'aaaaaa', '.a..a.'])),
+  made('made-flame', part('Flame', 'antenna', [10, 0], { a: '#2b2f3a', b: 'light' }, ['....', '....', '.aa.', '.aa.'], { light: ['.bb.', 'bbbb', '....', '....'] })),
+  made('made-crab', CRAB),
+  made('made-party', PARTY_HAT),
+]
+
+/** Three wizard hats, new: what an ask brings back. */
+const NEW: MadeView[] = [
+  made('made-ask', part('Wizard hat, bent', 'hat', [7, 0], WIZARD, ['......aa..', '...aaaaa..', '..aaaaba..', 'cccccccccc'])),
+  made('made-ask-2', part('Wizard hat, stars', 'hat', [6, 0], WIZARD, ['.....aa.....', '....aaba....', '...abaaaa...', 'cccccccccccc'])),
+  made('made-ask-3', part('Wizard hat, moon', 'hat', [6, 0], WIZARD, ['.....aa.....', '....aaaa....', '...aabbaa...', 'cccccccccccc'])),
+]
 
 export const EXAMPLE_CHARACTER: CharacterView = {
   name: 'Sam’s agent',
@@ -26,7 +76,7 @@ export const EXAMPLE_CHARACTER: CharacterView = {
     background: '#e3f2f9',
   },
   svg: '',
-  made: [{ key: 'made-party', name: 'Party hat', slot: 'hat', svg: '', at: AT, part: PARTY_HAT, character: null }],
+  made: MADE,
 }
 
 /** A square for each part, by letter: w works, f failed, c checking, z no difference, n not checked. */
@@ -49,9 +99,17 @@ function track(skill: string, title: string, holds: number, scored = false, work
   return { skill, title, work, holds, needs: 3, ready: !!work && holds >= 3, scored, score: scored ? '+15%' : null, line }
 }
 
+/** What kelve can score: Rust, with a bank today, and two that are coming. */
+const areas = (rust: boolean): ScoredArea[] => [
+  { work: 'rust', label: 'Rust', yours: rust, coming: false },
+  { work: 'python', label: 'Python', yours: false, coming: true },
+  { work: 'typescript', label: 'TypeScript', yours: false, coming: true },
+]
+
 export const EXAMPLE_AGENT: YourAgentView = {
   character: EXAMPLE_CHARACTER,
   tracks: [track('rust', 'Rust', 3, true), track('sql', 'SQL', 3, true), track('python', 'Python', 1)],
+  areas: areas(true),
   person: 'Sam',
   knows: [
     { name: 'everywhere', title: 'Everywhere', kind: 'like', parts: parts('wwwwwzn') },
@@ -84,10 +142,41 @@ export const EXAMPLE_SETTINGS: AgentSettings = {
   checkRunsCant: null,
 }
 
-export const EXAMPLE_DRAWINGS: DrawingView[] = [
-  { id: 'd2', asked: 'a cat with a bell', state: 'waiting', made: null, why: null, at: AT },
-  { id: 'd1', asked: 'a party hat', state: 'done', made: 'made-party', why: null, at: AT },
-]
+const drawing = (id: string, asked: string, state: DrawingView['state'], more: Partial<DrawingView> = {}): DrawingView => ({ id, asked, state, made: [], about: null, why: null, tooBig: null, at: AT, ...more })
+
+/** The drawings Sam asked for before: all done, nothing going. */
+const DRAWN: DrawingView[] = [drawing('d1', 'a party hat', 'done', { made: ['made-party'] })]
+
+/**
+ * Changing how it looks, in each of the board's states (AgentEditorWardrobe),
+ * by the example's `as`: what Sam's agent made, the drawings asked for, and
+ * whether a jobs session is on.
+ */
+export function exampleLook(as: string | null): { character: CharacterView; drawings: DrawingView[]; session: JobsSession | null } {
+  const on: JobsSession = { active: true, agent: 'claude-code', model: 'Opus 5.5', folder: 'kelve', since: AT, lastSeen: AT, now: null, today: [], checkSignIn: false, waiting: 0, waits: null, checking: null }
+  const named: CharacterView = { ...EXAMPLE_CHARACTER, name: 'Ferris', named: true }
+  switch (as) {
+    case 'waiting':
+      return { character: named, drawings: [drawing('d2', 'a wizard hat', 'waiting'), ...DRAWN], session: on }
+    case 'no-session':
+      return { character: named, drawings: [drawing('d2', 'a wizard hat', 'waiting'), ...DRAWN], session: null }
+    case 'drawing':
+      return { character: named, drawings: [drawing('d2', 'a wizard hat', 'drawing'), ...DRAWN], session: on }
+    case 'arrived':
+      return { character: { ...named, made: [...NEW, ...MADE] }, drawings: [drawing('d2', 'a wizard hat', 'done', { made: NEW.map((m) => m.key) }), ...DRAWN], session: on }
+    case 'didnt-fit':
+      return {
+        character: named,
+        drawings: [drawing('d2', 'make it much taller', 'failed', { about: 'made-wizard', why: 'In the first drawing: pixels has 7 rows, and the most is 4.', tooBig: 'it came out 7 rows tall, and a hat has 4 on kelve’s grid' }), ...DRAWN],
+        session: on,
+      }
+    case 'didnt-fit-plain':
+      return { character: named, drawings: [drawing('d2', 'a dragon', 'failed', { why: 'In the first drawing: The character has no “shut” layer.' }), ...DRAWN], session: on }
+    default:
+      // What was asked before has been looked at: the line is free.
+      return { character: named, drawings: [], session: on }
+  }
+}
 
 /** Sam's agent as Your agent shows it in each of the board's states (LoopYourAgent), by the example's `as`. */
 export function exampleAgent(as: string | null): YourAgentView {
@@ -95,6 +184,8 @@ export function exampleAgent(as: string | null): YourAgentView {
   switch (as) {
     case 'new':
       return { ...EXAMPLE_AGENT, character: EXAMPLE_CHARACTER, tracks: [track('rust', 'Rust', 0)] }
+    case 'areas':
+      return { ...EXAMPLE_AGENT, character: named, tracks: [track('sql', 'SQL', 1, false, null)], areas: areas(false) }
     case 'one-holds':
       return { ...EXAMPLE_AGENT, character: named, tracks: [track('rust', 'Rust', 1), track('sql', 'SQL', 1)] }
     case 'three-hold':

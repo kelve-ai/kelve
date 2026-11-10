@@ -3,6 +3,7 @@ import type { CharacterView } from "./CharacterView";
 import type { FirstSkillView } from "./FirstSkillView";
 import type { FollowedPart } from "./FollowedPart";
 import type { KnowsRow } from "./KnowsRow";
+import type { ScoredArea } from "./ScoredArea";
 import type { SkillTrack } from "./SkillTrack";
 
 /**
@@ -14,6 +15,11 @@ export type YourAgentView = { character: CharacterView,
  * with a track first, the closest to a score first.
  */
 tracks: Array<SkillTrack>, 
+/**
+ * What kelve can score: every kind of work with a verified benchmark,
+ * in the order kelve lists them.
+ */
+areas: Array<ScoredArea>, 
 /**
  * The person's first name, as their git config has it: the address
  * their agent's page is offered at, `kelve.ai/@nathan`.

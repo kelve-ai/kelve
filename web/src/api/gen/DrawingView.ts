@@ -7,10 +7,19 @@ import type { Timestamp } from "./Timestamp";
  */
 export type DrawingView = { id: string, asked: string, state: DrawingState, 
 /**
- * What it made, by its key, once it's done.
+ * What it made, by key, once it's done: up to three to choose from.
  */
-made: string | null, 
+made: Array<string>, 
 /**
- * Why it failed, in the agent's last try.
+ * What the agent drew before that it was about, by key, if anything.
  */
-why: string | null, at: Timestamp, };
+about: string | null, 
+/**
+ * Why it failed, in the agent's last try, as the agent was told.
+ */
+why: string | null, 
+/**
+ * Why it failed, for the person, when it came out too big: "it came
+ * out 7 rows tall, and a hat has 4 on kelve’s grid".
+ */
+tooBig: string | null, at: Timestamp, };

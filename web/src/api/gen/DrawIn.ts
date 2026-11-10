@@ -7,4 +7,9 @@ export type DrawIn = {
 /**
  * What to draw, in the person's words: "a party hat".
  */
-asked: string, };
+asked: string, 
+/**
+ * Something the agent drew that this may be a change to, by its key:
+ * what the person just put on.
+ */
+about?: string, };

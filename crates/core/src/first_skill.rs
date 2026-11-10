@@ -16,6 +16,16 @@ pub const ENOUGH_WORKING: u32 = 3;
 /// always one of these, and only these have a track to a score.
 pub const VERIFIED: [WorkKind; 3] = [WorkKind::Rust, WorkKind::Python, WorkKind::TypeScript];
 
+/// The ones among [`VERIFIED`] kelve.ai has a bank of tasks for today, as
+/// its offer lists them: Rust. Python and TypeScript are coming: Your
+/// agent lists them, but starts no skill for them until their banks are.
+pub const BANKED: [WorkKind; 1] = [WorkKind::Rust];
+
+/// Whether kelve.ai has a bank of tasks for a kind of work today.
+pub fn has_bank(work: WorkKind) -> bool {
+    BANKED.contains(&work)
+}
+
 /// How many parts must hold in a skill for a verified score: the gate to
 /// one (research/round-two-2026-11-09.md, 4).
 pub const HOLDS_FOR_SCORE: u32 = 3;
@@ -141,6 +151,10 @@ mod tests {
         assert!(!has_tasks(WorkKind::Docs));
         assert_eq!(verified_said(true), "Rust, Python or TypeScript");
         assert_eq!(verified_said(false), "Rust, Python and TypeScript");
+        // Every bank is for a kind on the list; the rest of the list is coming.
+        assert!(BANKED.iter().all(|w| has_tasks(*w)));
+        assert!(has_bank(WorkKind::Rust));
+        assert!(!has_bank(WorkKind::Python));
     }
 
     fn at(f: Facts) -> PathStage {

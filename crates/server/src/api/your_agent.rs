@@ -1,12 +1,14 @@
 //! Your agent, for the person signed in on this browser: its character and
-//! name, the drawings they asked it for, the Your agent page, and the
-//! settings for it and for skill checks (`crate::your_agent`).
+//! name, the drawings they asked it for, the Your agent page, starting a
+//! skill for a kind of work kelve can score, and the settings for it and
+//! for skill checks (`crate::your_agent`).
 
 use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use kelve_core::views::{
-    AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, DrawIn, DrawingView, YourAgentView,
+    AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, DrawIn, DrawingView, StartAreaIn,
+    YourAgentView,
 };
 
 use crate::auth::Me;
@@ -20,6 +22,7 @@ pub fn router() -> Router<Shared> {
         .route("/character/draw", post(draw))
         .route("/character/drawings", get(drawings))
         .route("/your-agent", get(page))
+        .route("/your-agent/areas", post(start_area))
         .route("/settings/agent", get(settings).post(set_settings))
 }
 
@@ -49,6 +52,14 @@ async fn drawings(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<Draw
 
 async fn page(State(app): State<Shared>, _me: Me) -> ApiResult<Json<YourAgentView>> {
     Ok(Json(your_agent::page(&app).await?))
+}
+
+async fn start_area(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(start): Json<StartAreaIn>,
+) -> ApiResult<Json<YourAgentView>> {
+    Ok(Json(your_agent::start_area(&app, start).await?))
 }
 
 async fn settings(State(app): State<Shared>, _me: Me) -> ApiResult<Json<AgentSettings>> {
