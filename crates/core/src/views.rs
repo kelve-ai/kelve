@@ -1491,7 +1491,8 @@ pub enum HomeAskKind {
     Stalled,
     /// A skill has questions to teach from: "Teach Rust", opening go deeper.
     Teach,
-    /// A part held: better with it than without.
+    /// A part changes what the agent does: it did it with the part, and
+    /// not without.
     Held,
     /// A part changed nothing: the agent already does it.
     Flat,
@@ -1513,7 +1514,7 @@ pub struct HomeNext {
     /// What it is: opening it marks it seen, and a new one has a new id.
     pub id: String,
     pub kind: HomeAskKind,
-    /// "Your walkdir part held: better in 3 of 4".
+    /// "Changes what your agent does": a verdict in its own words.
     pub title: String,
     /// One sentence: "With it, your agent walked folders with walkdir…".
     pub sub: String,

@@ -67,7 +67,7 @@ export function exampleHome(as: string | null): HomeView {
       return { ...base, next: null }
     case 'three':
       return {
-        ...base, track: track(3), days: today(CACHE, HELD),
+        ...base, track: track(3), days: today(HELD, CACHE),
         next: next('ready:rust:3', 'ready', '3 Rust parts hold', 'Your agent can get a verified score.', 'Open the score in Your agent', 'agent'),
       }
     case 'score':

@@ -54,7 +54,7 @@ export function Welcome({ example }: { example?: boolean }) {
       }}
     >
       <h1>Meet your agent</h1>
-      <p className="meet-lede">Its first part held, so it works your way now. Give it a look and a name, if you like.</p>
+      <p className="meet-lede">Its first part changed what it does, so it works your way now. Give it a look and a name, if you like.</p>
       <div className="meet-looks" role="radiogroup" aria-label="How it looks">
         {STARTS.map((s) => {
           const on = s.key === chosen

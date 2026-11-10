@@ -13,7 +13,7 @@ export type HomeNext = {
  */
 id: string, kind: HomeAskKind, 
 /**
- * "Your walkdir part held: better in 3 of 4".
+ * "Changes what your agent does": a verdict in its own words.
  */
 title: string, 
 /**

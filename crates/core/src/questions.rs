@@ -334,7 +334,7 @@ pub fn of_part(body: &str, skill: &str) -> Option<(Reason, String)> {
     if crate::md::words(body) < LEAST_WORDS {
         return Some((
             Reason::Short,
-            "When does it apply? A part that says when, and why, usually holds.".into(),
+            "When does it apply? A part that says when, and why, usually changes what your agent does.".into(),
         ));
     }
     let code = WorkKind::of(skill).is_some_and(|k| {
@@ -346,7 +346,7 @@ pub fn of_part(body: &str, skill: &str) -> Option<(Reason, String)> {
     if code && !body.contains('`') {
         return Some((
             Reason::Example,
-            "What does it look like in code? A part with an example of what to do usually holds."
+            "What does it look like in code? A part with an example of what to do usually changes what your agent does."
                 .into(),
         ));
     }

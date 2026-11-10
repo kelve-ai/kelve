@@ -110,7 +110,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
   if (as?.startsWith('first')) {
     const first = { ...walk, debrief: 1 }
     if (as === 'first-answered' || as === 'first-checking' || as === 'first-sign-in') {
-      return { page: page(first), answered: [{ q: first, part: answeredIn(first, own, as === 'first-checking' ? 1 : 0), taken: false }], phase: 'more', answer: null }
+      return { page: page(first), answered: [{ q: first, part: as === 'first-checking' ? answeredIn(first, own, 1) : { ...answeredIn(first, own), check: 'waiting', progress: null }, taken: false }], phase: 'more', answer: null }
     }
     return { page: page(first), answered: [], phase: 'asking', answer: null }
   }
@@ -142,7 +142,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
     case 'asked':
     case 'asked-draft': {
       const short = 'Use `walkdir`.'
-      const question = 'When does it apply? A part that says when, and why, usually holds.'
+      const question = 'When does it apply? A part that says when, and why, usually changes what your agent does.'
       const ask: PartAskView = as === 'asked'
         ? { id: 3, question, draft: null, drafting: true }
         : { id: 3, question, draft: 'When a walk goes more than one level down. For one level, `read_dir` is fine.', drafting: false }

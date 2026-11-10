@@ -405,7 +405,7 @@ async fn kelve_asks_one_question_under_a_part_its_checks_find_wanting() {
     let ask = part.ask.expect("one question under it");
     assert_eq!(
         ask.question,
-        "When does it apply? A part that says when, and why, usually holds."
+        "When does it apply? A part that says when, and why, usually changes what your agent does."
     );
     assert!(ask.draft.is_none());
     assert!(part.held.is_none());

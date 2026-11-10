@@ -10,7 +10,7 @@
 // time. Never a list, and never a count. The header steps aside: one quiet
 // way back, Home, Esc, in the corner.
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Extension } from '@codemirror/state'
 import { post } from '../api/client'
 import type { AnsweredView, DebriefChangeView, PartAskView, QuestionPage, QuestionView } from '../api/types'
@@ -57,6 +57,13 @@ function fromLine(q: QuestionView): ReactNode {
   if (q.recurs > 1) return <>from a choice I make often: in {q.recurs} past tasks.</>
   if (q.from === 'corrected') return <>from what you corrected{q.project ? <> in <b>{q.project}</b></> : null} {dayOf(q.at)}.</>
   return <>from {daysWork(q.at)} work on <b>{q.work}</b>.</>
+}
+
+/** A line with `code` in it, as an agent may write its question: the code as code, never its backticks. */
+function Coded({ text }: { text: string }) {
+  const bits = text.split('`')
+  if (bits.length % 2 === 0) return <>{text}</>
+  return <>{bits.map((b, i) => (i % 2 ? <code key={i}>{b}</code> : <Fragment key={i}>{b}</Fragment>))}</>
 }
 
 /** Where one more came from, beside its pile's name. */
@@ -269,7 +276,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
     setBusy(true)
     try {
       const part = local
-        ? answeredIn(current.q, text, 0, text.trim().split(/\s+/).length >= 6 ? null : { id: 3, question: 'When does it apply? A part that says when, and why, usually holds.', draft: null, drafting: true })
+        ? answeredIn(current.q, text, 0, text.trim().split(/\s+/).length >= 6 ? null : { id: 3, question: 'When does it apply? A part that says when, and why, usually changes what your agent does.', draft: null, drafting: true })
         : await post<AnsweredView>('/api/teach/answer', { debrief: current.q.debrief, key: current.q.key, answer: text })
       setEntries((es) => es.map((e, i) => (i === es.length - 1 ? { ...e, part, taken } : e)))
       setSettled(part.key)
@@ -477,7 +484,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                   </>
                 ) : last && phase === 'asking' ? (
                   <>
-                    <h1 className="qp-qq">{e.q.question}</h1>
+                    <h1 className="qp-qq"><Coded text={e.q.question} /></h1>
                     <Answer
                       key={`${e.q.debrief}:${e.q.key}`}
                       draft={e.q.draft || null}
