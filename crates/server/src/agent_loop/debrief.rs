@@ -7,11 +7,14 @@
 //! one branch of a repository, from any session or worktree, within a
 //! working day, has one debrief till the person sends it: more brings it up
 //! to date when there's something new to teach, and is only covered by it
-//! when there isn't. After it's sent, what's new goes after it, as "Since
-//! you read it", only when it has something to teach. The agent's debrief
-//! is checked against what's new in the change as it was handed over
-//! (`core::debrief::read`): one that fails goes back to it once, with what
-//! to fix, then home says it failed, with Ask it again.
+//! when there isn't. More is the branch handed over again, as a worktree
+//! is, or one commit, or what isn't committed, that changes a file the work
+//! changed: one that changes only other files is a piece of work of its
+//! own, with its own debrief, or none. After it's sent, what's new goes
+//! after it, as "Since you read it", only when it has something to teach.
+//! The agent's debrief is checked against what's new in the change as it
+//! was handed over (`core::debrief::read`): one that fails goes back to it
+//! once, with what to fix, then home says it failed, with Ask it again.
 
 use std::path::Path;
 
@@ -21,6 +24,7 @@ use kelve_core::due::{self, DebriefsWhen};
 use kelve_core::fence::{fence, fence_with};
 use kelve_core::skills::WorkKind;
 use kelve_core::skills::work::kind_of;
+use kelve_engine::git::Which;
 use kelve_store::checks::NewTask;
 use kelve_store::handovers::{self, HandedFile, Handover, NewPart};
 use kelve_store::{agent_loop as store, asks, debriefs};
@@ -570,12 +574,20 @@ pub async fn on_handover(
                 .unwrap_or_default()
         }
     };
+    // A branch handed over whole is its branch's work going on. One commit,
+    // or only what isn't committed, is more of that work only when it
+    // changes a file the work changed: else it's a piece of work of its own.
+    let shares = match crate::reader::which(&h.change) {
+        Some(Which::Commit(_) | Which::Uncommitted) => Some(handover),
+        Some(Which::Since(_) | Which::Against(_)) | None => None,
+    };
     let work = store::Work {
         root: &h.root,
         repo: &repo,
         branch: &branch,
         session: &h.session,
         since: kelve_store::now() - WORKING_DAY,
+        shares,
     };
     let (open_one, sent_one, all, others, said_before) = {
         let mut conn = app.db.acquire().await?;
