@@ -4,18 +4,22 @@
 //! person's settings: there's no table for it.
 //!
 //! The person asks their agent to draw something with the `draw` job: kelve
-//! keeps what they asked, queues `v2jobs::DRAW`, and that job asks the agent,
-//! with what they asked fenced and the colours they chose. kelve checks the
-//! drawing (`core::character`) as it's handed in; one that doesn't fit goes
-//! back to the agent once, with what to change, then is dropped. One that
-//! fits is kept, for the person to try on.
+//! keeps what they asked, queues `v2jobs::DRAW`, and that job asks the agent
+//! for three to choose from, with what they asked fenced, the colours they
+//! chose, and, when they asked while wearing something it drew, that
+//! drawing, which what they asked may be a change to. kelve checks each
+//! drawing (`core::character`) as they're handed in; an answer with one
+//! that doesn't fit goes back to the agent once, with what to change, and
+//! after that kelve keeps those that fit, for the person to try on. With
+//! none that fits, the ask is dropped, and says why.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::{Datelike, Duration, TimeZone, Utc};
 use kelve_core::character::{
-    self as core, Character, Drawing, Look, MOST_NAME, Move, Part, default_name, name_problem,
+    self as core, CHARACTER_FORMAT, Character, Drawing, Look, MOST_DRAWINGS, MOST_NAME, Move,
+    PART_FORMAT, Part, default_name, name_problem,
 };
 use kelve_core::first_skill;
 use kelve_core::hook::Agent;
@@ -26,8 +30,8 @@ use kelve_core::skills::{SkillKind, WorkKind};
 use kelve_core::time::Timestamp;
 use kelve_core::views::{
     AgentSettings, AgentSettingsIn, CharacterIn, CharacterView, ConnectedAgent, DrawIn,
-    DrawingState, DrawingView, FirstSkillView, KnowsRow, MadeView, PartCheck, ServerEvent,
-    SkillTrack, YourAgentView,
+    DrawingState, DrawingView, FirstSkillView, KnowsRow, MadeView, PartCheck, ScoredArea,
+    ServerEvent, SkillTrack, StartAreaIn, YourAgentView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -38,10 +42,11 @@ use crate::pipeline::{self, Then};
 use crate::state::Shared;
 use crate::v2jobs;
 
-/// The most parts and characters kept from what the agent drew, and the most
-/// drawings asked for that are remembered: the oldest go first.
-const MOST_MADE: usize = 40;
+/// The most drawings asked for that are remembered, and the most parts and
+/// characters kept from what the agent drew, three an ask: the oldest go
+/// first.
 const MOST_ASKED: usize = 20;
+const MOST_MADE: usize = MOST_ASKED * MOST_DRAWINGS;
 /// The longest thing to ask the agent to draw, in characters.
 const MOST_ASKED_CHARS: usize = 200;
 
@@ -88,8 +93,33 @@ pub struct Asked {
     /// What they asked, secrets stripped.
     pub asked: String,
     pub at: i64,
-    /// What it made, by key, once it's kept.
-    pub made: Option<String>,
+    /// What it made, by key, once it's kept: up to three to choose from.
+    /// Before there were three, one key or none.
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub made: Vec<String>,
+    /// What the agent drew before that the person wore as they asked, by
+    /// key: what they asked may be a change to it.
+    #[serde(default)]
+    pub about: Option<String>,
+    /// Why nothing it drew fitted, for the person, when it came out too
+    /// big (`core::too_big`).
+    #[serde(default)]
+    pub too_big: Option<String>,
+}
+
+/// What an ask made, as it's kept now, a list of keys, or as it was kept
+/// before, one key or none.
+fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Made {
+        Many(Vec<String>),
+        One(Option<String>),
+    }
+    Ok(match Made::deserialize(d)? {
+        Made::Many(keys) => keys,
+        Made::One(key) => key.into_iter().collect(),
+    })
 }
 
 impl Kept {
@@ -155,7 +185,9 @@ async fn change<T>(app: &Shared, f: impl FnOnce(&mut Kept) -> ApiResult<T>) -> A
 }
 
 /// What the agent drew since `since` (ms), for home's timeline: its key,
-/// its name, whether it's a whole character, and when it was kept.
+/// its name, whether it's a whole character, and when it was kept. An ask
+/// that brought several to choose from is one line, not one each: named
+/// for what they are, with how many, "Wizard hat, three to choose from".
 pub fn drawn_since(app: &Shared, since: i64) -> Vec<(String, String, bool, i64)> {
     let k = Kept::of(&app.settings());
     let parts = k
@@ -166,7 +198,34 @@ pub fn drawn_since(app: &Shared, since: i64) -> Vec<(String, String, bool, i64)>
         .characters
         .iter()
         .map(|(key, m)| (key.clone(), m.character.name.clone(), true, m.at));
-    parts.chain(characters).filter(|d| d.3 >= since).collect()
+    // By the ask each came from, whose key the first has, in the order drawn.
+    let mut asks: BTreeMap<String, Vec<(String, String, bool, i64)>> = BTreeMap::new();
+    for d in parts.chain(characters).filter(|d| d.3 >= since) {
+        asks.entry(ask_of(&d.0).to_string()).or_default().push(d);
+    }
+    asks.into_values()
+        .filter_map(|mut drawn| {
+            drawn.sort_by(|a, b| a.0.cmp(&b.0));
+            let n = drawn.len();
+            let (key, name, whole, at) = drawn.into_iter().next()?;
+            let what = name.split(',').next().unwrap_or(&name).trim().to_string();
+            Some(match n {
+                1 => (key, name, whole, at),
+                2 => (key, format!("{what}, two to choose from"), whole, at),
+                3 => (key, format!("{what}, three to choose from"), whole, at),
+                n => (key, format!("{what}, {n} to choose from"), whole, at),
+            })
+        })
+        .collect()
+}
+
+/// The key of the first drawing of the ask a drawing came from: `made-<id>`
+/// for `made-<id>` itself, and for `made-<id>-2` and `made-<id>-3`.
+fn ask_of(key: &str) -> &str {
+    match key.match_indices('-').nth(1) {
+        Some((at, _)) => &key[..at],
+        None => key,
+    }
 }
 
 /// What the person's agent drew, as `core::character` reads it: for its page.
@@ -368,15 +427,22 @@ pub async fn draw(app: &Shared, asked: DrawIn) -> ApiResult<DrawingView> {
         )));
     }
     let id = crate::crypto::install_id()[..12].to_string();
-    let asked = Asked {
+    let mut asked = Asked {
         id: id.clone(),
         asked: text,
         at: kelve_store::now(),
-        made: None,
+        made: Vec::new(),
+        about: asked.about,
+        too_big: None,
     };
-    let kept = asked.clone();
+    let kept = &mut asked;
     change(app, move |k| {
-        k.asked.push(kept);
+        // Only about something the agent drew that's still kept.
+        kept.about = kept
+            .about
+            .take()
+            .filter(|key| k.parts.contains_key(key) || k.characters.contains_key(key));
+        k.asked.push(kept.clone());
         // The oldest go first, finished or not.
         let over = k.asked.len().saturating_sub(MOST_ASKED);
         k.asked.drain(..over);
@@ -388,8 +454,10 @@ pub async fn draw(app: &Shared, asked: DrawIn) -> ApiResult<DrawingView> {
         id,
         asked: asked.asked,
         state: DrawingState::Waiting,
-        made: None,
+        made: Vec::new(),
+        about: asked.about,
         why: None,
+        too_big: None,
         at: timestamp(asked.at),
     })
 }
@@ -402,9 +470,9 @@ pub async fn drawings(app: &Shared) -> ApiResult<Vec<DrawingView>> {
     kelve_store::asks::let_go_of_lapsed(&mut conn).await?;
     let mut out = Vec::new();
     for asked in kept.asked.iter().rev() {
-        let (state, why) = match &asked.made {
-            Some(_) => (DrawingState::Done, None),
-            None => match kelve_store::asks::by_key(&mut conn, &ask_key(&asked.id)).await? {
+        let (state, why) = match asked.made.is_empty() {
+            false => (DrawingState::Done, None),
+            true => match kelve_store::asks::by_key(&mut conn, &ask_key(&asked.id)).await? {
                 None => (DrawingState::Waiting, None),
                 Some(a) => match a.state.as_str() {
                     "waiting" => (DrawingState::Waiting, None),
@@ -417,8 +485,12 @@ pub async fn drawings(app: &Shared) -> ApiResult<Vec<DrawingView>> {
         out.push(DrawingView {
             id: asked.id.clone(),
             asked: asked.asked.clone(),
+            too_big: (state == DrawingState::Failed)
+                .then(|| asked.too_big.clone())
+                .flatten(),
             state,
             made: asked.made.clone(),
+            about: asked.about.clone(),
             why,
             at: timestamp(asked.at),
         });
@@ -426,38 +498,118 @@ pub async fn drawings(app: &Shared) -> ApiResult<Vec<DrawingView>> {
     Ok(out)
 }
 
-/// The shape a drawing's answer takes.
+/// The shape a drawing job's answer takes: up to three to choose from.
 fn schema() -> Value {
     json!({
         "type": "object",
-        "required": ["drawing"],
+        "required": ["drawings"],
         "properties": {
-            "drawing": {
-                "type": "object",
-                "description": "One JSON object: a part (kelve-part/1) or a whole character (kelve-character/1)."
+            "drawings": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": MOST_DRAWINGS,
+                "description": "Three ways of drawing what was asked, to choose from.",
+                "items": {
+                    "type": "object",
+                    "description": "One JSON object: a part (kelve-part/1) or a whole character (kelve-character/1)."
+                }
             }
         }
     })
 }
 
-/// What the agent drew, as text to read, from its answer: an object, or the
-/// same as a string of JSON.
-fn drawn_text(value: &Value) -> Option<String> {
-    match value.get("drawing")? {
-        Value::String(s) => Some(s.clone()),
-        v @ Value::Object(_) => Some(v.to_string()),
-        _ => None,
+/// What the agent drew, each as text to read, from its answer: objects, or
+/// the same as strings of JSON.
+fn drawn_texts(value: &Value) -> Option<Vec<String>> {
+    value
+        .get("drawings")?
+        .as_array()?
+        .iter()
+        .map(|d| match d {
+            Value::String(s) => Some(s.clone()),
+            v @ Value::Object(_) => Some(v.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The drawings in an answer that fit, in the order given.
+fn fitting(value: &Value) -> Vec<Drawing> {
+    drawn_texts(value)
+        .unwrap_or_default()
+        .iter()
+        .take(MOST_DRAWINGS)
+        .filter_map(|t| core::drawing(t).ok())
+        .collect()
+}
+
+/// Whether an answer to a `draw` job is drawings kelve can keep: why not.
+/// A first answer goes back for any drawing that doesn't fit, with what to
+/// change in each; after that (`tries`), kelve keeps those that fit, and
+/// turns away only an answer with none.
+pub fn shape(value: &Value, tries: i64) -> Result<(), String> {
+    let texts = drawn_texts(value).filter(|t| !t.is_empty()).ok_or_else(|| {
+        "Answer with drawings: a list of up to three JSON objects, each a part or a whole character.".to_string()
+    })?;
+    if texts.len() > MOST_DRAWINGS {
+        return Err(format!(
+            "There are {} drawings, and the most is {MOST_DRAWINGS}. Give your best three.",
+            texts.len()
+        ));
+    }
+    const WHICH: [&str; MOST_DRAWINGS] = ["first", "second", "third"];
+    let wrong: Vec<String> = texts
+        .iter()
+        .zip(WHICH)
+        .filter_map(|(t, which)| {
+            let problems = core::drawing(t).err()?;
+            Some(format!("In the {which} drawing: {}", problems.join(" ")))
+        })
+        .collect();
+    if wrong.is_empty() || (tries > 0 && wrong.len() < texts.len()) {
+        Ok(())
+    } else {
+        Err(wrong.join(" "))
     }
 }
 
-/// Whether an answer to a `draw` job is a drawing kelve can keep: why not.
-pub fn shape(value: &Value) -> Result<(), String> {
-    let text = drawn_text(value).ok_or_else(|| {
-        "Answer with drawing: one JSON object, a part or a whole character.".to_string()
-    })?;
-    core::drawing(&text)
-        .map(|_| ())
-        .map_err(|problems| problems.join(" "))
+/// An ask's drawings were turned away for good: keeps why for the person,
+/// when it's that one came out too big (`core::too_big`). `payload` is the
+/// job's own, and `value` the answer turned away.
+pub async fn didnt_fit(app: &Shared, payload: &Value, value: &Value) {
+    let Some(id) = payload["id"].as_str() else {
+        return;
+    };
+    let Some(said) = drawn_texts(value)
+        .unwrap_or_default()
+        .iter()
+        .find_map(|t| core::too_big(t))
+    else {
+        return;
+    };
+    let kept = change(app, |k| {
+        if let Some(a) = k.asked.iter_mut().find(|a| a.id == id) {
+            a.too_big = Some(said);
+        }
+        Ok(())
+    })
+    .await;
+    if let Err(e) = kept {
+        tracing::warn!(error = ?e, "couldn't keep why a drawing didn't fit");
+    }
+}
+
+/// Something the agent drew, as it drew it, in its format: what a later
+/// ask about it is given.
+fn as_drawn(kept: &Kept, key: &str) -> Option<Value> {
+    let (format, drawn) = match (kept.parts.get(key), kept.characters.get(key)) {
+        (Some(m), _) => (PART_FORMAT, serde_json::to_value(&m.part).ok()?),
+        (None, Some(m)) => (CHARACTER_FORMAT, serde_json::to_value(&m.character).ok()?),
+        (None, None) => return None,
+    };
+    let mut object = json!({ "format": format });
+    object.as_object_mut()?.extend(drawn.as_object()?.clone());
+    Some(object)
 }
 
 /// The `v2.draw` job: asks the agent to draw what the person asked for, and
@@ -468,17 +620,29 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     let Some(asked) = kept.asked.iter().find(|a| a.id == id).cloned() else {
         return Ok(Then::Done);
     };
-    if asked.made.is_some() {
+    if !asked.made.is_empty() {
         return Ok(Then::Done);
     }
     let c = &kept.look.robot.colours;
-    let material = json!({
+    let mut material = json!({
         "asked": kelve_core::fence::fence("asked", &asked.asked),
         "colours": { "body": c.body, "light": c.light, "screen": c.screen, "eyes": c.eyes },
     });
+    // What they wore as they asked, as the agent drew it: kelve's own
+    // copy, checked when it was kept.
+    let mut said = format!("Drawing {}", kelve_core::text::clip(&asked.asked, 80));
+    if let Some(about) = asked.about.as_deref().and_then(|key| as_drawn(&kept, key)) {
+        if let Some(name) = about["name"].as_str() {
+            said = format!(
+                "Drawing “{name}” again: {}",
+                kelve_core::text::clip(&asked.asked, 60)
+            );
+        }
+        material["about"] = about;
+    }
     let ask = Ask {
         kind: DRAW,
-        about: format!("Drawing {}", kelve_core::text::clip(&asked.asked, 80)),
+        about: said,
         opened: None,
         material,
         schema: schema(),
@@ -496,25 +660,34 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     else {
         return Ok(Then::Done);
     };
-    // Checked as it was handed in: read again, to keep.
-    let Some(drawing) = drawn_text(&answer.value).and_then(|t| core::drawing(&t).ok()) else {
-        tracing::warn!("a drawing kelve took no longer reads; dropped");
+    // Checked as they were handed in: read again, to keep those that fit.
+    let drawings = fitting(&answer.value);
+    if drawings.is_empty() {
+        tracing::warn!("the drawings kelve took no longer read; dropped");
         return Ok(Then::Done);
-    };
-    let made_key = format!("made-{id}");
+    }
     let at = kelve_store::now();
     let kept = change(app, |k| {
-        match drawing {
-            Drawing::Part(part) => {
-                k.parts.insert(made_key.clone(), MadePart { part, at });
+        let mut keys = Vec::new();
+        for (i, drawing) in drawings.into_iter().enumerate() {
+            // The first is the ask's own key, as it was when there was one.
+            let key = match i {
+                0 => format!("made-{id}"),
+                n => format!("made-{id}-{}", n + 1),
+            };
+            match drawing {
+                Drawing::Part(part) => {
+                    k.parts.insert(key.clone(), MadePart { part, at });
+                }
+                Drawing::Character(character) => {
+                    k.characters
+                        .insert(key.clone(), MadeCharacter { character, at });
+                }
             }
-            Drawing::Character(character) => {
-                k.characters
-                    .insert(made_key.clone(), MadeCharacter { character, at });
-            }
+            keys.push(key);
         }
         if let Some(a) = k.asked.iter_mut().find(|a| a.id == id) {
-            a.made = Some(made_key.clone());
+            a.made = keys;
         }
         forget_oldest(k);
         Ok(())
@@ -907,12 +1080,64 @@ pub async fn first_skill(app: &Shared) -> ApiResult<Option<FirstSkillView>> {
     }))
 }
 
+/// What kelve can score: every kind of work with a verified benchmark
+/// (`first_skill::VERIFIED`), those the person has a skill for as theirs,
+/// and those kelve.ai has no bank for yet as coming.
+fn areas(tracks: &[SkillTrack]) -> Vec<ScoredArea> {
+    first_skill::VERIFIED
+        .into_iter()
+        .map(|w| ScoredArea {
+            work: w.name().to_string(),
+            label: w.label().to_string(),
+            yours: tracks.iter().any(|t| t.work.as_deref() == Some(w.name())),
+            coming: !first_skill::has_bank(w),
+        })
+        .collect()
+}
+
+/// Starts the person's skill for a kind of work kelve can score, as kelve
+/// starts those: its title and what it's for, no parts yet. That gives it
+/// a track. One they have already is left as it is.
+pub async fn start_area(app: &Shared, start: StartAreaIn) -> ApiResult<YourAgentView> {
+    let kind = WorkKind::of(&start.work)
+        .filter(|w| first_skill::has_tasks(*w))
+        .ok_or_else(|| {
+            ApiError::bad_request(format!(
+                "kelve can’t score that yet. It scores {}.",
+                first_skill::verified_said(false)
+            ))
+        })?;
+    if !first_skill::has_bank(kind) {
+        return Err(ApiError::bad_request(format!(
+            "{} tasks are still coming, so there’s no score to work towards yet.",
+            kind.label()
+        )));
+    }
+    let name = kind.name();
+    let there = crate::skills_home::read(&app.config.skills_dir, name)
+        .map_err(ApiError::internal)?
+        .is_some();
+    if !there {
+        crate::skills_home::write(
+            &app.config.skills_dir,
+            name,
+            &kelve_core::learn::like_draft(kind),
+        )
+        .map_err(ApiError::internal)?;
+    }
+    crate::skills_sync::sync_skill(app, "", name).await?;
+    app.publish(ServerEvent::Skills);
+    page(app).await
+}
+
 /// The Your agent page: its character, and what it knows. Verified scores
 /// and the page come with signing in to kelve.ai (`hosted`).
 pub async fn page(app: &Shared) -> ApiResult<YourAgentView> {
+    let tracks = tracks(app).await?;
     Ok(YourAgentView {
         character: view(app),
-        tracks: tracks(app).await?,
+        areas: areas(&tracks),
+        tracks,
         person: first_name(&app.config.agents_home),
         knows: knows(app).await?,
         first_skill: first_skill(app).await?,
@@ -1137,24 +1362,44 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_a_drawing_as_an_object_or_as_text() {
+    fn drawings_are_known_by_the_ask_they_came_from() {
+        assert_eq!(ask_of("made-0123456789ab"), "made-0123456789ab");
+        assert_eq!(ask_of("made-0123456789ab-2"), "made-0123456789ab");
+        assert_eq!(ask_of("made-0123456789ab-3"), "made-0123456789ab");
+        assert_eq!(ask_of("odd"), "odd");
+    }
+
+    #[test]
+    fn an_answer_is_up_to_three_drawings_as_objects_or_as_text() {
         let hat = json!({
             "format": "kelve-part/1", "name": "Party hat", "slot": "hat", "at": [9, 0],
             "colours": { "a": "light", "g": "#f4c84a" }, "pixels": ["..gg..", "agggga"],
         });
-        assert_eq!(shape(&json!({ "drawing": hat })), Ok(()));
-        assert_eq!(shape(&json!({ "drawing": hat.to_string() })), Ok(()));
-        assert!(
-            shape(&json!({ "hat": hat }))
-                .unwrap_err()
-                .contains("Answer with drawing")
-        );
+        assert_eq!(shape(&json!({ "drawings": [hat, hat, hat] }), 0), Ok(()));
+        assert_eq!(shape(&json!({ "drawings": [hat.to_string()] }), 0), Ok(()));
+        for wrong in [
+            json!({ "hat": hat }),
+            json!({ "drawing": hat }),
+            json!({ "drawings": [] }),
+            json!({ "drawings": [7] }),
+        ] {
+            assert!(
+                shape(&wrong, 0)
+                    .unwrap_err()
+                    .contains("Answer with drawings"),
+                "{wrong}"
+            );
+        }
         let mut wide = hat.clone();
         wide["at"] = json!([20, 0]);
-        assert!(
-            shape(&json!({ "drawing": wide }))
-                .unwrap_err()
-                .contains("outside its slot's box")
-        );
+        // A first answer goes back for any that doesn't fit, saying which.
+        let why = shape(&json!({ "drawings": [hat, wide, wide] }), 0).unwrap_err();
+        assert!(why.contains("In the second drawing: "), "{why}");
+        assert!(why.contains("In the third drawing: "), "{why}");
+        assert!(why.contains("outside its slot's box"), "{why}");
+        // After that, kelve keeps those that fit, and turns away only none.
+        assert_eq!(shape(&json!({ "drawings": [hat, wide, wide] }), 1), Ok(()));
+        assert_eq!(fitting(&json!({ "drawings": [hat, wide, wide] })).len(), 1);
+        assert!(shape(&json!({ "drawings": [wide, wide] }), 1).is_err());
     }
 }

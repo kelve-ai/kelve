@@ -4,7 +4,8 @@
 // or dark, one click away. It sits at the top of the page and scrolls away
 // with it. Where you do one thing, a focus moment, there's no header: only
 // "Home Esc" in the corner (`Corner`), and Esc goes home once nothing on the
-// page has used it, so a question is let go first.
+// page has used it, so a question is let go first. Changing how your agent
+// looks goes back to Your agent, and has Undo across from it.
 
 import { type ReactNode, useEffect } from 'react'
 import { hrefOf } from './routes'
@@ -23,13 +24,11 @@ const GEAR = (
   </svg>
 )
 
-export function Header({ here, example, actions }: {
+export function Header({ here, example }: {
   /** The place the page is under, said as the current page. */
   here?: 'home' | 'skills' | 'agent' | 'settings' | null
   /** In the example: every link stays in it. */
   example?: boolean
-  /** Only kelve's name, and these: Cancel and Save, for changing how your agent looks. */
-  actions?: ReactNode
 }) {
   return (
     <header className="hd">
@@ -37,28 +36,20 @@ export function Header({ here, example, actions }: {
         <a className="hd-logo" href={hrefOf('', example)}>
           <i aria-hidden="true" />kelve
         </a>
-        {!actions && (
-          <nav className="hd-nav" aria-label="kelve">
-            {PLACES.map((p) => (
-              <a key={p.place} href={hrefOf(p.path, example)} data-label={p.label} aria-current={here === p.place ? 'page' : undefined}>
-                {p.label}
-              </a>
-            ))}
-          </nav>
-        )}
+        <nav className="hd-nav" aria-label="kelve">
+          {PLACES.map((p) => (
+            <a key={p.place} href={hrefOf(p.path, example)} data-label={p.label} aria-current={here === p.place ? 'page' : undefined}>
+              {p.label}
+            </a>
+          ))}
+        </nav>
       </div>
       <div className="hd-r">
-        {actions ? (
-          actions
-        ) : (
-          <>
-            <a className="hd-docs" href="https://kelve.ai/docs/" target="_blank" rel="noopener">Docs</a>
-            <a className="hd-set" href={hrefOf('settings/agent', example)} aria-label="Settings" aria-current={here === 'settings' ? 'page' : undefined}>
-              {GEAR}<span>Settings</span>
-            </a>
-          </>
-        )}
-        {!actions && <ThemeSwitch />}
+        <a className="hd-docs" href="https://kelve.ai/docs/" target="_blank" rel="noopener">Docs</a>
+        <a className="hd-set" href={hrefOf('settings/agent', example)} aria-label="Settings" aria-current={here === 'settings' ? 'page' : undefined}>
+          {GEAR}<span>Settings</span>
+        </a>
+        <ThemeSwitch />
       </div>
       <Unanswered />
     </header>
@@ -75,9 +66,11 @@ function somethingOpen(): boolean {
  * the corner; "Home  Let go Esc" while a question waits, as Esc lets it go
  * first (`body[data-asking]`, set by Teach). Esc goes home, once nothing on the page used it first: a
  * question let go, a pane closed, or a field left, which takes an Esc of
- * its own.
+ * its own. `back` is where else it leads, as changing how your agent looks
+ * goes back to Your agent; `children` sit across from it, as Undo does there.
  */
-export function Corner({ example }: { example?: boolean }) {
+export function Corner({ example, back, children }: { example?: boolean; back?: { path: string; label: string }; children?: ReactNode }) {
+  const to = hrefOf(back?.path ?? '', example)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
@@ -89,19 +82,20 @@ export function Corner({ example }: { example?: boolean }) {
       window.setTimeout(() => {
         if (e.defaultPrevented) return
         if (field instanceof HTMLElement) field.blur()
-        else location.hash = hrefOf('', example)
+        else location.hash = to
       }, 0)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [example])
+  }, [to])
   return (
     <div className="fx">
-      <a href={hrefOf('', example)}>Home</a>
+      <a href={to}>{back?.label ?? 'Home'}</a>
       {/* While a question waits, Esc lets it go first (Teach), and says so. */}
       <span className="fx-let">Let go</span>
       <kbd aria-hidden="true">Esc</kbd>
       <Unanswered />
+      {children}
     </div>
   )
 }

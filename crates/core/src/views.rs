@@ -1728,6 +1728,11 @@ pub struct CharacterIn {
 pub struct DrawIn {
     /// What to draw, in the person's words: "a party hat".
     pub asked: String,
+    /// Something the agent drew that this may be a change to, by its key:
+    /// what the person just put on.
+    #[serde(default)]
+    #[ts(optional)]
+    pub about: Option<String>,
 }
 
 /// Where a drawing the person asked for is.
@@ -1741,7 +1746,7 @@ pub enum DrawingState {
     Drawing,
     /// Drawn, checked and kept: it's in what the agent made.
     Done,
-    /// What the agent drew didn't fit, twice.
+    /// Nothing the agent drew fitted, twice.
     Failed,
 }
 
@@ -1753,10 +1758,15 @@ pub struct DrawingView {
     pub id: String,
     pub asked: String,
     pub state: DrawingState,
-    /// What it made, by its key, once it's done.
-    pub made: Option<String>,
-    /// Why it failed, in the agent's last try.
+    /// What it made, by key, once it's done: up to three to choose from.
+    pub made: Vec<String>,
+    /// What the agent drew before that it was about, by key, if anything.
+    pub about: Option<String>,
+    /// Why it failed, in the agent's last try, as the agent was told.
     pub why: Option<String>,
+    /// Why it failed, for the person, when it came out too big: "it came
+    /// out 7 rows tall, and a hat has 4 on kelve’s grid".
+    pub too_big: Option<String>,
     pub at: Timestamp,
 }
 
@@ -1886,6 +1896,31 @@ pub struct SkillTrack {
     pub line: String,
 }
 
+/// A kind of work kelve can score: one with a verified benchmark.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ScoredArea {
+    /// The kind of work, by name: `rust`.
+    pub work: String,
+    /// As people read it: "Rust".
+    pub label: String,
+    /// Whether the person has a skill for it, so it has a track.
+    pub yours: bool,
+    /// Whether its tasks are still coming: kelve.ai has no bank for it
+    /// yet, so no skill is started for it from here.
+    pub coming: bool,
+}
+
+/// Starting a skill for a kind of work kelve can score.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct StartAreaIn {
+    /// The kind of work, by name: `rust`.
+    pub work: String,
+}
+
 /// Your agent: its character, what it knows, and how it scores.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1895,6 +1930,9 @@ pub struct YourAgentView {
     /// Each of the person's own skills on its way to a verified score: those
     /// with a track first, the closest to a score first.
     pub tracks: Vec<SkillTrack>,
+    /// What kelve can score: every kind of work with a verified benchmark,
+    /// in the order kelve lists them.
+    pub areas: Vec<ScoredArea>,
     /// The person's first name, as their git config has it: the address
     /// their agent's page is offered at, `kelve.ai/@nathan`.
     pub person: Option<String>,

@@ -146,7 +146,7 @@ kelve never starts your agent. It works through what your agent already has: kel
 | **Explain it in this code**, under an idea you asked about, or a term in the prose elsewhere | Writes a short explanation of an idea |
 | **Send**, with what you taught | Gives your words a heading and a place in your skills |
 | **Check it**, on a skill | Redoes past tasks with and without the part, only once you've started it, because it costs runs |
-| **Make me a part**, on your agent | Draws a part or a character |
+| One line, where you change your agent's look | Draws a part or a character three ways, for you to choose from |
 
 **When it does them:** jobs wait until your agent finishes what it's doing: as it hands back, kelve's hook gives it what's waiting, and it does them before going quiet. You can also tell it "do what's waiting in kelve". When nothing else is, home's next thing to do is **Tell me to do kelve's jobs**, saying what waits: "Next time I work, I'll look into your question." If your agent isn't running, nothing is lost: it all waits.
 
@@ -503,7 +503,9 @@ Its moves are waiting, working, pleased, hello and asleep. On home, where it's l
 
 Colours can follow the ones you chose, so a part always matches. kelve checks each one before it shows: pixels only, within the grid, in a few colours, with no words or pictures from anywhere else. Before anything an agent made shows on your public page, kelve's service checks it again. The format is documented for agents to read, so "make me a cat character" just works.
 
-**Its name** is "Sam's agent" until you give it one, if you do. Nothing else about the agent is shown: not which agent it is, not how long it's been learning.
+**Changing its look is a wardrobe.** The way in is the character itself, on Your agent. Everything it could wear is on shelves: what your agent made first, then its colours, whole characters, and each of the robot's parts. Click a thing and it's on, and kept: there's no Save, and Undo takes back one change at a time. One line at the top asks your agent for something new. It draws three to choose from, which join the front of the shelf, and all three are kept. Put one on, and what you type next is about it, "make the brim wider", so your agent changes that drawing, three ways again. While it waits, the line says where it is in the jobs session's words, and with no jobs session, how to start one. What your agent draws too big for kelve's grid is said plainly, "it came out 7 rows tall, and a hat has 4", and you can ask again. Beside the shelves the character stands as it is now, with its moods, its page and a shared score, so you see what others will. It always stands on the page: there's never a tile or a colour behind it.
+
+**Its name** is "Sam's agent" until you give it one, if you do: it's a heading on Your agent that you type into, kept as you type. Nothing else about the agent is shown: not which agent it is, not how long it's been learning.
 
 ## Rules that change
 

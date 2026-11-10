@@ -1,18 +1,20 @@
 // Your agent (board LoopYourAgent): who the agent is and its proof. Its
-// character and name, with "Change its look"; every skill as a row with its
-// track of parts that hold, out of 3; and under them one thing at a time:
+// character, which is the way in to changing its look (click it, or L), and
+// its name, typed in place as a heading (board AgentEditorWardrobe); every
+// skill as a row with its track of parts that hold, out of 3; under them,
+// what kelve can score, an area a line; and one thing at a time:
 // how a score is earned, a skill ready for one, the verified run's step
 // (what pays, then the model, the agent following quietly, then what it
 // costs and what goes), the run going, with Cancel, a run that stopped, and
 // a score arriving, with only "Give your agent a page" or "Not now". After
-// "Not now", "Give your agent a page" stays beside "Change its look" until
-// it has one. Each score is a row of its own, a model a row, with "Score
+// "Not now", "Give your agent a page" stays under its name until it has
+// one. Each score is a row of its own, a model a row, with "Score
 // Rust on another model" under them; once the page is live, each row has
 // Copy image, Save image and On your page.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ApiError, del } from '../../api/client'
-import type { HandleView, HostedView, KindChoice, ModelPick, OfferView, Payer, PayerChoice, QuoteView, RunView, ScoreView, SkillTrack, YourAgentView } from '../../api/types'
+import { ApiError, changed, del, post } from '../../api/client'
+import type { CharacterView, HandleView, HostedView, KindChoice, ModelPick, OfferView, Payer, PayerChoice, QuoteView, RunView, ScoredArea, ScoreView, SkillTrack, YourAgentView } from '../../api/types'
 import { exampleAgent } from '../../example/agent'
 import { Loading } from '../../Loader'
 import { hrefOf } from '../../routes'
@@ -218,9 +220,11 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
   return (
     <div className="ya">
       <section className="ya-top" aria-label="Your agent">
-        <Character size={120} look={c.look} made={madeOf(c.made)} label={c.name} />
+        <LookLink example={example}>
+          <Character size={120} look={c.look} made={madeOf(c.made)} label={c.name} />
+        </LookLink>
         <div>
-          <h1 className={c.named ? undefined : 'ph'}>{c.named ? c.name : 'Your agent'}</h1>
+          <Name character={c} example={example} onKept={page.reload} />
           <div className="ya-sub">
             {live && h?.page && (
               <a className={`live${justLive ? ' ya-arrive' : ''}`} href={h.page} target="_blank" rel="noreferrer">
@@ -228,7 +232,6 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
                 <span className="addr">{shortLink(h.page)}</span>
               </a>
             )}
-            <a href={hrefOf('agent/look', example)}>Change its look</a>
             {newest && !hero && (
               <button
                 type="button"
@@ -252,6 +255,7 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
       <Tracks tracks={tracks} scores={list} live={live} another={!step && !going && !hero} example={example} say={say} onAnother={open} onShown={scores.reload} />
 
       {moment && <div className="ya-sc">{moment}</div>}
+      {!step && <Areas areas={p.areas} example={example} say={say} onStarted={page.reload} />}
       {signing && (
         <SignInSheet
           onClose={() => setSigning(null)}
@@ -263,6 +267,178 @@ export function YourAgent({ example, start }: { example?: boolean; start?: boole
       )}
       {toast}
     </div>
+  )
+}
+
+/**
+ * The way in to changing its look: the character itself. It lifts as it's
+ * pointed at and says what a click does; L does the same from anywhere on
+ * the page that isn't being typed in.
+ */
+function LookLink({ example, children }: { example?: boolean; children: ReactNode }) {
+  const to = hrefOf('agent/look', example)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'l' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
+      // Not while something's being typed, or a sheet is over the page.
+      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], .scrim')) return
+      e.preventDefault()
+      location.hash = to
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [to])
+  return (
+    <a className="ya-look" href={to} aria-label="Change its look" aria-keyshortcuts="L">
+      {children}
+      <span className="tip" aria-hidden="true">
+        <b>Change its look</b>
+        <kbd>L</kbd>
+      </span>
+    </a>
+  )
+}
+
+/** The longest a name is, as kelve keeps it. */
+const MOST_NAME = 24
+
+/**
+ * Its name, written in place: a heading you click and type into, kept as
+ * you type. Never a field, so nothing takes it for a login. Emptied, it's
+ * "Sam’s agent" again. A name kelve won't keep says why under it.
+ */
+function Name({ character, example, onKept }: { character: CharacterView; example?: boolean; onKept: () => void }) {
+  const at = useRef<HTMLSpanElement>(null)
+  const [said, setSaid] = useState<string>()
+  const kept = character.named ? character.name : ''
+  const typed = useRef(kept)
+  const timer = useRef(0)
+  // Whether nothing's written: then it says what it's called until it's given a name.
+  const [empty, setEmpty] = useState(kept === '')
+  // What's kept is what it shows, unless it's being typed in.
+  useEffect(() => {
+    const el = at.current
+    if (!el || document.activeElement === el) return
+    el.textContent = kept
+    typed.current = kept
+    setEmpty(kept === '')
+  }, [kept])
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const keep = (name: string) => {
+    if (example) return
+    post<CharacterView>('/api/character', { name }).then(
+      () => {
+        setSaid(undefined)
+        changed('settings')
+        onKept()
+      },
+      (e: Error) => setSaid(e.message),
+    )
+  }
+  const onInput = () => {
+    const el = at.current
+    if (!el) return
+    // Plain words on one line, no longer than kelve keeps.
+    const plain = (el.textContent ?? '').replace(/\s+/g, ' ')
+    const text = Array.from(plain).slice(0, MOST_NAME).join('')
+    if (text !== el.textContent) {
+      el.textContent = text
+      const end = document.createRange()
+      end.selectNodeContents(el)
+      end.collapse(false)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(end)
+    }
+    typed.current = text
+    setEmpty(text === '')
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => keep(text.trim()), 450)
+  }
+  const done = () => {
+    window.clearTimeout(timer.current)
+    const el = at.current
+    const text = typed.current.trim()
+    if (el) el.textContent = text
+    setEmpty(text === '')
+    if (text !== kept) keep(text)
+  }
+  return (
+    <>
+      {/* Anywhere on the heading puts the caret in it. */}
+      <h1 onClick={(e) => e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('ya-name-ph') ? at.current?.focus() : undefined}>
+        <span
+          {...NOT_A_LOGIN}
+          ref={at}
+          className="ya-name"
+          role="textbox"
+          tabIndex={0}
+          contentEditable
+          suppressContentEditableWarning
+          spellCheck={false}
+          aria-label="What it’s called"
+          aria-describedby={said ? 'ya-name-said' : undefined}
+          onInput={onInput}
+          onBlur={done}
+          onPaste={(e) => {
+            e.preventDefault()
+            document.execCommand('insertText', false, e.clipboardData.getData('text/plain'))
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              e.preventDefault()
+              e.currentTarget.blur()
+            }
+          }}
+        />
+        {empty && <span className="ya-name-ph">{character.named ? 'Your agent' : character.name}</span>}
+      </h1>
+      {said && <p className="ya-name-said" id="ya-name-said" role="alert">{said}</p>}
+    </>
+  )
+}
+
+/**
+ * What kelve can score: every kind of work with a verified benchmark, a
+ * line each. One the person has is theirs; one they haven't starts a skill
+ * for it, which gives it a track; one whose tasks are still coming says so.
+ */
+function Areas({ areas, example, say, onStarted }: { areas: ScoredArea[]; example?: boolean; say: (text: string) => void; onStarted: () => void }) {
+  const [starting, setStarting] = useState<string | null>(null)
+  if (areas.length === 0) return null
+  const start = (a: ScoredArea) => {
+    if (example) return say('The example can’t be changed. Start one in your own kelve.')
+    setStarting(a.work)
+    post<YourAgentView>('/api/your-agent/areas', { work: a.work })
+      .then(
+        () => {
+          changed('skills')
+          onStarted()
+        },
+        (e: Error) => say(e.message),
+      )
+      .finally(() => setStarting(null))
+  }
+  return (
+    <section className="ya-areas" aria-label="What kelve can score">
+      <h2>What kelve can score</h2>
+      <ul>
+        {areas.map((a) => (
+          <li key={a.work}>
+            <b>{a.label}</b>
+            {a.yours ? (
+              <span className="yours"><i className="sd holds" aria-hidden="true" />Yours</span>
+            ) : a.coming ? (
+              <span>Coming</span>
+            ) : (
+              <button type="button" disabled={starting === a.work} onClick={() => start(a)}>
+                Start a {a.label} skill
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

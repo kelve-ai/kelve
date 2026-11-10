@@ -517,6 +517,11 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
         tracing::info!(kind = %row.kind, put_aside, "an agent's answer wasn't in the shape asked for");
         crate::agent_loop::wrong(app, &row, &why, put_aside).await;
         drop(conn);
+        // Drawings turned away for good say why to the person who asked.
+        if put_aside && row.kind == kelve_core::instructions::DRAW {
+            let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
+            crate::your_agent::didnt_fit(app, &payload, &value).await;
+        }
         app.publish(ServerEvent::Asks);
         return Ok(HandedIn::No { why, put_aside });
     }
@@ -556,7 +561,7 @@ fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), 
         EXPLAIN => crate::agent_loop::explain::shape(value),
         LEARN => crate::agent_loop::learn::shape(material, value),
         kelve_core::instructions::SIGNAL => crate::skill_checks::shape(kind, value),
-        kelve_core::instructions::DRAW => crate::your_agent::shape(value),
+        kelve_core::instructions::DRAW => crate::your_agent::shape(value, tries),
         kelve_core::instructions::QUESTION => crate::under_part::shape(material, value),
         _ => Ok(()),
     }

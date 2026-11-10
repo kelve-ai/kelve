@@ -1,51 +1,132 @@
-/* Your agent (boards Customise, YourAgent and Settings): changing how it
-   looks, its page, and settings' sections; meeting it is home.css's. Its name
-   is drawn the same here and on Your agent; everything else is the shell's. */
-
-.field.big { font-size: 18px; padding: 12px 16px; border-radius: 12px; }
-
-/* A choice drawn as a picture: lifts as it's pointed at. */
-.pick { cursor: pointer; font-family: inherit; color: var(--ink); transition: border-color 0.15s ease, transform 0.15s ease; }
-.pick:hover { transform: translateY(-2px); }
-.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Your agent (boards AgentEditorWardrobe, LoopYourAgent and Settings):
+   changing how it looks, its page, and settings' sections; meeting it is
+   home.css's. The character stands on the page everywhere: never a tile or
+   a colour behind it. Everything else is the shell's. */
 
 /* ---------------------------------------------------------------- changing how it looks */
-.look { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 48px; max-width: 1280px; margin: 0 auto; padding: 16px 40px 56px; }
-.look-now { flex: 1 1 380px; max-width: 460px; display: flex; flex-direction: column; gap: 16px; }
-.look-stage { height: 440px; display: flex; align-items: center; justify-content: center; }
-.look-now .seg { display: flex; }
-.look-now .seg button { flex: 1; }
-.look-now .field-at { padding-top: 8px; }
-.look-choose { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
-.look-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 12px; }
-.look-grid.wide { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.pick.tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px 12px; border-radius: 20px; border: 2px solid var(--rule); background: var(--white); }
-.pick.tile[aria-pressed='true'] { border-color: var(--accent); }
-.pick.tile b { font-size: 14px; font-weight: 600; }
-.pick.tile small { font-size: 12px; color: var(--quiet); }
-.look-colours { display: flex; flex-direction: column; gap: 18px; }
-.look-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.look-row > span { width: 140px; font-size: 15px; font-weight: 600; }
-.swatch { width: 40px; height: 40px; padding: 0; border-radius: 12px; border: 3px solid var(--page); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); cursor: pointer; }
-.swatch[aria-pressed='true'] { border-color: var(--accent); }
-.swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.look-ask { display: flex; flex-direction: column; gap: 14px; padding-top: 22px; border-top: 1px solid var(--rule); }
-.look-ask-say { display: flex; flex-direction: column; gap: 4px; }
-.look-ask-say b { font-size: 15px; font-weight: 600; }
-.look-ask-say span { font-size: 14px; line-height: 21px; color: var(--soft); max-width: 640px; }
-.look-ask-form { display: flex; flex-wrap: wrap; gap: 8px; }
-.look-ask-form .field { flex: 1 1 260px; }
-.drews { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.drew { font-size: 14.5px; line-height: 22px; color: var(--ink-2); }
-.drew .busy { font-size: 14.5px; }
-.look-made { display: flex; flex-wrap: wrap; gap: 10px; }
-.pick.made { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border-radius: 16px; border: 1px solid var(--key-edge); background: var(--white); }
-.pick.made[aria-pressed='true'] { border-color: var(--accent); }
-.made-at { width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; }
-.pick.made > span { display: flex; flex-direction: column; align-items: flex-start; }
-.pick.made b { font-size: 14px; font-weight: 600; }
-.pick.made small { font-size: 12px; color: var(--quiet); }
+/* Board AgentEditorWardrobe: the character, its moods and where others see
+   it stay beside the shelves as they scroll. */
+.wd { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 64px; max-width: 1220px; margin: 0 auto; padding: 6px 40px 150px; }
+/* Its own buttons are words and pictures; Copy keeps the look it has everywhere. */
+.wd button:where(:not(.js-copy)) { all: unset; box-sizing: border-box; cursor: pointer; }
+.wd button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.wd kbd, .fx-undo kbd { font: 400 11.5px/17px var(--mono); color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
+.wd-left { display: flex; flex-direction: column; align-items: center; gap: 16px; position: sticky; top: 20px; align-self: start; }
+.wd-stage { width: 320px; height: 300px; display: flex; align-items: center; justify-content: center; }
+.wd-moods { display: flex; gap: 22px; justify-content: center; font-size: 15px; line-height: 20px; color: var(--quiet); }
+.wd-moods button { border-radius: 4px; transition: color 0.15s ease; }
+.wd-moods button:hover { color: var(--ink-2); }
+.wd-moods button[aria-pressed='true'] { color: var(--ink); font-weight: 650; }
+/* Each mood keeps its width as it's chosen, so the row never shifts. */
+.wd-moods button::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 650; }
+
+/* Where others see it: its page, and a shared score. */
+.wd-seen { display: flex; flex-direction: column; gap: 16px; margin-top: 22px; }
+.wd-seen figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.wd-seen figcaption { font-size: 12.5px; line-height: 17px; color: var(--quiet); }
+.wd-card { width: 300px; border-radius: 14px; background: var(--page); box-shadow: 0 0 0 1px var(--rule), 0 16px 30px -24px rgba(var(--shadow), 0.45); overflow: hidden; }
+.wd-bar { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--well-2); font: 400 10px/1 var(--mono); color: var(--quiet); }
+.wd-bar i { width: 6px; height: 6px; border-radius: 50%; background: var(--key-edge); }
+.wd-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding: 16px 18px; }
+.wd-in .n { font-size: 46px; line-height: 42px; font-weight: 700; letter-spacing: -0.05em; color: var(--state-holds); font-variant-numeric: tabular-nums; }
+.wd-in .o { margin-top: 6px; font-size: 13px; line-height: 17px; font-weight: 650; color: var(--ink); }
+.wd-in .w { font-size: 10.5px; line-height: 14px; color: var(--quiet); }
+.wd-in .w.none { align-self: center; font-size: 12.5px; line-height: 18px; }
+.wd-who { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 10px; line-height: 14px; color: var(--quiet); }
+.wd-who b { font-size: 12px; line-height: 16px; color: var(--ink); max-width: 110px; overflow-wrap: anywhere; }
+.wd-k { display: flex; align-items: center; gap: 5px; padding: 0 18px 12px; font-size: 10px; line-height: 13px; font-weight: 700; color: var(--ink); }
+.wd-k i { width: 8px; height: 8px; border-radius: 2px; background: var(--logo); }
+.wd-k span { margin-left: auto; font-family: var(--mono); font-weight: 400; color: var(--quiet); }
+
+/* One line asks for something new: writing in the page, never a box. */
+.wd-asked { margin: 0 0 30px; }
+.wd-ask { all: unset; box-sizing: border-box; display: block; width: 100%; font-size: 26px; line-height: 38px; font-weight: 500; letter-spacing: -0.015em; color: var(--ink); caret-color: var(--accent); }
+.wd-ask:focus-visible { outline: none; }
+.wd-ask::placeholder { color: var(--mute); opacity: 1; }
+.wd-res { margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
+.wd-res p { margin: 0; }
+.wd-egs { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: -4px !important; font-size: 15px; line-height: 20px; color: var(--quiet); }
+.wd-egs button:hover { color: var(--ink); }
+.wd-egs .sm { margin-left: auto; color: var(--ink-2); font-weight: 600; }
+.wd-said { font-size: 15px; line-height: 20px; color: var(--quiet); }
+.wd-status { display: flex; align-items: flex-start; gap: 10px; font-size: 15.5px; line-height: 24px; color: var(--ink-2); }
+.wd-status .sd { margin-top: 8px; }
+.wd-status.sub { color: var(--quiet); padding-left: 18px; line-height: 26px; }
+.wd-status.sub button:where(:not(.js-copy)) { color: var(--ink-2); font-weight: 500; }
+.wd-status.sub button:where(:not(.js-copy)):hover { color: var(--ink); }
+.wd-status .js-cmd { font-size: 14px; line-height: 22px; padding: 1px 8px; border-radius: 6px; margin: 0 4px; }
+.wd .sd { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.wd .sd.checking { background: var(--state-checking); animation: ya-pulse 1.6s ease-in-out infinite; }
+.wd .sd.waiting { box-shadow: inset 0 0 0 2px var(--state-waiting); }
+.wd .sd.unchecked { box-shadow: inset 0 0 0 2px var(--state-unchecked); }
+
+/* The shelves: click a thing and it's on; what it's wearing is ringed. */
+.wd-shelf { margin: 0 0 30px; }
+.wd-shelf h2 { margin: 0 0 12px; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--quiet); }
+.wd-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.wd .wd-it { position: relative; width: 104px; border-radius: 14px; padding: 12px 8px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; line-height: 17px; color: var(--quiet); text-align: center; background: var(--white); box-shadow: inset 0 0 0 1px var(--rule); transition: transform 0.15s ease, box-shadow 0.15s ease, color 0.15s ease; }
+.wd button.wd-it:hover { transform: translateY(-2px); color: var(--ink-2); }
+.wd button.wd-it:active { transform: translateY(0); }
+.wd .wd-it[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); font-weight: 600; }
+.wd .wd-it:focus-visible { border-radius: 14px; }
+.wd-pic { height: 60px; display: flex; align-items: center; justify-content: center; }
+.wd-pic svg { display: block; flex: none; }
+.wd-name { max-width: 100%; overflow-wrap: anywhere; }
+.wd-screen { display: flex; padding: 8px 10px; border-radius: 8px; }
+.wd-nothing { width: 30px; height: 30px; border-radius: 9px; border: 2px dashed var(--key-edge); }
+.wd-new { position: absolute; right: 6px; top: 6px; font-size: 10.5px; line-height: 17px; font-weight: 600; color: var(--ev-check-ink); background: var(--ev-check-tint); border-radius: 5px; padding: 0 5px; }
+/* Three places at the front of the shelf while it draws, then the new ones settle in, one after another. */
+.wd .wd-it.ghost { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rule); animation: ya-pulse 1.8s ease-in-out infinite; }
+@keyframes wd-in { from { opacity: 0; transform: translateY(6px); } }
+.wd .wd-it.fresh { animation: wd-in 0.35s ease-out both; }
+.wd .wd-it.fresh:nth-child(2) { animation-delay: 0.08s; }
+.wd .wd-it.fresh:nth-child(3) { animation-delay: 0.16s; }
+/* Going on: the character takes a small step up, once. */
+@keyframes wd-on { 40% { transform: translateY(-4px); } }
+.wd-stage.on .char { animation: wd-on 0.3s ease-out; }
+
+.wd-colours { display: grid; grid-template-columns: 70px auto; gap: 12px 18px; align-items: center; justify-content: start; font-size: 15px; color: var(--quiet); }
+.wd-sws { display: contents; }
+.wd-sw { display: flex; flex-wrap: wrap; gap: 8px; }
+.wd .wd-sw button { width: 30px; height: 30px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--key-edge); transition: transform 0.15s ease; }
+.wd .wd-sw button:hover { transform: translateY(-2px); }
+.wd .wd-sw button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--ink); }
+.wd .wd-sw button:focus-visible { border-radius: 9px; outline-offset: 5px; }
+
+/* The corner's other side: what just changed, and Undo. */
+.fx-undo { margin-left: auto; display: flex; gap: 16px; align-items: center; color: var(--soft); animation: wd-in 0.25s ease-out; }
+.fx-undo b { color: var(--ink); font-weight: 600; }
+.fx-undo button { all: unset; cursor: pointer; border-radius: 6px; }
+.fx-undo button:hover { color: var(--ink); }
+.fx-undo button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (max-width: 1000px) {
+  .wd { grid-template-columns: 260px minmax(0, 1fr); gap: 40px; }
+  .wd-stage { width: 260px; height: 260px; }
+  .wd-stage .char { width: 190px !important; }
+  .wd-stage .char svg { width: 100%; height: auto; }
+  .wd-card { width: 260px; }
+  .wd-moods { gap: 14px; font-size: 14px; }
+}
+/* On a phone it stays at the top as the shelves scroll under it, so what goes on is seen going on. */
+@media (max-width: 760px) {
+  .wd { display: block; padding: 0 16px 96px; }
+  .wd-left { display: contents; }
+  .wd-stage { position: sticky; top: 0; z-index: 2; width: auto; height: 172px; margin: 0 -16px; background: var(--page); }
+  .wd-stage .char { width: 130px !important; }
+  .wd-moods { margin: 6px 0 28px; gap: 16px; }
+  .wd-seen { display: none; }
+  .wd-ask { font-size: 22px; line-height: 32px; }
+  .wd-egs .sm { margin-left: 0; }
+  .wd-row { gap: 10px; }
+  .wd .wd-it { width: calc((100% - 20px) / 3); }
+  .fx-undo { gap: 12px; }
+  .fx-undo kbd, .wd-egs kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd .sd.checking, .wd .wd-it.ghost, .wd .wd-it.fresh, .wd-stage.on .char, .fx-undo { animation: none; }
+  .wd .wd-it, .wd .wd-sw button { transition: none; }
+}
 
 /* ---------------------------------------------------------------- your agent */
 /* Board LoopYourAgent: the agent, its skills as rows with their tracks,
@@ -57,9 +138,22 @@
 .ya button:focus-visible, .ya a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .ya button[disabled] { cursor: default; opacity: 0.45; }
 .ya-top { display: flex; align-items: center; gap: 30px; margin: 0 0 50px; }
-.ya-top > .char { flex: none; }
+.ya-top > div { min-width: 0; }
+/* The way in to changing its look is the character itself: it lifts as it's
+   pointed at, and says what a click does. Nothing behind it. */
+.ya-look { position: relative; flex: none; display: block; border-radius: 12px; color: inherit; text-decoration: none; }
+.ya-look .char { display: block; transition: transform 0.18s ease; }
+.ya-look:hover .char, .ya-look:focus-visible .char { transform: translateY(-4px); }
+.ya-look .tip { position: absolute; left: 50%; top: calc(100% + 8px); transform: translate(-50%, -3px); white-space: nowrap; font-size: 13.5px; line-height: 20px; color: var(--quiet); opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease; pointer-events: none; }
+.ya-look .tip b { color: var(--ink); font-weight: 600; }
+.ya-look:hover .tip, .ya-look:focus-visible .tip { opacity: 1; transform: translate(-50%, 0); }
 .ya-top h1 { margin: 0 0 8px; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; overflow-wrap: anywhere; }
-.ya-top h1.ph { color: var(--quiet); }
+/* Its name is written in place: a heading you type into, with no box and no ring. */
+.ya-name { display: inline-block; min-width: 2px; min-height: 1lh; max-width: 100%; vertical-align: top; outline: none; caret-color: var(--accent); cursor: text; white-space: pre-wrap; }
+.ya-name:focus-visible { outline: none; }
+/* Until it has a name, what it's called now, quietly, after the caret. */
+.ya-name-ph { color: var(--quiet); cursor: text; }
+.ya-name-said { margin: -2px 0 8px; font-size: 14px; line-height: 21px; color: var(--accent-ink); }
 .ya-sub { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; font-size: 15px; color: var(--quiet); }
 .ya-sub > a, .ya-sub > button { color: var(--ink-2); font-weight: 600; }
 .ya-sub > a:hover, .ya-sub > button:hover { color: var(--ink); text-decoration: none; }
@@ -102,6 +196,16 @@
 .ya-rows li.more { grid-template-columns: minmax(0, 1fr); padding-top: 36px; }
 .ya-rows li.more button { color: var(--quiet); font-size: 14.5px; text-decoration: underline; text-decoration-color: var(--under); text-underline-offset: 4px; }
 .ya-rows li.more button:hover { color: var(--ink); }
+
+/* What kelve can score: an area a line, quietly, under everything else. */
+.ya-areas { margin: 56px 0 0; font-size: 14.5px; line-height: 22px; color: var(--quiet); }
+.ya-areas h2 { margin: 0 0 8px; font-size: 14.5px; line-height: 22px; font-weight: 600; color: var(--ink-2); }
+.ya-areas ul { list-style: none; margin: 0; padding: 0; }
+.ya-areas li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 18px; padding: 3px 0; }
+.ya-areas li b { font-weight: 500; color: var(--ink-2); }
+.ya-areas .yours { display: inline-flex; align-items: center; gap: 7px; }
+.ya-areas button { justify-self: start; color: var(--ink-2); font-weight: 600; text-decoration: underline; text-decoration-color: var(--under); text-underline-offset: 4px; }
+.ya-areas button:hover { color: var(--ink); }
 
 /* One thing at a time, under the rows. */
 .ya-sc { margin: 0; }
@@ -170,8 +274,9 @@
 @media (max-width: 760px) {
   .ya { margin-top: 0; }
   .ya-top { gap: 18px; margin-bottom: 36px; }
-  .ya-top > .char { width: 84px !important; }
-  .ya-top > .char svg { width: 100%; height: auto; }
+  .ya-look .char { width: 84px !important; }
+  .ya-look .char svg { width: 100%; height: auto; }
+  .ya-areas li { grid-template-columns: 96px minmax(0, 1fr); }
   .ya-top h1 { font-size: 32px; line-height: 38px; }
   .ya-rows li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; }
   .ya-rows li > span:nth-child(3) { grid-column: 1 / -1; }
@@ -185,7 +290,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ya-arrive, .ya-step-in, .ya-won, .ya-won .ver, .ya-won .acts, .ya-run, .ya .sd.checking { animation: none; }
-  .ya-rows .bar i { transition: none; }
+  .ya-rows .bar i, .ya-look .char, .ya-look .tip { transition: none; }
 }
 
 /* ---------------------------------------------------------------- settings' sections */
@@ -223,18 +328,6 @@
 .spv .c-num { color: var(--c-number); }
 .spv .c-str { color: var(--c-string); }
 .spv .c-call { color: var(--hl-call, var(--code)); }
-
-/* ---------------------------------------------------------------- on a phone */
-@media (max-width: 640px) {
-  .look { padding: 12px 16px 48px; gap: 32px; }
-  .look-stage { height: 300px; }
-  .look-stage .char { transform: scale(0.75); }
-  .look-row > span { width: 100%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pick { transition: none; }
-  .pick:hover { transform: none; }
-}
 
 /* What it gets better at (boards FirstSkillChoose and FirstSkillAgent): written in the page */
 .fs { max-width: 760px; margin: 0 auto; padding: 24px 0 56px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px 72px; text-align: left; }

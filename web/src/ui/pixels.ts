@@ -275,6 +275,40 @@ export function draw(look: AgentLook, made: Made, move: CharacterMove, label: st
   return { move, label, legs: group(picture, 'legs', colours), up }
 }
 
+/** A part on its own, as a shelf shows it: what it's drawn with, and the box its pixels fill, `x y width height`. */
+export type DrawnAlone = { box: [number, number, number, number]; groups: Group[] }
+
+/**
+ * One of the robot's parts on its own, cropped to its pixels: kelve's own,
+ * or one the agent drew. Ears and hands show one side, as they're drawn.
+ * Nothing for a part with no pixels, such as no hat at all.
+ */
+export function drawPart(slot: PartSlot, key: string, made: Made, colours: CharacterColours): DrawnAlone | null {
+  const picture = new Picture()
+  const own = optionOf(slot, key)
+  const drawn = made.parts[key]
+  if (own) {
+    if (slot === 'hands') picture.put('base', [0, 0], own.down ?? [], palette)
+    else picture.put('base', own.at ?? [0, 0], own.rows ?? [], palette)
+    if (own.light) picture.put('light', own.light.at ?? [0, 0], own.light.rows ?? [], palette)
+  } else if (drawn && drawn.slot === slot) {
+    const ink = inkOf(drawn.colours)
+    picture.put('base', drawn.at, drawn.pixels, ink)
+    picture.put('light', drawn.at, drawn.light ?? [], ink)
+  } else return null
+  let [x0, y0, x1, y1] = [WIDTH, HEIGHT, -1, -1]
+  for (const layer of ['base', 'light'] as const) {
+    picture.layers[LAYERS.indexOf(layer)].forEach((paint, i) => {
+      if (!paint) return
+      const [x, y] = [i % WIDTH, Math.floor(i / WIDTH)]
+      ;[x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)]
+    })
+  }
+  if (x1 < 0) return null
+  const groups = (['base', 'light'] as const).map((l) => group(picture, l, colours)).filter((g): g is Group => g !== null)
+  return { box: [x0, y0, x1 - x0 + 1, y1 - y0 + 1], groups }
+}
+
 /** The floor's shadow and the sleeping z, as kelve draws them. */
 export const SHADOW = 'M6 26h12v1h-12z'
 export const ZZ = 'M19 1h3v1h-3zM21 2h1v1h-1zM20 3h1v1h-1zM19 4h3v1h-3z'

@@ -305,11 +305,26 @@ export function signal(job: LoopJob) {
 }
 
 /**
- * A drawing, as the agent hands one in for `draw`: a whole character when
- * it's asked for a cat, else a party hat for the robot.
+ * Three drawings to choose from, as the agent hands them in for `draw`:
+ * whole characters when it's asked for a cat, else party hats for the
+ * robot. Asked about a part it drew before, that part changed three ways.
  */
 export function draw(job: LoopJob) {
   const asked = unfenced(job.material.asked).toLowerCase()
+  const about = job.material.about as { format?: string; name?: string; pixels?: string[] } | undefined
+  if (about?.format === 'kelve-part/1' && about.pixels) {
+    // The same part, its name saying what changed, its pixels turned about.
+    const name = (about.name ?? 'Part').split(',')[0]
+    const flipped = about.pixels.map((r) => Array.from(r).reverse().join(''))
+    const lifted = [...about.pixels.slice(1), about.pixels[0]]
+    return {
+      drawings: [
+        { ...about, name: `${name}, again` },
+        { ...about, name: `${name}, turned`, pixels: flipped },
+        { ...about, name: `${name}, lifted`, pixels: lifted },
+      ],
+    }
+  }
   if (asked.includes('cat')) {
     const row = (at: number, text: string) => '.'.repeat(at) + text
     const rows = (pairs: Array<[number, number, string]>) => {
@@ -317,27 +332,33 @@ export function draw(job: LoopJob) {
       for (const [y, x, text] of pairs) out[y] = row(x, text)
       return out
     }
-    return {
-      drawing: {
-        format: 'kelve-character/1',
-        name: 'Stand-in cat',
-        colours: { o: '#2b2f3a', b: 'body', e: 'eyes' },
-        layers: {
-          base: rows([[8, 6, 'o..........o'], [9, 6, 'oooooooooooo'], [10, 6, 'obbbbbbbbbbo'], [11, 6, 'obbbbbbbbbbo'], [12, 6, 'obbbbbbbbbbo'], [13, 6, 'oooooooooooo']]),
-          eyes: rows([[11, 9, 'e....e']]),
-          shut: rows([[12, 9, 'e....e']]),
-        },
+    const cat = (name: string, body: string, ears: string) => ({
+      format: 'kelve-character/1',
+      name,
+      colours: { o: '#2b2f3a', b: body, e: 'eyes' },
+      layers: {
+        base: rows([[8, 6, ears], [9, 6, 'oooooooooooo'], [10, 6, 'obbbbbbbbbbo'], [11, 6, 'obbbbbbbbbbo'], [12, 6, 'obbbbbbbbbbo'], [13, 6, 'oooooooooooo']]),
+        eyes: rows([[11, 9, 'e....e']]),
+        shut: rows([[12, 9, 'e....e']]),
       },
+    })
+    return {
+      drawings: [cat('Stand-in cat', 'body', 'o..........o'), cat('Stand-in cat, ginger', '#f6b26b', 'oo........oo'), cat('Stand-in cat, grey', '#b9b2a6', 'o.o......o.o')],
     }
   }
+  const hat = (name: string, pixels: string[]) => ({
+    format: 'kelve-part/1',
+    name,
+    slot: 'hat',
+    at: [9, 0],
+    colours: { a: 'light', g: '#f4c84a', w: '#ffffff' },
+    pixels,
+  })
   return {
-    drawing: {
-      format: 'kelve-part/1',
-      name: 'Party hat',
-      slot: 'hat',
-      at: [9, 0],
-      colours: { a: 'light', g: '#f4c84a', w: '#ffffff' },
-      pixels: ['..ww..', '..gg..', '.aaaa.', 'agggga'],
-    },
+    drawings: [
+      hat('Party hat', ['..ww..', '..gg..', '.aaaa.', 'agggga']),
+      hat('Party hat, striped', ['..ww..', '..aa..', '.gggg.', 'aaaaaa']),
+      hat('Party hat, bent', ['...ww.', '..gg..', '.aaaa.', 'agggga']),
+    ],
   }
 }

@@ -35,7 +35,8 @@ pub const EXPLAIN: &str = "explain";
 /// Proposing what kelve looks for in code to tell whether a run did what a
 /// part says.
 pub const SIGNAL: &str = "signal";
-/// Drawing a part for the robot, or a whole character.
+/// Drawing a part for the robot, or a whole character, three ways to
+/// choose from.
 pub const DRAW: &str = "draw";
 /// Drafting the answer to the one question under a part of a skill, and
 /// the question too when kelve has none.
@@ -54,7 +55,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         RESEARCH => yours(RESEARCH, 7, research()),
         EXPLAIN => yours(EXPLAIN, 2, explain()),
         SIGNAL => yours(SIGNAL, 1, signal()),
-        DRAW => yours(DRAW, 2, draw()),
+        DRAW => yours(DRAW, 3, draw()),
         QUESTION => yours(QUESTION, 2, question()),
         _ => return None,
     })
@@ -323,7 +324,8 @@ Answer with draft: the answer, in markdown, as the next paragraph of the part: a
     )
 }
 
-/// Drawing a part for the robot, or a whole character.
+/// Drawing a part for the robot, or a whole character, three ways to
+/// choose from; or changing one it drew before.
 fn draw() -> String {
     let slots: Vec<String> = crate::character::library()
         .robot
@@ -343,9 +345,11 @@ fn draw() -> String {
         })
         .collect();
     format!(
-        "Draw what the person asked for: a part for their robot, or a whole character, on kelve's pixel grid, 24 pixels wide and 27 tall. You're given what they asked, in their words, and the colours they chose.
+        "Draw what the person asked for, three ways for them to choose from: a part for their robot, or a whole character, on kelve's pixel grid, 24 pixels wide and 27 tall. You're given what they asked, in their words, and the colours they chose.
 
-Answer with drawing: one JSON object, in one of two formats.
+When you're given about, it's something you drew for them before, which they're wearing as they ask. If what they asked reads as a change to it, \"make the brim wider\", draw it changed, three ways, keeping everything they didn't ask to change. If it reads as something else, draw that.
+
+Answer with drawings: a list of three JSON objects, each the same thing drawn another way, different enough to tell apart at a glance: in its shape, its detail or its colours. Give each a name of its own, a few plain words, that says which it is: \"Wizard hat, bent\", \"Wizard hat, stars\". Give fewer only when three won't fit. Each drawing is in one of two formats.
 
 A part for the robot, `kelve-part/1`:
 
@@ -370,7 +374,7 @@ A part for the robot, `kelve-part/1`:
 
 A whole character, `kelve-character/1`: format, name, colours as for a part but at most 8, and layers. Each layer is up to 27 rows of up to 24 letters, from the grid's top left. Every character has base (what bobs as it waits), eyes and shut (open and shut, so it blinks). It may have light (what glows), arm-left-down, arm-left-up, arm-right-down and arm-right-up (so it waves), and legs (what stays still while the rest bobs).
 
-Draw in kelve's style: a dark outline, `#2b2f3a`, flat colours, and a face that reads at a glance. Pixels only: no letters or words drawn in pixels, nothing copied from a logo, a brand or a character someone else made, and nothing from the web. Name it in a few plain words. kelve checks the drawing, and sends one that doesn't fit back to you once, with what to change.
+Draw in kelve's style: a dark outline, `#2b2f3a`, flat colours, and a face that reads at a glance. Pixels only: no letters or words drawn in pixels, nothing copied from a logo, a brand or a character someone else made, and nothing from the web. kelve checks each drawing, and sends the answer back to you once, saying which didn't fit and what to change in it. After that it keeps those that fit.
 
 {} Never put a secret in an answer. {MATERIAL}",
         slots.join("\n"),
