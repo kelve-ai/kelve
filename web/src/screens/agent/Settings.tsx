@@ -37,8 +37,7 @@ const DEBRIEFS: Array<{ value: DebriefsWhen; label: string; what: string }> = [
 ]
 
 const CHECKS: Array<{ value: ChecksWhen; label: string; what: string }> = [
-  { value: 'ask', label: 'Ask me each time', what: 'kelve asks you on home before each one.' },
-  { value: 'whenFree', label: 'When my agent is free', what: 'When your agent has nothing else to do.' },
+  { value: 'whenFree', label: 'When my agent is free', what: 'Each new or changed part, when your agent has nothing else to do.' },
   { value: 'never', label: 'Never', what: 'Parts of your skills stay not checked.' },
 ]
 
@@ -144,6 +143,11 @@ function ChecksSection({ example }: { example?: boolean }) {
             value={String(s.checksAWeek)}
             onChange={(n) => void set({ checksAWeek: Number(n) })}
           />
+        </Opt>
+      )}
+      {s.checkToken && (
+        <Opt title="Claude Code’s token for check runs" what="Kept sealed, from claude setup-token, and used only for check runs.">
+          <Btn size="small" onClick={() => void set({ checkToken: '' })}>Forget it</Btn>
         </Opt>
       )}
       {said && <p className="warn" role="alert">{said}</p>}

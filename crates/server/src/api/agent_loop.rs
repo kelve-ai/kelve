@@ -51,20 +51,34 @@ pub async fn skills(
     };
     let all = files::all(&app, root.as_deref());
     let wanted = at.name.as_deref().map(str::trim).filter(|n| !n.is_empty());
-    let found: Vec<SkillFor> = all
+    let mut found: Vec<SkillFor> = Vec::new();
+    // A project's skill of the same name goes first: it's the more particular.
+    for s in all
         .iter()
-        // A project's skill of the same name goes first: it's the more particular.
         .rev()
         .filter(|s| wanted.is_none_or(|n| n == s.name))
-        .map(|s| SkillFor {
+    {
+        // Whole, as the hook sends it: without the parts no longer sent.
+        let markdown = match wanted {
+            Some(_) => {
+                let mut conn = app.db.acquire().await?;
+                Some(kelve_core::redact::redact(
+                    &crate::agent_loop::deliver::as_sent(&mut conn, s).await?,
+                ))
+            }
+            None => None,
+        };
+        found.push(SkillFor {
             name: s.name.clone(),
             kind: kind_word(s.kind()),
             description: kelve_core::redact::redact(&s.description()),
             file: crate::reader::shown(&s.path),
-            markdown: wanted.map(|_| kelve_core::redact::redact(&s.text)),
-        })
-        .take(if wanted.is_some() { 1 } else { usize::MAX })
-        .collect();
+            markdown,
+        });
+        if wanted.is_some() {
+            break;
+        }
+    }
     if let Some(name) = wanted
         && found.is_empty()
     {
@@ -72,7 +86,6 @@ pub async fn skills(
             "The person has no skill called “{name}”. Call skills with no name to see theirs."
         )));
     }
-    let mut found = found;
     found.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(Json(found))
 }

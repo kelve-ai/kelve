@@ -10,7 +10,7 @@
 //! - one commit, against its first parent;
 //! - a pull request, read from its code host (`crate::pulls`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -1249,6 +1249,9 @@ pub struct Made {
     pub at: i64,
     /// Whether it merges others.
     pub merge: bool,
+    /// Whether it's on the checked-out line, first parent after first
+    /// parent: not one a merge brought in from elsewhere.
+    pub on_line: bool,
     /// The files it changed, against its first parent.
     pub paths: Vec<String>,
 }
@@ -1256,12 +1259,25 @@ pub struct Made {
 /// The commits on what's checked out since `from`, newest first, at most
 /// `MOST_PATCHES`: when each was made, and the files it changed.
 pub fn made_since(dir: &Path, from: &str) -> Result<Vec<Made>, GitError> {
+    made_between(dir, from, "HEAD")
+}
+
+/// The commits in `to` that aren't in `from`, newest first, at most
+/// `MOST_PATCHES`: when each was made, and the files it changed.
+pub fn made_between(dir: &Path, from: &str, to: &str) -> Result<Vec<Made>, GitError> {
     let (repo, _) = open(dir)?;
-    let head = repo
-        .head_commit()
-        .map_err(|_| GitError::Unknown("HEAD".into()))?
-        .id;
+    let head = commit(&repo, to)?.id;
     let from = commit(&repo, from)?.id;
+    // The line `to` is on, first parent after first parent, back to `from`.
+    let mut line = HashSet::new();
+    let mut at = Some(head);
+    while let Some(id) = at.filter(|id| *id != from && line.len() < MOST_PATCHES) {
+        line.insert(id);
+        at = repo
+            .find_commit(id)
+            .ok()
+            .and_then(|c| c.parent_ids().next().map(|p| p.detach()));
+    }
     let walk = repo
         .rev_walk([head])
         .with_hidden([from])
@@ -1297,8 +1313,80 @@ pub fn made_since(dir: &Path, from: &str) -> Result<Vec<Made>, GitError> {
             id: info.id.to_string(),
             at,
             merge: info.parent_ids.len() > 1,
+            on_line: line.contains(&info.id),
             paths,
         });
+    }
+    Ok(out)
+}
+
+/// A commit on the checked-out line, as a past task is read from it: the
+/// work between its parent and it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recent {
+    /// In full, as is its parent.
+    pub id: String,
+    pub parent: String,
+    /// When it was made, as its committer says, in ms since 1970.
+    pub at: i64,
+    /// Its message's first line, and the rest.
+    pub subject: String,
+    pub body: String,
+    /// The files it changed against its parent.
+    pub paths: Vec<String>,
+}
+
+/// The latest commits on the checked-out line, first parent only, newest
+/// first, at most `most` of the `look` read: each with one parent, so no
+/// merge and not the first, with the files it changed.
+pub fn recent_commits(dir: &Path, most: usize, look: usize) -> Result<Vec<Recent>, GitError> {
+    let (repo, _) = open(dir)?;
+    let Ok(head) = repo.head_commit() else {
+        // No commits yet.
+        return Ok(Vec::new());
+    };
+    let walk = head
+        .ancestors()
+        .first_parent_only()
+        .all()
+        .map_err(read_err)?;
+    let mut out = Vec::new();
+    for info in walk.take(look) {
+        let Ok(info) = info else { break };
+        let [parent] = info.parent_ids.as_slice() else {
+            continue;
+        };
+        let c = repo.find_commit(info.id).map_err(read_err)?;
+        let at = c.time().map_err(read_err)?.seconds.saturating_mul(1000);
+        let tree = c.tree_id().map_err(read_err)?.detach();
+        let before = repo
+            .find_commit(*parent)
+            .map_err(read_err)?
+            .tree_id()
+            .map_err(read_err)?
+            .detach();
+        let (before, after) = (files_in(&repo, Some(before))?, files_in(&repo, Some(tree))?);
+        let paths: Vec<String> = before
+            .keys()
+            .chain(after.keys())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter(|p| before.get(*p) != after.get(*p))
+            .cloned()
+            .collect();
+        let message = c.message_raw_sloppy().to_str_lossy().into_owned();
+        let (subject, body) = message.split_once('\n').unwrap_or((&message, ""));
+        out.push(Recent {
+            id: info.id.to_string(),
+            parent: parent.to_string(),
+            at,
+            subject: subject.trim().to_string(),
+            body: body.trim().to_string(),
+            paths,
+        });
+        if out.len() == most {
+            break;
+        }
     }
     Ok(out)
 }
@@ -1396,6 +1484,29 @@ mod tests {
     }
 
     #[test]
+    fn recent_commits_are_read_newest_first_with_their_parent_and_files() {
+        let dir = repo();
+        let (first, _) = head(&dir, "HEAD").unwrap();
+        std::fs::write(dir.join("src/ledger.rs"), "fn reserve() {}\n").unwrap();
+        git(
+            &dir,
+            &[
+                "commit",
+                "-qam",
+                "ledger: settle goes\n\nIt was never called.",
+            ],
+        );
+        let got = recent_commits(&dir, 10, 50).unwrap();
+        // The first commit has no parent, so it's no past task.
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].parent, first);
+        assert_eq!(got[0].subject, "ledger: settle goes");
+        assert_eq!(got[0].body, "It was never called.");
+        assert_eq!(got[0].paths, ["src/ledger.rs"]);
+        assert_eq!(head(&dir, "HEAD").unwrap().0, got[0].id);
+    }
+
+    #[test]
     fn files_at_a_commit_as_they_were_then_with_secrets_left_out() {
         let dir = repo();
         let (first, _) = head(&dir, "HEAD").unwrap();
@@ -1477,6 +1588,12 @@ mod tests {
         let made = made_since(&dir, "main~2").unwrap();
         assert_eq!(made.len(), 3);
         assert_eq!(made.iter().filter(|m| m.merge).count(), 1);
+        // What the merge brought in isn't on the line checked out.
+        let brought: Vec<&Made> = made.iter().filter(|m| !m.on_line).collect();
+        assert_eq!(brought.len(), 1);
+        assert!(!brought[0].merge);
+        // Between two points, as a later handover's head is read.
+        assert_eq!(made_between(&dir, "main~2", "HEAD").unwrap(), made);
         assert!(
             made.iter()
                 .any(|m| !m.merge && m.paths == vec!["README.md".to_string()])

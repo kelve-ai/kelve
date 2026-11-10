@@ -210,6 +210,47 @@ pub fn yours<'a>(named: &str, models: impl IntoIterator<Item = &'a ModelChoice>)
         .map(|m| m.model.clone())
 }
 
+/// A model as people name it, from the ID an agent gives: `claude-opus-5-5`
+/// is "Opus 5.5", `claude-sonnet-4-5-20250929` "Sonnet 4.5", `opus[1m]`
+/// "Opus", `gpt-5.5` "GPT-5.5", `gemini-2.5-pro` "Gemini 2.5 Pro". One it
+/// can't read is said as it was given.
+pub fn model_said(id: &str) -> String {
+    let id = id.trim();
+    let bare = id.split('[').next().unwrap_or_default().trim();
+    let lower = bare.to_lowercase();
+    if let Some(rest) = lower.strip_prefix("gpt-") {
+        return format!("GPT-{rest}");
+    }
+    let words: Vec<&str> = lower
+        .split(['-', '_', ' '])
+        .filter(|w| !w.is_empty() && *w != "claude")
+        // A date the release carries: 20250929.
+        .filter(|w| !(w.len() == 8 && w.chars().all(|c| c.is_ascii_digit())))
+        .collect();
+    let family = ["opus", "sonnet", "haiku", "fable", "gemini"];
+    let Some(first) = words.first().filter(|w| family.contains(w)) else {
+        return id.to_string();
+    };
+    let mut out = vec![capitalised(first)];
+    let numbers: Vec<&str> = words[1..]
+        .iter()
+        .copied()
+        .take_while(|w| w.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        .collect();
+    if !numbers.is_empty() {
+        out.push(numbers.join("."));
+    }
+    out.extend(words[1 + numbers.len()..].iter().map(|w| capitalised(w)));
+    out.join(" ")
+}
+
+fn capitalised(w: &str) -> String {
+    let mut c = w.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
 /// The model an agent's own settings name, from their text: Claude Code's
 /// and Gemini CLI's `"model"` in JSON, Codex's `model =` in TOML.
 pub fn settings_model(text: &str) -> Option<String> {
@@ -780,6 +821,16 @@ pub enum ScoreBasis {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn models_are_said_as_people_name_them() {
+        assert_eq!(model_said("claude-opus-5-5"), "Opus 5.5");
+        assert_eq!(model_said("claude-sonnet-4-5-20250929"), "Sonnet 4.5");
+        assert_eq!(model_said("opus[1m]"), "Opus");
+        assert_eq!(model_said("gpt-5.5"), "GPT-5.5");
+        assert_eq!(model_said("gemini-2.5-pro"), "Gemini 2.5 Pro");
+        assert_eq!(model_said("qwen3-coder"), "qwen3-coder");
+    }
 
     #[test]
     fn secrets_and_paths_never_leave_but_a_projects_paths_do() {

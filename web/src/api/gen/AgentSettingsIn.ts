@@ -7,6 +7,11 @@ import type { DebriefsWhen } from "./DebriefsWhen";
  */
 export type AgentSettingsIn = { debriefs?: DebriefsWhen, skillsFolder?: boolean, checks?: ChecksWhen, checksAWeek?: number, 
 /**
+ * A token from `claude setup-token` for check runs, kept sealed; empty
+ * forgets the one kept.
+ */
+checkToken?: string, 
+/**
  * Take kelve's hook out of this agent's settings, by kelve's name for it.
  */
 disconnect?: string, };

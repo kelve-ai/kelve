@@ -11,10 +11,12 @@
 //! it, and does the agent do it without the part? That task never decides.
 //!
 //! Stopping is sequential, at most `CAP` tasks: "Changes what your agent
-//! does" at 4 wins and no loss, or 6 wins and 1 loss (with p₀ 0.5, p₁ 0.9 and
-//! α = β = 0.1, four wins cross the upper bound, two losses the lower: §3.2
-//! of research/checks-review-method.md). As soon as that can't be reached,
-//! it's "No clear change"; with too few tasks to say, "Not enough yet".
+//! does" at 4 wins and no loss, or 5 wins and at most 1 loss, within the six
+//! (with p₀ 0.5, p₁ 0.9 and α = β = 0.1, four wins cross the upper bound, two
+//! losses the lower: §3.2 of research/checks-review-method.md; Nathan chose
+//! five and one over six and one, which six tasks could never reach). As
+//! soon as that can't be reached, it's "No clear change"; with too few tasks
+//! to say, "Not enough yet".
 
 use crate::views::CheckVerdict;
 
@@ -22,8 +24,8 @@ use crate::views::CheckVerdict;
 pub const CAP: usize = 6;
 /// Wins with no loss that show a part changes what the agent does.
 pub const WINS: usize = 4;
-/// Or wins with one loss.
-pub const WINS_WITH_A_LOSS: usize = 6;
+/// Or wins with at most one loss.
+pub const WINS_WITH_A_LOSS: usize = 5;
 /// Losses that show it doesn't.
 pub const LOSSES: usize = 2;
 /// How many times the tokens of the run without it, on average, the run
@@ -372,10 +374,30 @@ mod tests {
     }
 
     #[test]
-    fn as_soon_as_a_change_cant_be_shown_it_stops() {
-        // One loss: six wins can't come in what's left of six tasks.
+    fn five_wins_and_a_loss_within_six_tasks_change_what_the_agent_does() {
         assert_eq!(
-            verdict(None, &[win(), loss()], true),
+            verdict(None, &[win(), loss(), win(), win(), win()], true),
+            None
+        );
+        let Next::Decided(v, line) =
+            decide(None, &[win(), loss(), win(), win(), win(), win()], true)
+        else {
+            panic!()
+        };
+        assert_eq!(v, CheckVerdict::Changes);
+        assert_eq!(
+            line,
+            "Your agent did it with the part and not without it, on 5 of 6 past tasks. On 1, the other way round."
+        );
+    }
+
+    #[test]
+    fn as_soon_as_a_change_cant_be_shown_it_stops() {
+        // One loss early: five wins can still come in what's left of six.
+        assert_eq!(verdict(None, &[loss(), win()], true), None);
+        // One loss, and too few tasks left for five wins.
+        assert_eq!(
+            verdict(None, &[win(), loss(), same()], true),
             Some(CheckVerdict::NoClearChange)
         );
         // Two losses.

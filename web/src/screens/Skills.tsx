@@ -1,12 +1,12 @@
-// Your skills (boards Skills, SkillsEmpty, SkillSuggested, CheckConfirm and
+// Your skills (boards Skills, SkillsEmpty, SkillSuggested and
 // CheckRunning): the list down the side, by name, and one skill beside it,
 // always editable in place as live markdown, its title and what it's for
 // included, saved as you type. Beside each part's `###` line, in the margin,
 // its state and what its check found. What needs you, such as clearer
-// wording a check found, is above it. One Check, for the skill's new parts;
-// checks run as settings say: when you agree, with what they take in front
-// of you, or by themselves; never past the week's runs, and not at all when
-// they're off, which the page says where a check would be offered.
+// wording a check found, is above it. Checks run unasked, for each new or
+// changed part, never past the week's runs, and not at all when they're
+// off, which the page says where a check would be offered; the one Check
+// checks the skill's parts again.
 
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -14,7 +14,7 @@ import { ApiError, post } from '../api/client'
 import type { CheckRun, PartAskView, PartCheck, PartVerdict, SkillChanged, SkillItem, SkillPartView, SkillSaved, SkillView, SkillsView, SuggestedSkill } from '../api/types'
 import { Wait } from './SkillsWait'
 import { hrefOf, type Route } from '../routes'
-import { Btn, Dialog, NOT_A_LOGIN, Toast } from '../ui/kit'
+import { Btn, NOT_A_LOGIN, Toast } from '../ui/kit'
 import { Markdown } from '../ui/markdown'
 import { Writer, type WriterHandle } from '../ui/Writer'
 import { useLoad } from '../useLoad'
@@ -30,11 +30,6 @@ export const isSkillsRoute = (route: Route): route is SkillsRoute => OWN.include
 
 export function SkillsScreens({ route, example }: { route: SkillsRoute; example?: boolean }) {
   return <SkillsPage route={route} example={example} />
-}
-
-/** Whether the address asks for something: `?check` opens the check's dialog. */
-function asked(name: string): boolean {
-  return new URLSearchParams(location.hash.split('?')[1] ?? '').has(name)
 }
 
 /** The words an error says, or a plain apology. */
@@ -336,7 +331,6 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
   const [made, setMade] = useState<string | null>(null)
   const at = `/api/skills/${encodeURIComponent(made ?? id ?? '')}`
   const skill = useLoad<SkillView>(id || made ? at : null, ['skills', 'asks'])
-  const [confirm, setConfirm] = useState(() => asked('check'))
   const [toast, say] = useSaid()
   const [draft, setDraft] = useState<string | null>(null)
   const [problems, setProblems] = useState<string[]>([])
@@ -508,6 +502,11 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
       return { text: what === 'use' ? 'It’s in the skill.' : 'The skill stays as it was.' }
     })
   const stop = () => run(async () => ({ text: (await post<SkillChanged>(`${at}/check/stop`)).said }))
+  const check = () =>
+    run(async () => {
+      await post(`${at}/check`, {})
+      return { text: 'Asked. Your agent checks it next time it does kelve’s jobs.' }
+    })
 
   // What needs you, above the skill: what goes against a part, what wouldn't
   // fit, and clearer wording for a part your agent still didn't follow.
@@ -538,7 +537,7 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
     )
   }
 
-  const unchecked = s?.offer.parts.length ?? 0
+  const checkable = s?.offer.parts.length ?? 0
   const label = isNew ? 'A new skill' : sheet.title || s?.title || ''
   return (
     <div className="sk-doc">
@@ -581,8 +580,8 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         <div className="sk-aside" ref={aside}>
           {s?.running ? (
             <Running run={s.running} onStop={stop} />
-          ) : unchecked > 0 ? (
-            <Btn size="small" onClick={() => setConfirm(true)}>{unchecked === 1 ? 'Check the new part' : `Check ${unchecked} new parts`}</Btn>
+          ) : checkable > 0 ? (
+            <Btn size="small" onClick={() => void check()}>Check {label}</Btn>
           ) : null}
         </div>
       </div>
@@ -640,7 +639,6 @@ function SkillDoc({ id, names, example }: { id?: string; names?: string[]; examp
         </div>
       </div>
 
-      {confirm && s && <CheckDialog skill={s} onClose={() => setConfirm(false)} onDone={(r) => { setConfirm(false); skill.reload(); say(r) }} at={at} />}
       {toast}
     </div>
   )
@@ -667,66 +665,6 @@ function Running({ run, onStop }: { run: CheckRun; onStop: () => void }) {
       )}
       <button type="button" className="pa" onClick={onStop}>Stop the check</button>
     </div>
-  )
-}
-
-/** Checking a skill's new parts: what it takes, before it starts. */
-function CheckDialog({ skill, at, onClose, onDone }: { skill: SkillView; at: string; onClose: () => void; onDone: (s: Said) => void }) {
-  const [error, setError] = useState('')
-  const { parts, tasks, runs, held, when } = skill.offer
-  if (parts.length === 0 && held)
-    return (
-      <Dialog title={when === 'never' ? 'Checks are off' : 'This week’s check runs are used'} onClose={onClose} actions={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
-        <p>{held}</p>
-      </Dialog>
-    )
-  if (parts.length === 0)
-    return (
-      <Dialog title="Every part is checked" onClose={onClose} actions={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
-        <p>Change a part, or add one, and kelve can check it.</p>
-      </Dialog>
-    )
-  if (tasks === 0)
-    return (
-      <Dialog title="No past work to check on yet" onClose={onClose} actions={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
-        <p>Once your agent hands over work and you keep it, kelve can check each part on it.</p>
-      </Dialog>
-    )
-  const one = parts.length === 1
-  const start = async () => {
-    try {
-      await post(`${at}/check`, {})
-      onDone({ text: one ? 'Asked. Your agent checks it next time it does kelve’s jobs.' : 'Asked. Your agent checks them next time it does kelve’s jobs.' })
-    } catch (e) {
-      setError(said(e))
-    }
-  }
-  return (
-    <Dialog
-      title={one ? `Check a new part of ${skill.title}?` : `Check ${parts.length} new parts of ${skill.title}?`}
-      onClose={onClose}
-      actions={
-        <>
-          <Btn kind="quiet" onClick={onClose}>Not now</Btn>
-          <Btn kind="primary" onClick={() => void start()}>{one ? 'Check it' : 'Check them'}</Btn>
-        </>
-      }
-    >
-      <p>
-        Your agent redoes past tasks where {one ? 'the part applies' : 'each part applies'}, once with it and once without, each in a fresh copy of your project, until it’s clear whether it changes what your agent does.
-      </p>
-      <ul className="sk-offer">
-        {parts.map((p) => (
-          <li key={p.key}>
-            <i className="sk-dot" aria-hidden="true" />
-            {p.heading}
-          </li>
-        ))}
-      </ul>
-      <p>At most {runs} runs of your agent, often fewer. Your own work isn’t touched.</p>
-      {held && <p>{held}</p>}
-      {error && <p className="sk-error" role="alert">{error}</p>}
-    </Dialog>
   )
 }
 

@@ -127,6 +127,13 @@
 .js-st { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; font-size: 15px; line-height: 23px; color: var(--soft); }
 .js-st.lede { font-size: 17px; line-height: 27px; color: var(--ink-2); max-width: 620px; }
 .js-st b { font-weight: 600; color: var(--ink-2); }
+.js-sign { display: flex; flex-direction: column; gap: 10px; max-width: 620px; }
+.js-sign .js-st { display: block; }
+.js-sign .js-st .js-cmd { margin: 0 2px; }
+.js-sign .js-st.fine { font-size: 14px; line-height: 21px; }
+/* Pasted as writing in the page: no box, no focus ring, the token masked. */
+.js-token { font: inherit; font-family: var(--mono); font-size: 15px; line-height: 23px; color: var(--ink); background: transparent; border: 0; outline: none; padding: 0; width: 100%; -webkit-text-security: disc; }
+.js-token::placeholder { color: var(--faint); }
 .js-st .js-cmd { font-size: 14px; line-height: 22px; padding: 1px 8px; border-radius: 6px; }
 .js-model { color: var(--quiet); }
 .js-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }

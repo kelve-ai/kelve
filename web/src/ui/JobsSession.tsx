@@ -3,10 +3,14 @@
 // the next job, or, with jobs waiting and none doing them, the command that
 // starts one, with Copy. In the first run, the same as a step: start your
 // agent on kelve's jobs, ticking over as soon as kelve sees the session.
+// When a check's run couldn't sign in to Claude Code, both ask, once, for a
+// token from `claude setup-token`, which kelve keeps sealed for check runs.
 
 import { useEffect, useState } from 'react'
+import { ApiError, changed, post } from '../api/client'
 import type { AgentKind, JobDone, JobsSession, Settings } from '../api/types'
 import { AS_THEY_COME } from '../agentNow'
+import { NOT_A_LOGIN } from './kit'
 import { useLoad } from '../useLoad'
 import { agentName } from '../words'
 
@@ -64,6 +68,43 @@ export function Copyable({ command }: { command: string }) {
   )
 }
 
+/**
+ * Claude Code couldn't sign in from a check's run, so kelve asks, once, for
+ * a token from `claude setup-token`: pasted as writing in the line, kept
+ * sealed, used only for check runs. Never an API key.
+ */
+export function SignIn() {
+  const [token, setToken] = useState('')
+  const [said, setSaid] = useState('')
+  const keep = async () => {
+    if (!token.trim()) return
+    try {
+      await post('/api/settings/agent', { checkToken: token.trim() })
+      setToken('')
+      changed('agent')
+    } catch (e) {
+      setSaid(e instanceof ApiError ? e.message : 'Something went wrong. Try again in a moment.')
+    }
+  }
+  return (
+    <div className="js-sign" role="group" aria-label="A token for check runs">
+      <p className="js-st">Claude Code couldn’t sign in for a check’s runs. Run <code className="js-cmd">claude setup-token</code> in a terminal, and paste the token it gives here.</p>
+      <input
+        className="js-token"
+        type="text"
+        value={token}
+        placeholder="Paste the token"
+        aria-label="Token from claude setup-token"
+        onChange={(e) => setToken(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && void keep()}
+        {...NOT_A_LOGIN}
+      />
+      <p className="js-st fine">kelve keeps it sealed, and uses it only for check runs. Forget it in Settings, under Skill checks.</p>
+      {said && <p className="js-st warn" role="alert">{said}</p>}
+    </div>
+  )
+}
+
 /** What the jobs session is doing, with how far a check's runs have got: "Checking “Walk folders with walkdir” on past work, 2 of 4 runs done". */
 const doing = (now: JobDone) => (now.progress ? `${now.about}, ${now.progress.done} of ${now.progress.of} runs done` : now.about)
 
@@ -77,6 +118,7 @@ const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { hour: '
  */
 export function JobsLine({ session, agent }: { session: JobsSession | null; agent: AgentKind | undefined }) {
   if (!session) return null
+  if (session.checkSignIn) return <SignIn />
   if (session.active) {
     if (session.now) {
       return <span className="js-line" role="status"><i className="js-sq work" aria-hidden="true" /><span className="js-t">{doing(session.now)}</span></span>
@@ -106,6 +148,13 @@ export function JobsLine({ session, agent }: { session: JobsSession | null; agen
  */
 export function JobsStep({ session, agent }: { session: JobsSession | null; agent: AgentKind | undefined }) {
   const { lead, command } = startCommand(agent)
+  if (session?.checkSignIn) {
+    return (
+      <div className="js-step">
+        <SignIn />
+      </div>
+    )
+  }
   if (session?.active) {
     return (
       <div className="js-step on" role="status">

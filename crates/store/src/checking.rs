@@ -1,9 +1,8 @@
 //! What the skills page needs of the store beside `skills` and `checks`
-//! (docs/skills.md): the projects whose skills kelve reads, checks started
-//! together, how close each run came to what the person kept, and how far
-//! the agent says a check has got.
+//! (docs/skills.md): the projects whose skills kelve reads, a part's check
+//! as a batch of runs, what each showed and what the batch decided, and how
+//! far the agent says a check has got.
 
-use crate::checks::PastTask;
 use crate::{Conn, Result, now};
 
 /// Every project kelve knows of: those opened in it, those past work was
@@ -19,20 +18,6 @@ pub async fn known_roots(conn: &mut Conn) -> Result<Vec<String>> {
     .await?)
 }
 
-/// The past tasks a check redoes, whose kept work is known, the newest
-/// first: those in `root` first, when it's given.
-pub async fn tasks_for(conn: &mut Conn, root: Option<&str>, most: i64) -> Result<Vec<PastTask>> {
-    Ok(sqlx::query_as(
-        "select id, request, root, start, kept, handover, debrief, at from past_tasks
-          where kept is not null
-          order by root = ? desc, at desc, id desc limit ?",
-    )
-    .bind(root.unwrap_or(""))
-    .bind(most)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
 /// How many past tasks there are to redo.
 pub async fn tasks_known(conn: &mut Conn) -> Result<i64> {
     Ok(
@@ -40,87 +25,6 @@ pub async fn tasks_known(conn: &mut Conn) -> Result<i64> {
             .fetch_one(&mut *conn)
             .await?,
     )
-}
-
-/// The person started a check of a part on a past task, with others in
-/// `batch`: its id.
-pub async fn ask_in(conn: &mut Conn, part: i64, task: i64, batch: i64) -> Result<i64> {
-    ask_kind(conn, part, task, batch, "pair").await
-}
-
-/// A check of a kind: `pair`, or `first`, one run with the part on the
-/// work it was taught from.
-pub async fn ask_kind(
-    conn: &mut Conn,
-    part: i64,
-    task: i64,
-    batch: i64,
-    kind: &str,
-) -> Result<i64> {
-    Ok(sqlx::query_scalar(
-        "insert into checks (part, task, batch, kind, asked_at) values (?, ?, ?, ?, ?) returning id",
-    )
-    .bind(part)
-    .bind(task)
-    .bind(batch)
-    .bind(kind)
-    .bind(now())
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
-/// The batch a part's latest check started in, if any.
-pub async fn latest_batch(conn: &mut Conn, part: i64) -> Result<Option<i64>> {
-    Ok(
-        sqlx::query_scalar("select max(batch) from checks where part = ?")
-            .bind(part)
-            .fetch_one(&mut *conn)
-            .await?,
-    )
-}
-
-/// The past tasks a part has been checked on, ever: not to redo for it.
-pub async fn tasks_tried(conn: &mut Conn, part: i64) -> Result<Vec<i64>> {
-    Ok(
-        sqlx::query_scalar(
-            "select distinct task from checks where part = ? and state != 'stopped'",
-        )
-        .bind(part)
-        .fetch_all(&mut *conn)
-        .await?,
-    )
-}
-
-/// How close each run of a check came to what the person kept.
-pub async fn check_close(conn: &mut Conn, id: i64, with: f64, without: f64) -> Result<()> {
-    sqlx::query("update checks set with_close = ?, without_close = ? where id = ?")
-        .bind(with.clamp(0.0, 1.0))
-        .bind(without.clamp(0.0, 1.0))
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// The verdicts of a part's latest check, once every task in it is done:
-/// none while any is still waiting or running.
-pub async fn latest_verdicts(conn: &mut Conn, part: i64) -> Result<Option<Vec<String>>> {
-    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
-        "select state, verdict from checks
-          where part = ?1 and batch = (select max(batch) from checks where part = ?1)
-            and state != 'stopped'
-          order by id",
-    )
-    .bind(part)
-    .fetch_all(&mut *conn)
-    .await?;
-    if rows
-        .iter()
-        .any(|(state, _)| matches!(state.as_str(), "waiting" | "running" | "judging"))
-    {
-        return Ok(None);
-    }
-    Ok(Some(rows.into_iter().filter_map(|(_, v)| v).collect()))
 }
 
 /// How far a part's latest check has got: its tasks done, of how many.
@@ -277,6 +181,20 @@ pub async fn ask_run(
     .bind(now())
     .fetch_one(&mut *conn)
     .await?)
+}
+
+/// A check whose runs couldn't sign in: set aside, as stopped, so its task
+/// is tried again once they can.
+pub async fn signed_out(conn: &mut Conn, id: i64) -> Result<()> {
+    sqlx::query(
+        "update checks set state = 'stopped', notes = 'signed out', done_at = ?
+          where id = ? and state in ('waiting', 'running', 'judging')",
+    )
+    .bind(now())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 pub async fn ran(conn: &mut Conn, id: i64) -> Result<Option<Ran>> {
@@ -505,18 +423,6 @@ pub async fn all_decided(conn: &mut Conn, part: i64, body_hash: &str) -> Result<
     .await?)
 }
 
-/// The latest check decided, of any part still in a skill: what home and
-/// the hand-over tell.
-pub async fn latest_of_all(conn: &mut Conn) -> Result<Option<Decided>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{DECIDED} where part in (select id from parts where removed_at is null)
-                    and body_hash = (select body_hash from parts where id = part)
-          order by at desc, id desc limit 1"
-    )))
-    .fetch_optional(&mut *conn)
-    .await?)
-}
-
 /// The person no longer keeps a part that made no difference: Undo.
 pub async fn unkeep(conn: &mut Conn, part: i64) -> Result<()> {
     sqlx::query("update parts set kept = 0 where id = ?")
@@ -574,47 +480,39 @@ mod tests {
         let b = checks::add_task(&mut conn, &task("/here"))
             .await
             .expect("task");
-        let tasks = tasks_for(&mut conn, Some("/here"), 2).await.expect("tasks");
-        assert_eq!(tasks.iter().map(|t| t.id).collect::<Vec<_>>(), [b, a]);
         assert_eq!(tasks_known(&mut conn).await.expect("count"), 2);
 
-        let one = ask_in(&mut conn, ids[0], a, 7).await.expect("check");
-        let two = ask_in(&mut conn, ids[0], b, 7).await.expect("check");
+        let one = ask_run(&mut conn, ids[0], a, 7, "screen", Some(false))
+            .await
+            .expect("check");
+        let two = ask_run(&mut conn, ids[0], b, 7, "pair", None)
+            .await
+            .expect("check");
         let states = |rows: Vec<CheckJobRow>| rows.into_iter().map(|r| r.state).collect::<Vec<_>>();
         assert_eq!(
             states(jobs_for(&mut conn, skill).await.expect("running")),
             ["waiting", "waiting"]
         );
-        assert_eq!(latest_verdicts(&mut conn, ids[0]).await.expect("v"), None);
-        checks::check_done(&mut conn, one, "works", "Why.", None)
-            .await
-            .expect("done");
+        assert_eq!(progress(&mut conn, ids[0]).await.expect("progress"), (0, 2));
+        showed(&mut conn, one, "didnt").await.expect("done");
         assert_eq!(
             states(jobs_for(&mut conn, skill).await.expect("running")),
             ["done", "waiting"]
         );
-        checks::check_done(
-            &mut conn,
-            two,
-            "failed",
-            "Not followed.",
-            Some("### Better"),
-        )
-        .await
-        .expect("done");
+        // A run that couldn't sign in is set aside, and its task is free again.
+        signed_out(&mut conn, two).await.expect("set aside");
         assert!(
             jobs_for(&mut conn, skill)
                 .await
                 .expect("running")
                 .is_empty()
         );
-        assert_eq!(
-            latest_verdicts(&mut conn, ids[0]).await.expect("v"),
-            Some(vec!["works".to_string(), "failed".to_string()])
-        );
-        assert_eq!(
-            failures(&mut conn, ids[0]).await.expect("failures"),
-            vec![("Not followed.".to_string(), Some("### Better".to_string()))]
-        );
+        let left: Vec<String> = batch(&mut conn, ids[0], 7)
+            .await
+            .expect("batch")
+            .into_iter()
+            .map(|r| r.state)
+            .collect();
+        assert_eq!(left, ["done"]);
     }
 }

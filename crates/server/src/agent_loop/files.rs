@@ -269,7 +269,7 @@ pub async fn apply(app: &Shared, candidate: i64) -> ApiResult<Option<i64>> {
         edit
     };
     if root.is_empty() {
-        super::links::keep_in_step(app);
+        super::links::sent_in_step(app).await;
     }
     Ok(Some(edit))
 }

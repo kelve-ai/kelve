@@ -532,6 +532,31 @@ impl Skill {
         Ok(())
     }
 
+    /// Puts the parts with these headings first in each section, in the
+    /// order they were, the rest after them as they were; what isn't a part
+    /// stays where it is. As a skill is sent: the parts the person answered
+    /// first, where an agent reads first.
+    pub fn first_in_sections(&mut self, headings: &[String]) {
+        let keys: Vec<String> = headings.iter().map(|h| normalise(h)).collect();
+        let first = |p: &Piece| matches!(p, Piece::Part { heading, .. } if keys.contains(&normalise(heading)));
+        let mut start = 0;
+        while start < self.pieces.len() {
+            let end = self.pieces[start + 1..]
+                .iter()
+                .position(|p| matches!(p, Piece::Section { .. } | Piece::Title { .. }))
+                .map_or(self.pieces.len(), |n| start + 1 + n);
+            let slots: Vec<usize> = (start..end)
+                .filter(|i| matches!(self.pieces[*i], Piece::Part { .. }))
+                .collect();
+            let mut parts: Vec<Piece> = slots.iter().map(|i| self.pieces[*i].clone()).collect();
+            parts.sort_by_key(|p| !first(p));
+            for (slot, piece) in slots.into_iter().zip(parts) {
+                self.pieces[slot] = piece;
+            }
+            start = end;
+        }
+    }
+
     /// Puts another wording in place of a part, where it is: a new heading
     /// is a new part, as far as checks go.
     pub fn replace_part(
@@ -1206,6 +1231,21 @@ Change the code itself. Never add #[allow] to make a warning go away.
             ))
         );
         assert!(EditError::NotFound("x".into()).to_string().ends_with('.'));
+    }
+
+    #[test]
+    fn the_parts_answered_go_first_in_their_section() {
+        let mut skill = Skill::parse(
+            "# Rust\n\n## How you like it\n\n### A\nOne.\n\n### B\nTwo.\n\n### C\nThree.\n\n## Steps\n\n### D\nFour.\n\n### E\nFive.\n",
+        );
+        skill.first_in_sections(&["C".into(), "E".into()]);
+        let order: Vec<String> = skill.parts().into_iter().map(|p| p.heading).collect();
+        assert_eq!(order, ["C", "A", "B", "E", "D"]);
+        assert_eq!(
+            skill.sections()[0].parts.len(),
+            3,
+            "each stays in its section"
+        );
     }
 
     #[test]

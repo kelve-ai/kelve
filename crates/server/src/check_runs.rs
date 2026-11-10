@@ -28,10 +28,29 @@ const WRITTEN: &str = "written.json";
 /// project: an agent reads instruction files (`CLAUDE.md`, `AGENTS.md`)
 /// from every folder above where it works, and none may reach a run.
 pub fn dir(app: &Shared) -> PathBuf {
+    dir_for(&app.config.data)
+}
+
+/// Where the runs of the kelve keeping its data in `data` are.
+pub fn dir_for(data: &Path) -> PathBuf {
     use sha2::Digest;
-    let hash = sha2::Sha256::digest(app.config.data.to_string_lossy().as_bytes());
+    let hash = sha2::Sha256::digest(data.to_string_lossy().as_bytes());
     let short: String = hash.iter().take(5).map(|b| format!("{b:02x}")).collect();
     std::env::temp_dir().join(format!("kelve-runs-{short}"))
+}
+
+/// How long ago a check's run last wrote its transcript, of the runs of the
+/// kelve keeping its data in `data`: a run the jobs session started, going.
+/// None with none.
+pub fn heard_lately(data: &Path) -> Option<std::time::Duration> {
+    let now = std::time::SystemTime::now();
+    std::fs::read_dir(dir_for(data))
+        .ok()?
+        .flatten()
+        .filter_map(|e| std::fs::metadata(e.path().join("transcript.jsonl")).ok())
+        .filter_map(|m| m.modified().ok())
+        .filter_map(|at| now.duration_since(at).ok())
+        .min()
 }
 
 /// Whether a path is in a check's run: what a run does there is never the
@@ -78,9 +97,11 @@ fn is_skill_file(path: &str) -> bool {
     path == "SKILL.md" || path.ends_with("/SKILL.md")
 }
 
-/// Prepares a run, unless it's prepared already: the copy of `start` from
-/// the repository at `root`, the home with the skills installed where the
-/// recipe says, with the part when `with`, and the request.
+/// Prepares a run: the copy of `start` from the repository at `root`, the
+/// home with the skills installed where the recipe says, with the part when
+/// `with`, and the request. Made from nothing each time it's `fresh`, so a
+/// run taken again after its job lapsed never starts in a copy an earlier
+/// run changed; else, as for collecting it, only when it isn't prepared.
 #[allow(clippy::too_many_arguments)]
 pub fn prepare(
     place: &Place,
@@ -90,12 +111,14 @@ pub fn prepare(
     request: &str,
     skills: &Skills,
     with: bool,
+    fresh: bool,
+    token: Option<&str>,
 ) -> Result<(), String> {
     let folder = Path::new(&place.folder);
-    if folder.join(WRITTEN).is_file() {
+    if !fresh && folder.join(WRITTEN).is_file() {
         return Ok(());
     }
-    // A run half prepared before is made again from nothing.
+    // A run prepared or half prepared before is made again from nothing.
     if folder.exists() {
         std::fs::remove_dir_all(folder).map_err(|e| e.to_string())?;
     }
@@ -130,10 +153,43 @@ pub fn prepare(
     }
     std::fs::create_dir_all(home).map_err(|e| e.to_string())?;
     std::fs::write(&place.request, request).map_err(|e| e.to_string())?;
+    // The token kept for check runs, for the run's command alone.
+    if let Some(token) = token {
+        write_private(&folder.join(runs::TOKEN_FILE), token).map_err(|e| e.to_string())?;
+    }
     // Last: a run with this file is ready.
     let written = serde_json::to_string(&copied).map_err(|e| e.to_string())?;
     std::fs::write(folder.join(WRITTEN), written).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Writes a file only the person can read.
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    use std::io::Write;
+    options.open(path)?.write_all(text.as_bytes())
+}
+
+/// Whether a run ended because its agent couldn't sign in from its
+/// temporary home, as its transcript or what it wrote on stderr says.
+pub fn signed_out(place: &Place) -> bool {
+    let read = |p: String| {
+        std::fs::metadata(&p)
+            .ok()
+            .filter(|m| m.len() <= MOST_TRANSCRIPT)
+            .and_then(|_| std::fs::read_to_string(p).ok())
+            .unwrap_or_default()
+    };
+    let transcript = read(place.transcript());
+    runs::read_transcript(&transcript, "").signed_out
+        || (transcript.trim().is_empty() || transcript.lines().count() <= 3)
+            && runs::signed_out(&read(format!("{}/stderr.txt", place.folder)))
 }
 
 /// Prepares a blind judge's run: an empty home, an empty folder to work
@@ -241,6 +297,18 @@ mod tests {
     }
 
     #[test]
+    fn a_run_writing_its_transcript_is_the_jobs_session_heard() {
+        let data =
+            std::env::temp_dir().join(format!("kelve-data-{}", uuid::Uuid::now_v7().simple()));
+        assert_eq!(heard_lately(&data), None, "no runs, nothing heard");
+        let run = dir_for(&data).join(name());
+        std::fs::create_dir_all(&run).unwrap();
+        std::fs::write(run.join("transcript.jsonl"), "{}\n").unwrap();
+        assert!(heard_lately(&data).is_some_and(|ago| ago < std::time::Duration::from_secs(60)));
+        std::fs::remove_dir_all(dir_for(&data)).ok();
+    }
+
+    #[test]
     fn a_pairs_runs_differ_only_by_the_part_and_see_no_later_work() {
         let repo =
             std::env::temp_dir().join(format!("kelve-runs-repo-{}", uuid::Uuid::now_v7().simple()));
@@ -277,6 +345,8 @@ mod tests {
             "List the folders.",
             &skills,
             true,
+            true,
+            None,
         )
         .unwrap();
         prepare(
@@ -287,6 +357,8 @@ mod tests {
             "List the folders.",
             &skills,
             false,
+            true,
+            Some("sk-ant-oat01-a-token-kept-for-runs"),
         )
         .unwrap();
 
@@ -299,6 +371,23 @@ mod tests {
             f.sort();
             f
         };
+        // The token kept for check runs is in the run's folder alone, for
+        // its command, readable only by the person; then it's set aside, so
+        // the two runs can be compared.
+        let token = Path::new(&without.folder).join(runs::TOKEN_FILE);
+        assert_eq!(
+            std::fs::read_to_string(&token).unwrap(),
+            "sk-ant-oat01-a-token-kept-for-runs"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&token).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        std::fs::remove_file(&token).unwrap();
         let (a, b) = (files(&with), files(&without));
         // The same files, the same text, but the installed skill.
         assert_eq!(a.len(), b.len());
@@ -357,7 +446,7 @@ mod tests {
         assert_eq!(got.transcript.loaded, Some(true));
         assert_eq!(got.transcript.tokens, Some(15));
         assert!(!runs::broke(got.guards.as_ref().unwrap()));
-        // Preparing again leaves the run as it is.
+        // Collecting it leaves the run as it is.
         prepare(
             &with,
             &recipe,
@@ -366,9 +455,34 @@ mod tests {
             "List the folders.",
             &skills,
             true,
+            false,
+            None,
         )
         .unwrap();
         assert_eq!(read(&with, &repo, "rust").unwrap().lines().len(), 1);
+        // A run's not signed out while it says nothing of signing in.
+        assert!(!signed_out(&with));
+        // Prepared afresh, as when its job is taken again, it starts from
+        // the commit, whatever an earlier run changed.
+        prepare(
+            &with,
+            &recipe,
+            &repo,
+            &start,
+            "List the folders.",
+            &skills,
+            true,
+            true,
+            None,
+        )
+        .unwrap();
+        assert!(read(&with, &repo, "rust").unwrap().lines().is_empty());
+        std::fs::write(
+            with.transcript(),
+            "{\"type\":\"system\"}\n{\"type\":\"result\",\"is_error\":true,\"result\":\"Not logged in · Please run /login\"}\n",
+        )
+        .unwrap();
+        assert!(signed_out(&with));
         remove(&with);
         assert!(!Path::new(&with.folder).exists());
         assert!(read(&with, &repo, "rust").is_none());

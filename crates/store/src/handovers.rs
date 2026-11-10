@@ -322,6 +322,18 @@ pub async fn agents_at_work(
     .await?)
 }
 
+/// Each later handover's folder and the commit it handed over at: what was
+/// committed up to it was an agent's work, handed over, not the person's.
+pub async fn heads_after(conn: &mut Conn, id: i64, since: i64) -> Result<Vec<(String, String)>> {
+    Ok(sqlx::query_as(
+        "select root, head from handovers where id != ?1 and at > ?2 and head != '' order by at",
+    )
+    .bind(id)
+    .bind(since)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// A commit was compared with a handover, now.
 pub async fn compared(conn: &mut Conn, id: i64) -> Result<()> {
     sqlx::query("update handovers set compared_at = ? where id = ?")

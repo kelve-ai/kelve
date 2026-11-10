@@ -89,25 +89,39 @@ async fn give(app: &Shared, session: &str, skills: Vec<OnDisk>) -> ApiResult<Str
 
 /// A skill's text as it's sent to the agent: without the parts that
 /// changed nothing in two checks at their text, unless the person kept them
-/// anyway.
+/// anyway; and the parts the person answered a question with first in their
+/// sections, where an agent reads first.
 pub async fn as_sent(conn: &mut kelve_store::Conn, s: &OnDisk) -> ApiResult<String> {
     let Some(skill) = kelve_store::skills::by_name(conn, &s.root, &s.name).await? else {
         return Ok(s.text.clone());
     };
     let mut held_back = Vec::new();
+    let mut answered = Vec::new();
     for p in kelve_store::skills::parts(conn, skill.id, false).await? {
         if !crate::skill_checks::sent(conn, &p).await? {
             held_back.push(p.heading);
+        } else if kelve_store::candidates::evidence_for_part(conn, p.id)
+            .await?
+            .iter()
+            .any(|e| e.decision.is_some())
+        {
+            answered.push(p.heading);
         }
     }
-    if held_back.is_empty() {
+    if held_back.is_empty() && answered.is_empty() {
         return Ok(s.text.clone());
     }
     let mut parsed = kelve_core::skills::Skill::parse(&s.text);
     for heading in &held_back {
         let _ = parsed.remove_part(heading);
     }
-    Ok(parsed.write())
+    parsed.first_in_sections(&answered);
+    let sent = parsed.write();
+    // Already in that order: as it was, byte for byte.
+    if held_back.is_empty() && kelve_core::skills::Skill::parse(&s.text).parts() == parsed.parts() {
+        return Ok(s.text.clone());
+    }
+    Ok(sent)
 }
 
 /// The skills a session starts with: the person's Everywhere, and the

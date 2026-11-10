@@ -19,6 +19,7 @@ use kelve_core::covered::{self, Covered, FileNew, Patches};
 use kelve_core::debrief::{self, Changed, Range};
 use kelve_core::due::{self, DebriefsWhen};
 use kelve_core::fence::{fence, fence_with};
+use kelve_core::skills::WorkKind;
 use kelve_core::skills::work::kind_of;
 use kelve_store::checks::NewTask;
 use kelve_store::handovers::{self, HandedFile, Handover, NewPart};
@@ -922,8 +923,10 @@ fn project_file(root: &Path, rel: &str) -> Option<String> {
 }
 
 /// The person's skills that applied to the work: Everywhere, the skill for
-/// each kind of work its files are, and the project's, whole; and their
-/// names, which a choice's `skill:` is checked against.
+/// each kind of work its files are, and the project's, whole; and the
+/// names a choice's `skill:` is checked against: those, the kinds of work
+/// and Everywhere, and the first skill the first question goes into, which
+/// kelve makes as their first part goes in.
 pub fn skills_for(app: &Shared, root: &str, paths: &[&str]) -> (String, Vec<String>) {
     let kinds: Vec<&str> = paths
         .iter()
@@ -945,6 +948,20 @@ pub fn skills_for(app: &Shared, root: &str, paths: &[&str]) -> (String, Vec<Stri
         ));
         out.push('\n');
         names.push(s.name.clone());
+    }
+    // A kind of work the change is in, and everywhere, can be named before
+    // it has a skill: kelve makes it as the first part goes in ("It goes
+    // into Rust, your agent's first skill").
+    let first = app.settings().first_skill.clone();
+    for kind in kinds
+        .iter()
+        .copied()
+        .chain([WorkKind::Everywhere.name()])
+        .chain(first.as_deref())
+    {
+        if !names.iter().any(|n| n == kind) {
+            names.push(kind.to_string());
+        }
     }
     (out, names)
 }

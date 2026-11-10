@@ -329,6 +329,12 @@ fn taker<'a>(
         }
         None => tools,
     };
+    // A working session asking for what's waiting for its own work takes
+    // only its debrief: the rest is the jobs session's (decision 48).
+    let kind = match kind {
+        None if caller.only.is_some() && !as_they_come => Some(DEBRIEF),
+        k => k,
+    };
     Ok(asks::Taker {
         agent: name,
         session,
@@ -492,11 +498,8 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
         .ok_or_else(|| {
             ApiError::conflict("That job isn't open any more. Take the next one with next_job.")
         })?;
-    if app
-        .jobs_session()
-        .is_some_and(|j| row.taken_by.as_deref() == Some(j.key.as_str()))
-    {
-        app.jobs_session_heard(None);
+    if let Some(by) = row.taken_by.as_deref() {
+        app.jobs_session_heard_from(by);
     }
     let material: Value = serde_json::from_str(&row.material).unwrap_or(Value::Null);
     let shaped = shape(&row.kind, &material, &value, row.tries);
@@ -545,11 +548,15 @@ pub enum Run {
 pub async fn progress(app: &Shared, caller: &Caller, job: i64, run: Run) -> ApiResult<()> {
     hello(app, caller).await?;
     let mut conn = app.db.acquire().await?;
-    asks::progress(&mut conn, job, &caller.name(), run == Run::Finished)
+    let held = asks::progress(&mut conn, job, &caller.name(), run == Run::Finished)
         .await?
         .ok_or_else(|| {
             ApiError::conflict("That job isn't open any more. Take the next one with next_job.")
         })?;
+    // Saying how far it's got is hearing from the jobs session.
+    if let Some(by) = held.taken_by.as_deref() {
+        app.jobs_session_heard_from(by);
+    }
     drop(conn);
     app.publish(ServerEvent::Asks);
     app.publish(ServerEvent::Skills);

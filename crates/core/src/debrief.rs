@@ -836,16 +836,20 @@ fn read_against(
     };
     let mut decisions = Vec::new();
     let mut approach: Vec<Decision> = Vec::new();
+    // Numbered as written, those that go back included, so no two share a
+    // number.
+    let (mut choices_seen, mut decisions_seen) = (0, 0);
     for d in drafts {
-        let into = if d.approach {
-            &mut approach
+        let (into, seen) = if d.approach {
+            (&mut approach, &mut choices_seen)
         } else {
-            &mut decisions
+            (&mut decisions, &mut decisions_seen)
         };
+        *seen += 1;
         let name = format!(
             "{} {}, “{}”,",
             if d.approach { "Choice" } else { "Decision" },
-            into.len() + 1,
+            *seen,
             crate::text::clip(&d.title, 50)
         );
         let as_approach = d.approach;
@@ -1812,6 +1816,46 @@ themselves. A 4xx [means the request itself is wrong](src/fetch.rs:59-66).
 
     fn given_problems(text: &str, given: &Given<'_>) -> Vec<String> {
         read_given(text, &choice_change(), given).unwrap_err()
+    }
+
+    #[test]
+    fn choices_are_numbered_as_written_those_sent_back_included() {
+        let rust = ["rust".to_string()];
+        let given = Given {
+            skills: Some(&rust),
+            lines: 40,
+            ..Given::default()
+        };
+        let choice = CHOICE.split("## How it went about it\n").nth(1).unwrap();
+        let no_draft = |title: &str| {
+            choice
+                .replace(
+                    "### Write the waiting by hand, with no retry library",
+                    title,
+                )
+                .replace(
+                    "- draft: A few lines by hand, until it needs more than a loop.\n",
+                    "",
+                )
+        };
+        let two = format!(
+            "{}{}",
+            CHOICE.replace(choice, &no_draft("### Write the waiting by hand")),
+            no_draft("### Wait longer each time")
+        );
+        let found = given_problems(&two, &given);
+        assert!(
+            found
+                .iter()
+                .any(|p| p.starts_with("Choice 1, “Write the waiting by hand”")),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|p| p.starts_with("Choice 2, “Wait longer each time”")),
+            "{found:?}"
+        );
     }
 
     #[test]

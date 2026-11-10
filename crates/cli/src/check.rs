@@ -14,21 +14,23 @@ use crate::client::Kelve;
 /// A run's specs take long to prepare for a big project: it's copied.
 const PREPARING: Duration = Duration::from_secs(600);
 
-async fn specs(job: i64, run_as: &str) -> anyhow::Result<Vec<Value>> {
+/// The job's runs' specs: each made afresh, or, `collecting`, read as they
+/// are.
+async fn specs(job: i64, run_as: &str, collecting: bool) -> anyhow::Result<Vec<Value>> {
     crate::open::started().await?;
     let kelve = Kelve::new(PREPARING)?;
     let got = kelve
         .send(kelve.post("/api/agent/check/prepare").json(&json!({
-            "job": job, "runAs": run_as, "agent": run_as, "path": crate::hook::here(),
+            "job": job, "runAs": run_as, "agent": run_as, "path": crate::hook::here(), "collect": collecting,
         })))
         .await?;
     Ok(got["runs"].as_array().cloned().unwrap_or_default())
 }
 
-/// `kelve check prepare <job> --agent <name>`: prepares the job's runs, and
-/// prints their specs as JSON, one a line.
+/// `kelve check prepare <job> --agent <name>`: prepares the job's runs,
+/// each from nothing, and prints their specs as JSON, one a line.
 pub async fn prepare(job: i64, run_as: &str) -> anyhow::Result<()> {
-    for spec in specs(job, run_as).await? {
+    for spec in specs(job, run_as, false).await? {
         anstream::println!("{}", serde_json::to_string(&spec)?);
     }
     Ok(())
@@ -73,7 +75,7 @@ pub fn answer(specs: &[Value]) -> Value {
 /// `kelve check collect <job>`: hands in the job's runs as their folders
 /// stand.
 pub async fn collect(job: i64, run_as: &str) -> anyhow::Result<()> {
-    let specs = specs(job, run_as).await?;
+    let specs = specs(job, run_as, true).await?;
     let answer = answer(&specs);
     let kelve = Kelve::new(Duration::from_secs(120))?;
     let got = kelve

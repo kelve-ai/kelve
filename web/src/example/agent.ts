@@ -79,6 +79,7 @@ export const EXAMPLE_SETTINGS: AgentSettings = {
   checks: 'whenFree',
   checksAWeek: 100,
   checksThisWeek: 4,
+  checkToken: true,
 }
 
 export const EXAMPLE_DRAWINGS: DrawingView[] = [

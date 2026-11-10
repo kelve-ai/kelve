@@ -89,7 +89,7 @@ export type ExampleLoop = {
 export function answeredIn(q: QuestionView, body: string, done = 0, ask: PartAskView | null = null): AnsweredView {
   return {
     skill: q.skill, file: q.file, key: `${q.skill.name}#${q.heading.toLowerCase()}`, heading: q.heading, body,
-    check: ask ? 'notChecked' : 'checking', hint: '', progress: ask ? null : { done, of: 4 }, held: null, ask,
+    check: ask ? 'notChecked' : 'checking', hint: '', progress: ask ? null : { done, of: 4 }, held: null, ask, verdict: null,
   }
 }
 
@@ -101,7 +101,7 @@ export function exampleHandOver(as: string | null): ExampleLoop {
   // The first run's question (board LoopFirstRun): on the latest commit, before anything's set up.
   if (as?.startsWith('first')) {
     const first = { ...walk, debrief: 1 }
-    if (as === 'first-answered' || as === 'first-checking') {
+    if (as === 'first-answered' || as === 'first-checking' || as === 'first-sign-in') {
       return { page: page(first), answered: [{ q: first, part: answeredIn(first, own, as === 'first-checking' ? 1 : 0), taken: false }], phase: 'more', answer: null }
     }
     return { page: page(first), answered: [], phase: 'asking', answer: null }

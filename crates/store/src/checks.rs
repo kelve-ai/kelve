@@ -50,6 +50,34 @@ pub async fn add_task(conn: &mut Conn, t: &NewTask<'_>) -> Result<i64> {
     .await?)
 }
 
+/// Keeps a commit from git history as a past task, unless one is kept of
+/// the same work already, handed over or not: its request short with
+/// secrets stripped, from its parent to it, at when it was made. Its id,
+/// when it's new.
+pub async fn add_commit_task(
+    conn: &mut Conn,
+    root: &str,
+    parent: &str,
+    commit: &str,
+    request: &str,
+    at: i64,
+) -> Result<Option<i64>> {
+    let request = kelve_core::text::clip(kelve_core::redact::redact(request).trim(), REQUEST);
+    Ok(sqlx::query_scalar(
+        "insert into past_tasks (request, root, start, kept, at)
+         select ?1, ?2, ?3, ?4, ?5
+          where not exists (select 1 from past_tasks where root = ?2 and kept = ?4)
+         returning id",
+    )
+    .bind(request)
+    .bind(root)
+    .bind(parent)
+    .bind(commit)
+    .bind(at)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
 pub async fn task(conn: &mut Conn, id: i64) -> Result<Option<PastTask>> {
     Ok(
         sqlx::query_as(sqlx::AssertSqlSafe(format!("{TASK} where id = ?")))
@@ -91,88 +119,12 @@ pub async fn kept(conn: &mut Conn, id: i64, kept: &str) -> Result<()> {
     Ok(())
 }
 
-/// A part checked on a past task.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
-pub struct Check {
-    pub id: i64,
-    pub part: i64,
-    pub task: i64,
-    /// `waiting`, `running`, `done`, `failed` or `stopped`.
-    pub state: String,
-    /// Once done: `works`, `no_difference` or `failed`.
-    pub verdict: Option<String>,
-    pub notes: Option<String>,
-    pub wording: Option<String>,
-    /// `pair`: one run each way on a past task; `first`: one run with the
-    /// part on the work it was taught from.
-    pub kind: String,
-    pub asked_at: i64,
-    pub done_at: Option<i64>,
-}
-
-const CHECK: &str =
-    "select id, part, task, state, verdict, notes, wording, kind, asked_at, done_at from checks";
-
-/// The person started a check of a part on a past task: its id.
-pub async fn ask_check(conn: &mut Conn, part: i64, task: i64) -> Result<i64> {
-    Ok(sqlx::query_scalar(
-        "insert into checks (part, task, asked_at) values (?, ?, ?) returning id",
-    )
-    .bind(part)
-    .bind(task)
-    .bind(now())
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
-pub async fn check(conn: &mut Conn, id: i64) -> Result<Option<Check>> {
-    Ok(
-        sqlx::query_as(sqlx::AssertSqlSafe(format!("{CHECK} where id = ?")))
-            .bind(id)
-            .fetch_optional(&mut *conn)
-            .await?,
-    )
-}
-
-/// A part's checks, the earliest first.
-pub async fn checks_of(conn: &mut Conn, part: i64) -> Result<Vec<Check>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{CHECK} where part = ? order by asked_at, id"
-    )))
-    .bind(part)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
 /// The agent took a check: it's running.
 pub async fn running(conn: &mut Conn, id: i64) -> Result<()> {
     sqlx::query("update checks set state = 'running' where id = ? and state = 'waiting'")
         .bind(id)
         .execute(&mut *conn)
         .await?;
-    Ok(())
-}
-
-/// What a check found: its verdict, notes, and a clearer wording when the
-/// part failed.
-pub async fn check_done(
-    conn: &mut Conn,
-    id: i64,
-    verdict: &str,
-    notes: &str,
-    wording: Option<&str>,
-) -> Result<()> {
-    sqlx::query(
-        "update checks set state = 'done', verdict = ?, notes = ?, wording = ?, done_at = ?
-         where id = ? and state in ('waiting', 'running', 'judging')",
-    )
-    .bind(verdict)
-    .bind(notes)
-    .bind(wording)
-    .bind(now())
-    .bind(id)
-    .execute(&mut *conn)
-    .await?;
     Ok(())
 }
 
@@ -235,6 +187,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_commit_is_kept_as_a_past_task_once() {
+        let pool = memory().await.expect("a store");
+        let mut conn = pool.acquire().await.expect("a connection");
+        let one = add_commit_task(&mut conn, "/w", "a1", "b2", "Retry downloads", 5)
+            .await
+            .expect("kept");
+        assert!(one.is_some());
+        let again = add_commit_task(&mut conn, "/w", "a1", "b2", "Retry downloads", 5)
+            .await
+            .expect("read");
+        assert_eq!(again, None, "once");
+        let listed = tasks(&mut conn, 10).await.expect("read");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            (
+                listed[0].start.as_str(),
+                listed[0].kept.as_deref(),
+                listed[0].at
+            ),
+            ("a1", Some("b2"), 5)
+        );
+        assert_eq!(listed[0].handover, None);
+    }
+
+    #[tokio::test]
     async fn a_part_is_checked_on_past_tasks_and_can_be_stopped() {
         let pool = memory().await.expect("a store");
         let mut conn = pool.acquire().await.expect("a connection");
@@ -263,45 +240,30 @@ mod tests {
             listed[0].request
         );
 
-        let one = ask_check(&mut conn, part, t).await.expect("asked");
-        let two = ask_check(&mut conn, part, t).await.expect("asked");
-        running(&mut conn, one).await.expect("taken");
-        check_done(
-            &mut conn,
-            one,
-            "works",
-            "It exited 1 only with the part.",
-            None,
-        )
-        .await
-        .expect("done");
-        assert_eq!(stop(&mut conn, part).await.expect("stopped"), 1);
-        let all = checks_of(&mut conn, part).await.expect("read");
-        assert_eq!(all[0].verdict.as_deref(), Some("works"));
-        assert_eq!(all[1].state, "stopped");
-        check_done(&mut conn, two, "works", "", None)
+        let one = crate::checking::ask_run(&mut conn, part, t, 1, "pair", None)
             .await
             .expect("asked");
-        assert_eq!(
-            check(&mut conn, two)
-                .await
-                .expect("read")
-                .expect("there")
-                .state,
-            "stopped",
-            "a stopped check stays stopped"
-        );
-        let three = ask_check(&mut conn, part, t).await.expect("asked");
-        check_failed(&mut conn, three, "The worktree couldn't be made.")
+        let two = crate::checking::ask_run(&mut conn, part, t, 1, "pair", None)
+            .await
+            .expect("asked");
+        running(&mut conn, one).await.expect("taken");
+        check_failed(&mut conn, one, "The runs didn't finish.")
             .await
             .expect("failed");
-        assert_eq!(
-            check(&mut conn, three)
-                .await
-                .expect("read")
-                .expect("there")
-                .state,
-            "failed"
-        );
+        assert_eq!(stop(&mut conn, part).await.expect("stopped"), 1);
+        let state = |id| {
+            let pool = pool.clone();
+            async move {
+                let mut conn = pool.acquire().await.expect("a connection");
+                crate::checking::ran(&mut conn, id)
+                    .await
+                    .expect("read")
+                    .expect("there")
+                    .state
+            }
+        };
+        drop(conn);
+        assert_eq!(state(one).await, "failed");
+        assert_eq!(state(two).await, "stopped", "a stopped check stays stopped");
     }
 }

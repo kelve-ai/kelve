@@ -488,6 +488,10 @@ pub struct PrepareIn {
     /// The agent that will run them, by name: claude, codex, gemini and so on.
     #[serde(rename = "runAs")]
     pub run_as: String,
+    /// `kelve check collect`, reading the runs as they are, not making them
+    /// afresh.
+    #[serde(default)]
+    pub collect: bool,
     #[serde(flatten)]
     pub caller: Caller,
 }
@@ -500,7 +504,7 @@ pub async fn prepare(
     Json(given): Json<PrepareIn>,
 ) -> ApiResult<Json<Value>> {
     agent::hello(&app, &given.caller).await?;
-    let specs = crate::skill_checks::prepare(&app, given.job, &given.run_as).await?;
+    let specs = crate::skill_checks::prepare(&app, given.job, &given.run_as, given.collect).await?;
     Ok(Json(serde_json::json!({ "runs": specs })))
 }
 
@@ -557,10 +561,12 @@ pub async fn waiting(
         .map(|s| plain(s, 120))
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| plain(&who.folder, 500));
-    let key = if agent.is_empty() && by.is_empty() {
+    // Who it is by its session, or folder, alone: the same session naming
+    // its agent in one call and not in the next is still one session.
+    let key = if by.is_empty() {
         plain(&who.waiter, 120)
     } else {
-        format!("{agent}|{by}")
+        by
     };
     let now = kelve_store::now();
     let session = crate::state::JobsSession {

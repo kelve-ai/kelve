@@ -51,11 +51,14 @@ pub struct App {
 }
 
 /// How long after kelve last heard from its jobs session it's taken to be
-/// doing kelve's jobs still: `kelve wait` asks every two seconds, and ends
-/// within minutes to be run again; between, the session does a job, which
-/// it may hold ten minutes without a word (`asks::LEASE_MS`) and calls kelve
-/// as it takes and hands in. A quarter of an hour covers that gap.
-const JOBS_SESSION_GONE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+/// doing kelve's jobs still: ten minutes. `kelve wait` asks every two
+/// seconds, and ends within minutes to be run again; between, the session
+/// does a job, which it may hold ten minutes without a word
+/// (`asks::LEASE_MS`), calling kelve as it takes it, says how far it's got
+/// and hands it in. A check's runs are heard as they write their
+/// transcripts too (`check_runs::heard_lately`), so a long run is never
+/// taken for a session gone quiet.
+pub const JOBS_SESSION_GONE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// kelve's jobs session: the one session the person started to do kelve's
 /// jobs, as `kelve wait` named it.
@@ -188,7 +191,14 @@ impl App {
             let active = jobs.active().cloned();
             match active {
                 Some(now) if now.key == who.key => {
+                    // The name it gave, unless it gave none this time.
+                    let agent = if who.agent == "agent" {
+                        now.agent.clone()
+                    } else {
+                        who.agent.clone()
+                    };
                     jobs.session = Some(JobsSession {
+                        agent,
                         model: who.model.or(now.model),
                         seen_at: who.seen_at,
                         tools: now.tools.clone(),
@@ -200,6 +210,13 @@ impl App {
                 Some(_) if jobs.replaced.as_deref() == Some(who.key.as_str()) => (false, false),
                 active => {
                     jobs.replaced = active.map(|a| a.key);
+                    // The same session back after a quiet spell keeps its name.
+                    let mut who = who;
+                    if who.agent == "agent"
+                        && let Some(was) = jobs.session.as_ref().filter(|s| s.key == who.key)
+                    {
+                        who.agent = was.agent.clone();
+                    }
                     jobs.session = Some(who);
                     jobs.seen = Some(std::time::Instant::now());
                     (true, true)
@@ -227,13 +244,43 @@ impl App {
         }
     }
 
-    /// kelve's jobs session, when one is doing kelve's jobs now.
+    /// kelve heard from the session `key` names, through a job it holds: it
+    /// said how far it's got, or handed it in. When that's the jobs
+    /// session, it's doing kelve's jobs still, even after a quiet spell.
+    pub fn jobs_session_heard_from(&self, key: &str) {
+        let came = {
+            let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+            let was = jobs.active().is_some();
+            match jobs.session.as_mut() {
+                Some(s) if s.key == key => {
+                    s.seen_at = kelve_store::now();
+                    jobs.seen = Some(std::time::Instant::now());
+                    !was
+                }
+                _ => false,
+            }
+        };
+        if came {
+            self.publish(ServerEvent::Agent);
+        }
+    }
+
+    /// kelve's jobs session, when one is doing kelve's jobs now: heard from
+    /// in the last ten minutes, itself or through a check's run it started.
     pub fn jobs_session(&self) -> Option<JobsSession> {
-        self.jobs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .active()
-            .cloned()
+        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+        if jobs.active().is_none()
+            && jobs.session.is_some()
+            && let Some(ago) = crate::check_runs::heard_lately(&self.config.data)
+            && ago < JOBS_SESSION_GONE
+        {
+            let at = std::time::Instant::now().checked_sub(ago);
+            jobs.seen = at.or(jobs.seen);
+            if let Some(s) = jobs.session.as_mut() {
+                s.seen_at = kelve_store::now() - i64::try_from(ago.as_millis()).unwrap_or(0);
+            }
+        }
+        jobs.active().cloned()
     }
 
     /// The latest jobs session, active or not, since kelve started.
@@ -411,8 +458,11 @@ async fn load_settings(db: &Pool) -> Result<Settings, kelve_store::Error> {
     if value.as_object().is_some_and(serde_json::Map::is_empty) {
         return Ok(Settings::default());
     }
-    Ok(serde_json::from_value(value).unwrap_or_else(|e| {
+    let mut settings: Settings = serde_json::from_value(value).unwrap_or_else(|e| {
         tracing::error!(error = %e, "the saved settings don't read, so kelve starts without them");
         Settings::default()
-    }))
+    });
+    // Checks kept as waiting for a yes run unasked now.
+    settings.checks = settings.checks.now();
+    Ok(settings)
 }
