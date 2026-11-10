@@ -83,7 +83,7 @@ export type ExampleLoop = {
   answered: Array<{ q: QuestionView; part: AnsweredView; taken: boolean }>
   /** One more, asked under what was answered. */
   more?: QuestionView
-  /** Let go with Esc before any was answered. */
+  /** Skipped before any was answered. */
   gone?: QuestionView[]
   /** What the page is doing: asking, offering one more, or stopped. */
   phase: 'asking' | 'more' | 'stopped'

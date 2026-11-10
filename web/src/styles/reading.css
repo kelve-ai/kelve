@@ -46,7 +46,7 @@
 .vw-t{flex:1 1 120px;min-width:0;font-size:12.5px;line-height:18px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vw-t .n{color:var(--quiet);font-weight:500}
 .vw-s{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:24px}
-.rail{flex:0 0 290px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:14px 12px 24px clamp(12px,3vw,40px);border-right:1px solid var(--rule)}
+.rail{flex:0 0 clamp(280px,24vw,380px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:14px 12px 24px clamp(12px,3vw,40px);border-right:1px solid var(--rule)}
 .vw-f{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:2px 10px;border-top:1px solid var(--rule);flex:none;flex-wrap:wrap}
 .vw-f .stp{display:flex;gap:2px}
 .hunk{padding:8px 0 4px}
@@ -373,6 +373,8 @@ button.tm { all: unset; cursor: pointer; }
 .pane-grip::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: transparent; transition: background 0.15s; }
 .pane-grip:hover::after, .pane-grip:focus-visible::after, .resizing .pane-grip::after { width: 2px; left: 3.5px; background: var(--edge); }
 .pane-grip:focus-visible { outline: none; }
+/* The list of files' right edge, at full width: the grip sits on the line between it and the code. */
+.pane-grip.after { position: relative; left: auto; flex: none; margin: 0 -5px 0 -4px; }
 body.resizing { cursor: col-resize; user-select: none; }
 /* A long file's rows, in runs the browser can skip while they're off screen. */
 .run { content-visibility: auto; contain-intrinsic-size: auto 2100px; }

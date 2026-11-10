@@ -51,9 +51,14 @@ const next = (id: string, kind: HomeNext['kind'], title: string, sub: string, go
 const TEACH = next('teach:rust:3', 'teach', 'Teach Rust', 'Questions from your work, best first.', 'Open Rust’s questions', 'teach/rust')
 const HELD_NEXT = next('result:1', 'held', 'Changes what your agent does', 'Your “Walk folders with walkdir” part: with it, your agent walked folders with walkdir on 3 past tasks. Without it, on 1.', 'Open the part in Rust', 'skills/rust?part=1', ['better', 'better', 'better', 'same'])
 
-/** Home, as the example draws it: `as` picks a state. */
+/** Home, as the example draws it: `as` picks a state. Rust has questions waiting, so its track opens them; the others open their skill. */
 export function exampleHome(as: string | null): HomeView {
-  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, tracks: [track(0)], also: [], days: today(ADDED, HANDED), firstRun: null }
+  const home = drawn(as)
+  return { ...home, trackTo: home.tracks.map((t) => (t.skill === 'rust' ? 'teach/rust' : `skills/${t.skill}`)) }
+}
+
+function drawn(as: string | null): HomeView {
+  const base: HomeView = { state: 'normal', name: 'Sam’s agent', moving: 'idle', next: TEACH, tracks: [track(0)], trackTo: [], also: [], days: today(ADDED, HANDED), firstRun: null }
   switch (as) {
     case 'held':
       return { ...base, moving: 'happy', next: HELD_NEXT, tracks: [track(1)], days: today(HELD, ADDED, HANDED) }

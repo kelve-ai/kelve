@@ -3,7 +3,9 @@
 // went about it: what it did, in its own words, leading to its lines; the
 // question, in italics, kelve's and never saved; and the agent's draft of
 // your answer, faint. Tab takes the draft, typing writes your own, ↵ ends it,
-// and Esc lets it go. A line that starts with `?` asks your agent, and what
+// and Skip, beside those keys with a key of its own, lets the question go.
+// Esc never does: it closes the code when that's open, and otherwise goes
+// home, keeping the question. A line that starts with `?` asks your agent, and what
 // it finds lands faint under it, the same way (ui/Research.tsx). The answer settles into the right skill as a part, the
 // agent's heading over your words, and its check starts by itself. Then one
 // quiet offer, One more? ↵, the next question most worth teaching, from any
@@ -19,6 +21,7 @@ import { exampleChange } from '../example/debriefs'
 import { answeredIn, exampleDeeper, exampleHandOver, exampleNext, exampleQuestionChange, type ExampleAnswer, type ExampleLoop } from '../example/teach'
 import { hrefOf } from '../routes'
 import { useLoad } from '../useLoad'
+import { heldKey, keyOf, SKIP } from '../ui/keys'
 import { useToast } from '../ui/kit'
 import { statusOf, statusSaid } from '../ui/partWords'
 import { type Marking, MarkingContext, Prose } from '../ui/markdown'
@@ -85,14 +88,24 @@ function checkLine(p: AnsweredView): { dot: string; words: string } {
   return { dot: status.dot, words: statusSaid(status) }
 }
 
+/** Skip, beside the answer's keys: the question is let go, by a click or its own key, which typing never is. */
+function Skip({ onSkip }: { onSkip: () => void }) {
+  return (
+    <button type="button" className="qp-skip" aria-keyshortcuts="Alt+S" onMouseDown={(e) => e.preventDefault()} onClick={onSkip}>
+      Skip<kbd aria-hidden="true">{heldKey('s')}</kbd>
+    </button>
+  )
+}
+
 /**
  * Where you answer: writing in the page, with the agent's draft faint under
  * the caret until you write. Tab takes the draft, typing writes over it, ↵
- * ends it, and Esc lets the question go. ↵ on a line that starts with `?`
- * asks your agent instead, and what it finds lands faint on the line under
- * it: Tab takes that, typing writes over it, and Esc lets it go.
+ * ends it, and Skip lets the question go. Esc goes home, and the question
+ * stays. ↵ on a line that starts with `?` asks your agent instead, and what
+ * it finds lands faint on the line under it: Tab takes that, typing writes
+ * over it, and Esc lets it go.
  */
-function Answer({ draft, coming, label, busy, start, at, example, onEnd, onLetGo, size = 'big' }: {
+function Answer({ draft, coming, label, busy, start, at, example, onEnd, onSkip, onEscape, size = 'big' }: {
   draft: string | null
   /** With no draft yet: the agent is drafting it now, or it waits for one. */
   coming?: 'drafting' | 'waiting'
@@ -104,7 +117,10 @@ function Answer({ draft, coming, label, busy, start, at, example, onEnd, onLetGo
   at: ResearchAt
   example?: boolean
   onEnd: (text: string, taken: boolean) => void
-  onLetGo: () => void
+  /** Skip: the question is let go. */
+  onSkip: () => void
+  /** Esc, in the answer: home, and the question stays. */
+  onEscape: () => void
   size?: 'big' | 'part'
 }) {
   const [text, setText] = useState(start?.text ?? '')
@@ -120,8 +136,8 @@ function Answer({ draft, coming, label, busy, start, at, example, onEnd, onLetGo
     const found = parts.current?.lookSlots(v) ?? {}
     setSlots((was) => (Object.keys(found).length === Object.keys(was).length && Object.entries(found).every(([k, el]) => was[Number(k)] === el) ? was : found))
   }
-  const latest = useRef({ draft, text, taken, busy, onEnd, onLetGo, onAsk, onForget: research.forget, onLooks })
-  latest.current = { draft, text, taken, busy, onEnd, onLetGo, onAsk, onForget: research.forget, onLooks }
+  const latest = useRef({ draft, text, taken, busy, onEnd, onEscape, onSkip, onAsk, onForget: research.forget, onLooks })
+  latest.current = { draft, text, taken, busy, onEnd, onEscape, onSkip, onAsk, onForget: research.forget, onLooks }
   // The keys, asked before the editor's own: given once, reading what's latest.
   // They come with the editor, which is fetched as it's first needed.
   const [keys, setKeys] = useState<Extension | null>(null)
@@ -143,21 +159,31 @@ function Answer({ draft, coming, label, busy, start, at, example, onEnd, onLetGo
     if (!v || !parts.current) return
     parts.current.showLooks(v, looks.map((r) => ({ id: r.id, question: r.question, found: r.found })), start?.took)
   }, [looks, ready, start?.took])
+  // Skip at the end of what's written is the editor's own: its click rises to here.
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = box.current
+    const on = () => latest.current.onSkip()
+    el?.addEventListener(SKIP, on)
+    return () => el?.removeEventListener(SKIP, on)
+  }, [])
   const empty = !text
   const ink = empty ? '' : taken && text === draft ? ' taken' : ' mine'
   return (
-    <div className={`qp-a ${size}${ink}${busy ? ' busy' : ''}${empty && (draft || coming) ? ' drafted' : ''}`}>
+    <div ref={box} className={`qp-a ${size}${ink}${busy ? ' busy' : ''}${empty && (draft || coming) ? ' drafted' : ''}`}>
       <div className="qp-in">
         {empty && draft && (
-          <div className="qp-draft" aria-hidden="true">
-            <Prose text={draft} />
-            <span className="qp-ks"><kbd>Tab</kbd><kbd>Esc</kbd></span>
+          <div className="qp-draft">
+            <div className="qp-dt" aria-hidden="true"><Prose text={draft} /></div>
+            <span className="qp-ks"><kbd aria-hidden="true">Tab</kbd><Skip onSkip={onSkip} /></span>
           </div>
         )}
         {/* Before the draft is here, the answer line says so; you can write your own straight away. */}
         {empty && !draft && coming && (
           <p className={`qp-coming ${coming}`} role="status">{coming === 'drafting' ? 'Your agent is drafting an answer.' : 'Waiting for your agent to draft an answer.'}</p>
         )}
+        {/* With nothing drafted and nothing written, Skip has a quiet line of its own. */}
+        {empty && !draft && <p className="qp-ks alone"><Skip onSkip={onSkip} /></p>}
         {keys && <Writer
           ref={writer}
           value={start?.text ?? ''}
@@ -181,18 +207,19 @@ function Answer({ draft, coming, label, busy, start, at, example, onEnd, onLetGo
 }
 
 /** One question under a part (board PartHintsAsk): kelve's question, and the agent's draft once it's there. */
-function UnderPart({ ask, busy, start, example, onEnd, onLetGo }: {
+function UnderPart({ ask, busy, start, example, onEnd, onSkip, onEscape }: {
   ask: PartAskView
   busy: boolean
   start?: ExampleAnswer | null
   example?: boolean
   onEnd: (text: string) => void
-  onLetGo: () => void
+  onSkip: () => void
+  onEscape: () => void
 }) {
   return (
     <div className="qp-qa">
       <p className="qp-uq">{ask.question}</p>
-      <Answer key={ask.draft ? 'drafted' : 'coming'} size="part" draft={ask.draft} coming={ask.drafting ? 'drafting' : 'waiting'} label={ask.question} busy={busy} start={start} at={{ part: ask.id }} example={example} onEnd={(t) => onEnd(t)} onLetGo={onLetGo} />
+      <Answer key={ask.draft ? 'drafted' : 'coming'} size="part" draft={ask.draft} coming={ask.drafting ? 'drafting' : 'waiting'} label={ask.question} busy={busy} start={start} at={{ part: ask.id }} example={example} onEnd={(t) => onEnd(t)} onSkip={onSkip} onEscape={onEscape} />
     </div>
   )
 }
@@ -261,7 +288,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
   const [phase, setPhase] = useState<'asking' | 'more' | 'stopped'>(drawn?.phase ?? 'asking')
   const [next, setNext] = useState<QuestionView | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
-  // Questions let go with Esc before any was answered: One more comes from the rest.
+  // Questions skipped before any was answered: One more comes from the rest.
   const [gone, setGone] = useState<QuestionView[]>(() => drawn?.gone ?? [])
   // The part that just settled, for its moment of light.
   const [settled, setSettled] = useState<string | null>(null)
@@ -284,12 +311,6 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
 
   const current = entries[entries.length - 1] as Entry | undefined
   const asking = phase === 'asking' && !!current && !current.part
-  // The corner says Esc lets the question go while one waits.
-  useEffect(() => {
-    if (!asking) return
-    document.body.dataset.asking = '1'
-    return () => { delete document.body.dataset.asking }
-  }, [asking])
   const underPart = current?.part?.ask ?? null
 
   // A question shown is seen: two weeks unseen, it drops out.
@@ -349,9 +370,9 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
     }
   }, [current, busy, local, say])
 
-  // Esc lets the question go (let go twice, it drops out). After an answer,
+  // Skip lets the question go (let go twice, it drops out). After an answer,
   // that's stopping; with nothing answered, the next most worth asking is
-  // offered, and Esc again goes home.
+  // offered. Esc never does this: it goes home, and the question stays.
   const letGo = useCallback(() => {
     if (!current) return
     if (!local) void post('/api/teach/skip', { debrief: current.q.debrief, key: current.q.key }).catch(() => {})
@@ -405,17 +426,44 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
     return () => window.removeEventListener('keydown', close, true)
   }, [])
 
-  // The page's own keys, outside where you write: ↵ for one more, Esc to stop, then home.
+  // Skip's own key, S: alone outside where you write, and with Option (Alt
+  // elsewhere) while you're writing, when a letter alone is a letter. The
+  // question waiting is let go; so is the one under a part.
+  const skip = useCallback(() => {
+    if (busy) return
+    if (asking) letGo()
+    else if (underPart) void settlePart('dismiss')
+  }, [busy, asking, underPart, letGo, settlePart])
+  const canSkip = asking || !!underPart
+  useEffect(() => {
+    if (!canSkip) return
+    const on = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.repeat) return
+      const { key, held } = keyOf(e)
+      if (key !== 's') return
+      if (!held && e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return
+      e.preventDefault()
+      skip()
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [canSkip, skip])
+
+  // Esc in the answer goes home, at once, and the question stays (the code,
+  // when it's open, has taken the Esc before this, above).
+  const goHome = useCallback(() => {
+    location.hash = home
+  }, [home])
+
+  // The page's own keys, outside where you write: ↵ for one more. Esc is
+  // the corner's, home, once the code beside is closed.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]')) return
-      // Esc is used here first: the corner takes it home only when nothing here did.
       if (e.key === 'Escape') {
-        if (hot) setHot(null)
-        else if (asking) letGo()
-        else if (offer && next && entries.some((x) => x.part)) setPhase('stopped')
-        else return
+        if (!hot) return
+        setHot(null)
         e.preventDefault()
       } else if (e.key === 'Enter' && offer && next) {
         e.preventDefault()
@@ -430,7 +478,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [hot, asking, offer, next, more, letGo, home, current, first, entries, gone, askAgain])
+  }, [hot, offer, next, more, home, current, first, gone, askAgain])
 
   // Code links open the lines beside.
   const marking = useMemo<Marking>(() => ({
@@ -500,7 +548,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
               <p className="qp-more"><a href={home}><b>Home</b><kbd>↵</kbd></a></p>
             </div>
           )}
-          {/* A question let go, with nothing answered: the next, if there is one, else home. */}
+          {/* A question skipped, with nothing answered: the next, if there is one, else home. */}
           {!entries.length && gone.length > 0 && next === null && (
             <div className="qp-none arriving">
               <p>Nothing else waits to be asked for now.</p>
@@ -521,7 +569,7 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                       taken={e.taken}
                       settling={settled === e.part.key}
                       example={example}
-                      under={last && e.part.ask ? (ask) => <UnderPart ask={ask} busy={busy} start={drawn?.answer} example={example} onEnd={(t) => void settlePart('answer', t)} onLetGo={() => void settlePart('dismiss')} /> : undefined}
+                      under={last && e.part.ask ? (ask) => <UnderPart ask={ask} busy={busy} start={drawn?.answer} example={example} onEnd={(t) => void settlePart('answer', t)} onSkip={skip} onEscape={goHome} /> : undefined}
                     />
                     {firstRun && debrief && i === 0 && <FirstRunJobs debrief={debrief} example={example} />}
                   </>
@@ -537,8 +585,9 @@ function Loop({ deeper, debrief, example }: { deeper?: string; debrief?: string;
                       at={{ debrief: e.q.debrief, key: e.q.key }}
                       example={example}
                       onEnd={(t, taken) => void end(t, taken)}
-                      // Lines open beside take Esc first: the question stays.
-                      onLetGo={() => (hot ? setHot(null) : letGo())}
+                      onSkip={skip}
+                      // Lines open beside take Esc first; then it's home, and the question stays.
+                      onEscape={() => (hot ? setHot(null) : goHome())}
                     />
                     {firstRun && <FirstRunInto question={e.q} />}
                   </>

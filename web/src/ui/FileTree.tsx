@@ -1,6 +1,9 @@
 // Files as they sit in their folders, as an editor's explorer shows them:
-// each folder inside its parent, one name a row, folders first. A debrief and
-// work handed over list files this way.
+// each folder inside its parent, one name a row, folders first. Folders with
+// nothing in them but one folder share its row (`crates/server/src`), so
+// deep paths don't step the names off the side; a name too long for its row
+// loses its middle, never its end, and says itself whole on hover. A debrief
+// and work handed over list files this way.
 
 import { type ReactNode, useEffect, useState } from 'react'
 
@@ -42,6 +45,35 @@ function counted<F>(dir: Dir<F>, more: Record<string, number>): number {
   return dir.files.length + (more[dir.path] ?? 0) + [...dir.dirs.values()].reduce((n, d) => n + counted(d, more), 0)
 }
 
+/** How much of a name's end stays when its row is too narrow for all of it: with a file's ending, enough to tell it by. */
+const END = 8
+/** The least of its start there is to give way: with fewer letters before its end, a name is cut at the end instead. */
+const START = 4
+/** The longest last folder that stays whole, of folders sharing a row. */
+const LAST = 16
+
+/** A name, or a path of folders, in two halves: the first gives way when the row is narrow, the end stays. */
+export function halves(name: string): [string, string] {
+  const slash = name.lastIndexOf('/')
+  // Folders sharing a row: the last one stays whole, when it's short enough to.
+  if (slash >= START && name.length - slash <= LAST) return [name.slice(0, slash), name.slice(slash)]
+  if (name.length < START + END) return [name, '']
+  return [name.slice(0, -END), name.slice(-END)]
+}
+
+/** A name that loses its middle when there's no room for all of it. It's read out whole, as one name: the halves are only how it's drawn. */
+function Name({ name, className }: { name: string; className: string }) {
+  const [start, end] = halves(name)
+  if (!end) return <span className={className}>{name}</span>
+  return (
+    <span className={`${className} ft-n`}>
+      <span className="sr-only">{name}</span>
+      <span className="ft-n-a" aria-hidden="true">{start}</span>
+      <span className="ft-n-z" aria-hidden="true"><span>{end}</span></span>
+    </span>
+  )
+}
+
 type Props<F> = {
   files: F[]
   /** A file's row, around its name. */
@@ -78,20 +110,34 @@ export function FileTree<F extends { path: string }>({ files, file, startsOpen, 
       return next
     })
 
+  /** The folder a row is for, and the name it reads by: with each folder that holds only one folder, down to the one that holds more, as one path. A folder with a name of its own, as a piece of work's, keeps its row. */
+  const chain = (top: Dir<F>): { d: Dir<F>; name: string } => {
+    let d = top
+    let name = top.name
+    while (d.files.length === 0 && d.dirs.size === 1 && !(more[d.path] ?? 0) && !named?.(d.path)) {
+      const [only] = d.dirs.values()
+      if (named?.(only.path)) break
+      d = only
+      name = `${name}/${only.name}`
+    }
+    return { d, name }
+  }
+
   const list = (dir: Dir<F>): ReactNode => (
     <ul className="ft-list">
-      {dirsOf(dir).map((d) => {
+      {dirsOf(dir).map((top) => {
+        const { d, name } = chain(top)
         const open = allOpen || !closed.has(d.path)
         return (
           <li key={d.path}>
-            <button type="button" className="ft-dir" aria-expanded={open} onClick={() => toggle(d.path)}>
+            <button type="button" className="ft-dir" title={d.path} aria-expanded={open} onClick={() => toggle(d.path)}>
               <svg className="ft-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : undefined }}>
                 <path d="m9 6 6 6-6 6" />
               </svg>
               <svg className="ft-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18Z" />
               </svg>
-              <span className="ft-dir-n">{named?.(d.path) ?? d.name}</span>
+              {named?.(d.path) ? <span className="ft-dir-n">{named(d.path)}</span> : <Name name={name} className="ft-dir-n" />}
               {note && <span className="ft-note">{note(counted(d, more))}</span>}
             </button>
             {open && list(d)}
@@ -107,7 +153,7 @@ export function FileTree<F extends { path: string }>({ files, file, startsOpen, 
                 <path d="M14 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V7.5Z" />
                 <path d="M14 3v4.5h4.5" />
               </svg>
-              <span className="ft-file-n">{f.path.split('/').pop()}</span>
+              <Name name={f.path.split('/').pop() ?? f.path} className="ft-file-n" />
             </span>,
           )}
         </li>

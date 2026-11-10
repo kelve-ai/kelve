@@ -284,7 +284,7 @@ function PartAsk({ ask, example, onAnswer, onDismiss }: { ask: PartAskView; exam
   const latest = useRef({
     draft: ask.draft, text, taken, busy,
     onEnd: (t: string) => void go(() => onAnswer(t)),
-    onLetGo: () => void go(onDismiss),
+    onEscape: () => void go(onDismiss),
     onAsk: (q: string) => research.ask(q, writer.current?.value() ?? text),
     onForget: research.forget,
     onLooks,
@@ -292,7 +292,7 @@ function PartAsk({ ask, example, onAnswer, onDismiss }: { ask: PartAskView; exam
   latest.current = {
     draft: ask.draft, text, taken, busy,
     onEnd: (t: string) => void go(() => onAnswer(t)),
-    onLetGo: () => void go(onDismiss),
+    onEscape: () => void go(onDismiss),
     onAsk: (q: string) => research.ask(q, writer.current?.value() ?? text),
     onForget: research.forget,
     onLooks,

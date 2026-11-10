@@ -23,7 +23,9 @@
   /* The code takes half a wide screen until you drag its edge (reader/widths.tsx). */
   .qp.dt.qp-code { grid-template-columns: minmax(0, 1fr) var(--qp-code-w, min(760px, 50vw)); }
   .qp.qp-code .qp-col { margin-left: max(0px, calc((100% - 780px) / 2 - 80px)); }
-  .qp .vw:not(.full) { position: sticky; top: 0; height: 100vh; }
+  /* The code sits at the top of the page from the start, beside the corner's
+     way home, and stays there: its column keeps its room in the page. */
+  .qp .vw:not(.full) { position: fixed; top: 0; right: 0; width: var(--qp-code-w, min(760px, 50vw)); height: 100vh; }
 }
 .qp-page { min-width: 0; }
 .qp kbd { font-family: var(--mono); font-size: 11.5px; font-weight: 400; color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
@@ -65,8 +67,16 @@ a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); 
 .qp-draft pre * { color: inherit !important; font-style: normal !important; }
 /* The caret sits before the draft: the draft starts a hair after it. */
 .qp-draft .pcol { padding-left: 3px; }
-.qp-ks { display: inline-flex; gap: 6px; margin-left: 12px; vertical-align: 3px; white-space: nowrap; }
+.qp-dt { display: contents; }
+.qp-ks { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; vertical-align: 3px; white-space: nowrap; }
 .qp .qp-ks kbd { font-size: 11px; line-height: 16px; color: var(--quiet); border-color: var(--key-edge); }
+/* Skip, beside the answer's keys: quiet, named for what it does, with its own key. */
+.qp-skip { all: unset; position: relative; z-index: 1; pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font: 500 13px/16px var(--sans); font-style: normal; color: var(--quiet); border-radius: 5px; transition: color 0.12s ease; }
+.qp-skip:hover { color: var(--ink); }
+.qp-skip:focus-visible { outline: 2px solid var(--key-edge-2); outline-offset: 3px; }
+/* With no draft and nothing written, it has a line of its own, under where you write. */
+.qp-ks.alone { display: flex; margin: 6px 0 0 3px; }
+.qp-ks.alone .qp-skip { margin-left: 0; }
 
 /* A part the answer became: the agent's heading in its ink, the answer as written. */
 .qp-part { margin: 6px 0 0; }
@@ -128,7 +138,9 @@ a.cl.hot { color: var(--accent-ink); background: rgba(var(--accent-rgb), 0.07); 
   .qp-col { padding: 26px 16px 120px; }
   .qp-qq { font-size: 25px; line-height: 34px; }
   .qp .qp-a .wr .cm-editor, .qp .qp-a .wr-coming, .qp .qp-draft .pcol p { font-size: 19px; line-height: 31px; }
-  .qp-ks { display: none; }
+  /* A phone has no keys: Skip stays, to tap. */
+  .qp .qp-ks kbd { display: none; }
+  .qp-ks { margin-left: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

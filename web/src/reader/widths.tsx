@@ -1,13 +1,16 @@
-// How wide the code beside a question is. Drag its left edge to change it;
-// what you set is kept in this browser.
+// How wide the code beside a question is, and the list of folders and files
+// beside the code at full width. Drag the edge between them to change it, or
+// move it with the arrow keys; what you set is kept in this browser.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-export type PaneKind = 'code'
+export type PaneKind = 'code' | 'files'
 
 const DEFAULTS: Record<PaneKind, number> = {
   // The code beside a question: until it's set, the page's own (teach.css).
   code: 0,
+  // The folders and files beside the code at full width: until it's set, the page's own (reading.css).
+  files: 0,
 }
 // Only what you set is kept, so the defaults reach you as they change.
 const KEY = 'kelve:widths'
@@ -16,6 +19,8 @@ const KEY = 'kelve:widths'
 const LEAST = 340
 /** What a pane always leaves for the work. */
 const LEAVES = 420
+/** Narrower than this, the list of files can't be read. */
+export const LEAST_FILES = 200
 
 function kept(): Record<PaneKind, number> {
   try {
@@ -38,6 +43,7 @@ function fitting(w: Record<PaneKind, number>, windowWidth: number): Record<PaneK
   return {
     ...w,
     code: windowWidth < PHONE || !w.code ? 0 : Math.max(LEAST, Math.min(w.code, windowWidth - LEAVES)),
+    files: windowWidth < PHONE || !w.files ? 0 : Math.max(LEAST_FILES, Math.min(w.files, windowWidth - LEAVES)),
   }
 }
 
@@ -68,39 +74,44 @@ function useWindowWidth() {
   return width
 }
 
-const fit = (w: number) => Math.max(LEAST, Math.min(w, window.innerWidth - LEAVES))
-
-/** A pane's left edge, to drag wider or narrower; arrow keys move it too. */
-export function Grip({ width, set, label }: { width: number; set: (width: number) => void; label: string }) {
+/**
+ * A pane's edge, to drag wider or narrower; arrow keys move it too. The
+ * code's is its left edge, inside it; the list of files' is its right edge
+ * (`after`), the grip sitting just after the list.
+ */
+export function Grip({ width, set, label, after, least = LEAST }: { width: number; set: (width: number) => void; label: string; after?: boolean; least?: number }) {
   const from = useRef<{ x: number; width: number } | null>(null)
+  const fit = (w: number) => Math.max(least, Math.min(w, window.innerWidth - LEAVES))
+  /** The pane as the page lays it out, until a width is set. */
+  const own = (grip: HTMLElement) => width || ((after ? (grip.previousElementSibling as HTMLElement | null) : grip.parentElement)?.offsetWidth ?? least)
+  // Dragging away from what the pane is beside widens it: left for the code, right for the files.
+  const wider = after ? 1 : -1
   return (
     <div
-      className="pane-grip"
+      className={`pane-grip${after ? ' after' : ''}`}
       role="separator"
       aria-orientation="vertical"
       aria-label={label}
       aria-valuenow={width}
-      aria-valuemin={LEAST}
+      aria-valuemin={least}
       tabIndex={0}
       onPointerDown={(e) => {
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
-        // Until a width is set, the pane's own, as the page lays it out.
-        from.current = { x: e.clientX, width: width || (e.currentTarget.parentElement?.offsetWidth ?? LEAST) }
+        from.current = { x: e.clientX, width: own(e.currentTarget) }
         document.body.classList.add('resizing')
       }}
       onPointerMove={(e) => {
-        // Dragging left, away from what it's beside, widens it.
-        if (from.current) set(fit(from.current.width - (e.clientX - from.current.x)))
+        if (from.current) set(fit(from.current.width + wider * (e.clientX - from.current.x)))
       }}
       onPointerUp={() => {
         from.current = null
         document.body.classList.remove('resizing')
       }}
       onKeyDown={(e) => {
-        const now = width || (e.currentTarget.parentElement?.offsetWidth ?? LEAST)
-        if (e.key === 'ArrowLeft') set(fit(now + 24))
-        else if (e.key === 'ArrowRight') set(fit(now - 24))
+        const now = own(e.currentTarget)
+        if (e.key === 'ArrowLeft') set(fit(now - wider * 24))
+        else if (e.key === 'ArrowRight') set(fit(now + wider * 24))
         else return
         e.preventDefault()
       }}

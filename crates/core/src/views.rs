@@ -1485,6 +1485,10 @@ pub struct HomeView {
     /// The skills closest to a verified score, or worked on last: up to
     /// three, each with its track.
     pub tracks: Vec<SkillTrack>,
+    /// Where each of `tracks` opens, in their order: the skill's questions,
+    /// `teach/rust`, when one waits or the skill isn't written yet; else
+    /// the skill, `skills/rust`.
+    pub track_to: Vec<String>,
     /// The person's other skills, by name, for one quiet line that opens
     /// Your agent: "Also SQL, Python".
     pub also: Vec<String>,

@@ -52,6 +52,12 @@
 .ft-name { display: flex; gap: 6px; align-items: center; min-width: 0; padding-left: 18px; }
 .ft-file-n { font: 14px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ft-more { font-size: 14px; color: var(--quiet); padding: 5px 8px 5px 26px; }
+/* A name too long for its row loses its middle: its start gives way, its end stays. */
+.ft-n { position: relative; display: flex; }
+.ft-n-a { flex: 0 1000 auto; min-width: 2ch; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+/* With no room even for its end, the end keeps its last letters: it's cut from the left. */
+.ft-n-z { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; overflow: hidden; white-space: pre; }
+.ft-n-z span { flex: none; }
 .frow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 5px 8px; border-radius: 9px; color: var(--ink); text-decoration: none; }
 .frow:hover { background: var(--well-2); text-decoration: none; }
 .frow-l { display: flex; gap: 12px; align-items: center; min-width: 0; }

@@ -1,13 +1,15 @@
 // What the loop's pages add to the editor (ui/WriterEditor.tsx), fetched with
 // it, so no page carries CodeMirror before something is written: the
-// question page's keys (Tab takes the draft, ↵ ends it, Esc lets it go, and
-// the keys drawn at the end of what's written); a `?` line, a question for
+// question page's keys (Tab takes the draft, ↵ ends it, Esc goes home with
+// the question kept, and the keys drawn at the end of what's written, with
+// Skip beside them, which lets the question go); a `?` line, a question for
 // the person's agent, with what it found faint on the line under it (Tab
 // takes it, typing writes over it, Esc lets it go); and on the skills page,
 // the place under a part where its one question sits (board PartHintsAsk).
 
 import { type EditorState, type Extension, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
+import { heldKey, SKIP } from './keys'
 
 /** A heading as a part's `###` line has it, to find the line again. */
 const key = (h: string) => h.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -160,7 +162,7 @@ export function lookSlots(view: EditorView): Record<number, HTMLElement> {
   return found
 }
 
-/** The keys, at the end of what's written: ↵ ends it, Esc lets it go. */
+/** The keys, at the end of what's written: ↵ ends it, and Skip, with its own key, lets the question go. */
 class EndKeys extends WidgetType {
   eq() {
     return true
@@ -168,12 +170,21 @@ class EndKeys extends WidgetType {
   toDOM() {
     const s = document.createElement('span')
     s.className = 'qp-ks'
-    s.setAttribute('aria-hidden', 'true')
-    for (const k of ['↵', 'Esc']) {
+    const key = (k: string) => {
       const kbd = document.createElement('kbd')
       kbd.textContent = k
-      s.append(kbd)
+      kbd.setAttribute('aria-hidden', 'true')
+      return kbd
     }
+    const skip = document.createElement('button')
+    skip.type = 'button'
+    skip.className = 'qp-skip'
+    skip.tabIndex = -1
+    skip.append('Skip', key(heldKey('s')))
+    // The caret stays where it is: the click only says so.
+    skip.addEventListener('mousedown', (e) => e.preventDefault())
+    skip.addEventListener('click', () => skip.dispatchEvent(new CustomEvent(SKIP, { bubbles: true })))
+    s.append(key('↵'), skip)
     return s
   }
   ignoreEvent() {
@@ -210,7 +221,8 @@ type Latest = {
   taken: boolean
   busy: boolean
   onEnd: (text: string, taken: boolean) => void
-  onLetGo: () => void
+  /** Esc, with no research on the caret's line: the question page goes home, keeping the question; under a part on the skills page, the question goes. */
+  onEscape: () => void
   /** A `?` line, asked with ↵; research let go with Esc; and where research shows, as it moves. */
   onAsk?: (question: string) => void
   onForget?: (id: number) => void
@@ -273,7 +285,7 @@ export function answerKeys(latest: () => Latest, took: () => void, ends = true):
           l.onForget(look.id)
           return true
         }
-        l.onLetGo()
+        l.onEscape()
         return true
       },
     },

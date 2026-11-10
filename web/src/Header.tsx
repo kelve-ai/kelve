@@ -4,7 +4,8 @@
 // or dark, one click away. It sits at the top of the page and scrolls away
 // with it. Where you do one thing, a focus moment, there's no header: only
 // "Home Esc" in the corner (`Corner`), and Esc goes home once nothing on the
-// page has used it, so a question is let go first.
+// page has used it, so the code beside a question closes first. A question
+// is never let go by it: it stays.
 
 import { type ReactNode, useEffect } from 'react'
 import { hrefOf } from './routes'
@@ -72,10 +73,9 @@ function somethingOpen(): boolean {
 
 /**
  * A focus moment's one way back (board LoopHeader): "Home Esc", quietly, in
- * the corner; "Home  Let go Esc" while a question waits, as Esc lets it go
- * first (`body[data-asking]`, set by Teach). Esc goes home, once nothing on the page used it first: a
- * question let go, a pane closed, or a field left, which takes an Esc of
- * its own.
+ * the corner. Esc goes home, once nothing on the page used it first: a pane
+ * closed, or a field left, which takes an Esc of its own. On the question
+ * page it goes home from the answer at once, and the question stays (Teach).
  */
 export function Corner({ example }: { example?: boolean }) {
   useEffect(() => {
@@ -98,8 +98,6 @@ export function Corner({ example }: { example?: boolean }) {
   return (
     <div className="fx">
       <a href={hrefOf('', example)}>Home</a>
-      {/* While a question waits, Esc lets it go first (Teach), and says so. */}
-      <span className="fx-let">Let go</span>
       <kbd aria-hidden="true">Esc</kbd>
       <Unanswered />
     </div>
