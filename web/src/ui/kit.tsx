@@ -1,9 +1,8 @@
 // kelve's controls, as the canvas draws them (styles in kit.css): buttons, a
-// segmented choice, a switch, a field, something to copy, a dialog over the
-// page, a toast, a spinner, a key, a chip and a red text link. One main
-// action a screen, and it names what it does.
+// segmented choice, a switch, something to copy and a toast. One main action
+// a screen, and it names what it does.
 
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 type BtnProps = {
   children?: ReactNode
@@ -39,12 +38,6 @@ export function Btn({ children, kind = 'secondary', size, icon, label, pressed, 
       {children}
     </button>
   )
-}
-
-/** A red text link: to another page with `href`, or an action with `onClick`. */
-export function TextLink({ children, href, onClick }: { children: ReactNode; href?: string; onClick?: () => void }) {
-  if (href) return <a className="go" href={href} onClick={onClick}>{children}</a>
-  return <button type="button" className="go" onClick={onClick}>{children}</button>
 }
 
 /** A choice of a few, side by side: the chosen one a white key on a soft track. */
@@ -84,30 +77,6 @@ export const NOT_A_LOGIN = {
   'data-form-type': 'other',
 } as const
 
-/** A text field with its label above it, and a line under it when it needs one. */
-export function TextField({ label, value, onChange, placeholder, hint, multiline, maxLength, hideLabel, autoFocus }: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  placeholder?: string
-  hint?: ReactNode
-  multiline?: boolean
-  maxLength?: number
-  /** Labelled for screen readers only, where the page says it another way. */
-  hideLabel?: boolean
-  autoFocus?: boolean
-}) {
-  const id = useId()
-  const props = { id, className: 'field', value, placeholder, maxLength, autoFocus, 'aria-describedby': hint ? `${id}-hint` : undefined, ...NOT_A_LOGIN }
-  return (
-    <div className="field-at">
-      <label htmlFor={id} className={hideLabel ? 'sr-only' : undefined}>{label}</label>
-      {multiline ? <textarea {...props} rows={4} onChange={(e) => onChange(e.target.value)} /> : <input {...props} type="text" onChange={(e) => onChange(e.target.value)} />}
-      {hint && <small id={`${id}-hint`}>{hint}</small>}
-    </div>
-  )
-}
-
 /**
  * Something to copy: a command, with a `$` before it, or words to say to an
  * agent, without one. Copy says Copied for a moment.
@@ -126,48 +95,6 @@ export function CopyLine({ text, words }: { text: string; words?: boolean }) {
     <div className={`copy${words ? ' words' : ''}`}>
       <span className="cwell">{!words && <span className="ps" aria-hidden="true">$ </span>}{text}</span>
       <Btn size="small" onClick={copy} label={copied ? 'Copied' : `Copy ${words ? 'the words' : 'the command'}`}>{copied ? 'Copied' : 'Copy'}</Btn>
-    </div>
-  )
-}
-
-/**
- * A dialog over the page: a sheet on a soft scrim. Escape or a click on the
- * scrim closes it; focus goes into it, and back where it was after.
- */
-export function Dialog({ title, children, actions, onClose }: {
-  title: string
-  children?: ReactNode
-  /** Its buttons, the main one last. */
-  actions?: ReactNode
-  onClose: () => void
-}) {
-  const id = useId()
-  const sheet = useRef<HTMLDivElement>(null)
-  // The latest onClose, so focus moves in once, not each time the page draws.
-  const close = useRef(onClose)
-  useEffect(() => {
-    close.current = onClose
-  })
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null
-    const first = sheet.current?.querySelector<HTMLElement>('input, textarea, button, a[href]')
-    ;(first ?? sheet.current)?.focus()
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close.current()
-    }
-    window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('keydown', key)
-      before?.focus()
-    }
-  }, [])
-  return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={id} ref={sheet} tabIndex={-1}>
-        <h2 id={id}>{title}</h2>
-        {children}
-        {actions && <div className="acts">{actions}</div>}
-      </div>
     </div>
   )
 }
@@ -194,26 +121,5 @@ export function useToast(ms = 2600): [ReactNode, (text: string) => void] {
   return [text ? <Toast>{text}</Toast> : null, say]
 }
 
-/** Something on its way: a small red ring, with words saying what's happening. */
-export function Spinner({ children, label = 'Working' }: { children?: ReactNode; label?: string }) {
-  if (!children) return <span className="spin" role="status" aria-label={label} />
-  return (
-    <span className="busy" role="status">
-      <span className="spin" aria-hidden="true" />
-      {children}
-    </span>
-  )
-}
-
-/** A key on the keyboard. */
-export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="kbd">{children}</kbd>
-}
-
 /** A kind of event, in its colour: a debrief, a check, a skill, a score, a new part, or done. */
 export type Tone = 'debrief' | 'check' | 'skill' | 'score' | 'part' | 'done'
-
-/** A few words on a soft pill, in a kind's colour. */
-export function Chip({ children, tone }: { children: ReactNode; tone?: Tone }) {
-  return <span className={`chip${tone ? ` ${tone}` : ''}`}>{children}</span>
-}
