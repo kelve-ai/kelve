@@ -574,6 +574,14 @@ fn opened_text(o: &Value) -> String {
         text.push_str(" Nothing in it has changed, so there's nothing for kelve to keep. Say nothing of kelve to the person.");
         return text;
     }
+    if o["log"]["unchanged"] == true {
+        text.push_str(" This work is already in kelve, and nothing in it has changed since you last handed it over, so there's nothing more to do: no account to write. Say nothing of kelve to the person.");
+        return text;
+    }
+    if o["log"]["folded"] == true {
+        text.push_str(" kelve is still reading what you handed over before: it adds this to that once it's done, so there's no account to write now. Say nothing of kelve to the person.");
+        return text;
+    }
     if o["log"]["again"] == true {
         text.push_str(" It brings the work you handed over before up to date.");
     }
@@ -884,6 +892,21 @@ mod tests {
         // With no key for kelve's model, the person is told where to add one.
         let no_key = json!({ "id": 12, "title": "Retries", "log": { "work": 3, "again": false, "ready": false } });
         assert!(opened_text(&no_key).contains("add one in kelve's Settings"));
+        // The same work with nothing new: already in kelve, no account.
+        let same = json!({ "id": 12, "title": "Retries", "log": { "work": 3, "again": true, "ready": true, "unchanged": true } });
+        let said = opened_text(&same);
+        assert!(
+            said.contains("already in kelve, and nothing in it has changed"),
+            "{said}"
+        );
+        assert!(!said.contains("next_job"), "{said}");
+        // Handed over while its log is still found: folded in, no account.
+        let folded = json!({ "id": 12, "title": "Retries", "log": { "work": 3, "again": true, "ready": true, "folded": true } });
+        let said = opened_text(&folded);
+        assert!(
+            said.contains("adds this to that") && !said.contains("next_job"),
+            "{said}"
+        );
         // Nothing changed: nothing to write.
         let nothing = json!({ "id": 12, "title": "Retries" });
         let said = opened_text(&nothing);

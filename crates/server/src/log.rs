@@ -14,7 +14,7 @@ use kelve_core::change::Origin;
 use kelve_core::decisions::{Checked, DecisionKind, Facts, StageKind, WhySource, Worth};
 use kelve_core::views::{
     LogAnswerIn, LogCall, LogDecision, LogLines, LogQuestion, LogQuestions, LogRequest, LogSeen,
-    LogStage, LogState, LogStep, LogView, ServerEvent,
+    LogStage, LogState, LogStep, LogTokens, LogView, ServerEvent,
 };
 use kelve_store::debriefs::Debrief;
 use kelve_store::handovers::Handover;
@@ -81,7 +81,17 @@ fn stage_view(s: &Stage) -> Option<LogStage> {
         to: u32::try_from(s.to_event).ok()?,
         calls: u32::try_from(s.calls).unwrap_or(0),
         failed: u32::try_from(s.failed).unwrap_or(0),
+        by: s.by_agent.clone(),
     })
+}
+
+/// What the person asked, as the log shows it: whole, with the agent's
+/// harness markup taken out, and its first sentence or two. Logs kept
+/// before kelve cleaned it are cleaned as they're shown.
+fn said_of(said: Option<&str>) -> (Option<String>, Option<String>) {
+    let said = said.map(kelve_core::trace::said).filter(|s| !s.is_empty());
+    let short = said.as_deref().map(kelve_core::trace::said_short);
+    (said, short)
 }
 
 fn numbers(json: &str) -> Vec<u32> {
@@ -151,6 +161,8 @@ pub(crate) fn decision_view(r: &Found, all: &[Found]) -> LogDecision {
             }),
             _ => None,
         },
+        by: r.by_agent.clone(),
+        did: serde_json::from_str(&r.did).unwrap_or_default(),
     }
 }
 
@@ -240,13 +252,26 @@ pub async fn view(app: &Shared, handover: i64) -> ApiResult<LogView> {
             continue;
         }
         steps.sort_by_key(|(k, _)| *k);
+        let (said, said_short) = said_of(request.and_then(|r| r.said.as_deref()));
         requests.push(LogRequest {
-            said: request.and_then(|r| r.said.clone()),
+            said,
+            said_short,
             at: request.and_then(|r| r.at).map(timestamp),
             steps: steps.into_iter().map(|(_, s)| s).collect(),
         });
     }
     let questions = u32::try_from(waiting(app, d.id, &rows).await?.len()).unwrap_or(0);
+    let (tokens_in, tokens_out) = {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::asks::cost_of(
+            &mut conn,
+            &[
+                format!("decisions:{}:", d.id),
+                format!("log-questions:{}:", d.id),
+            ],
+        )
+        .await?
+    };
     Ok(LogView {
         handover: h.id,
         debrief: d.id,
@@ -266,6 +291,20 @@ pub async fn view(app: &Shared, handover: i64) -> ApiResult<LogView> {
         requests,
         mismatches: facts.mismatches.clone(),
         questions,
+        tokens: LogTokens {
+            tokens_in,
+            tokens_out,
+        },
+        stages_only: match facts.older {
+            0 => None,
+            1 => Some(
+                "The work was too long to look for decisions in all of it, so its first request is laid out as what your agent did, with no decisions."
+                    .to_string(),
+            ),
+            n => Some(format!(
+                "The work was too long to look for decisions in all of it, so its first {n} requests are laid out as what your agent did, with no decisions."
+            )),
+        },
     })
 }
 
@@ -321,10 +360,12 @@ async fn questions_of(
                 .filter(|s| s.segment == r.segment.unwrap_or(-1) && s.from_event <= place)
                 .max_by_key(|s| s.from_event)
                 .and_then(stage_view);
+            let (said, said_short) = said_of(request.and_then(|q| q.said.as_deref()));
             LogQuestion {
                 question: r.question.clone(),
                 worth: Worth::parse(&r.question_worth).unwrap_or(Worth::EitherWay),
-                request: request.and_then(|q| q.said.clone()),
+                request: said,
+                request_short: said_short,
                 request_at: request.and_then(|q| q.at).map(timestamp),
                 stage,
                 decision: decision_view(r, &rows),

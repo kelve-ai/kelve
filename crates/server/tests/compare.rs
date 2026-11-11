@@ -621,7 +621,7 @@ async fn a_comparison_runs_three_ways_pairs_blind_and_reveals_once_both_are_pick
         let project = common::stand_in_log(&app).join(format!("run-{}/project.txt", r.run));
         assert_eq!(std::fs::read_to_string(project).unwrap().trim(), "");
     }
-    // Each run's log was found with `decisions@1`, as a hand-over's is.
+    // Each run's log was found with `decisions@2`, as a hand-over's is.
     assert_eq!(stand.sent("decisions").len(), 6);
     // The bad pairing went back once, saying what to fix.
     let paired = stand.sent("pair");

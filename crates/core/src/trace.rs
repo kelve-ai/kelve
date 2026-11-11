@@ -111,6 +111,14 @@ pub struct Event {
     /// The person's message, the agent's words or reasoning, or its last
     /// message as its turn ended.
     pub text: Option<String>,
+    /// Where the agent was working as it happened, as its hook or its
+    /// transcript said.
+    #[serde(default)]
+    pub cwd: Option<String>,
+    /// The subagent it happened in, by the agent's id for it; None for the
+    /// session's own events.
+    #[serde(default)]
+    pub by: Option<String>,
 }
 
 impl Event {
@@ -125,10 +133,30 @@ impl Event {
     }
 }
 
-/// A piece of work's events, in order.
+/// A subagent the session started: its own events carry its id in `by`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Subagent {
+    /// The agent's id for it.
+    pub id: String,
+    /// What it was asked to do, in a few words, as the session described
+    /// it.
+    #[serde(default)]
+    pub description: String,
+    /// Its type, as the agent names it: `Explore`.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// The tool call that started it, in the session or in another
+    /// subagent.
+    #[serde(default)]
+    pub call: Option<String>,
+}
+
+/// A piece of work's events, in order, and the subagents among them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trace {
     pub events: Vec<Event>,
+    #[serde(default)]
+    pub subagents: Vec<Subagent>,
 }
 
 /// The most of each kind of text a reduced trace keeps, in characters.
@@ -149,47 +177,133 @@ pub struct Numbered {
     /// The event as one line (or a paragraph, for words), without its
     /// number: clipped, secrets stripped.
     pub line: String,
+    /// The subagent's stretch it's in, by its place in
+    /// `Reduced::stretches`; None for the session's own.
+    #[serde(skip)]
+    pub by: Option<usize>,
+    /// The tool call's id, for a tool call that has one.
+    #[serde(skip)]
+    pub call: Option<String>,
+}
+
+impl Numbered {
+    /// An event of the session's own, numbered.
+    pub fn new(n: usize, kind: Kind, line: &str) -> Numbered {
+        Numbered {
+            n,
+            kind,
+            line: line.to_string(),
+            by: None,
+            call: None,
+        }
+    }
+
+    /// Whether it's in one of the session's subagents.
+    pub fn in_subagent(&self) -> bool {
+        self.by.is_some()
+    }
 }
 
 /// The events that came of one of the person's requests.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Segment {
-    /// The request, clipped, secrets stripped; None for what came before
-    /// the first one the trace has.
+    /// The request, as said (`said`), clipped, secrets stripped; None for
+    /// what came before the first one the trace has.
     pub request: Option<String>,
+    /// When it was made, when that's known.
+    pub at: Option<i64>,
+    /// Indices into `Reduced::events`, from and to (not including). The
+    /// events of the subagents started in it are among them.
+    pub from: usize,
+    pub to: usize,
+    /// The trace it came from, of those reduced together (`reduce_all`).
+    pub group: usize,
+}
+
+/// A subagent's work: its events, together, just after the tool call that
+/// started it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Stretch {
+    /// The agent's id for it.
+    pub id: String,
+    /// What it was asked to do, in a few words.
+    pub description: String,
+    /// The request it was started in, by its place in `Reduced::segments`.
+    pub segment: usize,
+    /// The number of the call that started it; None when that isn't in the
+    /// trace.
+    pub call: Option<usize>,
     /// Indices into `Reduced::events`, from and to (not including).
     pub from: usize,
     pub to: usize,
 }
 
 /// A trace made small enough to read: every event numbered, one segment
-/// for each of the person's requests.
+/// for each of the person's requests, and a stretch for each subagent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Reduced {
     pub events: Vec<Numbered>,
     pub segments: Vec<Segment>,
+    pub stretches: Vec<Stretch>,
 }
 
 impl Reduced {
-    /// What a model reads of one segment: each event on its own line,
-    /// numbered `[12]`. Empty for a segment there isn't.
+    /// What a model reads of one segment: each of the session's own
+    /// events on its own line, numbered `[12]`; a subagent's are read
+    /// apart (`stretch_text`). Empty for a segment there isn't.
     pub fn text(&self, segment: usize) -> String {
         let Some(s) = self.segments.get(segment) else {
             return String::new();
         };
-        self.events
-            .get(s.from..s.to)
-            .unwrap_or_default()
-            .iter()
-            .map(|e| format!("[{}] {}", e.n, e.line))
-            .collect::<Vec<_>>()
-            .join("\n")
+        lines(
+            self.events
+                .get(s.from..s.to)
+                .unwrap_or_default()
+                .iter()
+                .filter(|e| !e.in_subagent()),
+        )
+    }
+
+    /// What a model reads of a subagent's stretch, numbered as in the
+    /// whole trace.
+    pub fn stretch_text(&self, stretch: usize) -> String {
+        let Some(s) = self.stretches.get(stretch) else {
+            return String::new();
+        };
+        lines(
+            self.events
+                .get(s.from..s.to)
+                .unwrap_or_default()
+                .iter()
+                .filter(|e| e.by == Some(stretch)),
+        )
     }
 
     /// The event numbered `n`, if there is one.
     pub fn event(&self, n: usize) -> Option<&Numbered> {
         n.checked_sub(1).and_then(|i| self.events.get(i))
     }
+
+    /// The segments of each trace reduced together, as ranges of
+    /// `segments`, in order.
+    pub fn groups(&self) -> Vec<std::ops::Range<usize>> {
+        let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+        for (i, s) in self.segments.iter().enumerate() {
+            match out.last_mut() {
+                Some(r) if self.segments[r.start].group == s.group => r.end = i + 1,
+                _ => out.push(i..i + 1),
+            }
+        }
+        out
+    }
+}
+
+/// Events as a model reads them, each on its own line, numbered.
+fn lines<'a>(events: impl Iterator<Item = &'a Numbered>) -> String {
+    events
+        .map(|e| format!("[{}] {}", e.n, e.line))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Text on one line, with its runs of spaces and breaks made one space.
@@ -218,6 +332,7 @@ fn input_line(input: &str) -> String {
         "pattern",
         "query",
         "url",
+        "description",
         "prompt",
     ] {
         match fields.get(key) {
@@ -294,7 +409,13 @@ fn line(e: &Event) -> Option<(Kind, String)> {
     let kind = e.kind?;
     let text = e.text.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let said = match kind {
-        Kind::Prompt => format!("Person: {}", clean(text?, PROMPT)),
+        Kind::Prompt => {
+            let said = said(text?);
+            if said.is_empty() {
+                return None;
+            }
+            format!("Person: {}", clean(&said, PROMPT))
+        }
         Kind::Words => format!("Agent: {}", clean(text?, WORDS)),
         Kind::Reasoning => format!("Agent's reasoning (summary): {}", clean(text?, WORDS)),
         Kind::TurnEnd => match text {
@@ -353,50 +474,318 @@ fn one_line_but_words(kind: Kind, text: &str) -> String {
     }
 }
 
-/// A trace, reduced: each event numbered from 1, in order; a segment for
-/// each of the person's requests, starting at it; and one before the
-/// first, for what came before it, when there's anything.
+/// A trace, reduced: each event numbered from 1, in order, each
+/// subagent's events together just after the call that started it; a
+/// segment for each of the person's requests, starting at it; one before
+/// the first, for what came before it, when there's anything; and a
+/// stretch for each subagent.
 pub fn reduce(trace: &Trace) -> Reduced {
+    reduce_all(std::slice::from_ref(trace))
+}
+
+/// Several traces reduced as one, numbered on from each other, each
+/// starting segments of its own: the stretches a log took at each
+/// hand-over, in order.
+pub fn reduce_all(traces: &[Trace]) -> Reduced {
     let mut out = Reduced::default();
-    for e in &trace.events {
-        let Some((kind, line)) = line(e) else {
-            continue;
-        };
-        let at = out.events.len();
-        if kind == Kind::Prompt || out.segments.is_empty() {
-            let request = (kind == Kind::Prompt)
-                .then(|| e.text.as_deref().map(|t| clean(t, PROMPT)))
-                .flatten();
-            if let Some(last) = out.segments.last_mut() {
-                last.to = at;
-            }
-            out.segments.push(Segment {
-                request,
-                from: at,
-                to: at,
+    for (group, trace) in traces.iter().enumerate() {
+        let first_segment = out.segments.len();
+        for (e, sub) in ordered(trace) {
+            let Some((kind, line)) = line(e) else {
+                continue;
+            };
+            let at = out.events.len();
+            let by = match sub {
+                Some(sub) => {
+                    // A subagent's own brief is its call's, already shown.
+                    if kind == Kind::Prompt {
+                        continue;
+                    }
+                    let open = out
+                        .stretches
+                        .last()
+                        .filter(|s| s.id == sub.id && s.to == at)
+                        .is_some();
+                    if !open {
+                        let call = sub.call.as_deref().and_then(|c| {
+                            out.events
+                                .iter()
+                                .rev()
+                                .find(|n| n.call.as_deref() == Some(c))
+                                .map(|n| n.n)
+                        });
+                        if out.segments.len() == first_segment {
+                            out.segments.push(Segment {
+                                request: None,
+                                at: None,
+                                from: at,
+                                to: at,
+                                group,
+                            });
+                        }
+                        out.stretches.push(Stretch {
+                            id: sub.id.clone(),
+                            description: clip(&one_line(&said(&sub.description)), 80),
+                            segment: out.segments.len() - 1,
+                            call,
+                            from: at,
+                            to: at,
+                        });
+                    }
+                    Some(out.stretches.len() - 1)
+                }
+                None => {
+                    let request = (kind == Kind::Prompt)
+                        .then(|| e.text.as_deref().map(|t| clean(&said(t), PROMPT)))
+                        .flatten();
+                    let starts = out.segments.len() == first_segment
+                        || request.as_deref().is_some_and(|r| !go_ahead(r));
+                    if starts {
+                        if let Some(last) = out.segments.last_mut() {
+                            last.to = at;
+                        }
+                        out.segments.push(Segment {
+                            request,
+                            at: if kind == Kind::Prompt { e.at } else { None },
+                            from: at,
+                            to: at,
+                            group,
+                        });
+                    }
+                    None
+                }
+            };
+            out.events.push(Numbered {
+                n: at + 1,
+                kind,
+                line,
+                by,
+                call: e.call.clone().filter(|_| kind == Kind::Tool),
             });
+            if let Some(i) = by {
+                out.stretches[i].to = at + 1;
+            }
         }
-        out.events.push(Numbered {
-            n: at + 1,
-            kind,
-            line,
-        });
-    }
-    if let Some(last) = out.segments.last_mut() {
-        last.to = out.events.len();
+        if out.segments.len() > first_segment
+            && let Some(last) = out.segments.last_mut()
+        {
+            last.to = out.events.len();
+        }
     }
     out
 }
 
-/// Each numbered event's tool call id, as `reduce` numbers them: the id at
-/// `n - 1`, none for an event that isn't a call or has none.
-pub fn call_ids(trace: &Trace) -> Vec<Option<String>> {
-    trace
-        .events
+/// A trace's events in the order they're read: the session's own, each
+/// subagent's just after the call that started it (a subagent's own
+/// subagents the same way), and those of a subagent whose call isn't there
+/// at the end. Each with its subagent.
+fn ordered(trace: &Trace) -> Vec<(&Event, Option<&Subagent>)> {
+    let mut out: Vec<(&Event, Option<&Subagent>)> = Vec::new();
+    let mut placed: Vec<bool> = vec![false; trace.subagents.len()];
+    let own: Vec<&Event> = trace.events.iter().filter(|e| e.by.is_none()).collect();
+    place(trace, &own, None, &mut placed, &mut out, 0);
+    for (i, sub) in trace.subagents.iter().enumerate() {
+        if !placed[i] {
+            placed[i] = true;
+            let events: Vec<&Event> = trace
+                .events
+                .iter()
+                .filter(|e| e.by.as_deref() == Some(sub.id.as_str()))
+                .collect();
+            place(trace, &events, Some(sub), &mut placed, &mut out, 1);
+        }
+    }
+    out
+}
+
+fn place<'a>(
+    trace: &'a Trace,
+    events: &[&'a Event],
+    sub: Option<&'a Subagent>,
+    placed: &mut Vec<bool>,
+    out: &mut Vec<(&'a Event, Option<&'a Subagent>)>,
+    depth: usize,
+) {
+    for e in events {
+        out.push((e, sub));
+        let Some(call) = e.call.as_deref().filter(|_| e.kind == Some(Kind::Tool)) else {
+            continue;
+        };
+        if depth > 4 {
+            continue;
+        }
+        for (i, s) in trace.subagents.iter().enumerate() {
+            if placed[i] || s.call.as_deref() != Some(call) {
+                continue;
+            }
+            placed[i] = true;
+            let theirs: Vec<&Event> = trace
+                .events
+                .iter()
+                .filter(|x| x.by.as_deref() == Some(s.id.as_str()))
+                .collect();
+            place(trace, &theirs, Some(s), placed, out, depth + 1);
+        }
+    }
+}
+
+/// Each numbered event's tool call id: the id at `n - 1`, none for an
+/// event that isn't a call or has none.
+pub fn call_ids(reduced: &Reduced) -> Vec<Option<String>> {
+    reduced.events.iter().map(|e| e.call.clone()).collect()
+}
+
+// ---------------------------------------------------------------- the person's words
+
+/// Wrappers the agent's own app puts around what it adds to a message, by
+/// tag: dropped whole, with what's inside.
+const DROPPED: [&str; 14] = [
+    "system-reminder",
+    "local-command-stdout",
+    "local-command-stderr",
+    "local-command-caveat",
+    "command-message",
+    "user-prompt-submit-hook",
+    "bash-stdout",
+    "bash-stderr",
+    "task-notification",
+    "ide_opened_file",
+    "ide_selection",
+    "environment_context",
+    "user_instructions",
+    "persisted-output",
+];
+
+/// Wrappers around the person's own words: the tags go, the words stay.
+const UNWRAPPED: [&str; 3] = ["command-name", "command-args", "bash-input"];
+
+/// The person's message as they said it: the agent's harness markup taken
+/// out (reminders, command and hook wrappers and their output), the
+/// person's own words left, and "(pasted text)" where they pasted
+/// something in. Its runs of blank lines made one.
+pub fn said(text: &str) -> String {
+    let mut t = text.to_string();
+    // A paste, whole or as a reference.
+    t = cut_tag(&t, "pasted_content", Some("(pasted text)"));
+    for tag in DROPPED {
+        t = cut_tag(&t, tag, None);
+    }
+    t = t.replace(
+        "</command-name>\n<command-args>",
+        "</command-name><command-args>",
+    );
+    for tag in UNWRAPPED {
+        t = t
+            .replace(&format!("<{tag}>"), "")
+            .replace(&format!("</{tag}>"), " ");
+    }
+    let mut out: Vec<&str> = Vec::new();
+    for l in t.lines().map(str::trim_end) {
+        if l.trim().is_empty() && out.last().is_none_or(|p| p.trim().is_empty()) {
+            continue;
+        }
+        out.push(l);
+    }
+    while out.last().is_some_and(|l| l.trim().is_empty()) {
+        out.pop();
+    }
+    out.join("\n").trim().to_string()
+}
+
+/// Text with each `<tag …>…</tag>`, and each `<tag …/>`, taken out, or put
+/// in place of by `with`. An opening tag never closed is taken out alone.
+fn cut_tag(text: &str, tag: &str, with: Option<&str>) -> String {
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find(&open) {
+        let after = &rest[i + open.len()..];
+        // `<pasted_content_x` is another tag.
+        if !after.starts_with(['>', ' ', '/', '\n', '\t']) {
+            out.push_str(&rest[..i + open.len()]);
+            rest = after;
+            continue;
+        }
+        out.push_str(&rest[..i]);
+        let Some(end) = after.find('>') else {
+            rest = "";
+            break;
+        };
+        let self_closing = after[..end].ends_with('/');
+        let mut next = &after[end + 1..];
+        if !self_closing && let Some(c) = next.find(&close) {
+            next = &next[c + close.len()..];
+        }
+        if let Some(w) = with {
+            if !out.is_empty() && !out.ends_with(char::is_whitespace) {
+                out.push(' ');
+            }
+            out.push_str(w);
+            if !next.is_empty() && !next.starts_with(char::is_whitespace) {
+                out.push(' ');
+            }
+        }
+        rest = next;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The most of a request shown before it's opened, in characters.
+pub const SAID_SHORT: usize = 200;
+
+/// The first sentence or two of what the person said, on one line, at
+/// most `SAID_SHORT` characters.
+pub fn said_short(text: &str) -> String {
+    let all = one_line(text);
+    let mut out = String::new();
+    let mut sentences = 0;
+    let chars: Vec<char> = all.chars().collect();
+    for (i, c) in chars.iter().enumerate() {
+        out.push(*c);
+        let ends =
+            matches!(c, '.' | '?' | '!') && chars.get(i + 1).is_none_or(|n| n.is_whitespace());
+        if ends {
+            sentences += 1;
+            if sentences == 2 || out.chars().count() >= SAID_SHORT / 2 {
+                break;
+            }
+        }
+    }
+    clip(out.trim(), SAID_SHORT)
+}
+
+/// Words that, alone, only let the agent go on: a go-ahead, or a short
+/// answer to its question.
+const GO_AHEAD: [&str; 46] = [
+    "yes", "yeah", "yep", "yup", "y", "ok", "okay", "k", "sure", "go", "ahead", "do", "it",
+    "continue", "carry", "on", "proceed", "please", "thanks", "thank", "you", "lgtm", "agreed",
+    "fine", "good", "great", "perfect", "sounds", "that", "that's", "works", "decide", "later",
+    "no", "nope", "both", "all", "of", "them", "right", "correct", "cool", "keep", "going", "next",
+    "done",
+];
+
+/// Whether a request is only a go-ahead or a short answer ("Yes", "Decide
+/// later", "Go ahead", "B"): it gets no decisions of its own, and what
+/// follows is read with the request before it.
+pub fn go_ahead(request: &str) -> bool {
+    let words: Vec<String> = request
+        .split_whitespace()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
+                .to_lowercase()
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() || words.len() > 5 {
+        return false;
+    }
+    // A choice among options it gave: "B", "2", "option 2".
+    let choice = |w: &str| w.chars().count() == 1 || w.parse::<u32>().is_ok() || w == "option";
+    words
         .iter()
-        .filter(|e| line(e).is_some())
-        .map(|e| e.call.clone().filter(|_| e.kind == Some(Kind::Tool)))
-        .collect()
+        .all(|w| GO_AHEAD.contains(&w.as_str()) || choice(w))
 }
 
 /// Text to compare by: its first 200 characters, on one line, secrets
@@ -503,6 +892,7 @@ mod tests {
 
     fn trace() -> Trace {
         Trace {
+            subagents: Vec::new(),
             events: vec![
                 Event::said(Kind::Words, Some(1), "Picking up where we left off."),
                 Event::said(
@@ -625,6 +1015,7 @@ mod tests {
     #[test]
     fn a_trace_with_no_request_is_one_segment_and_an_empty_one_none() {
         let r = reduce(&Trace {
+            subagents: Vec::new(),
             events: vec![tool(1, "a", "Bash", r#"{"command":"ls"}"#)],
         });
         assert_eq!(r.segments.len(), 1);
@@ -637,6 +1028,7 @@ mod tests {
     #[test]
     fn events_with_nothing_to_say_are_left_out_and_not_numbered() {
         let r = reduce(&Trace {
+            subagents: Vec::new(),
             events: vec![
                 Event::said(Kind::Words, Some(1), "   "),
                 Event::default(),
@@ -655,6 +1047,7 @@ mod tests {
     fn secrets_are_stripped_again_wherever_they_are() {
         let key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH";
         let r = reduce(&Trace {
+            subagents: Vec::new(),
             events: vec![
                 Event::said(Kind::Prompt, Some(1), &format!("use {key}")),
                 Event::said(
@@ -695,6 +1088,7 @@ mod tests {
     fn long_text_is_clipped_and_a_tools_input_kept_to_one_line() {
         let long = "word ".repeat(2_000);
         let r = reduce(&Trace {
+            subagents: Vec::new(),
             events: vec![
                 Event::said(Kind::Prompt, None, &long),
                 Event::said(Kind::Words, None, &long),
@@ -827,5 +1221,157 @@ mod tests {
         assert_eq!(Kind::parse("other"), None);
         assert_eq!(Ended::parse(Ended::Failed.name()), Some(Ended::Failed));
         assert_eq!(Ended::parse("?"), None);
+    }
+
+    #[test]
+    fn the_persons_words_are_shown_without_the_harness_markup() {
+        assert_eq!(
+            said(
+                "Fix the retry.\n<pasted_content id=\"3\">a long log\nmore</pasted_content>\nThen test it."
+            ),
+            "Fix the retry.\n(pasted text)\nThen test it."
+        );
+        assert_eq!(
+            said("Look at <pasted_content id=\"1\"/> please"),
+            "Look at (pasted text) please"
+        );
+        assert_eq!(
+            said("<system-reminder>Be careful.</system-reminder>Add tests"),
+            "Add tests"
+        );
+        assert_eq!(
+            said(
+                "<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>the export</command-args>"
+            ),
+            "/review the export"
+        );
+        assert_eq!(said("<local-command-stdout>ok</local-command-stdout>"), "");
+        // Someone's own angle brackets stay.
+        assert_eq!(said("Use Vec<String> here"), "Use Vec<String> here");
+        // An unclosed paste takes nothing after its tag with it.
+        assert_eq!(said("A <pasted_content id=2> b"), "A (pasted text) b");
+        let long = format!(
+            "{} And the rest. More after that.",
+            "word ".repeat(30).trim()
+        );
+        let short = said_short(&long);
+        assert!(short.chars().count() <= SAID_SHORT, "{short}");
+        assert_eq!(said_short("One. Two. Three."), "One. Two.");
+        // In the trace, too: a request is said cleanly, and one that's only
+        // markup is nothing.
+        let r = reduce(&Trace {
+            subagents: Vec::new(),
+            events: vec![
+                Event::said(
+                    Kind::Prompt,
+                    Some(1),
+                    "<system-reminder>x</system-reminder>",
+                ),
+                Event::said(
+                    Kind::Prompt,
+                    Some(2),
+                    "Go <pasted_content id=\"1\">x</pasted_content>",
+                ),
+            ],
+        });
+        assert_eq!(r.events.len(), 1);
+        assert_eq!(r.segments[0].request.as_deref(), Some("Go (pasted text)"));
+    }
+
+    #[test]
+    fn a_go_ahead_is_read_with_the_request_before_it() {
+        for yes in [
+            "Yes",
+            "yes please",
+            "Decide later",
+            "Go ahead.",
+            "OK, do it",
+            "B",
+            "2",
+            "lgtm",
+        ] {
+            assert!(go_ahead(yes), "{yes}");
+        }
+        for not in [
+            "Fix the bug",
+            "Yes, but use serde instead",
+            "No tests in the browser please, keep it all in Rust",
+        ] {
+            assert!(!go_ahead(not), "{not}");
+        }
+        let r = reduce(&Trace {
+            subagents: Vec::new(),
+            events: vec![
+                Event::said(Kind::Prompt, Some(1), "Add a flag"),
+                Event::said(Kind::Words, Some(2), "Shall I?"),
+                Event::said(Kind::Prompt, Some(3), "Yes"),
+                Event::said(Kind::Words, Some(4), "Done."),
+                Event::said(Kind::Prompt, Some(5), "Now document it"),
+            ],
+        });
+        let requests: Vec<Option<&str>> = r.segments.iter().map(|s| s.request.as_deref()).collect();
+        assert_eq!(requests, [Some("Add a flag"), Some("Now document it")]);
+        assert_eq!(
+            r.text(0).lines().count(),
+            4,
+            "the go-ahead is still in the trace"
+        );
+        assert_eq!(r.segments[1].at, Some(5));
+    }
+
+    #[test]
+    fn a_subagents_work_is_its_own_stretch_just_after_the_call_that_started_it() {
+        let sub = |at: i64, call: &str, name: &str| Event {
+            by: Some("a1".into()),
+            ..tool(at, call, name, r#"{"command":"ls"}"#)
+        };
+        let t = Trace {
+            subagents: vec![Subagent {
+                id: "a1".into(),
+                description: "Find the routes".into(),
+                kind: Some("Explore".into()),
+                call: Some("start".into()),
+            }],
+            events: vec![
+                Event::said(Kind::Prompt, Some(1), "Add an export"),
+                tool(
+                    2,
+                    "start",
+                    "Agent",
+                    r#"{"description":"Find the routes","prompt":"Look"}"#,
+                ),
+                // Logged in time with the session's own, run side by side.
+                Event {
+                    by: Some("a1".into()),
+                    ..Event::said(Kind::Prompt, Some(3), "Look")
+                },
+                sub(4, "s1", "Grep"),
+                tool(5, "own", "Read", r#"{"file_path":"/w/a.rs"}"#),
+                sub(6, "s2", "Read"),
+            ],
+        };
+        let r = reduce(&t);
+        assert_eq!(r.stretches.len(), 1);
+        let st = &r.stretches[0];
+        assert_eq!(
+            (st.call, st.segment, st.description.as_str()),
+            (Some(2), 0, "Find the routes")
+        );
+        let lines: Vec<(usize, Option<usize>)> = r.events.iter().map(|e| (e.n, e.by)).collect();
+        assert_eq!(
+            lines,
+            [(1, None), (2, None), (3, Some(0)), (4, Some(0)), (5, None)]
+        );
+        assert_eq!(
+            r.text(0),
+            "[1] Person: Add an export\n[2] Tool Agent: Find the routes (prompt=Look) → no result seen\n[5] Tool Read: /w/a.rs → no result seen"
+        );
+        assert!(r.stretch_text(0).starts_with("[3] Tool Grep"));
+        assert_eq!(call_ids(&r)[1].as_deref(), Some("start"));
+        // Two traces reduced together number on, each with its own requests.
+        let both = reduce_all(&[t.clone(), t]);
+        assert_eq!(both.events.len(), 10);
+        assert_eq!(both.groups(), vec![0..1, 1..2]);
+        assert_eq!(both.stretches[1].call, Some(7));
     }
 }

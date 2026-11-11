@@ -18,6 +18,10 @@ use crate::state::Shared;
 /// wrong, before it looks again, unless it's woken first.
 const IDLE: Duration = Duration::from_secs(60);
 
+/// How many of kelve's own jobs its model does at once: a hand-over's
+/// pieces side by side, within what providers allow a key.
+pub const SIDE_BY_SIDE: usize = 3;
+
 /// Does kelve's own jobs until kelve stops.
 pub async fn work(app: &Shared) {
     loop {
@@ -58,6 +62,8 @@ pub async fn run_once(app: &Shared) -> Result<Option<HandedIn>, Error> {
     let Some(row) = row else {
         return Ok(None);
     };
+    // Another worker takes the next job, while this one does its own.
+    app.model.wake.notify_one();
     crate::work::taken(app, &row).await;
     app.publish(ServerEvent::Asks);
     let Some(instructions) = agent::instructions(&row.kind) else {
@@ -79,16 +85,30 @@ pub async fn run_once(app: &Shared) -> Result<Option<HandedIn>, Error> {
             check: Some(Box::new(move |v: &Value| agent::shape(&kind, &whole, v))),
         },
     };
-    let (value, model) = match super::ask(app, job).await {
-        Ok(answer) => (answer.value, Some(answer.model)),
+    let (value, model, cost) = match super::ask(app, job).await {
+        Ok(answer) => (
+            answer.value,
+            Some(answer.model),
+            (answer.tokens_in, answer.tokens_out),
+        ),
         // What didn't fit goes the way an agent's would: told, and the job
         // put aside after a second time.
-        Err(Error::Shape { value, .. }) => (value, None),
+        Err(Error::Shape {
+            value,
+            tokens_in,
+            tokens_out,
+            ..
+        }) => (value, None, (tokens_in, tokens_out)),
         Err(e) => {
             release(app, row.id).await;
             return Err(e);
         }
     };
+    // What it cost, on the job, for what a piece of work's log took.
+    {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::asks::cost(&mut conn, row.id, cost.0, cost.1).await?;
+    }
     let handed = agent::keep(app, &row, value, model.as_deref(), KELVE).await?;
     if handed == HandedIn::Yes {
         app.model.said(None);

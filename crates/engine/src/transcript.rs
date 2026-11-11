@@ -14,7 +14,7 @@ use std::path::Path;
 use kelve_core::hook::Agent;
 use kelve_core::redact::{redact, redact_value};
 use kelve_core::text::clip;
-use kelve_core::trace::{Ended, Event, Kind, error_lines};
+use kelve_core::trace::{Ended, Event, Kind, Subagent, error_lines, said};
 use serde_json::Value;
 
 /// The most of any one text read, in characters: more than a reduced
@@ -27,21 +27,14 @@ pub const INPUT: usize = kelve_core::hook::STEP_INPUT;
 /// agent's transcript at `path` has them. Only Claude Code's and Codex's
 /// are read; any other agent's is nothing.
 pub fn read(agent: Agent, path: &Path, from: i64) -> Vec<Event> {
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let lines = BufReader::new(file)
-        .lines()
-        .map_while(Result::ok)
-        .filter_map(|l| serde_json::from_str::<Value>(&l).ok());
-    let mut reader = Reader::default();
-    match agent {
-        Agent::Claude => lines.for_each(|v| reader.claude(&v)),
-        Agent::Codex => lines.for_each(|v| reader.codex(&v)),
-        _ => return Vec::new(),
+    match whole(agent, path, false) {
+        Some(reader) => since(reader.out, from),
+        None => Vec::new(),
     }
-    reader
-        .out
+}
+
+fn since(events: Vec<Event>, from: i64) -> Vec<Event> {
+    events
         .into_iter()
         .filter(|e| match e.at {
             Some(at) => at >= from,
@@ -50,12 +43,160 @@ pub fn read(agent: Agent, path: &Path, from: i64) -> Vec<Event> {
         .collect()
 }
 
+/// A transcript read whole: None when it can't be read, or the agent has
+/// no reader. A subagent's own file is read with its lines, which are all
+/// marked as a subagent's.
+fn whole(agent: Agent, path: &Path, subagent: bool) -> Option<Reader> {
+    let file = std::fs::File::open(path).ok()?;
+    let lines = BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|l| serde_json::from_str::<Value>(&l).ok());
+    let mut reader = Reader {
+        subagent,
+        ..Reader::default()
+    };
+    match agent {
+        Agent::Claude => lines.for_each(|v| reader.claude(&v)),
+        Agent::Codex => lines.for_each(|v| reader.codex(&v)),
+        _ => return None,
+    }
+    Some(reader)
+}
+
+/// A session's events from a time on, and its subagents' work: each
+/// subagent started by a call among those events (or by a subagent that
+/// was), with all of its own events, marked as its (`Event::by`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Read {
+    pub events: Vec<Event>,
+    pub subagents: Vec<Subagent>,
+}
+
+/// The tools that start a subagent, as Claude Code names them.
+const STARTS_SUBAGENT: [&str; 2] = ["Agent", "Task"];
+
+/// A session's events from a time on, as `read`, with its subagents'.
+/// Claude Code keeps each subagent's transcript beside the session's, in
+/// `<session>/subagents/agent-<id>.jsonl`, with `agent-<id>.meta.json`
+/// saying what it was asked (`description`), its type (`agentType`) and
+/// the call that started it (`toolUseId`); without the meta file, the
+/// session's own transcript ties the call to the subagent's id in the
+/// call's result (`toolUseResult.agentId`). Codex's subagents aren't read:
+/// its docs don't say how they're kept.
+pub fn read_with_subagents(agent: Agent, path: &Path, from: i64) -> Read {
+    let Some(reader) = whole(agent, path, false) else {
+        return Read::default();
+    };
+    let links = reader.links.clone();
+    let briefs = reader.briefs.clone();
+    let events = since(reader.out, from);
+    if agent != Agent::Claude {
+        return Read {
+            events,
+            subagents: Vec::new(),
+        };
+    }
+    let folder = path.with_extension("").join("subagents");
+    let Ok(listed) = std::fs::read_dir(&folder) else {
+        return Read {
+            events,
+            subagents: Vec::new(),
+        };
+    };
+    let mut known: Vec<Subagent> = Vec::new();
+    for entry in listed.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(id) = name
+            .strip_prefix("agent-")
+            .and_then(|n| n.strip_suffix(".jsonl"))
+        else {
+            continue;
+        };
+        let meta: Value = std::fs::read_to_string(folder.join(format!("agent-{id}.meta.json")))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or(Value::Null);
+        let call = meta
+            .get("toolUseId")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| links.get(id).cloned());
+        let brief = call.as_deref().and_then(|c| briefs.get(c));
+        let description = meta
+            .get("description")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| brief.map(|b| b.0.clone()))
+            .unwrap_or_default();
+        let kind = meta
+            .get("agentType")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| brief.and_then(|b| b.1.clone()));
+        known.push(Subagent {
+            id: id.to_string(),
+            description: clip(redact(&description).trim(), 200),
+            kind,
+            call,
+        });
+    }
+    known.sort_by(|a, b| a.id.cmp(&b.id));
+    // Those started by a call read, and theirs, until there are no more.
+    let mut calls: std::collections::HashSet<String> =
+        events.iter().filter_map(|e| e.call.clone()).collect();
+    let mut taken: Vec<(Subagent, Vec<Event>)> = Vec::new();
+    loop {
+        let before = taken.len();
+        for sub in &known {
+            if taken.iter().any(|(t, _)| t.id == sub.id) {
+                continue;
+            }
+            if !sub.call.as_deref().is_some_and(|c| calls.contains(c)) {
+                continue;
+            }
+            let file = folder.join(format!("agent-{}.jsonl", sub.id));
+            let theirs: Vec<Event> = whole(Agent::Claude, &file, true)
+                .map(|r| r.out)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|mut e| {
+                    e.by = Some(sub.id.clone());
+                    e
+                })
+                .collect();
+            calls.extend(theirs.iter().filter_map(|e| e.call.clone()));
+            taken.push((sub.clone(), theirs));
+        }
+        if taken.len() == before {
+            break;
+        }
+    }
+    let mut out = events;
+    let mut subagents = Vec::new();
+    for (sub, theirs) in taken {
+        out.extend(theirs);
+        subagents.push(sub);
+    }
+    Read {
+        events: out,
+        subagents,
+    }
+}
+
 /// Events read so far, and where each tool call is, by its id, to give it
-/// its result.
+/// its result; the folder the agent was in; for a subagent's own file,
+/// that it is one; and, from the session's, each call that started a
+/// subagent, with what it was asked and its type, and the subagent's id
+/// for each.
 #[derive(Default)]
 struct Reader {
     out: Vec<Event>,
     calls: HashMap<String, usize>,
+    cwd: Option<String>,
+    subagent: bool,
+    briefs: HashMap<String, (String, Option<String>)>,
+    links: HashMap<String, String>,
 }
 
 /// When a line was written, from its `timestamp`.
@@ -108,7 +249,10 @@ fn result_text(v: &Value) -> (i64, String) {
 }
 
 impl Reader {
-    fn push(&mut self, e: Event) {
+    fn push(&mut self, mut e: Event) {
+        if e.cwd.is_none() {
+            e.cwd = self.cwd.clone();
+        }
         // The same text twice in a row is said once.
         if let Some(last) = self.out.last()
             && last.kind == e.kind
@@ -162,8 +306,26 @@ impl Reader {
     fn claude(&mut self, v: &Value) {
         let at = at_of(v);
         let flag = |k: &str| v.get(k).and_then(Value::as_bool) == Some(true);
-        if flag("isSidechain") || flag("isMeta") {
+        if (flag("isSidechain") && !self.subagent) || flag("isMeta") {
             return;
+        }
+        if let Some(cwd) = v.get("cwd").and_then(Value::as_str) {
+            self.cwd = Some(cwd.to_string());
+        }
+        // The result of a call that started a subagent names it.
+        if let Some(agent) = v
+            .get("toolUseResult")
+            .and_then(|r| r.get("agentId"))
+            .and_then(Value::as_str)
+            && let Some(call) = v
+                .get("message")
+                .and_then(|m| m.get("content"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .find_map(|b| b.get("tool_use_id").and_then(Value::as_str))
+        {
+            self.links.insert(agent.to_string(), call.to_string());
         }
         if flag("isCompactSummary") {
             self.push(Event {
@@ -213,12 +375,28 @@ impl Reader {
                                 self.said(Kind::Reasoning, at, t);
                             }
                         }
-                        Some("tool_use") => self.call(
-                            at,
-                            b.get("id").and_then(Value::as_str),
-                            b.get("name").and_then(Value::as_str),
-                            b.get("input").unwrap_or(&Value::Null),
-                        ),
+                        Some("tool_use") => {
+                            let (id, name) = (
+                                b.get("id").and_then(Value::as_str),
+                                b.get("name").and_then(Value::as_str),
+                            );
+                            let given = b.get("input").unwrap_or(&Value::Null);
+                            if let (Some(id), Some(name)) = (id, name)
+                                && STARTS_SUBAGENT.contains(&name)
+                            {
+                                let field = |k: &str| {
+                                    given.get(k).and_then(Value::as_str).map(str::to_string)
+                                };
+                                self.briefs.insert(
+                                    id.to_string(),
+                                    (
+                                        field("description").unwrap_or_default(),
+                                        field("subagent_type"),
+                                    ),
+                                );
+                            }
+                            self.call(at, id, name, given);
+                        }
                         _ => {}
                     }
                 }
@@ -230,11 +408,11 @@ impl Reader {
     /// The person's message, but not what the agent's own app puts in
     /// their place: a command's output, a reminder, an interruption.
     fn prompt(&mut self, at: Option<i64>, t: &str) {
-        let t = t.trim();
-        if t.starts_with('<') || t.starts_with("[Request interrupted") {
+        let t = said(t);
+        if t.is_empty() || t.starts_with("[Request interrupted") {
             return;
         }
-        self.said(Kind::Prompt, at, t);
+        self.said(Kind::Prompt, at, &t);
     }
 
     /// A line of a Codex rollout: `{timestamp, type, payload}`. The
@@ -248,6 +426,11 @@ impl Reader {
         };
         let str_of = |k: &str| p.get(k).and_then(Value::as_str);
         match (v.get("type").and_then(Value::as_str), str_of("type")) {
+            (Some("turn_context"), _) => {
+                if let Some(cwd) = str_of("cwd") {
+                    self.cwd = Some(cwd.to_string());
+                }
+            }
             (Some("compacted"), _) => self.push(Event {
                 kind: Some(Kind::Compacted),
                 at,
@@ -525,5 +708,66 @@ not json at all
         assert!(read(Agent::Codex, &junk, 0).is_empty());
         let path = file("s.jsonl", CLAUDE);
         assert!(read(Agent::Gemini, &path, 0).is_empty(), "no reader yet");
+    }
+
+    #[test]
+    fn a_subagents_own_transcript_is_read_with_the_call_that_started_it() {
+        let main = r#"{"type":"user","cwd":"/w","timestamp":"2026-11-10T10:00:00.000Z","message":{"role":"user","content":"Add an export"}}
+{"type":"assistant","cwd":"/w","timestamp":"2026-11-10T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_A","name":"Agent","input":{"description":"Find the routes","prompt":"Look","subagent_type":"Explore"}}]}}
+{"type":"user","cwd":"/w","timestamp":"2026-11-10T10:00:09.000Z","toolUseResult":{"agentId":"abc","status":"completed"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_A","content":"Found."}]}}
+"#;
+        let sub = r#"{"type":"user","isSidechain":true,"agentId":"abc","timestamp":"2026-11-10T10:00:02.000Z","message":{"role":"user","content":"Look"}}
+{"type":"assistant","isSidechain":true,"agentId":"abc","cwd":"/w","timestamp":"2026-11-10T10:00:03.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"s1","name":"Grep","input":{"pattern":"routes"}}]}}
+{"type":"user","isSidechain":true,"agentId":"abc","timestamp":"2026-11-10T10:00:04.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"s1","content":"x"}]}}
+"#;
+        // No meta file: the session's own transcript ties the call to it.
+        let dir = crate::tests::folder(&[
+            ("sess.jsonl", main),
+            ("sess/subagents/agent-abc.jsonl", sub),
+            ("sess/subagents/agent-unrelated.jsonl", sub),
+        ]);
+        let read = read_with_subagents(Agent::Claude, &dir.join("sess.jsonl"), 0);
+        assert_eq!(read.subagents.len(), 1, "{:?}", read.subagents);
+        let s = &read.subagents[0];
+        assert_eq!(
+            (
+                s.id.as_str(),
+                s.description.as_str(),
+                s.kind.as_deref(),
+                s.call.as_deref()
+            ),
+            ("abc", "Find the routes", Some("Explore"), Some("toolu_A"))
+        );
+        let theirs: Vec<&Event> = read.events.iter().filter(|e| e.by.is_some()).collect();
+        assert_eq!(theirs.len(), 2, "its brief and its call");
+        assert_eq!(theirs[1].ended, Some(Ended::Ok));
+        assert_eq!(read.events[0].cwd.as_deref(), Some("/w"));
+        // The session's own reader still leaves a subagent's lines out.
+        assert_eq!(
+            read_with_subagents(Agent::Claude, &dir.join("sess.jsonl"), 0)
+                .events
+                .iter()
+                .filter(|e| e.by.is_none())
+                .count(),
+            2
+        );
+        // With a meta file, it says what it was asked.
+        std::fs::write(
+            dir.join("sess/subagents/agent-abc.meta.json"),
+            r#"{"agentType":"general-purpose","description":"Search the routes","toolUseId":"toolu_A"}"#,
+        )
+        .expect("written");
+        let read = read_with_subagents(Agent::Claude, &dir.join("sess.jsonl"), 0);
+        assert_eq!(read.subagents[0].description, "Search the routes");
+        // A subagent started before the time read from isn't read.
+        let late = kelve_core::Timestamp::parse("2026-11-10T10:00:05.000Z")
+            .expect("a time")
+            .0
+            .timestamp_millis();
+        assert!(
+            read_with_subagents(Agent::Claude, &dir.join("sess.jsonl"), late)
+                .subagents
+                .is_empty()
+        );
     }
 }

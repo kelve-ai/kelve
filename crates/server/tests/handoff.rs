@@ -1,6 +1,7 @@
 //! Work shown as it's done: kelve's hook has the agent show its work as its
-//! turn ends, when it edited files, and when it commits, pushes or opens a
-//! pull request, once for each commit, unless kelve has shown it since.
+//! turn ends, when it edited files since it last handed it over, once for
+//! each piece of work; never when it commits, pushes or opens a pull
+//! request.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -8,8 +9,12 @@ mod common;
 
 use std::path::Path;
 
+use axum::Json;
+use axum::extract::State;
 use kelve_core::hook::{Agent, Handover, moment};
-use kelve_server::handoff::{after, done};
+use kelve_server::auth::Agent as AgentCaller;
+use kelve_server::handoff::done;
+use kelve_server::moment::{MomentIn, moment as server_moment};
 use serde_json::json;
 
 /// The work a command hands over, as kelve's hook reads it after Claude
@@ -47,7 +52,7 @@ fn git(dir: &Path, args: &[&str], date: Option<&str>) {
 }
 
 #[tokio::test]
-async fn work_committed_and_not_handed_over_is_asked_for_once() {
+async fn a_commit_never_asks_for_a_hand_over() {
     let main = common::folder(&[("src/retry.rs", "pub fn again() {}\n")]);
     git(&main, &["init", "-q", "-b", "main"], None);
     git(&main, &["add", "."], None);
@@ -70,63 +75,38 @@ async fn work_committed_and_not_handed_over_is_asked_for_once() {
     let wt_s = wt.display().to_string();
     let main_s = main.display().to_string();
 
-    // Committed and not handed over: the agent is told to hand it over, once.
-    let commit = handed(
-        &wt_s,
+    // Committed, pushed and put up for review, not handed over: kelve's
+    // hook says nothing of handing over. That's said once, as the turn
+    // ends, for work with something new.
+    for command in [
         "git -c user.name='Ada Lovelace' commit -qam 'Wait between tries' && git log -1",
-    )
-    .unwrap();
-    let said = after(&app, "s", &commit).await.unwrap();
-    assert!(said.contains("hand your work over now"), "{said}");
-    assert!(said.contains("kelve's hand_over tool"));
-    let push = handed(&wt_s, "git push -u origin fix 2>&1 | tail -3; echo pushed").unwrap();
-    assert_eq!(
-        after(&app, "s", &push).await.unwrap(),
-        "",
-        "once for each commit"
-    );
+        "git push -u origin fix 2>&1 | tail -3; echo pushed",
+        "gh pr create --head fix --fill",
+    ] {
+        let handover = handed(&wt_s, command).or_else(|| handed(&main_s, command));
+        assert!(handover.is_some(), "{command}");
+        let out = server_moment(
+            State(app.clone()),
+            AgentCaller,
+            Json(MomentIn {
+                what: "ran".into(),
+                session: "s".into(),
+                cwd: wt_s.clone(),
+                handover,
+                ..MomentIn::default()
+            }),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert!(
+            !out.text.contains("hand your work over"),
+            "{command}: {}",
+            out.text
+        );
+    }
     // Not handing anything over: nothing.
     assert_eq!(handed(&wt_s, "cargo test"), None);
-
-    // More work, then shown in kelve as a worktree: pushing it says nothing.
-    std::fs::write(
-        wt.join("src/retry.rs"),
-        "pub fn again() { wait(); jitter(); }\n",
-    )
-    .unwrap();
-    git(
-        &wt,
-        &["commit", "-qam", "And spread them out"],
-        Some("2001-01-01T00:00:00Z"),
-    );
-    {
-        let mut conn = app.db.acquire().await.unwrap();
-        kelve_store::reader::open(&mut conn, "change", &wt_s, "", "since main", "Retries")
-            .await
-            .unwrap();
-    }
-    let push = handed(&main_s, &format!("cd '{wt_s}' && git push")).unwrap();
-    assert_eq!(after(&app, "s", &push).await.unwrap(), "");
-
-    // A commit made after it was shown is new work: shown again, when a pull
-    // request is opened for it.
-    std::fs::write(
-        wt.join("src/retry.rs"),
-        "pub fn again() { wait(); jitter(); cap(); }\n",
-    )
-    .unwrap();
-    git(
-        &wt,
-        &["commit", "-qam", "Cap the wait"],
-        Some("2099-01-01T00:00:00Z"),
-    );
-    // Opened from the main folder, for the branch: that branch's work. A
-    // branch that isn't there is nothing kelve can show.
-    let none = handed(&main_s, "gh pr create --head elsewhere --fill").unwrap();
-    assert_eq!(after(&app, "s", &none).await.unwrap(), "");
-    let pr = handed(&main_s, "gh pr create --head fix --fill").unwrap();
-    let said = after(&app, "s", &pr).await.unwrap();
-    assert!(said.contains("hand your work over now"), "{said}");
 
     let _ = std::fs::remove_dir_all(&wt);
     let _ = std::fs::remove_dir_all(&main);
@@ -184,8 +164,8 @@ async fn finished_work_is_asked_for_once_a_piece_and_the_same_thing_is_brought_u
         );
     }
 
-    // It hands it over, then commits, pushes and asks for it to be merged:
-    // nothing changed since, so it isn't asked again.
+    // It hands it over, then commits: nothing new since, so it isn't asked
+    // again.
     {
         let mut conn = app.db.acquire().await.unwrap();
         kelve_store::reader::open(&mut conn, "change", &dir_s, "", "since main", "Retries")
@@ -193,14 +173,7 @@ async fn finished_work_is_asked_for_once_a_piece_and_the_same_thing_is_brought_u
             .unwrap();
     }
     git(&dir, &["commit", "-qam", "Wait between tries"], None);
-    for command in [
-        "git commit -qam 'Wait between tries'",
-        "git push -u origin fix",
-        "gh pr create --fill",
-    ] {
-        let handover = handed(&dir_s, command).unwrap();
-        assert_eq!(after(&app, "s", &handover).await.unwrap(), "", "{command}");
-    }
+    assert_eq!(done(&app, "s").await.unwrap(), "", "nothing new since");
 
     // Edited again after it was handed over: a new piece of work, asked
     // about once, handed over as the same thing.

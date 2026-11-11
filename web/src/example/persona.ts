@@ -47,6 +47,8 @@ function decision(number: number, chose: string, more: More = {}): LogDecision {
     mismatches: [],
     fromRecord: null,
     call: null,
+    by: null,
+    did: [],
     ...more,
   }
 }
@@ -108,10 +110,10 @@ export function exampleLog(as: string | null): LogView {
     ? 'Add a CSV export to the invoices page. <pasted_content id="paste-1">Invoice,Customer,Issued,Amount\nINV-0042,Acme Ltd,03/11/2026,1200.00\nINV-0043,Brightwater,04/11/2026,86.50</pasted_content> It should match what the list shows today, with every invoice, not only the fifty on the page, and the amounts in pounds. Name the file after the day it was made, and keep the columns in the order the list has them, so it opens cleanly in a spreadsheet without anyone moving anything around.'
     : 'Add a CSV export to the invoices page.'
   const requests: LogRequest[] = [
-    { said: first, at: AT, steps: [d(1), d(15), d(16), d(2), d(3), d(4), d(5), d(6), d(7), d(8)] },
-    { said: 'The dates are coming out American. Use ISO.', at: AT, steps: [d(9), d(10)] },
+    { said: first, saidShort: first.split('. ')[0] + '.', at: AT, steps: [d(1), d(15), d(16), d(2), d(3), d(4), d(5), d(6), d(7), d(8)] },
+    { said: 'The dates are coming out American. Use ISO.', saidShort: 'The dates are coming out American. Use ISO.', at: AT, steps: [d(9), d(10)] },
   ]
-  if (as === 'long') requests.push({ said: 'Add a totals row, and leave out cancelled invoices.', at: AT, steps: [d(11), d(12), d(13), d(14)] })
+  if (as === 'long') requests.push({ said: 'Add a totals row, and leave out cancelled invoices.', saidShort: 'Add a totals row, and leave out cancelled invoices.', at: AT, steps: [d(11), d(12), d(13), d(14)] })
   if (as === 'twenty') return twenty()
   const reading = as === 'reading' || as === 'loop-reading'
   return {
@@ -129,6 +131,8 @@ export function exampleLog(as: string | null): LogView {
     requests: reading ? [] : requests,
     mismatches: [],
     questions: as === 'long' ? 5 : as === 'kept' ? 2 : 3,
+    stagesOnly: null,
+    tokens: { in: 0, out: 0 },
   }
 }
 
@@ -148,15 +152,18 @@ function twenty(): LogView {
       const worth = (i % 4 === 0 && j === 0) || (i % 7 === 3 && j === 1)
       return step(decision(100 + n, worth ? `Chose the plain way for “${said.replace(/\.$/, '').toLowerCase()}”` : `Kept to what was there, step ${j + 1}`, worth ? { id: 1000 + n, over: ['The clever way'], why: 'It was asked for plainly.', ...did('Edited `src/invoices.rs`', 'Ran `cargo test`') } : { id: 1000 + n }))
     })
-    return { said, at: AT, steps: three }
+    return { said, saidShort: said, at: AT, steps: three }
   })
-  return { handover: 7, debrief: 7, title: 'Invoices, an afternoon', branch: 'invoices', at: AT, state: 'ready', said: null, calls: 640, failed: 12, took: 14_400_000, traced: true, requests, mismatches: [], questions: 3 }
+  return { handover: 7, debrief: 7, title: 'Invoices, an afternoon', branch: 'invoices', at: AT, state: 'ready', said: null, calls: 640, failed: 12, took: 14_400_000, traced: true, requests, mismatches: [], questions: 3, stagesOnly: null, tokens: { in: 0, out: 0 } }
 }
 
 /** The questions kelve wrote from the CSV export's log, the most worth asking first. */
 export function exampleQuestions(as: string | null): LogQuestions {
   const all = decisions(as)
-  const q = (n: number, question: string) => ({ question, worth: 'either_way' as const, request: n > 8 ? 'The dates are coming out American. Use ISO.' : 'Add a CSV export to the invoices page.', requestAt: AT, stage: null, decision: all[n - 1] })
+  const q = (n: number, question: string) => {
+    const request = n > 8 ? 'The dates are coming out American. Use ISO.' : 'Add a CSV export to the invoices page.'
+    return { question, worth: 'either_way' as const, request, requestShort: request, requestAt: AT, stage: null, decision: all[n - 1] }
+  }
   const questions = [
     q(2, 'Where should a new crate’s version come from?'),
     q(3, 'How would you have tested this?'),
@@ -315,8 +322,8 @@ export function exampleCompare(as: string | null, against: 'nothing' | 'standIn'
     state: revealed ? 'finished' : as === 'running' ? 'running' : 'ready',
     said: as === 'running' ? 'Your agent is on run 3 of 6. Two have finished.' : null,
     repeats: 2,
-    run1: { requests: [{ said: FILTER, at: AT, steps: one.map(step) }], calls: 41, failed: 1 },
-    run2: { requests: [{ said: FILTER, at: AT, steps: two.map(step) }], calls: 58, failed: 4 },
+    run1: { requests: [{ said: FILTER, saidShort: FILTER, at: AT, steps: one.map(step) }], calls: 41, failed: 1 },
+    run2: { requests: [{ said: FILTER, saidShort: FILTER, at: AT, steps: two.map(step) }], calls: 58, failed: 4 },
     pairs,
     differences: 5,
     picked: pickedSoFar,

@@ -211,7 +211,7 @@ const TEXT_SEARCH: [&str; 5] = [
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 55] = [
+const EVERYTHING: [&str; 57] = [
     "comparison_picks",
     "comparison_pairs",
     "comparison_runs",
@@ -225,6 +225,8 @@ const EVERYTHING: [&str; 55] = [
     "personas",
     "decision_answers",
     "decision_stages",
+    "log_windows",
+    "session_taken",
     "session_events",
     "session_transcripts",
     "model_usage",

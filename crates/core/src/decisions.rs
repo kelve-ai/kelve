@@ -3,19 +3,25 @@
 //! person's requests, the stages of what it did, and the decisions as points
 //! among them (persona-loop-design.md, sections 2 and 3).
 //!
-//! Neither source is trusted alone. The agent's account (`account@2`),
+//! Neither source is trusted alone. The agent's account (`account@3`),
 //! written as it hands over while it remembers, is the only place a reason
 //! never said aloud can come from; the trace (`core::trace`) is what it
 //! actually did. kelve's own model reads the reduced trace a request at a
-//! time with the account beside it (`decisions@1`), and kelve checks its
+//! time with the account beside it (`decisions@2`), and kelve checks its
 //! answer here, in code, before anything is kept: every event it cites is
 //! one it was given, every line is in the change, and what the agent said
 //! it ran or read is matched against its tool calls. A mismatch is kept as
-//! its own plain sentence. From a finished log, `questions_from_log@1`
-//! writes at most three questions, never about a decision the person
-//! already corrected. No IO.
+//! its own plain sentence. A subagent's work is read in a call of its own,
+//! for at most three decisions, each hanging under the decision that
+//! started it. What it did for each decision is built here from the events
+//! it cites, with no model. What one hand-over may cost is bounded
+//! (`plan`): a long trace's older requests are laid out as stages, in code.
+//! From a finished log, `questions_from_log@2` writes at most three short,
+//! open questions, never about a decision the person already corrected. No
+//! IO.
 
 use std::collections::BTreeSet;
+use std::ops::Range as Within;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -25,12 +31,29 @@ use ts_rs::TS;
 
 use crate::change::{Changed, Lines, Origin, Range};
 use crate::text::re;
-use crate::trace::{Kind, Numbered, Reduced, Trace};
+use crate::trace::{Kind, Numbered, Reduced};
 
 /// The most decisions the agent's account may hold.
 pub const MOST_ACCOUNT: usize = 8;
-/// The most decisions kelve's model may find in one request.
+/// The most decisions kelve's model may find in one request of the
+/// session's own work.
 pub const MOST_PER_REQUEST: usize = 5;
+/// The most it may find in one subagent's work.
+pub const MOST_PER_SUBAGENT: usize = 3;
+/// The most decisions a log keeps for one request, its subagents' with
+/// the session's own.
+pub const MOST_IN_REQUEST: usize = 7;
+/// The most pieces of the session's own work kelve's model reads for one
+/// hand-over; older requests are laid out as stages, in code.
+pub const MOST_PIECES: usize = 2;
+/// The most subagents whose work kelve's model reads for one hand-over;
+/// the rest are laid out as stages, in code.
+pub const MOST_SUBAGENTS: usize = 4;
+/// The fewest tool calls a subagent's work needs for kelve's model to read
+/// it: less is laid out as stages.
+pub const SUBAGENT_CALLS: usize = 3;
+/// The most steps of what it did a decision shows.
+pub const MOST_DID: usize = 5;
 /// The most paths not taken a decision names.
 pub const MOST_OVER: usize = 4;
 /// The most questions written from one log.
@@ -38,9 +61,11 @@ pub const MOST_QUESTIONS: usize = 3;
 /// The longest sentence kelve keeps from a model or the agent: a choice, a
 /// path not taken, a stage's summary.
 pub const LINE: usize = 200;
-/// The longest reason, and the longest question.
+/// The longest reason.
 pub const WHY: usize = 600;
-pub const QUESTION: usize = 300;
+/// The longest question, in characters and in words.
+pub const QUESTION: usize = 120;
+pub const QUESTION_WORDS: usize = 15;
 
 // ---------------------------------------------------------------- kinds
 
@@ -418,16 +443,25 @@ pub struct Part {
 }
 
 fn line_size(e: &Numbered) -> usize {
-    e.line.len() + 8
+    if e.in_subagent() { 0 } else { e.line.len() + 8 }
 }
 
 /// A reduced trace in pieces a model reads at once, each at most `most`
 /// characters where it can be: whole requests together while they fit, and
 /// a request too long for one piece split into parts of its own, in order.
+/// Only the session's own events count: a subagent's are read apart.
 pub fn pieces(reduced: &Reduced, most: usize) -> Vec<Vec<Part>> {
+    pieces_in(reduced, 0..reduced.segments.len(), most)
+}
+
+/// `pieces`, of some of the requests.
+pub fn pieces_in(reduced: &Reduced, segments: Within<usize>, most: usize) -> Vec<Vec<Part>> {
     let most = most.max(1);
     let mut parts: Vec<(Part, usize)> = Vec::new();
-    for (segment, s) in reduced.segments.iter().enumerate() {
+    for segment in segments {
+        let Some(s) = reduced.segments.get(segment) else {
+            continue;
+        };
         let events = reduced.events.get(s.from..s.to).unwrap_or_default();
         let mut from = s.from;
         let mut size = 0;
@@ -473,13 +507,15 @@ pub fn pieces(reduced: &Reduced, most: usize) -> Vec<Vec<Part>> {
     out
 }
 
-/// What a model reads of a part: each event numbered `[12]`.
+/// What a model reads of a part: each of the session's own events
+/// numbered `[12]`.
 pub fn part_text(reduced: &Reduced, part: &Part) -> String {
     reduced
         .events
         .get(part.from..part.to)
         .unwrap_or_default()
         .iter()
+        .filter(|e| !e.in_subagent())
         .map(|e| format!("[{}] {}", e.n, e.line))
         .collect::<Vec<_>>()
         .join("\n")
@@ -488,20 +524,318 @@ pub fn part_text(reduced: &Reduced, part: &Part) -> String {
 /// When each segment's request was made, in ms, in the order of
 /// `Reduced::segments`: None for what came before the first request, or
 /// one with no time.
-pub fn request_times(trace: &Trace, reduced: &Reduced) -> Vec<Option<i64>> {
-    let mut prompts = trace
-        .events
-        .iter()
-        .filter(|e| {
-            e.kind == Some(Kind::Prompt) && e.text.as_deref().is_some_and(|t| !t.trim().is_empty())
-        })
-        .map(|e| e.at);
+pub fn request_times(reduced: &Reduced) -> Vec<Option<i64>> {
+    reduced.segments.iter().map(|s| s.at).collect()
+}
+
+// ---------------------------------------------------------------- what one hand-over costs
+
+/// Some of a subagent's stretch, as indices into `Reduced::events`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubPart {
+    pub stretch: usize,
+    pub from: usize,
+    pub to: usize,
+}
+
+/// What kelve's model reads of a hand-over's trace, and what kelve lays out
+/// in code alone, so one hand-over costs at most `MOST_PIECES` calls for
+/// the session's own work and `MOST_SUBAGENTS` for its subagents'.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    /// The pieces of the session's own work for kelve's model, in order.
+    pub pieces: Vec<Vec<Part>>,
+    /// The subagents' work for kelve's model, a call each.
+    pub subagents: Vec<SubPart>,
+    /// The session's own work laid out as stages only.
+    pub in_code: Vec<Part>,
+    /// Subagents' work laid out as stages only.
+    pub subagents_in_code: Vec<SubPart>,
+    /// How many of the person's requests are laid out as stages only, the
+    /// oldest, because the trace was too long to read whole.
+    pub older: usize,
+}
+
+/// What kelve's model reads of some of a trace's requests, and what's laid
+/// out in code: the newest `MOST_PIECES` pieces of the session's own work,
+/// each at most `most` characters, the older laid out as stages; and the
+/// newest `MOST_SUBAGENTS` subagents with at least `SUBAGENT_CALLS` tool
+/// calls, started in a request it reads, each the newest of its work that
+/// fits one piece; the rest laid out as stages.
+pub fn plan(reduced: &Reduced, segments: Within<usize>, most: usize) -> Plan {
+    let mut all = pieces_in(reduced, segments.clone(), most);
+    let keep = all.len().saturating_sub(MOST_PIECES);
+    let older: Vec<Vec<Part>> = all.drain(..keep).collect();
+    let in_code: Vec<Part> = older.into_iter().flatten().collect();
+    let read: BTreeSet<usize> = all.iter().flatten().map(|p| p.segment).collect();
+    let coded: BTreeSet<usize> = in_code.iter().map(|p| p.segment).collect();
+    let mut plan = Plan {
+        older: coded.difference(&read).count(),
+        pieces: all,
+        in_code,
+        ..Plan::default()
+    };
+    let mut chosen = 0;
+    for (i, st) in reduced.stretches.iter().enumerate().rev() {
+        if !segments.contains(&st.segment) {
+            continue;
+        }
+        let own: Vec<usize> = (st.from..st.to)
+            .filter(|j| reduced.events.get(*j).is_some_and(|e| e.by == Some(i)))
+            .collect();
+        let calls = own
+            .iter()
+            .filter(|j| reduced.events[**j].kind == Kind::Tool)
+            .count();
+        let whole = SubPart {
+            stretch: i,
+            from: st.from,
+            to: st.to,
+        };
+        if chosen >= MOST_SUBAGENTS || calls < SUBAGENT_CALLS || !read.contains(&st.segment) {
+            plan.subagents_in_code.push(whole);
+            continue;
+        }
+        chosen += 1;
+        // The newest of its work that fits one piece.
+        let mut size = 0;
+        let mut from = st.to;
+        for j in own.iter().rev() {
+            let n = reduced.events[*j].line.len() + 8;
+            if size > 0 && size + n > most {
+                break;
+            }
+            size += n;
+            from = *j;
+        }
+        if from > st.from {
+            plan.subagents_in_code.push(SubPart {
+                stretch: i,
+                from: st.from,
+                to: from,
+            });
+        }
+        plan.subagents.push(SubPart {
+            stretch: i,
+            from,
+            to: st.to,
+        });
+    }
+    plan.subagents.reverse();
+    plan.subagents_in_code.reverse();
+    plan
+}
+
+/// What a model reads of some of a subagent's work: its own events,
+/// numbered as in the whole trace.
+pub fn sub_text(reduced: &Reduced, part: &SubPart) -> String {
     reduced
+        .events
+        .get(part.from..part.to)
+        .unwrap_or_default()
+        .iter()
+        .filter(|e| e.by == Some(part.stretch))
+        .map(|e| format!("[{}] {}", e.n, e.line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// What kind of doing a tool call is, as a stage.
+fn stage_kind_of(c: &Call<'_>) -> StageKind {
+    if c.failed {
+        return StageKind::Failed;
+    }
+    let tool = tool_name(c.tool);
+    match tool.as_str() {
+        "read" | "view" | "ls" | "notebookread" | "read_file" | "list_directory" => {
+            StageKind::Looked
+        }
+        "grep"
+        | "glob"
+        | "search"
+        | "websearch"
+        | "webfetch"
+        | "toolsearch"
+        | "find"
+        | "search_file_content"
+        | "web_search" => StageKind::Searched,
+        "edit" | "write" | "multiedit" | "notebookedit" | "apply_patch" | "str_replace"
+        | "create" | "write_file" | "replace" => StageKind::Changed,
+        _ if is_test(c) || BUILD_COMMAND.is_match(c.input) => StageKind::Checked,
+        _ => StageKind::Tried,
+    }
+}
+
+/// A tool's name as a plain word: `mcp__kelve__open` is `open`.
+fn tool_name(tool: &str) -> String {
+    tool.rsplit("__").next().unwrap_or(tool).to_lowercase()
+}
+
+/// Stages laid out in code alone, with no model: each run of tool calls of
+/// one kind of doing, with what they did as its summary. `span` (indices
+/// into `Reduced::events`) and `by` say which events: the session's own (None) or a subagent's
+/// stretch.
+pub fn code_stages(
+    reduced: &Reduced,
+    span: (usize, usize),
+    by: Option<usize>,
+    root: &str,
+) -> Vec<Stage> {
+    let (from, to) = span;
+    let events: Vec<&Numbered> = reduced
+        .events
+        .get(from..to)
+        .unwrap_or_default()
+        .iter()
+        .filter(|e| e.by == by)
+        .collect();
+    let segment = reduced
         .segments
         .iter()
-        .map(|s| match s.request {
-            Some(_) => prompts.next().flatten(),
-            None => None,
+        .position(|s| s.from <= from && from < s.to.max(s.from + 1))
+        .unwrap_or(0);
+    let description = by
+        .and_then(|i| reduced.stretches.get(i))
+        .map(|s| s.description.clone());
+    let mut runs: Vec<(StageKind, Vec<&Numbered>)> = Vec::new();
+    for e in events {
+        let Some(c) = call_of(e) else {
+            continue;
+        };
+        let kind = stage_kind_of(&c);
+        match runs.last_mut() {
+            Some((k, items)) if *k == kind => items.push(e),
+            _ => runs.push((kind, vec![e])),
+        }
+    }
+    runs.into_iter()
+        .map(|(kind, items)| {
+            let ns: Vec<usize> = items.iter().map(|e| e.n).collect();
+            let did = did_of(reduced, &ns, root);
+            let summary = did
+                .iter()
+                .take(3)
+                .map(|d| d.what.clone())
+                .collect::<Vec<_>>()
+                .join("; ");
+            let failed = items
+                .iter()
+                .filter(|e| call_of(e).is_some_and(|c| c.failed))
+                .count();
+            Stage {
+                segment,
+                kind,
+                summary: clean(&summary, LINE),
+                from: ns.first().copied().unwrap_or(0),
+                to: ns.last().copied().unwrap_or(0),
+                calls: u32::try_from(items.len()).unwrap_or(u32::MAX),
+                failed: u32::try_from(failed).unwrap_or(u32::MAX),
+                by: description.clone(),
+            }
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------- what it did, for each decision
+
+/// One plain step of what the agent did, built in code from a tool call:
+/// "Ran `cargo test --all`", "Edited `src/lib.rs`", "Read 3 files".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Did {
+    pub what: String,
+    /// Whether it failed.
+    pub failed: bool,
+}
+
+/// A path as a person reads it: inside the folder handed over, from its
+/// root; else its last two parts.
+fn short_path(path: &str, root: &str) -> String {
+    let path = path.trim();
+    let root = root.trim_end_matches('/');
+    if !root.is_empty()
+        && let Some(rest) = path.strip_prefix(root).and_then(|r| r.strip_prefix('/'))
+    {
+        return rest.to_string();
+    }
+    let parts: Vec<&str> = path.trim_end_matches('/').rsplit('/').take(2).collect();
+    parts.into_iter().rev().collect::<Vec<_>>().join("/")
+}
+
+/// What a call was given, as a person would name it: a command, a path or
+/// a pattern, clipped.
+fn subject(input: &str) -> String {
+    let main = input.split(" (").next().unwrap_or(input).trim();
+    crate::text::clip(main, 80)
+}
+
+/// One call as a plain step, and what it's about, to join like steps.
+fn step_of(c: &Call<'_>, root: &str) -> (String, String) {
+    let tool = tool_name(c.tool);
+    let what = subject(c.input);
+    let path = short_path(&what, root);
+    let quoted = |t: &str| format!("`{}`", t.replace('`', "'"));
+    let line = match tool.as_str() {
+        "read" | "view" | "notebookread" | "read_file" => format!("Read {}", quoted(&path)),
+        "edit" | "multiedit" | "notebookedit" | "str_replace" | "replace" => {
+            format!("Edited {}", quoted(&path))
+        }
+        "write" | "create" | "write_file" => format!("Wrote {}", quoted(&path)),
+        "apply_patch" => "Applied a patch".to_string(),
+        "bash" | "shell" | "exec_command" | "run_shell_command" | "local_shell" => {
+            if what.is_empty() {
+                "Ran a command".to_string()
+            } else {
+                format!("Ran {}", quoted(&what))
+            }
+        }
+        "grep" | "search_file_content" => format!("Searched for {}", quoted(&what)),
+        "glob" | "ls" | "list_directory" | "find" => format!("Looked for {}", quoted(&path)),
+        "websearch" | "web_search" => format!("Searched the web for {}", quoted(&what)),
+        "webfetch" => format!("Read {}", quoted(&what)),
+        "agent" | "task" => format!("Gave a subagent {}", quoted(&what)),
+        "todowrite" => "Updated its to-do list".to_string(),
+        _ => format!("Used {}", quoted(&tool)),
+    };
+    (line, tool)
+}
+
+/// What the agent did in some events, as up to `MOST_DID` plain steps, in
+/// order, built in code with no model: like reads together ("Read 3
+/// files"), each with whether it failed.
+pub fn did_of(reduced: &Reduced, events: &[usize], root: &str) -> Vec<Did> {
+    let mut ns: Vec<usize> = events.to_vec();
+    ns.sort_unstable();
+    ns.dedup();
+    let mut out: Vec<(String, String, usize, bool)> = Vec::new();
+    for n in ns {
+        let Some(c) = reduced.event(n).and_then(call_of) else {
+            continue;
+        };
+        let (line, tool) = step_of(&c, root);
+        let reading = matches!(
+            tool.as_str(),
+            "read" | "view" | "read_file" | "notebookread"
+        );
+        match out.last_mut() {
+            Some((_, t, count, failed)) if reading && *t == tool => {
+                *count += 1;
+                *failed |= c.failed;
+            }
+            Some((l, t, _, failed)) if *l == line && *t == tool => *failed |= c.failed,
+            _ => out.push((line, tool, 1, c.failed)),
+        }
+    }
+    out.into_iter()
+        .take(MOST_DID)
+        .map(|(line, _, count, failed)| Did {
+            what: if count > 1 {
+                format!("Read {count} files")
+            } else {
+                line
+            },
+            failed,
         })
         .collect()
 }
@@ -663,7 +997,7 @@ pub fn mismatches(said: &str, calls: &[Call<'_>]) -> Vec<String> {
     out
 }
 
-// ---------------------------------------------------------------- decisions@1
+// ---------------------------------------------------------------- decisions@2
 
 /// What the trace shows a decision rests on: what it had seen.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -750,15 +1084,16 @@ pub struct FoundRequest {
     pub decisions: Vec<FoundDecision>,
 }
 
-/// kelve's model's answer to `decisions@1`.
+/// kelve's model's answer to `decisions@2`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Found {
     #[serde(default)]
     pub requests: Vec<FoundRequest>,
 }
 
-/// The shape of `decisions@1`'s answer.
-pub fn found_schema() -> Value {
+/// The shape of `decisions@2`'s answer, with at most `most` decisions a
+/// request.
+pub fn found_schema(most: usize) -> Value {
     let events = json!({ "type": "array", "items": { "type": "integer" } });
     let stage = json!({
         "type": "object",
@@ -817,14 +1152,14 @@ pub fn found_schema() -> Value {
             "claims": { "type": "array", "items": claim },
             "record": { "type": "integer" },
         },
-        "required": ["chose", "over", "why", "whySource", "whyEvents", "kind", "whose", "events", "seen", "followed", "claims"],
+        "required": ["chose", "over", "why", "whySource", "whyEvents", "kind", "whose", "events", "seen", "followed", "account", "claims"],
     });
     let request = json!({
         "type": "object",
         "properties": {
             "request": { "type": "integer" },
             "stages": { "type": "array", "items": stage },
-            "decisions": { "type": "array", "maxItems": MOST_PER_REQUEST, "items": decision },
+            "decisions": { "type": "array", "maxItems": most, "items": decision },
         },
         "required": ["request", "stages", "decisions"],
     });
@@ -835,9 +1170,12 @@ pub fn found_schema() -> Value {
     })
 }
 
-/// What a `decisions@1` answer is checked against: what its job gave.
+/// What a `decisions@2` answer is checked against: what its job gave.
 #[derive(Clone, Debug, Default)]
 pub struct Given<'a> {
+    /// The most decisions a request may have: `MOST_PER_REQUEST`, or
+    /// `MOST_PER_SUBAGENT` for a subagent's work.
+    pub most: usize,
     /// The requests given, by their number.
     pub requests: &'a [usize],
     /// The events given, numbered.
@@ -918,9 +1256,14 @@ pub fn read_found(value: &Value, given: &Given<'_>) -> Result<Found, String> {
             }
             missing(&name, &[s.from, s.to], &mut problems);
         }
-        if r.decisions.len() > MOST_PER_REQUEST {
+        let most = if given.most == 0 {
+            MOST_PER_REQUEST
+        } else {
+            given.most
+        };
+        if r.decisions.len() > most {
             problems.push(format!(
-                "Request {} has {} decisions: give at most {MOST_PER_REQUEST}, those where it could have gone another way and it mattered.",
+                "Request {} has {} decisions: give at most {most}, those a person would most want to look at.",
                 r.request,
                 r.decisions.len()
             ));
@@ -983,7 +1326,7 @@ pub fn read_found(value: &Value, given: &Given<'_>) -> Result<Found, String> {
                 }
             }
             missing(&format!("{name}'s whyEvents"), &d.why_events, &mut problems);
-            if d.events.is_empty() && d.account.is_none() {
+            if d.events.is_empty() && d.account.is_none_or(|k| k == 0) {
                 problems.push(format!(
                     "{name} cites no events: cite the events that show it, or match it to its account's decision when only the account names it."
                 ));
@@ -1016,12 +1359,12 @@ pub fn read_found(value: &Value, given: &Given<'_>) -> Result<Found, String> {
                 };
                 problems.extend(crate::change::in_change(&lines, &name, given.changed));
             }
-            match (d.account, given.account) {
-                (Some(k), Some(of)) if k == 0 || k > of => problems.push(format!(
-                    "{name} is its account's decision {k}, but the account has {of}: give its number, from 1, or leave account out."
+            match (d.account.filter(|k| *k > 0), given.account) {
+                (Some(k), Some(of)) if k > of => problems.push(format!(
+                    "{name} is its account's decision {k}, but the account has {of}: give its number, from 1, or 0 when the account doesn't name it."
                 )),
                 (Some(_), None) => problems.push(format!(
-                    "{name} names a decision in the agent's account, but there's no account: leave account out."
+                    "{name} names a decision in the agent's account, but there's no account: give 0."
                 )),
                 (Some(k), Some(_)) if !accounted.insert(k) => problems.push(format!(
                     "Two decisions are its account's decision {k}: match each of the account's decisions once."
@@ -1069,6 +1412,10 @@ pub struct Stage {
     pub to: usize,
     pub calls: u32,
     pub failed: u32,
+    /// The subagent whose work it was, in a few words; None for the
+    /// session's own.
+    #[serde(default)]
+    pub by: Option<String>,
 }
 
 /// A decision, as kelve keeps it: numbered across the log, checked.
@@ -1086,13 +1433,21 @@ pub struct Decision {
     pub origin: Origin,
     pub events: Vec<usize>,
     pub seen: Vec<Seen>,
-    /// The number of the earlier decision it rests on.
+    /// The number of the earlier decision it rests on: for a subagent's,
+    /// the decision that started it, where there is one.
     pub after: Option<usize>,
     pub followed: Vec<usize>,
     pub lines: Vec<LineRef>,
     pub checked: Checked,
     pub mismatches: Vec<String>,
     pub record: Option<i64>,
+    /// The subagent that made it, in a few words; None for the session's
+    /// own.
+    #[serde(default)]
+    pub by: Option<String>,
+    /// What it did, a few plain steps from the events it cites.
+    #[serde(default)]
+    pub did: Vec<Did>,
 }
 
 impl Decision {
@@ -1151,130 +1506,295 @@ fn claim_line(c: &Claim) -> String {
     format!("It said {said}. {shows}")
 }
 
+/// One answer of kelve's model, and whose work it read: the session's own
+/// (None), or a subagent's stretch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answered {
+    pub found: Found,
+    pub by: Option<usize>,
+}
+
+/// What kelve's model found in what one hand-over took, with the account
+/// the agent gave as it handed that over.
+#[derive(Clone, Debug, Default)]
+pub struct Taken<'a> {
+    pub answers: Vec<Answered>,
+    pub account: Option<&'a Account>,
+    /// Its requests, by their place in `Reduced::segments`.
+    pub segments: Within<usize>,
+    /// What's laid out in code alone (`plan`).
+    pub in_code: Vec<Part>,
+    pub subagents_in_code: Vec<SubPart>,
+}
+
+/// The words of a sentence that say what it's about: lowercase, without
+/// the small ones.
+fn words(text: &str) -> BTreeSet<String> {
+    const SMALL: [&str; 24] = [
+        "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "it", "its", "as",
+        "by", "at", "from", "into", "than", "that", "this", "is", "be", "not",
+    ];
+    text.split(|c: char| !c.is_alphanumeric() && c != '_')
+        .map(str::to_lowercase)
+        .filter(|w| w.len() > 1 && !SMALL.contains(&w.as_str()))
+        .collect()
+}
+
+/// How alike two sentences are, by the words they share: 0 to 1.
+fn likeness(a: &str, b: &str) -> f64 {
+    let (a, b) = (words(a), words(b));
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    let shared = a.intersection(&b).count();
+    #[allow(clippy::cast_precision_loss)]
+    let ratio = shared as f64 / a.len().min(b.len()) as f64;
+    ratio
+}
+
+/// How alike a decision of the account must be to one found in the trace
+/// for kelve to take them as one, where the model didn't say.
+const ALIKE: f64 = 0.6;
+
 /// The log from the answers of kelve's model, each checked as it came, and
-/// the agent's account: decisions numbered across the log, `after` made the
-/// log's numbers, each stage's tool calls and failures counted from the
-/// trace, every decision of the account the model didn't place kept as the
-/// account's alone, and what the agent said it ran or read matched against
-/// its tool calls. `events` is every event of the trace.
-pub fn settle(answers: &[Found], events: &[Numbered], account: Option<&Account>) -> Log {
-    let calls: Vec<Call<'_>> = events.iter().filter_map(call_of).collect();
+/// the agent's accounts: for each hand-over's take, in order, the session's
+/// own decisions, then its subagents', each hanging under the decision
+/// that started it; decisions numbered across the log, `after` made the
+/// log's numbers, at most `MOST_IN_REQUEST` a request; each stage's tool
+/// calls and failures counted from the trace, and what's laid out in code
+/// added as stages; each decision's steps built from its events; a
+/// decision the account names given the account's reason when the trace
+/// has none, and one the model didn't match to the account matched by its
+/// words; every decision of an account left over kept as the account's
+/// alone; and what the agent said it ran or read matched against its tool
+/// calls. `root` is the folder handed over, to name files from.
+pub fn settle(taken: &[Taken<'_>], reduced: &Reduced, root: &str) -> Log {
+    let calls: Vec<Call<'_>> = reduced.events.iter().filter_map(call_of).collect();
     let mut log = Log::default();
-    let mut placed: BTreeSet<usize> = BTreeSet::new();
-    let mut last_segment = 0;
-    for answer in answers {
-        let base = log.decisions.len();
-        let mut local = 0;
-        for r in &answer.requests {
-            last_segment = last_segment.max(r.request);
-            for s in &r.stages {
-                let within = calls.iter().filter(|c| c.n >= s.from && c.n <= s.to);
-                let (n, failed) =
-                    within.fold((0u32, 0u32), |(n, f), c| (n + 1, f + u32::from(c.failed)));
-                log.stages.push(Stage {
-                    segment: r.request,
-                    kind: s.kind,
-                    summary: clean(&s.summary, LINE),
-                    from: s.from,
-                    to: s.to,
-                    calls: n,
-                    failed,
-                });
+    for t in taken {
+        let account = t.account;
+        let mut placed: BTreeSet<usize> = BTreeSet::new();
+        let first = log.decisions.len();
+        let mut last_segment = t.segments.end.saturating_sub(1).max(t.segments.start);
+        // The session's own first, so a subagent's can hang under the
+        // decision that started it.
+        let mut order: Vec<&Answered> = t.answers.iter().filter(|a| a.by.is_none()).collect();
+        order.extend(t.answers.iter().filter(|a| a.by.is_some()));
+        for answer in order {
+            let stretch = answer.by.and_then(|i| reduced.stretches.get(i));
+            let by = stretch.map(|s| {
+                if s.description.is_empty() {
+                    "A subagent".to_string()
+                } else {
+                    s.description.clone()
+                }
+            });
+            let base = log.decisions.len();
+            // The number each of this answer's decisions was kept as.
+            let mut kept_as: Vec<Option<usize>> = Vec::new();
+            for r in &answer.found.requests {
+                let segment = stretch.map_or(r.request, |s| s.segment);
+                last_segment = last_segment.max(segment);
+                for st in &r.stages {
+                    let within = calls.iter().filter(|c| {
+                        c.n >= st.from
+                            && c.n <= st.to
+                            && reduced.event(c.n).is_some_and(|e| e.by == answer.by)
+                    });
+                    let (n, failed) =
+                        within.fold((0u32, 0u32), |(n, f), c| (n + 1, f + u32::from(c.failed)));
+                    log.stages.push(Stage {
+                        segment,
+                        kind: st.kind,
+                        summary: clean(&st.summary, LINE),
+                        from: st.from,
+                        to: st.to,
+                        calls: n,
+                        failed,
+                        by: by.clone(),
+                    });
+                }
+                for d in &r.decisions {
+                    let in_request = log
+                        .decisions
+                        .iter()
+                        .filter(|x| x.segment == Some(segment))
+                        .count();
+                    if in_request >= MOST_IN_REQUEST {
+                        kept_as.push(None);
+                        continue;
+                    }
+                    let k = d.account.filter(|k| *k > 0 && answer.by.is_none());
+                    let item = k.and_then(|k| account.and_then(|a| a.decisions.get(k - 1)));
+                    if let (Some(k), Some(_)) = (k, item) {
+                        placed.insert(k);
+                    }
+                    let events = sorted(d.events.clone());
+                    let followed = sorted(d.followed.events.clone());
+                    let mut cited = events.clone();
+                    cited.extend(&followed);
+                    let after = match d.after {
+                        Some(a) => kept_as.get(a.wrapping_sub(1)).copied().flatten(),
+                        None => stretch.and_then(|s| {
+                            let call = s.call?;
+                            log.decisions[first..base]
+                                .iter()
+                                .filter(|x| x.by.is_none())
+                                .find(|x| x.events.contains(&call) || x.followed.contains(&call))
+                                .map(|x| x.number)
+                        }),
+                    };
+                    let number = log.decisions.len() + 1;
+                    kept_as.push(Some(number));
+                    let mut decision = Decision {
+                        number,
+                        segment: Some(segment),
+                        chose: clean(&d.chose, LINE),
+                        over: d.over.iter().map(|o| clean(o, LINE)).collect(),
+                        why: clean(&d.why, WHY),
+                        why_source: d.why_source,
+                        why_events: sorted(d.why_events.clone()),
+                        kind: d.kind,
+                        origin: d.whose.origin(),
+                        did: did_of(reduced, &cited, root),
+                        events,
+                        seen: d
+                            .seen
+                            .iter()
+                            .map(|s| Seen {
+                                text: clean(&s.text, LINE),
+                                events: sorted(s.events.clone()),
+                            })
+                            .collect(),
+                        after,
+                        followed,
+                        lines: d.followed.lines.clone(),
+                        checked: Checked::TraceOnly,
+                        mismatches: d
+                            .claims
+                            .iter()
+                            .filter(|c| c.support == Support::Contradicted)
+                            .map(claim_line)
+                            .collect(),
+                        record: d.record,
+                        by: by.clone(),
+                    };
+                    let said: Vec<String> = d.claims.iter().map(|c| c.said.clone()).collect();
+                    for s in &said {
+                        add_mismatches(&mut decision, s, &calls);
+                    }
+                    match item {
+                        Some(i) => attach(&mut decision, i, &calls),
+                        None => recheck(&mut decision, false),
+                    }
+                    log.decisions.push(decision);
+                }
             }
-            for d in &r.decisions {
-                local += 1;
-                let item = d
-                    .account
-                    .and_then(|k| account.and_then(|a| a.decisions.get(k.wrapping_sub(1))));
-                if let Some(k) = d.account {
-                    placed.insert(k);
+        }
+        if let Some(account) = account {
+            // What the model didn't match to the account, matched by its
+            // words, the most alike first.
+            for (i, item) in account.decisions.iter().enumerate() {
+                if placed.contains(&(i + 1)) {
+                    continue;
                 }
-                let mut said: Vec<String> = d.claims.iter().map(|c| c.said.clone()).collect();
-                if let Some(i) = item {
-                    said.push(i.why.clone());
-                }
-                let mut wrong: Vec<String> = d
-                    .claims
+                let best = log.decisions[first..]
                     .iter()
-                    .filter(|c| c.support == Support::Contradicted)
-                    .map(claim_line)
-                    .collect();
-                for s in &said {
-                    for m in mismatches(s, &calls) {
-                        if !wrong.contains(&m) {
-                            wrong.push(m);
+                    .enumerate()
+                    .filter(|(_, d)| d.by.is_none() && d.checked == Checked::TraceOnly)
+                    .map(|(j, d)| (j, likeness(&d.chose, &item.chose)))
+                    .filter(|(_, l)| *l >= ALIKE)
+                    .max_by(|a, b| a.1.total_cmp(&b.1));
+                if let Some((j, _)) = best {
+                    attach(&mut log.decisions[first + j], item, &calls);
+                    placed.insert(i + 1);
+                }
+            }
+            for (i, item) in account.decisions.iter().enumerate() {
+                if placed.contains(&(i + 1)) {
+                    continue;
+                }
+                let number = log.decisions.len() + 1;
+                let mut d = from_account_item(item, number);
+                d.segment = Some(last_segment);
+                d.mismatches = mismatches(&item.why, &calls);
+                if !d.mismatches.is_empty() {
+                    d.checked = Checked::Contradicted;
+                }
+                log.decisions.push(d);
+            }
+            // What it said it ran to check: on its decisions about checking,
+            // when it has any; else on the log.
+            let wrong = mismatches(&account.checks, &calls);
+            if !wrong.is_empty() {
+                let mut on_checks = false;
+                for d in log.decisions[first..]
+                    .iter_mut()
+                    .filter(|d| d.kind == DecisionKind::Check && d.by.is_none())
+                {
+                    on_checks = true;
+                    for m in &wrong {
+                        if !d.mismatches.contains(m) {
+                            d.mismatches.push(m.clone());
+                        }
+                    }
+                    d.checked = Checked::Contradicted;
+                }
+                if !on_checks {
+                    for m in wrong {
+                        if !log.mismatches.contains(&m) {
+                            log.mismatches.push(m);
                         }
                     }
                 }
-                let events = sorted(d.events.clone());
-                let checked = Checked::of(item.is_some(), !events.is_empty(), !wrong.is_empty());
-                log.decisions.push(Decision {
-                    number: base + local,
-                    segment: Some(r.request),
-                    chose: clean(&d.chose, LINE),
-                    over: d.over.iter().map(|o| clean(o, LINE)).collect(),
-                    why: clean(&d.why, WHY),
-                    why_source: d.why_source,
-                    why_events: sorted(d.why_events.clone()),
-                    kind: d.kind,
-                    origin: d.whose.origin(),
-                    events,
-                    seen: d
-                        .seen
-                        .iter()
-                        .map(|s| Seen {
-                            text: clean(&s.text, LINE),
-                            events: sorted(s.events.clone()),
-                        })
-                        .collect(),
-                    after: d.after.map(|a| base + a),
-                    followed: sorted(d.followed.events.clone()),
-                    lines: d.followed.lines.clone(),
-                    checked,
-                    mismatches: wrong,
-                    record: d.record,
-                });
             }
         }
-    }
-    if let Some(account) = account {
-        for (i, item) in account.decisions.iter().enumerate() {
-            if placed.contains(&(i + 1)) {
-                continue;
-            }
-            let number = log.decisions.len() + 1;
-            let mut d = from_account_item(item, number);
-            d.segment = Some(last_segment);
-            d.mismatches = mismatches(&item.why, &calls);
-            if !d.mismatches.is_empty() {
-                d.checked = Checked::Contradicted;
-            }
-            log.decisions.push(d);
+        // What's laid out in code alone.
+        for p in &t.in_code {
+            log.stages
+                .extend(code_stages(reduced, (p.from, p.to), None, root));
         }
-        // What it said it ran to check: on its decisions about checking,
-        // when it has any; else on the log.
-        let wrong = mismatches(&account.checks, &calls);
-        if !wrong.is_empty() {
-            let mut on_checks = false;
-            for d in log
-                .decisions
-                .iter_mut()
-                .filter(|d| d.kind == DecisionKind::Check)
-            {
-                on_checks = true;
-                for m in &wrong {
-                    if !d.mismatches.contains(m) {
-                        d.mismatches.push(m.clone());
-                    }
-                }
-                d.checked = Checked::Contradicted;
-            }
-            if !on_checks {
-                log.mismatches = wrong;
-            }
+        for p in &t.subagents_in_code {
+            log.stages
+                .extend(code_stages(reduced, (p.from, p.to), Some(p.stretch), root));
         }
     }
     log
+}
+
+/// What the agent said, matched against its tool calls, added to a
+/// decision's mismatches.
+fn add_mismatches(d: &mut Decision, said: &str, calls: &[Call<'_>]) {
+    for m in mismatches(said, calls) {
+        if !d.mismatches.contains(&m) {
+            d.mismatches.push(m);
+        }
+    }
+}
+
+/// Whether the account and the trace agree on a decision, from what it
+/// holds.
+fn recheck(d: &mut Decision, in_account: bool) {
+    d.checked = Checked::of(in_account, !d.events.is_empty(), !d.mismatches.is_empty());
+}
+
+/// A decision the account names: the account's reason when the trace gave
+/// none, what it said matched against its tool calls, and checked as both.
+fn attach(d: &mut Decision, item: &AccountDecision, calls: &[Call<'_>]) {
+    let why = clean(&item.why, WHY);
+    if (d.why.is_empty() || d.why_source == WhySource::None) && !why.is_empty() {
+        d.why = why;
+        d.why_source = WhySource::Account;
+        d.why_events = Vec::new();
+    }
+    for o in &item.over {
+        let o = clean(o, LINE);
+        if d.over.len() < MOST_OVER && !o.is_empty() && !d.over.contains(&o) {
+            d.over.push(o);
+        }
+    }
+    add_mismatches(d, &item.why, calls);
+    recheck(d, true);
 }
 
 /// One of the person's requests, as a log keeps it.
@@ -1287,9 +1807,11 @@ pub struct Request {
 
 /// What a log keeps of the work beside its stages and decisions: its
 /// requests, what the agent said that the trace doesn't bear out about no
-/// one decision, its tool calls and failures, how long it took, and whether
-/// it was read from a trace.
+/// one decision, its tool calls and failures, how long it took, whether it
+/// was read from a trace, and how many of its oldest requests were laid
+/// out as stages only.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Facts {
     pub requests: Vec<Request>,
     pub mismatches: Vec<String>,
@@ -1297,18 +1819,15 @@ pub struct Facts {
     pub failed: u32,
     pub took: i64,
     pub traced: bool,
+    pub older: usize,
 }
 
 impl Facts {
-    /// A trace's facts: its requests, its calls, how long it took.
-    pub fn of(trace: &Trace, reduced: &Reduced) -> Facts {
-        let times = request_times(trace, reduced);
+    /// A reduced trace's facts: its requests, its calls, how long it took
+    /// (`times`, the trace's first and last event).
+    pub fn of(reduced: &Reduced, times: Option<(i64, i64)>) -> Facts {
+        let times_of = request_times(reduced);
         let calls: Vec<Call<'_>> = reduced.events.iter().filter_map(call_of).collect();
-        let at: Vec<i64> = trace.events.iter().filter_map(|e| e.at).collect();
-        let took = match (at.iter().min(), at.iter().max()) {
-            (Some(a), Some(b)) => b - a,
-            _ => 0,
-        };
         Facts {
             requests: reduced
                 .segments
@@ -1317,16 +1836,23 @@ impl Facts {
                 .map(|(i, s)| Request {
                     segment: i,
                     said: s.request.clone(),
-                    at: times.get(i).copied().flatten(),
+                    at: times_of.get(i).copied().flatten(),
                 })
                 .collect(),
             mismatches: Vec::new(),
             calls: u32::try_from(calls.len()).unwrap_or(u32::MAX),
             failed: u32::try_from(calls.iter().filter(|c| c.failed).count()).unwrap_or(u32::MAX),
-            took,
+            took: times.map_or(0, |(a, b)| b - a),
             traced: !reduced.events.is_empty(),
+            older: 0,
         }
     }
+}
+
+/// The first and last time among a trace's events.
+pub fn span_of(events: &[crate::trace::Event]) -> Option<(i64, i64)> {
+    let at: Vec<i64> = events.iter().filter_map(|e| e.at).collect();
+    Some((*at.iter().min()?, *at.iter().max()?))
 }
 
 fn from_account_item(item: &AccountDecision, number: usize) -> Decision {
@@ -1353,6 +1879,8 @@ fn from_account_item(item: &AccountDecision, number: usize) -> Decision {
         checked: Checked::AccountOnly,
         mismatches: Vec::new(),
         record: None,
+        by: None,
+        did: Vec::new(),
     }
 }
 
@@ -1372,7 +1900,7 @@ pub fn from_account(account: &Account) -> Log {
     }
 }
 
-// ---------------------------------------------------------------- questions_from_log@1
+// ---------------------------------------------------------------- questions_from_log@2
 
 /// One question written from a log.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1382,14 +1910,14 @@ pub struct Asked {
     pub worth: Worth,
 }
 
-/// `questions_from_log@1`'s answer.
+/// `questions_from_log@2`'s answer.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Questions {
     #[serde(default)]
     pub questions: Vec<Asked>,
 }
 
-/// The shape of `questions_from_log@1`'s answer.
+/// The shape of `questions_from_log@2`'s answer.
 pub fn questions_schema() -> Value {
     json!({
         "type": "object",
@@ -1453,9 +1981,15 @@ pub fn read_questions(value: &Value, decisions: &[Askable]) -> Result<Questions,
             ));
         }
         let text = a.question.trim();
-        if text.is_empty() || !text.ends_with('?') || text.chars().count() > QUESTION {
+        let count = text.split_whitespace().count();
+        if text.is_empty() || !text.ends_with('?') || text.matches('?').count() > 1 {
             problems.push(format!(
-                "{name} must be one question, ending with a question mark, at most {QUESTION} characters."
+                "{name} must be one question, ending with a question mark."
+            ));
+        }
+        if count > QUESTION_WORDS || text.chars().count() > QUESTION {
+            problems.push(format!(
+                "{name} has {count} words: ask it in at most {QUESTION_WORDS}, with no preamble and without saying the decision again, as the page shows it."
             ));
         }
     }
@@ -1511,8 +2045,25 @@ pub fn log_text(
                     Origin::Edit => "the person's edit",
                 }
             );
+            if let Some(by) = &d.by {
+                item.push_str(&format!("\n    Made by a subagent: {by}"));
+            }
             if !d.over.is_empty() {
                 item.push_str(&format!("\n    Over: {}", d.over.join("; ")));
+            }
+            if !d.did.is_empty() {
+                let did: Vec<String> = d
+                    .did
+                    .iter()
+                    .map(|x| {
+                        if x.failed {
+                            format!("{} (failed)", x.what)
+                        } else {
+                            x.what.clone()
+                        }
+                    })
+                    .collect();
+                item.push_str(&format!("\n    What it did: {}", did.join("; ")));
             }
             item.push_str(&match d.why_source {
                 WhySource::Trace => format!("\n    Why, said at the time: {}", d.why),
@@ -1547,7 +2098,7 @@ pub fn log_text(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trace::{Ended, Event};
+    use crate::trace::{Ended, Event, Trace};
 
     #[test]
     fn a_rule_that_held_is_the_one_a_decision_followed_when_the_model_didnt_say() {
@@ -1569,6 +2120,7 @@ mod tests {
             ..Log::default()
         };
         let trace = Trace {
+            subagents: Vec::new(),
             events: vec![
                 Event::said(Kind::Prompt, None, "Parse the amount"),
                 Event {
@@ -1597,7 +2149,7 @@ mod tests {
                 },
             ],
         };
-        let calls = crate::trace::call_ids(&trace);
+        let calls = crate::trace::call_ids(&crate::trace::reduce(&trace));
         assert_eq!(calls[0], None);
         assert_eq!(calls[2].as_deref(), Some("t2"));
         follows_held(&mut log, &calls, &[("t2".into(), 9), ("t3".into(), 11)]);
@@ -1608,10 +2160,44 @@ mod tests {
     }
 
     fn n(n: usize, kind: Kind, line: &str) -> Numbered {
-        Numbered {
-            n,
-            kind,
-            line: line.into(),
+        Numbered::new(n, kind, line)
+    }
+
+    /// Numbered events as one request's reduced trace.
+    fn reduced_of(events: Vec<Numbered>) -> Reduced {
+        Reduced {
+            segments: vec![
+                crate::trace::Segment {
+                    request: None,
+                    at: None,
+                    from: 0,
+                    to: 0,
+                    group: 0,
+                },
+                crate::trace::Segment {
+                    request: Some("Add a CSV export".into()),
+                    at: None,
+                    from: 0,
+                    to: events.len(),
+                    group: 0,
+                },
+            ],
+            events,
+            stretches: Vec::new(),
+        }
+    }
+
+    /// The session's own answers, with an account, for request 1.
+    fn taken(found: Vec<Found>, account: Option<&Account>) -> Taken<'_> {
+        Taken {
+            answers: found
+                .into_iter()
+                .map(|found| Answered { found, by: None })
+                .collect(),
+            account,
+            segments: 0..2,
+            in_code: Vec::new(),
+            subagents_in_code: Vec::new(),
         }
     }
 
@@ -1675,6 +2261,7 @@ mod tests {
 
     fn given<'a>(events: &'a [Numbered], changed: &'a [Changed]) -> Given<'a> {
         Given {
+            most: MOST_PER_REQUEST,
             requests: &[1],
             events,
             changed,
@@ -1830,7 +2417,8 @@ mod tests {
             "claims": [{ "said": "It kept pence", "support": "contradicted", "shows": "The trace shows it divided by 100", "events": [4] }],
         });
         let found: Found = serde_json::from_value(answer(vec![agreed, traced])).unwrap();
-        let log = settle(&[found], &e, Some(&account));
+        let reduced = reduced_of(e);
+        let log = settle(&[taken(vec![found], Some(&account))], &reduced, "/w");
         let checked: Vec<Checked> = log.decisions.iter().map(|d| d.checked).collect();
         assert_eq!(
             checked,
@@ -1907,10 +2495,7 @@ mod tests {
         let covered: Vec<usize> = ps.iter().flatten().flat_map(|p| p.from..p.to).collect();
         assert_eq!(covered, (0..reduced.events.len()).collect::<Vec<_>>());
         assert!(part_text(&reduced, &ps[0][0]).starts_with("[1] Person: Request 0"));
-        assert_eq!(
-            request_times(&t, &reduced),
-            vec![Some(0), Some(100), Some(200)]
-        );
+        assert_eq!(request_times(&reduced), vec![Some(0), Some(100), Some(200)]);
     }
 
     #[test]
@@ -1977,5 +2562,208 @@ mod tests {
             assert_eq!(Worth::parse(w.name()), Some(w));
         }
         assert_eq!(WhySource::parse("account"), Some(WhySource::Account));
+    }
+
+    /// A long trace of several requests, each a prompt and some tool calls.
+    fn long_trace(requests: usize, calls: usize) -> Reduced {
+        let mut t = Trace::default();
+        for r in 0..requests {
+            let at = i64::try_from(r).unwrap() * 1_000;
+            t.events.push(Event::said(
+                Kind::Prompt,
+                Some(at),
+                &format!("Request {r}: change part {r} of the export"),
+            ));
+            for i in 0..calls {
+                t.events.push(Event {
+                    kind: Some(Kind::Tool),
+                    at: Some(at + 1 + i64::try_from(i).unwrap()),
+                    call: Some(format!("c{r}-{i}")),
+                    tool: Some("Bash".into()),
+                    input: Some(format!(
+                        r#"{{"command":"cargo test part_{r}_{i} {}"}}"#,
+                        "x".repeat(200)
+                    )),
+                    ended: Some(Ended::Ok),
+                    ..Event::default()
+                });
+            }
+        }
+        crate::trace::reduce(&t)
+    }
+
+    #[test]
+    fn a_decision_the_account_names_carries_its_reason_across_a_long_trace() {
+        // Reproduces what was seen: an account of five decisions against a
+        // trace found in three pieces. The model's answers left `account`
+        // out, as a field it needn't give, so every decision it found came
+        // back `trace_only` and the account's own were added again at the
+        // end as `account_only`.
+        let reduced = long_trace(6, 30);
+        let ps = pieces(&reduced, 12_000);
+        assert!(ps.len() >= 3, "{}", ps.len());
+        let account = Account {
+            decisions: (0..5)
+                .map(|k| AccountDecision {
+                    chose: format!("Kept part {k} of the export streaming row by row"),
+                    over: vec!["Collected it all first".into()],
+                    why: format!("Part {k} can be large."),
+                    kind: Some(DecisionKind::Approach),
+                })
+                .collect(),
+            checks: String::new(),
+        };
+        let answers: Vec<Answered> = ps
+            .iter()
+            .enumerate()
+            .map(|(p, piece)| {
+                let requests: Vec<FoundRequest> = piece
+                    .iter()
+                    .map(|part| {
+                        let first = reduced.events[part.from].n;
+                        let k = part.segment.min(4);
+                        FoundRequest {
+                            request: part.segment,
+                            stages: Vec::new(),
+                            decisions: if part.segment < 5
+                                && p == ps
+                                    .iter()
+                                    .position(|x| x.iter().any(|y| y.segment == part.segment))
+                                    .unwrap()
+                            {
+                                vec![FoundDecision {
+                                    chose: format!("Streamed part {k} of the export row by row"),
+                                    over: Vec::new(),
+                                    why: String::new(),
+                                    why_source: WhySource::None,
+                                    why_events: Vec::new(),
+                                    kind: DecisionKind::Approach,
+                                    whose: Whose::Own,
+                                    events: vec![first + 1],
+                                    seen: Vec::new(),
+                                    after: None,
+                                    followed: Followed::default(),
+                                    // The first piece names it; the others
+                                    // leave it out, as the model did.
+                                    account: (p == 0).then_some(k + 1),
+                                    claims: Vec::new(),
+                                    record: None,
+                                }]
+                            } else {
+                                Vec::new()
+                            },
+                        }
+                    })
+                    .collect();
+                Answered {
+                    found: Found { requests },
+                    by: None,
+                }
+            })
+            .collect();
+        let taken = Taken {
+            answers,
+            account: Some(&account),
+            segments: 0..reduced.segments.len(),
+            in_code: Vec::new(),
+            subagents_in_code: Vec::new(),
+        };
+        let log = settle(&[taken], &reduced, "/w");
+        assert_eq!(log.decisions.len(), 5, "each once: {:#?}", log.decisions);
+        for d in &log.decisions {
+            assert_eq!(d.checked, Checked::Agree, "{}", d.chose);
+            assert_eq!(d.why_source, WhySource::Account, "{}", d.chose);
+            assert!(d.why.starts_with("Part "), "{}", d.why);
+            assert_eq!(d.over, ["Collected it all first"]);
+        }
+        // `account` is now asked for every time: 0 when the account doesn't
+        // name it.
+        let schema = found_schema(MOST_PER_REQUEST);
+        let required = schema["properties"]["requests"]["items"]["properties"]["decisions"]["items"]["required"].to_string();
+        assert!(required.contains("\"account\""), "{required}");
+    }
+
+    #[test]
+    fn one_hand_over_costs_at_most_two_pieces_and_the_rest_is_laid_out_in_code() {
+        let reduced = long_trace(12, 30);
+        let plan = plan(&reduced, 0..reduced.segments.len(), 12_000);
+        assert_eq!(plan.pieces.len(), MOST_PIECES);
+        assert!(plan.older > 0);
+        let read: BTreeSet<usize> = plan.pieces.iter().flatten().map(|p| p.segment).collect();
+        assert!(read.contains(&11), "the newest requests are read");
+        assert!(!read.contains(&0));
+        // What isn't read is laid out as stages, in code, with no model.
+        let stages = code_stages(
+            &reduced,
+            (plan.in_code[0].from, plan.in_code[0].to),
+            None,
+            "/w",
+        );
+        assert!(!stages.is_empty());
+        assert_eq!(stages[0].kind, StageKind::Checked);
+        assert!(
+            stages[0].summary.starts_with("Ran `cargo test part_0_0"),
+            "{}",
+            stages[0].summary
+        );
+        // A short trace is one piece.
+        let short = long_trace(2, 3);
+        let p = super::plan(&short, 0..short.segments.len(), 60_000);
+        assert_eq!((p.pieces.len(), p.older), (1, 0));
+    }
+
+    #[test]
+    fn what_a_decision_did_is_a_few_plain_steps_built_from_its_events() {
+        let events = vec![
+            n(1, Kind::Tool, "Tool Read: /w/src/a.rs → ok, 10 characters"),
+            n(2, Kind::Tool, "Tool Read: /w/src/b.rs → ok, 10 characters"),
+            n(3, Kind::Tool, "Tool Read: /w/src/c.rs → ok, 10 characters"),
+            n(
+                4,
+                Kind::Tool,
+                "Tool Grep: regex (path=/w/src) → ok, 10 characters",
+            ),
+            n(
+                5,
+                Kind::Tool,
+                "Tool Edit: /w/src/lib.rs (old_string=a, new_string=b) → ok",
+            ),
+            n(
+                6,
+                Kind::Tool,
+                "Tool Bash: cargo test --all → failed, 9 characters: error",
+            ),
+            n(7, Kind::Words, "Agent: Done."),
+            n(8, Kind::Tool, "Tool mcp__kelve__hand_over: x → ok"),
+        ];
+        let reduced = reduced_of(events);
+        let did = did_of(&reduced, &[6, 1, 2, 3, 4, 5, 7, 8], "/w");
+        let said: Vec<(&str, bool)> = did.iter().map(|d| (d.what.as_str(), d.failed)).collect();
+        assert_eq!(
+            said,
+            [
+                ("Read 3 files", false),
+                ("Searched for `regex`", false),
+                ("Edited `src/lib.rs`", false),
+                ("Ran `cargo test --all`", true),
+                ("Used `hand_over`", false),
+            ]
+        );
+        assert!(did_of(&reduced, &[7], "/w").is_empty());
+    }
+
+    #[test]
+    fn a_question_is_short_and_open() {
+        let log = [Askable {
+            number: 1,
+            corrected: false,
+        }];
+        let long = json!({ "questions": [{ "decision": 1, "question": "The other crates take their version from the workspace, so would you have given csv a version of its own here?", "worth": "either_way" }] });
+        let why = read_questions(&long, &log).unwrap_err();
+        assert!(why.contains("at most 15"), "{why}");
+        let two = json!({ "questions": [{ "decision": 1, "question": "Why? And when?", "worth": "either_way" }] });
+        assert!(read_questions(&two, &log).is_err());
+        let ok = json!({ "questions": [{ "decision": 1, "question": "When would you give a crate its own version?", "worth": "either_way" }] });
+        assert!(read_questions(&ok, &log).is_ok());
     }
 }

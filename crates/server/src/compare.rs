@@ -22,7 +22,7 @@
 //!    run. Its last step builds the change and runs the tests. A run that
 //!    didn't finish or build doesn't count, and is said plainly.
 //! 4. Each run's decision log, as a hand-over's is made: its transcript read
-//!    and reduced, `decisions@1` on kelve's own model, the same checks.
+//!    and reduced, `decisions@2` on kelve's own model, the same checks.
 //! 5. Pairing (`pair@1`, kelve's own model), checked in code, then each pair
 //!    of arms derived in code: the same, different, made by one side only,
 //!    or varying between runs, never asked about.
@@ -43,12 +43,12 @@ use kelve_core::Timestamp;
 use kelve_core::compare::{
     self as core, Against, Arm, Grouped, Item, Length, PairState, Picked, RunDecisions, Tally,
 };
-use kelve_core::decisions::{self as found, Facts, Found, Log};
+use kelve_core::decisions::{self as found, Facts, Log};
 use kelve_core::fence::fence;
-use kelve_core::instructions::{DECISIONS, PAIR, STAND_IN};
+use kelve_core::instructions::{PAIR, STAND_IN};
 use kelve_core::persona::{self, Moment, Record, State, When};
 use kelve_core::skills::runs::{self, Recipe};
-use kelve_core::trace::{Event, Kind, Numbered, Trace, reduce};
+use kelve_core::trace::{Event, Kind, Trace, reduce};
 use kelve_core::views::{
     CompareCost, ComparePair, ComparePick, CompareReveal, CompareRevealPick, CompareRun,
     CompareShare, CompareSummary, CompareTask, CompareTasks, CompareView, ComparisonItem,
@@ -68,7 +68,6 @@ use crate::error::{ApiError, ApiResult};
 use crate::pipeline::{self, Failed, Then};
 use crate::state::Shared;
 use crate::v2jobs;
-use crate::work::{changed_of, fit_change};
 
 // ---------------------------------------------------------------- what's said
 
@@ -999,7 +998,10 @@ fn trace_of(agent: kelve_core::hook::Agent, transcript: &Path, request: &str) ->
             Event::said(Kind::Prompt, None, &kelve_core::redact::redact(request)),
         );
     }
-    Trace { events }
+    Trace {
+        events,
+        subagents: Vec::new(),
+    }
 }
 
 /// A run's change against the task's start, file by file, with secrets
@@ -1328,7 +1330,7 @@ async fn read_run(
 // ---------------------------------------------------------------- each run's log
 
 /// Finds each finished run's decision log as a hand-over's is found: its
-/// trace reduced, a request at a time when it's long, `decisions@1` on
+/// trace reduced, a request at a time when it's long, `decisions@2` on
 /// kelve's own model with the run's change and the records it was given,
 /// each answer checked, then settled. Whether every log is in.
 async fn read_logs(app: &Shared, c: &Comparison) -> pipeline::Result<bool> {
@@ -1384,63 +1386,41 @@ async fn read_log(app: &Shared, c: &Comparison, r: &store::Run) -> pipeline::Res
     let handed: Vec<HandedFile> = files.iter().map(RunFile::handed).collect();
     let records: Vec<(i64, String)> = serde_json::from_str(&r.given).unwrap_or_default();
     let reduced = reduce(&trace);
-    let facts = Facts::of(&trace, &reduced);
-    let pieces = found::pieces(&reduced, crate::decisions::PIECE);
-    let total = pieces.len();
-    let mut answers: Vec<(Found, Vec<Numbered>)> = Vec::new();
-    let mut waiting = false;
-    for (i, piece) in pieces.iter().enumerate() {
-        let material = crate::decisions::piece_material(
-            "A redo of a past task",
-            "the run's change",
-            &reduced,
-            piece,
-            (i, total),
-            None,
-            fit_change(&handed, crate::decisions::CHANGE),
-            changed_of(&handed),
-            &records,
-        );
-        let answer = agent::ask(
-            app,
-            &format!("compare-decisions:{}:{}:{i}", c.id, r.id),
-            Ask {
-                kind: DECISIONS,
-                about: "Finding what was decided in a comparison's run".into(),
-                opened: None,
-                material,
-                schema: found::found_schema(),
-                priority: Priority::Now,
-                follows: None,
-            },
-            resume_with(c.id, Some(r.id)),
-        )
-        .await?;
-        match answer {
-            Some(a) => {
-                let events = crate::decisions::piece_events(&a.material);
-                match serde_json::from_value::<Found>(a.value) {
-                    Ok(f) => answers.push((f, events)),
-                    Err(e) => {
-                        tracing::warn!(error = %e, "a kept answer about a run's decisions couldn't be read");
-                    }
-                }
-            }
-            None => waiting = true,
-        }
-    }
-    if waiting {
+    let mut facts = Facts::of(&reduced, found::span_of(&trace.events));
+    let segments = 0..reduced.segments.len();
+    let answered = crate::decisions::find(
+        app,
+        crate::decisions::Finding {
+            key: format!("compare-decisions:{}:{}", c.id, r.id),
+            about: "Finding what was decided in a comparison's run".into(),
+            opened: None,
+            title: "A redo of a past task",
+            shown: "the run's change",
+            handed: &handed,
+            records: &records,
+            resume: resume_with(c.id, Some(r.id)),
+        },
+        &reduced,
+        segments.clone(),
+        None,
+    )
+    .await?;
+    let Some((answers, plan)) = answered else {
         return Ok(false);
-    }
-    let mut all: Vec<Numbered> = answers.iter().flat_map(|(_, e)| e.clone()).collect();
-    all.sort_by_key(|e| e.n);
-    all.dedup_by_key(|e| e.n);
-    let found: Vec<Found> = answers.into_iter().map(|(f, _)| f).collect();
-    let mut log = found::settle(&found, &all, None);
+    };
+    facts.older = plan.older;
+    let taken = [found::Taken {
+        answers,
+        account: None,
+        segments,
+        in_code: plan.in_code,
+        subagents_in_code: plan.subagents_in_code,
+    }];
+    let mut log = found::settle(&taken, &reduced, "");
     // A rule that held after one of a decision's tool calls is the one it
     // followed, where the model didn't say: as a person's own log has it.
     let held: Vec<(String, i64)> = serde_json::from_str(&r.held).unwrap_or_default();
-    found::follows_held(&mut log, &kelve_core::trace::call_ids(&trace), &held);
+    found::follows_held(&mut log, &kelve_core::trace::call_ids(&reduced), &held);
     let mut conn = app.db.acquire().await?;
     store::run_log(
         &mut conn,
@@ -1814,6 +1794,8 @@ fn decision_view(d: &found::Decision, log: &Log, reveal: bool) -> LogDecision {
         mismatches: d.mismatches.clone(),
         from_record: d.record.filter(|_| reveal),
         call: None,
+        by: d.by.clone(),
+        did: d.did.clone(),
     }
 }
 
@@ -1847,6 +1829,7 @@ fn run_view(l: Option<&Logged>, reveal: bool) -> CompareRun {
                     to: n32(s.to),
                     calls: s.calls,
                     failed: s.failed,
+                    by: s.by.clone(),
                 }),
             ));
         }
@@ -1860,8 +1843,13 @@ fn run_view(l: Option<&Logged>, reveal: bool) -> CompareRun {
             continue;
         }
         steps.sort_by_key(|(k, _)| *k);
+        let said = request
+            .and_then(|r| r.said.as_deref())
+            .map(kelve_core::trace::said)
+            .filter(|s| !s.is_empty());
         requests.push(LogRequest {
-            said: request.and_then(|r| r.said.clone()),
+            said_short: said.as_deref().map(kelve_core::trace::said_short),
+            said,
             at: None,
             steps: steps.into_iter().map(|(_, s)| s).collect(),
         });
