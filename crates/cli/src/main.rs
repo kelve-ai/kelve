@@ -133,9 +133,9 @@ enum Command {
         /// The event, as the agent names it.
         #[arg(long)]
         on: Option<String>,
-        /// For a benchmark run: hand over the skills in this folder, one
-        /// folder each with its SKILL.md, without kelve running or the
-        /// network.
+        /// For a verified run: give the skills in this folder, one folder
+        /// each with its SKILL.md, as your own sessions get them, without
+        /// kelve running or the network.
         #[arg(long, value_name = "SKILLS")]
         bench: Option<std::path::PathBuf>,
     },

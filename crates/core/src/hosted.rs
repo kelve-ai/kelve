@@ -369,8 +369,8 @@ pub struct HeldPart {
 /// The one skill a verified run takes for a kind of work: only the parts
 /// that held on that kind, from whichever of the person's skills they're
 /// in, under the sections they came from, named for the kind so the run's
-/// agent is handed it as it works on that kind of file
-/// (`core::hook::bench`). Its path in the run's tar, and its text, secrets
+/// agent is handed it as it works on that kind of file, as the person's
+/// own agent is handed their skills (`core::hook::bench`). Its path in the run's tar, and its text, secrets
 /// and paths out.
 pub fn run_skill(kind: crate::skills::work::WorkKind, parts: &[HeldPart]) -> (String, String) {
     use crate::skills::SectionKind;
@@ -872,12 +872,11 @@ mod tests {
             "{:?}\n{text}",
             crate::skills::check(&text)
         );
-        let skill = crate::hook::skill("rust", &text);
+        let skill = crate::hook::skill("rust", "rust/SKILL.md", &text);
         assert_eq!(skill.name, "rust");
         assert!(
-            skill.description.contains("Use when"),
-            "{}",
-            skill.description
+            text.contains("description: ") && text.contains("Use when"),
+            "{text}"
         );
         // How you like it before Watch out for, each part once, paths out.
         let like = text.find("## How you like it").unwrap();

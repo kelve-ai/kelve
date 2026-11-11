@@ -1409,127 +1409,106 @@ pub fn reply(agent: Agent, on: &str, text: &str) -> Option<String> {
     })
 }
 
-/// A skill as a benchmark run hands it over (`kelve moment --bench`): its
-/// name, what it says it's for, and the rest of its `SKILL.md`.
+/// A skill as a verified run hands it over (`kelve moment --bench`): its
+/// name, its `SKILL.md` where the agent can read it, and what that says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Skill {
     pub name: String,
-    pub description: String,
-    pub body: String,
+    pub file: String,
+    pub text: String,
 }
 
-/// Reads a skill's `SKILL.md`, in the folder it's named for: its front
-/// matter's `name` and `description`, and what follows. The folder's name
-/// stands in for a missing `name`.
-pub fn skill(folder: &str, text: &str) -> Skill {
-    let mut name = String::new();
-    let mut description = String::new();
-    let mut body = text;
-    if let Some(rest) = text
-        .strip_prefix("---\n")
-        .or_else(|| text.strip_prefix("---\r\n"))
-        && let Some(end) = rest.find("\n---")
-    {
-        for line in rest[..end].lines() {
-            let Some((key, value)) = line.split_once(':') else {
-                continue;
-            };
-            let value = value
-                .trim()
-                .trim_matches(|c| c == '"' || c == '\'')
-                .to_string();
-            match key.trim() {
-                "name" => name = value,
-                "description" => description = value,
-                _ => {}
-            }
-        }
-        let after = &rest[end + 4..];
-        body = after.split_once('\n').map_or("", |(_, b)| b);
-    }
-    if name.is_empty() {
-        name = folder.to_string();
-    }
+/// Reads a skill's `SKILL.md`, at `file`, in the folder it's named for: its
+/// front matter's `name`, or the folder's where there's none.
+pub fn skill(folder: &str, file: &str, text: &str) -> Skill {
+    let name = crate::skills::Skill::parse(text)
+        .name()
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| folder.to_string());
     Skill {
         name,
-        description,
-        body: body.trim().to_string(),
+        file: file.to_string(),
+        text: text.to_string(),
     }
 }
 
-/// The kind of work a file is, by its name, for the skill named for that
-/// kind: the few a benchmark's tasks are in. Until the kinds of work are
-/// kelve's own, these are the names they'll have.
-pub fn kind_of(path: &str) -> Option<&'static str> {
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase());
-    let kind = match (name, ext.as_deref()) {
-        ("Cargo.toml" | "Cargo.lock", _) | (_, Some("rs")) => "rust",
-        (_, Some("ts" | "tsx" | "mts" | "cts")) => "typescript",
-        (_, Some("py")) => "python",
-        (_, Some("go")) => "go",
-        (_, Some("css")) => "css",
-        (_, Some("sql")) => "sql",
-        (_, Some("sh" | "bash" | "zsh")) => "shell",
-        (_, Some("md" | "mdx")) => "docs",
-        _ => return None,
-    };
-    Some(kind)
-}
-
-/// What kelve's hook says at a moment in a benchmark run, where there's no
-/// kelve to ask, only the skills in a folder: as the person's message
-/// arrives, the `everywhere` skill and what the others are for; as the
-/// agent first reads or edits a kind of file, the skill for that kind. Each
-/// is said once in a session: `given` is what was said already, and it
-/// comes back with what's said now.
-pub fn bench(m: &Moment, skills: &[Skill], given: &[String]) -> (String, Vec<String>) {
+/// What kelve's hook says at a moment in a verified run, where there's no
+/// kelve to ask, only the run's skills in the agent's skills folder: what
+/// it says in the person's own sessions (`server::agent_loop::deliver`),
+/// from the same code (`skills::give`), at the same moments. As the
+/// person's message arrives, How you work (`everywhere`); as the agent
+/// reads or edits a file, How you work if it hasn't had it, and the skill
+/// for the file's kind of work (`skills::work::kind_of`) the first time.
+/// Each once a session, within what `agent` takes from a hook at once: a
+/// skill too long for that is given in part, Watch out for before How you
+/// like it before Steps, every part of a run's skill having held, and the
+/// rest at its next moment, never a part twice. After the agent compacts
+/// its conversation, what the session was given is forgotten, and How you
+/// work is given again; a kind's skill comes again with its next file.
+/// `given` is what was given already, and it comes back with what's given
+/// now.
+pub fn bench(
+    m: &Moment,
+    agent: Agent,
+    skills: &[Skill],
+    given: &[String],
+) -> (String, Vec<String>) {
+    use crate::skills::give::{self, Due, NAMED, Whole};
+    use crate::skills::work::{WorkKind, kind_of};
     let mut given = given.to_vec();
-    let mut said = Vec::new();
-    let give = |name: &str, given: &mut Vec<String>| -> bool {
-        if given.iter().any(|g| g == name) {
-            return false;
-        }
-        given.push(name.to_string());
-        true
-    };
     let named = |name: &str| skills.iter().find(|s| s.name == name);
+    let mut due: Vec<&Skill> = Vec::new();
     match m.what.as_str() {
-        "prompt" | "next" => {
-            if let Some(s) = named("everywhere")
-                && give("everywhere", &mut given)
-            {
-                said.push(format!(
-                    "kelve: your skill `everywhere`, for all your work:\n\n{}",
-                    s.body
-                ));
-            }
-            let others: Vec<&Skill> = skills.iter().filter(|s| s.name != "everywhere").collect();
-            if !others.is_empty() && give(":list", &mut given) {
-                let lines: Vec<String> = others
-                    .iter()
-                    .map(|s| format!("- `{}`: {}", s.name, s.description))
-                    .collect();
-                said.push(format!(
-                    "kelve: your skills, in your skills folder, for when they help:\n{}",
-                    lines.join("\n")
-                ));
-            }
+        "prompt" | "next" => due.extend(named(WorkKind::Everywhere.name())),
+        "compacted" => {
+            given.clear();
+            due.extend(named(WorkKind::Everywhere.name()));
         }
         "read" | "edit" => {
-            if let Some(kind) = m.file.as_deref().and_then(kind_of)
-                && let Some(s) = named(kind)
-                && give(kind, &mut given)
+            due.extend(named(WorkKind::Everywhere.name()));
+            let rel = m.file.as_deref().map(|f| {
+                std::path::Path::new(f)
+                    .strip_prefix(&m.cwd)
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|_| f.to_string())
+            });
+            if let Some(kind) = rel
+                .as_deref()
+                .and_then(kind_of)
+                .filter(|k| *k != WorkKind::Everywhere)
             {
-                said.push(format!(
-                    "kelve: your skill `{kind}`, for this kind of work:\n\n{}",
-                    s.body
-                ));
+                due.extend(named(kind.name()));
             }
         }
         _ => {}
     }
-    (said.join("\n\n"), given)
+    let due: Vec<Due> = due
+        .into_iter()
+        .filter(|s| !given.contains(&s.name))
+        .map(|s| {
+            let prefix = format!("{}#", s.name);
+            let mut had: Vec<String> = given
+                .iter()
+                .filter_map(|k| k.strip_prefix(&prefix).map(str::to_string))
+                .collect();
+            let was_named = had.iter().any(|k| k == NAMED);
+            had.retain(|k| k != NAMED);
+            Due {
+                name: s.name.clone(),
+                key: s.name.clone(),
+                file: s.file.clone(),
+                project: false,
+                text: s.text.clone(),
+                // Every part of a run's skill held (`hosted::run_skill`).
+                worth: Default::default(),
+                had,
+                named: was_named,
+            }
+        })
+        .collect();
+    let (said, keys) = give::render(&due, give::room(Some(agent)), Whole::SkillsFolder);
+    given.extend(keys);
+    (said, given)
 }
 
 #[cfg(test)]
@@ -1571,44 +1550,134 @@ mod tests {
     const HOME: &str = "/Users/sam";
 
     #[test]
-    fn a_benchmark_run_hands_over_skills_from_a_folder_once_each() {
+    fn a_verified_run_gives_skills_as_the_persons_own_sessions_get_them() {
+        use crate::skills::give;
+        let file = |name: &str| format!("/run/agent/claude/skills/{name}/SKILL.md");
+        let everywhere = "---\nname: everywhere\ndescription: How I like all work\n---\n\n# How you work\n\n## How you like it\n\n### Small changes\nKeep them small.\n";
+        let rust = "---\nname: rust\ndescription: \"Rust, my way\"\n---\n\n# Rust\n\n## How you like it\n\n### Errors are one enum\nPer crate.\n";
         let skills = vec![
+            skill("everywhere", &file("everywhere"), everywhere),
+            skill("rust", &file("rust"), rust),
             skill(
-                "everywhere",
-                "---\nname: everywhere\ndescription: How I like all work\n---\n\n## How you like it\n\n### Small changes\n",
+                "standin-expert",
+                &file("standin-expert"),
+                "No front matter here.",
             ),
-            skill(
-                "rust",
-                "---\nname: rust\ndescription: \"Rust, my way\"\n---\n### Errors are one enum\n",
-            ),
-            skill("standin-expert", "No front matter here."),
         ];
-        assert_eq!(skills[1].description, "Rust, my way");
         assert_eq!(skills[2].name, "standin-expert");
-        assert_eq!(skills[2].body, "No front matter here.");
         let at = |what: &str, file: Option<&str>| Moment {
             what: what.into(),
+            cwd: "/workspace".into(),
             file: file.map(str::to_string),
             ..Moment::default()
         };
-        let (said, given) = bench(&at("prompt", None), &skills, &[]);
-        assert!(said.contains("### Small changes"), "{said}");
-        assert!(said.contains("- `rust`: Rust, my way"), "{said}");
-        assert!(said.contains("- `standin-expert`"), "{said}");
-        // Said once a session.
-        let (again, given) = bench(&at("prompt", None), &skills, &given);
-        assert_eq!(again, "");
+        let as_daily = |name: &str, text: &str| {
+            format!(
+                "{}\n\n{}",
+                give::lead(false),
+                give::fenced(name, &file(name), text)
+            )
+        };
+        // How you work as the person's message arrives, led and fenced as
+        // in their own sessions, and nothing else: no list of the others.
+        let (said, given) = bench(&at("prompt", None), Agent::Claude, &skills, &[]);
+        assert_eq!(said, as_daily("everywhere", everywhere));
+        assert!(!said.contains("standin-expert") && !said.contains("Rust, my way"));
+        let (again, given) = bench(&at("prompt", None), Agent::Claude, &skills, &given);
+        assert_eq!(again, "", "once a session");
         // A kind's skill as its kind of file is first read, then not again.
-        let (said, given) = bench(&at("read", Some("/w/src/main.rs")), &skills, &given);
-        assert!(said.starts_with("kelve: your skill `rust`"), "{said}");
-        assert!(said.contains("### Errors are one enum"));
-        let (again, _) = bench(&at("edit", Some("/w/Cargo.toml")), &skills, &given);
+        let (said, given) = bench(
+            &at("read", Some("/workspace/src/main.rs")),
+            Agent::Claude,
+            &skills,
+            &given,
+        );
+        assert_eq!(said, as_daily("rust", rust));
+        let (again, given) = bench(
+            &at("edit", Some("/workspace/src/lib.rs")),
+            Agent::Claude,
+            &skills,
+            &given,
+        );
         assert_eq!(again, "");
-        // A kind with no skill, and an empty folder, say nothing.
-        assert_eq!(bench(&at("read", Some("a.py")), &skills, &[]).0, "");
-        assert_eq!(bench(&at("prompt", None), &[], &[]).0, "");
-        assert_eq!(kind_of("C:\\w\\lib.rs"), Some("rust"));
-        assert_eq!(kind_of("Makefile"), None);
+        // After compacting, How you work again; the kind's with its next file.
+        let (said, given) = bench(&at("compacted", None), Agent::Claude, &skills, &given);
+        assert_eq!(said, as_daily("everywhere", everywhere));
+        let (said, _) = bench(
+            &at("edit", Some("/workspace/src/lib.rs")),
+            Agent::Claude,
+            &skills,
+            &given,
+        );
+        assert_eq!(said, as_daily("rust", rust));
+        // A kind with no skill, a skill for no kind, and an empty folder,
+        // say nothing.
+        assert_eq!(
+            bench(
+                &at("read", Some("/workspace/a.py")),
+                Agent::Claude,
+                &skills,
+                &["everywhere".into()]
+            )
+            .0,
+            ""
+        );
+        assert_eq!(bench(&at("prompt", None), Agent::Claude, &[], &[]).0, "");
+    }
+
+    #[test]
+    fn a_long_skill_in_a_verified_run_comes_in_part_mistakes_first_and_never_twice() {
+        let mut text =
+            "---\nname: rust\ndescription: Rust\n---\n\n# Rust\n\n## How you like it\n".to_string();
+        for n in 0..12 {
+            text.push_str(&format!("\n### Like {n}\n{}\n", "x".repeat(600)));
+        }
+        text.push_str("\n## Watch out for\n\n### Never unwrap\nIn a library.\n");
+        let skills = vec![skill(
+            "rust",
+            "/run/agent/claude/skills/rust/SKILL.md",
+            &text,
+        )];
+        let at = |f: &str| Moment {
+            what: "read".into(),
+            cwd: "/workspace".into(),
+            file: Some(format!("/workspace/src/{f}")),
+            ..Moment::default()
+        };
+        // Codex takes less from a hook than Claude Code.
+        let (said, given) = bench(&at("a.rs"), Agent::Codex, &skills, &[]);
+        assert!(
+            said.chars().count() <= crate::skills::give::room(Some(Agent::Codex)),
+            "{}",
+            said.len()
+        );
+        assert!(
+            said.contains("## Watch out for\n\n### Never unwrap"),
+            "{said}"
+        );
+        assert!(
+            said.find("Watch out for") > said.find("Like 0"),
+            "the file's order"
+        );
+        assert!(said.contains("of the rust skill had no room here: your skills folder has the whole skill, by name."), "{said}");
+        assert!(!said.contains("skills tool"), "no tool in a run");
+        let (more, given) = bench(&at("b.rs"), Agent::Codex, &skills, &given);
+        assert!(
+            !more.is_empty() && !more.contains("Never unwrap"),
+            "the rest, never twice"
+        );
+        for n in 0..12 {
+            let part = format!("### Like {n}\n");
+            assert!(
+                !(said.contains(&part) && more.contains(&part)),
+                "{part} twice"
+            );
+        }
+        // Claude Code takes the whole of it at once.
+        let (whole, _) = bench(&at("a.rs"), Agent::Claude, &skills, &[]);
+        assert!(!whole.contains("had no room"), "{whole}");
+        let (_, given) = (more, given);
+        assert!(given.iter().any(|k| k.starts_with("rust#")));
     }
 
     #[test]
