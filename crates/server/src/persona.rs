@@ -12,7 +12,7 @@
 use std::collections::HashSet;
 
 use kelve_core::hook::Agent;
-use kelve_core::persona::{self, Expansion, Moment, Record, Scope, State, When, Whose};
+use kelve_core::persona::{self, Expansion, Moment, Past, Record, Scope, State, When, Whose};
 use kelve_core::views::{
     PersonaEditedView, PersonaInputView, PersonaMoment, PersonaRecordView, PersonaSummaryView,
     PersonaTriedView, PersonaTryIn, PersonaTryView, PersonaView, PersonasView, ServerEvent,
@@ -61,7 +61,11 @@ pub async fn is_on(app: &Shared) -> ApiResult<bool> {
 
 /// What the stage gives the session at a moment, and keeps that it did:
 /// nothing at a moment it says nothing at. At the person's message, the
-/// records SQLite's text search finds are those chosen from.
+/// records SQLite's text search finds are those chosen whole from. Just
+/// after a tool call that edited or ran something, first what came of it
+/// for each rule it was about, held or broken (`persona::outcomes`). What
+/// the call writes or runs is tested and dropped: never kept, never
+/// logged.
 pub async fn at_moment(
     app: &Shared,
     session: &str,
@@ -69,39 +73,65 @@ pub async fn at_moment(
     agent: Option<Agent>,
 ) -> ApiResult<String> {
     let before = agent.is_some_and(|a| a.before_tool().is_some());
-    let Some(when) = When::of(&m.what, before) else {
+    let done = matches!(m.what.as_str(), "read" | "edit" | "ran");
+    let when = When::of(&m.what, before);
+    if when.is_none() && !done {
         return Ok(String::new());
-    };
+    }
     let starts = agent.is_some_and(|a| a.on_start().is_some());
     let root = crate::agent_loop::repo_of(&m.cwd).await;
     let mut conn = app.db.acquire().await?;
-    if when == When::Compacted {
+    if when == Some(When::Compacted) {
         store::compacted(&mut conn, session).await?;
     }
-    let mut records = store::live(&mut conn).await?;
-    if when == When::Prompt {
-        let found: HashSet<i64> = store::search(&mut conn, m.prompt.as_deref().unwrap_or_default())
-            .await?
-            .into_iter()
-            .collect();
-        // Without a start of its own, the session's lines come now: every
-        // record could be one of them.
-        if starts {
-            records.retain(|r| found.contains(&r.id));
-        }
+    let records = store::live(&mut conn).await?;
+    let mut past = store::past(&mut conn, session).await?;
+    if past.since.is_none() {
+        store::began(&mut conn, session).await?;
+        past.since = Some(kelve_store::now());
     }
-    let given = store::given(&mut conn, session).await?;
+    let found: Option<Vec<i64>> = match when {
+        Some(When::Prompt) => {
+            Some(store::search(&mut conn, m.prompt.as_deref().unwrap_or_default()).await?)
+        }
+        _ => None,
+    };
+    let call = m
+        .call
+        .as_deref()
+        .or_else(|| m.step.as_ref().and_then(|s| s.call.as_deref()));
     let at = Moment {
-        when,
-        root: &root,
         file: m.file.as_deref(),
         tool: m.tool.as_deref(),
         command: m.command.as_deref(),
         asked: m.prompt.as_deref(),
+        writes: m.writes.as_ref(),
+        done,
+        call,
+        found: found.as_deref(),
+        now: kelve_store::now(),
+        ..Moment::new(when.unwrap_or(When::Tool), &root)
     };
-    let (text, gave) = persona::stage(&at, &records, &given, starts);
-    for (record, how) in gave {
-        store::give(&mut conn, session, record, how.name(), Some(&root)).await?;
+    if done {
+        for o in persona::outcomes(&at, &records, &past) {
+            store::outcome(&mut conn, session, &o, call).await?;
+        }
+    }
+    if when.is_none() {
+        return Ok(String::new());
+    }
+    let (text, gave) = persona::stage(&at, &records, &past, starts);
+    for (record, way) in gave {
+        store::give(
+            &mut conn,
+            session,
+            record,
+            way.name(),
+            Some(&root),
+            past.calls,
+            call,
+        )
+        .await?;
     }
     Ok(text)
 }
@@ -178,6 +208,9 @@ fn view(r: Record, inputs: Vec<store::Input>) -> PersonaRecordView {
         expansion: r.expansion,
         decision: r.origin.decision,
         inputs: inputs.into_iter().map(input_view).collect(),
+        held: Some(r.used.held),
+        broken: Some(r.used.broken),
+        not_working: r.used.not_working(),
     }
 }
 
@@ -439,26 +472,27 @@ pub async fn try_it(app: &Shared, t: PersonaTryIn) -> ApiResult<PersonaTryView> 
     let mut lines: Vec<PersonaTriedView> = Vec::new();
     // A rule given as a line at the start and whole later shows at the
     // later moment, which says more of why it's given.
-    let tried = |gave: Vec<(i64, When)>, at: PersonaMoment, lines: &mut Vec<PersonaTriedView>| {
-        for (id, _) in gave {
-            match lines.iter_mut().find(|l| l.id == id) {
-                Some(l) => l.at = at,
-                None => {
-                    if let Some(r) = records.iter().find(|r| r.id == id) {
-                        lines.push(PersonaTriedView {
-                            id,
-                            rule: r.rule.clone(),
-                            at,
-                        });
+    let tried =
+        |gave: Vec<(i64, persona::Way)>, at: PersonaMoment, lines: &mut Vec<PersonaTriedView>| {
+            for (id, _) in gave {
+                match lines.iter_mut().find(|l| l.id == id) {
+                    Some(l) => l.at = at,
+                    None => {
+                        if let Some(r) = records.iter().find(|r| r.id == id) {
+                            lines.push(PersonaTriedView {
+                                id,
+                                rule: r.rule.clone(),
+                                at,
+                            });
+                        }
                     }
                 }
             }
-        }
-    };
+        };
     let (start_text, start) = persona::stage(
         &moment(When::Start, &root, None, None, None),
         &records,
-        &[],
+        &Past::default(),
         true,
     );
     tried(start, PersonaMoment::Start, &mut lines);
@@ -472,7 +506,7 @@ pub async fn try_it(app: &Shared, t: PersonaTryIn) -> ApiResult<PersonaTryView> 
         let (_, gave) = persona::stage(
             &moment(When::Prompt, &root, None, None, Some(asked)),
             &matched,
-            &[],
+            &Past::default(),
             true,
         );
         tried(gave, PersonaMoment::Message, &mut lines);
@@ -481,7 +515,7 @@ pub async fn try_it(app: &Shared, t: PersonaTryIn) -> ApiResult<PersonaTryView> 
         let (_, gave) = persona::stage(
             &moment(When::Tool, &root, file.as_deref(), command.as_deref(), None),
             &records,
-            &[],
+            &Past::default(),
             true,
         );
         tried(gave, PersonaMoment::Tool, &mut lines);
@@ -504,12 +538,11 @@ fn moment<'a>(
     asked: Option<&'a str>,
 ) -> Moment<'a> {
     Moment {
-        when,
-        root,
         file,
         tool: command.map(|_| "Bash"),
         command,
         asked,
+        ..Moment::new(when, root)
     }
 }
 

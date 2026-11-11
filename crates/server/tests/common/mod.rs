@@ -220,8 +220,8 @@ if grep -qs 'kelve moment' "$hooks" && [ -f "$KELVE_CHECK_RUN/kelve-hook.json" ]
   ids=$(grep -o '"id":-*[0-9]*' "$KELVE_CHECK_RUN/kelve-hook.json" | cut -d: -f2)
   if [ -n "$ids" ]; then
     list=''
-    for i in $ids; do list="$list{\"record\":$i,\"whole\":true},"; done
-    printf '{"s":[%s]}' "${list%,}" > "$KELVE_CHECK_RUN/tmp/kelve-gave-records.json"
+    for i in $ids; do list="$list{\"record\":$i,\"way\":\"tool\"},"; done
+    printf '{"s":{"past":{"had":[%s]}}}' "${list%,}" > "$KELVE_CHECK_RUN/tmp/kelve-gave-records.json"
   fi
 fi
 # As each starts: Claude Code says the model it runs on, the one it was told

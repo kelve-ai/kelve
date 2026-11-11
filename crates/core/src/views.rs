@@ -2398,6 +2398,20 @@ pub struct PersonaRecordView {
     /// The answers and corrections it rests on: those that made it,
     /// strengthened it, or changed its words, the first first.
     pub inputs: Vec<PersonaInputView>,
+    /// Times it held after a tool call its check was about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub held: Option<i64>,
+    /// Times the agent went against it after a tool call its check was
+    /// about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub broken: Option<i64>,
+    /// When it isn't working, the sentence to show: "Given 6 times. Your
+    /// agent still went against it twice." Absent while it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub not_working: Option<String>,
 }
 
 /// One of the person's answers, corrections or own rules, as they gave it,

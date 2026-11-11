@@ -3,7 +3,9 @@
 //! was about, and keeps an `expand` job for kelve's own model: it writes
 //! each rule the answer holds, with when it's given, its group, its
 //! triggers and its situations, or says the answer says the same as a rule
-//! the persona has. kelve's guard (`core::expand::check`) refuses a
+//! the persona has, and a check that shows a rule is about to be broken,
+//! kept only when it's proven on the work (`core::expand::check_of`).
+//! kelve's guard (`core::expand::check`) refuses a
 //! specific the person didn't say, a reason they didn't give, or a trigger
 //! that doesn't match their work; what fails goes back to the model once,
 //! with why, and then the answer is kept as a plain rule of their own words
@@ -322,6 +324,7 @@ async fn keep_lines(
     let mut kept = 0;
     if let Some(record) = input.rule {
         if let Some(l) = lines.iter().find(|l| l.same.is_none()) {
+            let check = l.check.as_ref().and_then(|c| core::check_of(work, c));
             store::found(
                 &mut tx,
                 record,
@@ -329,6 +332,7 @@ async fn keep_lines(
                 l.group.trim(),
                 &l.triggers,
                 &trimmed(&l.situations),
+                check.as_ref(),
             )
             .await?;
             kept += 1;
@@ -353,6 +357,7 @@ async fn keep_lines(
                 example: l.example.trim().to_string(),
                 scope: scope_of(work),
                 triggers: l.triggers.clone(),
+                check: l.check.as_ref().and_then(|c| core::check_of(work, c)),
                 situations: trimmed(&l.situations),
                 origin: Origin {
                     handover: input.handover,

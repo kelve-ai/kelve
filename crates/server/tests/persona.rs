@@ -461,7 +461,7 @@ async fn the_person_reads_and_changes_their_records_and_their_agent_cant() {
     let id = ids[0];
     {
         let mut conn = k.app.db.acquire().await.unwrap();
-        kelve_store::persona::give(&mut conn, "s", id, "prompt", Some("/w/ledger"))
+        kelve_store::persona::give(&mut conn, "s", id, "prompt", Some("/w/ledger"), 0, None)
             .await
             .unwrap();
     }

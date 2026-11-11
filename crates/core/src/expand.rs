@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::fence::fence;
-use crate::persona::{Triggers, glob, words};
+use crate::persona::{Check, Looks, Triggers, glob, words};
 use crate::skills::WorkKind;
 
 /// What an answer was about, as the model and the guard read it: the
@@ -155,6 +155,26 @@ pub struct Line {
     pub triggers: Triggers,
     #[serde(default)]
     pub situations: Vec<String>,
+    /// A pattern that shows the rule is about to be broken, as the model
+    /// proposes it: kept only when it's proven on the work (`check_of`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<CheckIn>,
+}
+
+/// A check as the model proposes it: the pattern, where it looks, and
+/// what the person wanted instead, from their answer or the work, which it
+/// mustn't fire on.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckIn {
+    #[serde(default)]
+    pub pattern: String,
+    #[serde(default)]
+    pub looks: Looks,
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub instead: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -174,7 +194,7 @@ const MOST_GROUP: usize = 40;
 /// The most rules the model is shown to say an answer is the same as.
 pub const MOST_KNOWN: usize = 80;
 
-/// The JSON Schema of `expand@1`'s answer.
+/// The JSON Schema of `expand`'s answer.
 pub fn schema() -> Value {
     let text = |what: &str| json!({ "type": "string", "description": what });
     json!({
@@ -201,6 +221,17 @@ pub fn schema() -> Value {
                             "required": ["files"],
                         },
                         "situations": { "type": "array", "items": { "type": "string" } },
+                        "check": {
+                            "type": "object",
+                            "description": "Only when the work plainly shows it: a pattern that shows the rule is about to be broken.",
+                            "properties": {
+                                "pattern": text("A regular expression, matched as written, on what an edit writes or on a command."),
+                                "looks": { "type": "string", "enum": ["edit", "command"] },
+                                "files": { "type": "array", "items": { "type": "string" } },
+                                "instead": text("What the person wanted instead, copied from their answer or the work; else empty."),
+                            },
+                            "required": ["pattern", "looks", "files", "instead"],
+                        },
                     },
                     "required": ["rule", "why", "example", "when", "group", "triggers", "situations"],
                 },
@@ -566,6 +597,70 @@ fn reason_given(why: &str, said: &str) -> bool {
     !why.is_empty() && shared * 2 >= why.len()
 }
 
+/// The check a line proposes, kept only when it's safe and proven on the
+/// work the answer was about (`Check::prove`): it fires on what the agent
+/// did there, the lines its change wrote for an edit, or the commands it
+/// ran, with what the decision names in code; and not on what the person
+/// wanted instead, where the line says and their answer or the work bears
+/// it out. An edit's files must match the work's files, where it has any.
+/// None otherwise, and the rule is kept with no check.
+pub fn check_of(work: &Work, c: &CheckIn) -> Option<Check> {
+    if c.pattern.trim().is_empty() {
+        return None;
+    }
+    let files: Vec<String> = c
+        .files
+        .iter()
+        .map(|f| f.trim().to_string())
+        .filter(|f| !f.is_empty())
+        .collect();
+    if c.looks == Looks::Edit
+        && !work.files.is_empty()
+        && !files.is_empty()
+        && !files.iter().any(|p| work.files.iter().any(|f| glob(p, f)))
+    {
+        return None;
+    }
+    let mut did: Vec<String> = match c.looks {
+        Looks::Edit => written(&work.change),
+        Looks::Command => work.commands.clone(),
+    };
+    did.extend(spans(&work.did));
+    let one = |t: &str| {
+        t.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    let instead = c.instead.trim();
+    let known = !instead.is_empty() && one(&work.source()).contains(&one(instead));
+    let instead: Vec<String> = if known {
+        vec![instead.to_string()]
+    } else {
+        Vec::new()
+    };
+    Check {
+        pattern: c.pattern.clone(),
+        looks: c.looks,
+        files,
+    }
+    .prove(&did, &instead)
+}
+
+/// The lines a change wrote: those it adds, where it's a diff; else every
+/// line of it.
+fn written(change: &str) -> Vec<String> {
+    let diff = change
+        .lines()
+        .any(|l| l.starts_with('+') || l.starts_with('-'));
+    change
+        .lines()
+        .filter(|l| !diff || (l.starts_with('+') && !l.starts_with("+++")))
+        .map(|l| if diff { &l[1..] } else { l }.to_string())
+        .filter(|l| !l.trim().is_empty())
+        .collect()
+}
+
 /// The person's words as a plain rule, when what kelve's model wrote didn't
 /// pass: on one line, cut at a sentence's end, or a word's, to fit.
 pub fn plain(said: &str) -> String {
@@ -784,6 +879,89 @@ mod tests {
                 .contains("[7] Ask first. (When to ask)")
         );
         assert_eq!(v["guard"]["known"], json!([7]));
+    }
+
+    #[test]
+    fn a_check_is_kept_only_when_it_fires_on_the_work_and_not_on_the_correction() {
+        let w = Work {
+            said: "Don't unwrap in the library; use `?` like `let n = s.parse()?;`.".into(),
+            did: "Parsed the amount with `s.parse().unwrap()`".into(),
+            change: "-let n = 0;\n+let n = s.parse().unwrap();".into(),
+            files: vec!["src/lib.rs".into()],
+            ..Work::default()
+        };
+        let c = CheckIn {
+            pattern: r"\.unwrap\(\)".into(),
+            looks: Looks::Edit,
+            files: vec!["src/**/*.rs".into()],
+            instead: "let n = s.parse()?;".into(),
+        };
+        let kept = check_of(&w, &c).unwrap();
+        assert_eq!(kept.pattern, r"\.unwrap\(\)");
+        // One that fires on what they wanted instead: dropped.
+        let loose = CheckIn {
+            pattern: r"s\.parse\(\)".into(),
+            ..c.clone()
+        };
+        assert_eq!(check_of(&w, &loose), None);
+        // One that doesn't fire on the work: dropped.
+        let other = CheckIn {
+            pattern: r"\bexpect\(".into(),
+            ..c.clone()
+        };
+        assert_eq!(check_of(&w, &other), None);
+        // An "instead" in neither the answer nor the work isn't known, so
+        // it's not what the check is held to.
+        let invented = CheckIn {
+            instead: "s.parse().unwrap_or_default()".into(),
+            ..loose.clone()
+        };
+        assert!(check_of(&w, &invented).is_some());
+        // Files that aren't the work's, or a pattern that doesn't compile
+        // or is too large: dropped, and the rule is kept without one.
+        for bad in [
+            CheckIn {
+                files: vec!["web/**/*.ts".into()],
+                ..c.clone()
+            },
+            CheckIn {
+                pattern: "(unwrap".into(),
+                ..c.clone()
+            },
+            CheckIn {
+                pattern: r"\w{900}\w{900}".into(),
+                ..c.clone()
+            },
+        ] {
+            assert_eq!(check_of(&w, &bad), None, "{}", bad.pattern);
+        }
+        // A command: proven on the commands it ran.
+        let ran = Work {
+            said: "We use bun here, not npm: `bun add left-pad`.".into(),
+            commands: vec!["npm install left-pad".into()],
+            ..Work::default()
+        };
+        let npm = CheckIn {
+            pattern: r"^\s*npm\s+(i|install|add)\b".into(),
+            looks: Looks::Command,
+            files: Vec::new(),
+            instead: "bun add left-pad".into(),
+        };
+        assert!(check_of(&ran, &npm).is_some());
+        // A rule of the person's own, with no work to prove it on: none.
+        let theirs = Work {
+            said: "Never npm.".into(),
+            rule: Some("Never npm.".into()),
+            ..Work::default()
+        };
+        assert_eq!(check_of(&theirs, &npm), None);
+        // The line's shape takes a check, and leaves it out.
+        let mut v = good();
+        v["lines"][0]["check"] =
+            json!({ "pattern": "x", "looks": "command", "files": [], "instead": "" });
+        let lines = check(&m(&work()), &v).unwrap();
+        assert_eq!(lines[0].check.as_ref().unwrap().looks, Looks::Command);
+        assert!(check(&m(&work()), &good()).unwrap()[0].check.is_none());
     }
 
     #[test]

@@ -264,7 +264,7 @@ async fn run(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
             let mut conn = app.db.acquire().await?;
             handovers::new_files(&mut conn, h.id).await?
         };
-        let records = {
+        let (records, held) = {
             let mut conn = app.db.acquire().await?;
             let mut sessions: Vec<String> =
                 kelve_store::session_log::work_handovers(&mut conn, h.id)
@@ -273,7 +273,10 @@ async fn run(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
                     .map(|w| w.session)
                     .collect();
             sessions.dedup();
-            store::given_records(&mut conn, &sessions).await?
+            (
+                store::given_records(&mut conn, &sessions).await?,
+                kelve_store::persona::held_calls(&mut conn, &sessions).await?,
+            )
         };
         let pieces = core::pieces(&reduced, PIECE);
         let total = pieces.len();
@@ -333,7 +336,11 @@ async fn run(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
         all.sort_by_key(|e| e.n);
         all.dedup_by_key(|e| e.n);
         let found: Vec<Found> = answers.into_iter().map(|(f, _)| f).collect();
-        core::settle(&found, &all, account.as_ref())
+        let mut log = core::settle(&found, &all, account.as_ref());
+        // A rule that held after one of a decision's tool calls is the one
+        // it followed, where the model didn't say.
+        core::follows_held(&mut log, &kelve_core::trace::call_ids(&trace), &held);
+        log
     };
     facts.mismatches = log.mismatches.clone();
     keep(app, &d, &h, &log, &facts).await?;

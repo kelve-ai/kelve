@@ -388,6 +388,17 @@ pub fn reduce(trace: &Trace) -> Reduced {
     out
 }
 
+/// Each numbered event's tool call id, as `reduce` numbers them: the id at
+/// `n - 1`, none for an event that isn't a call or has none.
+pub fn call_ids(trace: &Trace) -> Vec<Option<String>> {
+    trace
+        .events
+        .iter()
+        .filter(|e| line(e).is_some())
+        .map(|e| e.call.clone().filter(|_| e.kind == Some(Kind::Tool)))
+        .collect()
+}
+
 /// Text to compare by: its first 200 characters, on one line, secrets
 /// stripped, as the log and the transcript each keep it.
 fn likeness(text: Option<&str>) -> String {

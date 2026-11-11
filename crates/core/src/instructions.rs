@@ -90,7 +90,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         ACCOUNT => yours(ACCOUNT, 1, account()),
         DECISIONS => kelves(DECISIONS, 1, decisions()),
         QUESTIONS_FROM_LOG => kelves(QUESTIONS_FROM_LOG, 1, questions_from_log()),
-        EXPAND => kelves(EXPAND, 1, expand()),
+        EXPAND => kelves(EXPAND, 2, expand()),
         STAND_IN => kelves(STAND_IN, 1, stand_in()),
         PAIR => kelves(PAIR, 1, pair()),
         _ => return None,
@@ -527,6 +527,7 @@ Answer with the JSON object alone, holding lines: one for each separate thing th
 - group: the group it belongs under. Use one of the groups given whenever one fits, exactly as written: keep their groups few. Only when none fits, name a new one as a way of thinking, in two to four plain words, sentence case: \"Adding things\", \"Checking the work\", \"How far a change goes\", \"When to ask\". Never a language, a tool or a project.
 - triggers, for finding the moment it applies, never said to the agent: files, patterns for the files it's about, such as `Cargo.toml` or `web/**/*.ts`; tool, a regular expression for the agent's tool, only when it's about one tool; and command, a regular expression for the command, such as `^cargo\\s+add\\b`. Each must match the work: a file it touched, or a command in it. Leave them empty when nothing in the work shows the moment.
 - situations: three to five plain sentences of what the person might ask when it applies, in their words, not the rule's: \"Add a crate for walking folders\", \"Bump the version of serde\".
+- check, only when the work plainly shows the thing the rule is against: a pattern kelve tests in code before the agent's next edit or command, to give the rule at the moment it's about to be broken. pattern: a regular expression in Rust's syntax, matched as written, case and all, kept short. looks: edit, for the text an edit writes, with files, patterns for the files it looks in; or command, for a command about to run, with files empty. instead: what the person wanted instead, copied from their answer or the work, or empty. kelve keeps a check only when it matches what the agent did in this work, the lines its change wrote or the commands it ran, and doesn't match what they wanted instead; otherwise the rule is kept without one. Leave check out when nothing in the work shows the thing, or when the rule is a judgement no pattern can see: a wrong check is worse than none.
 
 When their answer says what one of their rules already says, give a line with same: that rule's number, and leave the rest empty, rather than a second rule that says it again. When it changes or narrows a rule, write a new line.
 

@@ -68,6 +68,14 @@ pub struct MomentIn {
     /// Where the agent keeps its transcript, when its event said.
     #[serde(default)]
     pub transcript: Option<String>,
+    /// What the tool call writes or runs, before it or just after, for the
+    /// checks of the person's rules (`core::persona::Writes`): tested and
+    /// dropped, never kept and never logged.
+    #[serde(default)]
+    pub writes: Option<kelve_core::persona::Writes>,
+    /// The tool call's id, as the agent names it.
+    #[serde(default)]
+    pub call: Option<String>,
 }
 
 /// What kelve has for the agent at a moment: text to put before it, or

@@ -4,7 +4,8 @@
 //! leaves the person's computer.
 
 use kelve_core::persona::{
-    Expansion, Given, Kind, Origin, Record, Scope, State, Triggers, Used, Whose,
+    Check, Expansion, Given, Had, Kind, Origin, Outcome, Past, Record, Scope, State, Triggers,
+    Used, Way, Whose,
 };
 
 use crate::{Conn, Result, now};
@@ -45,6 +46,11 @@ struct Row {
     whose: String,
     expansion: String,
     decision: Option<i64>,
+    check: Option<String>,
+    held: i64,
+    broken: i64,
+    ignored: i64,
+    troubled: Option<i64>,
 }
 
 /// A record's columns, as `Row` reads them.
@@ -52,7 +58,8 @@ macro_rules! columns {
     () => {
         "id, persona, said, about, rule, why, example, scope, triggers, situations,
          state, superseded_by, state_at, handover, sent, said_again, last_sent, made,
-         \"group\", given_when, whose, expansion, decision"
+         \"group\", given_when, whose, expansion, decision, \"check\", held, broken, ignored,
+         troubled"
     };
 }
 
@@ -79,12 +86,20 @@ impl Row {
                 example: self.example,
                 scope: serde_json::from_str(&self.scope).unwrap_or_default(),
                 triggers: serde_json::from_str(&self.triggers).unwrap_or_default(),
+                check: self
+                    .check
+                    .as_deref()
+                    .and_then(|c| serde_json::from_str::<Check>(c).ok()),
                 situations: serde_json::from_str(&self.situations).unwrap_or_default(),
                 state,
                 used: Used {
                     sent: self.sent,
                     said_again: self.said_again,
                     last: self.last_sent,
+                    held: self.held,
+                    broken: self.broken,
+                    ignored: self.ignored,
+                    troubled: self.troubled,
                 },
                 origin: Origin {
                     handover: self.handover,
@@ -153,8 +168,8 @@ pub async fn keep(conn: &mut Conn, persona: i64, r: &Record) -> Result<i64> {
     Ok(sqlx::query_scalar(
         r#"insert into persona_records
            (persona, said, about, rule, why, example, scope, triggers, situations, handover, made,
-            "group", given_when, whose, expansion, decision)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "group", given_when, whose, expansion, decision, "check")
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          returning id"#,
     )
     .bind(persona)
@@ -173,6 +188,7 @@ pub async fn keep(conn: &mut Conn, persona: i64, r: &Record) -> Result<i64> {
     .bind(r.whose.name())
     .bind(r.expansion.name())
     .bind(r.origin.decision)
+    .bind(r.check.as_ref().map(json))
     .fetch_one(&mut *conn)
     .await?)
 }
@@ -260,23 +276,29 @@ pub async fn search(conn: &mut Conn, text: &str) -> Result<Vec<i64>> {
 }
 
 /// Keeps that a session was given a record at a moment, in the repository
-/// at `root` when it was in one, and counts it as sent.
+/// at `root` when it was in one, after `calls` tool calls and at the call
+/// named, and counts it as sent.
 pub async fn give(
     conn: &mut Conn,
     session: &str,
     record: i64,
     moment: &str,
     root: Option<&str>,
+    calls: i64,
+    call: Option<&str>,
 ) -> Result<()> {
     let at = now();
     sqlx::query(
-        "insert into persona_given (session, record, moment, at, root) values (?, ?, ?, ?, ?)",
+        "insert into persona_given (session, record, moment, at, root, calls, call)
+         values (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(session)
     .bind(record)
     .bind(moment)
     .bind(at)
     .bind(root.filter(|r| !r.is_empty()))
+    .bind(calls)
+    .bind(call)
     .execute(&mut *conn)
     .await?;
     sqlx::query("update persona_records set sent = sent + 1, last_sent = ? where id = ?")
@@ -285,6 +307,118 @@ pub async fn give(
         .execute(&mut *conn)
         .await?;
     Ok(())
+}
+
+/// Keeps that kelve first saw a session now, when it hasn't been given
+/// anything: a rule made after is new to it.
+pub async fn began(conn: &mut Conn, session: &str) -> Result<()> {
+    sqlx::query(
+        "insert into persona_given (session, record, moment, at) values (?, null, 'began', ?)",
+    )
+    .bind(session)
+    .bind(now())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// What a session has had of the persona, as the stage reads it: each
+/// record it was given, how, at which tool call, and whether since its last
+/// compaction; how many tool calls its log has; and when kelve first saw
+/// it, from its log or what it was given.
+pub async fn past(conn: &mut Conn, session: &str) -> Result<Past> {
+    let rows: Vec<(Option<i64>, String, i64, Option<String>)> = sqlx::query_as(
+        "select record, moment, calls, call from persona_given
+          where session = ? order by at, rowid",
+    )
+    .bind(session)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut past = Past::default();
+    for (record, moment, calls, call) in rows {
+        match record {
+            Some(record) => past.had.push(Had {
+                record,
+                way: Way::parse(&moment).unwrap_or(Way::Start),
+                calls,
+                call,
+                fresh: true,
+            }),
+            None if moment == "compacted" => past.compacted(),
+            None => {}
+        }
+    }
+    past.calls = sqlx::query_scalar(
+        "select count(*) from session_events where session = ? and kind = 'tool'",
+    )
+    .bind(session)
+    .fetch_one(&mut *conn)
+    .await?;
+    past.since = sqlx::query_scalar(
+        "select min(at) from (select at from session_events where session = ?1
+                              union all select at from persona_given where session = ?1)",
+    )
+    .bind(session)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(past)
+}
+
+/// Keeps what came of a tool call for a rule: held or broken, with the
+/// call's id, and counts it on the rule; broken after the session had been
+/// given it twice counts as ignored, and as trouble.
+pub async fn outcome(
+    conn: &mut Conn,
+    session: &str,
+    o: &Outcome,
+    call: Option<&str>,
+) -> Result<()> {
+    let at = now();
+    sqlx::query(
+        "insert into persona_outcomes (session, record, call, held, at) values (?, ?, ?, ?, ?)",
+    )
+    .bind(session)
+    .bind(o.record)
+    .bind(call)
+    .bind(o.held)
+    .bind(at)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "update persona_records set held = held + ?, broken = broken + ?, ignored = ignored + ?,
+                troubled = case when ? then ? else troubled end
+          where id = ?",
+    )
+    .bind(i64::from(o.held))
+    .bind(i64::from(!o.held))
+    .bind(i64::from(o.ignored))
+    .bind(!o.held)
+    .bind(at)
+    .bind(o.record)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The tool calls in these sessions after which a rule held, with the rule:
+/// the first rule for each call.
+pub async fn held_calls(conn: &mut Conn, sessions: &[String]) -> Result<Vec<(String, i64)>> {
+    let mut out: Vec<(String, i64)> = Vec::new();
+    for session in sessions {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "select call, record from persona_outcomes
+              where session = ? and held = 1 and call is not null order by at, rowid",
+        )
+        .bind(session)
+        .fetch_all(&mut *conn)
+        .await?;
+        for (call, record) in rows {
+            if !out.iter().any(|(c, _)| *c == call) {
+                out.push((call, record));
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Keeps that a session's agent compacted its conversation: what it was
@@ -306,7 +440,8 @@ pub async fn given(conn: &mut Conn, session: &str) -> Result<Vec<Given>> {
         "select record, moment from persona_given
           where session = ?1 and record is not null
             and at >= coalesce((select max(at) from persona_given
-                                 where session = ?1 and record is null), 0)",
+                                 where session = ?1 and record is null
+                                   and moment = 'compacted'), 0)",
     )
     .bind(session)
     .fetch_all(&mut *conn)
@@ -315,7 +450,7 @@ pub async fn given(conn: &mut Conn, session: &str) -> Result<Vec<Given>> {
         .into_iter()
         .map(|(record, moment)| Given {
             record,
-            whole: matches!(moment.as_str(), "prompt" | "tool"),
+            whole: Way::parse(&moment).is_some_and(Way::whole),
         })
         .collect())
 }
@@ -335,12 +470,15 @@ pub async fn given_in(conn: &mut Conn, session: &str) -> Result<Vec<Record>> {
     Ok(rows.into_iter().map(|r| r.record().1).collect())
 }
 
-/// Counts that the person had to say a record again.
+/// Counts that the person had to say a record again: trouble, now.
 pub async fn said_again(conn: &mut Conn, record: i64) -> Result<()> {
-    sqlx::query("update persona_records set said_again = said_again + 1 where id = ?")
-        .bind(record)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "update persona_records set said_again = said_again + 1, troubled = ? where id = ?",
+    )
+    .bind(now())
+    .bind(record)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
@@ -371,6 +509,9 @@ pub async fn reword(conn: &mut Conn, record: i64, rule: &str) -> Result<Option<i
     r.rule = rule.to_string();
     r.whose = Whose::Person;
     r.expansion = Expansion::Waiting;
+    // The old check was proven for the old words: kelve's model proposes
+    // one for the new, proven again.
+    r.check = None;
     let new = keep(conn, persona, &r).await?;
     sqlx::query("insert or ignore into persona_rests (record, input) select ?, input from persona_rests where record = ?")
         .bind(new)
@@ -494,7 +635,8 @@ pub async fn active_in(conn: &mut Conn, persona: i64) -> Result<Vec<Record>> {
 }
 
 /// Writes how an active record is found and grouped again, from kelve's
-/// model, its rule and reason untouched. Whether it was still active.
+/// model, its rule and reason untouched, with its check, proven, or none.
+/// Whether it was still active.
 pub async fn found(
     conn: &mut Conn,
     record: i64,
@@ -502,16 +644,18 @@ pub async fn found(
     group: &str,
     triggers: &Triggers,
     situations: &[String],
+    check: Option<&Check>,
 ) -> Result<bool> {
     let done = sqlx::query(
         r#"update persona_records set given_when = ?, "group" = ?, triggers = ?, situations = ?,
-                expansion = 'done'
+                "check" = ?, expansion = 'done'
           where id = ? and state = 'active'"#,
     )
     .bind(when)
     .bind(group)
     .bind(json(triggers))
     .bind(json(&situations))
+    .bind(check.map(json))
     .bind(record)
     .execute(&mut *conn)
     .await?;
@@ -770,15 +914,100 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_sessions_past_and_what_came_of_its_calls_are_kept() {
+        let pool = crate::memory().await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let work = work(&mut conn).await.unwrap();
+        let mut r = record("Don't unwrap.", "Writing library code");
+        r.check = Some(Check {
+            pattern: r"\.unwrap\(\)".into(),
+            ..Check::default()
+        });
+        let a = keep(&mut conn, work, &r).await.unwrap();
+        assert_eq!(one(&mut conn, a).await.unwrap().unwrap().1.check, r.check);
+        assert_eq!(past(&mut conn, "s").await.unwrap(), Past::default());
+        began(&mut conn, "s").await.unwrap();
+        give(&mut conn, "s", a, "start", None, 0, None)
+            .await
+            .unwrap();
+        give(&mut conn, "s", a, "check", None, 4, Some("t4"))
+            .await
+            .unwrap();
+        let p = past(&mut conn, "s").await.unwrap();
+        assert!(p.since.is_some());
+        assert_eq!(
+            p.had
+                .iter()
+                .map(|h| (h.way, h.calls, h.call.as_deref()))
+                .collect::<Vec<_>>(),
+            [(Way::Start, 0, None), (Way::Check, 4, Some("t4"))]
+        );
+        assert_eq!(
+            given(&mut conn, "s").await.unwrap().len(),
+            2,
+            "began isn't a compaction"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+        compacted(&mut conn, "s").await.unwrap();
+        assert!(
+            past(&mut conn, "s")
+                .await
+                .unwrap()
+                .had
+                .iter()
+                .all(|h| !h.fresh)
+        );
+        outcome(
+            &mut conn,
+            "s",
+            &Outcome {
+                record: a,
+                held: false,
+                ignored: true,
+            },
+            Some("t4"),
+        )
+        .await
+        .unwrap();
+        outcome(
+            &mut conn,
+            "s",
+            &Outcome {
+                record: a,
+                held: true,
+                ignored: false,
+            },
+            Some("t5"),
+        )
+        .await
+        .unwrap();
+        let u = one(&mut conn, a).await.unwrap().unwrap().1.used;
+        assert_eq!((u.held, u.broken, u.ignored), (1, 1, 1));
+        assert!(u.troubled.is_some());
+        assert_eq!(
+            held_calls(&mut conn, &["s".into()]).await.unwrap(),
+            [("t5".to_string(), a)]
+        );
+        // Reworded: the check was for the old words.
+        let b = reword(&mut conn, a, "Return errors with ?.")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(one(&mut conn, b).await.unwrap().unwrap().1.check, None);
+    }
+
+    #[tokio::test]
     async fn what_a_session_was_given_is_counted_and_forgotten_after_compaction() {
         let pool = crate::memory().await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         let work = work(&mut conn).await.unwrap();
         let a = keep(&mut conn, work, &record("A.", "a")).await.unwrap();
-        give(&mut conn, "s", a, "start", Some("/w/ledger"))
+        give(&mut conn, "s", a, "start", Some("/w/ledger"), 0, None)
             .await
             .unwrap();
-        give(&mut conn, "s", a, "prompt", None).await.unwrap();
+        give(&mut conn, "s", a, "prompt", None, 0, None)
+            .await
+            .unwrap();
         assert_eq!(
             given(&mut conn, "s").await.unwrap(),
             [
