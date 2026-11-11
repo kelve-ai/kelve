@@ -2,15 +2,19 @@
 // handed over last, "Look over what it decided" (↵) and "or answer its three
 // questions" (Q). Once, quietly, how often it followed your rules. While the
 // log is being found, it says so; with nothing handed over yet, it says what
-// will show up here.
+// will show up here. Under it, the personas, a line each: its name, how many
+// rules, and which is on. 1 to 9 open one, and N makes a new one, named in
+// place. Home is the one page: a persona opens from here, and Esc comes back.
 
-import { useMemo } from 'react'
-import type { LogView } from '../../api/types'
-import { exampleLog } from '../../example/persona'
+import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { post } from '../../api/client'
+import type { LogView, PersonasView } from '../../api/types'
+import { exampleLog, examplePersonas } from '../../example/persona'
 import { count, inSentence, times } from '../../loop'
 import { useLoad } from '../../useLoad'
 import { useScreenKeys } from '../../ui/keys'
-import { asOf, hrefTo } from './Bits'
+import { asOf, hrefTo, Write } from './Bits'
 import '../../styles/persona.css'
 
 /** In the example: the work as `as=loop…` draws it, or nothing handed over. */
@@ -26,11 +30,72 @@ export function LoopHome({ example }: { example?: boolean }) {
   const log = example ? fixture : loaded.data
   const ready = !!log && log.state === 'ready'
   const questions = log?.questions ?? 0
+  const sets = useLoad<PersonasView>(example ? null : '/api/persona/personas', ['persona'])
+  const shownSets = useMemo(() => (example ? examplePersonas(as) : undefined), [example, as])
+  const [made, setMade] = useState<PersonasView | null>(null)
+  const personas = (made ?? shownSets ?? sets.data)?.personas.filter((p) => p.kind !== 'placebo')
+  const [naming, setNaming] = useState<string | null>(as === 'loop-naming' ? 'Side projects' : null)
+  const [said, setSaid] = useState<string | null>(null)
+  const namer = useRef<HTMLTextAreaElement>(null)
   const go = (path: string) => {
     location.hash = hrefTo(path, example)
   }
+  /** A persona's page, by its place in the list: before there are any, the one that will be made. */
+  const pathOf = (i: number) => (personas && personas.length > 0 ? `persona/${personas[i].id}` : 'decide')
+  const startNaming = () => {
+    flushSync(() => {
+      setSaid(null)
+      setNaming('')
+    })
+    namer.current?.focus({ preventScroll: true })
+  }
+  const make = async () => {
+    const name = naming?.trim() ?? ''
+    if (!name) {
+      setNaming(null)
+      return
+    }
+    if (example) {
+      const was = personas ?? []
+      setMade({ personas: [...was, { id: 10 + was.length, name, kind: 'fun', on: false, rules: 0, givenIn: [] }] })
+    } else {
+      try {
+        setMade(null)
+        await post<PersonasView>('/api/persona/personas', { name })
+        sets.reload()
+      } catch (e) {
+        setSaid((e as Error).message)
+        return
+      }
+    }
+    setNaming(null)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+  }
   useScreenKeys((k) => {
-    if (!log || !ready || k.writing) return false
+    if (naming !== null) {
+      if (k.key === '↵') {
+        void make()
+        return true
+      }
+      if (k.key === 'esc') {
+        setNaming(null)
+        setSaid(null)
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        return true
+      }
+      return false
+    }
+    if (k.writing) return false
+    if (k.key === 'n') {
+      startNaming()
+      return true
+    }
+    const n = /^[1-9]$/.test(k.key) ? Number(k.key) : 0
+    if (n > 0 && n <= Math.max(1, personas?.length ?? 0)) {
+      go(pathOf(n - 1))
+      return true
+    }
+    if (!log || !ready) return false
     if (k.key === '↵') {
       go(`log/${log.handover}`)
       return true
@@ -46,11 +111,33 @@ export function LoopHome({ example }: { example?: boolean }) {
     if (loaded.error) return <div className="s"><p className="s-quiet" role="alert">{loaded.error}</p></div>
     return <div className="s" aria-busy="true" />
   }
+  const list = (
+    <section className="s-ps" aria-label="Personas">
+      <h2>Personas</h2>
+      {(personas && personas.length > 0 ? personas : [{ id: 0, name: 'Work', rules: 0, on: true }]).map((p, i) => (
+        <p key={p.id}>
+          <a href={hrefTo(pathOf(i), example)} aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}>{p.name}</a>
+          <span className="s-faint">{p.rules === 0 ? 'no rules yet' : `${p.rules} ${p.rules === 1 ? 'rule' : 'rules'}`}{p.on ? ', on' : ''}</span>
+          {i < 9 && <span className="s-k" aria-hidden="true">{i + 1}</span>}
+        </p>
+      ))}
+      {naming !== null ? (
+        <div className="s-wline">
+          <Write ref={namer} value={naming} onChange={setNaming} placeholder="Its name" label="The new persona’s name" autoFocus />
+          {naming.trim() && <span className="s-k" aria-hidden="true">↵</span>}
+        </div>
+      ) : (
+        <p><button type="button" className="s-add" onClick={startNaming}>New persona<span className="s-k">N</span></button></p>
+      )}
+      {said && <p className="s-bad" role="alert">{said}</p>}
+    </section>
+  )
   if (log === null) {
     return (
       <div className="s" style={{ paddingTop: 160 }}>
         <h1 className="s-h">Nothing handed over yet</h1>
         <p className="s-quiet" style={{ margin: '18px 0 0' }}>When your agent hands work over, what it decided shows up here.</p>
+        {list}
       </div>
     )
   }
@@ -73,6 +160,7 @@ export function LoopHome({ example }: { example?: boolean }) {
           )}
         </>
       )}
+      {list}
     </div>
   )
 }

@@ -11,7 +11,7 @@ import { useLoad } from './useLoad'
 function exampleOn(): boolean {
   const hash = location.hash
   const as = new URLSearchParams(hash.split('?')[1] ?? '').get('as') ?? ''
-  return as.startsWith('loop') || /^#\/example\/(log|decide|compare)(\/|\?|$)/.test(hash)
+  return as.startsWith('loop') || /^#\/example\/(log|decide|persona|compare)(\/|\?|$)/.test(hash)
 }
 
 let lastOn: boolean | undefined

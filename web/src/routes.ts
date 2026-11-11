@@ -15,7 +15,8 @@
 //   first-run                   the first question, or what kelve needs for one
 //   log/<handover>              the decision log of work handed over, while kelve's model has a key
 //   log/<handover>/questions    its questions, one at a time
-//   decide                      how you decide: the rules your agent is given
+//   decide                      the persona that's on: the rules your agent is given
+//   persona/<id>                a persona, opened from home
 //   compare                     comparing: a past task redone, picked blind, then revealed
 // Work your agent handed over (#/o/<id>) is App's own: it leads to its question, or the change file by file.
 
@@ -41,6 +42,7 @@ export type Route =
   | { screen: 'log'; handover: number }
   | { screen: 'questions'; handover: number }
   | { screen: 'decide' }
+  | { screen: 'persona'; id: number }
   | { screen: 'compare' }
 
 /** The screen an address's parts name, or none: `home` is the example's own name for home. */
@@ -66,6 +68,7 @@ export function routeOf(parts: string[]): Route | null {
   if (a === 'log' && Number(b) > 0 && none(c)) return { screen: 'log', handover: Number(b) }
   if (a === 'log' && Number(b) > 0 && c === 'questions' && none(d)) return { screen: 'questions', handover: Number(b) }
   if (a === 'decide' && none(b)) return { screen: 'decide' }
+  if (a === 'persona' && Number(b) > 0 && none(c)) return { screen: 'persona', id: Number(b) }
   if (a === 'compare' && none(b)) return { screen: 'compare' }
   return null
 }
@@ -105,8 +108,9 @@ export function placeOf(route: Route): Place | null {
     case 'settings':
       return 'settings'
     case 'decide':
+    case 'persona':
     case 'compare':
-      return 'decide'
+      return 'home'
     case 'welcome':
     case 'first-run':
       return null
@@ -120,5 +124,5 @@ export function placeOf(route: Route): Place | null {
  * at the top, scrolling away with the page.
  */
 export function isFocus(route: Route): boolean {
-  return ['teach', 'question', 'change', 'handover', 'welcome', 'first-run', 'look', 'log', 'questions', 'compare'].includes(route.screen)
+  return ['teach', 'question', 'change', 'handover', 'welcome', 'first-run', 'look', 'log', 'questions', 'compare', 'decide', 'persona'].includes(route.screen)
 }

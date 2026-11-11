@@ -1,7 +1,7 @@
 // The loop, as people use it while kelve's own model has a key (boards Ways,
 // LogA, AskA and DecideA): work is handed over, and its decision log appears
 // on home; a decision is corrected with the keyboard alone; the rule kelve's
-// model writes from it shows on How you decide with those words beneath it;
+// model writes from it shows on the persona's page with those words beneath it;
 // a question is answered; and a rule is changed by typing over it. The
 // person's agent is the stand-in (agent.ts), and kelve's model the stand-in
 // model (model.ts), whose rule is always the same sentence.
@@ -53,10 +53,10 @@ test('the loop: the log appears, a correction becomes a rule, a question is answ
   await model(page, KEY)
   await page.goto('/#/')
   await page.reload()
-  // With a key, How you decide takes the place of Skills.
-  const nav = page.getByRole('navigation', { name: 'kelve' })
-  await expect(nav.getByRole('link', { name: 'How you decide' })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Skills' })).toHaveCount(0)
+  // With a key, home is the one page: the header has no places, only kelve's name, Docs and Settings.
+  await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Personas' })).toBeVisible()
 
   // The agent hands its work over, and writes its account.
   const agent = me()
@@ -89,8 +89,9 @@ test('the loop: the log appears, a correction becomes a rule, a question is answ
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)
 
-  // How you decide: the rule, and opened, the words that made it.
-  await nav.getByRole('link', { name: 'How you decide' }).click()
+  // The persona that's on, opened from home by its key: the rule, and opened, the words that made it.
+  await page.keyboard.press('1')
+  await expect(page).toHaveURL(/#\/persona\/\d+$/)
   // The newest: every spec shares one kelve, whose model always writes this rule.
   const rule = page.locator('.s-rule', { hasText: RULE }).last()
   await expect(rule).toBeVisible()
@@ -166,7 +167,7 @@ test('comparing opens from how you decide, and says plainly what it would redo, 
   await page.reload()
   const tasks = await (await page.request.get('/api/comparisons')).json() as { tasks: unknown[]; none: string | null; comparisons: unknown[] }
   if (tasks.tasks.length === 0 && tasks.comparisons.length === 0) {
-    // Nothing to compare yet: How you decide says nothing of it.
+    // Nothing to compare yet: the persona's page says nothing of it.
     await expect(page.getByRole('link', { name: /past task|comparison/ })).toHaveCount(0)
     await page.goto('/#/compare')
     await expect(page.getByRole('heading', { name: 'Try how you decide on a past task' })).toBeVisible()
@@ -175,7 +176,49 @@ test('comparing opens from how you decide, and says plainly what it would redo, 
     await page.getByRole('link', { name: /past task|comparison/ }).click()
     await expect(page).toHaveURL(/#\/compare$/)
   }
-  // Esc goes back to How you decide.
+  // Esc goes back to the persona that's on.
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/decide$/)
+})
+
+test('personas on home: a new one named in place, opened by its key, renamed by typing over its name, turned on, and Esc home', async ({ page }) => {
+  await signIn(page)
+  await model(page, KEY)
+  await page.goto('/#/')
+  await page.reload()
+  const personas = page.getByRole('region', { name: 'Personas' })
+  await expect(personas).toBeVisible()
+  // N, then its name, in place.
+  await page.keyboard.press('n')
+  const name = `Side projects ${Date.now().toString(36)}`
+  await expect(page.getByRole('textbox', { name: 'The new persona’s name' })).toBeFocused()
+  await page.keyboard.type(name)
+  await page.keyboard.press('Enter')
+  const line = personas.getByRole('paragraph').filter({ has: page.getByRole('link', { name }) })
+  await expect(line).toContainText('no rules yet')
+  // Opened by its key.
+  const n = (await personas.getByRole('link').allTextContents()).indexOf(name) + 1
+  expect(n).toBeGreaterThan(1)
+  expect(n).toBeLessThan(10)
+  await page.keyboard.press(String(n))
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  // Its name, typed over from the line above its rules.
+  const renamed = `${name} again`
+  await page.locator('.s-title').click()
+  await expect(page.getByRole('textbox', { name: 'Its name' })).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' again')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: renamed, level: 1 })).toBeVisible()
+  // On, with one key.
+  await page.keyboard.press('o')
+  await expect(page.getByRole('button', { name: /Turn it on/ })).toHaveCount(0)
+  // Esc, home, where it's the one on.
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(personas.getByRole('paragraph').filter({ has: page.getByRole('link', { name: renamed }) })).toContainText(', on')
+  // The rest of the specs share this kelve: its work persona goes back on.
+  const all = (await (await page.request.get('/api/persona/personas')).json()) as { personas: Array<{ id: number; kind: string }> }
+  const work = all.personas.find((p) => p.kind === 'work')
+  if (work) await page.request.post(`/api/persona/personas/${work.id}/on`)
 })

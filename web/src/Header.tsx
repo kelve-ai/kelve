@@ -1,7 +1,8 @@
 // The top of every page where you look around (boards Shell and LoopHeader):
 // kelve's square and its name, the three places, Home, Skills and Your
 // agent, then the docs, the tactile Settings button with its cog, and light
-// or dark, one click away. It sits at the top of the page and scrolls away
+// or dark, one click away. While kelve's own model has a key there are no
+// places: home is the one page, and kelve's name leads to it. It sits at the top of the page and scrolls away
 // with it. Where you do one thing, a focus moment, there's no header: only
 // "Home Esc" in the corner (`Corner`), and Esc goes home once nothing on the
 // page has used it, so the code beside a question closes first. A question
@@ -19,12 +20,6 @@ const PLACES = [
   { place: 'agent', label: 'Your agent', path: 'agent' },
 ] as const
 
-/** While kelve's own model has a key: How you decide takes the place of Skills. */
-const LOOP_PLACES = [
-  { place: 'home', label: 'Home', path: '' },
-  { place: 'decide', label: 'How you decide', path: 'decide' },
-  { place: 'agent', label: 'Your agent', path: 'agent' },
-] as const
 
 const GEAR = (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -46,13 +41,16 @@ export function Header({ here, example }: {
         <a className="hd-logo" href={hrefOf('', example)}>
           <i aria-hidden="true" />kelve
         </a>
-        <nav className="hd-nav" aria-label="kelve">
-          {(loop ? LOOP_PLACES : PLACES).map((p) => (
-            <a key={p.place} href={hrefOf(p.path, example)} data-label={p.label} aria-current={here === p.place ? 'page' : undefined}>
-              {p.label}
-            </a>
-          ))}
-        </nav>
+        {/* While kelve's own model has a key, home is the one page: kelve's name leads to it. */}
+        {!loop && (
+          <nav className="hd-nav" aria-label="kelve">
+            {PLACES.map((p) => (
+              <a key={p.place} href={hrefOf(p.path, example)} data-label={p.label} aria-current={here === p.place ? 'page' : undefined}>
+                {p.label}
+              </a>
+            ))}
+          </nav>
+        )}
       </div>
       <div className="hd-r">
         <a className="hd-docs" href="https://kelve.ai/docs/" target="_blank" rel="noopener">Docs</a>
