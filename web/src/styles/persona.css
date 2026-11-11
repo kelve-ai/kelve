@@ -69,10 +69,6 @@
 .s-from { margin: 10px 0 2px; padding-left: 24px; color: var(--ev-done); white-space: pre-wrap; }
 .s-from + .s-from { margin-top: 4px; }
 .s-bad { margin: 10px 0 0; color: var(--accent-ink); }
-.s-who { display: flex; flex-wrap: wrap; gap: 0 28px; font-size: 34px; line-height: 42px; }
-.s-who button { all: unset; cursor: pointer; color: var(--sq-grey); font-weight: 600; letter-spacing: -0.02em; border-radius: 6px; }
-.s-who button[aria-current='true'] { color: var(--ink); }
-.s-who button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .s-add { all: unset; cursor: pointer; color: var(--dim); border-radius: 6px; }
 .s-add:hover, .s-go:hover, .s-ql:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .s-end { margin: 72px 0 0; }
@@ -114,7 +110,7 @@
 
 @media (max-width: 760px) {
   .s, .c2, .c1 { padding: 72px 18px 100px; }
-  .s-h, .s-q, .s-who { font-size: 28px; line-height: 36px; }
+    .s-h, .s-q { font-size: 28px; line-height: 36px; }
   .c2-row, .c2-head, .c1-pair, .c1-keys { grid-template-columns: 1fr; }
   .c1-pair { row-gap: 28px; }
   .c1-pair p { font-size: 24px; line-height: 32px; padding-left: 26px; }

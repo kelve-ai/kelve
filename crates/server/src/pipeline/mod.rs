@@ -194,7 +194,7 @@ async fn run(app: &Shared, job: jobs::Job) {
 async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
     match job.kind.as_str() {
         SWEEP => sweep(app).await,
-        crate::v2jobs::DEBRIEF => crate::agent_loop::debrief::job(app, &job.payload).await,
+        crate::v2jobs::DEBRIEF => crate::work::job(app, &job.payload).await,
         // Work an older kelve kept for skills, their checks, research,
         // explanations and your agent's look: kelve does none of it now,
         // and lets it go.
@@ -225,15 +225,6 @@ pub async fn add(
 ) -> Result<()> {
     let mut conn = app.db.acquire().await?;
     jobs::add(&mut conn, kind, key, &payload, at).await?;
-    app.wake.notify_one();
-    Ok(())
-}
-
-/// Asks for a job by a time at the latest, under a key: asking again
-/// never puts it off.
-pub async fn add_by(app: &Shared, kind: &str, key: &str, at: DateTime<Utc>) -> Result<()> {
-    let mut conn = app.db.acquire().await?;
-    jobs::add_by(&mut conn, kind, key, &json!({}), at).await?;
     app.wake.notify_one();
     Ok(())
 }

@@ -143,14 +143,6 @@ pub async fn ask(
     Ok(None)
 }
 
-/// Whether the job asked under `key` has its answer.
-pub async fn answered(app: &Shared, key: &str) -> pipeline::Result<bool> {
-    let mut conn = app.db.acquire().await?;
-    Ok(asks::by_key(&mut conn, key)
-        .await?
-        .is_some_and(|k| k.state == "answered"))
-}
-
 /// The version of a kind of job's instructions, as the agent will be given
 /// them: `debrief@1`. What's kept from an answer is kept under it, so a new
 /// version is asked again.
@@ -245,7 +237,7 @@ impl Caller {
 /// Says an agent is here: what the reader shows as connected.
 pub async fn hello(app: &Shared, caller: &Caller) -> ApiResult<()> {
     let mut conn = app.db.acquire().await?;
-    let first = asks::seen(
+    asks::seen(
         &mut conn,
         &caller.name(),
         caller.model.as_deref().map(clip_model).as_deref(),
@@ -253,9 +245,6 @@ pub async fn hello(app: &Shared, caller: &Caller) -> ApiResult<()> {
     )
     .await?;
     drop(conn);
-    if first {
-        crate::counts::count(app, "agent.connected").await;
-    }
     app.publish(ServerEvent::Agent);
     Ok(())
 }
@@ -355,7 +344,7 @@ pub async fn set_aside(app: &Shared, caller: &Caller, job: i64, why: &str) -> Ap
             "That job isn't open any more. Take the next one with next_job.",
         ));
     };
-    crate::agent_loop::set_aside(app, &row).await;
+    crate::work::set_aside(app, &row).await;
     app.publish(ServerEvent::Asks);
     Ok(())
 }
@@ -367,7 +356,7 @@ async fn job_of(app: &Shared, row: asks::Ask) -> ApiResult<Job> {
         asks::waiting(&mut conn).await?
     };
     app.publish(ServerEvent::Asks);
-    crate::agent_loop::taken(app, &row).await;
+    crate::work::taken(app, &row).await;
     let instructions = instructions(&row.kind).ok_or_else(|| {
         ApiError::internal(format!("no instructions for a job of kind {}", row.kind))
     })?;
@@ -490,9 +479,6 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
         .ok_or_else(|| {
             ApiError::conflict("That job isn't open any more. Take the next one with next_job.")
         })?;
-    if let Some(by) = row.taken_by.as_deref() {
-        app.jobs_session_heard_from(by);
-    }
     drop(conn);
     keep(
         app,
@@ -517,7 +503,7 @@ pub(crate) async fn keep(
 ) -> ApiResult<HandedIn> {
     let mut conn = app.db.acquire().await?;
     let material: Value = serde_json::from_str(&row.material).unwrap_or(Value::Null);
-    let shaped = shape(&row.kind, &material, &value, row.tries);
+    let shaped = shape(&row.kind, &material, &value);
     if let Err(why) = shaped {
         let mut put_aside = asks::wrong(&mut conn, row.id, &why).await?;
         // kelve's model was told why once already (`model::ask`): an answer
@@ -527,13 +513,8 @@ pub(crate) async fn keep(
             put_aside = true;
         }
         tracing::info!(kind = %row.kind, put_aside, "an agent's answer wasn't in the shape asked for");
-        crate::agent_loop::wrong(app, row, &why, put_aside).await;
+        crate::work::wrong(app, row, &why, put_aside).await;
         drop(conn);
-        // Drawings turned away for good say why to the person who asked.
-        if put_aside && row.kind == kelve_core::instructions::DRAW {
-            let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
-            crate::your_agent::didnt_fit(app, &payload, &value).await;
-        }
         if put_aside && row.kind == kelve_core::instructions::EXPAND {
             let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
             crate::expand::put_aside(app, &payload).await;
@@ -552,7 +533,6 @@ pub(crate) async fn keep(
     )
     .await?;
     drop(conn);
-    crate::counts::count(app, "jobs.done").await;
     app.wake.notify_one();
     app.publish(ServerEvent::Asks);
     Ok(HandedIn::Yes)
@@ -560,18 +540,11 @@ pub(crate) async fn keep(
 
 /// Whether an answer is in the shape its kind of job asks for: why not,
 /// in a sentence the agent can act on.
-pub(crate) fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), String> {
+pub(crate) fn shape(kind: &str, material: &Value, value: &Value) -> Result<(), String> {
     if !value.is_object() {
         return Err("The answer must be one JSON object, in the shape the job gives.".into());
     }
     match kind {
-        DEBRIEF => crate::agent_loop::debrief::shape(material, value, tries),
-        RESEARCH => crate::agent_loop::research::shape(value),
-        EXPLAIN => crate::agent_loop::explain::shape(value),
-        LEARN => crate::agent_loop::learn::shape(material, value),
-        kelve_core::instructions::SIGNAL => crate::skill_checks::shape(kind, value),
-        kelve_core::instructions::DRAW => crate::your_agent::shape(value, tries),
-        kelve_core::instructions::QUESTION => crate::under_part::shape(material, value),
         kelve_core::instructions::ACCOUNT => crate::decisions::account_shape(value),
         kelve_core::instructions::DECISIONS => crate::decisions::shape(material, value),
         kelve_core::instructions::QUESTIONS_FROM_LOG => {

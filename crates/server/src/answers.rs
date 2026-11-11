@@ -124,7 +124,7 @@ pub async fn expand_waiting(app: &Shared) -> ApiResult<usize> {
 
 /// The pipeline job kept as an answer is: passes what waits on.
 pub async fn job(app: &Shared) -> pipeline::Result<Then> {
-    expand_waiting(app).await.map_err(crate::agent_loop::fail)?;
+    expand_waiting(app).await.map_err(crate::work::fail)?;
     Ok(Then::Done)
 }
 
@@ -170,7 +170,7 @@ async fn answer_in(app: &Shared, a: &Answer) -> ApiResult<AnswerIn> {
         .cloned()
         .collect();
     let shown = if its_own.is_empty() { handed } else { its_own };
-    let (change, _) = crate::agent_loop::debrief::fit_change(&shown, CHANGE);
+    let (change, _) = crate::work::fit_change(&shown, CHANGE);
     let (commands, tools) = match a.work.handover {
         Some(id) => ran(app, id).await,
         None => (Vec::new(), Vec::new()),

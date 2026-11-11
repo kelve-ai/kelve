@@ -7,7 +7,6 @@ use ts_rs::TS;
 
 use crate::character::{Character, Look, Move, Part, Slot};
 use crate::debrief::{Followed, Origin};
-use crate::due::DebriefsWhen;
 use crate::skills::{SectionKind, SkillKind, WorkKind};
 use crate::time::Timestamp;
 
@@ -57,24 +56,18 @@ pub struct NewerKelve {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Settings {
-    /// Whether kelve sends its hosted service a count of how it was used,
-    /// once a week: numbers only. Off until the person turns it on.
-    pub share_counts: bool,
-    /// What turned counts off where kelve runs, whatever was chosen:
-    /// `DO_NOT_TRACK` or `KELVE_TELEMETRY`. None when nothing did.
-    pub counts_off: Option<String>,
     /// The coding agent the person uses: named in what kelve says, and in
     /// the line that connects it.
     pub agent: AgentKind,
-    /// How large code is drawn, and prose: debriefs and skills.
+    /// How large code is drawn, and prose.
     pub code_size: Size,
     pub text_size: Size,
     /// Which parts of code have colours of their own.
     pub highlighting: Highlighting,
-    /// The hints the person has seen, each shown once: `hook`, `met`.
+    /// The hints the person has seen, each shown once: `hook`.
     pub hints: Vec<String>,
-    /// Whether the agent's settings have kelve's hook, which gives it the
-    /// person's skills as it works.
+    /// Whether the agent's settings have kelve's hook, which keeps a log of
+    /// its sessions and gives it the person's rules.
     pub hook: bool,
     /// The other agents whose settings have kelve's hook, as people name
     /// them: "Codex".
@@ -127,8 +120,6 @@ pub enum AgentKind {
 #[ts(export)]
 pub struct SettingsIn {
     #[ts(optional)]
-    pub share_counts: Option<bool>,
-    #[ts(optional)]
     pub agent: Option<AgentKind>,
     #[ts(optional)]
     pub code_size: Option<Size>,
@@ -142,38 +133,6 @@ pub struct SettingsIn {
     /// Add kelve's hook to Claude Code's settings, or take it out.
     #[ts(optional)]
     pub hook: Option<bool>,
-}
-
-// ---------------------------------------------------------------- counts
-
-/// The weekly count of how kelve was used: this week's so far, exactly as
-/// it would go, and the ones sent.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct CountsView {
-    /// This week's count so far, as the JSON that would be sent.
-    pub this_week: String,
-    /// The counts sent, newest first.
-    pub sent: Vec<CountSent>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct CountSent {
-    /// The Monday the week began.
-    pub week: String,
-    /// Exactly what was sent.
-    pub report: String,
-}
-
-/// Where to send the browser to sign in to kelve's hosted service.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct HostedSignIn {
-    pub address: String,
 }
 
 // ---------------------------------------------------------------- events
@@ -1852,52 +1811,20 @@ pub struct ConnectedAgent {
     pub name: String,
 }
 
-/// Settings for the person's agent, and for skill checks.
+/// Settings for the agents connected, and for comparing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AgentSettings {
     pub connected: Vec<ConnectedAgent>,
-    /// How often a debrief comes.
-    pub debriefs: DebriefsWhen,
-    /// Whether the person's skills go in each agent's own skills folder too.
-    pub skills_folder: bool,
-    pub checks: ChecksWhen,
-    /// How many check runs a week, at most.
-    pub checks_a_week: u32,
-    /// How many ran this week so far.
-    pub checks_this_week: u32,
-    /// Whether kelve keeps a token from `claude setup-token`, sealed, for
-    /// checks that run apart from the person's own set-up, in a temporary
-    /// home, which it uses for nothing else.
-    pub check_token: bool,
-    /// The agent kelve starts for skill check runs, each inside its own
+    /// The agent kelve starts for a comparison's runs, each inside its own
     /// sandbox, as people name it ("Claude Code"): the person said yes at
     /// setup, or turned it on here. None when they haven't, or turned it
-    /// off: then checks don't run.
+    /// off: then comparisons don't run.
     pub check_runs: Option<String>,
     /// Why kelve can't start that agent's runs where it runs, when it
     /// can't: its sandbox doesn't run on this system.
     pub check_runs_cant: Option<String>,
-    /// What checks wait for the person to do before their runs can start,
-    /// when they do: sign that agent's command line in.
-    pub check_needs: Option<CheckNeeds>,
-    /// The model check runs use, of `check_models`, by its value.
-    pub check_model: String,
-    /// The models to check with, for the agent kelve starts: its own that
-    /// kelve knows, the one checks use unless the person chooses first, and
-    /// last the model the agent uses itself. Empty with no agent to start.
-    pub check_models: Vec<CheckModel>,
-}
-
-/// A model to check with, as the setting offers it: its value, a model's
-/// ID or `own` for the model the agent uses, and as people name it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct CheckModel {
-    pub value: String,
-    pub label: String,
 }
 
 /// A change to those settings: only what's given changes.
@@ -1905,24 +1832,9 @@ pub struct CheckModel {
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct AgentSettingsIn {
-    #[ts(optional)]
-    pub debriefs: Option<DebriefsWhen>,
-    #[ts(optional)]
-    pub skills_folder: Option<bool>,
-    #[ts(optional)]
-    pub checks: Option<ChecksWhen>,
-    #[ts(optional)]
-    pub checks_a_week: Option<u32>,
-    /// A token from `claude setup-token` for check runs, kept sealed; empty
-    /// forgets the one kept.
-    #[ts(optional)]
-    pub check_token: Option<String>,
-    /// Let kelve start the person's agent for skill check runs, or stop it.
+    /// Let kelve start the person's agent for comparisons' runs, or stop it.
     #[ts(optional)]
     pub check_runs: Option<bool>,
-    /// The model check runs use, by its value in `check_models`.
-    #[ts(optional)]
-    pub check_model: Option<String>,
     /// Take kelve's hook out of this agent's settings, by kelve's name for it.
     #[ts(optional)]
     pub disconnect: Option<String>,

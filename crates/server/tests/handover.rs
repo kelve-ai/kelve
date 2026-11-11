@@ -1,8 +1,8 @@
 //! What the agent handed over, and what the person changed in it after: as
 //! the agent shows its work in kelve, the change is kept as kelve read it;
-//! when it commits later, what the person changed in the files handed over
-//! is kept as evidence for their skills, and what the agent changed itself
-//! isn't. And what the person says to the agent is kept, short.
+//! when it commits later, the commit is what the person kept of the work,
+//! for comparing, moved on only when they changed its files themselves, not
+//! when the agent did. And what the person says to the agent is kept, short.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -213,43 +213,21 @@ async fn what_the_person_changed_after_handover_is_kept_and_the_agents_own_edits
     };
     at(&app, commit).await;
 
-    let (edits, h) = {
+    let h = {
         let mut conn = app.db.acquire().await.unwrap();
-        (
-            kelve_store::candidates::edits_after(&mut conn, handover.id)
-                .await
-                .unwrap(),
-            kelve_store::handovers::get(&mut conn, handover.id)
-                .await
-                .unwrap()
-                .unwrap(),
-        )
+        kelve_store::handovers::get(&mut conn, handover.id)
+            .await
+            .unwrap()
+            .unwrap()
     };
     assert!(h.compared_at.is_some());
-    let paths: Vec<&str> = edits.iter().map(|e| e.path.as_str()).collect();
-    assert_eq!(
-        paths,
-        vec!["src/retry.rs"],
-        "the agent's own edit isn't the person's"
-    );
-    assert!(
-        edits[0].text.contains("-    tries < 5"),
-        "{}",
-        edits[0].text
-    );
-    assert!(
-        edits[0].text.contains("+    tries < 3"),
-        "{}",
-        edits[0].text
-    );
-    assert_eq!(edits[0].session, "s");
-    assert_eq!(edits[0].kind, "edit");
+    // The person changed the work's own file: what they kept moved on.
+    assert!(kept_moved(&app, handover.id, &dir).await);
 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A repository with work handed over, and what's kept as the person's edits
-/// so far, for the tests below.
+/// A repository with work handed over, for the tests below.
 async fn handed_over() -> (std::path::PathBuf, Shared, i64) {
     let dir = common::folder(&[
         ("src/lib.rs", "pub fn a() {}\n"),
@@ -284,14 +262,26 @@ async fn handed_over() -> (std::path::PathBuf, Shared, i64) {
     (dir, app, handover)
 }
 
-async fn edits(app: &Shared, handover: i64) -> Vec<String> {
+/// Whether what the person kept of the work moved on to what's checked out
+/// now: it does only when they changed the work's own files themselves.
+async fn kept_moved(app: &Shared, handover: i64, dir: &Path) -> bool {
+    let head = String::from_utf8(
+        std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(dir)
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
     let mut conn = app.db.acquire().await.unwrap();
-    kelve_store::candidates::edits_after(&mut conn, handover)
+    let kept: Option<String> = sqlx::query_scalar("select kept from past_tasks where handover = ?")
+        .bind(handover)
+        .fetch_optional(&mut *conn)
         .await
         .unwrap()
-        .into_iter()
-        .map(|e| e.path)
-        .collect()
+        .flatten();
+    kept.as_deref() == Some(head.trim())
 }
 
 /// A moment in session `s`, in `dir`.
@@ -329,7 +319,7 @@ async fn what_an_agent_writes_and_commits_in_one_command_is_never_the_persons() 
         ),
     )
     .await;
-    assert_eq!(edits(&app, handover).await, Vec::<String>::new());
+    assert!(!kept_moved(&app, handover, &dir).await);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -344,7 +334,7 @@ async fn what_the_person_changed_before_the_agent_committed_is_still_theirs() {
     std::fs::write(dir.join("src/b.rs"), "pub fn b() { its_own(); }\n").unwrap();
     git(&dir, &["commit", "-qam", "Both"]);
     at(&app, seen("ran", &dir, Some("git commit -qam Both"))).await;
-    assert_eq!(edits(&app, handover).await, vec!["src/lib.rs".to_string()]);
+    assert!(kept_moved(&app, handover, &dir).await);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -357,7 +347,7 @@ async fn what_the_person_commits_in_their_own_terminal_is_theirs() {
     // Seen as the person next writes to their agent, or as the agent runs
     // something that isn't a commit, that wrote nothing.
     at(&app, seen("prompt", &dir, None)).await;
-    assert_eq!(edits(&app, handover).await, vec!["src/lib.rs".to_string()]);
+    assert!(kept_moved(&app, handover, &dir).await);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -373,13 +363,13 @@ async fn an_agents_merge_of_work_done_elsewhere_is_never_the_persons() {
     git(&dir, &["merge", "-q", "--no-ff", "--no-edit", "stream"]);
     a_moment().await;
     at(&app, seen("prompt", &dir, None)).await;
-    assert!(edits(&app, handover).await.is_empty());
+    assert!(!kept_moved(&app, handover, &dir).await);
     // What the person then commits on the line they work on is still theirs.
     std::fs::write(dir.join("src/lib.rs"), "pub fn a() { theirs(); }\n").unwrap();
     git(&dir, &["commit", "-qam", "Mine"]);
     a_moment().await;
     at(&app, seen("prompt", &dir, None)).await;
-    assert_eq!(edits(&app, handover).await, vec!["src/lib.rs".to_string()]);
+    assert!(kept_moved(&app, handover, &dir).await);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -391,7 +381,7 @@ async fn a_push_of_what_was_compared_keeps_nothing_twice() {
     a_moment().await;
     at(&app, seen("prompt", &dir, None)).await;
     at(&app, seen("ran", &dir, Some("git push origin work"))).await;
-    assert_eq!(edits(&app, handover).await, vec!["src/lib.rs".to_string()]);
+    assert!(kept_moved(&app, handover, &dir).await);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

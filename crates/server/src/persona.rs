@@ -43,7 +43,7 @@ pub async fn keep(app: &Shared, persona: Option<i64>, records: &[Record]) -> Api
 /// The active records of the person's personas that are on, that could
 /// apply to work in `cwd`'s repository.
 pub async fn active(app: &Shared, cwd: &str) -> ApiResult<Vec<Record>> {
-    let root = crate::agent_loop::repo_of(cwd).await;
+    let root = crate::work::repo_of(cwd).await;
     let mut conn = app.db.acquire().await?;
     Ok(store::live(&mut conn)
         .await?
@@ -79,7 +79,7 @@ pub async fn at_moment(
         return Ok(String::new());
     }
     let starts = agent.is_some_and(|a| a.on_start().is_some());
-    let root = crate::agent_loop::repo_of(&m.cwd).await;
+    let root = crate::work::repo_of(&m.cwd).await;
     let mut conn = app.db.acquire().await?;
     if when == Some(When::Compacted) {
         store::compacted(&mut conn, session).await?;

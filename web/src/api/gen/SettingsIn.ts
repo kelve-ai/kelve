@@ -6,7 +6,7 @@ import type { Size } from "./Size";
 /**
  * A change to your settings: only what's given changes.
  */
-export type SettingsIn = { shareCounts?: boolean, agent?: AgentKind, codeSize?: Size, textSize?: Size, highlighting?: Highlighting, 
+export type SettingsIn = { agent?: AgentKind, codeSize?: Size, textSize?: Size, highlighting?: Highlighting, 
 /**
  * A hint the person has now seen.
  */

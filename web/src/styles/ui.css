@@ -45,16 +45,6 @@
 .well.words .what::before { content: none; }
 .well .raised { flex: none; }
 
-/* The one mark: a small square. Red is new in
-   this change, grey isn't; filled is read; black on a line, a first
-   principle. */
-/* Filled while it waits for you, hollow once read (Nathan, 29 October). */
-.sq { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 1.5px; background: var(--sq-grey); box-shadow: inset 0 0 0 1.5px var(--sq-grey); }
-.sq.new { background: var(--red); box-shadow: inset 0 0 0 1.5px var(--red); }
-.sq.read, .sq.new.read { background: none; }
-.sq.small { width: 6px; height: 6px; border-radius: 1px; }
-.sq.big { width: 11px; height: 11px; border-radius: 2px; }
-
 /* kelve's square, saying where something stands. */
 .lsq { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 2.5px; box-shadow: inset 0 0 0 1.5px var(--dim); }
 /* Your agent's work is a dial, in ink: never red, which only ever means new. */
@@ -63,8 +53,3 @@
 .lsq.done { background: var(--ink); }
 .lsq.ready { box-shadow: none; background: var(--ink); }
 .lsq.dash { width: 9px; height: 1.5px; border-radius: 0; box-shadow: none; background: var(--mute); }
-
-/* What's asked of your agent while nothing is doing kelve's jobs: a plain line, then the command with Copy. */
-.jobs-now { display: block; }
-.jobs-now + .jobs-now { margin-top: 4px; }
-.jobs-now .js-copy { margin-left: 4px; }

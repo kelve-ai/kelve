@@ -3,8 +3,8 @@
 //! (`handover::on_commit`), and commits the person makes in their own
 //! terminal, or anywhere else, seen lazily, the next time kelve hears
 //! from the agent or the person, all by comparing what's checked out with
-//! the latest handover. What they changed is kept as evidence and learned from,
-//! and the commit is what they kept of the work, for checks. Only the
+//! the latest handover. The commit is what they kept of the work, for
+//! comparing, moved on only when they changed the work's own files. Only the
 //! person's own edits count: a commit another agent session made, as its
 //! hook saw it, or made while another was working in that repository, from
 //! any of its worktrees, is an agent's, and so is a file any agent's hook
@@ -19,11 +19,10 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use kelve_engine::git::Which;
-use kelve_store::candidates::NewEvidence;
-use kelve_store::{agent_loop as store, candidates, handovers};
+use kelve_store::{agent_loop as store, handovers};
 
 use crate::error::{ApiError, ApiResult};
-use crate::handover::{Edited, as_diff, edited_after};
+use crate::handover::{Edited, edited_after};
 use crate::state::Shared;
 
 /// How long after a handover a commit is compared with it.
@@ -205,41 +204,17 @@ async fn compare(
                 && !crate::handover::written_since(root, &e.path, written_from)
         })
         .collect();
-    let mut ids = Vec::with_capacity(edits.len());
-    {
-        let mut conn = app.db.acquire().await?;
-        for e in &edits {
-            ids.push(
-                candidates::add_evidence(
-                    &mut conn,
-                    &NewEvidence {
-                        kind: "edit",
-                        session: &h.session,
-                        root: &h.root,
-                        handover: Some(h.id),
-                        path: &e.path,
-                        text: &as_diff(e),
-                        ..Default::default()
-                    },
-                )
-                .await?,
-            );
-        }
-    }
-    compared(app, h.id, head, &ids).await?;
+    compared(app, h.id, head, !edits.is_empty()).await?;
     Ok(edits.len())
 }
 
 /// A commit was compared with a handover: it's what the person kept of the
-/// work, for comparing, and the same commit isn't compared again. What they
-/// changed is kept as evidence; kelve no longer learns skills from it.
-pub async fn compared(app: &Shared, handover: i64, head: &str, edits: &[i64]) -> ApiResult<()> {
+/// work, for comparing, moved on only when they changed the work's own files
+/// in it (`edited`), and the same commit isn't compared again.
+pub async fn compared(app: &Shared, handover: i64, head: &str, edited: bool) -> ApiResult<()> {
     let mut conn = app.db.acquire().await?;
     store::compared_head(&mut conn, handover, head).await?;
-    store::kept_at(&mut conn, handover, head, !edits.is_empty()).await?;
-    for id in edits {
-        store::unlearn(&mut conn, *id).await?;
-    }
+    store::kept_at(&mut conn, handover, head, edited).await?;
     Ok(())
 }
 

@@ -205,15 +205,9 @@ async fn with_no_persona_on_the_hook_gives_nothing_and_with_one_its_records() {
     let dir = repo();
     let w = dir.display().to_string();
     let app = common::kelve(None).await;
-    kelve_server::skills_home::write(
-        &app.config.skills_dir,
-        "everywhere",
-        "---\nname: everywhere\ndescription: Use always.\n---\n\n# Everywhere\n\n## How you like it\n\n### Plain words\nShort sentences.\n",
-    )
-    .unwrap();
     let prompt =
         |session: &str, text: &str| json!({ "session_id": session, "cwd": w, "prompt": text });
-    // No persona: nothing at all, at any moment, though a skill is on disk.
+    // No persona: nothing at all, at any moment.
     assert_eq!(
         hook(
             &app,
@@ -259,8 +253,6 @@ async fn with_no_persona_on_the_hook_gives_nothing_and_with_one_its_records() {
         "",
         "no skill for Rust either"
     );
-    // The skill is untouched on disk.
-    assert!(app.config.skills_dir.join("everywhere/SKILL.md").is_file());
     // Everything else carries on: the session log, and the correction
     // counted against the record it says again.
     let edit = json!({ "session_id": "b", "cwd": w, "tool_name": "Edit",

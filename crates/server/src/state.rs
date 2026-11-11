@@ -21,12 +21,6 @@ pub struct App {
     pub db: Pool,
     /// For calls out.
     pub http: reqwest::Client,
-    /// kelve's hosted service, version 1 of its API, unless the install
-    /// has none: only the weekly counts go to it, when the person says yes
-    /// (`counts`).
-    pub graph: Option<kelve_graph_api::client::Client>,
-    /// kelve.ai from the app: a sign-in to it under way.
-    pub hosted: crate::hosted::Hosted,
     /// The secret kelve shares with its command line.
     pub secret: String,
     settings: RwLock<Arc<Settings>>,
@@ -44,10 +38,6 @@ pub struct App {
     working: std::sync::atomic::AtomicUsize,
     /// When a tab last said it's open, and what's handed over for one to show.
     tabs: std::sync::Mutex<Tabs>,
-    /// kelve's jobs session, as `kelve wait` keeps it up: one at a time.
-    jobs: std::sync::Mutex<Jobs>,
-    /// The repositories read for exploring the code beside a debrief.
-    pub code: crate::code::Indexes,
     /// The check runs kelve has going (`check_runner`).
     pub runner: crate::check_runner::Runner,
     /// The environment those runs start with: the person's own, as their
@@ -55,52 +45,6 @@ pub struct App {
     pub run_env: crate::run_env::Kept,
     /// kelve's own model: what wakes its worker, and what last stopped it.
     pub model: crate::model::Kept,
-}
-
-/// How long after kelve last heard from its jobs session it's taken to be
-/// doing kelve's jobs still: ten minutes. `kelve wait` asks every two
-/// seconds, and ends within minutes to be run again; between, the session
-/// does a job, which it may hold ten minutes without a word
-/// (`asks::LEASE_MS`), calling kelve as it takes it and as it hands it in.
-pub const JOBS_SESSION_GONE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
-
-/// kelve's jobs session: the one session the person started to do kelve's
-/// jobs, as `kelve wait` named it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JobsSession {
-    /// Who it is, from the agent and its session or folder: the same each
-    /// time it runs `kelve wait`.
-    pub key: String,
-    pub agent: String,
-    pub model: Option<String>,
-    /// The folder it runs in.
-    pub folder: String,
-    /// When it started, and when kelve last heard from it, in ms since 1970.
-    pub since: i64,
-    pub seen_at: i64,
-    /// Its session of kelve's tools, once it took a job saying it's doing
-    /// them as they come: its later calls are its own too.
-    pub tools: Option<String>,
-}
-
-/// The jobs session, and the one before it, when a newer took its place:
-/// that one is told to stop.
-#[derive(Debug, Default)]
-struct Jobs {
-    session: Option<JobsSession>,
-    seen: Option<std::time::Instant>,
-    replaced: Option<String>,
-    /// The day kelve last had a working session tell the person how to
-    /// start one, when none was.
-    told_how: Option<chrono::NaiveDate>,
-}
-
-impl Jobs {
-    fn active(&self) -> Option<&JobsSession> {
-        self.session
-            .as_ref()
-            .filter(|_| self.seen.is_some_and(|at| at.elapsed() < JOBS_SESSION_GONE))
-    }
 }
 
 /// The tabs kelve has open in the person's browser, as far as it can tell. A
@@ -157,20 +101,11 @@ impl App {
             ))
             .build()
             .map_err(|e| crate::ServeError::Start(e.to_string()))?;
-        let graph = match config.endpoints.graph.as_str() {
-            "" => None,
-            url => Some(
-                kelve_graph_api::client::Client::new(url, None)
-                    .map_err(|e| crate::ServeError::Start(e.to_string()))?,
-            ),
-        };
         let (events, _) = broadcast::channel(256);
         Ok(Arc::new(App {
             config,
             db,
             http,
-            graph,
-            hosted: crate::hosted::Hosted::default(),
             secret,
             settings: RwLock::new(Arc::new(settings)),
             changing_settings: tokio::sync::Mutex::new(()),
@@ -180,128 +115,10 @@ impl App {
             hand_off: OnceLock::new(),
             working: std::sync::atomic::AtomicUsize::new(0),
             tabs: std::sync::Mutex::default(),
-            jobs: std::sync::Mutex::default(),
-            code: crate::code::Indexes::default(),
             runner: crate::check_runner::Runner::default(),
             run_env: crate::run_env::Kept::default(),
             model: crate::model::Kept::default(),
         }))
-    }
-
-    /// A session's `kelve wait` asked whether any of kelve's jobs wait: it's
-    /// kelve's jobs session now, the newest taking the place of any before
-    /// it, unless it's the one a newer took the place of, which is told
-    /// another is (false). A page that's open hears when one comes.
-    pub fn jobs_session_seen(&self, who: JobsSession) -> bool {
-        let (came, mine) = {
-            let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
-            let active = jobs.active().cloned();
-            match active {
-                Some(now) if now.key == who.key => {
-                    // The name it gave, unless it gave none this time.
-                    let agent = if who.agent == "agent" {
-                        now.agent.clone()
-                    } else {
-                        who.agent.clone()
-                    };
-                    jobs.session = Some(JobsSession {
-                        agent,
-                        model: who.model.or(now.model),
-                        seen_at: who.seen_at,
-                        tools: now.tools.clone(),
-                        ..now
-                    });
-                    jobs.seen = Some(std::time::Instant::now());
-                    (false, true)
-                }
-                Some(_) if jobs.replaced.as_deref() == Some(who.key.as_str()) => (false, false),
-                active => {
-                    jobs.replaced = active.map(|a| a.key);
-                    // The same session back after a quiet spell keeps its name.
-                    let mut who = who;
-                    if who.agent == "agent"
-                        && let Some(was) = jobs.session.as_ref().filter(|s| s.key == who.key)
-                    {
-                        who.agent = was.agent.clone();
-                    }
-                    jobs.session = Some(who);
-                    jobs.seen = Some(std::time::Instant::now());
-                    (true, true)
-                }
-            }
-        };
-        if came {
-            self.publish(ServerEvent::Agent);
-        }
-        mine
-    }
-
-    /// kelve heard from its jobs session as it took or handed in a job,
-    /// through its session of kelve's tools, when it says.
-    pub fn jobs_session_heard(&self, tools: Option<&str>) {
-        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
-        if jobs.active().is_some() {
-            jobs.seen = Some(std::time::Instant::now());
-            if let Some(s) = jobs.session.as_mut() {
-                s.seen_at = kelve_store::now();
-                if let Some(t) = tools {
-                    s.tools = Some(t.to_string());
-                }
-            }
-        }
-    }
-
-    /// kelve heard from the session `key` names, through a job it holds: it
-    /// said how far it's got, or handed it in. When that's the jobs
-    /// session, it's doing kelve's jobs still, even after a quiet spell.
-    pub fn jobs_session_heard_from(&self, key: &str) {
-        let came = {
-            let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
-            let was = jobs.active().is_some();
-            match jobs.session.as_mut() {
-                Some(s) if s.key == key => {
-                    s.seen_at = kelve_store::now();
-                    jobs.seen = Some(std::time::Instant::now());
-                    !was
-                }
-                _ => false,
-            }
-        };
-        if came {
-            self.publish(ServerEvent::Agent);
-        }
-    }
-
-    /// kelve's jobs session, when one is doing kelve's jobs now: heard from
-    /// in the last ten minutes.
-    pub fn jobs_session(&self) -> Option<JobsSession> {
-        let jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
-        jobs.active().cloned()
-    }
-
-    /// The latest jobs session, active or not, since kelve started.
-    pub fn jobs_session_latest(&self) -> Option<JobsSession> {
-        self.jobs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .session
-            .clone()
-    }
-
-    /// Whether a jobs session is doing kelve's jobs now.
-    pub fn jobs_session_here(&self) -> bool {
-        self.jobs_session().is_some()
-    }
-
-    /// Whether to have a working session tell the person how to start a
-    /// jobs session: once a day, and only while none is.
-    pub fn tell_how_to_start_jobs(&self, today: chrono::NaiveDate) -> bool {
-        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
-        if jobs.active().is_some() || jobs.told_how == Some(today) {
-            return false;
-        }
-        jobs.told_how = Some(today);
-        true
     }
 
     /// Sets where sign-in links go, once.
@@ -454,11 +271,8 @@ async fn load_settings(db: &Pool) -> Result<Settings, kelve_store::Error> {
     if value.as_object().is_some_and(serde_json::Map::is_empty) {
         return Ok(Settings::default());
     }
-    let mut settings: Settings = serde_json::from_value(value).unwrap_or_else(|e| {
+    Ok(serde_json::from_value(value).unwrap_or_else(|e| {
         tracing::error!(error = %e, "the saved settings don't read, so kelve starts without them");
         Settings::default()
-    });
-    // Checks kept as waiting for a yes run unasked now.
-    settings.checks = settings.checks.now();
-    Ok(settings)
+    }))
 }

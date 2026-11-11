@@ -251,29 +251,10 @@ button { font: inherit; color: inherit; }
 /* Blocks. */
 .code { margin: 6px 0 26px; font: 400 14px/25px var(--mono); color: var(--code); white-space: pre-wrap; overflow-wrap: anywhere; }
 .code .file { font-family: var(--sans); font-size: 13px; line-height: 20px; color: var(--faint); margin: 0 0 8px; white-space: normal; }
-.code .ln { display: grid; grid-template-columns: 34px minmax(0, 1fr); }
-.code .ln.plain { grid-template-columns: minmax(0, 1fr); padding-left: 18px; }
 .code .n { color: var(--placeholder); text-align: right; padding-right: 14px; }
 .code .dim { color: var(--dim); }
 /* Prose kelve quotes: what you asked, what your agent said. */
 .code.prose { font: 400 15px/25px var(--sans); color: var(--ink-2); white-space: pre-wrap; border-left: 2px solid var(--hair-2); padding-left: 16px; }
-.code.prose .ln.plain { padding-left: 0; }
-/* Code, coloured by language (highlight.js's classes). */
-.code .hljs-keyword, .code .hljs-selector-tag, .code .hljs-built_in.hljs-keyword, .code .hljs-literal, .code .hljs-doctag { color: var(--c-keyword); }
-.code .hljs-string, .code .hljs-regexp, .code .hljs-addition, .code .hljs-symbol, .code .hljs-template-variable { color: var(--c-string); }
-.code .hljs-number, .code .hljs-variable.constant_, .code .hljs-bullet { color: var(--c-number); }
-.code .hljs-title, .code .hljs-section, .code .hljs-function .hljs-title { color: var(--c-title); }
-.code .hljs-type, .code .hljs-built_in, .code .hljs-class .hljs-title, .code .hljs-title.class_ { color: var(--c-type); }
-.code .hljs-attr, .code .hljs-attribute, .code .hljs-property, .code .hljs-variable, .code .hljs-params, .code .hljs-name, .code .hljs-selector-class, .code .hljs-selector-id, .code .hljs-selector-attr, .code .hljs-selector-pseudo { color: var(--c-attr); }
-/* Markdown's links and code, an HTML tag's brackets, escapes and operators. */
-.code .hljs-link, .code .hljs-code, .code .hljs-char.escape_, .code .hljs-template-tag { color: var(--c-string); }
-.code .hljs-tag, .code .hljs-operator { color: var(--hl-punct); }
-.code .hljs-comment, .code .hljs-quote { color: var(--c-aside); font-style: italic; }
-/* Punctuation is coloured in full highlighting only, as in a file. */
-.code .hljs-meta, .code .hljs-punctuation, .code .hljs-subst { color: var(--hl-punct); }
-.code .hljs-deletion { color: var(--soft); text-decoration: line-through; text-decoration-color: var(--quiet); }
-.code .hljs-emphasis { font-style: italic; }
-.code .hljs-strong { font-weight: 600; }
 .squares { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px 6px; margin: 0 0 22px; }
 .squares i { width: 9px; height: 9px; border-radius: 2px; margin-top: 10px; }
 .table { display: grid; gap: 0 28px; margin: 4px 0 26px; font-size: 15px; line-height: 24px; color: var(--text); }

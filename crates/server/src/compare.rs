@@ -62,13 +62,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::agent::{self, Ask, Priority, Resume};
-use crate::agent_loop::debrief::{changed_of, fit_change};
 use crate::check_runner::{self, Ready};
 use crate::check_runs;
 use crate::error::{ApiError, ApiResult};
 use crate::pipeline::{self, Failed, Then};
 use crate::state::Shared;
 use crate::v2jobs;
+use crate::work::{changed_of, fit_change};
 
 // ---------------------------------------------------------------- what's said
 
@@ -249,7 +249,7 @@ pub async fn eligible(app: &Shared) -> ApiResult<Vec<Eligible>> {
     if live.is_empty() {
         return Ok(Vec::new());
     }
-    if let Err(e) = crate::skill_checks::from_history(app).await {
+    if let Err(e) = crate::past::from_history(app).await {
         tracing::info!(error = %e.message, "couldn't read recent commits as past tasks");
     }
     let mut conn = app.db.acquire().await?;
@@ -876,7 +876,7 @@ async fn run(app: &Shared, c: &Comparison) -> pipeline::Result<()> {
             }
         }
         app.runner.done(runner_key(id));
-        crate::skill_checks::sweep(&app).await;
+        crate::past::sweep(&app).await;
         app.publish(ServerEvent::Comparisons);
     });
     Ok(())
