@@ -128,7 +128,12 @@ pub enum Error {
     /// Today's use has reached the person's limit.
     OverLimit,
     /// The answer didn't fit, twice: why, and the last answer.
-    Shape { why: String, value: Value },
+    Shape {
+        why: String,
+        value: Value,
+        tokens_in: i64,
+        tokens_out: i64,
+    },
     /// Anything else, in a full sentence that says what to do.
     Stopped(String),
 }
@@ -482,7 +487,12 @@ pub async fn ask(app: &Shared, job: Job) -> Result<Answer, Error> {
         let (why, value) = checked;
         tracing::info!(kind = %job.kind, again = retry.is_none(), "kelve's model's answer didn't fit");
         if retry.is_some() {
-            return Err(Error::Shape { why, value });
+            return Err(Error::Shape {
+                why,
+                value,
+                tokens_in,
+                tokens_out,
+            });
         }
         retry = Some(why);
     }
@@ -692,6 +702,12 @@ pub fn start(app: &Shared) {
     tokio::spawn(async move {
         if let Err(e) = mark_own(&app, OWN).await {
             tracing::warn!(error = %e.message, "couldn't keep the kinds of job kelve's model does");
+        }
+        // A few at once, so a hand-over's pieces are answered side by side;
+        // a provider that limits the key says so, and each waits its turn.
+        for _ in 1..worker::SIDE_BY_SIDE {
+            let app = app.clone();
+            tokio::spawn(async move { worker::work(&app).await });
         }
         worker::work(&app).await;
     });

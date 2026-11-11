@@ -2591,6 +2591,23 @@ pub struct LogView {
     pub mismatches: Vec<String>,
     /// How many questions are waiting from this work.
     pub questions: u32,
+    /// When the work was too long to look for decisions in all of it, the
+    /// sentence that says its oldest requests are laid out as stages only.
+    pub stages_only: Option<String>,
+    /// What kelve's model took to find this log and write its questions.
+    pub tokens: LogTokens,
+}
+
+/// Tokens kelve's model took, in and out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogTokens {
+    #[serde(rename = "in")]
+    #[ts(type = "number")]
+    pub tokens_in: i64,
+    #[serde(rename = "out")]
+    #[ts(type = "number")]
+    pub tokens_out: i64,
 }
 
 /// How a decision log stands.
@@ -2611,9 +2628,13 @@ pub enum LogState {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LogRequest {
-    /// What they asked; None for what came before their first request in
-    /// the trace, or for decisions from the agent's account alone.
+    /// What they asked, whole, with the agent's harness markup taken out
+    /// and "(pasted text)" where they pasted something in; None for what
+    /// came before their first request in the trace, or for decisions from
+    /// the agent's account alone.
     pub said: Option<String>,
+    /// Its first sentence or two, at most about 200 characters.
+    pub said_short: Option<String>,
     pub at: Option<Timestamp>,
     pub steps: Vec<LogStep>,
 }
@@ -2640,6 +2661,9 @@ pub struct LogStage {
     /// Its tool calls and how many failed, counted by kelve from the trace.
     pub calls: u32,
     pub failed: u32,
+    /// The subagent whose work it was, in a few words; None for the
+    /// session's own.
+    pub by: Option<String>,
 }
 
 /// One decision, with all its detail.
@@ -2680,6 +2704,12 @@ pub struct LogDecision {
     pub from_record: Option<i64>,
     /// The person's call on it.
     pub call: Option<LogCall>,
+    /// The subagent that made it, in a few words; None for the session's
+    /// own. Its `after` is the decision that started the subagent.
+    pub by: Option<String>,
+    /// What it did, up to five plain steps built from the events it cites:
+    /// "Ran `cargo test --all`", "Edited `src/lib.rs`", "Read 3 files".
+    pub did: Vec<crate::decisions::Did>,
 }
 
 /// Something the agent had seen before deciding.
@@ -2735,8 +2765,9 @@ pub struct LogQuestions {
 pub struct LogQuestion {
     pub question: String,
     pub worth: crate::decisions::Worth,
-    /// The request it's in, and when it was made.
+    /// The request it's in, as `LogRequest` says it, and when it was made.
     pub request: Option<String>,
+    pub request_short: Option<String>,
     pub request_at: Option<Timestamp>,
     /// The stage just before the decision.
     pub stage: Option<LogStage>,

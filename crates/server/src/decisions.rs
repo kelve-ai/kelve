@@ -7,17 +7,22 @@
 //! work over again brings its log up to date. No debrief is ever asked for.
 //!
 //! As the work is handed over, kelve asks the agent for its account
-//! (`account@2`): the decisions it made, what else was open, and why, while
-//! it remembers. Once that's in, or after a short wait without it, kelve
-//! reads the hand-over's trace (`trace::for_handover`), reduced, a request at
-//! a time when it's long, and asks its own model to find the stages and the
-//! decisions (`decisions@1`), with the account and the change beside it.
+//! (`account@3`): the decisions it made, what else was open, and why, while
+//! it remembers, and only those since it last gave one of this work. Once
+//! that's in, or after a short wait without it, kelve takes what the
+//! hand-over takes, nothing taken into a log before (`trace::for_log`),
+//! reduces it, and asks its own model to find the stages and the decisions
+//! (`decisions@2`), with the account and the change beside it: the
+//! session's own work in at most two pieces, each subagent's in a call of
+//! its own, all side by side, and a long trace's older requests laid out
+//! in code (`core::plan`). A piece found for an earlier hand-over of the
+//! same work is never asked again.
 //! Each answer is checked in code as it comes (`core::decisions::read_found`)
 //! and goes back once when it fails; then the log is settled, what the agent
 //! said it ran or read matched against its tool calls, and kept. With no
 //! trace at all, no log and no transcript, the log is the account alone,
 //! every decision `account_only`. From the finished log, kelve's model writes
-//! at most three questions (`questions_from_log@1`), kept on the decisions
+//! at most three questions (`questions_from_log@2`), kept on the decisions
 //! they're about, as a debrief's questions are.
 //!
 //! With no key the model's jobs wait, and Settings and home say why
@@ -30,7 +35,7 @@ use chrono::{DateTime, Utc};
 use kelve_core::decisions::{self as core, Account, Askable, Facts, Found, Given, Log, Questions};
 use kelve_core::fence::{fence, fence_with};
 use kelve_core::instructions::{ACCOUNT, DECISIONS, QUESTIONS_FROM_LOG};
-use kelve_core::trace::{Kind, Numbered, reduce};
+use kelve_core::trace::{Event, Kind, Numbered, Reduced, Trace, reduce_all};
 use kelve_store::debriefs::Debrief;
 use kelve_store::handovers::{self, Handover};
 use kelve_store::{asks, log as store};
@@ -65,10 +70,6 @@ fn account_key(debrief: i64, handover: i64) -> String {
     format!("account:{debrief}:{handover}")
 }
 
-fn piece_key(debrief: i64, handover: i64, piece: usize) -> String {
-    format!("decisions:{debrief}:{handover}:{piece}")
-}
-
 fn questions_key(debrief: i64, handover: i64) -> String {
     format!("log-questions:{debrief}:{handover}")
 }
@@ -101,6 +102,14 @@ pub struct Logged {
     pub again: bool,
     /// Whether kelve's model has a key, to find the decisions with.
     pub ready: bool,
+    /// The same work as last handed over, with nothing new since: kelve
+    /// asks for no account and its model does nothing.
+    #[serde(default)]
+    pub unchanged: bool,
+    /// Its log was still being found: this hand-over waits, and is taken
+    /// in one more pass once that's done, with no account asked again.
+    #[serde(default)]
+    pub folded: bool,
 }
 
 /// The agent handed its work over, as `open` kept it: a piece of work with
@@ -126,8 +135,40 @@ pub async fn on_handover(
             work: None,
             again: false,
             ready,
+            unchanged: false,
+            folded: false,
         });
     }
+    // The same work handed over again: with the same change and nothing
+    // changed in its folder that no log has taken, there's nothing new,
+    // and nothing is asked of the agent or kelve's model.
+    let joining = {
+        let mut conn = app.db.acquire().await?;
+        match store::joining(&mut conn, handover).await? {
+            Some((d, state, last)) => {
+                let before = handovers::files(&mut conn, last).await?;
+                let same = last != 0 && same_change(&before, &files);
+                let changed = kelve_store::session_log::changed_untaken(&mut conn, &h.root).await?;
+                if same && !changed {
+                    store::attach(&mut conn, handover, d).await?;
+                    return Ok(Logged {
+                        work: Some(d),
+                        again: true,
+                        ready,
+                        unchanged: true,
+                        folded: false,
+                    });
+                }
+                Some(state)
+            }
+            None => None,
+        }
+    };
+    // Its log is still being found: this one waits for that, and is taken
+    // in one more pass once it's done.
+    let folded = joining
+        .as_deref()
+        .is_some_and(|state| !matches!(state, "ready" | "failed"));
     // The branch, from git, when the change's words didn't say; and the
     // repository, for its past task.
     let root = open.root.clone();
@@ -148,15 +189,44 @@ pub async fn on_handover(
         store::work_for(&mut conn, handover, &h.root, &h.session).await?
     };
     crate::agent_loop::debrief::keep_task(app, &h, Some(id), &open.root).await?;
-    crate::agent_loop::debrief::ask(app, id)
+    if folded && !new {
+        // Whatever the first pass waits on runs it again, and it then takes
+        // this; in case nothing does, it runs again after the wait.
+        pipeline::add(
+            app,
+            v2jobs::DECISIONS,
+            Some(&job_key(id)),
+            json!({ "debrief": id, "handover": handover }),
+            at(kelve_store::now() + WAIT_MS),
+        )
         .await
         .map_err(crate::error::ApiError::from)?;
+    } else {
+        crate::agent_loop::debrief::ask(app, id)
+            .await
+            .map_err(crate::error::ApiError::from)?;
+    }
     app.publish(kelve_core::views::ServerEvent::Debriefs);
     Ok(Logged {
         work: Some(id),
         again: !new,
         ready,
+        unchanged: false,
+        folded: folded && !new,
     })
+}
+
+/// Whether two hand-overs' changes are the same: the same files, each
+/// changed the same way.
+fn same_change(a: &[handovers::HandedFile], b: &[handovers::HandedFile]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.path == y.path
+                && x.status == y.status
+                && x.moved_from == y.moved_from
+                && x.hunks == y.hunks
+                && x.text == y.text
+        })
 }
 
 /// Starts finding a debrief's log as its work is handed over: asks the agent
@@ -178,7 +248,7 @@ pub async fn start(app: &Shared, d: &Debrief, h: &Handover) -> pipeline::Result<
             asks::drop(&mut conn, id).await?;
         }
     }
-    let material = account_material(app, h).await.map_err(fail)?;
+    let material = account_material(app, d.id, h).await.map_err(fail)?;
     let title = if h.title.is_empty() {
         "the work"
     } else {
@@ -233,7 +303,7 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
 
 /// What the account job is given: the change, what the agent said as it
 /// handed over, and the person's messages while it worked.
-async fn account_material(app: &Shared, h: &Handover) -> ApiResult<Value> {
+async fn account_material(app: &Shared, debrief: i64, h: &Handover) -> ApiResult<Value> {
     let handed = {
         let mut conn = app.db.acquire().await?;
         handovers::new_files(&mut conn, h.id).await?
@@ -243,11 +313,31 @@ async fn account_material(app: &Shared, h: &Handover) -> ApiResult<Value> {
         .fold((0, 0), |(a, r), f| (a + f.added, r + f.removed));
     let (change, cut) = fit_change(&handed, ACCOUNT_CHANGE);
     let said = crate::agent_loop::debrief::request_of(app, &h.session).await?;
+    let said = kelve_core::trace::said(&said);
+    // What its earlier accounts of the same work gave, so it gives each
+    // decision once.
+    let before: Vec<String> = {
+        let mut conn = app.db.acquire().await?;
+        let rows: Vec<(Option<String>,)> = sqlx::query_as(
+            "select answer from asks where key like ? and key != ? and state = 'answered'
+              order by id",
+        )
+        .bind(format!("account:{debrief}:%"))
+        .bind(account_key(debrief, h.id))
+        .fetch_all(&mut *conn)
+        .await?;
+        rows.into_iter()
+            .filter_map(|(a,)| serde_json::from_str::<Value>(&a?).ok())
+            .filter_map(|v| core::read_account(&v).ok())
+            .flat_map(|a| a.decisions.into_iter().map(|d| format!("- {}", d.chose)))
+            .collect()
+    };
     Ok(json!({
         "work": { "title": h.title, "files": handed.len(), "added": added, "removed": removed },
         "youSaid": (!h.said.is_empty()).then(|| fence("said", &h.said)),
         "change": fence_with("change", &[("shown", &h.change)], &change),
         "said": (!said.is_empty()).then(|| fence("said", &said)),
+        "accountBefore": (!before.is_empty()).then(|| fence("said", &before.join("\n"))),
         "cut": cut,
     }))
 }
@@ -289,9 +379,11 @@ async fn account(
     }
 }
 
-/// Finds the log, as far as it can now: the account, then each piece of
-/// the trace from kelve's model, then the log kept, then its questions.
-/// Each step waits for what it asked, and the answer runs this again.
+/// Finds the log, as far as it can now: the account, then what this
+/// hand-over takes (`trace::for_log`), then each piece of every hand-over's
+/// take from kelve's model, side by side, a piece already found never
+/// asked again, then the log kept, then its questions. Each step waits for
+/// what it asked, and the answer runs this again.
 async fn run(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
     let (d, h) = {
         let mut conn = app.db.acquire().await?;
@@ -309,13 +401,18 @@ async fn run(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
     if !d.found || d.state == "sent" {
         return Ok(Then::Done);
     }
-    let account = match account(app, d.id, h.id).await? {
+    // The account asked for this work last: a hand-over folded into a log
+    // still being found asked for none of its own.
+    let asked_of = account_asked(app, d.id).await?.unwrap_or(h.id);
+    let account = match account(app, d.id, asked_of).await? {
         Ok(a) => a,
         Err(when) => return Ok(Then::Again(when)),
     };
-    let trace = crate::trace::for_handover(app, h.id).await.map_err(fail)?;
-    let reduced = reduce(&trace);
-    let mut facts = Facts::of(&trace, &reduced);
+    let taken = crate::trace::for_log(app, h.id, d.id).await.map_err(fail)?;
+    let traces: Vec<Trace> = taken.iter().map(|t| t.trace.clone()).collect();
+    let reduced = reduce_all(&traces);
+    let all: Vec<Event> = traces.iter().flat_map(|t| t.events.clone()).collect();
+    let mut facts = Facts::of(&reduced, core::span_of(&all));
     let log = if reduced.events.is_empty() {
         // No log and no transcript: the account alone.
         account.as_ref().map(core::from_account).unwrap_or_default()
@@ -326,65 +423,76 @@ async fn run(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
         };
         let (records, held) = {
             let mut conn = app.db.acquire().await?;
-            let mut sessions: Vec<String> =
-                kelve_store::session_log::work_handovers(&mut conn, h.id)
-                    .await?
-                    .into_iter()
-                    .map(|w| w.session)
-                    .collect();
+            let mut sessions: Vec<String> = kelve_store::session_log::windows(&mut conn, d.id)
+                .await?
+                .into_iter()
+                .map(|w| w.session)
+                .collect();
+            sessions.sort();
             sessions.dedup();
             (
                 store::given_records(&mut conn, &sessions).await?,
                 kelve_store::persona::held_calls(&mut conn, &sessions).await?,
             )
         };
-        let pieces = core::pieces(&reduced, PIECE);
-        let total = pieces.len();
-        let mut answers: Vec<(Found, Vec<Numbered>)> = Vec::new();
+        // Each hand-over's take with the account it gave.
+        let mut accounts: Vec<Option<Account>> = Vec::new();
+        for t in &taken {
+            accounts.push(if t.handover == asked_of {
+                account.clone()
+            } else {
+                answered_account(app, d.id, t.handover).await?
+            });
+        }
+        // An account asked of a hand-over folded into a later one's take
+        // goes with that take.
+        if asked_of != h.id
+            && !taken.iter().any(|t| t.handover == asked_of)
+            && let Some(last) = accounts.last_mut()
+            && last.is_none()
+        {
+            *last = account.clone();
+        }
+        let title = if h.title.is_empty() {
+            "the work"
+        } else {
+            &h.title
+        };
+        let mut takes: Vec<core::Taken<'_>> = Vec::new();
         let mut waiting = false;
-        for (i, piece) in pieces.iter().enumerate() {
-            let material = material(
-                &h,
-                &reduced,
-                piece,
-                (i, total),
-                account.as_ref(),
-                &handed,
-                &records,
-            );
-            let answer = agent::ask(
+        for range in reduced.groups() {
+            let group = reduced.segments[range.start].group;
+            let Some(t) = taken.get(group) else {
+                continue;
+            };
+            let acct = accounts.get(group).and_then(Option::as_ref);
+            let found = find(
                 app,
-                &piece_key(d.id, h.id, i),
-                Ask {
-                    kind: DECISIONS,
-                    about: format!(
-                        "Finding what was decided in {}",
-                        if h.title.is_empty() {
-                            "the work"
-                        } else {
-                            &h.title
-                        }
-                    ),
+                Finding {
+                    key: format!("decisions:{}:{}", d.id, t.handover),
+                    about: format!("Finding what was decided in {title}"),
                     opened: h.opened,
-                    material,
-                    schema: core::found_schema(),
-                    priority: Priority::Now,
-                    follows: None,
+                    title: &h.title,
+                    shown: &h.change,
+                    handed: &handed,
+                    records: &records,
+                    resume: resume(d.id, h.id),
                 },
-                resume(d.id, h.id),
+                &reduced,
+                range.clone(),
+                acct,
             )
             .await?;
-            match answer {
-                Some(a) => {
-                    let events = events_of(&a.material);
-                    match serde_json::from_value::<Found>(a.value) {
-                        Ok(found) => answers.push((found, events)),
-                        Err(e) => {
-                            // Checked as it was handed in: only a change to
-                            // the checks gets here.
-                            tracing::warn!(error = %e, "a kept answer about decisions couldn't be read");
-                        }
-                    }
+            match found {
+                Some((answers, plan)) => {
+                    facts.older += plan.older;
+                    takes.push(core::Taken {
+                        answers,
+                        account: acct,
+                        segments: range,
+                        in_code: plan.in_code,
+                        subagents_in_code: plan.subagents_in_code,
+                    });
                 }
                 None => waiting = true,
             }
@@ -392,19 +500,145 @@ async fn run(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
         if waiting {
             return Ok(Then::Done);
         }
-        let mut all: Vec<Numbered> = answers.iter().flat_map(|(_, e)| e.clone()).collect();
-        all.sort_by_key(|e| e.n);
-        all.dedup_by_key(|e| e.n);
-        let found: Vec<Found> = answers.into_iter().map(|(f, _)| f).collect();
-        let mut log = core::settle(&found, &all, account.as_ref());
+        let mut log = core::settle(&takes, &reduced, &h.root);
         // A rule that held after one of a decision's tool calls is the one
         // it followed, where the model didn't say.
-        core::follows_held(&mut log, &kelve_core::trace::call_ids(&trace), &held);
+        core::follows_held(&mut log, &kelve_core::trace::call_ids(&reduced), &held);
         log
     };
     facts.mismatches = log.mismatches.clone();
     keep(app, &d, &h, &log, &facts).await?;
     questions(app, d.id, h.id).await
+}
+
+/// The hand-over the account of a piece of work was last asked for, if one
+/// was.
+async fn account_asked(app: &Shared, debrief: i64) -> pipeline::Result<Option<i64>> {
+    let mut conn = app.db.acquire().await?;
+    let key: Option<String> =
+        sqlx::query_scalar("select key from asks where key like ? order by id desc limit 1")
+            .bind(format!("account:{debrief}:%"))
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(key.and_then(|k| k.rsplit(':').next()?.parse().ok()))
+}
+
+/// The account an earlier hand-over of the same work was given, if it was.
+async fn answered_account(
+    app: &Shared,
+    debrief: i64,
+    handover: i64,
+) -> pipeline::Result<Option<Account>> {
+    let mut conn = app.db.acquire().await?;
+    Ok(asks::by_key(&mut conn, &account_key(debrief, handover))
+        .await?
+        .filter(|r| r.state == "answered")
+        .and_then(|r| r.answer)
+        .and_then(|a| serde_json::from_str::<Value>(&a).ok())
+        .and_then(|v| core::read_account(&v).ok()))
+}
+
+/// What finding the decisions in a trace asks, beside the trace: the key
+/// its pieces are kept under, what it's about, and the work's title,
+/// change and records, and what runs again once each is answered.
+pub(crate) struct Finding<'a> {
+    pub key: String,
+    pub about: String,
+    pub opened: Option<i64>,
+    pub title: &'a str,
+    pub shown: &'a str,
+    pub handed: &'a [kelve_store::handovers::HandedFile],
+    pub records: &'a [(i64, String)],
+    pub resume: Resume,
+}
+
+/// Asks kelve's model for the decisions in some of a trace's requests, as
+/// `core::plan` bounds it: each piece of the session's own work, and each
+/// subagent's, a call of its own, all asked at once so they're answered
+/// side by side; one asked before is never asked again. The answers and
+/// the plan, once every one is in; None while any waits.
+pub(crate) async fn find(
+    app: &Shared,
+    f: Finding<'_>,
+    reduced: &Reduced,
+    segments: std::ops::Range<usize>,
+    account: Option<&Account>,
+) -> pipeline::Result<Option<(Vec<core::Answered>, core::Plan)>> {
+    let plan = core::plan(reduced, segments, PIECE);
+    let change = fit_change(f.handed, CHANGE);
+    let changed = changed_of(f.handed);
+    let total = plan.pieces.len();
+    let mut asked: Vec<(String, Value, usize, Option<usize>)> = Vec::new();
+    for (i, piece) in plan.pieces.iter().enumerate() {
+        let material = piece_material(
+            f.title,
+            f.shown,
+            reduced,
+            piece,
+            (i, total),
+            account,
+            change.clone(),
+            changed.clone(),
+            f.records,
+        );
+        asked.push((
+            format!("{}:{i}", f.key),
+            material,
+            core::MOST_PER_REQUEST,
+            None,
+        ));
+    }
+    for sub in &plan.subagents {
+        let Some(stretch) = reduced.stretches.get(sub.stretch) else {
+            continue;
+        };
+        let material = sub_material(
+            f.title,
+            f.shown,
+            reduced,
+            sub,
+            change.clone(),
+            changed.clone(),
+            f.records,
+        );
+        asked.push((
+            format!("{}:a:{}", f.key, stretch.id),
+            material,
+            core::MOST_PER_SUBAGENT,
+            Some(sub.stretch),
+        ));
+    }
+    let mut answers: Vec<core::Answered> = Vec::new();
+    let mut waiting = false;
+    for (key, material, most, by) in asked {
+        let answer = agent::ask(
+            app,
+            &key,
+            Ask {
+                kind: DECISIONS,
+                about: f.about.clone(),
+                opened: f.opened,
+                material,
+                schema: core::found_schema(most),
+                priority: Priority::Now,
+                follows: None,
+            },
+            f.resume.clone(),
+        )
+        .await?;
+        match answer {
+            Some(a) => match serde_json::from_value::<Found>(a.value) {
+                Ok(found) => answers.push(core::Answered { found, by }),
+                Err(e) => {
+                    // Checked as it was handed in: only a change to the
+                    // checks gets here.
+                    tracing::warn!(error = %e, "a kept answer about decisions couldn't be read");
+                }
+            },
+            None => waiting = true,
+        }
+    }
+    Ok((!waiting).then_some((answers, plan)))
 }
 
 /// The events a piece's material gave, as kelve kept them beside it.
@@ -414,49 +648,45 @@ fn events_of(material: &Value) -> Vec<Numbered> {
         .into_iter()
         .flatten()
         .filter_map(|e| {
-            Some(Numbered {
-                n: usize::try_from(e["n"].as_u64()?).ok()?,
-                kind: Kind::parse(e["kind"].as_str()?)?,
-                line: e["line"].as_str()?.to_string(),
-            })
+            Some(Numbered::new(
+                usize::try_from(e["n"].as_u64()?).ok()?,
+                Kind::parse(e["kind"].as_str()?)?,
+                e["line"].as_str()?,
+            ))
         })
         .collect()
 }
 
-/// What `decisions@1` is given for one piece of the trace: its requests'
-/// events, numbered and fenced; the agent's account; the change; and the
-/// records the agent was given. And, kelve's own, never given the model:
-/// the events and the change's lines its answer is checked against.
-fn material(
-    h: &Handover,
-    reduced: &kelve_core::trace::Reduced,
-    piece: &[core::Part],
-    at: (usize, usize),
-    account: Option<&Account>,
-    handed: &[kelve_store::handovers::HandedFile],
-    records: &[(i64, String)],
-) -> Value {
-    piece_material(
-        &h.title,
-        &h.change,
-        reduced,
-        piece,
-        at,
-        account,
-        fit_change(handed, CHANGE),
-        changed_of(handed),
-        records,
-    )
+/// The records the agent was given, as the model reads them.
+fn records_text(records: &[(i64, String)]) -> Option<String> {
+    let lines: Vec<String> = records
+        .iter()
+        .map(|(id, rule)| {
+            if rule.trim().is_empty() {
+                format!("{id}.")
+            } else {
+                format!("{id}. {}", rule.trim())
+            }
+        })
+        .collect();
+    (!lines.is_empty()).then(|| fence("record", &lines.join("\n")))
 }
 
-/// What `decisions@1` is given for one piece of any trace, a hand-over's or
-/// a comparison's run's: the work's title, the change as shown and as it
-/// fits, with its lines to check against, and the rest as `material` says.
+fn event_value(e: &Numbered) -> Value {
+    json!({ "n": e.n, "kind": e.kind.name(), "line": e.line })
+}
+
+/// What `decisions@2` is given for one piece of any trace, a hand-over's or
+/// a comparison's run's: its requests' events, the session's own, numbered
+/// and fenced; the agent's account; the work's title, the change as shown
+/// and as it fits; and the records the agent was given. And, kelve's own,
+/// never given the model: the events and the change's lines its answer is
+/// checked against.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn piece_material(
     title: &str,
     shown: &str,
-    reduced: &kelve_core::trace::Reduced,
+    reduced: &Reduced,
     piece: &[core::Part],
     (i, total): (usize, usize),
     account: Option<&Account>,
@@ -469,11 +699,15 @@ pub(crate) fn piece_material(
         .map(|p| {
             let all = reduced.segments.get(p.segment);
             let whole = all.is_some_and(|s| s.from == p.from && s.to == p.to);
-            let first = reduced.events.get(p.from).map_or(0, |e| e.n);
-            let last = reduced
+            let own: Vec<&Numbered> = reduced
                 .events
-                .get(p.to.saturating_sub(1))
-                .map_or(0, |e| e.n);
+                .get(p.from..p.to)
+                .unwrap_or_default()
+                .iter()
+                .filter(|e| !e.in_subagent())
+                .collect();
+            let first = own.first().map_or(0, |e| e.n);
+            let last = own.last().map_or(0, |e| e.n);
             let (first_s, last_s) = (first.to_string(), last.to_string());
             json!({
                 "request": p.segment,
@@ -489,17 +723,8 @@ pub(crate) fn piece_material(
     let events: Vec<Value> = piece
         .iter()
         .flat_map(|p| reduced.events.get(p.from..p.to).unwrap_or_default())
-        .map(|e| json!({ "n": e.n, "kind": e.kind.name(), "line": e.line }))
-        .collect();
-    let records_text: Vec<String> = records
-        .iter()
-        .map(|(id, rule)| {
-            if rule.trim().is_empty() {
-                format!("{id}.")
-            } else {
-                format!("{id}. {}", rule.trim())
-            }
-        })
+        .filter(|e| !e.in_subagent())
+        .map(event_value)
         .collect();
     json!({
         "work": { "title": title },
@@ -508,7 +733,8 @@ pub(crate) fn piece_material(
         "account": account.map(|a| fence("account", &core::account_text(a))),
         "change": fence_with("change", &[("shown", shown)], &change),
         "cut": cut,
-        "records": (!records_text.is_empty()).then(|| fence("record", &records_text.join("\n"))),
+        "records": records_text(records),
+        "most": core::MOST_PER_REQUEST,
         // kelve's own, to check the answer: never given to the model.
         "events": events,
         "changed": changed,
@@ -517,9 +743,55 @@ pub(crate) fn piece_material(
     })
 }
 
-/// The events a piece's material gave, as kelve kept them beside it.
-pub(crate) fn piece_events(material: &Value) -> Vec<Numbered> {
-    events_of(material)
+/// What `decisions@2` is given for one subagent's work: what it was asked,
+/// in a few words, and its own events, numbered and fenced, as the request
+/// it was started in; the change; and the records. No account: the
+/// agent's account is its own.
+pub(crate) fn sub_material(
+    title: &str,
+    shown: &str,
+    reduced: &Reduced,
+    sub: &core::SubPart,
+    (change, cut): (String, Option<String>),
+    changed: Vec<kelve_core::debrief::Changed>,
+    records: &[(i64, String)],
+) -> Value {
+    let stretch = reduced.stretches.get(sub.stretch);
+    let segment = stretch.map_or(0, |s| s.segment);
+    let own: Vec<&Numbered> = reduced
+        .events
+        .get(sub.from..sub.to)
+        .unwrap_or_default()
+        .iter()
+        .filter(|e| e.by == Some(sub.stretch))
+        .collect();
+    let first = own.first().map_or(0, |e| e.n).to_string();
+    let last = own.last().map_or(0, |e| e.n).to_string();
+    let started = stretch
+        .and_then(|s| s.call)
+        .map(|n| format!("A subagent's work, started by event {n} of the agent's own."));
+    json!({
+        "work": { "title": title },
+        "subagent": fence("trace", stretch.map_or("", |s| s.description.as_str())),
+        "started": started,
+        "requests": [{
+            "request": segment,
+            "events": fence_with(
+                "trace",
+                &[("request", &segment.to_string()), ("from", &first), ("to", &last)],
+                &core::sub_text(reduced, sub),
+            ),
+        }],
+        "change": fence_with("change", &[("shown", shown)], &change),
+        "cut": cut,
+        "records": records_text(records),
+        "most": core::MOST_PER_SUBAGENT,
+        // kelve's own, to check the answer: never given to the model.
+        "events": own.iter().map(|e| event_value(e)).collect::<Vec<_>>(),
+        "changed": changed,
+        "accountItems": Value::Null,
+        "recordIds": records.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+    })
 }
 
 /// Whether kelve's model's answer about decisions is in the shape asked
@@ -540,7 +812,12 @@ pub(crate) fn shape(material: &Value, value: &Value) -> Result<(), String> {
     let account = material["accountItems"]
         .as_u64()
         .and_then(|n| usize::try_from(n).ok());
+    let most = material["most"]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(core::MOST_PER_REQUEST);
     let given = Given {
+        most,
         requests: &requests,
         events: &events,
         changed: &changed,
@@ -590,6 +867,7 @@ async fn keep(
             to: i64::try_from(s.to).unwrap_or(0),
             calls: i64::from(s.calls),
             failed: i64::from(s.failed),
+            by_agent: s.by.as_deref(),
         })
         .collect();
     let kept: Vec<[String; 9]> = log
@@ -608,7 +886,7 @@ async fn keep(
                 to_json(&x.seen),
                 to_json(&x.followed),
                 to_json(&x.mismatches),
-                String::new(),
+                to_json(&x.did),
             ]
         })
         .collect();
@@ -635,6 +913,8 @@ async fn keep(
             from_record: x.record,
             segment: x.segment.and_then(|s| i64::try_from(s).ok()),
             place: x.events.iter().min().and_then(|p| i64::try_from(*p).ok()),
+            by_agent: x.by.as_deref(),
+            did: &k[8],
         })
         .collect();
     let title = if h.title.trim().is_empty() {
@@ -737,7 +1017,7 @@ async fn questions(app: &Shared, debrief: i64, handover: i64) -> pipeline::Resul
     Ok(Then::Done)
 }
 
-/// What `questions_from_log@1` is given: the log, fenced; the project's own
+/// What `questions_from_log@2` is given: the log, fenced; the project's own
 /// files of instructions for agents; and decisions from the person's other
 /// recent work. And, kelve's own, which decisions it may ask about.
 async fn questions_material(
@@ -835,6 +1115,7 @@ pub(crate) fn log_of(rows: &[store::Found], stages: &[store::Stage]) -> Log {
                     to: usize::try_from(s.to_event).ok()?,
                     calls: u32::try_from(s.calls).unwrap_or(0),
                     failed: u32::try_from(s.failed).unwrap_or(0),
+                    by: s.by_agent.clone(),
                 })
             })
             .collect(),
@@ -863,6 +1144,8 @@ pub(crate) fn log_of(rows: &[store::Found], stages: &[store::Stage]) -> Log {
                 checked: core::Checked::parse(&r.checked).unwrap_or(core::Checked::TraceOnly),
                 mismatches: serde_json::from_str(&r.mismatches).unwrap_or_default(),
                 record: r.from_record,
+                by: r.by_agent.clone(),
+                did: serde_json::from_str(&r.did).unwrap_or_default(),
             })
             .collect(),
         mismatches: Vec::new(),

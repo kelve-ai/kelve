@@ -7,7 +7,13 @@ import type { Timestamp } from "./Timestamp";
  */
 export type LogRequest = { 
 /**
- * What they asked; None for what came before their first request in
- * the trace, or for decisions from the agent's account alone.
+ * What they asked, whole, with the agent's harness markup taken out
+ * and "(pasted text)" where they pasted something in; None for what
+ * came before their first request in the trace, or for decisions from
+ * the agent's account alone.
  */
-said: string | null, at: Timestamp | null, steps: Array<LogStep>, };
+said: string | null, 
+/**
+ * Its first sentence or two, at most about 200 characters.
+ */
+saidShort: string | null, at: Timestamp | null, steps: Array<LogStep>, };

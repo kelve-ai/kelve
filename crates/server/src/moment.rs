@@ -266,12 +266,6 @@ pub async fn moment(
         }
         _ => String::new(),
     };
-    // Work committed, pushed or put up for review: handed over in kelve, if
-    // it hasn't been.
-    let text = match &m.handover {
-        Some(h) => joined([text, crate::handoff::after(&app, session, h).await?]),
-        None => text,
-    };
     if m.hold && !text.is_empty() {
         let mut conn = app.db.acquire().await?;
         kelve_store::moments::hold_for(&mut conn, session, &text).await?;

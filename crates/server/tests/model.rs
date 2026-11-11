@@ -301,7 +301,7 @@ async fn an_answer_that_doesnt_fit_is_asked_for_again_with_why_then_given_up() {
     stand.say(Canned::Answer(json!({ "explanation": "# One" })));
     stand.say(Canned::Answer(json!({ "explanation": "# Two" })));
     match model::ask(&app, job(check())).await {
-        Err(Error::Shape { why, value }) => {
+        Err(Error::Shape { why, value, .. }) => {
             assert!(why.contains("heading"));
             assert_eq!(value["explanation"], "# Two");
         }

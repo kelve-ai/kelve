@@ -15,6 +15,33 @@ pub async fn set_found(conn: &mut Conn, debrief: i64) -> Result<()> {
     Ok(())
 }
 
+/// The piece of work a hand-over would join (`work_for`), if it would: its
+/// log's id, how it stands, and the hand-over it was last brought up to.
+pub async fn joining(conn: &mut Conn, handover: i64) -> Result<Option<(i64, String, i64)>> {
+    Ok(sqlx::query_as(
+        "select d.id, d.state, coalesce(d.handover, 0) from handovers h
+           join handovers e on e.opened = h.opened and e.id != h.id
+           join debriefs d on d.id = e.debrief
+          where h.id = ? and h.opened is not null and d.found = 1 and d.state != 'sent'
+            and d.windowed = 1
+          order by d.id desc limit 1",
+    )
+    .bind(handover)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// A hand-over that brought nothing new is of its piece of work, which
+/// stays as it was.
+pub async fn attach(conn: &mut Conn, handover: i64, debrief: i64) -> Result<()> {
+    sqlx::query("update handovers set debrief = ? where id = ?")
+        .bind(debrief)
+        .bind(handover)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// The piece of work a hand-over is of, as a decision log: the one an
 /// earlier hand-over of the same work made (the same folder and change, as
 /// opened in kelve), brought up to this hand-over, or a new one. Work kelve
@@ -37,6 +64,7 @@ pub async fn work_for(
            join handovers e on e.opened = h.opened and e.id != h.id
            join debriefs d on d.id = e.debrief
           where h.id = ? and h.opened is not null and d.found = 1 and d.state != 'sent'
+            and d.windowed = 1
           order by d.id desc limit 1",
     )
     .bind(handover)
@@ -62,8 +90,8 @@ pub async fn work_for(
         }
         None => {
             let id = sqlx::query_scalar(
-                "insert into debriefs (handover, root, session, made_at, updated_at, found)
-                 values (?, ?, ?, ?, ?, 1) returning id",
+                "insert into debriefs (handover, root, session, made_at, updated_at, found, windowed)
+                 values (?, ?, ?, ?, ?, 1, 1) returning id",
             )
             .bind(handover)
             .bind(root)
@@ -108,6 +136,8 @@ pub struct Stage {
     pub to_event: i64,
     pub calls: i64,
     pub failed: i64,
+    /// The subagent whose work it was, in a few words.
+    pub by_agent: Option<String>,
 }
 
 /// A stage to keep.
@@ -120,6 +150,7 @@ pub struct NewStage<'a> {
     pub to: i64,
     pub calls: i64,
     pub failed: i64,
+    pub by_agent: Option<&'a str>,
 }
 
 /// A decision as kelve's model found it, to keep. Event lists and the like
@@ -145,6 +176,10 @@ pub struct NewFound<'a> {
     pub from_record: Option<i64>,
     pub segment: Option<i64>,
     pub place: Option<i64>,
+    /// The subagent that made it, in a few words.
+    pub by_agent: Option<&'a str>,
+    /// What it did, as JSON.
+    pub did: &'a str,
 }
 
 /// A decision of a log, with the person's call on it and its question.
@@ -180,11 +215,14 @@ pub struct Found {
     pub question: String,
     pub question_worth: String,
     pub question_rank: Option<i64>,
+    pub by_agent: Option<String>,
+    pub did: String,
 }
 
 const FOUND: &str = "select id, debrief, number, title, origin, lines, over, why, why_source,
      why_events, decision_kind, events, seen, after, followed, checked, mismatches, from_record,
-     segment, place, choice, note, chosen_at, question, question_worth, question_rank
+     segment, place, choice, note, chosen_at, question, question_worth, question_rank, by_agent,
+     did
      from decisions";
 
 /// Keeps a log as kelve's model found it, in one go: the debrief reads as
@@ -218,7 +256,7 @@ pub async fn keep(
     for (i, s) in stages.iter().enumerate() {
         sqlx::query(
             "insert into decision_stages (debrief, segment, number, kind, summary, from_event,
-               to_event, calls, failed) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               to_event, calls, failed, by_agent) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(debrief)
         .bind(s.segment)
@@ -229,6 +267,7 @@ pub async fn keep(
         .bind(s.to)
         .bind(s.calls)
         .bind(s.failed)
+        .bind(s.by_agent)
         .execute(&mut *conn)
         .await?;
     }
@@ -248,8 +287,9 @@ pub async fn keep(
         let id: i64 = sqlx::query_scalar(
             "insert into decisions (debrief, number, title, origin, lines, over, why, why_source,
                why_events, decision_kind, events, seen, after, followed, checked, mismatches,
-               from_record, segment, place, question, question_worth, question_rank)
-             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', null)
+               from_record, segment, place, by_agent, did, question, question_worth,
+               question_rank)
+             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', null)
              on conflict (debrief, number) do update set
                origin = excluded.origin, lines = excluded.lines, over = excluded.over,
                why = excluded.why, why_source = excluded.why_source,
@@ -258,6 +298,7 @@ pub async fn keep(
                followed = excluded.followed, checked = excluded.checked,
                mismatches = excluded.mismatches, from_record = excluded.from_record,
                segment = excluded.segment, place = excluded.place,
+               by_agent = excluded.by_agent, did = excluded.did,
                question = '', question_worth = '', question_rank = null
              returning id",
         )
@@ -280,6 +321,8 @@ pub async fn keep(
         .bind(d.from_record)
         .bind(d.segment)
         .bind(d.place)
+        .bind(d.by_agent)
+        .bind(d.did)
         .fetch_one(&mut *conn)
         .await?;
         ids.push(id);
@@ -301,7 +344,8 @@ pub async fn facts(conn: &mut Conn, debrief: i64) -> Result<Option<String>> {
 /// A log's stages, in order.
 pub async fn stages(conn: &mut Conn, debrief: i64) -> Result<Vec<Stage>> {
     Ok(sqlx::query_as(
-        "select id, debrief, segment, number, kind, summary, from_event, to_event, calls, failed
+        "select id, debrief, segment, number, kind, summary, from_event, to_event, calls, failed,
+                by_agent
            from decision_stages where debrief = ? order by number",
     )
     .bind(debrief)
@@ -567,6 +611,7 @@ mod tests {
         let d = debrief(&mut conn).await;
         set_found(&mut conn, d).await.unwrap();
         let stage = NewStage {
+            by_agent: None,
             segment: 1,
             kind: "looked",
             summary: "Read the routes",

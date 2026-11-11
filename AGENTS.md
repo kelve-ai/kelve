@@ -60,12 +60,12 @@ crates/store    The local store: SQLite, its schema (migrations/), and every que
 crates/engine   Reading what the agent hands over, without running anything: walking a folder as
                 git does, reading text with its secrets masked, changes from git's own files
                 (gitoxide), a run's copies, written from them and read back, and the agent's own
-                transcript, read loosely (transcript.rs).
+                transcript and its subagents', read loosely (transcript.rs).
 crates/graph-api The hosted service's open API, and a stand-in for tests (the `stand-in` feature).
                 The loop doesn't use it; it goes once nothing does.
 crates/server   The local service: the jobs it keeps (agent.rs), kelve's own model on the person's
                 key, and the worker that does its jobs (model/), what was handed over (handover.rs),
-                a hand-over's trace (trace.rs) and its decision log, found by kelve's own model
+                a hand-over's trace, what it takes so nothing goes into two logs (trace.rs), and its decision log, found by kelve's own model
                 (decisions.rs), as the reader shows it (log.rs), and the answers waiting from it
                 (answers.rs); the person's answers turned into the persona's rules (expand.rs); the
                 persona and its stage (persona.rs); comparing a past task redone with nothing, the

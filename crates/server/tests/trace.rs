@@ -1,7 +1,8 @@
 //! A hand-over's trace: kelve's hook logs each session in order, keeps
 //! where its transcript is, and at hand-over the log and the transcript
-//! since the session last handed over other work become one trace, or the
-//! log alone when the transcript can't be read.
+//! since the session last handed anything over, before kelve kept what
+//! each log took, become one trace, or the log alone when the transcript
+//! can't be read; what it took stays its own.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -30,12 +31,13 @@ async fn hook(app: &Shared, on: &str, event: Value) {
     tokio::time::sleep(std::time::Duration::from_millis(3)).await;
 }
 
-async fn handed_over(app: &Shared, session: &str) -> i64 {
+async fn handed_over(app: &Shared, root: &Path, session: &str) -> i64 {
+    let root = root.display().to_string();
     let mut conn = app.db.acquire().await.unwrap();
     let id = kelve_store::handovers::add(
         &mut conn,
         &NewHandover {
-            root: "/w",
+            root: &root,
             change: "since main",
             agent: "claude",
             session,
@@ -58,6 +60,16 @@ fn event(session: &str, cwd: &Path, transcript: &Path, more: Value) -> Value {
         e[k] = v.clone();
     }
     e
+}
+
+/// What a hand-over took into its log, as one trace: taken the first time.
+async fn taken(app: &Shared, handover: i64) -> kelve_core::trace::Trace {
+    let mut trace = kelve_core::trace::Trace::default();
+    for t in kelve_server::trace::for_log(app, handover, 1).await.unwrap() {
+        trace.events.extend(t.trace.events);
+        trace.subagents.extend(t.trace.subagents);
+    }
+    trace
 }
 
 fn iso(ms: i64) -> String {
@@ -84,7 +96,7 @@ async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
         "tool_input": { "command": "ls" }, "tool_response": { "stdout": "a" } })),
     )
     .await;
-    handed_over(&app, "s").await;
+    handed_over(&app, &dir, "s").await;
     hook(
         &app,
         "Stop",
@@ -118,7 +130,7 @@ async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
         "tool_input": { "command": "cargo test" }, "error": "error[E0308]: mismatched types" })),
     )
     .await;
-    let id = handed_over(&app, "s").await;
+    let id = handed_over(&app, &dir, "s").await;
     hook(
         &app,
         "Stop",
@@ -126,7 +138,7 @@ async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
     )
     .await;
     // The log alone, before there's a transcript to read.
-    let trace = kelve_server::trace::for_handover(&app, id).await.unwrap();
+    let trace = taken(&app, id).await;
     let kinds: Vec<Kind> = trace.events.iter().filter_map(|e| e.kind).collect();
     assert_eq!(
         kinds,
@@ -175,7 +187,7 @@ async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
     ];
     let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
     std::fs::write(&transcript, text).unwrap();
-    let trace = kelve_server::trace::for_handover(&app, id).await.unwrap();
+    let trace = taken(&app, id).await;
     let kinds: Vec<Kind> = trace.events.iter().filter_map(|e| e.kind).collect();
     assert_eq!(
         kinds,
@@ -212,7 +224,7 @@ async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
     // A transcript that's gone: the log again.
     std::fs::remove_file(&transcript).unwrap();
     drop(conn);
-    let trace = kelve_server::trace::for_handover(&app, id).await.unwrap();
+    let trace = taken(&app, id).await;
     assert_eq!(trace.events.len(), 4);
 }
 

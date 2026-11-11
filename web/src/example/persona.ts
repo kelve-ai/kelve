@@ -43,6 +43,8 @@ function decision(number: number, chose: string, more: Partial<LogDecision> = {}
     mismatches: [],
     fromRecord: null,
     call: null,
+    by: null,
+    did: [],
     ...more,
   }
 }
@@ -91,11 +93,12 @@ function decisions(as: string | null): LogDecision[] {
 export function exampleLog(as: string | null): LogView {
   const all = decisions(as)
   const d = (n: number) => step(all[n - 1])
+  const asked = (said: string, steps: LogRequest['steps']): LogRequest => ({ said, saidShort: said, at: AT, steps })
   const requests: LogRequest[] = [
-    { said: 'Add a CSV export to the invoices page.', at: AT, steps: [d(1), d(2), d(3), d(4), d(5), d(6), d(7), d(8)] },
-    { said: 'The dates are coming out American. Use ISO.', at: AT, steps: [d(9), d(10)] },
+    asked('Add a CSV export to the invoices page.', [d(1), d(2), d(3), d(4), d(5), d(6), d(7), d(8)]),
+    asked('The dates are coming out American. Use ISO.', [d(9), d(10)]),
   ]
-  if (as === 'long') requests.push({ said: 'Add a totals row, and leave out cancelled invoices.', at: AT, steps: [d(11), d(12), d(13), d(14)] })
+  if (as === 'long') requests.push(asked('Add a totals row, and leave out cancelled invoices.', [d(11), d(12), d(13), d(14)]))
   const reading = as === 'reading' || as === 'loop-reading'
   return {
     handover: 7,
@@ -112,13 +115,18 @@ export function exampleLog(as: string | null): LogView {
     requests: reading ? [] : requests,
     mismatches: [],
     questions: as === 'long' ? 5 : as === 'kept' ? 2 : 3,
+    stagesOnly: null,
+    tokens: { in: 0, out: 0 },
   }
 }
 
 /** The questions kelve wrote from the CSV export's log, the most worth asking first. */
 export function exampleQuestions(as: string | null): LogQuestions {
   const all = decisions(as)
-  const q = (n: number, question: string) => ({ question, worth: 'either_way' as const, request: n > 8 ? 'The dates are coming out American. Use ISO.' : 'Add a CSV export to the invoices page.', requestAt: AT, stage: null, decision: all[n - 1] })
+  const q = (n: number, question: string) => {
+    const request = n > 8 ? 'The dates are coming out American. Use ISO.' : 'Add a CSV export to the invoices page.'
+    return { question, worth: 'either_way' as const, request, requestShort: request, requestAt: AT, stage: null, decision: all[n - 1] }
+  }
   const questions = [
     q(2, 'The other crates take their version from the workspace. Would you have given csv one of its own?'),
     q(3, 'Is that how you’d split the tests?'),
@@ -277,8 +285,8 @@ export function exampleCompare(as: string | null, against: 'nothing' | 'standIn'
     state: revealed ? 'finished' : as === 'running' ? 'running' : 'ready',
     said: as === 'running' ? 'Your agent is on run 3 of 6. Two have finished.' : null,
     repeats: 2,
-    run1: { requests: [{ said: FILTER, at: AT, steps: one.map(step) }], calls: 41, failed: 1 },
-    run2: { requests: [{ said: FILTER, at: AT, steps: two.map(step) }], calls: 58, failed: 4 },
+    run1: { requests: [{ said: FILTER, saidShort: FILTER, at: AT, steps: one.map(step) }], calls: 41, failed: 1 },
+    run2: { requests: [{ said: FILTER, saidShort: FILTER, at: AT, steps: two.map(step) }], calls: 58, failed: 4 },
     pairs,
     differences: 5,
     picked: pickedSoFar,

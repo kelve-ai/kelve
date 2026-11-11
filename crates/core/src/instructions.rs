@@ -89,11 +89,11 @@ pub fn get(name: &str) -> Option<Instructions> {
         QUESTION => yours(QUESTION, 3, question()),
         ACCOUNT => Instructions {
             name: ACCOUNT,
-            version: 2,
+            version: 3,
             text: format!("{ACCOUNT_FIRST}\n\n{}", account()),
         },
-        DECISIONS => kelves(DECISIONS, 1, decisions()),
-        QUESTIONS_FROM_LOG => kelves(QUESTIONS_FROM_LOG, 1, questions_from_log()),
+        DECISIONS => kelves(DECISIONS, 2, decisions()),
+        QUESTIONS_FROM_LOG => kelves(QUESTIONS_FROM_LOG, 2, questions_from_log()),
         EXPAND => kelves(EXPAND, 2, expand()),
         STAND_IN => kelves(STAND_IN, 1, stand_in()),
         PAIR => kelves(PAIR, 1, pair()),
@@ -266,10 +266,10 @@ fn account() -> String {
     format!(
         "Write your account of the work you just handed over: the decisions you made in it, what else was open for each, and why you chose as you did. Write it now, before you hand back to them, while you remember why; later you'd have to work it out again from the code. kelve reads it beside what you actually did, the tools you called and how each ended, so say only what you did. kelve finds the rest itself and writes any questions for the person: you write no questions and no answers.
 
-You're given the change, each file with the lines it added and took out and its line numbers as the file is now; what you said as you handed it over; and the person's messages while you worked.
+You're given the change, each file with the lines it added and took out and its line numbers as the file is now; what you said as you handed it over; the person's messages while you worked; and, when you handed this work over before, the decisions your account gave then.
 
 Answer with:
-- decisions: the decisions you made that a capable person could have made another way, the one that mattered most first. Usually one to five; none for trivial work, such as a rename, a typo or a version bump. Leave out what any capable agent would do and nobody would argue with. Each has:
+- decisions: the decisions you made that a capable person could have made another way, the one that mattered most first. Usually one to five; none for trivial work, such as a rename, a typo or a version bump. Leave out what any capable agent would do and nobody would argue with. When you're given the decisions an earlier account gave, give only those you made since: never one again. Each has:
   - chose: what you did, as a sentence, at most 200 characters (`Built the CSV on the server, in Rust`).
   - over: what else was open, a few words each (`Built it in the browser, from the invoices already loaded`). Empty when nothing else was.
   - why: why you chose it, in a sentence or two, as you'd say it to the person. When you don't remember why, or there was no reason, say so: never make one up.
@@ -290,12 +290,14 @@ fn decisions() -> String {
     format!(
         "Find the decisions the person's coding agent made in a piece of work, from what it did, and lay what it did out so the person can read a long session in a minute: for each of their requests, the stages of what the agent did, and the decisions as points among them.
 
-You're given the agent's trace, one or more of the person's requests at a time, every event numbered, `[12]`, in order. An event is the person's message; a tool call, on one line, with what it was given and how it ended (ok or failed, how much it returned, and the first lines of an error), but never what it returned; the agent's words between tool calls; a summary of its reasoning, where there is one; or the end of its turn, with its last message. A long request comes in parts, each saying which events it holds. You're also given the change it handed over, each file with the lines it added and its line numbers as the file is now; the agent's own account of its decisions, numbered, when it wrote one; and what kelve told it from what the person taught, as numbered records, when it was told anything.
+You're given the agent's trace, one or more of the person's requests at a time, every event numbered, `[12]`, in order. An event is the person's message; a tool call, on one line, with what it was given and how it ended (ok or failed, how much it returned, and the first lines of an error), but never what it returned; the agent's words between tool calls; a summary of its reasoning, where there is one; or the end of its turn, with its last message. A long request comes in parts, each saying which events it holds. When the agent gave work to a subagent, you see the call that started it; the subagent's own work is read apart, so its numbers are left out. You're also given the change it handed over, each file with the lines it added and its line numbers as the file is now; the agent's own account of its decisions, numbered, when it wrote one; and what kelve told it from what the person taught, as numbered records, when it was told anything.
+
+Sometimes you're given one subagent's work instead: what the agent asked it to do, in a few words, and its own events. Then find its stages and its decisions, at most three, the ones the person would most want to look at; it has no account, so account is always 0.
 
 Answer for each request you're given:
 - request: its number, as given.
 - stages: what the agent did between decisions, in order, each one kind of doing: looked (read files to understand), searched (searched the code or the web), tried (wrote or ran something to see whether it works), failed (a run of failures), changed (made the change), or checked (ran tests, builds or checks). Each has a summary, one plain sentence of what it did, naming files and commands in code spans (`Read the invoice routes, the store and the list page`), and the first and last events it covers. A stage is a stretch of events, never one a tool call; together they cover the request.
-- decisions: few. Only where the agent could have gone another way and it mattered: usually none to three a request, never more than five. Not every step is a decision. Each has:
+- decisions: few, the ones a person would most want to look at: where the agent could have gone another way and it mattered. Usually none to three a request, never more than five. Not every step is a decision. Handing work to a subagent is one when what it asked, or of whom, could have gone another way: cite the call that started it. Each has:
   - chose: what it did, as a sentence, at most 200 characters.
   - over: the paths not taken, a few words each: those the agent named, or that were plainly open to it. Empty when nothing was.
   - why, whySource and whyEvents: the reason, and where it comes from. `trace` when the agent said it at the time, in its words, its reasoning or its last message: give it as the agent said it, and cite those events in whyEvents. `account` when it said it only afterwards, in its account: give it as the account says it. `none` when it never said: why is then empty. Never a reason you work out yourself: a reason the agent didn't say is `none`.
@@ -305,7 +307,7 @@ Answer for each request you're given:
   - seen: what it had read or found before deciding that bears on it, each a short sentence with the events that show it (`The workspace's Cargo.toml, where every crate takes its version`). Empty when nothing did.
   - after: the number of the earlier decision in your answer this one rests on, counting from 1 across the whole answer. Leave it out when none.
   - followed: what came of it: the events that carried it out, and the lines it made in the change, each the file's path from the project's root, with the first and last line as the file is now. Only lines the change added or changed.
-  - account: the number of its account's decision that this is. Leave it out when the account doesn't name it. Each of the account's decisions belongs in your answer once, when it's about the requests you're given.
+  - account: the number of its account's decision that this is, when the account names it, even in other words; 0 when it doesn't, or there's no account. Each of the account's decisions belongs in your answer once, when the requests you're given show it.
   - claims: what the agent said it did that bears on this decision, in its words, its last message or its account (`it ran the tests`, `it read the routes first`), each with whether the trace bears it out: `supported`, `unsupported` (the trace shows nothing either way) or `contradicted` (the trace shows otherwise), and the events either way. For one not supported, shows says in one plain sentence what the trace shows instead (`The trace shows no test command.`).
   - record: the number of the record it plainly followed. Leave it out when it followed none.
 
@@ -325,7 +327,7 @@ fn questions_from_log() -> String {
     format!(
         "From the decision log of a piece of work, write the questions whose answers would teach the person's agent most about how they decide: at most three, the one most worth asking first. Fewer is better than one not worth asking, and none is a fine answer.
 
-You're given the log: the person's requests; what the agent did between decisions; and each decision, numbered, with what it chose, what else was open, why and where that comes from, its kind, whose call it was, what it had seen, whether its account matched what it did, and the person's call on it, where they made one. You're also given the project's own files of instructions for agents, and decisions from the person's other recent work.
+You're given the log: the person's requests; what the agent did between decisions; and each decision, numbered, with what it chose, what else was open, why and where that comes from, what it did, its kind, whose call it was, what it had seen, whether its account matched what it did, and the person's call on it, where they made one. You're also given the project's own files of instructions for agents, and decisions from the person's other recent work.
 
 Ask where an answer is worth most:
 - a correction the person made while the agent worked: what they'd want next time, so it holds beyond this work;
@@ -336,10 +338,10 @@ Never ask about a decision the agent would make the same way anyway, whatever th
 
 Each question has:
 - decision: the number of the decision it's about.
-- question: one short question to the person, in the agent's voice, that they could answer in a sentence, and whose answer is a rule for next time. It may first say, in a clause, what the agent saw (`The other crates take their version from the workspace. Would you have given csv one of its own?`). It ends with a question mark, at most 300 characters.
+- question: one short, open question the person answers in their own words, in a sentence: at most fifteen words, ending with a question mark. The page shows the decision beside it, so never say it again and never lead in with what the agent saw or did. Ask how they'd decide, not yes or no (`When would you give a crate its own version?`, `What makes a test worth a browser for you?`).
 - worth: why it's worth asking: `corrected`, `either_way`, `recurs` or `unsaid`.
 
-Plain words; no markdown but code spans. kelve checks each question names a decision in the log the person hasn't corrected, and sends an answer that fails back to you once, with what to fix.
+Plain words; no markdown but code spans. kelve checks each question names a decision in the log the person hasn't corrected and is short enough, and sends an answer that fails back to you once, with what to fix.
 
 {} Never put a secret in an answer. {MATERIAL}",
         material_line(QUESTIONS_FROM_LOG)
@@ -629,7 +631,7 @@ mod tests {
     #[test]
     fn the_account_says_nothing_of_what_kelve_no_longer_does() {
         let account = get(ACCOUNT).unwrap();
-        assert_eq!(account.id(), "account@2");
+        assert_eq!(account.id(), "account@3");
         let text = account.text.to_lowercase();
         for gone in [
             "debrief",

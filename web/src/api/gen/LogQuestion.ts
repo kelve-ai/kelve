@@ -9,9 +9,9 @@ import type { Worth } from "./Worth";
  */
 export type LogQuestion = { question: string, worth: Worth, 
 /**
- * The request it's in, and when it was made.
+ * The request it's in, as `LogRequest` says it, and when it was made.
  */
-request: string | null, requestAt: Timestamp | null, 
+request: string | null, requestShort: string | null, requestAt: Timestamp | null, 
 /**
  * The stage just before the decision.
  */

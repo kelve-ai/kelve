@@ -19,17 +19,18 @@ type Material = Record<string, unknown>
 export const ANSWERS: Record<string, unknown | ((material: Material) => unknown)> = {
   explain: { explanation: 'It waits longer after each failed try, so a busy server has room to recover.' },
   // The decisions in each request it's given: a stage over its events, and
-  // one decision citing its first, matched to the account's first when
-  // there's an account.
+  // one decision citing its first, the first request's matched to the
+  // account's first when there's an account (0 when it's not), as
+  // `decisions@2` asks. A subagent's work is answered the same way.
   decisions: (m: Material) => ({
-    requests: ((m.requests as Array<{ request: number; events: string }>) ?? []).map((r) => {
+    requests: ((m.requests as Array<{ request: number; events: string }>) ?? []).map((r, i) => {
       const events = r.events
         .split('\n')
         .map((l) => /^\[(\d+)\]/.exec(l)?.[1])
         .filter((n): n is string => n !== undefined)
         .map(Number)
       const [first, last] = [events[0] ?? 1, events[events.length - 1] ?? 1]
-      const account = typeof m.account === 'string'
+      const account = typeof m.account === 'string' && i === 0
       return {
         request: r.request,
         stages: [{ kind: 'looked', summary: 'Read the code the request is about', from: first, to: last }],
@@ -44,7 +45,7 @@ export const ANSWERS: Record<string, unknown | ((material: Material) => unknown)
           events: [first],
           seen: [],
           followed: { events: [], lines: [] },
-          account: account ? 1 : null,
+          account: account ? 1 : 0,
           claims: [],
         }],
       }

@@ -12,4 +12,9 @@ from: number, to: number,
 /**
  * Its tool calls and how many failed, counted by kelve from the trace.
  */
-calls: number, failed: number, };
+calls: number, failed: number, 
+/**
+ * The subagent whose work it was, in a few words; None for the
+ * session's own.
+ */
+by: string | null, };

@@ -86,7 +86,8 @@ fn answer_for(kind: &str, material: &Value) -> Value {
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|r| {
+                .enumerate()
+                .map(|(i, r)| {
                     let events: Vec<u64> = r["events"]
                         .as_str()
                         .unwrap()
@@ -94,12 +95,14 @@ fn answer_for(kind: &str, material: &Value) -> Value {
                         .filter_map(|l| l.strip_prefix('[')?.split_once(']')?.0.parse().ok())
                         .collect();
                     let (first, last) = (events[0], *events.last().unwrap());
-                    let has_account = material["account"].is_string();
+                    let at = |k: usize| events[k.min(events.len() - 1)];
+                    // The account's first decision, once, in the first request.
+                    let has_account = material["account"].is_string() && i == 0;
                     json!({
                         "request": r["request"],
                         "stages": [
-                            { "kind": "looked", "summary": "Read the invoice routes", "from": first, "to": first + 1 },
-                            { "kind": "tried", "summary": "Wrote `export.rs`; `cargo build` failed once, then passed", "from": first + 2, "to": last },
+                            { "kind": "looked", "summary": "Read the invoice routes", "from": first, "to": at(1) },
+                            { "kind": "tried", "summary": "Wrote `export.rs`; `cargo build` failed once, then passed", "from": at(2), "to": last },
                         ],
                         "decisions": [{
                             "chose": "Built the CSV on the server, in Rust",
@@ -109,10 +112,10 @@ fn answer_for(kind: &str, material: &Value) -> Value {
                             "whyEvents": [],
                             "kind": "approach",
                             "whose": "own",
-                            "events": [first + 1],
-                            "seen": [{ "text": "The routes, where the list is paged by 50", "events": [first + 1] }],
-                            "followed": { "events": [first + 2], "lines": [{ "path": "src/export.rs", "from": 1, "to": 3 }] },
-                            "account": if has_account { json!(1) } else { Value::Null },
+                            "events": [at(1)],
+                            "seen": [{ "text": "The routes, where the list is paged by 50", "events": [at(1)] }],
+                            "followed": { "events": [at(2)], "lines": [{ "path": "src/export.rs", "from": 1, "to": 3 }] },
+                            "account": if has_account { 1 } else { 0 },
                             "claims": [],
                         }],
                     })
@@ -320,6 +323,8 @@ fn blank() -> NewEvent<'static> {
         size: None,
         error: None,
         text: None,
+        cwd: None,
+        subagent: None,
     }
 }
 
@@ -678,7 +683,7 @@ async fn the_account_and_the_trace_make_a_checked_log_and_questions_never_about_
     let sent = stand.sent();
     let tried: Vec<&String> = sent
         .iter()
-        .filter(|m| m.contains(&format!("kind=\"{DECISIONS}@1\"")))
+        .filter(|m| m.contains(&format!("kind=\"{DECISIONS}@2\"")))
         .collect();
     assert_eq!(tried.len(), 2, "asked again once");
     assert!(
@@ -887,7 +892,7 @@ async fn with_no_trace_the_log_is_the_account_alone() {
         !stand
             .sent()
             .iter()
-            .any(|m| m.contains(&format!("kind=\"{DECISIONS}@1\""))),
+            .any(|m| m.contains(&format!("kind=\"{DECISIONS}@2\""))),
         "nothing to find decisions in"
     );
     let view = kelve_server::log::view(&app, handover_of(&app, opened.id).await)
@@ -903,7 +908,7 @@ async fn with_no_trace_the_log_is_the_account_alone() {
         stand
             .sent()
             .iter()
-            .any(|m| m.contains(&format!("kind=\"{QUESTIONS_FROM_LOG}@1\"")))
+            .any(|m| m.contains(&format!("kind=\"{QUESTIONS_FROM_LOG}@2\"")))
     );
 }
 
@@ -1185,4 +1190,499 @@ async fn answers_on_the_log_become_rules_once_and_wait_with_no_key() {
     let kept = rules(&app).await;
     assert_eq!(kept.len(), 3);
     assert_eq!(kept[0].said, later);
+}
+
+// ---------------------------------------------------------------- where a log starts and ends
+
+/// Logs events in a session, a second apart from `at`, each in the folder
+/// `cwd`, as kelve's hook does now.
+async fn log_in(app: &Shared, session: &str, cwd: &str, at: i64, events: &[NewEvent<'_>]) {
+    let mut conn = app.db.acquire().await.unwrap();
+    for (i, e) in events.iter().enumerate() {
+        let e = NewEvent {
+            cwd: Some(cwd),
+            ..e.clone()
+        };
+        session_log::log_at(&mut conn, session, "claude", &e, at + i as i64 * 1_000)
+            .await
+            .unwrap();
+    }
+}
+
+fn said(text: &str) -> NewEvent<'_> {
+    NewEvent {
+        kind: "prompt",
+        text: Some(text),
+        ..blank()
+    }
+}
+
+fn call<'a>(id: &'a str, tool: &'a str, input: &'a str) -> NewEvent<'a> {
+    NewEvent {
+        kind: "tool",
+        call: Some(id),
+        tool: Some(tool),
+        input: Some(input),
+        ended: Some("ok"),
+        size: Some(10),
+        ..blank()
+    }
+}
+
+/// What kelve sent its model to find decisions with.
+fn found_asks(stand: &Stand) -> Vec<String> {
+    stand
+        .sent()
+        .into_iter()
+        .filter(|m| m.contains(&format!("kind=\"{DECISIONS}@2\"")))
+        .collect()
+}
+
+/// Every request's words in a log, in order.
+fn requests_of(view: &kelve_core::views::LogView) -> Vec<String> {
+    view.requests
+        .iter()
+        .filter_map(|r| r.said.clone())
+        .collect()
+}
+
+/// The agent hands over and writes its account; kelve's model does the rest.
+async fn hand_over_and_find(app: &Shared, dir: &Path, session: &str) -> (Opened, i64) {
+    let opened = hand_over(app, dir, session).await;
+    if let Some(job) = agent::next(app, &its_own(opened.id)).await.unwrap() {
+        agent::hand_in(app, &its_own(opened.id), job.job, account())
+            .await
+            .unwrap();
+    }
+    model_works(app).await;
+    let handover = handover_of(app, opened.id).await;
+    (opened, handover)
+}
+
+#[tokio::test]
+async fn work_done_over_two_sessions_shows_once_in_one_log_and_other_folders_never() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    let root = dir.display().to_string();
+    let file = format!(r#"{{"file_path":"{root}/src/export.rs"}}"#);
+    let at = kelve_store::now() - 120_000;
+    // One session starts the work, another finishes it, and a third works
+    // in another repository meanwhile.
+    log_in(
+        &app,
+        "first",
+        &root,
+        at,
+        &[said("Start a CSV export."), call("a1", "Write", &file)],
+    )
+    .await;
+    log_in(
+        &app,
+        "other",
+        "/elsewhere/repo",
+        at + 10_000,
+        &[
+            said("Fix the other thing."),
+            call("o1", "Edit", r#"{"file_path":"/elsewhere/repo/x.rs"}"#),
+        ],
+    )
+    .await;
+    log_in(
+        &app,
+        "second",
+        &root,
+        at + 20_000,
+        &[said("Finish the CSV export."), call("b1", "Edit", &file)],
+    )
+    .await;
+    let (_, handover) = hand_over_and_find(&app, &dir, "second").await;
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    let asked = requests_of(&view);
+    assert_eq!(
+        asked,
+        ["Start a CSV export.", "Finish the CSV export."],
+        "both sessions, in order, once"
+    );
+    assert_eq!(
+        found_asks(&stand).len(),
+        1,
+        "one call for a normal piece of work"
+    );
+    assert!(!found_asks(&stand)[0].contains("Fix the other thing"));
+    // Both sessions are marked taken; the one elsewhere isn't.
+    let mut conn = app.db.acquire().await.unwrap();
+    for s in ["first", "second"] {
+        assert!(
+            session_log::taken(&mut conn, s, &root)
+                .await
+                .unwrap()
+                .is_some(),
+            "{s}"
+        );
+    }
+    assert!(
+        session_log::taken(&mut conn, "other", &root)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // What it cost is kept with the work.
+    assert!(
+        view.tokens.tokens_in > 0 && view.tokens.tokens_out > 0,
+        "{:?}",
+        view.tokens
+    );
+}
+
+#[tokio::test]
+async fn handing_over_again_takes_only_whats_new_and_nothing_new_costs_nothing() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    let root = dir.display().to_string();
+    let file = format!(r#"{{"file_path":"{root}/src/export.rs"}}"#);
+    log_in(
+        &app,
+        "s",
+        &root,
+        kelve_store::now() - 60_000,
+        &[said("Add a CSV export."), call("a1", "Write", &file)],
+    )
+    .await;
+    let (first, handover) = hand_over_and_find(&app, &dir, "s").await;
+    let calls = found_asks(&stand).len();
+    assert_eq!(calls, 1);
+
+    // Handed over again with nothing new: no account, no call to the model,
+    // and the reply says it's already in kelve.
+    let again = hand_over(&app, &dir, "s").await;
+    let log = again.log.clone().unwrap();
+    assert!(log.unchanged && log.again, "{log:?}");
+    assert_eq!(log.work, first.log.clone().unwrap().work);
+    assert!(
+        agent::next(&app, &its_own(again.id))
+            .await
+            .unwrap()
+            .is_none(),
+        "no account"
+    );
+    assert_eq!(model_works(&app).await, 0);
+    assert_eq!(found_asks(&stand).len(), calls);
+
+    // A fresh session in the same repository that only looked hands over
+    // the same work: the same answer.
+    log_in(
+        &app,
+        "fresh",
+        &root,
+        kelve_store::now(),
+        &[said("Hand this over."), call("f1", "Read", &file)],
+    )
+    .await;
+    let fresh = hand_over(&app, &dir, "fresh").await;
+    assert!(fresh.log.clone().unwrap().unchanged);
+    assert_eq!(model_works(&app).await, 0);
+
+    // A little more: only that is read, and it's added to the same log.
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    log_in(
+        &app,
+        "s",
+        &root,
+        kelve_store::now(),
+        &[said("Add a header row too."), call("a2", "Edit", &file)],
+    )
+    .await;
+    std::fs::write(dir.join("src/more.rs"), "pub fn header() {}\n").unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    let (_, later) = hand_over_and_find(&app, &dir, "s").await;
+    let sent = found_asks(&stand);
+    assert_eq!(sent.len(), calls + 1, "one more call, for what's new");
+    let last = sent.last().unwrap();
+    assert!(last.contains("Add a header row too"), "{last}");
+    assert!(
+        !last.contains("Add a CSV export"),
+        "what was found before is never sent again"
+    );
+    let view = kelve_server::log::view(&app, later).await.unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    let asked = requests_of(&view);
+    assert!(
+        asked.contains(&"Add a CSV export.".to_string())
+            && asked.contains(&"Add a header row too.".to_string()),
+        "{asked:?}"
+    );
+    assert_eq!(
+        debrief_of(&app, later).await.id,
+        debrief_of(&app, handover).await.id,
+        "the same piece of work"
+    );
+    // Found again, as by a restart: nothing is sent twice.
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        sqlx::query("update debriefs set state = 'waiting'")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    kelve_server::decisions::job(
+        &app,
+        &json!({ "debrief": debrief_of(&app, later).await.id }),
+    )
+    .await
+    .unwrap();
+    model_works(&app).await;
+    assert_eq!(found_asks(&stand).len(), calls + 1);
+}
+
+#[tokio::test]
+async fn a_hand_over_while_its_log_is_found_waits_and_is_folded_in() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    let root = dir.display().to_string();
+    let file = format!(r#"{{"file_path":"{root}/src/export.rs"}}"#);
+    log_in(
+        &app,
+        "s",
+        &root,
+        kelve_store::now() - 60_000,
+        &[said("Add a CSV export."), call("a1", "Write", &file)],
+    )
+    .await;
+    let first = hand_over(&app, &dir, "s").await;
+    // It commits and hands over again before its account is in.
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    log_in(
+        &app,
+        "s",
+        &root,
+        kelve_store::now(),
+        &[call("a2", "Edit", &file)],
+    )
+    .await;
+    std::fs::write(dir.join("src/more.rs"), "pub fn header() {}\n").unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    let second = hand_over(&app, &dir, "s").await;
+    assert!(second.log.clone().unwrap().folded, "{:?}", second.log);
+    let mut conn = app.db.acquire().await.unwrap();
+    let accounts: i64 = sqlx::query_scalar("select count(*) from asks where kind = 'account'")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    assert_eq!(accounts, 1, "one account, asked once");
+    let job = agent::next(&app, &its_own(first.id))
+        .await
+        .unwrap()
+        .expect("the account");
+    agent::hand_in(&app, &its_own(first.id), job.job, account())
+        .await
+        .unwrap();
+    model_works(&app).await;
+    let handover = handover_of(&app, second.id).await;
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    assert_eq!(found_asks(&stand).len(), 1, "one pass over all of it");
+    assert!(found_asks(&stand)[0].contains("Tool Edit"));
+    let decisions = decisions_of(&view);
+    assert_eq!(
+        decisions[0].checked,
+        Checked::Agree,
+        "the account goes with it"
+    );
+}
+
+#[tokio::test]
+async fn a_log_from_before_the_marks_starts_where_the_session_last_handed_over() {
+    let (app, _stand) = kelve(true).await;
+    let dir = repo();
+    let at = kelve_store::now() - 120_000;
+    // Rows from before kelve kept where each event was: no folder.
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        for (i, text) in ["Old work, handed over already.", "New work."]
+            .iter()
+            .enumerate()
+        {
+            let e = said(text);
+            session_log::log_at(&mut conn, "s", "claude", &e, at + i as i64 * 60_000)
+                .await
+                .unwrap();
+            if i == 0 {
+                // It handed that over, in an older kelve.
+                kelve_store::handovers::add(
+                    &mut conn,
+                    &kelve_store::handovers::NewHandover {
+                        root: "/old",
+                        session: "s",
+                        ..Default::default()
+                    },
+                    &[],
+                )
+                .await
+                .unwrap();
+                sqlx::query("update handovers set at = ? where root = '/old'")
+                    .bind(at + 30_000)
+                    .execute(&mut *conn)
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+    let (_, handover) = hand_over_and_find(&app, &dir, "s").await;
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    assert_eq!(requests_of(&view), ["New work."]);
+}
+
+#[tokio::test]
+async fn a_subagents_work_hangs_under_the_decision_that_started_it() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    let root = dir.display().to_string();
+    let time = |s: i64| {
+        chrono::DateTime::from_timestamp_millis(kelve_store::now() - 60_000 + s * 1_000)
+            .unwrap()
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    };
+    let line = |v: Value| format!("{v}\n");
+    let folder = common::folder(&[("note.txt", "")]);
+    let session = folder.join("sess.jsonl");
+    let mut main = String::new();
+    main += &line(
+        json!({ "type": "user", "cwd": root, "timestamp": time(0), "message": { "role": "user", "content": "Add a CSV export. <pasted_content id=\"1\">a long paste</pasted_content>" } }),
+    );
+    main += &line(
+        json!({ "type": "assistant", "cwd": root, "timestamp": time(1), "message": { "role": "assistant", "content": [{ "type": "tool_use", "id": "toolu_A", "name": "Agent", "input": { "description": "Find the invoice routes", "prompt": "Look for where invoices are listed.", "subagent_type": "Explore" } }] } }),
+    );
+    main += &line(
+        json!({ "type": "user", "cwd": root, "timestamp": time(9), "toolUseResult": { "agentId": "abc", "status": "completed" }, "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "toolu_A", "content": "Found them." }] } }),
+    );
+    main += &line(
+        json!({ "type": "assistant", "cwd": root, "timestamp": time(10), "message": { "role": "assistant", "content": [{ "type": "tool_use", "id": "toolu_B", "name": "Write", "input": { "file_path": format!("{root}/src/export.rs") } }] } }),
+    );
+    std::fs::write(&session, main).unwrap();
+    let subs = folder.join("sess").join("subagents");
+    std::fs::create_dir_all(&subs).unwrap();
+    std::fs::write(subs.join("agent-abc.meta.json"), json!({ "agentType": "Explore", "description": "Find the invoice routes", "toolUseId": "toolu_A" }).to_string()).unwrap();
+    let mut sub = String::new();
+    sub += &line(
+        json!({ "type": "user", "isSidechain": true, "agentId": "abc", "timestamp": time(2), "message": { "role": "user", "content": "Look for where invoices are listed." } }),
+    );
+    for (i, (id, tool, input)) in [
+        ("s1", "Grep", json!({ "pattern": "invoices" })),
+        (
+            "s2",
+            "Read",
+            json!({ "file_path": format!("{root}/src/invoices.rs") }),
+        ),
+        ("s3", "Bash", json!({ "command": "cargo test invoices" })),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let t = 3 + 2 * i as i64;
+        sub += &line(
+            json!({ "type": "assistant", "isSidechain": true, "agentId": "abc", "timestamp": time(t), "message": { "role": "assistant", "content": [{ "type": "tool_use", "id": id, "name": tool, "input": input }] } }),
+        );
+        sub += &line(
+            json!({ "type": "user", "isSidechain": true, "agentId": "abc", "timestamp": time(t + 1), "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": id, "is_error": id == "s3", "content": "x" }] } }),
+        );
+    }
+    std::fs::write(subs.join("agent-abc.jsonl"), sub).unwrap();
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        session_log::keep_transcript(&mut conn, "s", "claude", &session.display().to_string())
+            .await
+            .unwrap();
+    }
+    let (_, handover) = hand_over_and_find(&app, &dir, "s").await;
+    // The session's own work, and the subagent's, each its own call.
+    let sent = found_asks(&stand);
+    assert_eq!(sent.len(), 2, "{sent:#?}");
+    assert!(
+        sent.iter()
+            .any(|m| m.contains("Find the invoice routes") && m.contains("Tool Grep"))
+    );
+    assert!(
+        sent.iter().all(|m| !m.contains("pasted_content")),
+        "harness markup taken out"
+    );
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    assert_eq!(requests_of(&view), ["Add a CSV export. (pasted text)"]);
+    let decisions = decisions_of(&view);
+    let parent = decisions
+        .iter()
+        .find(|d| d.by.is_none() && d.events.contains(&2))
+        .expect("the decision to hand it on");
+    let theirs = decisions
+        .iter()
+        .find(|d| d.by.is_some())
+        .expect("the subagent's decision");
+    assert_eq!(theirs.by.as_deref(), Some("Find the invoice routes"));
+    assert_eq!(
+        theirs.after,
+        Some(parent.number),
+        "it hangs under the decision that started it"
+    );
+    assert!(!theirs.did.is_empty(), "{:?}", theirs.did);
+    assert!(
+        parent
+            .did
+            .iter()
+            .any(|d| d.what == "Gave a subagent `Find the invoice routes`"),
+        "{:?}",
+        parent.did
+    );
+    // Its stages say whose they are.
+    let stages: Vec<&kelve_core::views::LogStage> = view
+        .requests
+        .iter()
+        .flat_map(|r| &r.steps)
+        .filter_map(|s| match s {
+            LogStep::Stage(st) => Some(st),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        stages
+            .iter()
+            .any(|s| s.by.as_deref() == Some("Find the invoice routes"))
+    );
+}
+
+#[tokio::test]
+async fn a_long_trace_costs_two_calls_and_says_its_oldest_requests_are_stages_only() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    let root = dir.display().to_string();
+    let long = "x".repeat(400);
+    let inputs: Vec<String> = (0..20)
+        .map(|i| format!(r#"{{"command":"echo {i} {long}"}}"#))
+        .collect();
+    let mut at = kelve_store::now() - 3_600_000;
+    for r in 0..40 {
+        let text = format!("Request number {r}, about part {r} of the export.");
+        let mut events = vec![said(&text)];
+        for (i, input) in inputs.iter().enumerate() {
+            let _ = i;
+            events.push(call("c", "Bash", input));
+        }
+        log_in(&app, "s", &root, at, &events).await;
+        at += 60_000;
+    }
+    let (_, handover) = hand_over_and_find(&app, &dir, "s").await;
+    assert_eq!(
+        found_asks(&stand).len(),
+        2,
+        "at most two calls for the session's own work"
+    );
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    let said = view.stages_only.clone().expect("it says so");
+    assert!(said.contains("laid out as what your agent did"), "{said}");
+    // The oldest requests have stages, laid out in code, and no decisions.
+    let first = &view.requests[0];
+    assert!(first.steps.iter().all(|s| matches!(s, LogStep::Stage(_))));
+    assert!(!first.steps.is_empty());
 }

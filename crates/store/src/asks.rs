@@ -366,6 +366,36 @@ pub fn file_of(resume_key: &str) -> Option<&str> {
 }
 
 /// Keeps the agent's answer to a job.
+/// Adds what a call for a job cost, in tokens, to what it's cost so far.
+pub async fn cost(conn: &mut Conn, id: i64, tokens_in: i64, tokens_out: i64) -> Result<()> {
+    sqlx::query(
+        "update asks set tokens_in = tokens_in + ?2, tokens_out = tokens_out + ?3 where id = ?1",
+    )
+    .bind(id)
+    .bind(tokens_in)
+    .bind(tokens_out)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// What the jobs whose keys start with any of these cost, in tokens, in
+/// and out.
+pub async fn cost_of(conn: &mut Conn, prefixes: &[String]) -> Result<(i64, i64)> {
+    let mut total = (0, 0);
+    for p in prefixes {
+        let (a, b): (i64, i64) = sqlx::query_as(
+            "select coalesce(sum(tokens_in), 0), coalesce(sum(tokens_out), 0) from asks
+              where substr(key, 1, length(?1)) = ?1",
+        )
+        .bind(p)
+        .fetch_one(&mut *conn)
+        .await?;
+        total = (total.0 + a, total.1 + b);
+    }
+    Ok(total)
+}
+
 pub async fn answer(
     conn: &mut Conn,
     id: i64,

@@ -947,6 +947,10 @@ pub struct Step {
     /// The person's message, or the agent's last message of its turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The subagent it happened in, by the agent's id for it
+    /// (`agent_id`, as Claude Code's hook gives it in a subagent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent: Option<String>,
 }
 
 /// The most of a tool's input the log keeps, in characters.
@@ -965,8 +969,10 @@ fn is_after_tool(on: &str) -> bool {
 /// anything else the event carries.
 pub fn step(on: &str, event: &Value) -> Option<Step> {
     let lower = on.to_lowercase();
+    let subagent = first_str(event, &["agent_id"]);
     let kind = |k: crate::trace::Kind| Step {
         kind: k.name().into(),
+        subagent: subagent.clone(),
         ..Step::default()
     };
     use crate::trace::Kind;
@@ -3153,6 +3159,17 @@ mod tests {
             .step
             .unwrap();
         assert_eq!(step.input.unwrap().chars().count(), STEP_INPUT);
+    }
+
+    #[test]
+    fn a_subagents_tool_call_is_logged_as_its() {
+        // Claude Code gives a subagent's id with each of its tool calls.
+        let theirs = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Grep", "tool_use_id": "t1",
+            "agent_id": "abc", "agent_type": "Explore", "tool_input": { "pattern": "x" }, "tool_response": "" });
+        let s = step("PostToolUse", &theirs).unwrap();
+        assert_eq!(s.subagent.as_deref(), Some("abc"));
+        let own = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Grep", "tool_input": { "pattern": "x" } });
+        assert_eq!(step("PostToolUse", &own).unwrap().subagent, None);
     }
 
     #[test]
