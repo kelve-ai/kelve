@@ -1,9 +1,9 @@
-//! The person's settings: how things look, the ideas they know, and the
-//! weekly count they may share.
+//! The person's settings: how things look, and the agents kelve is
+//! connected to.
 
 use axum::Json;
 use axum::extract::State;
-use kelve_core::views::{CountsView, ServerEvent, Settings, SettingsIn};
+use kelve_core::views::{AgentSettings, AgentSettingsIn, ServerEvent, Settings, SettingsIn};
 
 use crate::auth::Me;
 use crate::error::{ApiError, ApiResult};
@@ -18,7 +18,6 @@ fn view(app: &Shared) -> Settings {
     let mut view = app.settings().view();
     view.hook = hook_installed(app);
     view.hooks_elsewhere = hooks_elsewhere(app);
-    view.counts_off = app.config.counts_off.clone();
     view
 }
 
@@ -58,7 +57,7 @@ fn hook_installed(app: &Shared) -> bool {
 fn set_hook(app: &Shared, on: bool) -> ApiResult<()> {
     let Some(agent) = hook_agent(app) else {
         return Err(ApiError::bad_request(
-            "kelve has no hook for that agent. It reads your skills as kelve's instructions ask.",
+            "kelve has no hook for that agent. Connect another agent with `kelve setup`.",
         ));
     };
     crate::hooks::set(agent, on, &app.config.agents_home, &app.config.claude_dir)
@@ -83,8 +82,15 @@ pub async fn post(
     Ok(Json(view(&app)))
 }
 
-/// The weekly count: this week's so far, exactly as it would go, and the
-/// weeks sent.
-pub async fn counts(State(app): State<Shared>, _me: Me) -> ApiResult<Json<CountsView>> {
-    Ok(Json(crate::counts::view(&app).await?))
+/// The agents connected, and whether kelve starts yours for comparisons.
+pub async fn agents(State(app): State<Shared>, _me: Me) -> Json<AgentSettings> {
+    Json(crate::agents::settings(&app))
+}
+
+pub async fn set_agents(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(change): Json<AgentSettingsIn>,
+) -> ApiResult<Json<AgentSettings>> {
+    Ok(Json(crate::agents::set_settings(&app, change).await?))
 }

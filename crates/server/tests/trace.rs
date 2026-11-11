@@ -65,7 +65,10 @@ fn event(session: &str, cwd: &Path, transcript: &Path, more: Value) -> Value {
 /// What a hand-over took into its log, as one trace: taken the first time.
 async fn taken(app: &Shared, handover: i64) -> kelve_core::trace::Trace {
     let mut trace = kelve_core::trace::Trace::default();
-    for t in kelve_server::trace::for_log(app, handover, 1).await.unwrap() {
+    for t in kelve_server::trace::for_log(app, handover, 1)
+        .await
+        .unwrap()
+    {
         trace.events.extend(t.trace.events);
         trace.subagents.extend(t.trace.subagents);
     }
@@ -78,7 +81,7 @@ fn iso(ms: i64) -> String {
 
 #[tokio::test]
 async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let dir = common::folder(&[("src/cli.rs", "fn main() {}\n")]);
     let transcript = dir.join("s.jsonl");
     let at = |more| event("s", &dir, &transcript, more);
@@ -230,7 +233,7 @@ async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
 
 #[tokio::test]
 async fn a_moment_without_a_session_is_never_logged() {
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let dir = common::folder(&[("a.txt", "a")]);
     let m = moment(
         Agent::Claude,

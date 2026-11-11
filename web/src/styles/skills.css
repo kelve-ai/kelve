@@ -1,115 +1,11 @@
-/* Your skills (boards Skills, SkillsEmpty, SkillSuggested,
-   CheckRunning): the list down the side, and the skill beside it, written in
-   place, with a note beside each part's heading. Space does the grouping:
-   hairlines, never boxes. */
 
-/* ---------------------------------------------------------------- the page */
-/* As wide as the list, the skill and its notes need, in the middle of the page. */
-.sk { display: flex; flex-wrap: wrap; gap: 32px 56px; align-items: flex-start; max-width: 1000px; margin: 0 auto; }
-.sk-side { flex: 1 1 200px; max-width: 220px; display: flex; flex-direction: column; gap: 20px; }
-.sk-side > .btn { align-self: flex-start; }
-.sk-group { display: flex; flex-direction: column; gap: 2px; }
-.sk-item {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px;
-  color: var(--ink-2); font-size: 15px; line-height: 22px;
-}
-.sk-item:hover { background: var(--well); text-decoration: none; }
-.sk-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sk-item[aria-current='page'] { background: var(--white); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--rule), 0 1px 2px rgba(var(--shadow), 0.05); }
-.sk-item.mono > span:first-child, h1.mono { font-family: var(--mono); }
-.sk-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--quiet); }
-.sk-meta.red { color: var(--accent-ink); }
-.sk-meta.sk-busy { color: var(--state-checking); }
-.sk-meta.sk-fol { color: var(--ev-skill-ink); }
-
-.sk-doc { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 40px; }
-/* A row: what it says, and the margin beside it, as the markdown's rows. */
-.sk-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); column-gap: 40px; align-items: start; }
-.sk-head > div:first-child { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.sk-head h1 { margin: 0; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; overflow-wrap: anywhere; }
-.sk-intro { margin: 0; font-size: 19px; line-height: 30px; color: var(--ink-2); }
-/* Its title and what it's for, written in place: writing in the page, not a form. */
-.sk-title, .sk-what { all: unset; box-sizing: border-box; display: block; width: 100%; color: var(--ink); }
-.sk-title { font: inherit; letter-spacing: inherit; resize: none; overflow: hidden; white-space: pre-wrap; }
-.sk-what { font-size: 19px; line-height: 30px; color: var(--ink-2); resize: none; overflow: hidden; white-space: pre-wrap; }
-.sk-title::placeholder, .sk-what::placeholder { color: var(--placeholder); opacity: 1; }
-.sk-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-/* Beside the title: Check Rust, and Teach Rust under it. */
-.sk-go { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.sk-error { margin: 0; font-size: 14.5px; line-height: 21px; color: var(--accent-ink); }
-.sk-held { margin: 0; font-size: 15px; line-height: 23px; color: var(--ink-2); max-width: 560px; }
-.sk-held a { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
-/* How you work: one quiet line that it isn't checked. */
-.sk-never { margin-top: 10px; color: var(--quiet); }
-.sk-held a:hover { color: var(--accent-ink-2); }
-ul.sk-error { padding-left: 18px; }
-
-/* What's wrong with the file. */
-.sk-problems { font-size: 15px; line-height: 23px; color: var(--ink-2); border-left: 2px solid var(--accent-edge); padding: 2px 0 2px 16px; max-width: 720px; }
-.sk-problems p { margin: 0 0 6px; font-weight: 600; color: var(--ink); }
-.sk-problems ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
-
-/* What a suggested skill shows: its parts, each with its note. */
-.sk-body { display: flex; flex-direction: column; gap: 28px; }
-.sk-body .md .md-row.h2 h3 { font-size: 26px; line-height: 32px; letter-spacing: -0.02em; }
-.sk-body > .sk-row:not(.sk-part) { margin-top: 14px; }
-.sk-body > .sk-row:first-child { margin-top: 0; }
-.sk-part .sk-note { padding-top: 4px; }
-
-/* The skill, written in place, and beside each part's heading its note. */
-/* Sections stand apart, as the parts under them do. */
-.sk-sheet .wr .wr-h2 { padding-top: 18px; }
-.sk-margin { position: relative; }
-.sk-margin > .sk-note { position: absolute; left: 0; right: 0; padding-top: 6px; }
-.sk-margin > .sk-note:not([data-at]) { visibility: hidden; }
+ h1.mono { font-family: var(--mono); }
 /* A check's line beside the title runs down into the margin, never pushing the skill down. */
 @media (min-width: 901px) {
   .sk-aside { position: relative; }
   .sk-aside > * { position: absolute; top: 0; left: 0; }
   .sk-aside > .sk-running { right: 0; }
 }
-/* What needs you, above the skill. */
-.sk-needs { display: flex; flex-direction: column; gap: 28px; max-width: 720px; }
-
-/* A part's note: its state, and a line on it. */
-.sk-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 13.5px; line-height: 19px; }
-.sk-hint { color: var(--soft); }
-.sk-hint:empty { display: none; }
-/* What it did in the person's own work: under its state, whatever the check said. */
-.sk-real { display: inline-flex; align-items: flex-start; gap: 7px; margin-top: 4px; font-weight: 500; color: var(--ev-skill-ink); }
-.sk-real svg { flex: none; margin-top: 3px; }
-.sk-real.missed { color: var(--ochre); }
-.sk-note .go { font-size: 13.5px; line-height: 19px; }
-.sk-note .go.quiet { color: var(--soft); }
-.sk-note .go.quiet:hover { color: var(--ink); }
-.sk-running { gap: 10px; }
-/* A check's line: what's happening, then how far it's got on a line of its own, the dot beside the first. */
-.sk-running .sk-st { align-items: flex-start; }
-.sk-running .sk-st .sk-dot { margin-top: 5px; }
-.sk-running .sk-st .sk-dot-spin { margin-top: 4px; }
-.sk-st-t { display: flex; flex-direction: column; min-width: 0; }
-.sk-st-far { font-weight: 400; color: var(--soft); white-space: nowrap; }
-
-.sk-st { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; line-height: 19px; font-weight: 600; color: var(--ink-2); }
-.sk-st.checking { color: var(--state-checking); }
-.sk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; box-sizing: border-box; background: transparent; }
-.sk-st.unchecked .sk-dot { border: 2px solid var(--state-unchecked); }
-.sk-st.waiting .sk-dot { border: 2px solid var(--state-waiting); }
-/* How a part stands, in its state colour: holds, a grey finding, not, or waiting (as .waiting above). */
-.sk-st.holds .sk-dot { background: var(--state-holds); }
-.sk-st.finding .sk-dot { background: var(--state-unchecked); }
-.sk-st.not .sk-dot { background: var(--state-not); }
-/* A part no longer sent to the agent: said plainly, under what its checks found. */
-.sk-notsent { color: var(--ink-2); font-weight: 500; }
-.sk-dot-spin { width: 10px; height: 10px; border: 2px solid var(--ev-check-tint); border-top-color: var(--state-checking); animation: spin 0.8s linear infinite; }
-
-/* Checking: the parts a check would redo work with. */
-
-/* ---------------------------------------------------------------- no skills yet */
-.sk-empty { max-width: 720px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; padding-top: 20px; }
-.sk-empty h1 { margin: 4px 0 0; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; }
-.sk-empty p { margin: 0; font-size: 19px; line-height: 30px; color: var(--ink-2); }
-.sk-empty .sk-acts { padding-top: 6px; }
 
 /* ---------------------------------------------------------------- on a phone */
 @media (max-width: 900px) {
@@ -123,42 +19,11 @@ ul.sk-error { padding-left: 18px; }
   .sk-margin .sk-st { line-height: 30px; }
   .sk-margin .sk-st > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
-@media (max-width: 760px) {
-  .sk-side { max-width: none; }
-  .sk-head h1, .sk-empty h1 { font-size: 34px; line-height: 40px; }
-  .sk-stw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sk-dot-spin { animation: none; }
-}
-
-/* One question under a part (board PartHintsAsk): kelve's, in italics, never
-   saved, and the answer under it, faint as the agent drafted it, the part's
-   next paragraph once it's taken or written. Flush left, in the part's own
-   column, between its last line and the next heading. */
-.sk-ask-slot { padding: 2px 0 10px; cursor: auto; }
-.sk-qa { font-size: 17px; line-height: 28px; }
-.sk-q { margin: 0 0 4px; font-style: italic; color: var(--quiet); }
-.sk-q code { font-style: normal; }
-.sk-coming { margin: 0 0 2px; }
-.sk-coming.drafting { color: var(--ev-check-ink); animation: sk-pulse 1.8s ease-in-out infinite; }
-.sk-coming.waiting { color: var(--ev-score-ink); }
 @keyframes sk-pulse { 50% { opacity: 0.6; } }
-.sk-a { position: relative; display: flex; align-items: flex-start; gap: 12px; }
-.sk-a .wr, .sk-a .wr-coming { flex: 1; min-width: 0; }
-.sk-a .wr .cm-editor, .sk-a .wr-coming { font: 400 17px/28px var(--sans); }
-.sk-a .wr .cm-content { min-height: 28px; caret-color: var(--accent); }
-.sk-a.taken .wr .cm-editor { color: var(--quiet); }
-.sk-a.busy { opacity: 0.6; transition: opacity 0.2s; }
 .sk-draft { flex: 1; min-width: 0; pointer-events: none; color: var(--mute); }
-/* With a draft and nothing written, the draft holds the place, and the caret sits at its start. */
-.sk-a.drafted .wr { position: absolute; inset: 0 auto auto 0; width: calc(100% - 80px); }
 :root[data-theme='dark'] .sk-draft { color: var(--dim); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sk-draft { color: var(--dim); } }
 .sk-draft .md, .sk-draft .md p { margin: 0; font-size: 17px; line-height: 28px; color: inherit; }
 .sk-draft .md code { color: inherit; background: none; box-shadow: inset 0 0 0 1px var(--rule); }
 .sk-draft pre { margin: 2px 0 6px; padding: 10px 14px; border-radius: 8px; background: none; box-shadow: inset 0 0 0 1.5px var(--rule); font-size: 13.5px; line-height: 22px; }
 .sk-draft pre * { color: inherit !important; }
-.sk-ks { flex: none; display: inline-flex; gap: 6px; padding-top: 5px; }
-.sk-ks kbd { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--quiet); border: 1px solid var(--key-edge); border-radius: 5px; padding: 0 5px; }
-@media (prefers-reduced-motion: reduce) { .sk-coming.drafting { animation: none; } }

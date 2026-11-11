@@ -8,7 +8,7 @@
 //! the person changed in the agent's work, kept as evidence for their
 //! skills. Nothing here leaves.
 
-use kelve_engine::git::{Change, Hunk, LineKind, Status, Which};
+use kelve_engine::git::{Change, Hunk, Status, Which};
 use kelve_store::handovers::{self, HandedFile, NewHandover};
 
 use crate::error::{ApiError, ApiResult};
@@ -219,27 +219,6 @@ pub fn edited_after(handed: &[HandedFile], committed: &Change) -> Vec<Edited> {
     out
 }
 
-/// An edit as it's kept for the person's skills: its hunks as a diff, each
-/// headed by where it is in the file as committed.
-pub fn as_diff(e: &Edited) -> String {
-    let mut out = String::new();
-    for h in &e.hunks {
-        let at = h.lines.iter().find_map(|l| l.new.or(l.old)).unwrap_or(1);
-        out.push_str(&format!("@@ line {at}\n"));
-        for l in &h.lines {
-            let mark = match l.kind {
-                LineKind::Context => ' ',
-                LineKind::Added => '+',
-                LineKind::Removed => '-',
-            };
-            out.push(mark);
-            out.push_str(&l.text);
-            out.push('\n');
-        }
-    }
-    out
-}
-
 /// The agent committed in `cwd` (`moment`): what's committed there is
 /// compared with the latest handover, as any commit is (`after::look`), so
 /// the person's own changes in the work are learned from however they were
@@ -252,7 +231,7 @@ pub async fn on_commit(
     cwd: &str,
     written_from: Option<i64>,
 ) -> ApiResult<usize> {
-    crate::agent_loop::after::look(app, cwd, written_from, Some(session)).await
+    crate::kept::look(app, cwd, written_from, Some(session)).await
 }
 
 /// Whether a file was written after `from`, in ms since 1970, so it's what the
@@ -326,9 +305,6 @@ mod tests {
         let paths: Vec<&str> = edits.iter().map(|e| e.path.as_str()).collect();
         assert_eq!(paths, vec!["src/retry.rs", "src/gone.rs"]);
         assert_eq!((edits[0].added, edits[0].removed), (1, 1));
-        let diff = as_diff(&edits[0]);
-        assert!(diff.starts_with("@@ line 1\n"), "{diff}");
-        assert!(diff.contains("-b\n+B\n"), "{diff}");
         assert_eq!((edits[1].added, edits[1].removed), (1, 0));
     }
 

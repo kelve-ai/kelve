@@ -295,7 +295,7 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
     };
     match core::check(&answer.material, &answer.value) {
         Ok(lines) => keep_lines(app, &input, &work, &lines).await?,
-        Err(_) => plain(app, id).await.map_err(crate::agent_loop::fail)?,
+        Err(_) => plain(app, id).await.map_err(crate::work::fail)?,
     }
     app.publish(ServerEvent::Persona);
     Ok(Then::Done)
@@ -368,7 +368,7 @@ async fn keep_lines(
     }
     if kept == 0 {
         tx.rollback().await?;
-        return plain(app, input.id).await.map_err(crate::agent_loop::fail);
+        return plain(app, input.id).await.map_err(crate::work::fail);
     }
     store::input_done(&mut tx, input.id, "kept").await?;
     tx.commit().await?;

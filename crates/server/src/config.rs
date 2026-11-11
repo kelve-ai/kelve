@@ -49,10 +49,6 @@ pub struct Config {
     /// None with `KELVE_UPDATES=off`, and for a development build that
     /// isn't given an address (`updates::source`).
     pub updates: Option<String>,
-    /// What turned counts off where kelve runs, whatever the person chose:
-    /// `DO_NOT_TRACK` set to anything but `0` or `false`, or
-    /// `KELVE_TELEMETRY=off`.
-    pub counts_off: Option<String>,
     /// Where a skill check's runs are kept (`check_runs::dir_for`, or
     /// `KELVE_RUNS`): the system's temporary folder, where no instruction
     /// file above can reach a run.
@@ -98,9 +94,6 @@ impl std::fmt::Debug for StartedWith {
     }
 }
 
-/// kelve's hosted service.
-pub const REAL_GRAPH: &str = "https://graph.kelve.ai";
-
 impl std::fmt::Debug for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Config")
@@ -111,28 +104,12 @@ impl std::fmt::Debug for Config {
 }
 
 /// Where kelve reaches each service.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Endpoints {
-    /// kelve's hosted service (`KELVE_GRAPH_URL`, named for the shared
-    /// graph it once was); empty for none.
-    pub graph: String,
     /// kelve's own model, for both providers (`KELVE_MODEL_URL`): a
     /// stand-in, for tests and development. None calls each provider's
     /// own address.
     pub model: Option<String>,
-}
-
-impl Default for Endpoints {
-    fn default() -> Self {
-        Endpoints {
-            // A build can say where the service is when it's made.
-            // `KELVE_GRAPH_URL` still wins.
-            graph: option_env!("KELVE_DEFAULT_GRAPH_URL")
-                .unwrap_or(REAL_GRAPH)
-                .into(),
-            model: None,
-        }
-    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -195,14 +172,6 @@ impl Config {
             .map(PathBuf::from)
             .unwrap_or_else(secret_path);
         let mut endpoints = Endpoints::default();
-        // `off` uses no hosted service: no verified runs, no page.
-        if let Some(value) = var("KELVE_GRAPH_URL") {
-            endpoints.graph = if value == "off" {
-                String::new()
-            } else {
-                http_url("KELVE_GRAPH_URL", value)?
-            };
-        }
         if let Some(value) = var("KELVE_MODEL_URL") {
             endpoints.model = Some(http_url("KELVE_MODEL_URL", value)?);
         }
@@ -241,7 +210,6 @@ impl Config {
         })?;
         Ok(Config {
             updates,
-            counts_off: counts_off(var("DO_NOT_TRACK"), var("KELVE_TELEMETRY")),
             run_path: std::env::var_os("KELVE_RUN_PATH").filter(|p| !p.is_empty()),
             shell: var("SHELL")
                 .map(PathBuf::from)
@@ -257,7 +225,7 @@ impl Config {
             bind,
             store: var("KELVE_STORE")
                 .map(PathBuf::from)
-                .unwrap_or_else(|| data.join(store_name(&endpoints.graph))),
+                .unwrap_or_else(|| data.join(STORE)),
             key,
             data,
             secret_file,
@@ -293,23 +261,6 @@ impl Config {
     /// The day a moment falls on, in the person's time zone.
     pub fn day_of(&self, at: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
         at.with_timezone(&self.offset).date_naive()
-    }
-}
-
-/// What turns counts off, from `DO_NOT_TRACK` and `KELVE_TELEMETRY`.
-fn counts_off(dnt: Option<String>, telemetry: Option<String>) -> Option<String> {
-    let on = |v: &str| {
-        !matches!(
-            v.to_ascii_lowercase().as_str(),
-            "0" | "false" | "no" | "off"
-        )
-    };
-    if dnt.as_deref().is_some_and(on) {
-        Some("DO_NOT_TRACK".into())
-    } else if telemetry.is_some_and(|v| v.eq_ignore_ascii_case("off")) {
-        Some("KELVE_TELEMETRY".into())
-    } else {
-        None
     }
 }
 
@@ -463,9 +414,7 @@ pub fn test_config() -> Config {
         key: Key::generate(),
         secret_file: data.join("secret"),
         data: data.clone(),
-        // Tests never reach the real hosted service.
         endpoints: Endpoints {
-            graph: String::new(),
             // Never a real provider: an address nothing answers at, until
             // a test gives its stand-in.
             model: Some("http://127.0.0.1:9".into()),
@@ -479,7 +428,6 @@ pub fn test_config() -> Config {
         skills_dir: data.join("skills"),
         // Never GitHub.
         updates: None,
-        counts_off: None,
         // Never the person's own agent: a test gives its stand-in.
         run_path: None,
         // Never the person's own shell and profile: a test gives a stand-in.
@@ -490,101 +438,15 @@ pub fn test_config() -> Config {
     }
 }
 
-/// The store's file in the data folder for the hosted service's address:
-/// `kelve.db` for the one a build uses unless told otherwise, and
-/// `kelve-<host>-<port>.db` for any other, or `kelve-off.db` for none. Each
-/// has its own sign-in, so changing `KELVE_GRAPH_URL` changes everything
-/// whole, and changing it back finds everything as it was.
-pub fn store_name(graph: &str) -> String {
-    let same = |a: &str, b: &str| {
-        a.trim_end_matches('/')
-            .eq_ignore_ascii_case(b.trim_end_matches('/'))
-    };
-    if same(graph, &Endpoints::default().graph) {
-        return "kelve.db".into();
-    }
-    let address = match url::Url::parse(graph) {
-        Ok(u) => {
-            let host = u.host_str().unwrap_or_default().to_ascii_lowercase();
-            let path = u.path().trim_matches('/');
-            [
-                host,
-                u.port().map(|p| p.to_string()).unwrap_or_default(),
-                path.to_string(),
-            ]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join("-")
-        }
-        Err(_) => String::new(),
-    };
-    let address: String = address
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '.' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    if address.is_empty() {
-        "kelve-off.db".into()
-    } else {
-        format!("kelve-{address}.db")
-    }
-}
+/// The store's file in the data folder. An older kelve named it for the
+/// hosted service it used: `kelve.db` for the one a release uses, which is
+/// where everyone's is, so theirs is found as it was.
+pub const STORE: &str = "kelve.db";
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
-
-    #[test]
-    fn each_graph_has_a_store_of_its_own() {
-        let default = Endpoints::default().graph;
-        assert_eq!(store_name(&default), "kelve.db");
-        assert_eq!(store_name(&format!("{default}/")), "kelve.db");
-        assert_eq!(
-            store_name("https://graph.staging.example.com"),
-            "kelve-graph.staging.example.com.db"
-        );
-        assert_eq!(
-            store_name("http://127.0.0.1:4620/"),
-            "kelve-127.0.0.1-4620.db"
-        );
-        assert_eq!(
-            store_name("http://LOCALHOST:4620"),
-            "kelve-localhost-4620.db"
-        );
-        assert_eq!(
-            store_name("https://example.com/graphs/a"),
-            "kelve-example.com-graphs-a.db"
-        );
-        assert_eq!(store_name(""), "kelve-off.db");
-        assert_ne!(
-            store_name("http://127.0.0.1:4620"),
-            store_name("http://127.0.0.1:4621")
-        );
-    }
-
-    #[test]
-    fn do_not_track_or_kelve_telemetry_off_turns_counts_off() {
-        let some = |v: &str| Some(v.to_string());
-        assert_eq!(counts_off(None, None), None);
-        assert_eq!(counts_off(some("1"), None).as_deref(), Some("DO_NOT_TRACK"));
-        assert_eq!(
-            counts_off(some("true"), None).as_deref(),
-            Some("DO_NOT_TRACK")
-        );
-        assert_eq!(counts_off(some("0"), None), None);
-        assert_eq!(
-            counts_off(None, some("off")).as_deref(),
-            Some("KELVE_TELEMETRY")
-        );
-        assert_eq!(counts_off(None, some("on")), None);
-    }
 
     #[test]
     fn the_secret_is_made_once_and_kept_private() {

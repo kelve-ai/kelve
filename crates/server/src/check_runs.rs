@@ -151,40 +151,6 @@ pub fn is_skill_file(path: &str) -> bool {
     path == "SKILL.md" || path.ends_with("/SKILL.md")
 }
 
-/// Where the person's agent reads their own skills, as its recipe says, in
-/// their home: Claude Code's from its own folder, which may be elsewhere.
-pub fn personal(recipe: &Recipe, home: &Path, claude: &Path) -> Vec<PathBuf> {
-    recipe
-        .personal
-        .iter()
-        .map(|rel| match rel.strip_prefix(".claude/") {
-            Some(rest) if recipe.agent == kelve_core::hook::Agent::Claude => claude.join(rest),
-            _ => home.join(rel),
-        })
-        .collect()
-}
-
-/// A skill in one of these folders, by its file, that has the part with
-/// this heading, as an agent reading them would read it: a copy of the part
-/// kelve can't hold back, when kelve's own links have none.
-pub fn own_copy(folders: &[PathBuf], heading: &str) -> Option<PathBuf> {
-    for folder in folders {
-        let Ok(entries) = std::fs::read_dir(folder) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let file = entry.path().join("SKILL.md");
-            let Ok(text) = std::fs::read_to_string(&file) else {
-                continue;
-            };
-            if Skill::parse(&text).part(heading).is_some() {
-                return Some(file);
-            }
-        }
-    }
-    None
-}
-
 /// The base for a task's start commit, in kelve's folder for runs: the
 /// commit exported once (`src`), what it is (`project`), and where it's
 /// built warm (`build`), when it is.
@@ -684,12 +650,6 @@ pub fn prepare(
     Ok(setting)
 }
 
-/// Whether a run was prepared apart from the person's agent, in a
-/// temporary home.
-pub fn apart(place: &Place) -> bool {
-    Path::new(&place.home).is_dir()
-}
-
 /// Writes a file only the person can read.
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
@@ -733,21 +693,6 @@ pub fn sandbox_failed(place: &Place) -> bool {
     transcript.lines().count() <= 3
         && (sandbox::sandbox_failed(&read(format!("{}/stderr.txt", place.folder)))
             || sandbox::sandbox_failed(&transcript))
-}
-
-/// Prepares a blind judge's run: an empty folder to work in, the question,
-/// and the script that starts it, on the model its check's runs used.
-pub fn prepare_judge(
-    place: &Place,
-    recipe: &Recipe,
-    prompt: &str,
-    model: Option<&str>,
-) -> Result<(), String> {
-    std::fs::create_dir_all(&place.work).map_err(|e| e.to_string())?;
-    std::fs::write(place.prompt(), prompt).map_err(|e| e.to_string())?;
-    std::fs::write(place.script(), runs::judge_script(recipe, place, model))
-        .map_err(|e| e.to_string())?;
-    executable(Path::new(&place.script()))
 }
 
 /// What kelve read of a run once it was done.
@@ -954,7 +899,6 @@ mod tests {
             ["/work/.claude/skills/rust-walking-directories/SKILL.md"]
         );
         assert!(b.iter().all(|f| a.contains(f)));
-        assert!(!apart(&with) && !apart(&without));
         let added = std::fs::read_to_string(format!(
             "{}/.claude/skills/rust-walking-directories/SKILL.md",
             with.work
@@ -1046,7 +990,6 @@ mod tests {
             Some("sk-ant-oat01-a-token"),
         );
         for p in [&with, &without] {
-            assert!(apart(p));
             assert_eq!(
                 std::fs::read_to_string(format!("{}/.claude/skills/rust/SKILL.md", p.home))
                     .unwrap(),
@@ -1329,35 +1272,6 @@ mod tests {
             "{\"build\":\"none\",\"tests\":\"failed\"}\n"
         );
         assert!(!dir.join(".kelve-tests.log").exists());
-    }
-
-    #[test]
-    fn a_copy_of_the_part_in_the_agents_own_skills_is_found_and_kelves_held_copy_isnt() {
-        let base =
-            std::env::temp_dir().join(format!("kelve-own-{}", uuid::Uuid::now_v7().simple()));
-        let _gone = Gone(vec![base.clone()]);
-        let (home, claude) = (base.join("home"), base.join("claude"));
-        let recipe = runs::recipe(Agent::Claude).unwrap();
-        let folders = personal(&recipe, &home, &claude);
-        assert_eq!(folders, [claude.join("skills")]);
-        let codex = personal(&runs::recipe(Agent::Copilot).unwrap(), &home, &claude);
-        assert!(codex.contains(&home.join(".claude/skills")), "{codex:?}");
-        assert_eq!(own_copy(&folders, "Walking directories"), None);
-        // kelve's copy as sent, without the part: nothing found.
-        std::fs::create_dir_all(claude.join("skills/rust")).unwrap();
-        std::fs::write(
-            claude.join("skills/rust/SKILL.md"),
-            kelve_core::skills::compare::without_part(RUST, "Walking directories").unwrap(),
-        )
-        .unwrap();
-        assert_eq!(own_copy(&folders, "Walking directories"), None);
-        // The agent's own skill with the part in it: found.
-        std::fs::create_dir_all(claude.join("skills/mine")).unwrap();
-        std::fs::write(claude.join("skills/mine/SKILL.md"), RUST).unwrap();
-        assert_eq!(
-            own_copy(&folders, "walking directories"),
-            Some(claude.join("skills/mine/SKILL.md"))
-        );
     }
 
     #[test]

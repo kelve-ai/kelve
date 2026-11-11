@@ -10,7 +10,7 @@
 //! `log:<decision id>`), and twice let go, dropped. Nothing here leaves.
 
 use kelve_core::Timestamp;
-use kelve_core::debrief::Origin;
+use kelve_core::change::Origin;
 use kelve_core::decisions::{Checked, DecisionKind, Facts, StageKind, WhySource, Worth};
 use kelve_core::views::{
     LogAnswerIn, LogCall, LogDecision, LogLines, LogQuestion, LogQuestions, LogRequest, LogSeen,
@@ -23,6 +23,9 @@ use kelve_store::questions as met;
 
 use crate::error::{ApiError, ApiResult};
 use crate::state::Shared;
+
+/// How many times a question can be let go before it drops out.
+const SKIPS: u32 = 2;
 
 /// The longest correction or answer the person can give, in characters.
 pub const MOST_WORDS: usize = 4_000;
@@ -174,7 +177,7 @@ async fn waiting<'a>(app: &Shared, debrief: i64, rows: &'a [Found]) -> ApiResult
             met::met(&mut conn, &[debrief]).await?,
         )
     };
-    let skips = kelve_core::questions::SKIPS;
+    let skips = SKIPS;
     let mut out: Vec<&Found> = rows
         .iter()
         .filter(|r| !r.question.trim().is_empty())

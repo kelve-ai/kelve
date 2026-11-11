@@ -21,12 +21,6 @@ pub fn token() -> String {
     URL_SAFE_NO_PAD.encode(random::<32>())
 }
 
-/// An install's ID, for the counts its person shares: 128 random bits, as
-/// 32 hex characters.
-pub fn install_id() -> String {
-    random::<16>().iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// What's kept of a token: its SHA-256.
 pub fn hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()

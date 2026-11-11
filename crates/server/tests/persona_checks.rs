@@ -106,7 +106,7 @@ async fn a_check_fires_before_a_tool_in_claude_code_and_codex_and_after_it_in_ge
     let dir = repo();
     let w = dir.display().to_string();
     let lib = dir.join("src/lib.rs").display().to_string();
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let id = kelve_server::persona::keep(&app, None, &[no_unwrap(&dir)])
         .await
         .unwrap()[0];
@@ -265,7 +265,7 @@ async fn a_check_fires_before_a_tool_in_claude_code_and_codex_and_after_it_in_ge
 async fn a_rule_kept_while_a_session_is_open_reaches_it_at_its_next_message() {
     let dir = repo();
     let w = dir.display().to_string();
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let first = Record {
         said: "one change a commit".into(),
         rule: "Each commit holds one change, said in its message.".into(),
@@ -371,7 +371,7 @@ async fn what_a_call_writes_is_tested_and_never_kept_or_logged() {
     let dir = repo();
     let w = dir.display().to_string();
     let lib = dir.join("src/lib.rs").display().to_string();
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     kelve_server::persona::keep(&app, None, &[no_unwrap(&dir)])
         .await
         .unwrap();

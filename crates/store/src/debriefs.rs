@@ -38,17 +38,6 @@ pub struct Debrief {
 const DEBRIEF: &str = "select id, handover, root, session, state, title, size, markdown, tries,
      last_error, made_at, updated_at, sent_at, asked_how, reached, follows, found from debriefs";
 
-/// The latest debrief of what's new in a piece of work since the person
-/// read this one: its id and title.
-pub async fn followed_by(conn: &mut Conn, debrief: i64) -> Result<Option<(i64, String)>> {
-    Ok(
-        sqlx::query_as("select id, title from debriefs where follows = ? order by id desc limit 1")
-            .bind(debrief)
-            .fetch_optional(&mut *conn)
-            .await?,
-    )
-}
-
 /// How far the person has got through a debrief: it never goes back.
 pub async fn reach(conn: &mut Conn, id: i64, reached: i64) -> Result<()> {
     sqlx::query("update debriefs set reached = max(reached, ?) where id = ?")
@@ -57,21 +46,6 @@ pub async fn reach(conn: &mut Conn, id: i64, reached: i64) -> Result<()> {
         .execute(&mut *conn)
         .await?;
     Ok(())
-}
-
-/// The person asked what else their agent chose in a debrief with nothing
-/// to teach: it's written again, saying. False when it's been asked already,
-/// or it isn't waiting on them.
-pub async fn ask_how(conn: &mut Conn, id: i64) -> Result<bool> {
-    let done = sqlx::query(
-        "update debriefs set asked_how = 1, state = 'waiting', tries = 0, last_error = null, updated_at = ?
-          where id = ? and state = 'ready' and asked_how = 0",
-    )
-    .bind(now())
-    .bind(id)
-    .execute(&mut *conn)
-    .await?;
-    Ok(done.rows_affected() > 0)
 }
 
 /// The debrief for a handover's piece of work: the one not yet sent for the
@@ -259,68 +233,8 @@ pub struct Decision {
     pub size: i64,
 }
 
-/// A decision as the debrief reads.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct NewDecision<'a> {
-    pub number: i64,
-    pub title: &'a str,
-    pub origin: &'a str,
-    pub lines: &'a str,
-    pub part: &'a str,
-    /// Its question for the person, the kind of work its lines are, and how
-    /// many lines it's about: what ranks it among choices across debriefs.
-    pub question: &'a str,
-    pub kind: &'a str,
-    pub size: i64,
-}
-
 const DECISION: &str = "select id, debrief, number, title, origin, lines, part, choice, note,
      every_time, skill, chosen_at, kind, size from decisions";
-
-/// Keeps a debrief's decisions as it reads now. One with the same number
-/// and title as before keeps the person's call on it, and its research;
-/// the rest are new, and those no longer in it go.
-pub async fn keep_decisions(
-    conn: &mut Conn,
-    debrief: i64,
-    decisions: &[NewDecision<'_>],
-) -> Result<Vec<i64>> {
-    let before = self::decisions(conn, debrief).await?;
-    for gone in before.iter().filter(|b| {
-        !decisions
-            .iter()
-            .any(|d| d.number == b.number && d.title == b.title)
-    }) {
-        sqlx::query("delete from decisions where id = ?")
-            .bind(gone.id)
-            .execute(&mut *conn)
-            .await?;
-    }
-    let mut ids = Vec::with_capacity(decisions.len());
-    for d in decisions {
-        let id: i64 = sqlx::query_scalar(
-            "insert into decisions (debrief, number, title, origin, lines, part, question, kind, size)
-             values (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             on conflict (debrief, number) do update set
-               origin = excluded.origin, lines = excluded.lines, part = excluded.part,
-               question = excluded.question, kind = excluded.kind, size = excluded.size
-             returning id",
-        )
-        .bind(debrief)
-        .bind(d.number)
-        .bind(d.title)
-        .bind(d.origin)
-        .bind(d.lines)
-        .bind(d.part)
-        .bind(d.question)
-        .bind(d.kind)
-        .bind(d.size)
-        .fetch_one(&mut *conn)
-        .await?;
-        ids.push(id);
-    }
-    Ok(ids)
-}
 
 /// A debrief's decisions, by number.
 pub async fn decisions(conn: &mut Conn, debrief: i64) -> Result<Vec<Decision>> {
@@ -408,57 +322,6 @@ pub async fn teach(conn: &mut Conn, debrief: i64, t: &Teaching) -> Result<()> {
     Ok(())
 }
 
-/// The candidate what's taught became, once it's placed.
-pub async fn taught_as(conn: &mut Conn, debrief: i64, key: &str, candidate: i64) -> Result<()> {
-    sqlx::query("update teachings set candidate = ? where debrief = ? and key = ?")
-        .bind(candidate)
-        .bind(debrief)
-        .bind(key)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// The candidate what's taught became, if it has.
-pub async fn taught_candidate(conn: &mut Conn, debrief: i64, key: &str) -> Result<Option<i64>> {
-    Ok(
-        sqlx::query_scalar("select candidate from teachings where debrief = ? and key = ?")
-            .bind(debrief)
-            .bind(key)
-            .fetch_optional(&mut *conn)
-            .await?
-            .flatten(),
-    )
-}
-
-/// It's taught no longer: the person took it back.
-pub async fn untaught(conn: &mut Conn, debrief: i64, key: &str) -> Result<()> {
-    sqlx::query("update teachings set taught = 0 where debrief = ? and key = ?")
-        .bind(debrief)
-        .bind(key)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// What kelve caught and the person hasn't answered, from before this
-/// debrief in the same project, comes to it: nothing goes in a skill unless
-/// they teach it, and nothing's lost because a debrief went first.
-pub async fn adopt_caught(conn: &mut Conn, debrief: i64, root: &str) -> Result<()> {
-    sqlx::query(
-        "update candidates set debrief = ?1
-         where state = 'proposed' and relation = 'new' and (
-           debrief in (select id from debriefs where root = ?2 and state = 'sent')
-           or (debrief is null and id in (select candidate from evidence where root = ?2))
-         )",
-    )
-    .bind(debrief)
-    .bind(root)
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
-
 /// Research asked on a decision, or as the person answers a question.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Research {
@@ -477,18 +340,6 @@ pub struct Research {
     pub placed_at: Option<i64>,
 }
 
-/// The person asks their agent to look into a decision: its id.
-pub async fn ask_research(conn: &mut Conn, decision: i64, question: &str) -> Result<i64> {
-    Ok(sqlx::query_scalar(
-        "insert into research (decision, question, asked_at) values (?, ?, ?) returning id",
-    )
-    .bind(decision)
-    .bind(question)
-    .bind(now())
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
 /// Where research is asked as the person answers: on a question kelve
 /// asked, by its debrief and key, or on the one question under a part, by
 /// its id.
@@ -498,94 +349,7 @@ pub enum ResearchAt<'a> {
     Part(i64),
 }
 
-impl ResearchAt<'_> {
-    /// Its columns, as the table keeps them: debrief, key and part.
-    fn columns(&self) -> (Option<i64>, Option<&str>, Option<i64>) {
-        match *self {
-            Self::Question { debrief, key } => (Some(debrief), Some(key), None),
-            Self::Part(id) => (None, None, Some(id)),
-        }
-    }
-}
-
-/// Research the person asks for as they answer: a `?` line, with what it's
-/// about, its lines and what they'd written, as they were then.
-#[derive(Debug, Clone, Copy)]
-pub struct NewResearch<'a> {
-    pub at: ResearchAt<'a>,
-    pub question: &'a str,
-    pub about: &'a str,
-    pub lines: &'a str,
-    pub written: &'a str,
-}
-
-/// The person asks their agent something as they answer: its id.
-pub async fn ask_research_at(conn: &mut Conn, new: &NewResearch<'_>) -> Result<i64> {
-    let (debrief, key, part) = new.at.columns();
-    Ok(sqlx::query_scalar(
-        "insert into research (debrief, key, part, question, about, lines, written, asked_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?) returning id",
-    )
-    .bind(debrief)
-    .bind(key)
-    .bind(part)
-    .bind(new.question)
-    .bind(new.about)
-    .bind(new.lines)
-    .bind(new.written)
-    .bind(now())
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
-/// The research asked where an answer is written, in the order it was asked.
-pub async fn research_at(conn: &mut Conn, at: &ResearchAt<'_>) -> Result<Vec<Research>> {
-    let (debrief, key, part) = at.columns();
-    Ok(sqlx::query_as(
-        "select id, decision, state, question, answer, asked_at, answered_at, placed_at from research
-          where (debrief = ?1 and key = ?2) or part = ?3 order by asked_at, id",
-    )
-    .bind(debrief)
-    .bind(key)
-    .bind(part)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
-/// Research let go where an answer is written, whatever's become of it.
-/// Whether it was there.
-pub async fn forget_research_at(conn: &mut Conn, at: &ResearchAt<'_>, id: i64) -> Result<bool> {
-    let (debrief, key, part) = at.columns();
-    let done = sqlx::query(
-        "delete from research where id = ?1 and ((debrief = ?2 and key = ?3) or part = ?4)",
-    )
-    .bind(id)
-    .bind(debrief)
-    .bind(key)
-    .bind(part)
-    .execute(&mut *conn)
-    .await?;
-    Ok(done.rows_affected() > 0)
-}
-
-/// What research asked as the person answered is about, as it was then:
-/// the choice or part, its lines, and what they'd written. None for
-/// research on a decision.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
-pub struct ResearchAbout {
-    pub about: String,
-    pub lines: String,
-    pub written: String,
-}
-
-pub async fn research_about(conn: &mut Conn, id: i64) -> Result<Option<ResearchAbout>> {
-    Ok(sqlx::query_as(
-        "select about, lines, written from research where id = ? and decision is null",
-    )
-    .bind(id)
-    .fetch_optional(&mut *conn)
-    .await?)
-}
+impl ResearchAt<'_> {}
 
 /// The research on a decision, the latest first.
 pub async fn research(conn: &mut Conn, decision: i64) -> Result<Vec<Research>> {
@@ -596,45 +360,6 @@ pub async fn research(conn: &mut Conn, decision: i64) -> Result<Vec<Research>> {
     .bind(decision)
     .fetch_all(&mut *conn)
     .await?)
-}
-
-/// The person no longer wants research that isn't back yet: it's gone. Their
-/// ids, so what was asked of the agent can go too.
-pub async fn call_off_research(conn: &mut Conn, decision: i64) -> Result<Vec<i64>> {
-    Ok(sqlx::query_scalar(
-        "delete from research where decision = ? and state in ('waiting', 'running') returning id",
-    )
-    .bind(decision)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
-/// One question gone from a decision, whatever's become of it. Whether it was there.
-pub async fn forget_research(conn: &mut Conn, decision: i64, id: i64) -> Result<bool> {
-    let done = sqlx::query("delete from research where id = ? and decision = ?")
-        .bind(id)
-        .bind(decision)
-        .execute(&mut *conn)
-        .await?;
-    Ok(done.rows_affected() > 0)
-}
-
-/// Research the person's page has put in their notes, by id, in one
-/// debrief: once placed, it's their text, and never placed again.
-pub async fn place_research(conn: &mut Conn, debrief: i64, ids: &[i64]) -> Result<()> {
-    for id in ids {
-        sqlx::query(
-            "update research set placed_at = ?
-              where id = ? and placed_at is null and state = 'ready'
-                and decision in (select id from decisions where debrief = ?)",
-        )
-        .bind(now())
-        .bind(id)
-        .bind(debrief)
-        .execute(&mut *conn)
-        .await?;
-    }
-    Ok(())
 }
 
 /// What the person has written about one choice.
@@ -657,58 +382,6 @@ pub async fn notes(conn: &mut Conn, debrief: i64) -> Result<Vec<Note>> {
     .await?)
 }
 
-/// Keeps what they've written about a choice; nothing written, nothing kept.
-pub async fn keep_note(
-    conn: &mut Conn,
-    debrief: i64,
-    key: &str,
-    title: &str,
-    markdown: &str,
-) -> Result<()> {
-    if markdown.trim().is_empty() {
-        sqlx::query("delete from notebook where debrief = ? and key = ?")
-            .bind(debrief)
-            .bind(key)
-            .execute(&mut *conn)
-            .await?;
-        return Ok(());
-    }
-    sqlx::query(
-        "insert into notebook (debrief, key, title, markdown, updated_at) values (?, ?, ?, ?, ?)
-         on conflict (debrief, key) do update set
-           title = excluded.title, markdown = excluded.markdown, updated_at = excluded.updated_at",
-    )
-    .bind(debrief)
-    .bind(key)
-    .bind(title)
-    .bind(markdown)
-    .bind(now())
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
-
-/// Research's state, as the agent takes it or it fails.
-pub async fn research_state(conn: &mut Conn, id: i64, state: &str) -> Result<()> {
-    sqlx::query("update research set state = ? where id = ?")
-        .bind(state)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// The agent's answer, in markdown, as it passed kelve's checks.
-pub async fn answer_research(conn: &mut Conn, id: i64, answer: &str) -> Result<()> {
-    sqlx::query("update research set state = 'ready', answer = ?, answered_at = ? where id = ?")
-        .bind(answer)
-        .bind(now())
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
 /// An explanation of an idea.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Explanation {
@@ -726,33 +399,6 @@ pub struct Explanation {
 
 const EXPLANATION: &str = "select id, debrief, idea, key, print, state, answer, asked_at,
      answered_at from explanations";
-
-/// The person asks for an idea to be explained, from a debrief, for the
-/// lines that use it (`print`, their hash): the same idea for the same code
-/// is explained once, so one asked already is given back, asked again if
-/// it failed. Its id.
-pub async fn ask_explain(
-    conn: &mut Conn,
-    debrief: Option<i64>,
-    idea: &str,
-    print: &str,
-) -> Result<i64> {
-    let key = idea_key(idea);
-    Ok(sqlx::query_scalar(
-        "insert into explanations (debrief, idea, key, print, asked_at) values (?, ?, ?, ?, ?)
-         on conflict (key, print) do update set
-           state = case when explanations.state = 'failed' then 'waiting' else explanations.state end,
-           debrief = coalesce(explanations.debrief, excluded.debrief)
-         returning id",
-    )
-    .bind(debrief)
-    .bind(idea)
-    .bind(&key)
-    .bind(print)
-    .bind(now())
-    .fetch_one(&mut *conn)
-    .await?)
-}
 
 /// An idea's name as explanations are kept by: in lower case, its spaces
 /// one.
@@ -782,29 +428,6 @@ pub async fn explanations(conn: &mut Conn, debrief: i64) -> Result<Vec<Explanati
     .bind(debrief)
     .fetch_all(&mut *conn)
     .await?)
-}
-
-/// An explanation's state, as the agent takes it or it fails.
-pub async fn explain_state(conn: &mut Conn, id: i64, state: &str) -> Result<()> {
-    sqlx::query("update explanations set state = ? where id = ?")
-        .bind(state)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// The agent's explanation, in markdown.
-pub async fn answer_explain(conn: &mut Conn, id: i64, answer: &str) -> Result<()> {
-    sqlx::query(
-        "update explanations set state = 'ready', answer = ?, answered_at = ? where id = ?",
-    )
-    .bind(answer)
-    .bind(now())
-    .bind(id)
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -900,178 +523,5 @@ mod tests {
         );
         assert_eq!(wrong(&mut conn, next, "a").await.expect("kept"), "waiting");
         assert_eq!(wrong(&mut conn, next, "b").await.expect("kept"), "failed");
-    }
-
-    #[tokio::test]
-    async fn decisions_keep_the_persons_call_as_the_debrief_is_rewritten() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let h = handover(&mut conn, "s").await;
-        let debrief = for_handover(&mut conn, h, "/w", "s").await.expect("made");
-        let skill = crate::skills::add(
-            &mut conn,
-            &crate::skills::NewSkill {
-                name: "rust",
-                kind: "like",
-                work: "rust",
-                ..Default::default()
-            },
-        )
-        .await
-        .expect("kept");
-        let one = NewDecision {
-            number: 1,
-            title: "Retry only failures that might pass",
-            origin: "own",
-            lines: r#"[{"path":"src/fetch.rs","from":59,"to":66}]"#,
-            part: "",
-            question: "Which failures are worth trying again?",
-            kind: "rust",
-            size: 8,
-        };
-        let two = NewDecision {
-            number: 2,
-            title: "Wait longer each time",
-            origin: "said",
-            ..one.clone()
-        };
-        let ids = keep_decisions(&mut conn, debrief, &[one.clone(), two.clone()])
-            .await
-            .expect("kept");
-        assert!(
-            choose(
-                &mut conn,
-                ids[0],
-                "change",
-                Some("Retry 429 too."),
-                Some(skill)
-            )
-            .await
-            .expect("chosen")
-        );
-        let research_id = ask_research(&mut conn, ids[0], "Should 429 be retried?")
-            .await
-            .expect("asked");
-        research_state(&mut conn, research_id, "running")
-            .await
-            .expect("taken");
-        answer_research(&mut conn, research_id, "#### What your agent found\n")
-            .await
-            .expect("answered");
-        let found = research(&mut conn, ids[0]).await.expect("read");
-        assert_eq!(found[0].state, "ready");
-
-        // Rewritten: the first stays, the second is another decision now.
-        let other = NewDecision {
-            number: 2,
-            title: "Give up after five tries",
-            ..two
-        };
-        let again = keep_decisions(&mut conn, debrief, &[one, other])
-            .await
-            .expect("kept");
-        assert_eq!(again[0], ids[0]);
-        let kept = decisions(&mut conn, debrief).await.expect("read");
-        assert_eq!(kept.len(), 2);
-        assert_eq!(kept[0].choice.as_deref(), Some("change"));
-        assert!(kept[0].every_time && kept[0].skill == Some(skill));
-        assert_eq!(kept[1].title, "Give up after five tries");
-        assert_eq!(research(&mut conn, ids[0]).await.expect("read").len(), 1);
-    }
-
-    #[tokio::test]
-    async fn research_asked_as_an_answer_is_written_stays_with_its_question() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let h = handover(&mut conn, "s").await;
-        let debrief = for_handover(&mut conn, h, "/w", "s").await.expect("made");
-        let at = ResearchAt::Question {
-            debrief,
-            key: "approach:Walk folders",
-        };
-        let id = ask_research_at(
-            &mut conn,
-            &NewResearch {
-                at,
-                question: "Does walkdir follow links?",
-                about: "### Walk folders",
-                lines: "",
-                written: "Use walkdir.",
-            },
-        )
-        .await
-        .expect("asked");
-        let other = ResearchAt::Question {
-            debrief,
-            key: "approach:Something else",
-        };
-        assert!(
-            research_at(&mut conn, &other)
-                .await
-                .expect("read")
-                .is_empty()
-        );
-        let found = research_at(&mut conn, &at).await.expect("read");
-        assert_eq!(found.len(), 1);
-        assert_eq!((found[0].id, found[0].decision), (id, None));
-        let about = research_about(&mut conn, id)
-            .await
-            .expect("read")
-            .expect("there");
-        assert_eq!(about.written, "Use walkdir.");
-        answer_research(&mut conn, id, "#### What your agent found\n\nNo.")
-            .await
-            .expect("answered");
-        assert_eq!(
-            research_at(&mut conn, &at).await.expect("read")[0].state,
-            "ready"
-        );
-        // Let go only where it was asked.
-        assert!(
-            !forget_research_at(&mut conn, &other, id)
-                .await
-                .expect("gone")
-        );
-        assert!(forget_research_at(&mut conn, &at, id).await.expect("gone"));
-        assert!(research_at(&mut conn, &at).await.expect("read").is_empty());
-    }
-
-    #[tokio::test]
-    async fn an_idea_is_explained_once_for_the_same_code() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let h = handover(&mut conn, "s").await;
-        let debrief = for_handover(&mut conn, h, "/w", "s").await.expect("made");
-        let id = ask_explain(&mut conn, Some(debrief), "Exponential  backoff", "ab12")
-            .await
-            .expect("asked");
-        assert_eq!(
-            ask_explain(&mut conn, None, "exponential backoff", "ab12")
-                .await
-                .expect("asked"),
-            id
-        );
-        assert_ne!(
-            ask_explain(&mut conn, None, "exponential backoff", "cd34")
-                .await
-                .expect("asked"),
-            id,
-            "other code, another explanation"
-        );
-        explain_state(&mut conn, id, "failed").await.expect("set");
-        ask_explain(&mut conn, None, "Exponential backoff", "ab12")
-            .await
-            .expect("asked again");
-        let e = explained(&mut conn, "exponential backoff", "ab12")
-            .await
-            .expect("read")
-            .expect("there");
-        assert_eq!((e.state.as_str(), e.debrief), ("waiting", Some(debrief)));
-        answer_explain(&mut conn, id, "Waiting longer after each failure.")
-            .await
-            .expect("answered");
-        let all = explanations(&mut conn, debrief).await.expect("read");
-        assert_eq!(all.len(), 1);
-        assert_eq!(all[0].state, "ready");
     }
 }

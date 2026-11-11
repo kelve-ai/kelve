@@ -5,24 +5,9 @@
 
 .app-own { min-width: 0; }
 
-/* ---------------------------------------------------------------- pixel icons */
-.px-tile { flex: none; width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
-.px-tile svg { display: block; fill: currentColor; }
-.px-debrief, .px-hook { background: var(--ev-debrief-tint); color: var(--ev-debrief); }
-.px-check { background: var(--ev-check-tint); color: var(--ev-check); }
-.px-skill { background: var(--ev-skill-tint); color: var(--ev-skill); }
-.px-score { background: var(--ev-score-tint); color: var(--ev-score); }
-.px-part { background: var(--ev-part-tint); color: var(--ev-part); }
-.px-done, .px-stalled, .px-failed { background: var(--ev-done-tint); color: var(--ev-done); }
-.px-small { background: var(--well-2); color: var(--quiet); }
-.px-held { background: var(--ev-check-tint); color: var(--ev-check); }
-
 /* ---------------------------------------------------------------- the debrief */
 .db { max-width: 1040px; margin: 0 auto; padding: 40px 40px 120px; }
 .db-example { margin: -24px 0 16px; font-size: 15px; line-height: 22px; color: var(--quiet); }
-
-.db .row2 { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 40px; }
-.db .ann { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; font-size: 13.5px; line-height: 19px; }
 
 :is(.db, .cv) .add { color: var(--added-ink); }
 :is(.db, .cv) .del { color: var(--brown); }
@@ -91,18 +76,6 @@
 /* Sent. */
 .db-sent { max-width: 680px; padding-top: 56px; display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
 
-/* ---------------------------------------------------------------- the change */
-.cv { max-width: 1400px; margin: 0 auto; padding: 20px 40px 96px; display: flex; flex-direction: column; gap: 20px; }
-.cv-error { max-width: 1400px; margin: 40px auto; padding: 0 40px; color: var(--soft); }
-
-.cv-file { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 8px; font-size: 14px; }
-.cv-file:hover { background: var(--well); }
-.cv-file[aria-current='true'] { background: var(--white); box-shadow: 0 0 0 1px var(--rule), 0 1px 2px rgba(var(--shadow), 0.05); }
-.cv-file:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.cv-file-n { min-width: 0; color: var(--ink); }
-.cv-file-n.yours { color: var(--ochre); }
-.cv-file-c { font: 12px var(--mono); }
-
 /* ---------------------------------------------------------------- on a phone */
 @media (max-width: 900px) {
   .db .row2 { grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -111,7 +84,7 @@
   
 }
 @media (max-width: 640px) {
-  .db, .cv { padding-left: 16px; padding-right: 16px; }
+    .db { padding-left: 16px; padding-right: 16px; }
   .db { padding-top: 24px; }
    .db-writing-head h1{ font-size: 32px; line-height: 38px; }
   
@@ -120,6 +93,3 @@
 @media (prefers-reduced-motion: reduce) {
   .db-skel i { animation: none; }
 }
-
-/* Piles: what the agent handed over, on home's timeline. */
-.px-pile { background: var(--ev-score-tint); color: var(--ev-score); }

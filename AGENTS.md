@@ -20,15 +20,15 @@ cargo fmt --all
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all --all-features
 cd web && bun install && bun run typecheck && bun run build
-cargo build -p kelve && cargo build -p kelve-graph-api --features stand-in --bin kelve-graph-stand-in
+cargo build -p kelve
 cd web && bun run e2e                             # kelve in a browser, as people use it
 cd web && bun run looks                           # how every screen looks, in Playwright's Linux image (Docker)
 ```
 
 - Warnings fail CI. Fix them; don't `allow` them unless the code is right and the lint is wrong, with a comment saying why.
 - kelve keeps its local state in SQLite. Tests make their own store, in memory or in a temporary folder, so they always run and never touch anyone's kelve.
-- `cargo test` also writes the web app's TypeScript types to `web/src/api/gen` from the Rust types in `crates/core`. Commit those files with the Rust change. Never edit them by hand; CI fails if they're out of date. A new API type also needs a line in `web/src/api/types.ts`. It writes the hosted service's OpenAPI document, `docs/hosted-api.json`, from `crates/graph-api` too, and what kelve draws for each kind of character to `web/src/ui/gen`: commit them with the change. (Both are left from before the loop, and go once nothing uses them.)
-- The end-to-end tests (`web/e2e`) start their own kelve, with a fresh store in a temporary folder, beside the stand-in hosted service and a stand-in for kelve's own model, both providers' (`web/e2e/model.ts`, where a new job kind gets its canned answer); no test ever calls a real model provider; the person's agent is a stand-in too (`web/e2e/agent.ts`), calling kelve as `kelve mcp` does. When one fails, `web/e2e/.server.log` has kelve's log, `web/e2e/.graph.log` the hosted service's, and `web/test-results` the browser's trace.
+- `cargo test` also writes the web app's TypeScript types to `web/src/api/gen` from the Rust types in `crates/core`. Commit those files with the Rust change. Never edit them by hand; CI fails if they're out of date. A new API type also needs a line in `web/src/api/types.ts`.
+- The end-to-end tests (`web/e2e`) start their own kelve, with a fresh store in a temporary folder, beside a stand-in for kelve's own model, both providers' (`web/e2e/model.ts`, where a new job kind gets its canned answer); no test ever calls a real model provider; the person's agent is a stand-in too (`web/e2e/agent.ts`), calling kelve as `kelve mcp` does. When one fails, `web/e2e/.server.log` has kelve's log, and `web/test-results` the browser's trace.
 - `bun run looks` compares a screenshot of every state in the states gallery (`web/src/example/states.ts`) with the one committed. After a change meant to show, run it with `--update-snapshots`, look at each image that changed, and commit them with the change.
 - After adding, removing or updating a dependency, Rust's or the web app's, run `bun run notices` in `web/`, and commit `THIRD_PARTY_NOTICES.md` with the change.
 
@@ -54,25 +54,28 @@ crates/core     Everything pure: the hook for each agent, with what it takes at 
                 (decisions.rs); comparing a past task's runs with nothing, the persona and a
                 stand-in, their decisions paired and the blind picks tallied (compare.rs); secret
                 stripping, fencing material, what agents and kelve's model are told for each job
-                (instructions.rs), what's sent to kelve's own model and read back (model.rs),
-                updating, and the API's shapes (views.rs). No IO.
+                (instructions.rs), what's sent to kelve's own model and read back (model.rs), the
+                runs comparing is built on (skills/, named for the checks they were first built
+                for), updating, and the API's shapes (views.rs). No IO.
 crates/store    The local store: SQLite, its schema (migrations/), and every query.
 crates/engine   Reading what the agent hands over, without running anything: walking a folder as
                 git does, reading text with its secrets masked, changes from git's own files
                 (gitoxide), a run's copies, written from them and read back, and the agent's own
                 transcript and its subagents', read loosely (transcript.rs).
-crates/graph-api The hosted service's open API, and a stand-in for tests (the `stand-in` feature).
-                The loop doesn't use it; it goes once nothing does.
 crates/server   The local service: the jobs it keeps (agent.rs), kelve's own model on the person's
                 key, and the worker that does its jobs (model/), what was handed over (handover.rs),
-                a hand-over's trace, what it takes so nothing goes into two logs (trace.rs), and its decision log, found by kelve's own model
+                a piece of work and its jobs (work.rs), what the person kept of it (kept.rs) and
+                past tasks (past.rs),
+                a hand-over's trace, what it takes so nothing goes into two logs (trace.rs), and its
+                decision log, found by kelve's own model
                 (decisions.rs), as the reader shows it (log.rs), and the answers waiting from it
                 (answers.rs); the person's answers turned into the persona's rules (expand.rs); the
                 persona and its stage (persona.rs); comparing a past task redone with nothing, the
                 persona and a stand-in, read as decision logs and picked blind (compare.rs), on
                 runs of the person's agent kelve starts (check_runner.rs, check_runs.rs), with the
                 person's own environment (run_env.rs); the hook's router (moment.rs), the reminder
-                to hand work over (handoff.rs), and the hook in each agent (hooks.rs); the API
+                to hand work over (handoff.rs), the hook in each agent (hooks.rs), the agents
+                connected (agents.rs) and what an older kelve put in them, taken out (older.rs); the API
                 (api/), the work it does in the background (pipeline/), signing a browser in, and
                 the web app, on one port.
 crates/cli      The `kelve` command: open (starting kelve in the background), serve, status, stop,
@@ -85,8 +88,6 @@ dev/            One command for developing kelve (bun dev/kelve.ts), and the exa
                 sandbox, the app's example and the tests all use.
 docs/           How kelve is built, run and released, and the persona loop's design (persona.md).
 ```
-
-Code from before the loop (debriefs, skills and their checks, the jobs session, your agent's character, the hosted service) is still in the tree, unused, until it's taken out: nothing reaches it from the hook, the agent's tools or the web app. Don't build on it.
 
 Rules that keep it sound:
 

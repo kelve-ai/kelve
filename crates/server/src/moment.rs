@@ -139,7 +139,7 @@ pub async fn moment(
         if let Some(id) = m.opened {
             crate::handover::of_session(&app, id, session).await?;
             // The piece of work and its past task are its session's.
-            if let Err(e) = crate::agent_loop::debrief::in_session(&app, id, session).await {
+            if let Err(e) = crate::work::in_session(&app, id, session).await {
                 tracing::warn!(error = %e.message, "couldn't keep which session handed work over");
             }
         }
@@ -196,7 +196,7 @@ pub async fn moment(
             tracing::warn!(error = %e.message, "couldn't compare what the agent committed with a handover");
         }
     }
-    if let Err(e) = crate::agent_loop::after::look(&app, &cwd, written_from, None).await {
+    if let Err(e) = crate::kept::look(&app, &cwd, written_from, None).await {
         tracing::warn!(error = %e.message, "couldn't compare what was committed with a handover");
     }
     let text = match m.what.as_str() {
@@ -232,7 +232,7 @@ pub async fn moment(
                 kept_message(&app, session, agent, &cwd, said).await?;
                 // A correction that says one of their rules again: that rule
                 // isn't working.
-                if kelve_core::learn::corrects(said) {
+                if kelve_core::said::corrects(said) {
                     crate::persona::said_again(&app, session, said).await?;
                 }
             }

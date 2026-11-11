@@ -5,7 +5,6 @@ members = [
     "crates/server",
     "crates/cli",
     "crates/engine",
-    "crates/graph-api",
 ]
 resolver = "3"
 
@@ -22,7 +21,6 @@ kelve-core = { path = "crates/core" }
 kelve-store = { path = "crates/store" }
 kelve-server = { path = "crates/server" }
 kelve-engine = { path = "crates/engine" }
-kelve-graph-api = { path = "crates/graph-api" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["full"] }
@@ -55,7 +53,6 @@ regex = "1"
 # Line diffs for the lines a piece of work changed.
 similar = "3"
 # The hosted service's OpenAPI documents, from the types its API speaks.
-utoipa = "6.0.0"
 ts-rs = { version = "12", features = ["chrono-impl", "uuid-impl", "serde-json-impl", "no-serde-warnings"] }
 
 # Crypto

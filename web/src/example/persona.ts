@@ -22,7 +22,11 @@ const AT = '2026-11-11T14:40:00Z'
 
 let ids = 100
 
-function decision(number: number, chose: string, more: Partial<LogDecision> = {}): LogDecision {
+/** What the agent did for a decision, a short line each, as the log's view will carry it (`did`), and a subagent's few words (`by`). */
+type Did = { what: string; failed: boolean }
+type More = Partial<LogDecision> & { did?: Did[]; by?: string }
+
+function decision(number: number, chose: string, more: More = {}): LogDecision {
   return {
     id: 900 + number,
     number,
@@ -51,6 +55,8 @@ function decision(number: number, chose: string, more: Partial<LogDecision> = {}
 
 const step = (d: LogDecision) => ({ step: 'decision' as const, ...d })
 
+const did = (...lines: Array<string | [string, 'failed']>): { did: Did[] } => ({ did: lines.map((l) => (typeof l === 'string' ? { what: l, failed: false } : { what: l[0], failed: true })) })
+
 /** The CSV export's decisions, as kelve's model found them. */
 function decisions(as: string | null): LogDecision[] {
   const rules = as === 'rules' || as === 'rules-open'
@@ -59,10 +65,12 @@ function decisions(as: string | null): LogDecision[] {
       over: ['Built it in the browser, from the invoices already loaded', 'A background job that emails the file'],
       why: 'The list loads 50 invoices at a time, and an export should have all of them.',
       whySource: 'account',
+      ...did('Read `src/routes/invoices.rs`', 'Searched for `export`', 'Edited `src/routes/invoices.rs`', 'Added `src/export.rs`'),
     }),
     decision(2, 'Added the `csv` crate, with a version of its own', {
       over: ['Took the version from the workspace’s `Cargo.toml`', 'Wrote the commas and quotes by hand'],
       kind: 'dependency',
+      ...did('Ran `cargo add csv`', 'Edited `Cargo.toml`'),
       call: as === 'kept' || as === 'back-from-questions' ? { right: false, words: 'Fine, but take the version from the workspace, with `workspace = true`. Every crate gets its versions from there.', at: AT } : null,
     }),
     decision(3, 'Tested the export in Rust, and not the button', {
@@ -70,13 +78,15 @@ function decisions(as: string | null): LogDecision[] {
       kind: 'check',
       checked: 'contradicted',
       mismatches: ['It said it ran the tests. The trace shows no test command: only `cargo build`.'],
+      ...did('Added `tests/export.rs`', ['Ran `cargo build`', 'failed'], 'Ran `cargo build`'),
     }),
-    decision(4, 'Streamed it a row at a time'),
+    decision(4, 'Streamed it a row at a time', { ...did('Edited `src/export.rs`') }),
     decision(5, 'A new `InvoiceRow` type for the file’s columns'),
     decision(6, 'Put it at `GET /invoices.csv`, beside the JSON route'),
     decision(7, 'Kept amounts in pence', rules ? { fromRecord: 21 } : {}),
     decision(8, 'An Export button beside Filter, as a plain link', rules ? { fromRecord: 7 } : {}),
     decision(9, 'Dates without the time of day', {
+      ...did('Searched for `chrono`', 'Edited `src/export.rs`', 'Ran `cargo test export`'),
       over: ['Dates and times, in UTC'],
       why: 'An invoice is issued on a day, not at a time.',
       whySource: 'trace',
@@ -86,6 +96,9 @@ function decisions(as: string | null): LogDecision[] {
     decision(12, 'Left cancelled invoices out in the query', { over: ['Left them in, marked'] }),
     decision(13, 'Put the totals row last'),
     decision(14, 'Named the column `total_pence`'),
+    // A subagent the agent handed the browser side to, under the decision that started it.
+    decision(15, 'An Export button beside Filter, as a plain link to the CSV', { after: 1, by: 'Wire up the button', over: ['A button that fetches and saves the file'], ...did('Read `web/src/Invoices.tsx`', 'Edited `web/src/Invoices.tsx`') }),
+    decision(16, 'No loading state for the download', { after: 1, by: 'Wire up the button', over: ['A spinner while it downloads'] }),
   ]
 }
 
@@ -93,12 +106,15 @@ function decisions(as: string | null): LogDecision[] {
 export function exampleLog(as: string | null): LogView {
   const all = decisions(as)
   const d = (n: number) => step(all[n - 1])
-  const asked = (said: string, steps: LogRequest['steps']): LogRequest => ({ said, saidShort: said, at: AT, steps })
+  const first = as === 'pasted'
+    ? 'Add a CSV export to the invoices page. <pasted_content id="paste-1">Invoice,Customer,Issued,Amount\nINV-0042,Acme Ltd,03/11/2026,1200.00\nINV-0043,Brightwater,04/11/2026,86.50</pasted_content> It should match what the list shows today, with every invoice, not only the fifty on the page, and the amounts in pounds. Name the file after the day it was made, and keep the columns in the order the list has them, so it opens cleanly in a spreadsheet without anyone moving anything around.'
+    : 'Add a CSV export to the invoices page.'
   const requests: LogRequest[] = [
-    asked('Add a CSV export to the invoices page.', [d(1), d(2), d(3), d(4), d(5), d(6), d(7), d(8)]),
-    asked('The dates are coming out American. Use ISO.', [d(9), d(10)]),
+    { said: first, saidShort: first.split('. ')[0] + '.', at: AT, steps: [d(1), d(15), d(16), d(2), d(3), d(4), d(5), d(6), d(7), d(8)] },
+    { said: 'The dates are coming out American. Use ISO.', saidShort: 'The dates are coming out American. Use ISO.', at: AT, steps: [d(9), d(10)] },
   ]
-  if (as === 'long') requests.push(asked('Add a totals row, and leave out cancelled invoices.', [d(11), d(12), d(13), d(14)]))
+  if (as === 'long') requests.push({ said: 'Add a totals row, and leave out cancelled invoices.', saidShort: 'Add a totals row, and leave out cancelled invoices.', at: AT, steps: [d(11), d(12), d(13), d(14)] })
+  if (as === 'twenty') return twenty()
   const reading = as === 'reading' || as === 'loop-reading'
   return {
     handover: 7,
@@ -120,6 +136,27 @@ export function exampleLog(as: string | null): LogView {
   }
 }
 
+/** A long afternoon's work: twenty requests and sixty decisions, a few of them worth a look. */
+function twenty(): LogView {
+  const asks = [
+    'Add a CSV export to the invoices page.', 'The dates are coming out American. Use ISO.', 'Add a totals row.', 'Leave out cancelled invoices.',
+    'Make the filter survive a reload.', 'Why is the list slow with a thousand invoices?', 'Page it on the server instead.', 'Add a search box.',
+    'Search should match the customer too.', 'Wait a moment after typing before searching.', 'Show a message when nothing matches.', 'Fix the failing test in CI.',
+    'Rename `amount` to `amount_pence` everywhere.', 'Add a column for the due date.', 'Sort by due date by default.', 'Make overdue ones red.',
+    'Use the theme’s red, not a new one.', 'Write the changelog entry.', 'Check it on a phone.', 'Tidy up before I review it.',
+  ]
+  let n = 0
+  const requests: LogRequest[] = asks.map((said, i) => {
+    const three = [0, 1, 2].map((j) => {
+      n += 1
+      const worth = (i % 4 === 0 && j === 0) || (i % 7 === 3 && j === 1)
+      return step(decision(100 + n, worth ? `Chose the plain way for “${said.replace(/\.$/, '').toLowerCase()}”` : `Kept to what was there, step ${j + 1}`, worth ? { id: 1000 + n, over: ['The clever way'], why: 'It was asked for plainly.', ...did('Edited `src/invoices.rs`', 'Ran `cargo test`') } : { id: 1000 + n }))
+    })
+    return { said, saidShort: said, at: AT, steps: three }
+  })
+  return { handover: 7, debrief: 7, title: 'Invoices, an afternoon', branch: 'invoices', at: AT, state: 'ready', said: null, calls: 640, failed: 12, took: 14_400_000, traced: true, requests, mismatches: [], questions: 3, stagesOnly: null, tokens: { in: 0, out: 0 } }
+}
+
 /** The questions kelve wrote from the CSV export's log, the most worth asking first. */
 export function exampleQuestions(as: string | null): LogQuestions {
   const all = decisions(as)
@@ -128,9 +165,9 @@ export function exampleQuestions(as: string | null): LogQuestions {
     return { question, worth: 'either_way' as const, request, requestShort: request, requestAt: AT, stage: null, decision: all[n - 1] }
   }
   const questions = [
-    q(2, 'The other crates take their version from the workspace. Would you have given csv one of its own?'),
-    q(3, 'Is that how you’d split the tests?'),
-    q(9, 'Would you have kept the time of day?'),
+    q(2, 'Where should a new crate’s version come from?'),
+    q(3, 'How would you have tested this?'),
+    q(9, 'When does a date need its time of day?'),
   ]
   return { handover: 7, debrief: 7, title: 'CSV export for invoices', writing: false, questions: as === 'none' ? [] : as === 'kept' ? questions.slice(1) : questions }
 }

@@ -7,13 +7,20 @@ import { changed, del, post } from '../../api/client'
 import type { AgentSettings, AgentSettingsIn, Highlighting, ModelChecked, ModelIn, ModelProvider, ModelView, Problem, Settings, SettingsIn, Size, UpdateView } from '../../api/types'
 import { exampleSettings } from '../../example/agent'
 import { exampleModel, MODELS } from '../../example/model'
-import { KeyField } from '../hosted/common'
+import { KeyField } from '../../ui/KeyField'
 import type { Section } from '../../routes'
 import { getTheme, onTheme, setTheme, type Theme } from '../../theme'
 import { Btn, CopyLine, Segmented, Toggle, useToast } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import { roughly } from '../../words'
-import { useAgentLoad } from './looks'
+import type { ServerEvent } from '../../api/types'
+import '../../styles/settings.css'
+
+/** Loads what a section shows: from kelve, or, in the example, what it gives. */
+function useAgentLoad<T>(path: string, example: T | undefined, screens: ServerEvent['type'][] = ['settings']) {
+  const loaded = useLoad<T>(example === undefined ? path : null, screens)
+  return example === undefined ? loaded : { data: example, error: undefined, fresh: true, reload: () => {} }
+}
 
 /** One setting: what it is, a line on what it does, and the choice. */
 function Opt({ title, what, stack, children, label }: { title: ReactNode; what?: ReactNode; stack?: boolean; children?: ReactNode; label?: string }) {
@@ -99,11 +106,6 @@ function AgentSection({ example }: { example?: boolean }) {
       <Opt title="Let kelve start your agent for comparisons" what={startsWhat(s)}>
         <Toggle label="Let kelve start your agent for comparisons" on={!!s.checkRuns} onChange={(checkRuns) => void set({ checkRuns })} />
       </Opt>
-      {s.checkRuns && s.checkNeeds && (
-        <Opt stack title="Comparisons are waiting for you" what={<>{s.checkNeeds.what} {s.checkNeeds.lead} <code className="say-cmd">{s.checkNeeds.command}</code> {s.checkNeeds.after}</>}>
-          <CopyLine text={s.checkNeeds.command} />
-        </Opt>
-      )}
       {said && <p className="warn" role="alert">{said}</p>}
       {toast}
     </>
@@ -211,7 +213,7 @@ function ModelSection({ example }: { example?: boolean }) {
 /** The person's settings as kelve keeps them, and a way to change them. */
 function useSettings(example?: boolean) {
   const loaded = useLoad<Settings>(example ? null : '/api/settings', ['settings'])
-  const [s, setS] = useState<Partial<Settings>>(example ? { textSize: 'medium', codeSize: 'medium', highlighting: 'quiet', shareCounts: true, countsOff: null } : {})
+  const [s, setS] = useState<Partial<Settings>>(example ? { textSize: 'medium', codeSize: 'medium', highlighting: 'quiet' } : {})
   const [said, setSaid] = useState<string>()
   useEffect(() => {
     if (loaded.data) setS(loaded.data)

@@ -71,7 +71,7 @@ async fn a_commit_never_asks_for_a_hand_over() {
     );
     std::fs::write(wt.join("src/retry.rs"), "pub fn again() { wait(); }\n").unwrap();
     git(&wt, &["commit", "-qam", "Wait between tries"], None);
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let wt_s = wt.display().to_string();
     let main_s = main.display().to_string();
 
@@ -119,7 +119,7 @@ async fn finished_work_is_asked_for_once_a_piece_and_the_same_thing_is_brought_u
     git(&dir, &["add", "."], None);
     git(&dir, &["commit", "-q", "-m", "Start"], None);
     git(&dir, &["checkout", "-q", "-b", "fix"], None);
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let dir_s = dir.display().to_string();
     let edit = |s: &'static str| {
         let (app, dir_s) = (app.clone(), dir_s.clone());
@@ -208,7 +208,7 @@ async fn later_edits_elsewhere_dont_bring_the_reminder_back() {
         })
         .collect();
     let (own, other) = (dirs[0].display().to_string(), dirs[1].display().to_string());
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let edit = |root: &str| {
         let (app, root) = (app.clone(), root.to_string());
         async move {
@@ -274,7 +274,7 @@ async fn work_outside_a_repository_has_nothing_to_hand_over() {
     ]);
     let dir = std::fs::canonicalize(&dir).unwrap();
     let dir_s = dir.display().to_string();
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     {
         // A folder the hook met the agent in, outside any repository.
         let mut conn = app.db.acquire().await.unwrap();
@@ -330,7 +330,7 @@ async fn what_another_agent_writes_around_a_worktree_isnt_this_ones_work() {
     );
     let wt = main.join(".claude/worktrees/fix");
     let (main_s, wt_s) = (main.display().to_string(), wt.display().to_string());
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     {
         // Work was handed over from the whole project.
         let mut conn = app.db.acquire().await.unwrap();

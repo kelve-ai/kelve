@@ -51,7 +51,7 @@ async fn a_newer_kelve_is_heard_of_kept_shown_and_told_once() {
         "assets": [],
     }))
     .await;
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     assert!(updates::view(&app).await.unwrap().newer.is_none());
     assert_eq!(
         updates::tell(&app).await.unwrap(),
@@ -93,7 +93,7 @@ async fn a_newer_kelve_is_heard_of_kept_shown_and_told_once() {
 #[tokio::test]
 async fn a_release_no_newer_shows_nothing() {
     let (url, _) = releases(json!({ "tag_name": format!("v{VERSION}"), "body": "" })).await;
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let mut config = app.config.clone();
     config.updates = Some(url);
     let app = kelve_server::state::App::new(config, app.db.clone())

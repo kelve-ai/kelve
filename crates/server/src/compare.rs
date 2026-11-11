@@ -248,7 +248,7 @@ pub async fn eligible(app: &Shared) -> ApiResult<Vec<Eligible>> {
     if live.is_empty() {
         return Ok(Vec::new());
     }
-    if let Err(e) = crate::skill_checks::from_history(app).await {
+    if let Err(e) = crate::past::from_history(app).await {
         tracing::info!(error = %e.message, "couldn't read recent commits as past tasks");
     }
     let mut conn = app.db.acquire().await?;
@@ -875,7 +875,7 @@ async fn run(app: &Shared, c: &Comparison) -> pipeline::Result<()> {
             }
         }
         app.runner.done(runner_key(id));
-        crate::skill_checks::sweep(&app).await;
+        crate::past::sweep(&app).await;
         app.publish(ServerEvent::Comparisons);
     });
     Ok(())

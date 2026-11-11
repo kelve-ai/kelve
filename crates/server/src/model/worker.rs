@@ -64,7 +64,7 @@ pub async fn run_once(app: &Shared) -> Result<Option<HandedIn>, Error> {
     };
     // Another worker takes the next job, while this one does its own.
     app.model.wake.notify_one();
-    crate::agent_loop::taken(app, &row).await;
+    crate::work::taken(app, &row).await;
     app.publish(ServerEvent::Asks);
     let Some(instructions) = agent::instructions(&row.kind) else {
         tracing::warn!(kind = %row.kind, "no instructions for one of kelve's own jobs");
@@ -75,16 +75,14 @@ pub async fn run_once(app: &Shared) -> Result<Option<HandedIn>, Error> {
     };
     let material: Value = serde_json::from_str(&row.material).unwrap_or(Value::Null);
     let schema: Value = serde_json::from_str(&row.schema).unwrap_or(Value::Null);
-    let (kind, whole, tries) = (row.kind.clone(), material.clone(), row.tries);
+    let (kind, whole) = (row.kind.clone(), material.clone());
     let job = Job {
         kind: instructions.id(),
         instructions: instructions.text,
         material: agent::given(&row.kind, material),
         shape: Shape {
             schema,
-            check: Some(Box::new(move |v: &Value| {
-                agent::shape(&kind, &whole, v, tries)
-            })),
+            check: Some(Box::new(move |v: &Value| agent::shape(&kind, &whole, v))),
         },
     };
     let (value, model, cost) = match super::ask(app, job).await {

@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use crate::debrief::{Changed, Lines, Origin, Range};
+use crate::change::{Changed, Lines, Origin, Range};
 use crate::text::re;
 use crate::trace::{Kind, Numbered, Reduced};
 
@@ -1357,7 +1357,7 @@ pub fn read_found(value: &Value, given: &Given<'_>) -> Result<Found, String> {
                     path: l.path.trim_start_matches("./").to_string(),
                     ranges: vec![Range::new(l.from, l.to)],
                 };
-                problems.extend(crate::debrief::in_change(&lines, &name, given.changed));
+                problems.extend(crate::change::in_change(&lines, &name, given.changed));
             }
             match (d.account.filter(|k| *k > 0), given.account) {
                 (Some(k), Some(of)) if k > of => problems.push(format!(
