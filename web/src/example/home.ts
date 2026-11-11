@@ -5,7 +5,8 @@
 // `many`, `how` (only How you work has questions waiting), `working` (the agent at work), `first-held` (the first part held: Meet your agent), `met` (home
 // after), `quiet` (a session gone quiet), `sign-in` (a check waiting for
 // Claude Code's command line to be signed in), `stopping` (a check stopped,
-// its runs ending), `attention` and `new`.
+// its runs ending), `attention`, `model` (kelve's own jobs waiting for a key)
+// and `new`.
 // `#/example/first-run?as=none` is the plain screen when nothing fits, and
 // `#/example/q/1?as=first|first-answered|first-checking|first-sign-in|first-needs`
 // the first question's page as the first run has it, the last two with
@@ -99,6 +100,11 @@ function drawn(as: string | null): HomeView {
       return {
         ...base, state: 'attention',
         next: next('hook', 'hook', 'kelve’s hook is gone from Claude Code’s settings', 'Without it, your agent doesn’t hand its work over, so there’s nothing to ask about.', 'Open Settings', 'settings/agent'),
+      }
+    case 'model':
+      return {
+        ...base, state: 'attention',
+        next: next('model', 'model', 'kelve’s own jobs are waiting', '2 of kelve’s jobs are waiting for a key. Add one, and kelve’s model does them.', 'Open Settings', 'settings/model'),
       }
     case 'how':
       // Nothing waits in a skill that can be scored: How you work's questions are the top line.

@@ -1539,6 +1539,8 @@ pub enum HomeAskKind {
     Check,
     /// kelve's hook is gone from an agent's settings.
     Hook,
+    /// kelve's own jobs wait for its model: a key, or the day's limit.
+    Model,
     /// The agent stopped before it finished.
     Stalled,
     /// A skill has questions to teach from: "Teach Rust", opening go deeper.

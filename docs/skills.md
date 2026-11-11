@@ -538,7 +538,7 @@ Colours can follow the ones you chose, so a part always matches. kelve checks ea
 kelve's rules (`AGENTS.md`) change in five places. They need deciding and writing before any of this is built.
 
 - **What leaves.** Today: knowledge goes out, work never does. New: nothing of yours leaves, except your skills, to kelve's hosted service, for a verified run you asked for, under its terms. Secrets and paths are stripped first. Your work, messages, edits and tasks never leave.
-- **Models and keys.** Today: kelve has no model and no key of its own. New: the app still has none, and every job is your agent's. The hosted service runs agents on its own keys, for benchmarks only.
+- **Models and keys.** Today: kelve has no model and no key of its own. New: the app still has none, and every job is your agent's. (Changed 11 November 2026: kelve has a model of its own on the person's key, for its own jobs; docs/architecture.md says how.) The hosted service runs agents on its own keys, for benchmarks only.
 - **The shared graph.** Goes. Nothing goes to it, and nothing comes from it.
 - **Signing in.** Stays, for one thing only: your account on the hosted service, for verified runs and your page.
 - **Starting your agent.** Before: kelve never starts your agent, and runs nothing from what you open. Now: kelve starts your agent only for skill check runs, each inside the agent's own sandbox, with your yes at setup; and a project's own build and tests run only for a check, inside a sandbox, under the same yes (**kelve starts your agent for checks**, above).

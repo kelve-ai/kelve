@@ -1,17 +1,20 @@
 // Starts what the end-to-end tests run against, and stops it after: the
-// stand-in for kelve's hosted service, and kelve itself (built from this checkout,
+// stand-in for kelve's hosted service, the stand-in for kelve's own model
+// (model.ts), and kelve itself (built from this checkout,
 // serving this checkout's web app), with a fresh store of its own in a
 // temporary folder, so the tests never touch anyone's kelve. The person's
 // agent is the tests' own stand-in (agent.ts), calling kelve as `kelve mcp`
 // does.
 //
-// Set E2E_PORT for kelve's port, E2E_GRAPH_PORT for the hosted service's, and
-// KELVE_BIN for a kelve built somewhere else.
+// Set E2E_PORT for kelve's port, E2E_GRAPH_PORT for the hosted service's,
+// E2E_MODEL_PORT for the model's (the hosted service's, plus ten, unless
+// set), and KELVE_BIN for a kelve built somewhere else.
 
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { startModel } from './model'
 import { WORLD_FILE } from './world'
 import { standInShell } from '../../dev/example/shell'
 
@@ -48,7 +51,7 @@ export async function startGraph(port: number, opts: { log?: string } = {}) {
 }
 
 /** A kelve of its own, with a fresh store, on `port`, using the hosted service at `graph`. */
-export async function startKelve(port: number, graph: string, opts: { log?: string } = {}) {
+export async function startKelve(port: number, graph: string, opts: { log?: string; model?: string } = {}) {
   const kelve = resolve(web, process.env.KELVE_BIN ?? '../target/debug/kelve')
   if (!existsSync(kelve)) throw new Error(`There's no kelve at ${kelve}. Build it with cargo build -p kelve, or set KELVE_BIN.`)
   const dir = mkdtempSync(join(tmpdir(), 'kelve-e2e-'))
@@ -76,6 +79,9 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
       KELVE_UTC_OFFSET_MINUTES: '0',
       // The day's debrief can come whenever a test runs, not only in the evening.
       KELVE_GRAPH_URL: graph,
+      // kelve's own model is the stand-in: never a real provider. With
+      // none given, an address nothing answers at.
+      KELVE_MODEL_URL: opts.model ?? 'http://127.0.0.1:9',
       // Its own Claude Code settings: kelve's hook never touches the person's.
       KELVE_CLAUDE_DIR: claudeDir,
       KELVE_AGENTS_HOME: join(claudeDir, '..', 'home'),
@@ -120,19 +126,23 @@ export async function startKelve(port: number, graph: string, opts: { log?: stri
 
 export default async function stack() {
   if (!existsSync(join(web, 'dist/index.html'))) throw new Error('The web app isn’t built. Run bun run build first.')
-  const graph = await startGraph(Number(process.env.E2E_GRAPH_PORT ?? 4613))
+  const graphPort = Number(process.env.E2E_GRAPH_PORT ?? 4613)
+  const graph = await startGraph(graphPort)
+  const model = await startModel(Number(process.env.E2E_MODEL_PORT ?? graphPort + 10))
   let kelve
   try {
-    kelve = await startKelve(Number(process.env.E2E_PORT ?? 4603), graph.url)
+    kelve = await startKelve(Number(process.env.E2E_PORT ?? 4603), graph.url, { model: model.url })
     const { stop: _, ...world } = kelve
-    writeFileSync(WORLD_FILE, JSON.stringify({ ...world, graph: graph.url }, null, 2))
+    writeFileSync(WORLD_FILE, JSON.stringify({ ...world, graph: graph.url, model: model.url }, null, 2))
   } catch (e) {
     void kelve?.stop()
     graph.stop()
+    model.stop()
     throw e
   }
   return async () => {
     await kelve.stop()
     graph.stop()
+    model.stop()
   }
 }

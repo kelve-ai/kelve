@@ -17,6 +17,7 @@ pub mod handovers;
 pub mod home;
 pub mod hosted;
 pub mod jobs;
+pub mod model;
 pub mod moments;
 pub mod questions;
 pub mod reader;
@@ -203,7 +204,8 @@ async fn copy_aside(pool: &Pool, path: &Path) -> Result<()> {
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 40] = [
+const EVERYTHING: [&str; 41] = [
+    "model_usage",
     "skill_edits",
     "part_questions",
     "questions",
@@ -251,7 +253,8 @@ const EVERYTHING: [&str; 40] = [
 /// kelve last heard of its newest release, which is nothing of anyone's.
 /// Named so the test can tell a new table was left out of both.
 #[cfg(test)]
-const KEPT: [&str; 3] = ["instance", "browser_sessions", "updates"];
+// `own_kinds` is what this kelve was built with, written as it starts.
+const KEPT: [&str; 4] = ["instance", "browser_sessions", "updates", "own_kinds"];
 
 /// Deletes everything kelve keeps: settings, keys, skills and their
 /// evidence, debriefs, what was handed over, and work in hand. The browsers signed in stay signed

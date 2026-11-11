@@ -24,6 +24,7 @@ pub mod home;
 pub mod hooks;
 pub mod hosted;
 pub mod how_you_work;
+pub mod model;
 pub mod moment;
 pub mod pipeline;
 pub mod problems;
@@ -119,6 +120,7 @@ async fn start(config: Config) -> Result<Shared, ServeError> {
     }
     problems::watch(&app.config.data);
     pipeline::start(&app);
+    model::start(&app);
     counts::start(&app);
     hosted::start(&app);
     updates::start(&app);

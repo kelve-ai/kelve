@@ -1,13 +1,15 @@
 // Settings' sections (board Settings), but the account's, which signing in to
-// kelve.ai brings: your agent and the agents connected; skill checks; reading;
-// privacy; and about. A row for each choice, its line
+// kelve.ai brings: your agent and the agents connected; kelve's model; skill
+// checks; reading; privacy; and about. A row for each choice, its line
 // under it, the choice on the right.
 
 import { type ReactNode, useEffect, useState } from 'react'
 import { changed, del, post } from '../../api/client'
-import type { AgentSettings, AgentSettingsIn, ChecksWhen, CountsView, DebriefsWhen, Highlighting, Problem, Settings, SettingsIn, Size, UpdateView } from '../../api/types'
+import type { AgentSettings, AgentSettingsIn, ChecksWhen, CountsView, DebriefsWhen, Highlighting, ModelChecked, ModelIn, ModelProvider, ModelView, Problem, Settings, SettingsIn, Size, UpdateView } from '../../api/types'
 import { AS_THEY_COME } from '../../agentNow'
 import { EXAMPLE_CHARACTER, exampleSettings } from '../../example/agent'
+import { exampleModel, MODELS } from '../../example/model'
+import { KeyField } from '../hosted/common'
 import { hrefOf, type Section } from '../../routes'
 import { getTheme, onTheme, setTheme, type Theme } from '../../theme'
 import { useMyCharacter } from '../../ui/Character'
@@ -133,6 +135,104 @@ function AgentSection({ example }: { example?: boolean }) {
       </Opt>
       {said && <p className="warn" role="alert">{said}</p>}
       {toast}
+    </>
+  )
+}
+
+/** Tokens, as people read them: "184,200", "2 million". */
+function tokens(n: number): string {
+  if (n >= 1_000_000 && n % 1_000_000 === 0) return `${n / 1_000_000} million`
+  return n.toLocaleString('en-GB')
+}
+
+/** A while's use, in a sentence's words. */
+const use = (u: { tokensIn: number; tokensOut: number }) => (u.tokensIn + u.tokensOut === 0 ? 'nothing' : `${tokens(u.tokensIn)} tokens in and ${tokens(u.tokensOut)} out`)
+
+/** kelve's own model: whose, which, the key, and what it costs. The key is written in the page, never shown again once kept. */
+function ModelSection({ example }: { example?: boolean }) {
+  const as = example ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') : null
+  const loaded = useAgentLoad<ModelView>('/api/settings/model', example ? exampleModel(as) : undefined, ['settings'])
+  const [m, setM] = useState<ModelView>()
+  const [key, setKey] = useState('')
+  const [said, setSaid] = useState<string>()
+  const [checked, setChecked] = useState<ModelChecked>()
+  useEffect(() => {
+    if (loaded.data) setM(loaded.data)
+  }, [loaded.data])
+  if (!m) return null
+  const who = m.provider === 'openai' ? 'OpenAI' : 'Anthropic'
+  const set = async (change: ModelIn): Promise<boolean> => {
+    setSaid(undefined)
+    setChecked(undefined)
+    if (example) {
+      // The example answers itself: choices show, and go nowhere.
+      setM((now) => {
+        if (!now) return now
+        const provider = change.provider ?? now.provider
+        const models = MODELS[provider]
+        const switched = provider !== now.provider
+        const kept = change.key === undefined ? (switched ? null : now.key) : change.key ? 'sk-ant-api03-••••••••' : null
+        return { ...now, provider, models, model: change.model ?? (switched ? models[0].value : now.model), key: kept, ready: !!kept, dailyLimit: change.dailyLimit ?? now.dailyLimit, said: kept ? null : now.said }
+      })
+      return true
+    }
+    try {
+      setM(await post<ModelView>('/api/settings/model', change))
+      changed('settings')
+      return true
+    } catch (e) {
+      setSaid((e as Error).message)
+      return false
+    }
+  }
+  const check = async () => {
+    setSaid(undefined)
+    if (example) return setChecked({ ok: true, said: `It works: ${who} answered, and ${m.models.find((o) => o.value === m.model)?.label ?? m.model} is yours to use.` })
+    try {
+      setChecked(await post<ModelChecked>('/api/settings/model/check'))
+    } catch (e) {
+      setSaid((e as Error).message)
+    }
+  }
+  const chosen = m.models.find((o) => o.value === m.model) ?? m.models[0]
+  return (
+    <>
+      <p className="lede">Some of kelve’s jobs are done by a model of its own, on your key. It’s given only what each job needs, with secrets taken out.</p>
+      {m.said && <p className="warn" role="alert">{m.said}</p>}
+      <Opt stack title="Whose model">
+        <Segmented<ModelProvider> label="Whose model" options={m.providers.map((p) => ({ value: p.value as ModelProvider, label: p.label }))} value={m.provider} onChange={(provider) => void set({ provider })} />
+      </Opt>
+      <Opt stack title="Which model" what={chosen?.what}>
+        <Segmented label="Which model" options={m.models.map((o) => ({ value: o.value, label: o.label }))} value={m.model} onChange={(model) => void set({ model })} />
+      </Opt>
+      {m.key ? (
+        <Opt stack title={`Your ${who} key`} what={`Kept sealed, and sent only to ${who}.`} label={`Your ${who} key`}>
+          <p className="skey-kept mono">{m.key}</p>
+          <div className="row">
+            <Btn size="small" onClick={() => void check()}>Check it</Btn>
+            <Btn kind="quiet" size="small" onClick={() => void set({ key: '' }).then((ok) => ok && setKey(''))}>Remove it</Btn>
+          </div>
+          {checked && <p className={checked.ok ? 'skey-said' : 'warn'} role="status">{checked.said}</p>}
+        </Opt>
+      ) : (
+        <Opt stack title={`Your ${who} key`} what={`An API key, from ${who}’s console. kelve keeps it sealed, never shows it again, and sends it only to ${who}.`} label={`Your ${who} key`}>
+          <form
+            className="skey-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (key.trim()) void set({ key: key.trim() }).then((ok) => ok && setKey(''))
+            }}
+          >
+            <KeyField className="skey" label={`Your ${who} API key`} placeholder={`Paste your ${who} API key`} value={key} onChange={setKey} />
+            {key.trim() && <Btn kind="primary" size="small" type="submit">Keep it</Btn>}
+          </form>
+        </Opt>
+      )}
+      <Opt title="What it’s used" what={`Today, ${use(m.today)}. This week, ${use(m.week)}.`} />
+      <Opt stack title="A day’s use, at most" what="Past it, kelve’s own jobs wait until the next day.">
+        <Segmented label="A day’s use, at most" options={m.dailyLimits.map((n) => ({ value: String(n), label: tokens(n) }))} value={String(m.dailyLimit)} onChange={(n) => void set({ dailyLimit: Number(n) })} />
+      </Opt>
+      {said && <p className="warn" role="alert">{said}</p>}
     </>
   )
 }
@@ -358,6 +458,8 @@ export function SettingsSection({ section, example }: { section: Exclude<Section
   switch (section) {
     case 'agent':
       return <AgentSection example={example} />
+    case 'model':
+      return <ModelSection example={example} />
     case 'checks':
       return <ChecksSection example={example} />
     case 'reading':

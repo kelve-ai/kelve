@@ -53,6 +53,8 @@ pub struct App {
     /// The environment those runs start with: the person's own, as their
     /// login shell has it, read the first time it's needed (`run_env`).
     pub run_env: crate::run_env::Kept,
+    /// kelve's own model: what wakes its worker, and what last stopped it.
+    pub model: crate::model::Kept,
 }
 
 /// How long after kelve last heard from its jobs session it's taken to be
@@ -182,6 +184,7 @@ impl App {
             code: crate::code::Indexes::default(),
             runner: crate::check_runner::Runner::default(),
             run_env: crate::run_env::Kept::default(),
+            model: crate::model::Kept::default(),
         }))
     }
 

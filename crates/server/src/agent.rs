@@ -7,7 +7,9 @@
 //! once, keeps it, and runs the work that asked again, which now has it.
 //!
 //! kelve never starts the agent. It works when the person asks it to, in
-//! their own session, on their own plan.
+//! their own session, on their own plan. A job of a kind kelve's own model
+//! does (`model::OWN`) is kept the same way, but the agent never sees it:
+//! kelve's model takes it, and its answer comes back through `keep`.
 
 use std::time::{Duration, Instant};
 
@@ -135,6 +137,8 @@ pub async fn ask(
     drop(conn);
     if new {
         app.publish(ServerEvent::Asks);
+        // kelve's own model takes the jobs that are its own.
+        app.model.wake.notify_one();
     }
     Ok(None)
 }
@@ -477,7 +481,7 @@ const KELVES: [(&str, &str); 4] = [
 ];
 
 /// A job's material as the agent is given it: without what's kelve's own.
-fn given(kind: &str, mut material: Value) -> Value {
+pub(crate) fn given(kind: &str, mut material: Value) -> Value {
     if let Some(m) = material.as_object_mut() {
         for (_, k) in KELVES.iter().filter(|(of, _)| *of == kind) {
             m.remove(*k);
@@ -510,12 +514,35 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
     if let Some(by) = row.taken_by.as_deref() {
         app.jobs_session_heard_from(by);
     }
+    drop(conn);
+    keep(
+        app,
+        &row,
+        value,
+        caller.model.as_deref().map(clip_model).as_deref(),
+        &caller.name(),
+    )
+    .await
+}
+
+/// Takes an answer to a job, whoever wrote it, the person's agent or
+/// kelve's own model (`model::worker`): checks its shape, keeps it, and runs
+/// the work that asked for it again. One not in the shape asked for is told
+/// to whoever wrote it, and the job is put aside after `asks::MOST_TRIES`.
+pub(crate) async fn keep(
+    app: &Shared,
+    row: &asks::Ask,
+    value: Value,
+    model: Option<&str>,
+    agent: &str,
+) -> ApiResult<HandedIn> {
+    let mut conn = app.db.acquire().await?;
     let material: Value = serde_json::from_str(&row.material).unwrap_or(Value::Null);
     let shaped = shape(&row.kind, &material, &value, row.tries);
     if let Err(why) = shaped {
         let put_aside = asks::wrong(&mut conn, row.id, &why).await?;
         tracing::info!(kind = %row.kind, put_aside, "an agent's answer wasn't in the shape asked for");
-        crate::agent_loop::wrong(app, &row, &why, put_aside).await;
+        crate::agent_loop::wrong(app, row, &why, put_aside).await;
         drop(conn);
         // Drawings turned away for good say why to the person who asked.
         if put_aside && row.kind == kelve_core::instructions::DRAW {
@@ -525,14 +552,7 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
         app.publish(ServerEvent::Asks);
         return Ok(HandedIn::No { why, put_aside });
     }
-    asks::answer(
-        &mut conn,
-        row.id,
-        &value.to_string(),
-        caller.model.as_deref().map(clip_model).as_deref(),
-        &caller.name(),
-    )
-    .await?;
+    asks::answer(&mut conn, row.id, &value.to_string(), model, agent).await?;
     let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
     kelve_store::jobs::add(
         &mut conn,
@@ -551,7 +571,7 @@ pub async fn hand_in(app: &Shared, caller: &Caller, job: i64, value: Value) -> A
 
 /// Whether an answer is in the shape its kind of job asks for: why not,
 /// in a sentence the agent can act on.
-fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), String> {
+pub(crate) fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> Result<(), String> {
     if !value.is_object() {
         return Err("The answer must be one JSON object, in the shape the job gives.".into());
     }

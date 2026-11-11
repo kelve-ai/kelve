@@ -12,6 +12,7 @@ pub mod agent_loop;
 pub mod debriefs;
 pub mod hosted;
 pub mod me;
+pub mod model;
 pub mod problems;
 pub mod reader;
 pub mod settings;
@@ -33,6 +34,8 @@ pub fn router() -> Router<Shared> {
         .route("/settings", get(settings::get).post(settings::post))
         .merge(your_agent::router())
         .route("/counts", get(settings::counts))
+        .route("/settings/model", get(model::get).post(model::post))
+        .route("/settings/model/check", post(model::check))
         .route("/hosted", get(hosted::account))
         .route("/hosted/signin", post(hosted::sign_in))
         .route("/hosted/signin/stop", post(hosted::stop_signing_in))

@@ -116,6 +116,10 @@ pub struct Endpoints {
     /// kelve's hosted service (`KELVE_GRAPH_URL`, named for the shared
     /// graph it once was); empty for none.
     pub graph: String,
+    /// kelve's own model, for both providers (`KELVE_MODEL_URL`): a
+    /// stand-in, for tests and development. None calls each provider's
+    /// own address.
+    pub model: Option<String>,
 }
 
 impl Default for Endpoints {
@@ -126,6 +130,7 @@ impl Default for Endpoints {
             graph: option_env!("KELVE_DEFAULT_GRAPH_URL")
                 .unwrap_or(REAL_GRAPH)
                 .into(),
+            model: None,
         }
     }
 }
@@ -197,6 +202,9 @@ impl Config {
             } else {
                 http_url("KELVE_GRAPH_URL", value)?
             };
+        }
+        if let Some(value) = var("KELVE_MODEL_URL") {
+            endpoints.model = Some(http_url("KELVE_MODEL_URL", value)?);
         }
         let offset = match var("KELVE_UTC_OFFSET_MINUTES") {
             Some(m) => m
@@ -458,6 +466,9 @@ pub fn test_config() -> Config {
         // Tests never reach the real hosted service.
         endpoints: Endpoints {
             graph: String::new(),
+            // Never a real provider: an address nothing answers at, until
+            // a test gives its stand-in.
+            model: Some("http://127.0.0.1:9".into()),
         },
         offset: FixedOffset::east_opt(0)
             .unwrap_or_else(|| *chrono::Utc::now().fixed_offset().offset()),

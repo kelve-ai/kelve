@@ -67,6 +67,11 @@ pub struct Settings {
     /// for the model their agent uses, or nothing yet, for the one checks
     /// use unless they choose (`core::skills::runs::model`).
     pub check_model: String,
+    /// kelve's own model (`model`): whose, which of theirs (empty for the
+    /// provider's default), and the most tokens it may use a day.
+    pub model_provider: kelve_core::model::ModelProvider,
+    pub model: String,
+    pub model_daily: i64,
 }
 
 impl Default for Settings {
@@ -95,6 +100,9 @@ impl Default for Settings {
             first_run: None,
             check_sign_in: 0,
             check_model: String::new(),
+            model_provider: kelve_core::model::ModelProvider::default(),
+            model: String::new(),
+            model_daily: kelve_core::model::DAILY_DEFAULT,
         }
     }
 }

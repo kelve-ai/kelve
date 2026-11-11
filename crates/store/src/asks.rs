@@ -5,6 +5,8 @@
 //! that's stopped or a question forgotten, is put aside too, and stays so.
 //! An agent may choose its job, by kind or number, and set one aside that it
 //! can't do properly: it waits again, but not for that agent's session.
+//! A job of a kind kelve's own model does (`own_kinds`) is never the
+//! agent's: only `take_own` takes it.
 
 use crate::{Conn, Result, now};
 
@@ -251,6 +253,7 @@ pub async fn take_for(conn: &mut Conn, taker: &Taker<'_>, after: After<'_>) -> R
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update asks set state = 'taken', taken_at = ?1, agent = ?2, taken_by = ?9, runs_started = 0, runs_done = 0
           where id = (select id from asks where state = 'waiting'
+                         and kind not in (select kind from own_kinds)
                          and (?4 is null or opened = ?4)
                          and (?7 is null or kind = ?7)
                          and (?8 is null or id = ?8)
@@ -343,6 +346,7 @@ pub async fn taken_by(conn: &mut Conn, session: &str, since: i64) -> Result<Vec<
 pub async fn waiting_by_kind(conn: &mut Conn) -> Result<Vec<(String, i64)>> {
     Ok(sqlx::query_as(
         "select kind, count(*) from asks where state = 'waiting'
+            and kind not in (select kind from own_kinds)
           group by kind order by count(*) desc, kind",
     )
     .fetch_all(&mut *conn)
@@ -480,13 +484,15 @@ pub async fn open(conn: &mut Conn) -> Result<Vec<Ask>> {
     .await?)
 }
 
-/// How many jobs wait for the agent to take them.
+/// How many jobs wait for the agent to take them: never kelve's own model's
+/// (`own_kinds`).
 pub async fn waiting(conn: &mut Conn) -> Result<i64> {
-    Ok(
-        sqlx::query_scalar("select count(*) from asks where state = 'waiting'")
-            .fetch_one(&mut *conn)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "select count(*) from asks where state = 'waiting'
+               and kind not in (select kind from own_kinds)",
     )
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// How many jobs wait for an agent doing them as they come: all but a
@@ -499,6 +505,7 @@ pub async fn waiting_as_they_come(conn: &mut Conn) -> Result<i64> {
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select count(*) from asks
           where (state = 'waiting' or (state = 'taken' and {LAPSED}))
+            and kind not in (select kind from own_kinds)
             and not (kind = 'debrief' and created_at > ?4)
             and not coalesce(aside_at > ?5, 0)"
     )))
@@ -524,6 +531,7 @@ pub async fn waiting_said(conn: &mut Conn) -> Result<Vec<(String, i64, String)>>
                                  order by b.created_at, b.id limit 1)
            from asks a
           where (state = 'waiting' or (state = 'taken' and {LAPSED}))
+            and kind not in (select kind from own_kinds)
             and not (kind = 'debrief' and created_at > ?4)
             and not coalesce(aside_at > ?5, 0)
           group by kind order by min(created_at), kind"
@@ -535,6 +543,46 @@ pub async fn waiting_said(conn: &mut Conn) -> Result<Vec<(String, i64, String)>>
     .bind(now - ASIDE_MS)
     .fetch_all(&mut *conn)
     .await?)
+}
+
+/// Takes the next job for kelve's own model, of a kind it does
+/// (`own_kinds`), as `take_for` orders them. A job it held too long is
+/// offered again, as an agent's is.
+pub async fn take_own(conn: &mut Conn, name: &str) -> Result<Option<Ask>> {
+    let_go_of_lapsed(conn).await?;
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "update asks set state = 'taken', taken_at = ?1, agent = ?2, taken_by = ?2, runs_started = 0, runs_done = 0
+          where id = (select id from asks where state = 'waiting'
+                         and kind in (select kind from own_kinds)
+                       order by {ORDER} limit 1)
+          returning {COLUMNS}"
+    )))
+    .bind(now())
+    .bind(name)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// How many jobs wait for kelve's own model, or it has in hand.
+pub async fn waiting_own(conn: &mut Conn) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "select count(*) from asks where state in ('waiting', 'taken')
+           and kind in (select kind from own_kinds)",
+    )
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Lets go of a job kelve's own model took and couldn't do now: it waits
+/// again, as it was.
+pub async fn release(conn: &mut Conn, id: i64) -> Result<()> {
+    sqlx::query(
+        "update asks set state = 'waiting', taken_at = null where id = ?1 and state = 'taken'",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// Forgets answers taken up long enough ago, and jobs put aside: those
