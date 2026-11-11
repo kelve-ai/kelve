@@ -90,6 +90,7 @@ test('the loop: the log appears, a correction becomes a rule, a question is answ
   await expect(page).toHaveURL(/#\/$/)
 
   // The persona that's on, opened from home by its key: the rule, and opened, the words that made it.
+  await expect(page.getByLabel('Personas')).toContainText(/\d+ rules?, on/)
   await page.keyboard.press('1')
   await expect(page).toHaveURL(/#\/persona\/\d+$/)
   // The newest: every spec shares one kelve, whose model always writes this rule.

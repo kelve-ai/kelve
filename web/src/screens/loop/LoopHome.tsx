@@ -91,7 +91,8 @@ export function LoopHome({ example }: { example?: boolean }) {
       return true
     }
     const n = /^[1-9]$/.test(k.key) ? Number(k.key) : 0
-    if (n > 0 && n <= Math.max(1, personas?.length ?? 0)) {
+    // Until the personas have come, a digit opens nothing: it could open the wrong one.
+    if (n > 0 && personas && n <= Math.max(1, personas.length)) {
       go(pathOf(n - 1))
       return true
     }
@@ -114,7 +115,7 @@ export function LoopHome({ example }: { example?: boolean }) {
   const list = (
     <section className="s-ps" aria-label="Personas">
       <h2>Personas</h2>
-      {(personas && personas.length > 0 ? personas : [{ id: 0, name: 'Work', rules: 0, on: true }]).map((p, i) => (
+      {(!personas ? [] : personas.length > 0 ? personas : [{ id: 0, name: 'Work', rules: 0, on: true }]).map((p, i) => (
         <p key={p.id}>
           <a href={hrefTo(pathOf(i), example)} aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}>{p.name}</a>
           <span className="s-faint">{p.rules === 0 ? 'no rules yet' : `${p.rules} ${p.rules === 1 ? 'rule' : 'rules'}`}{p.on ? ', on' : ''}</span>
