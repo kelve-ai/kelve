@@ -12,6 +12,7 @@ pub mod auth;
 pub mod check_runner;
 pub mod check_runs;
 pub mod code;
+pub mod compare;
 pub mod config;
 pub mod counts;
 pub mod crypto;
@@ -135,6 +136,10 @@ async fn start(config: Config) -> Result<Shared, ServeError> {
     // Skills linked into agents' folders, in step with what's on disk now.
     agent_loop::links::sent_in_step(&app).await;
     agent_loop::links::sync_setting(&app).await;
+    // Comparisons a restart left go on.
+    if let Err(e) = compare::resume(&app).await {
+        tracing::warn!(error = %e.message, "couldn't pick up the comparisons going");
+    }
     Ok(app)
 }
 

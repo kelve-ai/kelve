@@ -1,5 +1,5 @@
-//! kelve starting the person's agent for a check's runs, and for nothing
-//! else: with their yes at setup (`kelve setup`, kept in `check-runs.json`
+//! kelve starting the person's agent for a check's runs and a comparison's
+//! (`compare`), and for nothing else: with their yes at setup (`kelve setup`, kept in `check-runs.json`
 //! in kelve's data folder), each run inside the agent's own sandbox, as kelve
 //! wrote its script (`core::skills::runs`, `check_runs`). kelve runs as the
 //! person, outside any agent's sandbox, so a run has their sign-in and their
@@ -33,10 +33,11 @@ use crate::state::Shared;
 /// kelve may start for check runs, by kelve's name for it.
 pub const CONSENT: &str = "check-runs.json";
 
-/// The agent the person said kelve may start for check runs, kept in
-/// kelve's data folder `data`: none when they haven't, or said no. A file,
-/// not a setting in the store, so `kelve setup` and `kelve setup --remove`
-/// can say so with kelve running or not, as they do for linking skills.
+/// The agent the person said kelve may start for check and comparison
+/// runs, kept in kelve's data folder `data`: none when they haven't, or said
+/// no. A file, not a setting in the store, so `kelve setup` and `kelve setup
+/// --remove` can say so with kelve running or not, as they do for linking
+/// skills.
 pub fn allowed(data: &Path) -> Option<Agent> {
     let text = std::fs::read_to_string(data.join(CONSENT)).ok()?;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;

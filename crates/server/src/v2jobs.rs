@@ -19,6 +19,7 @@
 //! | [`DECISIONS`] | `v2.decisions:<debrief id>`, payload `{debrief, handover}` | `decisions`: asks the agent's `account`, then kelve's own model's `decisions` and `questions_from_log`, and keeps the log |
 //! | [`EXPAND`] | the answer's input id, payload `{input}` | `expand`: asks `expand` of kelve's own model, keeps the rules |
 //! | [`ANSWERS`] | `v2.answers:waiting`, kept as the person corrects a decision on its log or answers a question about one | `answers`: passes each answer waiting on to `expand`, once; the sweep does it too |
+//! | [`COMPARE`] | `v2.compare:<comparison id>`, payload `{comparison}`, with `run` from a run's log | `compare`: kelve's own model's `stand_in`, the runs kelve starts itself (`check_runner`), each run's `decisions`, then `pair` |
 
 use crate::pipeline;
 use crate::state::Shared;
@@ -47,6 +48,9 @@ pub const EXPAND: &str = "v2.expand";
 /// Pass the person's answers on the decision log on to be written down as
 /// rules.
 pub const ANSWERS: &str = "v2.answers";
+/// Take a comparison as far as it goes: the stand-in, the runs, each run's
+/// decision log, and the pairing.
+pub const COMPARE: &str = "v2.compare";
 
 /// Queues `kind` for `key` now, with `payload`. The same kind and key queued
 /// again replaces the payload instead of adding a second job. Keys are kept

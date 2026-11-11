@@ -1,7 +1,7 @@
 //! Setting kelve up, as the installer does once kelve is in place: connecting
 //! the person's agent, adding kelve's hook so it gets their skills as it
-//! works, and letting kelve start it for skill check runs, each inside its
-//! own sandbox. Run by their agent, which they asked to install kelve, it
+//! works, and letting kelve start it for skill checks' and comparisons' runs,
+//! each inside its own sandbox. Run by their agent, which they asked to install kelve, it
 //! does each. Run by the person in a terminal, it asks.
 
 use std::io::{BufRead, IsTerminal, Write};
@@ -380,7 +380,7 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     // what it did.
     if !person {
         style::line(
-            "No terminal to ask in, so kelve takes installing it as yes to its hook, to starting your agent for skill checks and to linking your skills, and says what it did.",
+            "No terminal to ask in, so kelve takes installing it as yes to its hook, to linking your skills and to starting your agent for skill checks and comparisons, and says what it did.",
         );
     }
     // The hook: asked of the person; added for the agent they asked to
@@ -435,13 +435,13 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     }
 
-    // Starting their agent for skill checks: kelve starts each run itself,
-    // inside the agent's own sandbox, on their plan. Asked of the person;
-    // for the agent they asked to install kelve, their yes.
+    // Starting their agent for skill checks and comparisons: kelve starts
+    // each run itself, inside the agent's own sandbox, on their plan. Asked
+    // of the person; for the agent they asked to install kelve, their yes.
     let checks = !person
         || ask(
             &format!(
-                "Let kelve start {} for skill checks? Each run starts inside {}’s own sandbox, on your plan.",
+                "Let kelve start {} for skill checks and comparisons? Each run starts inside {}’s own sandbox, on your plan.",
                 chosen.shown, chosen.shown
             ),
             &["Yes", "No"],
@@ -456,13 +456,13 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
             match runnable {
                 Some(Err(why)) => style::line(&why),
                 _ => style::line(&format!(
-                    "✓ Skill checks: kelve starts {} for each check’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`.",
+                    "✓ Skill checks and comparisons: kelve starts {} for each one’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`.",
                     chosen.shown
                 )),
             }
         }
         (Ok(()), false) => style::line(
-            "Skill checks don’t run until you let kelve start your agent for them, in Settings, under Skill checks.",
+            "Skill checks and comparisons don’t run until you let kelve start your agent for them, in Settings, under Skill checks.",
         ),
         (Err(e), _) => style::line(&format!(
             "kelve couldn't keep whether it starts your agent for checks: {e}. Run `kelve setup` again."

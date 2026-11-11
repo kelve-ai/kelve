@@ -122,11 +122,11 @@ fn setup_lets_kelve_start_the_agent_for_checks_takes_out_the_old_rule_and_remove
     // Run by the agent, with no one to ask: installing kelve is the yes,
     // said plainly, with how to take it back.
     assert!(
-        text.contains("to starting your agent for skill checks"),
+        text.contains("to starting your agent for skill checks and comparisons"),
         "{text}"
     );
     assert!(
-        text.contains("✓ Skill checks: kelve starts Claude Code for each check’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`."),
+        text.contains("✓ Skill checks and comparisons: kelve starts Claude Code for each one’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`."),
         "{text}"
     );
     assert_eq!(consent(&place).as_deref(), Some("{\"agent\":\"claude\"}\n"));
@@ -153,7 +153,9 @@ fn setup_lets_kelve_start_the_agent_for_checks_takes_out_the_old_rule_and_remove
     let text = said(&out);
     assert!(out.status.success(), "{text}");
     assert!(
-        text.contains("kelve no longer starts your agent for skill checks, so they don’t run."),
+        text.contains(
+            "kelve no longer starts your agent for skill checks and comparisons, so they don’t run."
+        ),
         "{text}"
     );
     assert_eq!(consent(&place), None);

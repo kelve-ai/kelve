@@ -50,6 +50,30 @@ export const ANSWERS: Record<string, unknown | ((material: Material) => unknown)
       }
     }),
   }),
+  // A stand-in's records: as many as asked, each about as long as its
+  // lengths say, for the kind of work given.
+  stand_in: (m: Material) => {
+    const text = (n: number) => 'They name each function for what it returns and keep it short. '.repeat(20).slice(0, n).trimEnd()
+    return {
+      records: ((m.lengths as Array<{ rule: number; why: number }>) ?? []).map((l) => ({
+        rule: text(l.rule),
+        why: text(l.why),
+        situations: ['Adding a filter to a list page.'],
+      })),
+    }
+  },
+  // A comparison's decisions grouped by what they chose, word for word: each
+  // decision its own way, those that chose alike together.
+  pair: (m: Material) => {
+    const ways = new Map<string, string[]>()
+    for (const line of String(m.decisions ?? '').split('\n')) {
+      const found = /^- (r\d+d\d+) \([a-z_]+\): (.*)$/.exec(line)
+      if (!found) continue
+      const chose = found[2].trim()
+      ways.set(chose, [...(ways.get(chose) ?? []), found[1]])
+    }
+    return { groups: [...ways.entries()].map(([chose, ids]) => ({ about: chose.slice(0, 80), ways: [ids] })) }
+  },
   // A question about each decision in the log the person hasn't corrected,
   // three at most.
   questions_from_log: (m: Material) => {

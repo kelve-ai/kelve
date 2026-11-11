@@ -143,7 +143,8 @@ enum Command {
     ///
     /// The installer runs this. It connects the agent running it, or the one
     /// installed, adds kelve's hook so it gets your skills as it works, and
-    /// lets kelve start it for skill checks, each run inside its own sandbox.
+    /// lets kelve start it for skill checks and comparisons, each run inside
+    /// its own sandbox.
     ///
     ///   kelve setup
     ///   kelve setup --agent codex
@@ -156,7 +157,7 @@ enum Command {
         /// Take out what setup put in: kelve's hook, the links to your
         /// skills in each agent's skills folder, and the reasoning
         /// summaries it turned on in Claude Code; and stop kelve starting
-        /// your agent for skill checks.
+        /// your agent for skill checks and comparisons.
         #[arg(long)]
         remove: bool,
     },

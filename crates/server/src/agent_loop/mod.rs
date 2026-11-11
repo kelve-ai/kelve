@@ -112,6 +112,12 @@ pub async fn set_aside(app: &Shared, row: &asks::Ask) {
 /// to ask again.
 pub async fn wrong(app: &Shared, row: &asks::Ask, why: &str, put_aside: bool) {
     let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
+    // One of a comparison's jobs on kelve's model: its run doesn't count,
+    // or the comparison stops, saying so.
+    if put_aside && row.resume_kind == crate::v2jobs::COMPARE {
+        crate::compare::failed(app, &payload).await;
+        return;
+    }
     match row.kind.as_str() {
         // The agent's account, put aside: the log is found without it.
         kelve_core::instructions::ACCOUNT if put_aside => {

@@ -135,7 +135,8 @@ pub fn unfenced(text: &Value) -> String {
 /// and a transcript, as its agent would, Claude Code's naming the model it
 /// ran on, as Codex's doesn't. As a judge it answers from the two changes. What it does is told it
 /// in files in `log`: `mode` (follows, always, breaks, signed-out,
-/// no-sandbox, slow, or stubborn, which won't end when asked) and `judge`
+/// no-sandbox, slow, stubborn, which won't end when asked, or breaks-once,
+/// whose first run's change doesn't build) and `judge`
 /// (enum or first). Asked whether it's signed in, as Claude Code's `auth
 /// status` and Codex's `login status` ask, it says yes, unless `log` has a
 /// file `signed-out`, noting each time it's asked. It notes the model each
@@ -215,6 +216,13 @@ if grep -qs 'kelve moment' "$hooks" && [ -f "$KELVE_CHECK_RUN/kelve-hook.json" ]
     has=yes
     printf '["s"]' > "$KELVE_CHECK_RUN/tmp/kelve-gave.json"
   fi
+  # A run given records: the hook gives every one, and keeps that it did.
+  ids=$(grep -o '"id":-*[0-9]*' "$KELVE_CHECK_RUN/kelve-hook.json" | cut -d: -f2)
+  if [ -n "$ids" ]; then
+    list=''
+    for i in $ids; do list="$list{\"record\":$i,\"whole\":true},"; done
+    printf '{"s":[%s]}' "${list%,}" > "$KELVE_CHECK_RUN/tmp/kelve-gave-records.json"
+  fi
 fi
 # As each starts: Claude Code says the model it runs on, the one it was told
 # or its own; Codex says none.
@@ -239,7 +247,9 @@ else
 fi
 tests=passed
 if [ "$has" = yes ] && [ "$mode" = breaks ]; then tests=failed; fi
-printf '{"build":"passed","tests":"%s"}\n' "$tests" > .kelve-guards.json
+build=passed
+if [ "$mode" = breaks-once ] && mkdir "$log/broke-once" 2>/dev/null; then build=failed; fi
+printf '{"build":"%s","tests":"%s"}\n' "$build" "$tests" > .kelve-guards.json
 if [ "$has" = yes ]; then tokens=1200; else tokens=1000; fi
 if [ "$me" = codex ]; then
   printf '{"type":"turn.completed","usage":{"input_tokens":%s,"output_tokens":0}}\n' "$tokens"

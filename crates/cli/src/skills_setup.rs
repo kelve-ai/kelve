@@ -89,13 +89,14 @@ pub async fn remove() -> anyhow::Result<()> {
             }
         }
     }
-    // kelve starting the agent for skill checks: off, so checks don't run.
+    // kelve starting the agent for skill checks and comparisons: off, so
+    // neither runs.
     let data = kelve_server::config::data_dir();
     if kelve_server::check_runner::allowed(&data).is_some() {
         match kelve_server::check_runner::allow(&data, None) {
             Ok(()) => {
                 style::line(
-                    "✓ kelve no longer starts your agent for skill checks, so they don’t run.",
+                    "✓ kelve no longer starts your agent for skill checks and comparisons, so they don’t run.",
                 );
                 did = true;
             }
