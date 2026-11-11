@@ -26,6 +26,7 @@ pub mod skills;
 pub mod spec;
 pub mod text;
 pub mod time;
+pub mod trace;
 pub mod update;
 pub mod views;
 

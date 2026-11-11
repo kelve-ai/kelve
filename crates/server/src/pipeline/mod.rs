@@ -237,6 +237,7 @@ async fn sweep(app: &Shared) -> Result<Then> {
     kelve_store::jobs::sweep(&mut conn).await?;
     kelve_store::asks::sweep(&mut conn).await?;
     kelve_store::moments::sweep(&mut conn).await?;
+    kelve_store::session_log::sweep(&mut conn).await?;
     // What the person said to their agent is kept a week, with the evidence
     // of it nothing rests on; what the agent handed over a month, unless a
     // debrief or a past task is of it, and then only the handover's row and

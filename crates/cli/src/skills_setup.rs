@@ -114,6 +114,16 @@ pub async fn remove() -> anyhow::Result<()> {
         Ok(None) => {}
         Err(e) => style::line(&e),
     }
+    // Claude Code's reasoning summaries, when kelve set them: a value the
+    // person had stays.
+    match kelve_server::hooks::stop_asking_for_summaries(&claude, &data) {
+        Ok(Some(said)) => {
+            style::line(&format!("✓ {said}"));
+            did = true;
+        }
+        Ok(None) => {}
+        Err(e) => style::line(&e),
+    }
     if did {
         crate::hook::hook_changed().await;
     } else {

@@ -414,10 +414,30 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     }
 
+    // Summaries of the agent's reasoning, for what kelve shows of why it
+    // did things: a change to the agent's own settings, so asked of the
+    // person, and off when there's no one to ask. Only Claude Code has a
+    // setting for it; Codex and Gemini CLI keep theirs already.
+    let data = kelve_server::config::data_dir();
+    if person && chosen.agent == Agent::Claude {
+        let yes = ask(
+            "Have Claude Code keep summaries of its reasoning, so kelve can show why it did things? It changes one setting in its settings.",
+            &["Yes", "No"],
+            0,
+        )? == 0;
+        if yes {
+            match kelve_server::hooks::ask_for_summaries(&claude, &data) {
+                Ok(said) => style::line(&format!(
+                    "✓ {said} `kelve setup --remove` takes out what kelve set."
+                )),
+                Err(e) => style::line(&e),
+            }
+        }
+    }
+
     // Starting their agent for skill checks: kelve starts each run itself,
     // inside the agent's own sandbox, on their plan. Asked of the person;
     // for the agent they asked to install kelve, their yes.
-    let data = kelve_server::config::data_dir();
     let checks = !person
         || ask(
             &format!(

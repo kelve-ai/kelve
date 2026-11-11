@@ -15,7 +15,8 @@
 //! standard input,
 //! answers in a fraction of a second (a few seconds as a turn ends, or as
 //! something is opened) or says nothing, and starts nothing when kelve isn't
-//! running. Never an error.
+//! running. Never an error. At every event it passes on what the session
+//! log keeps (`core::hook::step`): on events kelve only logs, that alone.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -64,6 +65,12 @@ pub async fn run(
     let Some(m) = moment(agent, &on, &event) else {
         return Ok(());
     };
+    // An event only logged: nothing to say, and nothing in a verified or a
+    // check's run, whose agent kelve started.
+    let logged = m.what == "logged";
+    if logged && (bench.is_some() || std::env::var_os(runs::RUN_VAR).is_some()) {
+        return Ok(());
+    }
     if let Some(folder) = bench {
         let given = given_file(&m.session);
         let text = benched(&m, agent, folder, &given);
@@ -85,6 +92,9 @@ pub async fn run(
     }
     let wait = if matches!(m.what.as_str(), "end" | "opened") {
         END_WAIT
+    } else if logged {
+        // Never a session's first: that's for the moment kelve speaks at.
+        WAIT
     } else if m.what == "compacted" || first_moment(&m.session) {
         FIRST_WAIT
     } else {
