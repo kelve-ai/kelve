@@ -53,4 +53,18 @@ decision: number | null,
  * The answers and corrections it rests on: those that made it,
  * strengthened it, or changed its words, the first first.
  */
-inputs: Array<PersonaInputView>, };
+inputs: Array<PersonaInputView>, 
+/**
+ * Times it held after a tool call its check was about.
+ */
+held?: number, 
+/**
+ * Times the agent went against it after a tool call its check was
+ * about.
+ */
+broken?: number, 
+/**
+ * When it isn't working, the sentence to show: "Given 6 times. Your
+ * agent still went against it twice." Absent while it is.
+ */
+notWorking?: string, };

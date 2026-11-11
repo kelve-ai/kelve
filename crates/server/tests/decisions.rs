@@ -148,8 +148,8 @@ fn answer_for(kind: &str, material: &Value) -> Value {
                 .collect();
             json!({ "questions": questions })
         }
-        // One rule with nothing specific in it and no triggers, which
-        // kelve's guard passes whatever the answer was.
+        // One rule with nothing specific in it, no triggers and no check,
+        // which kelve's guard passes whatever the answer was.
         "expand" => json!({ "lines": [{
             "rule": "Ask before adding a dependency, and say what it saves.",
             "why": "",
@@ -158,6 +158,7 @@ fn answer_for(kind: &str, material: &Value) -> Value {
             "group": "When to ask",
             "triggers": { "files": [] },
             "situations": ["Add a library for this", "Pull in a package to do it", "Use a crate for that"],
+            "check": null,
         }]}),
         _ => json!({}),
     }
@@ -817,6 +818,65 @@ async fn without_its_account_in_time_the_log_is_found_from_the_trace_alone() {
 }
 
 #[tokio::test]
+async fn a_rule_that_held_after_a_decisions_call_is_the_one_it_followed() {
+    let (app, _stand) = kelve(true).await;
+    let dir = repo();
+    logged(&app, "s").await;
+    // A rule of the person's, given to the session, that held after its
+    // first call (`c1`): the decision there followed it, though the model
+    // didn't say.
+    let rule = kelve_server::persona::keep(
+        &app,
+        None,
+        &[kelve_core::persona::Record {
+            said: "Read the routes first.".into(),
+            rule: "Read the routes before changing a page.".into(),
+            ..kelve_core::persona::Record::default()
+        }],
+    )
+    .await
+    .unwrap()[0];
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        kelve_store::persona::give(&mut conn, "s", rule, "start", None, 0, None)
+            .await
+            .unwrap();
+        let held = kelve_core::persona::Outcome {
+            record: rule,
+            held: true,
+            ignored: false,
+        };
+        kelve_store::persona::outcome(&mut conn, "s", &held, Some("c1"))
+            .await
+            .unwrap();
+        // Broken after another call: never what a decision followed.
+        let broken = kelve_core::persona::Outcome {
+            record: rule,
+            held: false,
+            ignored: false,
+        };
+        kelve_store::persona::outcome(&mut conn, "s", &broken, Some("c2"))
+            .await
+            .unwrap();
+    }
+    let opened = hand_over(&app, &dir, "s").await;
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        sqlx::query("update asks set created_at = created_at - ? where kind = 'account'")
+            .bind(kelve_server::decisions::WAIT_MS + 1)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    model_works(&app).await;
+    let handover = handover_of(&app, opened.id).await;
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    let decisions = decisions_of(&view);
+    assert_eq!(decisions.len(), 1);
+    assert_eq!(decisions[0].from_record, Some(rule));
+}
+
+#[tokio::test]
 async fn work_with_no_log_says_so() {
     let (app, _stand) = kelve(true).await;
     let missing = kelve_server::api::log::view(State(app.clone()), Me, UrlPath(999))
@@ -842,7 +902,7 @@ fn expanded(stand: &Stand) -> usize {
     stand
         .sent()
         .iter()
-        .filter(|m| m.contains("<material kind=\"expand@1\">"))
+        .filter(|m| m.contains("<material kind=\"expand@2\">"))
         .count()
 }
 

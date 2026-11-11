@@ -904,6 +904,16 @@ pub struct Moment {
     /// event says: read at hand-over (`engine::transcript`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcript: Option<String>,
+    /// Before a tool, or just after it, where it edits or runs something:
+    /// what it writes or runs, secrets stripped, for kelve to test the
+    /// checks of the person's rules against (`persona::Writes`). Used for
+    /// that and never kept: the session log keeps only its own clip of a
+    /// tool's input (`step`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub writes: Option<crate::persona::Writes>,
+    /// The tool call's id, as the agent names it, before it or after.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call: Option<String>,
 }
 
 /// What the session log keeps of one event in the agent's work: the
@@ -1013,8 +1023,7 @@ pub fn step(on: &str, event: &Value) -> Option<Step> {
         let text = serde_json::to_string(&crate::redact::redact_value(&input)).unwrap_or_default();
         crate::text::clip(&crate::redact::redact(&text), STEP_INPUT)
     });
-    let call = first_str(event, &["tool_use_id", "toolUseId", "tool_call_id"])
-        .or_else(|| event.get("toolCall").and_then(|c| first_str(c, &["id"])));
+    let call = call_id(event);
     Some(Step {
         call,
         tool: (!tool.is_empty()).then_some(tool),
@@ -1052,6 +1061,98 @@ fn size_of(response: &Value) -> Option<i64> {
 pub fn transcript_of(event: &Value) -> Option<String> {
     first_str(event, &["transcript_path", "transcriptPath"])
         .filter(|p| p.starts_with('/') || p.chars().nth(1) == Some(':'))
+}
+
+/// A tool call's id, as the agent's event names it.
+fn call_id(event: &Value) -> Option<String> {
+    first_str(event, &["tool_use_id", "toolUseId", "tool_call_id"])
+        .or_else(|| event.get("toolCall").and_then(|c| first_str(c, &["id"])))
+}
+
+/// Where each agent's edit tools put the new text, and what it replaces,
+/// in their input, alone or in a list of edits.
+const NEW_TEXT: [&str; 9] = [
+    "new_string",
+    "content",
+    "new_source",
+    "newText",
+    "new_str",
+    "file_text",
+    "CodeContent",
+    "ReplacementContent",
+    "newString",
+];
+const OLD_TEXT: [&str; 5] = [
+    "old_string",
+    "oldText",
+    "old_str",
+    "TargetContent",
+    "oldString",
+];
+const EDIT_LISTS: [&str; 3] = ["edits", "ReplacementChunks", "replacements"];
+
+/// What a tool call writes or runs, for the checks of the person's rules:
+/// a shell's whole command, or the new text of an edit, with what it
+/// replaces, from its input or its patch's added and taken lines. Secrets
+/// stripped, clipped (`persona::MOST_WRITES`). None for any other tool.
+fn writes_of(tool: &str, input: &Value, ran: Option<&str>) -> Option<crate::persona::Writes> {
+    use crate::persona::{Looks, MOST_WRITES, Writes};
+    let clip = |t: &str| crate::redact::redact(&crate::text::clip(t, MOST_WRITES));
+    if let Some(c) = ran.filter(|_| SHELLS.contains(&tool)) {
+        return Some(Writes {
+            looks: Looks::Command,
+            text: clip(c),
+            replaces: String::new(),
+        });
+    }
+    let (mut new, mut old): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    let mut take = |v: &Value| {
+        new.extend(
+            NEW_TEXT
+                .iter()
+                .filter_map(|k| v.get(*k).and_then(Value::as_str))
+                .map(str::to_string),
+        );
+        old.extend(
+            OLD_TEXT
+                .iter()
+                .filter_map(|k| v.get(*k).and_then(Value::as_str))
+                .map(str::to_string),
+        );
+    };
+    take(input);
+    for list in EDIT_LISTS {
+        for e in input
+            .get(list)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            take(e);
+        }
+    }
+    for patch in ["command", "patch", "input"]
+        .iter()
+        .filter_map(|k| input.get(*k).and_then(Value::as_str))
+        .chain(input.as_str())
+        .filter(|t| t.contains("*** Begin Patch"))
+    {
+        for l in patch.lines() {
+            if let Some(added) = l.strip_prefix('+').filter(|_| !l.starts_with("+++")) {
+                new.push(added.to_string());
+            } else if let Some(taken) = l.strip_prefix('-').filter(|_| !l.starts_with("---")) {
+                old.push(taken.to_string());
+            }
+        }
+    }
+    if new.is_empty() || !(EDITS.contains(&tool) || SHELLS.contains(&tool)) {
+        return None;
+    }
+    Some(Writes {
+        looks: Looks::Edit,
+        text: clip(&new.join("\n")),
+        replaces: clip(&old.join("\n")),
+    })
 }
 
 /// A tool call's name, what it was given and what came back, from each
@@ -1678,10 +1779,14 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     let command = ran
         .as_deref()
         .map(|c| crate::redact::redact(&command_key(c)));
-    // About to use it: the file or the command, and nothing it hasn't done.
+    // What it writes or runs, for the checks of the person's rules.
+    let writes = writes_of(&t, &input, ran.as_deref());
+    m.call = call_id(event);
+    // About to use it: the file or the command, and what it writes or runs.
     if before {
         m.what = "before".into();
-        if SHELLS.contains(&t.as_str()) {
+        m.writes = writes;
+        if SHELLS.contains(&t.as_str()) && command.is_some() {
             m.file = command
                 .as_deref()
                 .and_then(read_by)
@@ -1711,6 +1816,9 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
             }
             None => m.what = "ran".into(),
         }
+        if m.what == "ran" {
+            m.writes = writes;
+        }
         m.command = Some(command);
         m.handover = handover;
         return Some(m);
@@ -1723,6 +1831,9 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         return None;
     };
     m.what = what.into();
+    if what == "edit" {
+        m.writes = writes;
+    }
     m.file = Some(absolute(&m.cwd, &file?));
     m.command = Some(format!("{tool} {}", m.file.as_deref().unwrap_or_default()));
     Some(m)
@@ -2324,6 +2435,124 @@ mod tests {
     }
 
     #[test]
+    fn what_a_tool_call_writes_or_runs_is_read_for_the_checks_before_and_after() {
+        let at = |agent, on: &str, tool: &str, input: Value| {
+            moment(
+                agent,
+                on,
+                &json!({ "session_id": "s", "cwd": "/w", "tool_name": tool, "tool_use_id": "t1", "tool_input": input }),
+            )
+            .unwrap()
+        };
+        // Claude Code's edits, before and after; its list of edits; a write.
+        let m = at(
+            Agent::Claude,
+            "PreToolUse",
+            "Edit",
+            json!({ "file_path": "src/lib.rs", "old_string": "a?", "new_string": "a.unwrap()" }),
+        );
+        let w = m.writes.unwrap();
+        assert_eq!(
+            (
+                m.what.as_str(),
+                w.looks,
+                w.text.as_str(),
+                w.replaces.as_str()
+            ),
+            ("before", crate::persona::Looks::Edit, "a.unwrap()", "a?")
+        );
+        assert_eq!(m.call.as_deref(), Some("t1"));
+        let m = at(
+            Agent::Claude,
+            "PreToolUse",
+            "MultiEdit",
+            json!({ "file_path": "src/lib.rs", "edits": [{ "old_string": "x", "new_string": "y.unwrap()" }, { "old_string": "p", "new_string": "q" }] }),
+        );
+        assert_eq!(m.writes.unwrap().text, "y.unwrap()\nq");
+        let m = at(
+            Agent::Claude,
+            "PostToolUse",
+            "Write",
+            json!({ "file_path": "/w/src/a.rs", "content": "fn a() {}" }),
+        );
+        assert_eq!(
+            (m.what.as_str(), m.writes.unwrap().text.as_str()),
+            ("edit", "fn a() {}")
+        );
+        // A command, whole, secrets stripped; and Codex's patch.
+        let m = at(
+            Agent::Codex,
+            "PreToolUse",
+            "Bash",
+            json!({ "command": "cd web && npm install left-pad 2>&1 | tail" }),
+        );
+        let w = m.writes.unwrap();
+        assert_eq!(
+            (w.looks, w.text.as_str()),
+            (
+                crate::persona::Looks::Command,
+                "cd web && npm install left-pad 2>&1 | tail"
+            )
+        );
+        let m = at(
+            Agent::Codex,
+            "PreToolUse",
+            "Bash",
+            json!({ "command": "TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 curl x" }),
+        );
+        assert!(!m.writes.unwrap().text.contains("ghp_abc"));
+        let patch = "*** Begin Patch\n*** Update File: src/lib.rs\n@@\n-let n = s.parse()?;\n+let n = s.parse().unwrap();\n*** End Patch";
+        let m = at(
+            Agent::Codex,
+            "PreToolUse",
+            "apply_patch",
+            json!({ "command": patch }),
+        );
+        let w = m.writes.unwrap();
+        assert_eq!(
+            (m.file.as_deref(), w.text.as_str(), w.replaces.as_str()),
+            (
+                Some("/w/src/lib.rs"),
+                "let n = s.parse().unwrap();",
+                "let n = s.parse()?;"
+            )
+        );
+        // Gemini CLI, after: its write and its command.
+        let m = at(
+            Agent::Gemini,
+            "AfterTool",
+            "write_file",
+            json!({ "file_path": "/w/a.rs", "content": "x.unwrap()" }),
+        );
+        assert_eq!(m.writes.unwrap().text, "x.unwrap()");
+        // A read writes nothing, and a failed call is nothing to check.
+        let m = at(
+            Agent::Claude,
+            "PostToolUse",
+            "Read",
+            json!({ "file_path": "/w/a.rs" }),
+        );
+        assert!(m.writes.is_none());
+        let m = at(
+            Agent::Claude,
+            "PostToolUseFailure",
+            "Bash",
+            json!({ "command": "npm install" }),
+        );
+        assert!(m.writes.is_none());
+        // What's written is shown nowhere: not in the step the log keeps
+        // before the call, nor as the moment is printed.
+        let m = at(
+            Agent::Claude,
+            "PreToolUse",
+            "Edit",
+            json!({ "file_path": "a.rs", "new_string": "hidden.unwrap()" }),
+        );
+        assert!(m.step.is_none());
+        assert!(!format!("{m:?}").contains("hidden"), "{m:?}");
+    }
+
+    #[test]
     fn before_a_tool_is_the_file_or_the_command_it_is_about_to_use() {
         let at = |agent, tool: &str, input: Value| {
             moment(
@@ -2565,12 +2794,18 @@ mod tests {
             moment(Agent::Claude, "PostToolUse", &search).unwrap().what,
             "ran"
         );
-        // An edit says the file, and never what it wrote or replaced.
+        // An edit says the file, and what it wrote and replaced only for
+        // the checks of the person's rules (`writes`), never anywhere else.
         let edit = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Edit", "tool_input": { "file_path": "/w/a.rs", "old_string": "sleep(30)", "new_string": "advance(30)" } });
-        let m = moment(Agent::Claude, "PostToolUse", &edit).unwrap();
+        let mut m = moment(Agent::Claude, "PostToolUse", &edit).unwrap();
         assert_eq!(
             (m.what.as_str(), m.file.as_deref()),
             ("edit", Some("/w/a.rs"))
+        );
+        let w = m.writes.take().unwrap();
+        assert_eq!(
+            (w.text.as_str(), w.replaces.as_str()),
+            ("advance(30)", "sleep(30)")
         );
         let sent = serde_json::to_string(&m).unwrap();
         assert!(

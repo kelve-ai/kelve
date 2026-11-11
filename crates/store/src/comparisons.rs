@@ -46,10 +46,13 @@ pub struct Run {
     pub log: Option<String>,
     pub facts: Option<String>,
     pub ended: Option<i64>,
+    /// The tool calls after which a rule it was given held, with the rule,
+    /// as JSON.
+    pub held: String,
 }
 
 const RUN: &str = "select id, comparison, arm, repeat, run, state, said, tokens, turns, model,
-     given, trace, change, log, facts, ended from comparison_runs";
+     given, trace, change, log, facts, ended, held from comparison_runs";
 
 /// A comparison to make, with its runs, in the order they're kept.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -210,13 +213,14 @@ pub struct Read<'a> {
     pub given: &'a str,
     pub trace: &'a str,
     pub change: &'a str,
+    pub held: &'a str,
 }
 
 /// A run ran to its end and was read.
 pub async fn run_read(conn: &mut Conn, id: i64, r: &Read<'_>) -> Result<()> {
     sqlx::query(
         "update comparison_runs set state = 'done', tokens = ?, turns = ?, model = ?, given = ?,
-            trace = ?, change = ?, ended = ? where id = ?",
+            trace = ?, change = ?, held = ?, ended = ? where id = ?",
     )
     .bind(r.tokens)
     .bind(r.turns)
@@ -224,6 +228,7 @@ pub async fn run_read(conn: &mut Conn, id: i64, r: &Read<'_>) -> Result<()> {
     .bind(r.given)
     .bind(r.trace)
     .bind(r.change)
+    .bind(if r.held.is_empty() { "[]" } else { r.held })
     .bind(now())
     .bind(id)
     .execute(&mut *conn)

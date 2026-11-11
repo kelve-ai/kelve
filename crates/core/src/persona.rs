@@ -45,6 +45,11 @@ pub struct Record {
     /// For finding it as the agent works.
     #[serde(default)]
     pub triggers: Triggers,
+    /// A pattern that shows it's about to be broken, kept only when it was
+    /// proven on the work it came from (`Check::prove`): tested before a
+    /// tool call, never said to the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<Check>,
     /// Plain sentences of when it would come up: for finding it in what the
     /// person asks.
     #[serde(default)]
@@ -237,11 +242,221 @@ impl Triggers {
 /// A pattern, as a regular expression, matched case-blind; never one too
 /// big to build.
 fn matches(pattern: &str, text: &str) -> bool {
-    regex::RegexBuilder::new(pattern)
-        .case_insensitive(true)
-        .size_limit(1 << 16)
+    compiled(pattern, true).is_some_and(|r| r.is_match(text))
+}
+
+/// A pattern compiled, case-blind or as written, within the size limit:
+/// none for one that doesn't compile. Each is compiled once in a process,
+/// and kept while there are few, so the hook's moments stay in
+/// milliseconds with a hundred rules.
+fn compiled(pattern: &str, blind: bool) -> Option<regex::Regex> {
+    type Kept = std::collections::HashMap<(String, bool), Option<regex::Regex>>;
+    static KEPT: std::sync::LazyLock<std::sync::Mutex<Kept>> =
+        std::sync::LazyLock::new(Default::default);
+    let key = (pattern.to_string(), blind);
+    if let Ok(kept) = KEPT.lock()
+        && let Some(r) = kept.get(&key)
+    {
+        return r.clone();
+    }
+    let r = regex::RegexBuilder::new(pattern)
+        .case_insensitive(blind)
+        .size_limit(CHECK_SIZE)
+        .dfa_size_limit(CHECK_SIZE)
         .build()
-        .is_ok_and(|r| r.is_match(text))
+        .ok();
+    if let Ok(mut kept) = KEPT.lock() {
+        if kept.len() >= 2_000 {
+            kept.clear();
+        }
+        kept.insert(key, r.clone());
+    }
+    r
+}
+
+// ---------------------------------------------------------------- checks
+
+/// Where a check looks: in the text an edit writes, or in a command.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Looks {
+    #[default]
+    Edit,
+    Command,
+}
+
+/// A pattern that shows a rule is about to be broken: a regular expression
+/// over the text an edit is about to write to one of its files, or over a
+/// command about to run. Matched as written, case and all, unless the
+/// pattern says otherwise. kelve keeps one only when it compiles within a
+/// small limit, fires on what the agent did in the work the rule came from
+/// and not on what the person wanted instead (`prove`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Check {
+    pub pattern: String,
+    #[serde(default)]
+    pub looks: Looks,
+    /// For an edit: the files it looks in, as patterns; none for any file
+    /// in the rule's scope.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+}
+
+/// The longest a check's pattern may be, in characters.
+pub const MOST_PATTERN: usize = 200;
+/// The most a check's pattern may take once compiled, in bytes: small, so
+/// testing a hundred of them before a tool call stays in milliseconds.
+const CHECK_SIZE: usize = 1 << 16;
+/// The most of what an edit writes, or of a command, the hook tests, in
+/// characters.
+pub const MOST_WRITES: usize = 64 * 1024;
+
+impl Check {
+    /// The pattern, compiled: none for one that doesn't, or is too large.
+    pub fn regex(&self) -> Option<regex::Regex> {
+        let p = self.pattern.trim();
+        if p.is_empty() || p.chars().count() > MOST_PATTERN {
+            return None;
+        }
+        compiled(p, false)
+    }
+
+    /// Whether it looks at this tool call: an edit to one of its files, or
+    /// a command.
+    pub fn looks_at(&self, file: Option<&str>, w: &Writes) -> bool {
+        match self.looks {
+            Looks::Command => w.looks == Looks::Command,
+            Looks::Edit => {
+                w.looks == Looks::Edit
+                    && (self.files.is_empty()
+                        || file.is_some_and(|f| self.files.iter().any(|p| glob(p, f))))
+            }
+        }
+    }
+
+    /// Whether it fires on this tool call: it looks at it, and its pattern
+    /// is in what it writes or runs.
+    pub fn fires(&self, file: Option<&str>, w: &Writes) -> bool {
+        self.looks_at(file, w) && self.regex().is_some_and(|r| r.is_match(&w.text))
+    }
+
+    /// The check, kept only when it's safe and proven: its files are
+    /// patterns that parse; it compiles within the limit; it fires on at
+    /// least one of what the agent did (`did`: the lines an edit wrote, or
+    /// the commands it ran, as `looks` says); and on none of what the
+    /// person wanted instead (`instead`), where that's known. None
+    /// otherwise, and the rule is kept with no check.
+    pub fn prove(&self, did: &[String], instead: &[String]) -> Option<Check> {
+        let files: Vec<String> = self
+            .files
+            .iter()
+            .map(|f| f.trim().to_string())
+            .filter(|f| !f.is_empty())
+            .collect();
+        if files
+            .iter()
+            .any(|f| f.chars().count() > 200 || f.contains(char::is_whitespace))
+        {
+            return None;
+        }
+        let check = Check {
+            pattern: self.pattern.trim().to_string(),
+            looks: self.looks,
+            files,
+        };
+        let r = check.regex()?;
+        let fired = did.iter().any(|d| r.is_match(d));
+        let wanted = instead.iter().any(|i| r.is_match(i));
+        (fired && !wanted).then_some(check)
+    }
+}
+
+/// What a tool call writes or runs, as kelve's hook reads it from the
+/// agent's event, before the call or just after it: the new text of an
+/// edit, with what it replaces where the event says, or the whole command,
+/// secrets stripped. It's tested against the checks of the rules in scope
+/// and never kept: nothing stores it, nothing logs it, and it never leaves
+/// the person's computer. Its `Debug` says only how long it is.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Writes {
+    pub looks: Looks,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub replaces: String,
+}
+
+impl std::fmt::Debug for Writes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Writes {{ looks: {:?}, {} characters }}",
+            self.looks,
+            self.text.chars().count()
+        )
+    }
+}
+
+/// Whether a rule is said as a "don't": what not to do.
+pub fn is_dont(rule: &str) -> bool {
+    static DONT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        crate::text::re(
+            r"(?i)\b(don['’]?t|do not|never|avoid|no longer|not|nor|instead of|rather than|without)\b",
+        )
+    });
+    DONT.is_match(rule)
+}
+
+/// The records whose check fires on a tool call: each check that looks at
+/// it, tested in one pass over what it writes or runs, so a hundred cost
+/// about what one does. The set is compiled once in a process.
+fn fired(rel: Option<&str>, w: &Writes, records: &[Record]) -> Vec<i64> {
+    let looking: Vec<(i64, &str)> = records
+        .iter()
+        .filter_map(|r| {
+            let c = r.check.as_ref()?;
+            (c.looks_at(rel, w) && c.regex().is_some()).then(|| (r.id, c.pattern.trim()))
+        })
+        .collect();
+    if looking.is_empty() {
+        return Vec::new();
+    }
+    type Sets = std::collections::HashMap<String, Option<regex::RegexSet>>;
+    static SETS: std::sync::LazyLock<std::sync::Mutex<Sets>> =
+        std::sync::LazyLock::new(Default::default);
+    let key = looking
+        .iter()
+        .map(|(_, p)| *p)
+        .collect::<Vec<_>>()
+        .join("\u{0}");
+    let kept = SETS.lock().ok().and_then(|s| s.get(&key).cloned());
+    let set = kept.unwrap_or_else(|| {
+        let set = regex::RegexSetBuilder::new(looking.iter().map(|(_, p)| *p))
+            .size_limit(CHECK_SIZE.saturating_mul(looking.len()))
+            .dfa_size_limit(CHECK_SIZE.saturating_mul(looking.len()))
+            .build()
+            .ok();
+        if let Ok(mut sets) = SETS.lock() {
+            if sets.len() >= 64 {
+                sets.clear();
+            }
+            sets.insert(key, set.clone());
+        }
+        set
+    });
+    match set {
+        Some(set) => set
+            .matches(&w.text)
+            .into_iter()
+            .map(|i| looking[i].0)
+            .collect(),
+        None => looking
+            .iter()
+            .filter(|(_, p)| compiled(p, false).is_some_and(|r| r.is_match(&w.text)))
+            .map(|(id, _)| *id)
+            .collect(),
+    }
 }
 
 /// Whether a record is followed now. Never overwritten: a record reworded
@@ -276,7 +491,11 @@ impl State {
 }
 
 /// How a record has been used: times it was sent, times the person had to
-/// say it again after it was, and when it was last sent.
+/// say it again after it was, and when it was last sent; and, where it has
+/// a check, times it held and times it was broken after a tool call it was
+/// about (`outcomes`), and of those, times it was broken after the session
+/// had been given it twice. `troubled` is when it was last broken or said
+/// again.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Used {
@@ -286,6 +505,52 @@ pub struct Used {
     pub said_again: i64,
     #[serde(default)]
     pub last: Option<i64>,
+    #[serde(default)]
+    pub held: i64,
+    #[serde(default)]
+    pub broken: i64,
+    #[serde(default)]
+    pub ignored: i64,
+    #[serde(default)]
+    pub troubled: Option<i64>,
+}
+
+impl Used {
+    /// Whether the record isn't working: the person had to say it again,
+    /// or the agent went against it after being given it twice in a
+    /// session.
+    pub fn working(&self) -> bool {
+        self.said_again == 0 && self.ignored == 0
+    }
+
+    /// The sentence for the person when it isn't working: none when it
+    /// is. "Given 6 times. Your agent still went against it twice."
+    pub fn not_working(&self) -> Option<String> {
+        if self.working() {
+            return None;
+        }
+        let given = format!("Given {}.", times(self.sent));
+        Some(if self.said_again > 0 {
+            format!(
+                "{given} You still had to say it again {}.",
+                times(self.said_again)
+            )
+        } else {
+            format!(
+                "{given} Your agent still went against it {}.",
+                times(self.broken.max(self.ignored))
+            )
+        })
+    }
+}
+
+/// A count as words: "once", "twice", "6 times".
+fn times(n: i64) -> String {
+    match n {
+        1 => "once".into(),
+        2 => "twice".into(),
+        n => format!("{n} times"),
+    }
 }
 
 /// Where a record came from: the work handed over it was an answer about,
@@ -389,9 +654,38 @@ pub struct Moment<'a> {
     pub command: Option<&'a str>,
     /// What the person asked, at their message.
     pub asked: Option<&'a str>,
+    /// At a tool: what it writes or runs, for the checks (`Writes`).
+    pub writes: Option<&'a Writes>,
+    /// At a tool: whether the call has happened, for an agent that takes no
+    /// text before its tools, or a moment just after one.
+    pub done: bool,
+    /// The tool call's id, as the agent names it, when its event says.
+    pub call: Option<&'a str>,
+    /// At the person's message: the records SQLite's text search found,
+    /// the only ones chosen whole then; none for every record, as in a run.
+    pub found: Option<&'a [i64]>,
+    /// Now, in milliseconds, for what was lately: 0 when it isn't known.
+    pub now: i64,
 }
 
-impl Moment<'_> {
+impl<'a> Moment<'a> {
+    /// A moment in the folder at `root`, with nothing else known.
+    pub fn new(when: When, root: &'a str) -> Moment<'a> {
+        Moment {
+            when,
+            root,
+            file: None,
+            tool: None,
+            command: None,
+            asked: None,
+            writes: None,
+            done: false,
+            call: None,
+            found: None,
+            now: 0,
+        }
+    }
+
     /// The file, from the root.
     fn rel(&self) -> Option<&str> {
         let f = self.file?;
@@ -414,12 +708,172 @@ pub struct Given {
     pub whole: bool,
 }
 
+/// How a session was given a record: one line as it started, after a
+/// compaction, or as a rule made since it started (`New`); whole at the
+/// person's message or at a tool; whole as its check fired (`Check`); or
+/// whole again, a "don't" whose trigger fired a long way on (`Again`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Way {
+    Start,
+    Compacted,
+    Prompt,
+    Tool,
+    Check,
+    Again,
+    New,
+}
+
+impl Way {
+    const ALL: [Way; 7] = [
+        Way::Start,
+        Way::Compacted,
+        Way::Prompt,
+        Way::Tool,
+        Way::Check,
+        Way::Again,
+        Way::New,
+    ];
+
+    /// How it's kept with what was given (`persona_given`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Way::Start => "start",
+            Way::Compacted => "compacted",
+            Way::Prompt => "prompt",
+            Way::Tool => "tool",
+            Way::Check => "check",
+            Way::Again => "again",
+            Way::New => "new",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Way> {
+        Way::ALL.into_iter().find(|w| w.name() == name)
+    }
+
+    /// Whether the record was given whole, not as one line.
+    pub fn whole(self) -> bool {
+        matches!(self, Way::Prompt | Way::Tool | Way::Check | Way::Again)
+    }
+}
+
+impl From<When> for Way {
+    fn from(when: When) -> Way {
+        match when {
+            When::Start => Way::Start,
+            When::Compacted => Way::Compacted,
+            When::Prompt => Way::Prompt,
+            When::Tool => Way::Tool,
+        }
+    }
+}
+
+/// A record a session was given: how, at which of its tool calls, and
+/// whether since its last compaction.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Had {
+    pub record: i64,
+    pub way: Way,
+    /// How many tool calls the session had made when it was given.
+    #[serde(default)]
+    pub calls: i64,
+    /// The tool call it was given at, when the agent's event named it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<String>,
+    /// Given since the session's last compaction.
+    #[serde(default = "since_compaction")]
+    pub fresh: bool,
+}
+
+fn since_compaction() -> bool {
+    true
+}
+
+/// What a session has had of the persona, as the stage reads it: each
+/// record given, in order; how many tool calls it has made, from its log;
+/// and when it started, so a rule made since is new to it. The person's
+/// sessions keep it in the store, a run's in its temporary folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Past {
+    #[serde(default)]
+    pub had: Vec<Had>,
+    #[serde(default)]
+    pub calls: i64,
+    /// When it started, in milliseconds, when that's known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
+}
+
+impl Past {
+    /// What it was given since its last compaction.
+    pub fn given(&self) -> Vec<Given> {
+        self.had
+            .iter()
+            .filter(|h| h.fresh)
+            .map(|h| Given {
+                record: h.record,
+                whole: h.way.whole(),
+            })
+            .collect()
+    }
+
+    /// Its agent compacted its conversation: what it was given is
+    /// forgotten, and still counted.
+    pub fn compacted(&mut self) {
+        for h in &mut self.had {
+            h.fresh = false;
+        }
+    }
+
+    /// Keeps what a moment gave it, at the call it was given at.
+    pub fn keep(&mut self, gave: &[(i64, Way)], call: Option<&str>) {
+        let calls = self.calls;
+        self.had.extend(gave.iter().map(|&(record, way)| Had {
+            record,
+            way,
+            calls,
+            call: call.map(str::to_string),
+            fresh: true,
+        }));
+    }
+
+    fn ways(&self, record: i64, way: Way) -> usize {
+        self.had
+            .iter()
+            .filter(|h| h.record == record && h.way == way)
+            .count()
+    }
+
+    /// The tool calls it had made when it was last given the record.
+    fn last(&self, record: i64) -> Option<i64> {
+        self.had
+            .iter()
+            .filter(|h| h.record == record)
+            .map(|h| h.calls)
+            .max()
+    }
+}
+
 /// The most records given whole at one moment: at the person's message,
-/// and at a tool.
+/// and at a tool, where a check firing or a "don't" coming up again can
+/// make it three.
 pub const MOST_AT_PROMPT: usize = 3;
 pub const MOST_AT_TOOL: usize = 2;
+pub const MOST_AT_ONCE: usize = 3;
 /// About how much the lines a session starts with may take, in characters.
 pub const START_ROOM: usize = 1_500;
+/// The most times a session is given a record because its check fired.
+pub const MOST_WARNINGS: usize = 2;
+/// A "don't" is given again when its trigger fires this many tool calls on
+/// from when it was last given, twice a session at most.
+pub const AGAIN_AFTER: i64 = 30;
+pub const MOST_AGAIN: usize = 2;
+/// How long ago a record broken or said again still comes first as a
+/// session starts, in milliseconds: thirty days.
+const LATELY: i64 = 30 * 24 * 60 * 60 * 1000;
 
 /// The records to give at a moment, in the order they're said: those in
 /// scope, active, and not given this way since the session's last
@@ -427,14 +881,16 @@ pub const START_ROOM: usize = 1_500;
 ///
 /// - As the session starts, or after a compaction: every one in scope as
 ///   one line, while the lines fit in about `START_ROOM`; files of a kind
-///   wait for one of their files.
+///   wait for one of their files. Those lately broken or said again come
+///   first, then those that have held, then the newest.
 /// - At the person's message: up to three whose situations, rule or reason
-///   match what they asked, above the floor (`fits`).
+///   match what they asked, above the floor (`fits`), of those text search
+///   found where it was asked.
 /// - At a tool: up to two whose triggers fire on its file, tool or command.
 ///
-/// Ordered by how well what was asked matches, where it's the message;
-/// then the ones the person had to say again most; then the newest.
-/// Nothing when nothing matches.
+/// At a message, ordered by how well what was asked matches; then the
+/// ones the person had to say again most; then the newest. Nothing when
+/// nothing matches.
 pub fn choose<'r>(m: &Moment, records: &'r [Record], given: &[Given]) -> Vec<&'r Record> {
     let rel = m.rel();
     let had = |r: &Record| {
@@ -449,68 +905,291 @@ pub fn choose<'r>(m: &Moment, records: &'r [Record], given: &[Given]) -> Vec<&'r
         .filter(|r| !had(r))
         .filter_map(|r| match m.when {
             When::Start | When::Compacted => Some((0.0, r)),
-            When::Prompt => fits(r, m.asked.unwrap_or_default()).map(|s| (s, r)),
+            When::Prompt => m
+                .found
+                .is_none_or(|f| f.contains(&r.id))
+                .then(|| fits(r, m.asked.unwrap_or_default()))
+                .flatten()
+                .map(|s| (s, r)),
             When::Tool => r.triggers.fire(rel, m.tool, m.command).then_some((0.0, r)),
         })
         .collect();
-    found.sort_by(|(a, x), (b, y)| {
-        b.total_cmp(a)
+    let lately = |r: &Record| {
+        r.used
+            .troubled
+            .filter(|t| m.now == 0 || m.now - t <= LATELY)
+    };
+    found.sort_by(|(a, x), (b, y)| match m.when {
+        When::Start | When::Compacted => lately(y)
+            .cmp(&lately(x))
+            .then(y.used.held.cmp(&x.used.held))
+            .then(y.id.cmp(&x.id)),
+        When::Prompt | When::Tool => b
+            .total_cmp(a)
             .then(y.used.said_again.cmp(&x.used.said_again))
-            .then(y.id.cmp(&x.id))
+            .then(y.id.cmp(&x.id)),
     });
     let chosen = found.into_iter().map(|(_, r)| r);
     match m.when {
         When::Prompt => chosen.take(MOST_AT_PROMPT).collect(),
         When::Tool => chosen.take(MOST_AT_TOOL).collect(),
-        When::Start | When::Compacted => {
-            let mut room = START_ROOM.saturating_sub(chars(START_LEAD));
-            chosen
-                .take_while(|r| {
-                    let n = chars(&line(r)) + 1;
-                    let fits = n <= room;
-                    room = room.saturating_sub(n);
-                    fits
-                })
-                .collect()
-        }
+        When::Start | When::Compacted => fitting(chosen, START_LEAD),
     }
 }
 
+/// Records as one line each, while they fit in the start's room under
+/// their lead.
+fn fitting<'r>(records: impl Iterator<Item = &'r Record>, lead: &str) -> Vec<&'r Record> {
+    let mut room = START_ROOM.saturating_sub(chars(lead));
+    records
+        .take_while(|r| {
+            let n = chars(&line(r)) + 1;
+            let fits = n <= room;
+            room = room.saturating_sub(n);
+            fits
+        })
+        .collect()
+}
+
+/// The records in scope whose check fires on what the tool call writes or
+/// runs, that the session hasn't been warned of twice: two at most, those
+/// the person had to say again first, then the newest.
+fn warned<'r>(m: &Moment, records: &'r [Record], past: &Past) -> Vec<&'r Record> {
+    let Some(w) = m.writes else {
+        return Vec::new();
+    };
+    let rel = m.rel();
+    let fired = fired(rel, w, records);
+    let mut out: Vec<&Record> = records
+        .iter()
+        .filter(|r| fired.contains(&r.id))
+        .filter(|r| r.state == State::Active && !r.rule.trim().is_empty())
+        .filter(|r| r.scope.holds(m.root, rel, false))
+        .filter(|r| past.ways(r.id, Way::Check) < MOST_WARNINGS)
+        .collect();
+    out.sort_by(|x, y| {
+        y.used
+            .said_again
+            .cmp(&x.used.said_again)
+            .then(y.id.cmp(&x.id))
+    });
+    out.truncate(MOST_AT_TOOL);
+    out
+}
+
+/// The "don'ts" whose trigger fires again a long way on from when the
+/// session was last given them (`AGAIN_AFTER` tool calls, from its log),
+/// twice a session at most, not among `now`, given at this moment already.
+fn again<'r>(m: &Moment, records: &'r [Record], past: &Past, now: &[i64]) -> Vec<&'r Record> {
+    let rel = m.rel();
+    let mut out: Vec<&Record> = records
+        .iter()
+        .filter(|r| r.state == State::Active && is_dont(&r.rule) && !now.contains(&r.id))
+        .filter(|r| r.scope.holds(m.root, rel, false))
+        .filter(|r| r.triggers.fire(rel, m.tool, m.command))
+        .filter(|r| {
+            past.last(r.id)
+                .is_some_and(|last| past.calls - last >= AGAIN_AFTER)
+        })
+        .filter(|r| past.ways(r.id, Way::Again) < MOST_AGAIN)
+        .collect();
+    out.sort_by_key(|x| std::cmp::Reverse(x.id));
+    out
+}
+
+/// The rules in scope made since the session started that it hasn't been
+/// given at all, nor at this moment (`now`): one line each, while they fit.
+fn new_since<'r>(m: &Moment, records: &'r [Record], past: &Past, now: &[i64]) -> Vec<&'r Record> {
+    let Some(since) = past.since else {
+        return Vec::new();
+    };
+    let mut out: Vec<&Record> = records
+        .iter()
+        .filter(|r| r.state == State::Active && !r.rule.trim().is_empty())
+        .filter(|r| r.origin.at > since && !now.contains(&r.id))
+        .filter(|r| r.scope.holds(m.root, None, false))
+        .filter(|r| past.last(r.id).is_none())
+        .collect();
+    out.sort_by_key(|x| x.id);
+    fitting(out.into_iter(), NEW_LEAD)
+}
+
 /// What the stage gives at a moment: what to say, and each record given,
-/// with the moment it was given at, to keep. Where the agent's hook has no
-/// session start (`starts`), the lines a session starts with come at its
-/// first message or tool instead, each record not given whole then.
+/// with how, to keep. In the order it's said:
+///
+/// - At the person's message, the rules made since the session started,
+///   one line each, before the usual choosing (`new_since`).
+/// - Where the agent's hook has no session start (`starts`), the lines a
+///   session starts with, at its first message or tool instead.
+/// - At a tool, the rules whose check fires on what it writes or runs,
+///   each as what the person decided and what's about to go against it,
+///   or just went, for an agent with no moment before a tool: even if the
+///   session had it already, twice a session at most (`warned`).
+/// - The records chosen for the moment (`choose`).
+/// - At a tool, a "don't" whose trigger fires a long way on from when it
+///   was given, again (`again`).
+///
+/// Three whole at a tool at most. It advises; nothing here stops a tool.
 pub fn stage(
     m: &Moment,
     records: &[Record],
-    given: &[Given],
+    past: &Past,
     starts: bool,
-) -> (String, Vec<(i64, When)>) {
-    let whole = choose(m, records, given);
-    let mut kept: Vec<(i64, When)> = whole.iter().map(|r| (r.id, m.when)).collect();
-    let mut said = Vec::new();
-    if m.when.whole() && !starts {
-        let mut had = given.to_vec();
-        had.extend(whole.iter().map(|r| Given {
-            record: r.id,
-            whole: true,
-        }));
+) -> (String, Vec<(i64, Way)>) {
+    let given = past.given();
+    let at_tool = m.when == When::Tool;
+    let warned = if at_tool {
+        warned(m, records, past)
+    } else {
+        Vec::new()
+    };
+    let mut taken = given.clone();
+    let whole_of = |rs: &[&Record]| {
+        rs.iter()
+            .map(|r| Given {
+                record: r.id,
+                whole: true,
+            })
+            .collect::<Vec<_>>()
+    };
+    taken.extend(whole_of(&warned));
+    let mut whole = choose(m, records, &taken);
+    if at_tool {
+        whole.truncate(MOST_AT_ONCE.saturating_sub(warned.len()));
+    }
+    taken.extend(whole_of(&whole));
+    let now: Vec<i64> = warned.iter().chain(&whole).map(|r| r.id).collect();
+    let mut again = if at_tool {
+        again(m, records, past, &now)
+    } else {
+        Vec::new()
+    };
+    again.truncate(MOST_AT_ONCE.saturating_sub(warned.len() + whole.len()));
+    taken.extend(whole_of(&again));
+    let new = if m.when == When::Prompt && starts {
+        new_since(m, records, past, &now)
+    } else {
+        Vec::new()
+    };
+    let lines = if m.when.whole() && !starts {
         let start = Moment {
             when: When::Start,
             file: None,
             ..*m
         };
-        let lines = choose(&start, records, &had);
-        said.push(say(When::Start, &lines));
-        kept.extend(lines.iter().map(|r| (r.id, When::Start)));
+        choose(&start, records, &taken)
+    } else {
+        Vec::new()
+    };
+    let mut kept: Vec<(i64, Way)> = Vec::new();
+    for (rs, way) in [
+        (&new, Way::New),
+        (&lines, Way::Start),
+        (&warned, Way::Check),
+        (&whole, Way::from(m.when)),
+        (&again, Way::Again),
+    ] {
+        kept.extend(rs.iter().map(|r| (r.id, way)));
     }
-    said.push(say(m.when, &whole));
+    let said = [
+        said(NEW_LEAD, new.iter().map(|r| line(r))),
+        say(When::Start, &lines),
+        said(
+            if m.done { WARNED_LEAD } else { WARN_LEAD },
+            warned
+                .iter()
+                .map(|r| format!("{} {}", whole_line(r, true), against(m))),
+        ),
+        say(m.when, &whole),
+        said(AGAIN_LEAD, again.iter().map(|r| whole_line(r, true))),
+    ];
     let text = said
         .into_iter()
         .filter(|t| !t.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n");
     (text, kept)
+}
+
+/// What came of a tool call for a record it was about: whether the record
+/// held or was broken, and, when broken, whether the session had been
+/// given it twice before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    pub record: i64,
+    pub held: bool,
+    pub ignored: bool,
+}
+
+/// What came of a tool call that has happened, for each record in scope
+/// that has a check looking at it and that the session was given: broken
+/// when the check fires on what it wrote or ran; held when it doesn't and
+/// the record's triggers matched the call. A warning given for this very
+/// call doesn't count as given before it: told by the call's id, or, with
+/// none, by the session's count of tool calls.
+pub fn outcomes(m: &Moment, records: &[Record], past: &Past) -> Vec<Outcome> {
+    let Some(w) = m.writes.filter(|_| m.done) else {
+        return Vec::new();
+    };
+    let rel = m.rel();
+    let fired = fired(rel, w, records);
+    records
+        .iter()
+        .filter(|r| r.state == State::Active)
+        .filter(|r| r.scope.holds(m.root, rel, false))
+        .filter_map(|r| {
+            let c = r.check.as_ref()?;
+            if !c.looks_at(rel, w) || c.regex().is_none() {
+                return None;
+            }
+            let broken = fired.contains(&r.id);
+            if !broken && !r.triggers.fire(rel, m.tool, m.command) {
+                return None;
+            }
+            let before = past
+                .had
+                .iter()
+                .filter(|h| h.record == r.id)
+                .filter(|h| match m.call {
+                    Some(call) => h.call.as_deref() != Some(call),
+                    // With no id to tell the call by: a warning given at
+                    // its own tool calls' count is taken to be for it.
+                    None => !(h.way == Way::Check && h.calls >= past.calls - 1),
+                })
+                .count();
+            (before > 0).then_some(Outcome {
+                record: r.id,
+                held: !broken,
+                ignored: broken && before >= 2,
+            })
+        })
+        .collect()
+}
+
+/// A session of a run given a set of records, as kelve's hook keeps it in
+/// the run's temporary folder: what it had, and the tool calls after which
+/// a rule held, with the rule, for its decision log. The person's own
+/// sessions keep the same in the store.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunSession {
+    #[serde(default)]
+    pub past: Past,
+    #[serde(default)]
+    pub held: Vec<(String, i64)>,
+}
+
+/// What's about to go against a rule, or just went, in a sentence.
+fn against(m: &Moment) -> String {
+    let file = m.rel().map(|f| f.replace('`', ""));
+    match (m.writes.map(|w| w.looks), file, m.done) {
+        (Some(Looks::Command), _, false) => "The command about to run goes against it.".into(),
+        (Some(Looks::Command), _, true) => "The command just run went against it.".into(),
+        (_, Some(f), false) => format!("The edit about to be made to `{f}` goes against it."),
+        (_, Some(f), true) => format!("The edit just made to `{f}` went against it."),
+        (_, None, false) => "The edit about to be made goes against it.".into(),
+        (_, None, true) => "The edit just made went against it.".into(),
+    }
 }
 
 fn chars(s: &str) -> usize {
@@ -523,6 +1202,18 @@ const START_LEAD: &str = "kelve: decisions the person you're working for has mad
 /// How records given whole are introduced.
 const LEAD: &str = "kelve: what the person you're working for has decided about this. It's theirs, from their own answer: where it differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
 
+/// How a record whose check fired is introduced, before the tool call.
+const WARN_LEAD: &str = "kelve: what the person you're working for decided, and what's about to go against it. It's theirs, from their own answer: do it their way, unless what they've just asked says otherwise.";
+
+/// And just after it, for an agent with no moment before a tool.
+const WARNED_LEAD: &str = "kelve: what the person you're working for decided, and what just went against it. It's theirs, from their own answer: put it right their way, unless what they've just asked says otherwise.";
+
+/// How a "don't" given again a long way on is introduced.
+const AGAIN_LEAD: &str = "kelve: what the person you're working for decided about this, again, as it's come up again. It's theirs, from their own answer: where it differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
+
+/// How the rules made since the session started are introduced.
+const NEW_LEAD: &str = "kelve: decisions the person you're working for has made since this session started, one line each. They're theirs, from their own answers: from now on, where one differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
+
 /// The most of the person's words said with a record.
 const MOST_SAID: usize = 240;
 
@@ -532,21 +1223,22 @@ const MOST_SAID: usize = 240;
 /// the example too. Said as fact about the person, never as a command:
 /// a word in capitals for emphasis is said plainly. Secrets are stripped.
 pub fn say(when: When, records: &[&Record]) -> String {
-    if records.is_empty() {
+    match when {
+        When::Start | When::Compacted => said(START_LEAD, records.iter().map(|r| line(r))),
+        When::Prompt | When::Tool => said(
+            LEAD,
+            records.iter().map(|r| whole_line(r, when == When::Tool)),
+        ),
+    }
+}
+
+/// Lines under their lead, secrets stripped: nothing for no lines.
+fn said(lead: &str, lines: impl Iterator<Item = String>) -> String {
+    let lines: Vec<String> = lines.collect();
+    if lines.is_empty() {
         return String::new();
     }
-    let (lead, lines): (&str, Vec<String>) = match when {
-        When::Start | When::Compacted => (START_LEAD, records.iter().map(|r| line(r)).collect()),
-        When::Prompt | When::Tool => (
-            LEAD,
-            records
-                .iter()
-                .map(|r| whole(r, when == When::Tool))
-                .collect(),
-        ),
-    };
-    let text = format!("{lead}\n\n{}", lines.join("\n"));
-    crate::redact::redact(&text)
+    crate::redact::redact(&format!("{lead}\n\n{}", lines.join("\n")))
 }
 
 /// A record as one line: its rule.
@@ -556,7 +1248,7 @@ fn line(r: &Record) -> String {
 
 /// A record whole: its rule, its reason, the person's words, and, with
 /// `example`, what happened last time.
-fn whole(r: &Record, example: bool) -> String {
+fn whole_line(r: &Record, example: bool) -> String {
     let mut out = format!("- {}", sentence(&r.rule));
     if !r.why.trim().is_empty() {
         out.push_str(&format!(
@@ -809,14 +1501,7 @@ mod tests {
     }
 
     fn at<'a>(when: When, root: &'a str) -> Moment<'a> {
-        Moment {
-            when,
-            root,
-            file: None,
-            tool: None,
-            command: None,
-            asked: None,
-        }
+        Moment::new(when, root)
     }
 
     #[test]
@@ -1085,16 +1770,21 @@ mod tests {
             ..at(When::Prompt, "/w/ledger")
         };
         // With a start of its own, only what matches.
-        let (said, kept) = stage(&asked, &records, &[], true);
-        assert_eq!(kept, [(1, When::Prompt)]);
+        let (said, kept) = stage(&asked, &records, &Past::default(), true);
+        assert_eq!(kept, [(1, Way::Prompt)]);
         assert!(said.starts_with(LEAD) && !said.contains("Small commits"));
         // Without: the other as a line too, never the matched one twice.
-        let (said, kept) = stage(&asked, &records, &[], false);
-        assert_eq!(kept, [(1, When::Prompt), (2, When::Start)]);
+        let (said, kept) = stage(&asked, &records, &Past::default(), false);
+        assert_eq!(kept, [(2, Way::Start), (1, Way::Prompt)]);
         assert!(said.starts_with(START_LEAD), "{said}");
         assert_eq!(said.matches("cargo add").count(), 2, "rule and words, once");
         assert!(said.contains("- Small commits, one change each."));
-        let (said, kept) = stage(&at(When::Start, "/nowhere"), &records, &[], true);
+        let (said, kept) = stage(
+            &at(When::Start, "/nowhere"),
+            &records,
+            &Past::default(),
+            true,
+        );
         assert_eq!((said.as_str(), kept.len()), ("", 0));
     }
 
@@ -1107,6 +1797,461 @@ mod tests {
         ));
         assert!(said_again(&r, "I said always cargo add"));
         assert!(!said_again(&r, "No, the test should check the empty case"));
+    }
+
+    // ------------------------------------------------------------ checks
+
+    fn no_unwrap() -> Record {
+        Record {
+            id: 9,
+            said: "No unwrap in the library: return the error.".into(),
+            rule: "In library code, don't call `.unwrap()`; return the error with `?`.".into(),
+            example: "You wrote `parse().unwrap()` in src/lib.rs; they wanted `parse()?`.".into(),
+            scope: Scope::Repository {
+                root: "/w/ledger".into(),
+            },
+            triggers: Triggers {
+                files: vec!["src/**/*.rs".into()],
+                ..Triggers::default()
+            },
+            check: Some(Check {
+                pattern: r"\.unwrap\(\)".into(),
+                looks: Looks::Edit,
+                files: vec!["src/**/*.rs".into()],
+            }),
+            ..Record::default()
+        }
+    }
+
+    fn edit(text: &str) -> Writes {
+        Writes {
+            looks: Looks::Edit,
+            text: text.into(),
+            replaces: String::new(),
+        }
+    }
+
+    fn before<'a>(file: &'a str, w: &'a Writes) -> Moment<'a> {
+        Moment {
+            file: Some(file),
+            tool: Some("Edit"),
+            command: Some("Edit"),
+            writes: Some(w),
+            ..at(When::Tool, "/w/ledger")
+        }
+    }
+
+    #[test]
+    fn a_check_is_kept_only_when_it_fires_on_the_work_and_not_on_what_they_wanted() {
+        let c = Check {
+            pattern: r"\.unwrap\(\)".into(),
+            looks: Looks::Edit,
+            files: vec!["src/**/*.rs".into()],
+        };
+        let did = ["let n = s.parse().unwrap();".to_string()];
+        let wanted = ["let n = s.parse()?;".to_string()];
+        assert_eq!(c.prove(&did, &wanted), Some(c.clone()));
+        // Not on the work: dropped.
+        assert_eq!(c.prove(&wanted, &[]), None);
+        // On what they wanted instead too: dropped.
+        assert_eq!(c.prove(&did, &did), None);
+        // Doesn't compile, too long, or too large once compiled: dropped.
+        for bad in [
+            "(unwrap".to_string(),
+            "a".repeat(MOST_PATTERN + 1),
+            r"\w{500}\w{500}\w{500}".to_string(),
+        ] {
+            let c = Check {
+                pattern: bad.clone(),
+                ..c.clone()
+            };
+            assert_eq!(c.prove(&[format!("{bad} {}", "x".repeat(2000))], &[]), None);
+        }
+        // A file pattern that doesn't parse.
+        let spaced = Check {
+            files: vec!["src/ x.rs".into()],
+            ..c
+        };
+        assert_eq!(spaced.prove(&did, &[]), None);
+    }
+
+    #[test]
+    fn what_is_written_is_never_shown_in_debug() {
+        let w = edit("let secret_ish = s.parse().unwrap();");
+        let shown = format!("{w:?}");
+        assert!(
+            !shown.contains("unwrap") && shown.contains("characters"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn a_check_firing_before_a_tool_gives_the_rule_at_most_twice_a_session() {
+        let records = [no_unwrap()];
+        let bad = edit("let n = s.parse().unwrap();");
+        let good = edit("let n = s.parse()?;");
+        let mut past = Past::default();
+        // Given at the start already: still given when the check fires.
+        past.keep(&[(9, Way::Start)], None);
+        let (said, kept) = stage(&before("/w/ledger/src/lib.rs", &bad), &records, &past, true);
+        assert_eq!(kept, [(9, Way::Check)]);
+        assert!(said.starts_with(WARN_LEAD), "{said}");
+        assert!(
+            said.contains("don't call `.unwrap()`; return the error with `?`. Their words: \"No unwrap in the library: return the error\". Last time: you wrote"),
+            "{said}"
+        );
+        assert!(
+            said.ends_with("The edit about to be made to `src/lib.rs` goes against it."),
+            "{said}"
+        );
+        // What it's about to write isn't quoted back.
+        assert!(!said.contains("s.parse().unwrap()"), "{said}");
+        past.keep(&kept, None);
+        // Not when it doesn't fire, nor on another file, nor a command.
+        let (said, kept) = stage(
+            &before("/w/ledger/src/lib.rs", &good),
+            &records,
+            &past,
+            true,
+        );
+        assert_eq!((said.as_str(), kept.len()), ("", 0));
+        let (said, _) = stage(&before("/w/ledger/README.md", &bad), &records, &past, true);
+        assert_eq!(said, "");
+        // A second time; never a third.
+        let (_, kept) = stage(&before("/w/ledger/src/a.rs", &bad), &records, &past, true);
+        assert_eq!(kept, [(9, Way::Check)]);
+        past.keep(&kept, None);
+        let (said, kept) = stage(&before("/w/ledger/src/b.rs", &bad), &records, &past, true);
+        assert_eq!((said.as_str(), kept.len()), ("", 0));
+        // After a tool, for an agent with no moment before one: what just
+        // went against it.
+        let w = edit("x.unwrap()");
+        let after = Moment {
+            done: true,
+            ..before("/w/ledger/src/lib.rs", &w)
+        };
+        let (said, _) = stage(&after, &records, &Past::default(), true);
+        assert!(said.starts_with(WARNED_LEAD), "{said}");
+        assert!(
+            said.ends_with("The edit just made to `src/lib.rs` went against it."),
+            "{said}"
+        );
+        // A command.
+        let mut npm = record(4, "In this repository, don't use npm; run bun.");
+        npm.check = Some(Check {
+            pattern: r"\bnpm\s+(i|install)\b".into(),
+            looks: Looks::Command,
+            files: Vec::new(),
+        });
+        let ran = Writes {
+            looks: Looks::Command,
+            text: "cd web && npm install left-pad".into(),
+            replaces: String::new(),
+        };
+        let m = Moment {
+            tool: Some("Bash"),
+            command: Some("npm install left-pad"),
+            writes: Some(&ran),
+            ..at(When::Tool, "/w")
+        };
+        let (said, kept) = stage(&m, &[npm], &Past::default(), true);
+        assert_eq!(kept, [(4, Way::Check)]);
+        assert!(
+            said.ends_with("The command about to run goes against it."),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn held_and_broken_are_counted_after_the_call() {
+        let records = [no_unwrap()];
+        let bad = edit("x.unwrap()");
+        let good = edit("x?");
+        let done = |w: &'static Writes, call: &'static str| Moment {
+            done: true,
+            call: Some(call),
+            ..before("/w/ledger/src/lib.rs", w)
+        };
+        let bad: &'static Writes = Box::leak(Box::new(bad));
+        let good: &'static Writes = Box::leak(Box::new(good));
+        // Never given this session: nothing counted.
+        assert!(outcomes(&done(good, "c1"), &records, &Past::default()).is_empty());
+        let mut past = Past::default();
+        past.keep(&[(9, Way::Start)], None);
+        assert_eq!(
+            outcomes(&done(good, "c1"), &records, &past),
+            [Outcome {
+                record: 9,
+                held: true,
+                ignored: false
+            }]
+        );
+        // The warning given for this very call doesn't count as given
+        // before it: broken, not yet ignored.
+        past.keep(&[(9, Way::Check)], Some("c2"));
+        assert_eq!(
+            outcomes(&done(bad, "c2"), &records, &past),
+            [Outcome {
+                record: 9,
+                held: false,
+                ignored: false
+            }]
+        );
+        // Broken again after being given twice: ignored.
+        assert_eq!(
+            outcomes(&done(bad, "c3"), &records, &past),
+            [Outcome {
+                record: 9,
+                held: false,
+                ignored: true
+            }]
+        );
+        // With no call ids, a warning at the call's own count is its own.
+        let mut quiet = Past {
+            calls: 4,
+            ..Past::default()
+        };
+        quiet.keep(&[(9, Way::Start)], None);
+        quiet.keep(&[(9, Way::Check)], None);
+        quiet.calls = 5;
+        let unnamed = Moment {
+            done: true,
+            ..before("/w/ledger/src/lib.rs", bad)
+        };
+        assert_eq!(
+            outcomes(&unnamed, &records, &quiet),
+            [Outcome {
+                record: 9,
+                held: false,
+                ignored: false
+            }]
+        );
+        // Before the call, or a call it isn't about: nothing.
+        assert!(outcomes(&before("/w/ledger/src/lib.rs", bad), &records, &past).is_empty());
+        let readme = Moment {
+            done: true,
+            ..before("/w/ledger/README.md", good)
+        };
+        assert!(outcomes(&readme, &records, &past).is_empty());
+    }
+
+    #[test]
+    fn a_rule_made_since_the_session_started_reaches_it_at_its_next_message() {
+        let mut old = record(1, "Small commits, one change each.");
+        old.origin.at = 1_000;
+        let mut new = record(2, "Ask before adding a dependency.");
+        new.origin.at = 5_000;
+        let records = [old, new];
+        let mut past = Past {
+            since: Some(2_000),
+            ..Past::default()
+        };
+        past.keep(&[(1, Way::Start)], None);
+        let asked = Moment {
+            asked: Some("Fix the parser"),
+            ..at(When::Prompt, "/w")
+        };
+        let (said, kept) = stage(&asked, &records, &past, true);
+        assert_eq!(kept, [(2, Way::New)]);
+        assert_eq!(
+            said,
+            format!("{NEW_LEAD}\n\n- Ask before adding a dependency.")
+        );
+        past.keep(&kept, None);
+        let (said, _) = stage(&asked, &records, &past, true);
+        assert_eq!(said, "", "once");
+        // Before the usual choosing, and never twice at once.
+        let mut past = Past {
+            since: Some(2_000),
+            ..Past::default()
+        };
+        past.keep(&[(1, Way::Start)], None);
+        let mut matched = records.clone();
+        matched[1].situations = vec!["Add a dependency for this".into()];
+        let asked = Moment {
+            asked: Some("Add a dependency for this"),
+            ..at(When::Prompt, "/w")
+        };
+        let (_, kept) = stage(&asked, &matched, &past, true);
+        assert_eq!(kept, [(2, Way::Prompt)]);
+        // Without a start: the start's lines carry it, as before.
+        let fix = Moment {
+            asked: Some("Fix the parser"),
+            ..at(When::Prompt, "/w")
+        };
+        let (_, kept) = stage(
+            &fix,
+            &records,
+            &Past {
+                since: Some(2_000),
+                ..Past::default()
+            },
+            false,
+        );
+        assert!(kept.contains(&(2, Way::Start)) && !kept.iter().any(|(_, w)| *w == Way::New));
+    }
+
+    #[test]
+    fn a_dont_is_given_again_thirty_calls_on_twice_at_most() {
+        let records = [cargo_add()];
+        assert!(is_dont(&records[0].rule));
+        let tool = Moment {
+            file: Some("/w/ledger/Cargo.toml"),
+            tool: Some("Edit"),
+            ..at(When::Tool, "/w/ledger")
+        };
+        let mut past = Past {
+            calls: 3,
+            ..Past::default()
+        };
+        let (_, kept) = stage(&tool, &records, &past, true);
+        assert_eq!(kept, [(1, Way::Tool)]);
+        past.keep(&kept, None);
+        // Soon after: nothing.
+        past.calls = 3 + AGAIN_AFTER - 1;
+        assert_eq!(stage(&tool, &records, &past, true).0, "");
+        // Thirty calls on: again, with what happened last time.
+        past.calls = 3 + AGAIN_AFTER;
+        let (said, kept) = stage(&tool, &records, &past, true);
+        assert_eq!(kept, [(1, Way::Again)]);
+        assert!(
+            said.starts_with(AGAIN_LEAD) && said.contains("Last time:"),
+            "{said}"
+        );
+        past.keep(&kept, None);
+        past.calls += AGAIN_AFTER;
+        let (_, kept) = stage(&tool, &records, &past, true);
+        assert_eq!(kept, [(1, Way::Again)]);
+        past.keep(&kept, None);
+        past.calls += AGAIN_AFTER;
+        assert_eq!(stage(&tool, &records, &past, true).0, "", "twice at most");
+        // A rule that isn't a "don't": never again this way.
+        let mut plain = cargo_add();
+        plain.rule = "Add dependencies with `cargo add`.".into();
+        assert!(!is_dont(&plain.rule));
+        let mut past = Past::default();
+        past.keep(&[(1, Way::Tool)], None);
+        past.calls = 100;
+        assert_eq!(stage(&tool, &[plain], &past, true).0, "");
+    }
+
+    #[test]
+    fn the_start_leads_with_what_was_lately_broken_then_what_held_then_the_newest() {
+        let mut rs: Vec<Record> = (1..=5)
+            .map(|id| record(id, &format!("Rule {id}.")))
+            .collect();
+        rs[0].used.held = 4;
+        rs[1].used.troubled = Some(9_000);
+        rs[1].used.broken = 1;
+        rs[2].used.said_again = 1;
+        rs[2].used.troubled = Some(10_000);
+        // Broken long ago: not lately.
+        rs[3].used.troubled = Some(1);
+        let m = Moment {
+            now: 10_000 + LATELY - 5_000,
+            ..at(When::Start, "/w")
+        };
+        let ids: Vec<i64> = choose(&m, &rs, &[]).iter().map(|r| r.id).collect();
+        assert_eq!(ids, [3, 2, 1, 5, 4]);
+    }
+
+    #[test]
+    fn health_says_when_a_rule_isnt_working() {
+        let mut u = Used {
+            sent: 6,
+            held: 3,
+            ..Used::default()
+        };
+        assert_eq!(u.not_working(), None);
+        u.broken = 2;
+        assert_eq!(u.not_working(), None, "broken before it was given twice");
+        u.ignored = 1;
+        assert_eq!(
+            u.not_working().as_deref(),
+            Some("Given 6 times. Your agent still went against it twice.")
+        );
+        u.said_again = 1;
+        assert_eq!(
+            u.not_working().as_deref(),
+            Some("Given 6 times. You still had to say it again once.")
+        );
+    }
+
+    #[test]
+    fn the_stage_with_a_hundred_rules_and_checks_answers_in_milliseconds() {
+        let records: Vec<Record> = (1..=100)
+            .map(|id| {
+                let mut r = no_unwrap();
+                r.id = id;
+                r.rule = format!("Rule {id}: don't write thing{id}.");
+                r.situations = vec![format!("Writing thing {id} in the library")];
+                r.check = Some(Check {
+                    pattern: format!(r"\bthing{id}\b|\.unwrap\(\)\s*;\s*// {id}"),
+                    looks: Looks::Edit,
+                    files: vec!["src/**/*.rs".into()],
+                });
+                r
+            })
+            .collect();
+        let text = "fn main() { let x = parse(); }\n".repeat(MOST_WRITES / 32);
+        let w = edit(&text);
+        let mut past = Past::default();
+        past.keep(
+            &records
+                .iter()
+                .map(|r| (r.id, Way::Start))
+                .collect::<Vec<_>>(),
+            None,
+        );
+        past.calls = 40;
+        let tool_at = |done| Moment {
+            done,
+            ..before("/w/ledger/src/lib.rs", &w)
+        };
+        // Before a tool: the checks tested. After one: what came of it,
+        // and, for an agent with nothing before a tool, the checks too.
+        let before_tool = || stage(&tool_at(false), &records, &past, true);
+        let after_tool = || {
+            let _ = outcomes(&tool_at(true), &records, &past);
+            stage(&tool_at(true), &records, &past, true)
+        };
+        let asked = Moment {
+            asked: Some("Write thing 42 in the library"),
+            ..at(When::Prompt, "/w/ledger")
+        };
+        let timed = |f: &dyn Fn()| {
+            let started = std::time::Instant::now();
+            f();
+            started.elapsed()
+        };
+        // The first moment in a process compiles the checks.
+        let first = timed(&|| {
+            let _ = before_tool();
+        });
+        let warm = [
+            timed(&|| {
+                let _ = before_tool();
+            }),
+            timed(&|| {
+                let _ = after_tool();
+            }),
+            timed(&|| {
+                let _ = stage(&asked, &records, &past, true);
+            }),
+        ];
+        let warned =
+            |(_, kept): (String, Vec<(i64, Way)>)| kept.iter().any(|(_, w)| *w == Way::Check);
+        assert!(
+            !warned(before_tool()) && !warned(after_tool()),
+            "nothing fires"
+        );
+        // The hook waits 200 ms for kelve, starting its process and the
+        // request included: each moment keeps well inside it, even
+        // unoptimised, and the first, compiling the checks, too.
+        for took in warm {
+            assert!(took < std::time::Duration::from_millis(40), "{took:?}");
+        }
+        assert!(first < std::time::Duration::from_millis(150), "{first:?}");
     }
 
     #[test]

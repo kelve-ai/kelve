@@ -1122,6 +1122,19 @@ fn sorted(mut ns: Vec<usize>) -> Vec<usize> {
     ns
 }
 
+/// The rule a decision followed, where the model didn't say one: a rule
+/// that held after a tool call among the decision's events (`persona::outcomes`).
+/// `calls` is each numbered event's call id (`trace::call_ids`); `held`,
+/// each call a rule held after, with the rule.
+pub fn follows_held(log: &mut Log, calls: &[Option<String>], held: &[(String, i64)]) {
+    for d in log.decisions.iter_mut().filter(|d| d.record.is_none()) {
+        d.record = d.events.iter().find_map(|n| {
+            let call = calls.get(n.checked_sub(1)?)?.as_deref()?;
+            held.iter().find(|(c, _)| c == call).map(|(_, r)| *r)
+        });
+    }
+}
+
 /// A claim kelve's model found unsupported, as one sentence.
 fn claim_line(c: &Claim) -> String {
     let said = one_line(c.said.trim().trim_end_matches('.'));
@@ -1535,6 +1548,64 @@ pub fn log_text(
 mod tests {
     use super::*;
     use crate::trace::{Ended, Event};
+
+    #[test]
+    fn a_rule_that_held_is_the_one_a_decision_followed_when_the_model_didnt_say() {
+        let item = AccountDecision {
+            chose: "Return the parse error".into(),
+            over: Vec::new(),
+            why: String::new(),
+            kind: None,
+        };
+        let mut a = from_account_item(&item, 1);
+        a.events = vec![2, 3];
+        let mut b = from_account_item(&item, 2);
+        b.events = vec![4];
+        b.record = Some(7);
+        let mut c = from_account_item(&item, 3);
+        c.events = vec![5];
+        let mut log = Log {
+            decisions: vec![a, b, c],
+            ..Log::default()
+        };
+        let trace = Trace {
+            events: vec![
+                Event::said(Kind::Prompt, None, "Parse the amount"),
+                Event {
+                    kind: Some(Kind::Tool),
+                    call: Some("t1".into()),
+                    tool: Some("Read".into()),
+                    ..Event::default()
+                },
+                Event {
+                    kind: Some(Kind::Tool),
+                    call: Some("t2".into()),
+                    tool: Some("Edit".into()),
+                    ..Event::default()
+                },
+                Event {
+                    kind: Some(Kind::Tool),
+                    call: Some("t3".into()),
+                    tool: Some("Edit".into()),
+                    ..Event::default()
+                },
+                Event {
+                    kind: Some(Kind::Tool),
+                    call: Some("t4".into()),
+                    tool: Some("Edit".into()),
+                    ..Event::default()
+                },
+            ],
+        };
+        let calls = crate::trace::call_ids(&trace);
+        assert_eq!(calls[0], None);
+        assert_eq!(calls[2].as_deref(), Some("t2"));
+        follows_held(&mut log, &calls, &[("t2".into(), 9), ("t3".into(), 11)]);
+        // Its event's call held rule 9; the model's own say stands; one
+        // whose calls held nothing follows nothing.
+        let records: Vec<Option<i64>> = log.decisions.iter().map(|d| d.record).collect();
+        assert_eq!(records, [Some(9), Some(7), None]);
+    }
 
     fn n(n: usize, kind: Kind, line: &str) -> Numbered {
         Numbered {

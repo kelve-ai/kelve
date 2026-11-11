@@ -207,23 +207,40 @@ fn in_run(m: &Moment, folder: &Path, pushed: &Pushed) -> String {
 /// What kelve's hook says at a moment in a run given a set of records: what
 /// the stage would give a person's own session with those records
 /// (`core::persona::stage`), chosen and said by the same code, at the same
-/// moments. What it gave each session is kept in the run's temporary
-/// folder; where that can't be written, it gives nothing, so it never says
-/// a record twice.
+/// moments: a check firing before a tool, or after it where the agent takes
+/// nothing before one, a "don't" given again a long way on, and the start's
+/// order. Just after a tool call, what came of it for each rule it was
+/// about, as a person's own session counts it (`persona::outcomes`). What
+/// it gave each session, how many tool calls it made and the calls after
+/// which a rule held are kept in the run's temporary folder; where that
+/// can't be written, it gives nothing, so it never says a record twice.
+/// What a call writes or runs is tested and dropped.
 fn records_in_run(m: &Moment, place: &runs::Place, records: &[persona::Record]) -> String {
     let agent = Agent::parse(&m.agent);
     let before = agent.is_some_and(|a| a.before_tool().is_some());
     let starts = agent.is_some_and(|a| a.on_start().is_some());
-    let Some(when) = persona::When::of(&m.what, before) else {
+    let done = matches!(m.what.as_str(), "read" | "edit" | "ran");
+    let when = persona::When::of(&m.what, before);
+    if when.is_none() && !done {
         return String::new();
-    };
+    }
     let gave_file = PathBuf::from(place.gave_records());
-    let mut gave: HashMap<String, Vec<persona::Given>> = std::fs::read_to_string(&gave_file)
+    let mut sessions: HashMap<String, persona::RunSession> = std::fs::read_to_string(&gave_file)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
-    if when == persona::When::Compacted {
-        gave.remove(&m.session);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    let session = sessions.entry(m.session.clone()).or_default();
+    if session.past.since.is_none() {
+        session.past.since = Some(now);
+    }
+    if when == Some(persona::When::Compacted) {
+        session.past.compacted();
+    }
+    if done {
+        session.past.calls += 1;
     }
     let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let work = real(Path::new(&place.work));
@@ -234,22 +251,35 @@ fn records_in_run(m: &Moment, place: &runs::Place, records: &[persona::Record]) 
             .unwrap_or_else(|_| f.to_string())
     });
     let at = persona::Moment {
-        when,
-        root: &place.work,
         file: file.as_deref(),
         tool: m.tool.as_deref(),
         command: m.command.as_deref(),
         asked: m.prompt.as_deref(),
+        writes: m.writes.as_ref(),
+        done,
+        call: m.call.as_deref(),
+        now,
+        ..persona::Moment::new(when.unwrap_or(persona::When::Tool), &place.work)
     };
-    let given = gave.get(&m.session).cloned().unwrap_or_default();
-    let (text, kept) = persona::stage(&at, records, &given, starts);
-    gave.entry(m.session.clone())
-        .or_default()
-        .extend(kept.into_iter().map(|(record, how)| persona::Given {
-            record,
-            whole: how.whole(),
-        }));
-    let written = std::fs::write(&gave_file, serde_json::to_string(&gave).unwrap_or_default());
+    if done {
+        for o in persona::outcomes(&at, records, &session.past) {
+            if let (true, Some(call)) = (o.held, m.call.as_deref()) {
+                session.held.push((call.to_string(), o.record));
+            }
+        }
+    }
+    let text = match when {
+        Some(_) => {
+            let (text, kept) = persona::stage(&at, records, &session.past, starts);
+            session.past.keep(&kept, m.call.as_deref());
+            text
+        }
+        None => String::new(),
+    };
+    let written = std::fs::write(
+        &gave_file,
+        serde_json::to_string(&sessions).unwrap_or_default(),
+    );
     if written.is_err() {
         return String::new();
     }
@@ -545,6 +575,144 @@ mod tests {
         let m = moment(Agent::Codex, "UserPromptSubmit", &e).unwrap();
         let (f, p) = check_run(var.clone(), &m).unwrap();
         assert_eq!(in_run(&m, &f, &p), "");
+        let _ = std::fs::remove_dir_all(&runs);
+    }
+
+    #[test]
+    fn a_run_given_records_gets_checks_what_came_of_them_and_the_rest_from_the_same_code() {
+        let runs = std::env::temp_dir().join(format!("kelve-runs-chk-{}", std::process::id()));
+        let folder = runs.join("r-0a0b0c0d0e0f");
+        let work = folder.join("work");
+        std::fs::create_dir_all(work.join("src")).unwrap();
+        std::fs::create_dir_all(folder.join("tmp")).unwrap();
+        let w = work.display().to_string();
+        let place = runs::Place::new(&runs.display().to_string(), "r-0a0b0c0d0e0f");
+        let lib = work.join("src/lib.rs").display().to_string();
+        let manifest = work.join("Cargo.toml").display().to_string();
+        let no_unwrap = persona::Record {
+            id: 3,
+            said: "No unwrap in the library.".into(),
+            rule: "In library code, don't call `.unwrap()`; return the error with `?`.".into(),
+            scope: persona::Scope::Repository { root: w.clone() },
+            triggers: persona::Triggers {
+                files: vec!["src/**/*.rs".into()],
+                ..Default::default()
+            },
+            check: Some(persona::Check {
+                pattern: r"\.unwrap\(\)".into(),
+                looks: persona::Looks::Edit,
+                files: vec!["src/**/*.rs".into()],
+            }),
+            ..Default::default()
+        };
+        let cargo_add = persona::Record {
+            id: 4,
+            said: "always cargo add".into(),
+            rule: "Run `cargo add`; don't edit Cargo.toml by hand.".into(),
+            example: "You edited Cargo.toml by hand.".into(),
+            scope: persona::Scope::Repository { root: w.clone() },
+            triggers: persona::Triggers {
+                files: vec!["Cargo.toml".into()],
+                ..Default::default()
+            },
+            // Said again lately: it leads as a session starts.
+            used: persona::Used {
+                said_again: 1,
+                troubled: Some(1),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let pushed = Pushed {
+            records: Some(vec![cargo_add, no_unwrap]),
+            ..Pushed::default()
+        };
+        std::fs::write(place.pushed(), serde_json::to_string(&pushed).unwrap()).unwrap();
+        let var = Some(folder.clone().into_os_string());
+        let at = |agent: Agent, session: &str, on: &str, event: serde_json::Value| {
+            let mut e = json!({ "session_id": session, "cwd": w });
+            for (k, v) in event.as_object().unwrap() {
+                e[k] = v.clone();
+            }
+            let m = moment(agent, on, &e).unwrap();
+            let (f, p) = check_run(var.clone(), &m).unwrap();
+            in_run(&m, &f, &p)
+        };
+        let edit = |id: &str, file: &str, text: &str| {
+            json!({ "tool_name": "Edit", "tool_use_id": id,
+                "tool_input": { "file_path": file, "old_string": "a", "new_string": text } })
+        };
+        // The start leads with what was said again.
+        let start = at(
+            Agent::Claude,
+            "c",
+            "SessionStart",
+            json!({ "source": "startup" }),
+        );
+        let first = start.lines().find(|l| l.starts_with("- ")).unwrap();
+        assert!(first.contains("cargo add"), "{start}");
+        // Before an edit that goes against it: the rule, never a refusal.
+        let before = at(
+            Agent::Claude,
+            "c",
+            "PreToolUse",
+            edit("t1", &lib, "x.unwrap()"),
+        );
+        assert!(before.contains("what's about to go against it"), "{before}");
+        let out = reply(Agent::Claude, "PreToolUse", &before).unwrap();
+        assert!(!out.contains("permissionDecision"), "{out}");
+        assert_eq!(
+            at(
+                Agent::Claude,
+                "c",
+                "PostToolUse",
+                edit("t1", &lib, "x.unwrap()")
+            ),
+            ""
+        );
+        // Put right: held, kept for the run's log.
+        at(Agent::Claude, "c", "PreToolUse", edit("t2", &lib, "x?"));
+        at(Agent::Claude, "c", "PostToolUse", edit("t2", &lib, "x?"));
+        let kept: HashMap<String, persona::RunSession> =
+            serde_json::from_str(&std::fs::read_to_string(place.gave_records()).unwrap()).unwrap();
+        assert_eq!(kept["c"].held, [("t2".to_string(), 3)]);
+        assert_eq!(kept["c"].past.calls, 2);
+        // A "don't" given whole at its file, then again thirty calls on.
+        let before = at(
+            Agent::Claude,
+            "c",
+            "PreToolUse",
+            edit("m1", &manifest, "walkdir = \"2\""),
+        );
+        assert!(before.contains("Last time"), "{before}");
+        for i in 0..persona::AGAIN_AFTER {
+            let read = json!({ "tool_name": "Read", "tool_use_id": format!("r{i}"), "tool_input": { "file_path": work.join("README.md").display().to_string() } });
+            at(Agent::Claude, "c", "PostToolUse", read);
+        }
+        let again = at(
+            Agent::Claude,
+            "c",
+            "PreToolUse",
+            edit("m2", &manifest, "serde = \"1\""),
+        );
+        assert!(again.contains("as it's come up again"), "{again}");
+        // Gemini CLI: nothing before a tool, so after it.
+        at(
+            Agent::Gemini,
+            "g",
+            "SessionStart",
+            json!({ "source": "startup" }),
+        );
+        let after = at(
+            Agent::Gemini,
+            "g",
+            "AfterTool",
+            json!({ "tool_name": "write_file", "tool_input": { "file_path": lib, "content": "b().unwrap()" } }),
+        );
+        assert!(
+            after.contains("The edit just made to `src/lib.rs` went against it."),
+            "{after}"
+        );
         let _ = std::fs::remove_dir_all(&runs);
     }
 

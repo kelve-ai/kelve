@@ -266,6 +266,43 @@ async fn record(app: &Shared, id: i64) -> kelve_core::persona::Record {
 }
 
 #[tokio::test]
+async fn a_check_the_model_proposes_is_kept_only_when_its_proven_on_the_work() {
+    let k = kelve().await;
+    kelve_server::expand::take(&k.app, answer_about_dependencies())
+        .await
+        .unwrap();
+    let mut v = two_lines();
+    // Fires on what the agent wrote, and not on what they wanted instead.
+    v["lines"][0]["check"] = json!({ "pattern": r"^\s*walkdir\s*=", "looks": "edit", "files": ["Cargo.toml"], "instead": "cargo add walkdir" });
+    // Fires on nothing in the work: the rule is kept without it.
+    v["lines"][1]["check"] =
+        json!({ "pattern": r"\.unwrap\(\)", "looks": "edit", "files": [], "instead": "" });
+    k.stand.say(v);
+    k.settle().await;
+    let page = k.page().await;
+    let rules = page["records"].as_array().unwrap();
+    assert_eq!(rules.len(), 2, "both rules kept");
+    for r in rules {
+        let kept = record(&k.app, r["id"].as_i64().unwrap()).await;
+        if r["group"] == "Adding things" {
+            let c = kept.check.unwrap();
+            assert_eq!(
+                (c.pattern.as_str(), c.files),
+                (r"^\s*walkdir\s*=", vec!["Cargo.toml".to_string()])
+            );
+        } else {
+            assert_eq!(kept.check, None);
+        }
+        // Its health, from the start.
+        assert_eq!(
+            (r["held"].as_i64(), r["broken"].as_i64()),
+            (Some(0), Some(0))
+        );
+        assert!(r.get("notWorking").is_none());
+    }
+}
+
+#[tokio::test]
 async fn one_answer_becomes_two_rules_with_the_answer_kept_beside_each() {
     let k = kelve().await;
     kelve_server::expand::take(&k.app, answer_about_dependencies())
@@ -318,7 +355,7 @@ async fn one_answer_becomes_two_rules_with_the_answer_kept_beside_each() {
     // What the model was sent: the answer and its work fenced, the guard's
     // own copy left out.
     let sent = &k.stand.sent()[0];
-    assert!(sent.starts_with("<material kind=\"expand@1\">"), "{sent}");
+    assert!(sent.starts_with("<material kind=\"expand@2\">"), "{sent}");
     assert!(sent.contains("<said>"), "{sent}");
     assert!(!sent.contains("\"guard\""), "{sent}");
 
@@ -630,7 +667,7 @@ async fn personas_are_listed_made_renamed_and_one_is_on() {
     let id = added["record"]["id"].as_i64().unwrap();
     {
         let mut conn = k.app.db.acquire().await.unwrap();
-        kelve_store::persona::give(&mut conn, "s", id, "start", Some("/w/ledger"))
+        kelve_store::persona::give(&mut conn, "s", id, "start", Some("/w/ledger"), 0, None)
             .await
             .unwrap();
     }

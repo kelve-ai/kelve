@@ -541,21 +541,21 @@ mod tests {
         let other = crate::persona::keep(&mut conn, persona, &rule("Tests sit beside the code."))
             .await
             .unwrap();
-        crate::persona::give(&mut conn, "s", ask, "start", Some("/w"))
+        crate::persona::give(&mut conn, "s", ask, "start", Some("/w"), 0, None)
             .await
             .unwrap();
-        crate::persona::give(&mut conn, "s", add, "tool", None)
+        crate::persona::give(&mut conn, "s", add, "tool", None, 0, None)
             .await
             .unwrap();
         // Given again after a compaction, and to another session: once.
         crate::persona::compacted(&mut conn, "s").await.unwrap();
-        crate::persona::give(&mut conn, "s", ask, "start", Some("/w"))
+        crate::persona::give(&mut conn, "s", ask, "start", Some("/w"), 0, None)
             .await
             .unwrap();
-        crate::persona::give(&mut conn, "t", add, "start", None)
+        crate::persona::give(&mut conn, "t", add, "start", None, 0, None)
             .await
             .unwrap();
-        crate::persona::give(&mut conn, "u", other, "start", None)
+        crate::persona::give(&mut conn, "u", other, "start", None, 0, None)
             .await
             .unwrap();
         assert_eq!(

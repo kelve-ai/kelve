@@ -218,23 +218,16 @@ async fn kept_change(task: &PastTask) -> Option<Vec<(String, u32, u32)>> {
 fn applying(task: &PastTask, files: &[String], records: &[Record]) -> Vec<i64> {
     let mut found: BTreeSet<i64> = BTreeSet::new();
     let asked = Moment {
-        when: When::Prompt,
-        root: &task.root,
-        file: None,
-        tool: None,
-        command: None,
         asked: Some(&task.request),
+        ..Moment::new(When::Prompt, &task.root)
     };
     found.extend(persona::choose(&asked, records, &[]).iter().map(|r| r.id));
     for f in files {
         for tool in ["Read", "Edit"] {
             let at = Moment {
-                when: When::Tool,
-                root: &task.root,
                 file: Some(f),
                 tool: Some(tool),
-                command: None,
-                asked: None,
+                ..Moment::new(When::Tool, &task.root)
             };
             found.extend(persona::choose(&at, records, &[]).iter().map(|r| r.id));
         }
@@ -1038,13 +1031,28 @@ fn change_of(root: &Path, start: &str, work: &Path, paths: &[String]) -> Vec<Run
 }
 
 /// The records kelve's hook gave a run, by id, as it kept them in the run's
-/// temporary folder: none when it gave none.
-fn gave(place: &runs::Place) -> BTreeSet<i64> {
-    let kept: BTreeMap<String, Vec<persona::Given>> = std::fs::read_to_string(place.gave_records())
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    kept.values().flatten().map(|g| g.record).collect()
+/// temporary folder, and the tool calls after which one held, with it:
+/// none when it gave none.
+fn gave(place: &runs::Place) -> (BTreeSet<i64>, Vec<(String, i64)>) {
+    let text = std::fs::read_to_string(place.gave_records()).unwrap_or_default();
+    let kept: BTreeMap<String, persona::RunSession> = match serde_json::from_str(&text) {
+        Ok(kept) => kept,
+        // As a run's hook kept it before it kept more: what it gave.
+        Err(_) => {
+            let given: BTreeMap<String, Vec<persona::Given>> =
+                serde_json::from_str(&text).unwrap_or_default();
+            return (
+                given.values().flatten().map(|g| g.record).collect(),
+                Vec::new(),
+            );
+        }
+    };
+    let records = kept
+        .values()
+        .flat_map(|s| s.past.had.iter().map(|h| h.record))
+        .collect();
+    let held = kept.into_values().flat_map(|s| s.held).collect();
+    (records, held)
 }
 
 /// Prepares the comparison's runs that haven't run, starts them, and reads
@@ -1286,16 +1294,17 @@ async fn read_run(
     let change = tokio::task::spawn_blocking(move || change_of(&root, &start, &work, &paths))
         .await
         .map_err(|e| e.to_string())?;
-    let gave = gave(place);
+    let (gave, held) = gave(place);
     let given: Vec<(i64, String)> = records
         .iter()
         .filter(|x| gave.contains(&x.id))
         .map(|x| (x.id, x.rule.clone()))
         .collect();
-    let (trace_json, change_json, given_json) = (
+    let (trace_json, change_json, given_json, held_json) = (
         serde_json::to_string(&trace).map_err(|e| e.to_string())?,
         serde_json::to_string(&change).map_err(|e| e.to_string())?,
         serde_json::to_string(&given).map_err(|e| e.to_string())?,
+        serde_json::to_string(&held).map_err(|e| e.to_string())?,
     );
     let mut conn = app.db.acquire().await.map_err(|e| e.to_string())?;
     store::run_read(
@@ -1308,6 +1317,7 @@ async fn read_run(
             given: &given_json,
             trace: &trace_json,
             change: &change_json,
+            held: &held_json,
         },
     )
     .await
@@ -1426,7 +1436,11 @@ async fn read_log(app: &Shared, c: &Comparison, r: &store::Run) -> pipeline::Res
     all.sort_by_key(|e| e.n);
     all.dedup_by_key(|e| e.n);
     let found: Vec<Found> = answers.into_iter().map(|(f, _)| f).collect();
-    let log = found::settle(&found, &all, None);
+    let mut log = found::settle(&found, &all, None);
+    // A rule that held after one of a decision's tool calls is the one it
+    // followed, where the model didn't say: as a person's own log has it.
+    let held: Vec<(String, i64)> = serde_json::from_str(&r.held).unwrap_or_default();
+    found::follows_held(&mut log, &kelve_core::trace::call_ids(&trace), &held);
     let mut conn = app.db.acquire().await?;
     store::run_log(
         &mut conn,
