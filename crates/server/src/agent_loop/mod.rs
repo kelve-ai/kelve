@@ -45,10 +45,12 @@ pub async fn taken(app: &Shared, row: &asks::Ask) {
         return;
     };
     let done = match row.kind.as_str() {
-        kelve_core::instructions::DEBRIEF => match payload["debrief"].as_i64() {
-            Some(id) => kelve_store::debriefs::writing(&mut conn, id).await,
-            None => Ok(()),
-        },
+        kelve_core::instructions::DEBRIEF | kelve_core::instructions::ACCOUNT => {
+            match payload["debrief"].as_i64() {
+                Some(id) => kelve_store::debriefs::writing(&mut conn, id).await,
+                None => Ok(()),
+            }
+        }
         kelve_core::instructions::RESEARCH => match payload["research"].as_i64() {
             Some(id) => kelve_store::debriefs::research_state(&mut conn, id, "running").await,
             None => Ok(()),
@@ -66,6 +68,7 @@ pub async fn taken(app: &Shared, row: &asks::Ask) {
     if matches!(
         row.kind.as_str(),
         kelve_core::instructions::DEBRIEF
+            | kelve_core::instructions::ACCOUNT
             | kelve_core::instructions::RESEARCH
             | kelve_core::instructions::EXPLAIN
     ) {
@@ -81,10 +84,12 @@ pub async fn set_aside(app: &Shared, row: &asks::Ask) {
         return;
     };
     let done = match row.kind.as_str() {
-        kelve_core::instructions::DEBRIEF => match payload["debrief"].as_i64() {
-            Some(id) => kelve_store::debriefs::not_writing(&mut conn, id).await,
-            None => Ok(()),
-        },
+        kelve_core::instructions::DEBRIEF | kelve_core::instructions::ACCOUNT => {
+            match payload["debrief"].as_i64() {
+                Some(id) => kelve_store::debriefs::not_writing(&mut conn, id).await,
+                None => Ok(()),
+            }
+        }
         kelve_core::instructions::RESEARCH => match payload["research"].as_i64() {
             Some(id) => kelve_store::debriefs::research_state(&mut conn, id, "waiting").await,
             None => Ok(()),
@@ -107,6 +112,18 @@ pub async fn set_aside(app: &Shared, row: &asks::Ask) {
 /// to ask again.
 pub async fn wrong(app: &Shared, row: &asks::Ask, why: &str, put_aside: bool) {
     let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
+    match row.kind.as_str() {
+        // The agent's account, put aside: the log is found without it.
+        kelve_core::instructions::ACCOUNT if put_aside => {
+            crate::decisions::without_account(app, &payload).await;
+        }
+        // kelve's model couldn't find the decisions: the log stopped, and
+        // can be asked for again.
+        kelve_core::instructions::DECISIONS if put_aside => {
+            crate::decisions::failed(app, &payload, why).await;
+        }
+        _ => {}
+    }
     let Ok(mut conn) = app.db.acquire().await else {
         return;
     };
@@ -131,6 +148,7 @@ pub async fn wrong(app: &Shared, row: &asks::Ask, why: &str, put_aside: bool) {
             Some(id) => kelve_store::debriefs::research_state(&mut conn, id, "failed").await,
             None => Ok(()),
         },
+
         kelve_core::instructions::EXPLAIN if put_aside => match payload["explanation"].as_i64() {
             Some(id) => kelve_store::debriefs::explain_state(&mut conn, id, "failed").await,
             None => Ok(()),

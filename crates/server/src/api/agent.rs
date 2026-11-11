@@ -442,7 +442,10 @@ pub async fn answer(
             }
             // A debrief taken: its question, as the person will see it.
             if let Some(a) = &answered {
-                debrief = a.kind == kelve_core::instructions::DEBRIEF;
+                // The agent's account is the debrief's lighter stand-in:
+                // kelve's model writes its questions later, so it has none.
+                debrief = a.kind == kelve_core::instructions::DEBRIEF
+                    || a.kind == kelve_core::instructions::ACCOUNT;
                 question = question_of(&app, &a.kind, &a.key).await;
                 no_jobs_session = question.is_some() && !app.jobs_session_here();
             }

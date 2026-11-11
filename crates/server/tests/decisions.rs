@@ -1,0 +1,823 @@
+//! The decision log, as the person's agent and kelve's own model make it:
+//! with kelve's model ready, work handed over asks the agent for its
+//! account, not a debrief; kelve's model, a stand-in for both providers over
+//! HTTP, never a real one, finds the decisions from the trace and the
+//! account, and its answer is checked in code, going back once when it
+//! cites an event that isn't there; the log keeps where the account and the
+//! trace disagree; questions are written from it, never about a decision the
+//! person corrected; and the person's corrections and answers wait as
+//! answers. With no trace, the log is the account alone. With no key, the
+//! debrief runs as it always did.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use axum::Json;
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::{Path as UrlPath, State};
+use axum::response::{IntoResponse, Response};
+use kelve_core::decisions::{Checked, StageKind, WhySource};
+use kelve_core::instructions::{ACCOUNT, DEBRIEF, DECISIONS, QUESTIONS_FROM_LOG};
+use kelve_core::model::{ModelIn, ModelProvider};
+use kelve_core::views::{LogAnswerIn, LogCorrectIn, LogState, LogStep};
+use kelve_server::agent::{self, Caller, HandedIn};
+use kelve_server::api::agent::{OpenIn, Opened, open};
+use kelve_server::auth::{Agent, Me};
+use kelve_server::moment::{MomentIn, moment};
+use kelve_server::state::Shared;
+use kelve_server::{answers, model};
+use kelve_store::session_log::{self, NewEvent};
+use serde_json::{Value, json};
+
+const KEY: &str = "sk-ant-api03-StandInKeyAbcdefghijklmnop0123";
+
+// ---------------------------------------------------------------- the stand-in model
+
+/// The stand-in for kelve's model: answers each kind of job from its
+/// material, unless a test says what to answer first. Keeps every message
+/// it was sent.
+#[derive(Clone, Default)]
+struct Stand {
+    next: Arc<Mutex<VecDeque<Value>>>,
+    sent: Arc<Mutex<Vec<String>>>,
+}
+
+impl Stand {
+    fn say(&self, v: Value) {
+        self.next.lock().unwrap().push_back(v);
+    }
+
+    fn sent(&self) -> Vec<String> {
+        self.sent.lock().unwrap().clone()
+    }
+}
+
+/// The job's kind and its material, from the message kelve sent.
+fn job_of(message: &str) -> (String, Value) {
+    let kind = message
+        .split_once("<material kind=\"")
+        .map(|(_, rest)| {
+            rest.split(['@', '"'])
+                .next()
+                .unwrap_or_default()
+                .to_string()
+        })
+        .unwrap_or_default();
+    let (from, to) = (message.find('{'), message.rfind('}'));
+    let material = match (from, to) {
+        (Some(a), Some(b)) => serde_json::from_str(&message[a..=b]).unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+    (kind, material)
+}
+
+/// What a model that does as it's told would answer, from the material.
+fn answer_for(kind: &str, material: &Value) -> Value {
+    match kind {
+        "decisions" => {
+            let requests: Vec<Value> = material["requests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| {
+                    let events: Vec<u64> = r["events"]
+                        .as_str()
+                        .unwrap()
+                        .lines()
+                        .filter_map(|l| l.strip_prefix('[')?.split_once(']')?.0.parse().ok())
+                        .collect();
+                    let (first, last) = (events[0], *events.last().unwrap());
+                    let has_account = material["account"].is_string();
+                    json!({
+                        "request": r["request"],
+                        "stages": [
+                            { "kind": "looked", "summary": "Read the invoice routes", "from": first, "to": first + 1 },
+                            { "kind": "tried", "summary": "Wrote `export.rs`; `cargo build` failed once, then passed", "from": first + 2, "to": last },
+                        ],
+                        "decisions": [{
+                            "chose": "Built the CSV on the server, in Rust",
+                            "over": ["Built it in the browser, from the invoices already loaded"],
+                            "why": if has_account { "The list is paged by 50." } else { "" },
+                            "whySource": if has_account { "account" } else { "none" },
+                            "whyEvents": [],
+                            "kind": "approach",
+                            "whose": "own",
+                            "events": [first + 1],
+                            "seen": [{ "text": "The routes, where the list is paged by 50", "events": [first + 1] }],
+                            "followed": { "events": [first + 2], "lines": [{ "path": "src/export.rs", "from": 1, "to": 3 }] },
+                            "account": if has_account { json!(1) } else { Value::Null },
+                            "claims": [],
+                        }],
+                    })
+                })
+                .collect();
+            json!({ "requests": requests })
+        }
+        "questions_from_log" => {
+            // Never about a decision the person corrected, as told.
+            let log = material["log"].as_str().unwrap();
+            let mut found: Vec<(u64, bool)> = Vec::new();
+            for line in log.lines() {
+                let number = line
+                    .trim_start()
+                    .strip_prefix("Decision ")
+                    .and_then(|r| r.split_once(':'))
+                    .and_then(|(n, _)| n.parse().ok());
+                if let Some(n) = number {
+                    found.push((n, false));
+                } else if line.contains("The person corrected it")
+                    && let Some(last) = found.last_mut()
+                {
+                    last.1 = true;
+                }
+            }
+            let questions: Vec<Value> = found
+                .into_iter()
+                .filter(|(_, corrected)| !corrected)
+                .take(3)
+                .map(|(n, _)| {
+                    json!({ "decision": n, "question": format!("Would you have decided {n} the other way?"), "worth": "either_way" })
+                })
+                .collect();
+            json!({ "questions": questions })
+        }
+        _ => json!({}),
+    }
+}
+
+async fn answer(State(s): State<Stand>, body: Bytes) -> Response {
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let message = body["messages"][0]["content"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    s.sent.lock().unwrap().push(message.clone());
+    let (kind, material) = job_of(&message);
+    let value = s
+        .next
+        .lock()
+        .unwrap()
+        .pop_front()
+        .unwrap_or_else(|| answer_for(&kind, &material));
+    Json(json!({
+        "model": "claude-opus-5-5",
+        "stop_reason": "end_turn",
+        "content": [{ "type": "text", "text": value.to_string() }],
+        "usage": { "input_tokens": 100, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 50 },
+    }))
+    .into_response()
+}
+
+async fn stand_in() -> (Stand, String) {
+    let stand = Stand::default();
+    let router = Router::new().fallback(answer).with_state(stand.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    (stand, url)
+}
+
+/// A kelve whose model is the stand-in: with its key, when `ready`.
+async fn kelve(ready: bool) -> (Shared, Stand) {
+    let (stand, url) = stand_in().await;
+    let app = common::kelve_with(None, |c| c.endpoints.model = Some(url)).await;
+    model::mark_own(&app, model::OWN).await.unwrap();
+    if ready {
+        model::change(
+            &app,
+            ModelIn {
+                provider: Some(ModelProvider::Anthropic),
+                key: Some(KEY.into()),
+                ..ModelIn::default()
+            },
+        )
+        .await
+        .unwrap();
+    }
+    (app, stand)
+}
+
+// ---------------------------------------------------------------- work handed over
+
+fn git(dir: &Path, args: &[&str]) {
+    let ran = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "maintenance.auto=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "git {args:?}");
+}
+
+/// A repository with work on a branch: a CSV export.
+fn repo() -> PathBuf {
+    let dir = common::folder(&[
+        ("src/lib.rs", "pub mod invoices;\n"),
+        ("src/invoices.rs", "pub fn list() {}\n"),
+    ]);
+    git(&dir, &["init", "-q", "-b", "main"]);
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "Start"]);
+    git(&dir, &["checkout", "-q", "-b", "export-csv"]);
+    let code: String = (0..30)
+        .map(|n| format!("pub fn column_{n}() -> u32 {{ {n} }}\n"))
+        .collect();
+    std::fs::write(dir.join("src/export.rs"), code).unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "CSV export"]);
+    dir
+}
+
+/// What kelve's hook logged of session `s`: a request, two reads, a build
+/// that failed then passed, and the agent saying the tests pass.
+async fn logged(app: &Shared, session: &str) {
+    let mut conn = app.db.acquire().await.unwrap();
+    let at = kelve_store::now() - 60_000;
+    let events: [NewEvent<'_>; 5] = [
+        NewEvent {
+            kind: "prompt",
+            text: Some("Add a CSV export to the invoices page."),
+            ..blank()
+        },
+        NewEvent {
+            kind: "tool",
+            call: Some("c1"),
+            tool: Some("Read"),
+            input: Some(r#"{"file_path":"/w/src/invoices.rs"}"#),
+            ended: Some("ok"),
+            size: Some(1_200),
+            ..blank()
+        },
+        NewEvent {
+            kind: "tool",
+            call: Some("c2"),
+            tool: Some("Bash"),
+            input: Some(r#"{"command":"cargo build"}"#),
+            ended: Some("failed"),
+            size: Some(2_000),
+            error: Some("error[E0308]: mismatched types"),
+            ..blank()
+        },
+        NewEvent {
+            kind: "tool",
+            call: Some("c3"),
+            tool: Some("Bash"),
+            input: Some(r#"{"command":"cargo build"}"#),
+            ended: Some("ok"),
+            size: Some(10),
+            ..blank()
+        },
+        NewEvent {
+            kind: "turn_end",
+            text: Some("Added the export. The tests pass."),
+            ..blank()
+        },
+    ];
+    for (i, e) in events.iter().enumerate() {
+        session_log::log_at(&mut conn, session, "claude", e, at + i as i64 * 1_000)
+            .await
+            .unwrap();
+    }
+}
+
+fn blank() -> NewEvent<'static> {
+    NewEvent {
+        kind: "",
+        call: None,
+        tool: None,
+        input: None,
+        ended: None,
+        size: None,
+        error: None,
+        text: None,
+    }
+}
+
+/// The agent hands the work over, asking for its debrief, and its hook
+/// says it was session `session`'s.
+async fn hand_over(app: &Shared, dir: &Path, session: &str) -> Opened {
+    let asked: OpenIn = serde_json::from_value(json!({
+        "what": "worktree",
+        "path": dir.display().to_string(),
+        "base": "main",
+        "title": "CSV export for invoices",
+        "said": "Added a CSV export.",
+        "agent": "stand-in-agent",
+        "debrief": true,
+    }))
+    .unwrap();
+    let opened = open(State(app.clone()), Agent, Json(asked))
+        .await
+        .unwrap()
+        .0;
+    let _ = moment(
+        State(app.clone()),
+        Agent,
+        Json(MomentIn {
+            what: "opened".into(),
+            session: session.into(),
+            cwd: dir.display().to_string(),
+            opened: Some(opened.id),
+            ..MomentIn::default()
+        }),
+    )
+    .await
+    .unwrap();
+    opened
+}
+
+/// The agent that handed the work over, asking for what waits for it.
+fn its_own(opened: i64) -> Caller {
+    Caller {
+        only: Some(opened),
+        ..common::caller()
+    }
+}
+
+fn account() -> Value {
+    json!({
+        "decisions": [
+            { "chose": "Built the CSV on the server, in Rust", "over": ["In the browser"], "why": "The list is paged by 50.", "kind": "approach" },
+            { "chose": "Tested the export in Rust, and not the button", "over": ["A browser test"], "why": "The button is only a link.", "kind": "check" },
+        ],
+        "checks": "I wrote two tests and ran the tests.",
+    })
+}
+
+/// The hand-over's debrief, as kept.
+async fn debrief_of(app: &Shared, handover: i64) -> kelve_store::debriefs::Debrief {
+    let mut conn = app.db.acquire().await.unwrap();
+    let id = kelve_store::home::debrief_of(&mut conn, handover)
+        .await
+        .unwrap()
+        .expect("a debrief");
+    kelve_store::debriefs::get(&mut conn, id)
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// The hand-over the opened work is.
+async fn handover_of(app: &Shared, opened: i64) -> i64 {
+    let mut conn = app.db.acquire().await.unwrap();
+    sqlx::query_scalar("select id from handovers where opened = ? order by id desc limit 1")
+        .bind(opened)
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap()
+}
+
+/// kelve's model does every one of its jobs waiting, and kelve's work
+/// runs after each.
+async fn model_works(app: &Shared) -> usize {
+    let mut done = 0;
+    loop {
+        common::jobs(app).await;
+        match model::worker::run_once(app).await.unwrap() {
+            Some(handed) => {
+                assert_eq!(handed, HandedIn::Yes);
+                done += 1;
+            }
+            None => return done,
+        }
+        assert!(done < 20, "kelve's model's work never stopped");
+    }
+}
+
+/// The opening tags in a job's material, by name, wherever they are.
+fn tags_in(value: &Value) -> std::collections::BTreeSet<String> {
+    let mut found = std::collections::BTreeSet::new();
+    match value {
+        Value::String(text) => {
+            for line in text.lines() {
+                if let Some(rest) = line.strip_prefix('<')
+                    && !rest.starts_with('/')
+                {
+                    let name: String = rest
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+                        .collect();
+                    if !name.is_empty() {
+                        found.insert(name);
+                    }
+                }
+            }
+        }
+        Value::Array(items) => found.extend(items.iter().flat_map(tags_in)),
+        Value::Object(fields) => found.extend(fields.values().flat_map(tags_in)),
+        _ => {}
+    }
+    found
+}
+
+fn decisions_of(view: &kelve_core::views::LogView) -> Vec<&kelve_core::views::LogDecision> {
+    view.requests
+        .iter()
+        .flat_map(|r| &r.steps)
+        .filter_map(|s| match s {
+            LogStep::Decision(d) => Some(d.as_ref()),
+            LogStep::Stage(_) => None,
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------- the tests
+
+#[tokio::test]
+async fn with_no_key_the_agent_writes_its_debrief_as_it_always_did() {
+    let (app, stand) = kelve(false).await;
+    let dir = repo();
+    logged(&app, "s").await;
+    let opened = hand_over(&app, &dir, "s").await;
+    let handed = opened.debrief.clone().expect("a debrief");
+    assert!(handed.due);
+    let job = agent::next(&app, &its_own(opened.id))
+        .await
+        .unwrap()
+        .expect("a job for it");
+    assert_eq!(job.kind, DEBRIEF, "the debrief, not the account");
+    let d = debrief_of(&app, handover_of(&app, opened.id).await).await;
+    assert!(!d.found);
+    common::jobs(&app).await;
+    assert!(stand.sent().is_empty(), "kelve's model is never called");
+    let mut conn = app.db.acquire().await.unwrap();
+    let kinds: Vec<String> = sqlx::query_scalar("select kind from asks")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+    assert!(kinds.contains(&DEBRIEF.to_string()), "{kinds:?}");
+    assert!(
+        !kinds
+            .iter()
+            .any(|k| k == ACCOUNT || k == DECISIONS || k == QUESTIONS_FROM_LOG),
+        "{kinds:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_account_and_the_trace_make_a_checked_log_and_questions_never_about_a_correction() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    logged(&app, "s").await;
+    let opened = hand_over(&app, &dir, "s").await;
+    assert!(opened.debrief.as_ref().unwrap().due);
+    let handover = handover_of(&app, opened.id).await;
+    assert!(debrief_of(&app, handover).await.found);
+
+    // The agent that did the work is asked for its account, by the work's
+    // number; a session doing kelve's jobs as they come never gets it.
+    let doing = Caller {
+        as_they_come: true,
+        ..common::caller()
+    };
+    assert!(agent::next(&app, &doing).await.unwrap().is_none());
+    let job = agent::next(&app, &its_own(opened.id))
+        .await
+        .unwrap()
+        .expect("its account");
+    assert_eq!(job.kind, ACCOUNT);
+    assert!(
+        job.instructions
+            .contains("you write no questions and no answers")
+    );
+    assert!(
+        job.material["change"]
+            .as_str()
+            .unwrap()
+            .contains("src/export.rs")
+    );
+    // A shape it can't take goes back to it.
+    let wrong = agent::hand_in(&app, &its_own(opened.id), job.job, json!({ "decisions": [{ "chose": "" , "over": [], "why": "", "kind": "scope" }], "checks": "" }))
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            wrong,
+            HandedIn::No {
+                put_aside: false,
+                ..
+            }
+        ),
+        "{wrong:?}"
+    );
+    let handed = agent::hand_in(&app, &its_own(opened.id), job.job, account())
+        .await
+        .unwrap();
+    assert_eq!(handed, HandedIn::Yes);
+
+    // kelve's model finds the decisions: its first answer cites an event
+    // that isn't in the trace, and goes back once, saying so.
+    let mut bad = answer_for(
+        "decisions",
+        &json!({ "requests": [{ "request": 0, "events": "[1] Person: x\n[2] Tool Read: a → ok\n[3] x\n[4] x\n[5] x" }], "account": "x" }),
+    );
+    bad["requests"][0]["decisions"][0]["events"] = json!([99]);
+    stand.say(bad);
+    assert_eq!(
+        model_works(&app).await,
+        2,
+        "the decisions, then the questions"
+    );
+    let sent = stand.sent();
+    let tried: Vec<&String> = sent
+        .iter()
+        .filter(|m| m.contains(&format!("kind=\"{DECISIONS}@1\"")))
+        .collect();
+    assert_eq!(tried.len(), 2, "asked again once");
+    assert!(
+        tried[1].contains("Decision 1 cites event 99, which isn't in the trace you were given"),
+        "{}",
+        tried[1]
+    );
+    // What it was given: the trace, numbered and fenced, the account, the
+    // change; never kelve's own checks.
+    assert!(
+        tried[0].contains("<trace request=\\\"0\\\""),
+        "{}",
+        tried[0]
+    );
+    assert!(tried[0].contains("[3] Tool Bash: cargo build → failed"));
+    assert!(tried[0].contains("<account>"));
+    assert!(!tried[0].contains("\"recordIds\""));
+    assert!(!tried[0].contains("\"accountItems\""));
+
+    // The log: the request, its stages counted from the trace, and the
+    // decisions, each checked.
+    let view = kelve_server::api::log::view(State(app.clone()), Me, UrlPath(handover))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(view.state, LogState::Ready);
+    assert_eq!(view.title, "CSV export for invoices");
+    assert_eq!(view.branch, "export-csv");
+    assert!(view.traced);
+    assert_eq!((view.calls, view.failed), (3, 1));
+    assert_eq!(view.requests.len(), 1);
+    assert_eq!(
+        view.requests[0].said.as_deref(),
+        Some("Add a CSV export to the invoices page.")
+    );
+    let LogStep::Stage(first) = &view.requests[0].steps[0] else {
+        panic!("a stage first: {:?}", view.requests[0].steps);
+    };
+    assert_eq!(first.kind, StageKind::Looked);
+    let decisions = decisions_of(&view);
+    assert_eq!(decisions.len(), 2);
+    let server = decisions[0];
+    assert_eq!(server.chose, "Built the CSV on the server, in Rust");
+    assert_eq!(server.checked, Checked::Agree);
+    assert_eq!(server.why_source, WhySource::Account);
+    assert_eq!(server.lines[0].path, "src/export.rs");
+    assert_eq!(server.seen.len(), 1);
+    // The account's other decision, which the trace doesn't show: what it
+    // said it ran to check isn't in the trace.
+    let tests = decisions[1];
+    assert_eq!(tests.chose, "Tested the export in Rust, and not the button");
+    assert_eq!(tests.checked, Checked::Contradicted);
+    assert_eq!(
+        tests.mismatches,
+        vec!["It said it ran the tests. The trace shows no test command: only `cargo build`."]
+    );
+
+    // The questions, written from the log: one at a time, each with the
+    // piece of the log it's about.
+    let asked = kelve_server::api::log::questions(State(app.clone()), Me, UrlPath(handover))
+        .await
+        .unwrap()
+        .0;
+    assert!(!asked.writing);
+    assert_eq!(asked.questions.len(), 2);
+    assert_eq!(asked.questions[0].decision.id, server.id);
+    assert_eq!(
+        asked.questions[0].request.as_deref(),
+        Some("Add a CSV export to the invoices page.")
+    );
+    assert_eq!(view.questions, 2);
+
+    // The person corrects the second on the log: its question goes, and a
+    // question written afresh never asks about it.
+    let corrected = kelve_server::api::log::correct(
+        State(app.clone()),
+        Me,
+        UrlPath(tests.id),
+        Json(LogCorrectIn {
+            words: "Test the button too, with a browser test.".into(),
+        }),
+    )
+    .await
+    .unwrap()
+    .0;
+    let call = corrected.call.expect("the person's call");
+    assert!(!call.right);
+    assert_eq!(
+        call.words.as_deref(),
+        Some("Test the button too, with a browser test.")
+    );
+    let asked = kelve_server::log::questions(&app, handover).await.unwrap();
+    assert_eq!(asked.questions.len(), 1);
+    assert_eq!(asked.questions[0].decision.id, server.id);
+    // Handed over again, with more: found again, with the person's call
+    // kept, and the questions written again never about the decision they
+    // corrected.
+    let more: String = (30..40)
+        .map(|n| format!("pub fn column_{n}() -> u32 {{ {n} }}\n"))
+        .collect();
+    let mut code = std::fs::read_to_string(dir.join("src/export.rs")).unwrap();
+    code.push_str(&more);
+    std::fs::write(dir.join("src/export.rs"), code).unwrap();
+    git(&dir, &["commit", "-qam", "More columns"]);
+    hand_over(&app, &dir, "s").await;
+    let job = agent::next(&app, &its_own(opened.id))
+        .await
+        .unwrap()
+        .expect("its account again");
+    assert_eq!(job.kind, ACCOUNT);
+    agent::hand_in(&app, &its_own(opened.id), job.job, account())
+        .await
+        .unwrap();
+    model_works(&app).await;
+    let handover = handover_of(&app, opened.id).await;
+    let asked = kelve_server::log::questions(&app, handover).await.unwrap();
+    assert_eq!(asked.questions.len(), 1, "{:?}", asked.questions);
+    assert_eq!(asked.questions[0].decision.chose, server.chose);
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    let again = decisions_of(&view);
+    assert!(
+        again[1].call.as_ref().is_some_and(|c| !c.right),
+        "the person's call kept"
+    );
+
+    // The other is answered; it and the correction wait as answers.
+    let left = kelve_server::api::log::answer(
+        State(app.clone()),
+        Me,
+        Json(LogAnswerIn {
+            decision: again[0].id,
+            answer: "Yes: the server, always, for anything paged.".into(),
+        }),
+    )
+    .await
+    .unwrap()
+    .0;
+    assert!(left.questions.is_empty());
+    let waiting = answers::waiting(&app).await.unwrap();
+    assert_eq!(waiting.len(), 2);
+    assert_eq!(waiting[0].question, None);
+    assert_eq!(
+        waiting[0].answer,
+        "Test the button too, with a browser test."
+    );
+    assert_eq!(waiting[0].decision.chose, tests.chose);
+    assert_eq!(waiting[0].work.title, "CSV export for invoices");
+    assert!(waiting[1].question.as_deref().unwrap().ends_with('?'));
+    assert_eq!(
+        waiting[1].answer,
+        "Yes: the server, always, for anything paged."
+    );
+    assert!(answers::taken(&app, waiting[0].id).await.unwrap());
+    assert!(!answers::taken(&app, waiting[0].id).await.unwrap());
+    assert_eq!(answers::waiting(&app).await.unwrap().len(), 1);
+
+    // Right, after all: the call changes, and a correction not yet taken
+    // would go with it.
+    let right = kelve_server::api::log::right(State(app.clone()), Me, UrlPath(again[0].id))
+        .await
+        .unwrap()
+        .0;
+    assert!(right.call.unwrap().right);
+
+    // Each job's material uses only the tags its instructions name.
+    let mut conn = app.db.acquire().await.unwrap();
+    let kept: Vec<(String, String)> = sqlx::query_as("select kind, material from asks")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+    for kind in [ACCOUNT, DECISIONS, QUESTIONS_FROM_LOG] {
+        let named: std::collections::BTreeSet<String> = kelve_core::instructions::tags(kind)
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        let mut seen = 0;
+        for (_, material) in kept.iter().filter(|(k, _)| k == kind) {
+            let used = tags_in(&serde_json::from_str(material).unwrap());
+            assert!(used.is_subset(&named), "{kind}: {used:?}");
+            assert!(!used.is_empty(), "{kind}");
+            seen += 1;
+        }
+        assert!(seen > 0, "{kind}");
+    }
+}
+
+#[tokio::test]
+async fn with_no_trace_the_log_is_the_account_alone() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    // Nothing logged for this session, and no transcript.
+    let opened = hand_over(&app, &dir, "quiet").await;
+    let job = agent::next(&app, &its_own(opened.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(job.kind, ACCOUNT);
+    agent::hand_in(&app, &its_own(opened.id), job.job, account())
+        .await
+        .unwrap();
+    model_works(&app).await;
+    assert!(
+        !stand
+            .sent()
+            .iter()
+            .any(|m| m.contains(&format!("kind=\"{DECISIONS}@1\""))),
+        "nothing to find decisions in"
+    );
+    let view = kelve_server::log::view(&app, handover_of(&app, opened.id).await)
+        .await
+        .unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    assert!(!view.traced);
+    let decisions = decisions_of(&view);
+    assert_eq!(decisions.len(), 2);
+    assert!(decisions.iter().all(|d| d.checked == Checked::AccountOnly));
+    assert!(decisions.iter().all(|d| d.mismatches.is_empty()));
+    assert!(
+        stand
+            .sent()
+            .iter()
+            .any(|m| m.contains(&format!("kind=\"{QUESTIONS_FROM_LOG}@1\"")))
+    );
+}
+
+#[tokio::test]
+async fn without_its_account_in_time_the_log_is_found_from_the_trace_alone() {
+    let (app, _stand) = kelve(true).await;
+    let dir = repo();
+    logged(&app, "s").await;
+    let opened = hand_over(&app, &dir, "s").await;
+    // Waiting for the account: kelve's model has nothing to do yet.
+    assert_eq!(model_works(&app).await, 0);
+    let handover = handover_of(&app, opened.id).await;
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    assert_eq!(view.state, LogState::Reading);
+    // The wait passes.
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        sqlx::query("update asks set created_at = created_at - ? where kind = 'account'")
+            .bind(kelve_server::decisions::WAIT_MS + 1)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    assert_eq!(model_works(&app).await, 2);
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    let decisions = decisions_of(&view);
+    assert_eq!(decisions.len(), 1);
+    assert_eq!(decisions[0].checked, Checked::TraceOnly);
+    assert_eq!(decisions[0].why_source, WhySource::None);
+    assert!(decisions[0].why.is_empty(), "never a reason made up");
+    // The account comes too late: it isn't asked for any more.
+    assert!(
+        agent::next(&app, &its_own(opened.id))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn work_with_no_log_says_so() {
+    let (app, _stand) = kelve(true).await;
+    let missing = kelve_server::api::log::view(State(app.clone()), Me, UrlPath(999))
+        .await
+        .unwrap_err();
+    assert!(
+        missing.message.contains("no decision log"),
+        "{}",
+        missing.message
+    );
+    let missing = kelve_server::api::log::right(State(app.clone()), Me, UrlPath(999))
+        .await
+        .unwrap_err();
+    assert!(
+        missing.message.contains("isn’t there any more"),
+        "{}",
+        missing.message
+    );
+}

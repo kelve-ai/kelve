@@ -17,7 +17,22 @@ export function answer(job: Job): unknown {
     case 'signal': return loop.signal(job)
     case 'draw': return loop.draw(job)
     case 'question': return loop.question(job)
+    case 'account': return account()
     default: throw new Error(`a job the stand-in agent doesn't know: ${job.kind}`)
+  }
+}
+
+/**
+ * The agent's account of work it handed over, asked for in place of its
+ * debrief when kelve's own model finds the rest: canned, in its shape.
+ */
+function account(): unknown {
+  return {
+    decisions: [
+      { chose: 'Built it on the server', over: ['Built it in the browser'], why: 'The list is paged.', kind: 'approach' },
+      { chose: 'Tested it in Rust, and not in the browser', over: ['A browser test'], why: 'The button is only a link.', kind: 'check' },
+    ],
+    checks: 'I ran `cargo test`.',
   }
 }
 

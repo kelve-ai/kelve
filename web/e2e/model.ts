@@ -6,19 +6,85 @@
 //
 // A job's kind is on its material's fence, `<material kind="explain@2">`. To
 // answer a new kind, add its name (without the version) to ANSWERS with the
-// answer it should get. A key with `wrong` in it is turned away, as a
-// provider turns away a key it doesn't know.
+// answer it should get, or a function that makes it from the job's
+// material, as finding decisions must cite the events it was given. A key
+// with `wrong` in it is turned away, as a provider turns away a key it
+// doesn't know.
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 
-/** What the stand-in answers each kind of job with, by its name. */
-export const ANSWERS: Record<string, unknown> = {
+type Material = Record<string, unknown>
+
+/** What the stand-in answers each kind of job with, by its name: an answer, or one made from the job's material. */
+export const ANSWERS: Record<string, unknown | ((material: Material) => unknown)> = {
   explain: { explanation: 'It waits longer after each failed try, so a busy server has room to recover.' },
+  // The decisions in each request it's given: a stage over its events, and
+  // one decision citing its first, matched to the account's first when
+  // there's an account.
+  decisions: (m: Material) => ({
+    requests: ((m.requests as Array<{ request: number; events: string }>) ?? []).map((r) => {
+      const events = r.events
+        .split('\n')
+        .map((l) => /^\[(\d+)\]/.exec(l)?.[1])
+        .filter((n): n is string => n !== undefined)
+        .map(Number)
+      const [first, last] = [events[0] ?? 1, events[events.length - 1] ?? 1]
+      const account = typeof m.account === 'string'
+      return {
+        request: r.request,
+        stages: [{ kind: 'looked', summary: 'Read the code the request is about', from: first, to: last }],
+        decisions: [{
+          chose: 'Built it on the server',
+          over: ['Built it in the browser'],
+          why: account ? 'The list is paged.' : '',
+          whySource: account ? 'account' : 'none',
+          whyEvents: [],
+          kind: 'approach',
+          whose: 'own',
+          events: [first],
+          seen: [],
+          followed: { events: [], lines: [] },
+          account: account ? 1 : null,
+          claims: [],
+        }],
+      }
+    }),
+  }),
+  // A question about each decision in the log the person hasn't corrected,
+  // three at most.
+  questions_from_log: (m: Material) => {
+    const found: Array<{ n: number; corrected: boolean }> = []
+    for (const line of String(m.log ?? '').split('\n')) {
+      const n = /^\s*Decision (\d+):/.exec(line)?.[1]
+      if (n) found.push({ n: Number(n), corrected: false })
+      else if (line.includes('The person corrected it') && found.length) found[found.length - 1].corrected = true
+    }
+    return {
+      questions: found
+        .filter((d) => !d.corrected)
+        .slice(0, 3)
+        .map((d) => ({ decision: d.n, question: 'Would you have built it on the server too?', worth: 'either_way' })),
+    }
+  },
 }
 
 /** The kind on a job's fence: `explain`, from `<material kind="explain@2">`. */
 function kindOf(text: string): string {
   return /<material kind="([^"@]+)/.exec(text)?.[1] ?? ''
+}
+
+/** The answer to the job a message holds: its kind's, made from its material when that's how it's answered. */
+function answerTo(text: string): unknown {
+  const answer = ANSWERS[kindOf(text)] ?? {}
+  if (typeof answer !== 'function') return answer
+  const [from, to] = [text.indexOf('{'), text.lastIndexOf('}')]
+  let material: Material = {}
+  try {
+    material = JSON.parse(text.slice(from, to + 1))
+  } catch {
+    // Not a job's material: answered from nothing.
+  }
+  return answer(material)
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -46,7 +112,7 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     return send(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: 'not JSON' } })
   }
   if (path === '/v1/messages') {
-    const text = JSON.stringify(ANSWERS[kindOf(body.messages?.[0]?.content ?? '')] ?? {})
+    const text = JSON.stringify(answerTo(body.messages?.[0]?.content ?? ''))
     return send(res, 200, {
       model: body.model,
       stop_reason: 'end_turn',
@@ -55,7 +121,7 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     })
   }
   if (path === '/v1/responses') {
-    const text = JSON.stringify(ANSWERS[kindOf(body.input?.[0]?.content ?? '')] ?? {})
+    const text = JSON.stringify(answerTo(body.input?.[0]?.content ?? ''))
     return send(res, 200, {
       model: body.model,
       status: 'completed',

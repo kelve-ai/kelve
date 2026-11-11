@@ -6,6 +6,7 @@
 
 pub mod agent;
 pub mod agent_loop;
+pub mod answers;
 pub mod api;
 pub mod auth;
 pub mod check_runner;
@@ -15,6 +16,7 @@ pub mod config;
 pub mod counts;
 pub mod crypto;
 pub mod debriefs;
+pub mod decisions;
 pub mod earlier;
 pub mod error;
 pub mod first_run;
@@ -24,6 +26,7 @@ pub mod home;
 pub mod hooks;
 pub mod hosted;
 pub mod how_you_work;
+pub mod log;
 pub mod model;
 pub mod moment;
 pub mod pipeline;

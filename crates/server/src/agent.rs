@@ -343,7 +343,8 @@ fn taker<'a>(
         None => tools,
     };
     // A working session asking for what's waiting for its own work takes
-    // only its debrief: the rest is the jobs session's (decision 48).
+    // only its debrief, or its account, which is asked in the debrief's
+    // place: the rest is the jobs session's (decision 48).
     let kind = match kind {
         None if caller.only.is_some() && !as_they_come => Some(DEBRIEF),
         k => k,
@@ -473,11 +474,16 @@ async fn busy(app: &Shared, only: Option<i64>) -> ApiResult<bool> {
 /// What of a job's material kelve keeps for reading its answer, and never
 /// gives the agent, by kind: what a debrief's change was, and what a
 /// learning job was given and its evidence.
-const KELVES: [(&str, &str); 4] = [
+const KELVES: [(&str, &str); 9] = [
     (DEBRIEF, "changed"),
     (DEBRIEF, "given"),
     (LEARN, "given"),
     (LEARN, "evidence"),
+    (kelve_core::instructions::DECISIONS, "events"),
+    (kelve_core::instructions::DECISIONS, "changed"),
+    (kelve_core::instructions::DECISIONS, "accountItems"),
+    (kelve_core::instructions::DECISIONS, "recordIds"),
+    (kelve_core::instructions::QUESTIONS_FROM_LOG, "askable"),
 ];
 
 /// A job's material as the agent is given it: without what's kelve's own.
@@ -583,6 +589,11 @@ pub(crate) fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> 
         kelve_core::instructions::SIGNAL => crate::skill_checks::shape(kind, value),
         kelve_core::instructions::DRAW => crate::your_agent::shape(value, tries),
         kelve_core::instructions::QUESTION => crate::under_part::shape(material, value),
+        kelve_core::instructions::ACCOUNT => crate::decisions::account_shape(value),
+        kelve_core::instructions::DECISIONS => crate::decisions::shape(material, value),
+        kelve_core::instructions::QUESTIONS_FROM_LOG => {
+            crate::decisions::questions_shape(material, value)
+        }
         _ => Ok(()),
     }
 }

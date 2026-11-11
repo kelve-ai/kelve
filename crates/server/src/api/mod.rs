@@ -11,6 +11,7 @@ pub mod agent;
 pub mod agent_loop;
 pub mod debriefs;
 pub mod hosted;
+pub mod log;
 pub mod me;
 pub mod model;
 pub mod problems;
@@ -99,6 +100,14 @@ pub fn router() -> Router<Shared> {
         .route("/teach/research/forget", post(teach::research_forget))
         .route("/teach/{skill}", get(teach::one))
         .route("/q/{debrief}", get(teach::handed_over))
+        // The decision log of a hand-over, and the questions from it.
+        .route("/log/{handover}", get(log::view))
+        .route("/log/{handover}/questions", get(log::questions))
+        .route("/log/decisions/{id}/right", post(log::right))
+        .route("/log/decisions/{id}/correct", post(log::correct))
+        .route("/log/questions/answer", post(log::answer))
+        .route("/log/questions/seen", post(log::seen))
+        .route("/log/questions/skip", post(log::skip))
         .route("/debriefs/{id}/again", post(debriefs::again))
         .route("/debriefs/{id}/change", get(debriefs::change))
         .route("/debriefs/{id}/diff", get(debriefs::diff))
