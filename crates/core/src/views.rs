@@ -2391,3 +2391,212 @@ pub struct PersonaRewordIn {
 pub struct PersonaScopeIn {
     pub scope: crate::persona::Scope,
 }
+
+// ---------------------------------------------------------------- the decision log
+
+/// The decision log of work handed over (persona-loop-design.md, section
+/// 3): a timeline, for reviewing and correcting. The person's requests are
+/// the anchors; between them, stages of what the agent did; decisions are
+/// the points among them, each with its detail.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogView {
+    /// The hand-over it's of, and the debrief that keeps it.
+    #[ts(type = "number")]
+    pub handover: i64,
+    #[ts(type = "number")]
+    pub debrief: i64,
+    pub title: String,
+    pub branch: String,
+    /// When it was handed over.
+    pub at: Timestamp,
+    pub state: LogState,
+    /// While it's being read and can't go on: why, in a full sentence, such
+    /// as kelve's model needing a key.
+    pub said: Option<String>,
+    /// How many tool calls the agent made, how many failed, and how long
+    /// the work took, in ms, from the first event to the last.
+    pub calls: u32,
+    pub failed: u32,
+    #[ts(type = "number")]
+    pub took: i64,
+    /// Whether it was read from a trace; false when there was none, and the
+    /// log is the agent's account alone.
+    pub traced: bool,
+    pub requests: Vec<LogRequest>,
+    /// What the agent said that the trace doesn't bear out, about no one
+    /// decision.
+    pub mismatches: Vec<String>,
+    /// How many questions are waiting from this work.
+    pub questions: u32,
+}
+
+/// How a decision log stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum LogState {
+    /// kelve is reading what the agent did: waiting for its account, or
+    /// for kelve's model.
+    Reading,
+    Ready,
+    /// kelve's model couldn't find the decisions, twice.
+    Stopped,
+}
+
+/// One of the person's requests, and what came of it, in order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogRequest {
+    /// What they asked; None for what came before their first request in
+    /// the trace, or for decisions from the agent's account alone.
+    pub said: Option<String>,
+    pub at: Option<Timestamp>,
+    pub steps: Vec<LogStep>,
+}
+
+/// A stage or a decision, as the timeline shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "step", rename_all = "camelCase")]
+#[ts(export)]
+pub enum LogStep {
+    Stage(LogStage),
+    Decision(Box<LogDecision>),
+}
+
+/// What the agent did between decisions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogStage {
+    pub kind: crate::decisions::StageKind,
+    pub summary: String,
+    /// The events it covers, first and last.
+    pub from: u32,
+    pub to: u32,
+    /// Its tool calls and how many failed, counted by kelve from the trace.
+    pub calls: u32,
+    pub failed: u32,
+}
+
+/// One decision, with all its detail.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogDecision {
+    #[ts(type = "number")]
+    pub id: i64,
+    /// Its number in the log, from 1.
+    pub number: u32,
+    pub chose: String,
+    /// The paths not taken.
+    pub over: Vec<String>,
+    /// Why, and where that comes from: empty when never said.
+    pub why: String,
+    pub why_source: crate::decisions::WhySource,
+    pub why_events: Vec<u32>,
+    pub kind: crate::decisions::DecisionKind,
+    /// Whose call it was.
+    pub origin: Origin,
+    /// The events that show it.
+    pub events: Vec<u32>,
+    /// What it had seen before deciding.
+    pub seen: Vec<LogSeen>,
+    /// The number of the earlier decision it rests on, and what that chose.
+    pub after: Option<u32>,
+    pub after_chose: Option<String>,
+    /// What followed from it: events, and lines in the change.
+    pub followed: Vec<u32>,
+    pub lines: Vec<LogLines>,
+    /// Whether its account and the trace agree.
+    pub checked: crate::decisions::Checked,
+    /// What it said that the trace doesn't bear out, a sentence each.
+    pub mismatches: Vec<String>,
+    /// The record it followed, when the session was given one.
+    #[ts(type = "number | null")]
+    pub from_record: Option<i64>,
+    /// The person's call on it.
+    pub call: Option<LogCall>,
+}
+
+/// Something the agent had seen before deciding.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogSeen {
+    pub text: String,
+    pub events: Vec<u32>,
+}
+
+/// Lines in the change, both ends included.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogLines {
+    pub path: String,
+    pub from: u32,
+    pub to: u32,
+}
+
+/// The person's call on a decision: right, or corrected in their words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogCall {
+    pub right: bool,
+    /// Their correction, as they wrote it.
+    pub words: Option<String>,
+    pub at: Timestamp,
+}
+
+/// The questions kelve wrote from a decision log, one at a time, the most
+/// worth asking first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogQuestions {
+    #[ts(type = "number")]
+    pub handover: i64,
+    #[ts(type = "number")]
+    pub debrief: i64,
+    pub title: String,
+    /// kelve's model is still writing them.
+    pub writing: bool,
+    pub questions: Vec<LogQuestion>,
+}
+
+/// One question, with the small piece of the log it's about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogQuestion {
+    pub question: String,
+    pub worth: crate::decisions::Worth,
+    /// The request it's in, and when it was made.
+    pub request: Option<String>,
+    pub request_at: Option<Timestamp>,
+    /// The stage just before the decision.
+    pub stage: Option<LogStage>,
+    pub decision: LogDecision,
+}
+
+/// The person corrects a decision, in their own words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogCorrectIn {
+    pub words: String,
+}
+
+/// The person answers a question about a decision, or lets it go.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LogAnswerIn {
+    #[ts(type = "number")]
+    pub decision: i64,
+    #[serde(default)]
+    pub answer: String,
+}

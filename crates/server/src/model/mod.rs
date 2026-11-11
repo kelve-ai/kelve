@@ -33,7 +33,10 @@ use crate::state::Shared;
 /// (`core::instructions`), its material and its shape check
 /// (`agent::shape`) stay as they are. Kept in the store as kelve starts
 /// (`own_kinds`), so what waits for the agent leaves them out.
-pub const OWN: &[&str] = &[];
+pub const OWN: &[&str] = &[
+    kelve_core::instructions::DECISIONS,
+    kelve_core::instructions::QUESTIONS_FROM_LOG,
+];
 
 /// How kelve names itself as the one that answered a job.
 pub const KELVE: &str = "kelve";

@@ -47,7 +47,11 @@ const KEEP_OFF_MS: i64 = 30 * KEEP_MS;
 /// How long a debrief asked for as work is handed over is left for the agent
 /// that handed it over, which is told to write it at once, while it
 /// remembers why: an agent doing kelve's jobs as they come doesn't take it
-/// meanwhile. One still waiting after is anyone's, to write afterwards.
+/// meanwhile. One still waiting after is anyone's, to write afterwards. The
+/// agent's account, the lighter debrief asked for when kelve's own model
+/// finds the rest, is only ever the agent's that did the work: a debrief's
+/// kind takes it too, and one doing jobs as they come never does; after
+/// this long kelve finds the decisions without it.
 pub const DEBRIEF_HELD_MS: i64 = 5 * 60 * 1000;
 
 /// How long a job an agent set aside is kept from that agent's session, and
@@ -255,10 +259,10 @@ pub async fn take_for(conn: &mut Conn, taker: &Taker<'_>, after: After<'_>) -> R
           where id = (select id from asks where state = 'waiting'
                          and kind not in (select kind from own_kinds)
                          and (?4 is null or opened = ?4)
-                         and (?7 is null or kind = ?7)
+                         and (?7 is null or kind = ?7 or (?7 = 'debrief' and kind = 'account'))
                          and (?8 is null or id = ?8)
                          and (?8 is not null or not (
-                               (?5 and kind = 'debrief' and created_at > ?6)
+                               (?5 and ((kind = 'debrief' and created_at > ?6) or kind = 'account'))
                                or coalesce(aside_by = ?9 and aside_at > ?10, 0)))
                        order by {order} limit 1)
           returning {COLUMNS}"
@@ -457,7 +461,7 @@ pub async fn let_go_of_lapsed(conn: &mut Conn) -> Result<()> {
         sqlx::query(
             "update debriefs set state = 'waiting' where state = 'writing'
                and id in (select json_extract(resume_payload, '$.debrief') from asks
-                           where kind = 'debrief' and state = 'waiting')",
+                           where kind in ('debrief', 'account') and state = 'waiting')",
         )
         .execute(&mut *conn)
         .await?;
@@ -506,7 +510,7 @@ pub async fn waiting_as_they_come(conn: &mut Conn) -> Result<i64> {
         "select count(*) from asks
           where (state = 'waiting' or (state = 'taken' and {LAPSED}))
             and kind not in (select kind from own_kinds)
-            and not (kind = 'debrief' and created_at > ?4)
+            and not ((kind = 'debrief' and created_at > ?4) or kind = 'account')
             and not coalesce(aside_at > ?5, 0)"
     )))
     .bind(now - LEASE_MS)
@@ -532,7 +536,7 @@ pub async fn waiting_said(conn: &mut Conn) -> Result<Vec<(String, i64, String)>>
            from asks a
           where (state = 'waiting' or (state = 'taken' and {LAPSED}))
             and kind not in (select kind from own_kinds)
-            and not (kind = 'debrief' and created_at > ?4)
+            and not ((kind = 'debrief' and created_at > ?4) or kind = 'account')
             and not coalesce(aside_at > ?5, 0)
           group by kind order by min(created_at), kind"
     )))

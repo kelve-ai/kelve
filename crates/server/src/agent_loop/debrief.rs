@@ -55,7 +55,7 @@ const SKILL: usize = 8_000;
 /// The most of all skills given, in characters.
 const SKILLS: usize = 24_000;
 /// The project's instruction files for agents, read for the debrief.
-const INSTRUCTIONS: [&str; 4] = [
+pub(crate) const INSTRUCTIONS: [&str; 4] = [
     "AGENTS.md",
     "CLAUDE.md",
     ".github/copilot-instructions.md",
@@ -676,6 +676,15 @@ pub async fn on_handover(
     let follows = if open_one.is_none() { sent_one } else { None };
     let (id, new) = store::debrief_for_work(&mut conn, handover, &work, follows).await?;
     kelve_store::covered::keep(&mut conn, id, &repo, &covers).await?;
+    // New work is found as a decision log when kelve's own model is ready:
+    // the agent writes its account, and kelve's model the rest
+    // (`crate::decisions`). Else, and for work brought up to date that
+    // began as a debrief, the agent writes the debrief, as before.
+    if new {
+        drop(conn);
+        crate::decisions::choose(app, id).await?;
+        conn = app.db.acquire().await?;
+    }
     // What it learned from the person since, in this repository, shows in it.
     for c in store::unshown_in(&mut conn, &h.root).await? {
         store::show_in(&mut conn, c, id).await?;
@@ -841,7 +850,7 @@ fn commits_between(root: &Path, start: &str, head: &str) -> Vec<String> {
 
 /// What the person asked for in this piece of work: their messages in the
 /// session since its last debrief was sent.
-async fn request_of(app: &Shared, session: &str) -> ApiResult<String> {
+pub(crate) async fn request_of(app: &Shared, session: &str) -> ApiResult<String> {
     Ok(messages_of(app, session).await?.join("\n\n"))
 }
 
@@ -928,7 +937,7 @@ pub async fn in_session(app: &Shared, opened: i64, session: &str) -> ApiResult<(
 }
 
 /// Text of a file in the project, read with its secrets masked, clipped.
-fn project_file(root: &Path, rel: &str) -> Option<String> {
+pub(crate) fn project_file(root: &Path, rel: &str) -> Option<String> {
     let read = kelve_engine::read::read(root, rel).ok()?;
     let text = read.text.trim().to_string();
     (!text.is_empty()).then(|| kelve_core::text::clip(&text, SKILL))
@@ -1113,6 +1122,9 @@ pub async fn ask(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
     };
     if d.state == "sent" {
         return Ok(Then::Done);
+    }
+    if d.found {
+        return crate::decisions::start(app, &d, &h).await;
     }
     let key = key(d.id, h.id, d.asked_how);
     // Asks for this debrief of earlier handovers of the work are let go.

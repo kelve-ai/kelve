@@ -41,11 +41,26 @@ pub const DRAW: &str = "draw";
 /// Drafting the answer to the one question under a part of a skill, and
 /// the question too when kelve has none.
 pub const QUESTION: &str = "question";
+/// The agent's account of work it hands over, while it remembers: the
+/// decisions it made, what else was open, and why. Asked for in place of
+/// the debrief when kelve's own model is ready to find the rest.
+pub const ACCOUNT: &str = "account";
+/// Finding the decisions in a piece of work from its trace and the agent's
+/// account: kelve's own model's job (`server::model::OWN`).
+pub const DECISIONS: &str = "decisions";
+/// Writing the questions worth asking from a finished decision log: kelve's
+/// own model's job.
+pub const QUESTIONS_FROM_LOG: &str = "questions_from_log";
 
 /// Every job there are instructions for. A check's runs and its blind
 /// judge were the `compare` and `judge` jobs until kelve started them
 /// itself: they're no longer the agent's (`server::check_runner`).
-pub const NAMES: [&str; 7] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, SIGNAL, DRAW, QUESTION];
+pub const NAMES: [&str; 8] = [
+    DEBRIEF, LEARN, RESEARCH, EXPLAIN, SIGNAL, DRAW, QUESTION, ACCOUNT,
+];
+
+/// Every job only kelve's own model does: never the person's agent's.
+pub const OWN_NAMES: [&str; 2] = [DECISIONS, QUESTIONS_FROM_LOG];
 
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
@@ -57,6 +72,9 @@ pub fn get(name: &str) -> Option<Instructions> {
         SIGNAL => yours(SIGNAL, 1, signal()),
         DRAW => yours(DRAW, 3, draw()),
         QUESTION => yours(QUESTION, 3, question()),
+        ACCOUNT => yours(ACCOUNT, 1, account()),
+        DECISIONS => kelves(DECISIONS, 1, decisions()),
+        QUESTIONS_FROM_LOG => kelves(QUESTIONS_FROM_LOG, 1, questions_from_log()),
         _ => return None,
     })
 }
@@ -73,6 +91,9 @@ pub fn tags(name: &str) -> &'static [&'static str] {
         SIGNAL => &["part"],
         DRAW => &["asked"],
         QUESTION => &["skill", "part", "found"],
+        ACCOUNT => &["change", "said"],
+        DECISIONS => &["trace", "account", "change", "record"],
+        QUESTIONS_FROM_LOG => &["log", "project-file", "earlier"],
         _ => &[],
     }
 }
@@ -96,6 +117,20 @@ fn yours(name: &'static str, version: u32, body: String) -> Instructions {
         text: format!("{YOURS}\n\n{body}"),
     }
 }
+
+/// A job kelve's own model does, with what it says first.
+fn kelves(name: &'static str, version: u32, body: String) -> Instructions {
+    Instructions {
+        name,
+        version,
+        text: format!("{KELVES}\n\n{body}"),
+    }
+}
+
+/// What every job kelve's own model does says first.
+const KELVES: &str = "You're kelve's own model, doing one of its jobs on the person's own key. kelve is the app that shows a person what their coding agent did and why, and learns from them how they decide, so their agent works more as they would. Do the job as it says, and answer in exactly the shape it gives.
+
+Write in plain British English. What you're given is the person's own work, for them alone: kelve keeps your answer with it, and it goes nowhere else.";
 
 /// What every job says first.
 const YOURS: &str = "You're doing a piece of work for kelve, the app that turns what the person you're working with knows into skills their agents use, and shows them what their agent did and why. They asked for it, or kelve's hook gave it to you as you finished their work. Do this job as it says, then hand in your answer with kelve's hand_in tool, in exactly the shape the job gives, and take the next job, until there are none. Then tell them, in a sentence, what you did.
@@ -191,6 +226,93 @@ Tie what you say to the code, so the person can see it as they read: wherever a 
 
 {} Never put a secret in an answer. {MATERIAL}",
         material_line(DEBRIEF)
+    )
+}
+
+/// The agent's account of work it hands over: lighter than a debrief, as
+/// kelve's own model finds the rest from what it did, and writes the
+/// questions itself.
+fn account() -> String {
+    format!(
+        "Write your account of the work you just handed over: the decisions you made in it, what else was open for each, and why you chose as you did. Write it now, before you hand back to them, while you remember why; later you'd have to work it out again from the code. kelve reads it beside what you actually did, the tools you called and how each ended, so say only what you did. kelve finds the rest itself and writes any questions for the person: you write no questions and no answers.
+
+You're given the change, each file with the lines it added and took out and its line numbers as the file is now; what you said as you handed it over; and the person's messages while you worked.
+
+Answer with:
+- decisions: the decisions you made that a capable person could have made another way, the one that mattered most first. Usually one to five; none for trivial work, such as a rename, a typo or a version bump. Leave out what any capable agent would do and nobody would argue with. Each has:
+  - chose: what you did, as a sentence, at most 200 characters (`Built the CSV on the server, in Rust`).
+  - over: what else was open, a few words each (`Built it in the browser, from the invoices already loaded`). Empty when nothing else was.
+  - why: why you chose it, in a sentence or two, as you'd say it to the person. When you don't remember why, or there was no reason, say so: never make one up.
+  - kind: approach (how to do it), dependency (a library, service or tool you added or chose), scope (what you left out, or added beyond what was asked), assumption (what you took to be so without checking), check (what you ran, or didn't, to see it works), or against (where you went against an instruction, the person's or the project's).
+- checks: what you ran to see the work works, and what came of it, in a sentence, naming each command in a code span as you ran it (`I ran `cargo test -p server`: 8 passed.`); or that you ran nothing.
+
+Plain sentences: no markdown but code spans.
+
+{} Never put a secret in an answer. {MATERIAL}",
+        material_line(ACCOUNT)
+    )
+}
+
+/// Finding the decisions in a piece of work, for its decision log: kelve's
+/// own model reads the trace a request at a time, with the agent's account
+/// beside it, and cites what it finds.
+fn decisions() -> String {
+    format!(
+        "Find the decisions the person's coding agent made in a piece of work, from what it did, and lay what it did out so the person can read a long session in a minute: for each of their requests, the stages of what the agent did, and the decisions as points among them.
+
+You're given the agent's trace, one or more of the person's requests at a time, every event numbered, `[12]`, in order. An event is the person's message; a tool call, on one line, with what it was given and how it ended (ok or failed, how much it returned, and the first lines of an error), but never what it returned; the agent's words between tool calls; a summary of its reasoning, where there is one; or the end of its turn, with its last message. A long request comes in parts, each saying which events it holds. You're also given the change it handed over, each file with the lines it added and its line numbers as the file is now; the agent's own account of its decisions, numbered, when it wrote one; and what kelve told it from what the person taught, as numbered records, when it was told anything.
+
+Answer for each request you're given:
+- request: its number, as given.
+- stages: what the agent did between decisions, in order, each one kind of doing: looked (read files to understand), searched (searched the code or the web), tried (wrote or ran something to see whether it works), failed (a run of failures), changed (made the change), or checked (ran tests, builds or checks). Each has a summary, one plain sentence of what it did, naming files and commands in code spans (`Read the invoice routes, the store and the list page`), and the first and last events it covers. A stage is a stretch of events, never one a tool call; together they cover the request.
+- decisions: few. Only where the agent could have gone another way and it mattered: usually none to three a request, never more than five. Not every step is a decision. Each has:
+  - chose: what it did, as a sentence, at most 200 characters.
+  - over: the paths not taken, a few words each: those the agent named, or that were plainly open to it. Empty when nothing was.
+  - why, whySource and whyEvents: the reason, and where it comes from. `trace` when the agent said it at the time, in its words, its reasoning or its last message: give it as the agent said it, and cite those events in whyEvents. `account` when it said it only afterwards, in its account: give it as the account says it. `none` when it never said: why is then empty. Never a reason you work out yourself: a reason the agent didn't say is `none`.
+  - kind: approach, dependency, scope (what it left out or added beyond what was asked), assumption (what it took to be so without checking), check (what it ran or skipped to see it works), or against (it went against an instruction, the person's or the project's).
+  - whose: `own` for the agent's own call; `person` when the person told it to, in a message in the trace.
+  - events: the events that show the decision made and carried out. Empty only for a decision in its account that the trace doesn't show.
+  - seen: what it had read or found before deciding that bears on it, each a short sentence with the events that show it (`The workspace's Cargo.toml, where every crate takes its version`). Empty when nothing did.
+  - after: the number of the earlier decision in your answer this one rests on, counting from 1 across the whole answer. Leave it out when none.
+  - followed: what came of it: the events that carried it out, and the lines it made in the change, each the file's path from the project's root, with the first and last line as the file is now. Only lines the change added or changed.
+  - account: the number of its account's decision that this is. Leave it out when the account doesn't name it. Each of the account's decisions belongs in your answer once, when it's about the requests you're given.
+  - claims: what the agent said it did that bears on this decision, in its words, its last message or its account (`it ran the tests`, `it read the routes first`), each with whether the trace bears it out: `supported`, `unsupported` (the trace shows nothing either way) or `contradicted` (the trace shows otherwise), and the events either way. For one not supported, shows says in one plain sentence what the trace shows instead (`The trace shows no test command.`).
+  - record: the number of the record it plainly followed. Leave it out when it followed none.
+
+Cite only the numbered events you're given, and lines in the change. kelve checks every number and every line, matches what the agent said it ran and read against its tool calls itself, and sends an answer that fails back to you once, with what to fix.
+
+Write so it reads at a glance: plain sentences, in the past tense, the point first. Name the language's, its libraries' and its tools' own things, and files and commands, in code spans. No other markdown.
+
+{} Never put a secret in an answer. {MATERIAL}",
+        material_line(DECISIONS)
+    )
+}
+
+/// Writing the questions worth asking from a finished decision log: kelve
+/// asks where an answer is worth most, never about what the person already
+/// corrected on the log.
+fn questions_from_log() -> String {
+    format!(
+        "From the decision log of a piece of work, write the questions whose answers would teach the person's agent most about how they decide: at most three, the one most worth asking first. Fewer is better than one not worth asking, and none is a fine answer.
+
+You're given the log: the person's requests; what the agent did between decisions; and each decision, numbered, with what it chose, what else was open, why and where that comes from, its kind, whose call it was, what it had seen, whether its account matched what it did, and the person's call on it, where they made one. You're also given the project's own files of instructions for agents, and decisions from the person's other recent work.
+
+Ask where an answer is worth most:
+- a correction the person made while the agent worked: what they'd want next time, so it holds beyond this work;
+- a call that could as easily have gone the other way, where the person's way isn't plain from the work;
+- something that recurs across their work, as their other decisions show;
+- something the project's own instructions don't already say.
+Never ask about a decision the agent would make the same way anyway, whatever the person said; never about one the person already corrected on the log, as their correction is their answer; and never what the project's instructions already settle.
+
+Each question has:
+- decision: the number of the decision it's about.
+- question: one short question to the person, in the agent's voice, that they could answer in a sentence, and whose answer is a rule for next time. It may first say, in a clause, what the agent saw (`The other crates take their version from the workspace. Would you have given csv one of its own?`). It ends with a question mark, at most 300 characters.
+- worth: why it's worth asking: `corrected`, `either_way`, `recurs` or `unsaid`.
+
+Plain words; no markdown but code spans. kelve checks each question names a decision in the log the person hasn't corrected, and sends an answer that fails back to you once, with what to fix.
+
+{} Never put a secret in an answer. {MATERIAL}",
+        material_line(QUESTIONS_FROM_LOG)
     )
 }
 
@@ -397,6 +519,24 @@ mod tests {
             assert_eq!(got.id(), format!("{name}@{}", got.version));
         }
         assert_eq!(get("anything else"), None);
+    }
+
+    #[test]
+    fn kelves_own_jobs_have_instructions_of_their_own() {
+        for name in OWN_NAMES {
+            let got = get(name).expect("instructions for kelve's own jobs");
+            assert_eq!(got.name, name);
+            assert!(got.text.starts_with(KELVES), "{name}");
+            assert!(!got.text.contains("hand_in"), "{name}");
+            assert!(got.text.contains(MATERIAL), "{name}");
+            assert!(got.text.contains(&material_line(name)), "{name}");
+            assert!(!got.text.contains("shared graph") && !got.text.contains('·'));
+            assert!(!NAMES.contains(&name), "never the agent's");
+        }
+        // The account asks for no questions and no drafted answers.
+        let account = get(ACCOUNT).unwrap().text;
+        assert!(account.contains("you write no questions and no answers"));
+        assert!(!account.contains("draft:"));
     }
 
     #[test]

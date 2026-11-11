@@ -17,6 +17,7 @@ pub mod handovers;
 pub mod home;
 pub mod hosted;
 pub mod jobs;
+pub mod log;
 pub mod model;
 pub mod moments;
 pub mod persona;
@@ -216,11 +217,13 @@ const TEXT_SEARCH: [&str; 5] = [
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 46] = [
+const EVERYTHING: [&str; 48] = [
     // The persona's text search empties with its records.
     "persona_given",
     "persona_records",
     "personas",
+    "decision_answers",
+    "decision_stages",
     "session_events",
     "session_transcripts",
     "model_usage",

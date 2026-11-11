@@ -1251,7 +1251,7 @@ fn is_question(ask: &str) -> bool {
 }
 
 /// What's wrong with a decision's lines, against the change.
-fn in_change(lines: &Lines, name: &str, change: &[Changed]) -> Vec<String> {
+pub fn in_change(lines: &Lines, name: &str, change: &[Changed]) -> Vec<String> {
     let Some(file) = change
         .iter()
         .find(|c| c.path.trim_start_matches("./") == lines.path)

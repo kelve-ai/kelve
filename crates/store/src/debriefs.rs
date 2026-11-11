@@ -30,10 +30,13 @@ pub struct Debrief {
     /// The debrief the person read of this work, when this is what's new
     /// since.
     pub follows: Option<i64>,
+    /// Its decisions are found by kelve's own model, as a decision log,
+    /// rather than written by the agent as a debrief (`log`).
+    pub found: bool,
 }
 
 const DEBRIEF: &str = "select id, handover, root, session, state, title, size, markdown, tries,
-     last_error, made_at, updated_at, sent_at, asked_how, reached, follows from debriefs";
+     last_error, made_at, updated_at, sent_at, asked_how, reached, follows, found from debriefs";
 
 /// The latest debrief of what's new in a piece of work since the person
 /// read this one: its id and title.
