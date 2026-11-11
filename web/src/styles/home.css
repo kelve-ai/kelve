@@ -110,11 +110,12 @@ a.hm-trk:hover .hm-tn b, a.hm-trk:focus-visible .hm-tn b { text-decoration-color
 
 /* ---------------------------------------------------------------- the focus corner */
 /* Where you do one thing: no header, only the way home, quietly. */
-.fx { height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 40px; font-size: 14px; color: var(--quiet); }
-.fx a { color: var(--soft); font-weight: 500; text-decoration: none; border-radius: 6px; }
+.fx { height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 40px; font-size: 15px; line-height: 24px; color: var(--ev-done); }
+.fx a { color: var(--ev-done); text-decoration: none; border-radius: 6px; }
 .fx a:hover { color: var(--ink); text-decoration: none; }
 .fx a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.fx kbd { margin: 0; }
+/* The way back: a quiet word, and its key faint beside it, never a key-cap. */
+.fx kbd { margin: 0 0 0 4px; border: 0; padding: 0; font: 400 15px/24px var(--sans); color: var(--dim); }
 .fx .unanswered { margin-left: 16px; }
 
 /* ---------------------------------------------------------------- the first run */

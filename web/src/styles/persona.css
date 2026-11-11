@@ -142,3 +142,113 @@
 .s-ps .s-faint { margin-left: 12px; }
 .s-ps .s-write { display: inline-block; }
 @media (max-width: 760px) { .s-title .s-write { font-size: 28px; line-height: 36px; } }
+
+/* The decision log as a list of rows: a rail of its own on the left, where
+   the joining line and the dots are, and the words beside it, which wrap
+   however long or unbroken they are and so never touch the line. Where you
+   are is the soft band a rule in focus has on a persona's page. */
+.lg { list-style: none; margin: 48px 0 0; padding: 0; }
+.lg-row { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 22px; margin: 0 -16px; padding: 0 16px; border-radius: 12px; cursor: pointer; }
+.lg-row.cur { background: var(--well-2); }
+.lg-row.open { cursor: default; }
+.lg-rail { position: relative; }
+.lg-rail::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1.5px; background: var(--rule); }
+.lg-row.first .lg-rail::before { top: 19px; }
+.lg-row.last .lg-rail::before { bottom: auto; height: 19px; }
+.lg-row.first.last .lg-rail::before { display: none; }
+.lg-rail i { position: absolute; left: 0; top: 19px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+.lg-d.mis .lg-rail i { background: var(--accent); }
+.lg-d.rule .lg-rail i { background: var(--green); }
+.lg-c { min-width: 0; margin: 0; padding: 8px 0; overflow-wrap: anywhere; }
+.lg-chose { margin: 0; display: flex; align-items: baseline; gap: 0 12px; min-width: 0; }
+.lg-t { min-width: 0; }
+.lg-row:not(.open) .lg-t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lg-by { flex: none; color: var(--sq-grey); font-size: 15px; }
+.lg-chose .s-k { margin-left: auto; padding-left: 16px; flex: none; }
+
+/* A request: the person's words, two lines at most until they ask for all of it. */
+.lg-gap { display: grid; grid-template-columns: 10px 1fr; column-gap: 22px; height: 28px; margin: 0 -16px; padding: 0 16px; }
+.lg-r .lg-rail i { width: 8px; height: 8px; left: 1px; top: 20px; border-radius: 2px; background: var(--page); box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.lg-r.cur .lg-rail i { background: var(--well-2); }
+.lg-said { margin: 0; font-weight: 600; }
+.lg-said.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lg-said.one { display: flex; align-items: baseline; gap: 0 16px; }
+.lg-said.one .lg-t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lg-said.one .lg-n { flex: none; margin-left: auto; }
+.lg-said.one .s-k { flex: none; margin-left: 0; }
+.lg-gap.near { height: 4px; }
+.lg-r.faint .lg-said { font-weight: 400; color: var(--sq-grey); }
+.lg-r.faint .lg-rail i { box-shadow: inset 0 0 0 1.5px var(--key-edge-2); }
+.lg-n { margin: 0; color: var(--dim); font-size: 15px; }
+.lg-more { display: inline-block; margin-top: 2px; font-size: 15px; line-height: 24px; color: var(--sq-grey); }
+
+/* A subagent's decisions, one step in, under the one that handed it the work. */
+.lg-d.lg-sub .lg-rail i { display: none; }
+.lg-d.lg-sub .lg-c { padding-left: 22px; position: relative; }
+.lg-d.lg-sub .lg-c::before { content: ''; position: absolute; left: 0; top: 21px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-2); }
+.lg-d.lg-sub.mis .lg-c::before { background: var(--accent); }
+.lg-d.lg-sub.rule .lg-c::before { background: var(--green); }
+
+/* The smaller ones, folded. */
+.lg-fold { color: var(--sq-grey); }
+.lg-fold .lg-rail i { width: 8px; height: 8px; left: 1px; top: 20px; background: var(--page); box-shadow: inset 0 0 0 1.5px var(--key-edge-2); }
+.lg-fold.cur .lg-rail i { background: var(--well-2); }
+
+/* Opened: what it did, why, what else it could have done, and the line to type in. */
+.lg-open { padding: 4px 0 8px; }
+.lg-did { list-style: none; margin: 8px 0 0; padding: 0; font-family: var(--mono); font-size: 14px; line-height: 24px; color: var(--ev-done); }
+.lg-did code { font-size: 1em; color: var(--ink-2); }
+.lg-did li.x { color: var(--accent-ink); }
+.lg-did li.x code { color: var(--accent-ink); }
+.lg-x { margin-left: 10px; font-family: var(--sans); font-size: 13px; }
+.lg-also { color: var(--dim); font-family: var(--sans); font-size: 14px; }
+.lg-why { margin: 16px 0 0; color: var(--ev-done); }
+.lg-mis { margin: 16px 0 0; color: var(--accent-ink); }
+.lg-over { list-style: none; margin: 16px 0 0; padding: 0; color: var(--sq-grey); }
+.lg-over li { position: relative; padding-left: 28px; }
+.lg-over li::before { content: ''; position: absolute; left: 4px; top: 4px; width: 14px; height: 12px; border-left: 1.5px dashed var(--same); border-bottom: 1.5px dashed var(--same); border-bottom-left-radius: 6px; }
+.lg-mine { margin: 16px 0 0; white-space: pre-wrap; cursor: text; }
+.lg-mine + .lg-why { margin-top: 4px; }
+.lg-in { margin: 16px 0 0; }
+
+@media (max-width: 760px) {
+  .lg-row { column-gap: 14px; margin: 0 -10px; padding: 0 10px; }
+  .lg-by { display: none; }
+}
+
+/* A question: the decision it's about, one line and its paths not taken; the
+   question, large, with room around it; the line to answer in. */
+.qa { padding-top: 96px; }
+.qa-d { cursor: pointer; }
+.qa-chose { position: relative; margin: 0; padding-left: 32px; color: var(--ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.qa-chose::before { content: ''; position: absolute; left: 0; top: 11px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink-2); }
+.qa-chose.mis::before { background: var(--accent); }
+.qa-chose.rule::before { background: var(--green); }
+.qa-d .lg-over { margin: 6px 0 0 32px; }
+.qa-q { margin: 72px 0 32px; max-width: 22ch; }
+.qa .s-next { margin-top: 72px; }
+@media (max-width: 760px) {
+  .qa { padding-top: 72px; }
+  .qa-q { margin: 48px 0 24px; }
+  .lg-gap { column-gap: 14px; margin: 0 -10px; padding: 0 10px; }
+}
+
+/* Settings in the loop's style: no bordered or filled buttons. An action is a
+   quiet word, kelve's red for the one that matters; a choice is its words,
+   the chosen one in ink; where you are in Settings is ink and weight, not a
+   fill. */
+.sets .btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; color: var(--ev-done); border-radius: 6px; }
+.sets .btn:hover { color: var(--ink); background: none; }
+.sets .btn-p, .sets .btn-on { color: var(--accent-ink); }
+.sets .btn-p:hover { color: var(--accent-ink-2); }
+.sets .btn[disabled], .sets .btn[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+.sets .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sets .row { gap: 8px 24px; }
+.sets .seg { gap: 4px 20px; padding: 0; background: none; border-radius: 0; }
+.sets .seg button { padding: 0; font-weight: 400; font-size: 15px; line-height: 24px; color: var(--ev-done); background: none; box-shadow: none; border-radius: 4px; }
+.sets .seg button[aria-pressed='true'] { color: var(--ink); font-weight: 600; background: none; box-shadow: none; }
+.sets .nv { background: none; padding: 6px 0; min-height: 0; font-weight: 400; }
+.sets .nv:hover { background: none; }
+.sets .nv[aria-current='page'] { background: none; font-weight: 600; }
+.sets-body > h2 { font-size: 34px; line-height: 42px; font-weight: 600; letter-spacing: -0.02em; }
+.sets-body > .warn { margin: 0 0 24px; font-size: 15px; line-height: 24px; color: var(--accent-ink); }

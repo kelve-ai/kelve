@@ -1,19 +1,25 @@
 // kelve's header and its screens (board Shell): kelve's name, which leads
-// home, the docs, Settings and its sections, and light or dark, one click
-// away. There are no other places: an older kelve's addresses lead home.
+// home, Settings and its sections, and light or dark, one click away, each a
+// quiet word. There are no other places: an older kelve's addresses lead home.
 
 import { expect, test } from '@playwright/test'
 import { me, signIn } from '../world'
 
-test('the header has kelve’s name, the docs and Settings, and nothing else', async ({ page }) => {
+test('the header has kelve’s name, Settings and light or dark, and nothing else', async ({ page }) => {
   await me().hello()
   await signIn(page)
   await page.goto('/#/')
   await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
-  for (const gone of ['Skills', 'Your agent', 'Account', 'Skill checks']) {
+  for (const gone of ['Skills', 'Your agent', 'Account', 'Skill checks', 'Docs']) {
     await expect(page.getByRole('banner').getByRole('link', { name: gone })).toHaveCount(0)
   }
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  // S opens it too, and it's a word, never a bordered button.
+  const settings = page.getByRole('link', { name: 'Settings', exact: true })
+  expect(await settings.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px')
+  await page.keyboard.press('s')
+  await expect(page).toHaveURL(/#\/settings\/model$/)
+  await page.goto('/#/')
+  await settings.click()
   await expect(page).toHaveURL(/#\/settings\/model$/)
   const sections = page.getByRole('navigation', { name: 'Settings' })
   await expect(sections.getByRole('link')).toHaveText(['kelve’s model', 'Agents', 'Reading', 'Privacy', 'About'])
@@ -46,11 +52,10 @@ test('light or dark, one click away, kept as chosen', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
 
-test('the header leads to the docs, in a new tab', async ({ page }) => {
-  await page.goto('/#/example/home')
-  const docs = page.getByRole('banner').getByRole('link', { name: 'Docs' })
-  await expect(docs).toHaveAttribute('href', 'https://kelve.ai/docs/')
-  await expect(docs).toHaveAttribute('target', '_blank')
+test('the docs are in Settings, About, not the header', async ({ page }) => {
+  await page.goto('/#/example/settings/about')
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Docs' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'kelve.ai/docs' })).toHaveAttribute('href', 'https://kelve.ai/docs/')
 })
 
 test('nothing moves between home and settings’ sections', async ({ page }) => {
@@ -60,7 +65,7 @@ test('nothing moves between home and settings’ sections', async ({ page }) => 
       const box = await page.locator(selector).first().boundingBox()
       return box && [box.x, box.y, box.width]
     }
-    const header = async () => ({ logo: await at('.hd-logo'), docs: await at('.hd-docs'), settings: await at('.hd-set'), theme: await at('.hd .theme-switch') })
+    const header = async () => ({ logo: await at('.hd-logo'), settings: await at('.hd-set'), theme: await at('.hd .theme-switch') })
     const go = async (path: string, wait: string) => {
       await page.goto(`/#/example/${path}`)
       await expect(page.locator(wait).first()).toBeVisible()
