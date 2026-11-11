@@ -67,8 +67,7 @@ export function states(): State[] {
     { name: 'compare-only', title: 'Comparing: only one run did this, facing Didn’t do this', path: '#/example/compare?as=only' },
     { name: 'compare-won', title: 'Comparing, revealed: you preferred the one with how you decide, against nothing and against someone else’s rules', path: '#/example/compare?as=won', phone: true },
     { name: 'compare-lost', title: 'Comparing, revealed: where your rules lost, and the way to change the rule behind it', path: '#/example/compare?as=lost' },
-    { name: 'kit', title: 'Controls: buttons, choices, fields, chips, the character and markdown with notes beside it', path: '#/example/kit', phone: true },
-    { name: 'kit-dialog', title: 'Controls: a dialog over the page', path: '#/example/kit?as=dialog' },
+    { name: 'kit', title: 'Controls: buttons, choices, a switch and something to copy', path: '#/example/kit', phone: true },
     { name: 'kit-toast', title: 'Controls: a toast', path: '#/example/kit?as=toast' },
   ]
 }

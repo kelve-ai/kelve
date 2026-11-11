@@ -1,39 +1,33 @@
 {
- "answers": {
-  "/api/me": {
-   "agent": {
-    "name": "claude-code",
-    "model": "example",
-    "plan": "pro",
-    "lastSeenAt": "2026-11-05T18:16:41.143Z"
-   },
-   "agents": [
-    {
-     "name": "claude-code",
-     "model": "example",
-     "plan": "pro",
-     "lastSeenAt": "2026-11-05T18:16:41.143Z"
-    }
-   ],
-   "found": []
-  },
-  "/api/settings": {
-   "shareCounts": false,
-   "countsOff": null,
-   "agent": "claudeCode",
-   "codeSize": "medium",
-   "textSize": "medium",
-   "highlighting": "full",
-   "hints": [
-    "met"
-   ],
-   "hook": false,
-   "hooksElsewhere": []
-  },
-  "/api/counts": {
-   "thisWeek": "{\n  \"week\": \"2026-11-02\",\n  \"install\": \"\",\n  \"agent\": \"kelve/0.1.12\",\n  \"version\": \"0.1.12\",\n  \"platform\": \"macos\",\n  \"weeksIn\": 0,\n  \"days\": 1,\n  \"deepDays\": 0,\n  \"contributing\": false,\n  \"counts\": {\n    \"agent.connected\": 1,\n    \"jobs.done\": 1,\n    \"opened.change\": 1\n  },\n  \"byDay\": {\n    \"2026-11-05\": {\n      \"agent.connected\": 1,\n      \"jobs.done\": 1,\n      \"opened.change\": 1\n    }\n  }\n}",
-   "sent": []
-  },
-  "/api/problems": []
- }
+  "answers": {
+    "/api/me": {
+      "agent": {
+        "name": "claude-code",
+        "model": "example",
+        "plan": "pro",
+        "lastSeenAt": "2026-11-05T18:16:41.143Z"
+      },
+      "agents": [
+        {
+          "name": "claude-code",
+          "model": "example",
+          "plan": "pro",
+          "lastSeenAt": "2026-11-05T18:16:41.143Z"
+        }
+      ],
+      "found": []
+    },
+    "/api/settings": {
+      "agent": "claudeCode",
+      "codeSize": "medium",
+      "textSize": "medium",
+      "highlighting": "full",
+      "hints": [
+        "met"
+      ],
+      "hook": false,
+      "hooksElsewhere": []
+    },
+    "/api/problems": []
+  }
 }

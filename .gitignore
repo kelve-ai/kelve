@@ -11,16 +11,12 @@
 /web/test-results
 /web/playwright-report
 /web/looks-report
-/web/newcomer-report
-/web/e2e/newcomer/.out
 
 # Your agents' own settings and worktrees, not part of kelve.
 /.claude/
 
-# The sandbox for developing kelve (dev/kelve.ts), and the newcomer's
-# Claude Code, kept logged in between runs.
+# The sandbox for developing kelve (dev/kelve.ts).
 /.sandbox
-/.newcomer-claude
 
 # kelve's own files for this checkout: yours, not the project's.
 /.kelve/

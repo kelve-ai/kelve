@@ -36,7 +36,7 @@ irm https://kelve.ai/install.ps1 | iex
 
 Then each runs `kelve setup`, which connects the person's agent and adds kelve's hook to its settings: in a terminal it asks, and run by an agent, which is the person's yes, it just does it. Its last lines say what to ask the agent first: “Open kelve.”
 
-Both need the repository and its releases to be public. `KELVE_INSTALL_DIR` puts `kelve` somewhere else, and, for `install.sh`, `KELVE_RELEASES` installs from another address, such as the release `bun dev/kelve.ts newcomer` serves. Once a release is out, the release workflow installs it with each script, on macOS, Linux and Windows, and checks the version it says. Every week after, the newcomer workflow (`.github/workflows/newcomer.yml`) installs the latest release with the installer kelve.ai serves, on macOS and Linux, sets it up with no terminal, and has a stand-in agent hand work over until its first debrief opens in a browser; its summary says which step broke. Run it by hand from the Actions tab, or try it on this checkout with `bun dev/kelve.ts newcomer --check` (docs/developing.md).
+Both need the repository and its releases to be public. `KELVE_INSTALL_DIR` puts `kelve` somewhere else, and, for `install.sh`, `KELVE_RELEASES` installs from another address. Once a release is out, the release workflow installs it with each script, on macOS, Linux and Windows, and checks the version it says.
 
 A command installed this way isn't marked as downloaded from the internet, so it needs no signing: macOS's Gatekeeper and Windows' SmartScreen check what a browser downloads. A `kelve.exe` downloaded in a browser, from the release page, may get a SmartScreen warning until it's signed.
 

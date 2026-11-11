@@ -40,8 +40,8 @@ case "$(uname -s)-$(uname -m)" in
     ;;
 esac
 dir=${KELVE_INSTALL_DIR:-$HOME/.local/bin}
-# KELVE_RELEASES installs from somewhere else, such as a release served
-# while developing kelve (bun dev/kelve.ts newcomer).
+# KELVE_RELEASES installs from somewhere else, such as a release you serve
+# yourself.
 base=${KELVE_RELEASES:-"https://github.com/$repo/releases/latest/download"}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

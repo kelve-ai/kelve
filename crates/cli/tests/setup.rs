@@ -58,7 +58,6 @@ impl Place {
             )
             .env("KELVE_BIND", format!("127.0.0.1:{}", self.port))
             .env_remove("KELVE_URL")
-            .env("KELVE_GRAPH_URL", "off")
             .env("KELVE_NO_BROWSER", "1")
             .env("NO_COLOR", "1")
             .stdin(std::process::Stdio::null())

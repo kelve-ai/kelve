@@ -3,7 +3,15 @@
    what needs the person. One extra colour, green, for a decision that
    followed one of their rules. The boards' colours are the app's tokens:
    --sq-grey faint, --ev-done quiet, --dim the faintest, --accent the ring
-   and the red dot, --accent-ink red words. */
+   and the red dot, --accent-ink red words. On these screens the faint and
+   the faintest are raised just enough to read, 4.5 to 1 against the page
+   in light and dark, and stay clearly quieter than the text. */
+
+:is(.s-page, .s) { --sq-grey: #76716a; --dim: #78736c; }
+:root[data-theme='dark'] :is(.s-page, .s) { --sq-grey: #8b857b; --dim: #878177; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :is(.s-page, .s) { --sq-grey: #8b857b; --dim: #878177; }
+}
 
 .s { max-width: 720px; margin: 0 auto; padding: 80px 40px 140px; font-size: 19px; line-height: 32px; color: var(--ink); font-family: var(--sans); }
 .s code, .c1 code, .c2 code { font-family: var(--mono); font-size: 0.88em; background: none; padding: 0; color: inherit; }

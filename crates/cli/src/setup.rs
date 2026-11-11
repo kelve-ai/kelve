@@ -215,12 +215,12 @@ fn typed(choices: &[&str], default: usize) -> anyhow::Result<usize> {
 /// What setup says when it connects an agent again, whose kelve was set to
 /// read elsewhere.
 const OVERRIDDEN: &str =
-    " afresh, without the kelve settings it had, such as another hosted service to use";
+    " afresh, without the kelve settings it had, such as another kelve's model to use";
 
 /// Why an agent's connection to kelve, as `claude mcp get kelve` shows it,
 /// should be made again: kelve's own settings in its environment, such as
-/// `KELVE_GRAPH_URL` from developing kelve, which would keep a new kelve
-/// using another hosted service; or a command that isn't there any more.
+/// `KELVE_MODEL_URL` from developing kelve, which would keep a new kelve
+/// using a stand-in; or a command that isn't there any more.
 fn stale(shown: &str) -> Option<&'static str> {
     let mut env = false;
     for line in shown.lines() {
@@ -534,7 +534,7 @@ mod tests {
 
     #[test]
     fn a_connection_that_sets_kelves_own_settings_is_made_again() {
-        let dev = "kelve:\n  Scope: User config (available in all your projects)\n  Status: ✔ Connected\n  Type: stdio\n  Command: kelve\n  Args: mcp\n  Environment:\n    KELVE_GRAPH_URL=http://localhost:4620\n";
+        let dev = "kelve:\n  Scope: User config (available in all your projects)\n  Status: ✔ Connected\n  Type: stdio\n  Command: kelve\n  Args: mcp\n  Environment:\n    KELVE_MODEL_URL=http://localhost:4697\n";
         assert_eq!(stale(dev), Some(OVERRIDDEN));
         // Absolute on every system: Windows's need a drive.
         let missing = std::env::temp_dir().join("kelve-that-was-taken-out");
