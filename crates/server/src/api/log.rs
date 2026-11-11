@@ -2,7 +2,7 @@
 //! it, for the person signed in on this browser (`Me`) only
 //! (`server::log`): the log as a timeline, its questions one at a time, and
 //! what they do there: say a decision was right, correct it, answer a
-//! question, or let it go.
+//! question, or let it go; and which work has the latest log, for home.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -12,6 +12,11 @@ use crate::auth::Me;
 use crate::error::ApiResult;
 use crate::log;
 use crate::state::Shared;
+
+/// The log of the latest work handed over that has one, or none.
+pub async fn latest(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Option<LogView>>> {
+    Ok(Json(log::latest(&app).await?))
+}
 
 /// A hand-over's decision log, as a timeline.
 pub async fn view(

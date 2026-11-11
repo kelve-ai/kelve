@@ -5,7 +5,8 @@
 //   #/states           every state of every screen, in development only
 
 import { lazy, Suspense, useEffect, useState } from 'react'
-import type { Me, Opened, Settings } from './api/types'
+import type { LogView, Me, Opened, Settings } from './api/types'
+import { useLoopOn } from './loop'
 import { isSignedOut, listen, onSignedOut } from './api/client'
 import { SignedOut } from './screens/SignedOut'
 import { Screen } from './screens/Screen'
@@ -146,11 +147,16 @@ function handedOverAt(opened: Opened): string | null {
  */
 function HandedOver({ id }: { id: number }) {
   const opened = useLoad<Opened>(`/api/opened/${id}`, ['opened', 'debriefs'])
-  const to = opened.data ? handedOverAt(opened.data) : null
+  // While kelve's own model has a key, work with a decision log shows on home (board Ways).
+  const loop = useLoopOn()
+  const handover = opened.data?.handover
+  const log = useLoad<LogView>(loop && handover != null ? `/api/log/${handover}` : null, [])
+  const logged = loop && handover != null && (log.data ? true : log.error ? false : null)
+  const to = !opened.data || logged === null ? null : logged ? '#/' : handedOverAt(opened.data)
   useEffect(() => {
     if (to) location.replace(to)
   }, [to])
-  if (!opened.data || to) return <Loading error={opened.error} />
+  if (!opened.data || to || logged === null) return <Loading error={opened.error} />
   return (
     <div className="app">
       <Header here={null} />

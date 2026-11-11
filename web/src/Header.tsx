@@ -9,12 +9,20 @@
 // to Your agent, and has Undo across from it.
 
 import { type ReactNode, useEffect } from 'react'
-import { hrefOf } from './routes'
+import { useLoopOn } from './loop'
+import { hrefOf, type Place } from './routes'
 import { ThemeSwitch, Unanswered } from './Top'
 
 const PLACES = [
   { place: 'home', label: 'Home', path: '' },
   { place: 'skills', label: 'Skills', path: 'skills' },
+  { place: 'agent', label: 'Your agent', path: 'agent' },
+] as const
+
+/** While kelve's own model has a key: How you decide takes the place of Skills. */
+const LOOP_PLACES = [
+  { place: 'home', label: 'Home', path: '' },
+  { place: 'decide', label: 'How you decide', path: 'decide' },
   { place: 'agent', label: 'Your agent', path: 'agent' },
 ] as const
 
@@ -27,10 +35,11 @@ const GEAR = (
 
 export function Header({ here, example }: {
   /** The place the page is under, said as the current page. */
-  here?: 'home' | 'skills' | 'agent' | 'settings' | null
+  here?: Place | null
   /** In the example: every link stays in it. */
   example?: boolean
 }) {
+  const loop = useLoopOn(example)
   return (
     <header className="hd">
       <div className="hd-l">
@@ -38,7 +47,7 @@ export function Header({ here, example }: {
           <i aria-hidden="true" />kelve
         </a>
         <nav className="hd-nav" aria-label="kelve">
-          {PLACES.map((p) => (
+          {(loop ? LOOP_PLACES : PLACES).map((p) => (
             <a key={p.place} href={hrefOf(p.path, example)} data-label={p.label} aria-current={here === p.place ? 'page' : undefined}>
               {p.label}
             </a>

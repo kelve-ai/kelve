@@ -15,6 +15,17 @@ pub async fn set_found(conn: &mut Conn, debrief: i64) -> Result<()> {
     Ok(())
 }
 
+/// The latest work handed over whose debrief is a decision log, by its
+/// hand-over: what home shows while kelve's own model does its jobs.
+pub async fn latest(conn: &mut Conn) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar(
+        "select h.id from debriefs d join handovers h on h.id = d.handover
+          where d.found = 1 order by h.id desc limit 1",
+    )
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
 /// A stage of what the agent did, as kelve keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Stage {
@@ -448,6 +459,36 @@ mod tests {
             place: Some(3),
             ..NewFound::default()
         }
+    }
+
+    #[tokio::test]
+    async fn the_latest_log_is_the_latest_work_handed_over_with_one() {
+        let pool = store().await;
+        let mut conn = pool.acquire().await.unwrap();
+        assert_eq!(latest(&mut conn).await.unwrap(), None);
+        let mut handovers = Vec::new();
+        for _ in 0..2 {
+            let d = debrief(&mut conn).await;
+            let h: i64 = sqlx::query_scalar(
+                "insert into handovers (root, change, at) values ('/w', 'uncommitted', 0) returning id",
+            )
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+            sqlx::query("update debriefs set handover = ? where id = ?")
+                .bind(h)
+                .bind(d)
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+            handovers.push((d, h));
+        }
+        // A debrief that isn't a log is never it.
+        assert_eq!(latest(&mut conn).await.unwrap(), None);
+        set_found(&mut conn, handovers[0].0).await.unwrap();
+        assert_eq!(latest(&mut conn).await.unwrap(), Some(handovers[0].1));
+        set_found(&mut conn, handovers[1].0).await.unwrap();
+        assert_eq!(latest(&mut conn).await.unwrap(), Some(handovers[1].1));
     }
 
     #[tokio::test]

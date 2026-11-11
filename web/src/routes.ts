@@ -13,6 +13,10 @@
 //   settings/<section>          settings: agent, model, account, checks, reading, privacy, about
 //   welcome                     meeting your agent, once its first part holds
 //   first-run                   the first question, or what kelve needs for one
+//   log/<handover>              the decision log of work handed over, while kelve's model has a key
+//   log/<handover>/questions    its questions, one at a time
+//   decide                      how you decide: the rules your agent is given
+//   compare                     comparing: a past task redone, picked blind, then revealed
 // Work your agent handed over (#/o/<id>) is App's own: it leads to its question, or the change file by file.
 
 export const SECTIONS = ['agent', 'model', 'account', 'checks', 'reading', 'privacy', 'about'] as const
@@ -34,6 +38,10 @@ export type Route =
   | { screen: 'settings'; section: Section }
   | { screen: 'welcome' }
   | { screen: 'first-run' }
+  | { screen: 'log'; handover: number }
+  | { screen: 'questions'; handover: number }
+  | { screen: 'decide' }
+  | { screen: 'compare' }
 
 /** The screen an address's parts name, or none: `home` is the example's own name for home. */
 export function routeOf(parts: string[]): Route | null {
@@ -55,6 +63,10 @@ export function routeOf(parts: string[]): Route | null {
   if (a === 'settings' && SECTIONS.includes(b as Section) && none(c)) return { screen: 'settings', section: b as Section }
   if (a === 'welcome' && none(b)) return { screen: 'welcome' }
   if (a === 'first-run' && none(b)) return { screen: 'first-run' }
+  if (a === 'log' && Number(b) > 0 && none(c)) return { screen: 'log', handover: Number(b) }
+  if (a === 'log' && Number(b) > 0 && c === 'questions' && none(d)) return { screen: 'questions', handover: Number(b) }
+  if (a === 'decide' && none(b)) return { screen: 'decide' }
+  if (a === 'compare' && none(b)) return { screen: 'compare' }
   return null
 }
 
@@ -67,10 +79,15 @@ export function hrefOf(path: string, example?: boolean): string {
   return `#/example/${path || 'home'}`
 }
 
+/** The header's places. */
+export type Place = 'home' | 'skills' | 'decide' | 'agent' | 'settings'
+
 /** Which of the header's places a screen is under. */
-export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' | null {
+export function placeOf(route: Route): Place | null {
   switch (route.screen) {
     case 'home':
+    case 'log':
+    case 'questions':
     case 'teach':
     case 'question':
     case 'change':
@@ -87,6 +104,9 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
       return 'agent'
     case 'settings':
       return 'settings'
+    case 'decide':
+    case 'compare':
+      return 'decide'
     case 'welcome':
     case 'first-run':
       return null
@@ -100,5 +120,5 @@ export function placeOf(route: Route): 'home' | 'skills' | 'agent' | 'settings' 
  * at the top, scrolling away with the page.
  */
 export function isFocus(route: Route): boolean {
-  return ['teach', 'question', 'change', 'handover', 'welcome', 'first-run', 'look'].includes(route.screen)
+  return ['teach', 'question', 'change', 'handover', 'welcome', 'first-run', 'look', 'log', 'questions', 'compare'].includes(route.screen)
 }

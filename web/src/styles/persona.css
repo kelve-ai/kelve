@@ -1,0 +1,130 @@
+/* The loop's screens (boards Language, Ways, LogA, AskA, DecideA, CompareB
+   and CompareA): two sizes, 34 and 19; two weights; ink, grey, and red for
+   what needs the person. One extra colour, green, for a decision that
+   followed one of their rules. The boards' colours are the app's tokens:
+   --sq-grey faint, --ev-done quiet, --dim the faintest, --accent the ring
+   and the red dot, --accent-ink red words. */
+
+.s { max-width: 720px; margin: 0 auto; padding: 80px 40px 140px; font-size: 19px; line-height: 32px; color: var(--ink); font-family: var(--sans); }
+.s code, .c1 code, .c2 code { font-family: var(--mono); font-size: 0.88em; background: none; padding: 0; color: inherit; }
+.s-page { position: relative; min-height: 100vh; background: var(--page); }
+.s-page > .fx { position: absolute; top: 0; left: 0; right: 0; }
+.s-top { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; flex-wrap: wrap; }
+.s-h { margin: 0; font-size: 34px; line-height: 42px; font-weight: 600; letter-spacing: -0.02em; }
+.s-ql { all: unset; cursor: pointer; color: var(--accent-ink); border-radius: 6px; }
+.s-faint { color: var(--sq-grey); }
+.s-quiet { color: var(--ev-done); }
+.s-k { color: var(--dim); margin-left: 16px; font-weight: 400; font-style: normal; }
+.s-go { all: unset; cursor: pointer; border-radius: 6px; }
+.s-go.s-quiet { color: var(--ev-done); }
+:is(.s-go, .s-ql, .s-d, .s-fold, .s-rule, .s-add, .c1-pair p):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* The log: requests as anchors, a dot and a sentence a decision. */
+.s-line { position: relative; margin-top: 56px; }
+.s-line::before { content: ''; position: absolute; left: 4px; top: 72px; bottom: 30px; width: 1.5px; background: var(--rule); }
+.s-req { margin: 0; padding: 0 0 10px; font-weight: 600; }
+.s-req + .s-d { margin-top: 4px; }
+.s-line .s-req:not(:first-child) { margin-top: 56px; }
+.s-d { position: relative; margin: 0; padding: 14px 0 14px 32px; cursor: pointer; }
+.s-ex .s-d { cursor: pointer; }
+.s-d::before { content: ''; position: absolute; left: 0; top: 26px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+.s-d.mis::before { background: var(--accent); }
+.s-d.rule::before { background: var(--green); }
+.s-d.cur::before { box-shadow: 0 0 0 4px var(--page), 0 0 0 5.5px var(--accent); }
+.s-d.faded { color: var(--sq-grey); }
+.s-d.faded::before { background: var(--same); }
+.s-fold { position: relative; margin: 0; padding: 14px 0 14px 32px; color: var(--sq-grey); cursor: pointer; }
+.s-fold::before { content: ''; position: absolute; left: 1px; top: 28px; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--key-edge-2); background: var(--page); }
+.s-fold.cur::before { box-shadow: inset 0 0 0 1.5px var(--key-edge-2), 0 0 0 4px var(--page), 0 0 0 5.5px var(--accent); }
+
+/* Opened: the paths not taken, one sentence of why, the line to type in. */
+.s-open { padding: 6px 0 10px 32px; }
+.s-alt { position: relative; margin: 0; padding: 3px 0 3px 30px; color: var(--sq-grey); }
+.s-alt::before { content: ''; position: absolute; left: 4px; top: 4px; width: 16px; height: 14px; border-left: 1.5px dashed var(--same); border-bottom: 1.5px dashed var(--same); border-bottom-left-radius: 7px; }
+.s-why { margin: 18px 0 0; color: var(--ev-done); }
+.s-mis { margin: 18px 0 0; color: var(--accent-ink); }
+.s-in { margin: 18px 0 0; }
+.s-mine { margin: 18px 0 0; white-space: pre-wrap; }
+.s-follow { margin: 10px 0 0; color: var(--ev-done); }
+
+/* Writing in the page: no box, no border, the words as they'll be kept. */
+.s-write { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 0; border: 0; outline: none; background: none; resize: none; overflow: hidden; font: inherit; color: var(--ink); caret-color: var(--accent); }
+.s-write::placeholder { color: var(--dim); opacity: 1; }
+.s-wline { display: flex; align-items: baseline; gap: 0; }
+.s-wline .s-write { flex: 1; min-width: 0; }
+
+/* The questions. */
+.s-q { margin: 0 0 18px; font-size: 34px; line-height: 42px; font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: var(--ink-2); }
+.s-ex { margin: 0 0 56px; }
+.s-ex .s-req { cursor: pointer; }
+.s-next { margin-top: 72px; color: var(--dim); }
+.s-said { margin: 0; white-space: pre-wrap; }
+
+/* How you decide. */
+.s-grp { margin: 56px 0 0; }
+.s-grp h2 { margin: 0 0 4px; font-size: 19px; line-height: 32px; font-weight: 600; color: var(--sq-grey); }
+.s-rule { margin: 0 -16px; padding: 12px 16px; border-radius: 12px; cursor: pointer; }
+.s-rule.cur { background: var(--well-2); }
+.s-rule p { margin: 0; }
+.s-from { margin: 10px 0 2px; padding-left: 24px; color: var(--ev-done); white-space: pre-wrap; }
+.s-from + .s-from { margin-top: 4px; }
+.s-bad { margin: 10px 0 0; color: var(--accent-ink); }
+.s-who { display: flex; flex-wrap: wrap; gap: 0 28px; font-size: 34px; line-height: 42px; }
+.s-who button { all: unset; cursor: pointer; color: var(--sq-grey); font-weight: 600; letter-spacing: -0.02em; border-radius: 6px; }
+.s-who button[aria-current='true'] { color: var(--ink); }
+.s-who button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.s-add { all: unset; cursor: pointer; color: var(--dim); border-radius: 6px; }
+.s-add:hover, .s-go:hover, .s-ql:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.s-end { margin: 72px 0 0; }
+.s-end p { margin: 0; }
+.s-end p + p { margin-top: 6px; }
+
+/* Comparing, one difference at a time (CompareB), and the reveal's two logs (CompareA). */
+.c1 { max-width: 1180px; margin: 0 auto; padding: 80px 48px 140px; font-size: 19px; line-height: 32px; color: var(--ink); }
+.c1-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; margin-top: 56px; }
+.c1-pair p { position: relative; margin: 0; padding-left: 30px; font-size: 34px; line-height: 44px; font-weight: 400; letter-spacing: -0.015em; cursor: pointer; border-radius: 8px; transition: color 0.2s ease; }
+.c1-pair p::before { content: ''; position: absolute; left: 0; top: 16px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); }
+.c1-pair p.gap { color: var(--dim); }
+.c1-pair p.gap::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--same); }
+.c1-pair p.faded { color: var(--dim); }
+.c1-pair p.faded::before { background: var(--same); }
+.c1-keys { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; margin-top: 20px; padding-left: 30px; color: var(--dim); }
+.c1-keys span:last-child { padding-left: 30px; }
+.c1-same { margin: 40px 0 0; padding-left: 30px; }
+.c1-bt { display: none; }
+.c2 { max-width: 1180px; margin: 0 auto; padding: 80px 48px 140px; font-size: 19px; line-height: 32px; color: var(--ink); }
+.c2 + .c2 { padding-top: 0; }
+.c2-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; margin: 0 -20px; padding: 0 20px; border-radius: 14px; }
+.c2-row.cur { background: var(--accent-tint); }
+.c2-row .s-d { cursor: default; }
+.c2-row.cur .s-d::before { box-shadow: none; }
+.c2-gap { position: relative; margin: 0; padding: 14px 0 14px 32px; color: var(--dim); }
+.c2-gap::before { content: ''; position: absolute; left: 1px; top: 28px; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--same); }
+.c2-same { margin: 0; padding: 14px 0 14px 32px; color: var(--sq-grey); position: relative; cursor: pointer; }
+.c2-same::before { content: ''; position: absolute; left: 1px; top: 28px; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--key-edge-2); }
+.c2-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; margin: 40px 0 0; }
+.c2-head p { margin: 0; font-weight: 600; }
+.c2-head span { display: block; font-weight: 400; color: var(--ev-done); }
+.c2-note { grid-column: 1 / -1; margin: 0 0 10px; padding-left: 32px; color: var(--ev-done); }
+.c2-note button { all: unset; cursor: pointer; border-radius: 6px; }
+.c2-note button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.rise { animation: s-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes s-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 760px) {
+  .s, .c2, .c1 { padding: 72px 18px 100px; }
+  .s-h, .s-q, .s-who { font-size: 28px; line-height: 36px; }
+  .c2-row, .c2-head, .c1-pair, .c1-keys { grid-template-columns: 1fr; }
+  .c1-pair { row-gap: 28px; }
+  .c1-pair p { font-size: 24px; line-height: 32px; padding-left: 26px; }
+  .c1-pair p::before { top: 11px; width: 10px; height: 10px; }
+  .c1-keys { display: none; }
+  .c1-bt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 40px; }
+  .c1-bt button { all: unset; cursor: pointer; text-align: center; padding: 10px 0; border-radius: 12px; box-shadow: 0 0 0 1px var(--key-edge); }
+  .s-k { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .c1-pair p { animation: none; transition: none; }
+}
