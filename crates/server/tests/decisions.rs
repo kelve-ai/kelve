@@ -6,8 +6,9 @@
 //! cites an event that isn't there; the log keeps where the account and the
 //! trace disagree; questions are written from it, never about a decision the
 //! person corrected; and the person's corrections and answers wait as
-//! answers. With no trace, the log is the account alone. With no key, the
-//! debrief runs as it always did.
+//! answers, and each becomes a rule in their persona, once, or waits while
+//! there's no key. With no trace, the log is the account alone. With no
+//! key, the debrief runs as it always did.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -147,6 +148,17 @@ fn answer_for(kind: &str, material: &Value) -> Value {
                 .collect();
             json!({ "questions": questions })
         }
+        // One rule with nothing specific in it and no triggers, which
+        // kelve's guard passes whatever the answer was.
+        "expand" => json!({ "lines": [{
+            "rule": "Ask before adding a dependency, and say what it saves.",
+            "why": "",
+            "example": "",
+            "when": "When your agent is about to add a dependency.",
+            "group": "When to ask",
+            "triggers": { "files": [] },
+            "situations": ["Add a library for this", "Pull in a package to do it", "Use a crate for that"],
+        }]}),
         _ => json!({}),
     }
 }
@@ -664,7 +676,8 @@ async fn the_account_and_the_trace_make_a_checked_log_and_questions_never_about_
         "the person's call kept"
     );
 
-    // The other is answered; it and the correction wait as answers.
+    // The other is answered: it waits as an answer, till kelve's work
+    // passes it on, as it has the correction already.
     let left = kelve_server::api::log::answer(
         State(app.clone()),
         Me,
@@ -678,22 +691,24 @@ async fn the_account_and_the_trace_make_a_checked_log_and_questions_never_about_
     .0;
     assert!(left.questions.is_empty());
     let waiting = answers::waiting(&app).await.unwrap();
-    assert_eq!(waiting.len(), 2);
-    assert_eq!(waiting[0].question, None);
+    assert_eq!(waiting.len(), 1);
+    assert!(waiting[0].question.as_deref().unwrap().ends_with('?'));
     assert_eq!(
         waiting[0].answer,
-        "Test the button too, with a browser test."
-    );
-    assert_eq!(waiting[0].decision.chose, tests.chose);
-    assert_eq!(waiting[0].work.title, "CSV export for invoices");
-    assert!(waiting[1].question.as_deref().unwrap().ends_with('?'));
-    assert_eq!(
-        waiting[1].answer,
         "Yes: the server, always, for anything paged."
+    );
+    assert_eq!(waiting[0].decision.chose, server.chose);
+    assert_eq!(waiting[0].work.title, "CSV export for invoices");
+    assert!(
+        rules(&app)
+            .await
+            .iter()
+            .any(|r| r.said == "Test the button too, with a browser test."),
+        "the correction, written down"
     );
     assert!(answers::taken(&app, waiting[0].id).await.unwrap());
     assert!(!answers::taken(&app, waiting[0].id).await.unwrap());
-    assert_eq!(answers::waiting(&app).await.unwrap().len(), 1);
+    assert!(answers::waiting(&app).await.unwrap().is_empty());
 
     // Right, after all: the call changes, and a correction not yet taken
     // would go with it.
@@ -820,4 +835,167 @@ async fn work_with_no_log_says_so() {
         "{}",
         missing.message
     );
+}
+
+/// How many times kelve's model was asked to write an answer down as rules.
+fn expanded(stand: &Stand) -> usize {
+    stand
+        .sent()
+        .iter()
+        .filter(|m| m.contains("<material kind=\"expand@1\">"))
+        .count()
+}
+
+/// The rules in the person's persona, the newest first.
+async fn rules(app: &Shared) -> Vec<kelve_core::persona::Record> {
+    let mut conn = app.db.acquire().await.unwrap();
+    let persona = kelve_store::persona::current(&mut conn).await.unwrap();
+    kelve_store::persona::records(&mut conn, persona)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn answers_on_the_log_become_rules_once_and_wait_with_no_key() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    logged(&app, "s").await;
+    let opened = hand_over(&app, &dir, "s").await;
+    let handover = handover_of(&app, opened.id).await;
+    let job = agent::next(&app, &its_own(opened.id))
+        .await
+        .unwrap()
+        .expect("its account");
+    agent::hand_in(&app, &its_own(opened.id), job.job, account())
+        .await
+        .unwrap();
+    model_works(&app).await;
+    let view = kelve_server::log::view(&app, handover).await.unwrap();
+    let found = decisions_of(&view);
+    let (server, tests) = (found[0].clone(), found[1].clone());
+    assert_eq!(expanded(&stand), 0);
+
+    // A correction on the log becomes a rule, with the correction as what
+    // it rests on and the decision as where it came from.
+    let words = "Test the button too, with a browser test.";
+    let _ = kelve_server::api::log::correct(
+        State(app.clone()),
+        Me,
+        UrlPath(tests.id),
+        Json(LogCorrectIn {
+            words: words.into(),
+        }),
+    )
+    .await
+    .unwrap();
+    model_works(&app).await;
+    assert_eq!(expanded(&stand), 1);
+    assert!(answers::waiting(&app).await.unwrap().is_empty());
+    let kept = rules(&app).await;
+    assert_eq!(kept.len(), 1);
+    let rule = &kept[0];
+    assert_eq!(rule.said, words);
+    assert_eq!(rule.origin.decision, Some(tests.id));
+    assert_eq!(rule.origin.handover, Some(handover));
+    assert_eq!(rule.about.did, tests.chose);
+    assert_eq!(rule.about.question, "", "a correction answers no question");
+    assert_eq!(rule.about.root, dir.display().to_string());
+    let mut conn = app.db.acquire().await.unwrap();
+    let inputs = kelve_store::persona::inputs_of(&mut conn, rule.id)
+        .await
+        .unwrap();
+    drop(conn);
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(inputs[0].said, words);
+    assert_eq!(inputs[0].decision, Some(tests.id));
+    let work: Value = serde_json::from_str(&inputs[0].work).unwrap();
+    assert_eq!(work["files"], json!(["src/export.rs"]));
+    assert!(
+        work["change"].as_str().unwrap().contains("column_0"),
+        "{work}"
+    );
+    assert_eq!(work["commands"], json!(["cargo build"]));
+    assert_eq!(work["tools"], json!(["Read", "Bash"]));
+    assert_eq!(work["notTaken"], json!(tests.over));
+
+    // An answer to a question does the same, with the question beside it.
+    let asked = kelve_server::log::questions(&app, handover).await.unwrap();
+    let question = asked.questions[0].clone();
+    assert_eq!(question.decision.id, server.id);
+    let answer = "Yes: the server, for anything paged.";
+    let _ = kelve_server::api::log::answer(
+        State(app.clone()),
+        Me,
+        Json(LogAnswerIn {
+            decision: server.id,
+            answer: answer.into(),
+        }),
+    )
+    .await
+    .unwrap();
+    model_works(&app).await;
+    assert_eq!(expanded(&stand), 2);
+    let kept = rules(&app).await;
+    assert_eq!(kept.len(), 2);
+    let rule = &kept[0];
+    assert_eq!(rule.said, answer);
+    assert_eq!(rule.origin.decision, Some(server.id));
+    assert_eq!(rule.about.did, server.chose);
+    assert!(
+        rule.about.question.ends_with('?'),
+        "{}",
+        rule.about.question
+    );
+
+    // Neither is passed on again: not by the job, nor the sweep.
+    assert_eq!(answers::expand_waiting(&app).await.unwrap(), 0);
+    answers::queue(&app).await.unwrap();
+    model_works(&app).await;
+    assert_eq!(expanded(&stand), 2);
+    assert_eq!(rules(&app).await.len(), 2);
+
+    // With no key, a correction waits as given; with a key again, it's
+    // written down.
+    model::change(
+        &app,
+        ModelIn {
+            key: Some(String::new()),
+            ..ModelIn::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!model::ready(&app).await);
+    let later = "Build it on the server only when the list is paged.";
+    let _ = kelve_server::api::log::correct(
+        State(app.clone()),
+        Me,
+        UrlPath(server.id),
+        Json(LogCorrectIn {
+            words: later.into(),
+        }),
+    )
+    .await
+    .unwrap();
+    common::jobs(&app).await;
+    assert_eq!(answers::expand_waiting(&app).await.unwrap(), 0);
+    let waiting = answers::waiting(&app).await.unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].answer, later);
+    assert_eq!(expanded(&stand), 2);
+    model::change(
+        &app,
+        ModelIn {
+            key: Some(KEY.into()),
+            ..ModelIn::default()
+        },
+    )
+    .await
+    .unwrap();
+    model_works(&app).await;
+    assert_eq!(expanded(&stand), 3);
+    assert!(answers::waiting(&app).await.unwrap().is_empty());
+    let kept = rules(&app).await;
+    assert_eq!(kept.len(), 3);
+    assert_eq!(kept[0].said, later);
 }

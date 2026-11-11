@@ -340,6 +340,15 @@ pub async fn waiting(conn: &mut Conn) -> Result<Vec<Answer>> {
     .await?)
 }
 
+/// Puts an answer back to wait, when what took it couldn't keep it.
+pub async fn give_back(conn: &mut Conn, id: i64) -> Result<()> {
+    sqlx::query("update decision_answers set taken_at = null where id = ?")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// Marks an answer as taken: whether it was waiting.
 pub async fn take(conn: &mut Conn, id: i64) -> Result<bool> {
     let done =
@@ -377,39 +386,21 @@ pub async fn earlier(conn: &mut Conn, not: i64, most: i64) -> Result<Vec<(String
     .await?)
 }
 
-/// The records a session was given, by id, with what each says, once the
-/// table they're kept in exists (`persona_given`, kept by what gives the
-/// agent records): nothing until then, and nothing when it can't be read.
+/// The records the sessions were given, by id, with what each says, in the
+/// order each was first given; a record given to more than one session,
+/// once.
 pub async fn given_records(conn: &mut Conn, sessions: &[String]) -> Result<Vec<(i64, String)>> {
-    let there: Option<String> = sqlx::query_scalar(
-        "select name from sqlite_master where type = 'table' and name = 'persona_given'",
-    )
-    .fetch_optional(&mut *conn)
-    .await?;
-    if there.is_none() || sessions.is_empty() {
-        return Ok(Vec::new());
-    }
     let mut out: Vec<(i64, String)> = Vec::new();
     for session in sessions {
-        // What a record says, where its table has it; its id alone where not.
-        let with_rule: std::result::Result<Vec<(i64, String)>, sqlx::Error> = sqlx::query_as(
-            "select distinct g.record, coalesce(r.rule, '') from persona_given g
-               left join persona_records r on r.id = g.record
-              where g.session = ? order by g.at",
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "select g.record, r.rule from persona_given g
+               join persona_records r on r.id = g.record
+              where g.session = ?
+              group by g.record order by min(g.at), min(g.rowid)",
         )
         .bind(session)
         .fetch_all(&mut *conn)
-        .await;
-        let rows = match with_rule {
-            Ok(rows) => rows,
-            Err(_) => sqlx::query_as::<_, (i64, String)>(
-                "select distinct record, '' from persona_given where session = ? order by at",
-            )
-            .bind(session)
-            .fetch_all(&mut *conn)
-            .await
-            .unwrap_or_default(),
-        };
+        .await?;
         for r in rows {
             if !out.iter().any(|(id, _)| *id == r.0) {
                 out.push(r);
@@ -517,12 +508,64 @@ mod tests {
         assert!(take(&mut conn, waiting[0].id).await.unwrap());
         assert!(!take(&mut conn, waiting[0].id).await.unwrap());
         assert!(self::waiting(&mut conn).await.unwrap().is_empty());
-        // No records table yet: nothing given.
+        // Taken and given back, it waits again.
+        give_back(&mut conn, waiting[0].id).await.unwrap();
+        assert_eq!(self::waiting(&mut conn).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_records_a_session_was_given_are_its_rules_in_the_order_given() {
+        use kelve_core::persona::Record;
+        let pool = store().await;
+        let mut conn = pool.acquire().await.unwrap();
         assert!(
             given_records(&mut conn, &["s".into()])
                 .await
                 .unwrap()
-                .is_empty()
+                .is_empty(),
+            "nothing given yet"
+        );
+        let persona = crate::persona::work(&mut conn).await.unwrap();
+        let rule = |rule: &str| Record {
+            said: "always cargo add".into(),
+            rule: rule.into(),
+            ..Record::default()
+        };
+        let add = crate::persona::keep(&mut conn, persona, &rule("Add a crate with `cargo add`."))
+            .await
+            .unwrap();
+        let ask =
+            crate::persona::keep(&mut conn, persona, &rule("Ask before adding a dependency."))
+                .await
+                .unwrap();
+        let other = crate::persona::keep(&mut conn, persona, &rule("Tests sit beside the code."))
+            .await
+            .unwrap();
+        crate::persona::give(&mut conn, "s", ask, "start", Some("/w"))
+            .await
+            .unwrap();
+        crate::persona::give(&mut conn, "s", add, "tool", None)
+            .await
+            .unwrap();
+        // Given again after a compaction, and to another session: once.
+        crate::persona::compacted(&mut conn, "s").await.unwrap();
+        crate::persona::give(&mut conn, "s", ask, "start", Some("/w"))
+            .await
+            .unwrap();
+        crate::persona::give(&mut conn, "t", add, "start", None)
+            .await
+            .unwrap();
+        crate::persona::give(&mut conn, "u", other, "start", None)
+            .await
+            .unwrap();
+        assert_eq!(
+            given_records(&mut conn, &["s".into(), "t".into()])
+                .await
+                .unwrap(),
+            vec![
+                (ask, "Ask before adding a dependency.".to_string()),
+                (add, "Add a crate with `cargo add`.".to_string()),
+            ]
         );
     }
 }

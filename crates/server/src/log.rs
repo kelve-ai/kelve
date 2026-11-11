@@ -381,6 +381,7 @@ pub async fn correct(app: &Shared, decision: i64, words: &str) -> ApiResult<LogD
         kelve_store::debriefs::choose(&mut conn, decision, "change", Some(&words), None).await?;
         store::correct(&mut conn, decision, &words).await?;
     }
+    crate::answers::queue(app).await?;
     app.publish(ServerEvent::Debriefs);
     let (row, all) = decision_of(app, decision).await?;
     Ok(decision_view(&row, &all))
@@ -401,6 +402,7 @@ pub async fn answer(app: &Shared, a: &LogAnswerIn) -> ApiResult<LogQuestions> {
         store::add(&mut conn, row.id, Some(&row.question), &words).await?;
         of_debrief_in(&mut conn, row.debrief).await?
     };
+    crate::answers::queue(app).await?;
     app.publish(ServerEvent::Debriefs);
     questions_of(app, &d, &h, &facts).await
 }

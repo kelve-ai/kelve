@@ -203,6 +203,7 @@ async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
         crate::v2jobs::QUESTION => crate::under_part::job(app, &job.payload).await,
         crate::v2jobs::DECISIONS => crate::decisions::job(app, &job.payload).await,
         crate::v2jobs::EXPAND => crate::expand::job(app, &job.payload).await,
+        crate::v2jobs::ANSWERS => crate::answers::job(app).await,
         other => {
             tracing::warn!(job = other, "a job of a kind kelve doesn't know; dropped");
             Ok(Then::Done)
@@ -251,5 +252,11 @@ async fn sweep(app: &Shared) -> Result<Then> {
     kelve_store::handovers::sweep_texts(&mut conn, kelve_store::now() - 30 * DAY).await?;
     // Which skills a session had: sessions end within a day or two.
     kelve_store::agent_loop::sweep_given(&mut conn, kelve_store::now() - 2 * DAY).await?;
+    drop(conn);
+    // The person's answers on decision logs, passed on to be written down
+    // as rules: any left when kelve stopped, or kept with no key.
+    if let Err(e) = crate::answers::expand_waiting(app).await {
+        tracing::warn!(error = ?e, "passing the person's answers on");
+    }
     Ok(Then::Again(Utc::now() + chrono::Duration::hours(1)))
 }

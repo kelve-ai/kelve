@@ -642,6 +642,10 @@ pub async fn change(app: &Shared, change: ModelIn) -> ApiResult<ModelView> {
     })
     .await?;
     app.model.wake.notify_one();
+    // Answers on the decision log that waited for a key go on now.
+    if change.key.as_deref().is_some_and(|k| !k.trim().is_empty()) {
+        crate::answers::queue(app).await?;
+    }
     app.publish(ServerEvent::Settings);
     view(app).await
 }

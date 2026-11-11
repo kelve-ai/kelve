@@ -18,6 +18,7 @@
 //! | [`QUESTION`] | the part's question's id, payload `{question}` | `under_part`: asks `question`, keeps the draft |
 //! | [`DECISIONS`] | `v2.decisions:<debrief id>`, payload `{debrief, handover}` | `decisions`: asks the agent's `account`, then kelve's own model's `decisions` and `questions_from_log`, and keeps the log |
 //! | [`EXPAND`] | the answer's input id, payload `{input}` | `expand`: asks `expand` of kelve's own model, keeps the rules |
+//! | [`ANSWERS`] | `v2.answers:waiting`, kept as the person corrects a decision on its log or answers a question about one | `answers`: passes each answer waiting on to `expand`, once; the sweep does it too |
 
 use crate::pipeline;
 use crate::state::Shared;
@@ -43,6 +44,9 @@ pub const QUESTION: &str = "v2.question";
 pub const DECISIONS: &str = "v2.decisions";
 /// Ask kelve's own model to write the person's answer down as rules.
 pub const EXPAND: &str = "v2.expand";
+/// Pass the person's answers on the decision log on to be written down as
+/// rules.
+pub const ANSWERS: &str = "v2.answers";
 
 /// Queues `kind` for `key` now, with `payload`. The same kind and key queued
 /// again replaces the payload instead of adding a second job. Keys are kept
