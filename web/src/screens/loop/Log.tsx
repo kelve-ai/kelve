@@ -440,23 +440,6 @@ export function QuestionsScreen({ handover, example }: { handover: number; examp
     }
     return false
   })
-  // L and S alone, before anything's written: the answer's line is where you'd write, and these aren't its first letters.
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || text !== '' || kept !== null) return
-      if (!(e.target instanceof HTMLTextAreaElement)) return
-      if (e.key === 'l') {
-        e.preventDefault()
-        inLog()
-      } else if (e.key === 's') {
-        e.preventDefault()
-        skip()
-      }
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  })
-
   if (!list) {
     if (loaded.error) return <div className="s"><p className="s-quiet" role="alert">{loaded.error}</p></div>
     return <div className="s" aria-busy="true" />

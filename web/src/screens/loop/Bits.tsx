@@ -2,6 +2,7 @@
 // and writing in the page, as the words will be kept (boards Language, LogA).
 
 import { Fragment, forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { NOT_A_LOGIN } from '../../ui/kit'
 
 /** Text with `code` in it: the code as code, never its backticks. */
 export function Coded({ text }: { text: string }) {
@@ -52,6 +53,7 @@ export const Write = forwardRef<HTMLTextAreaElement, {
       aria-label={label}
       spellCheck
       onChange={(e) => onChange(e.target.value)}
+      {...NOT_A_LOGIN}
     />
   )
 })
