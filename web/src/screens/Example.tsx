@@ -10,8 +10,6 @@
 import { useEffect, useState } from 'react'
 import { answerFromExample, type Fixture } from '../api/client'
 import type { Settings, UpdateView } from '../api/types'
-import { hostedAnswers } from '../example/hosted'
-import { skillsExample } from '../example/skills'
 import { Loading } from '../Loader'
 import { hrefOf, routeOf } from '../routes'
 import { Kit } from './Kit'
@@ -51,15 +49,11 @@ export function Example() {
       const drawn = fixture.answers['/api/settings'] as Settings | undefined
       if (drawn) Object.assign(document.documentElement.dataset, { code: drawn.codeSize, text: drawn.textSize, highlighting: drawn.highlighting })
       const as = new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')
-      // kelve.ai: Sam signed in, with a page and scores on it.
-      Object.assign(fixture.answers, hostedAnswers(as))
       // kelve is up to date; with `as=update`, a newer one is out.
       const update: UpdateView = as === 'update'
         ? { version: '0.2.1', newer: { version: '0.3.0', line: 'Your agent can update kelve for you, once you say yes.' } }
         : { version: '0.2.1', newer: null }
       fixture.answers['/api/update'] = update
-      // Your skills.
-      Object.assign(fixture.answers, skillsExample(as))
       answerFromExample(fixture)
       setF(fixture)
     })

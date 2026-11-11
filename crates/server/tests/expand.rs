@@ -90,7 +90,7 @@ async fn kelve() -> K {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, r).await });
-    let app = common::kelve_with(None, |c| c.endpoints.model = Some(url)).await;
+    let app = common::kelve_with(|c| c.endpoints.model = Some(url)).await;
     model::change(
         &app,
         ModelIn {
@@ -754,12 +754,11 @@ async fn the_routes_are_the_persons_alone() {
 
 #[test]
 fn every_kind_of_job_is_the_agents_or_kelves_own_model_never_both() {
-    use kelve_core::instructions::{FOR_AGENTS, NAMES, OWN_NAMES};
-    for name in NAMES.into_iter().chain(OWN_NAMES) {
-        let agents = FOR_AGENTS.contains(&name);
-        let own = model::OWN.contains(&name);
-        assert!(agents != own, "{name}");
+    use kelve_core::instructions::{ACCOUNT, OWN_NAMES};
+    for name in OWN_NAMES {
+        assert!(model::OWN.contains(&name), "{name}");
     }
+    assert!(!model::OWN.contains(&ACCOUNT), "the agent's own");
     assert!(model::OWN.contains(&kelve_core::instructions::EXPAND));
     assert!(model::OWN.contains(&kelve_core::instructions::DECISIONS));
     assert!(model::OWN.contains(&kelve_core::instructions::QUESTIONS_FROM_LOG));

@@ -33,18 +33,17 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all --all-features --locked
       # New type files count too, so this asks git status rather than git diff.
-      - name: The web app's types and characters, and the hosted service's API document, match the code
+      - name: The web app's types match the code
         run: |
-          git status --porcelain web/src/api/gen web/src/ui/gen docs/hosted-api.json
-          test -z "$(git status --porcelain web/src/api/gen web/src/ui/gen docs/hosted-api.json)"
-      # kelve and the stand-in hosted service, built by the tests, for the
-      # end-to-end job, so the workspace is built once.
+          git status --porcelain web/src/api/gen
+          test -z "$(git status --porcelain web/src/api/gen)"
+      # kelve, built by the tests, for the end-to-end job, so the workspace is
+      # built once.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries
           path: |
             target/debug/kelve
-            target/debug/kelve-graph-stand-in
           retention-days: 1
           if-no-files-found: error
 
@@ -107,7 +106,7 @@ jobs:
   # kelve as people use it, in a browser, against the kelve the Rust job
   # built from this checkout (a debug build reads web/dist from the checkout,
   # so the web app is built here), with a stand-in for the person's agent,
-  # the stand-in hosted service, and a fresh store: web/e2e.
+  # a stand-in for kelve's model, and a fresh store: web/e2e.
   e2e:
     name: End to end
     runs-on: ubuntu-latest
@@ -124,12 +123,12 @@ jobs:
         working-directory: web
       # The Rust job's binaries, from this run: `gh` fetches an artifact of
       # the run it's in, with the run's own token.
-      - name: kelve and the stand-in hosted service, from the Rust job
+      - name: kelve, from the Rust job
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download ${{ github.run_id }} --name binaries --dir target/debug
-          chmod +x target/debug/kelve target/debug/kelve-graph-stand-in
+          chmod +x target/debug/kelve
       - run: bunx playwright install --with-deps chromium webkit
         working-directory: web
       - run: bun run e2e
@@ -143,7 +142,6 @@ jobs:
             web/test-results
             web/playwright-report
             web/e2e/.server.log
-            web/e2e/.graph.log
           retention-days: 7
 
   # How kelve looks: every state of every screen, drawn from the example,

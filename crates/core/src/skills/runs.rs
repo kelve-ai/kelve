@@ -224,32 +224,6 @@ pub fn gives_at(pushed: &Pushed, what: &str, file: Option<&str>) -> bool {
     }
 }
 
-/// The skill `text` holding only the part with this heading, as the skill
-/// has it: its front matter, its title, the part's section and the part.
-pub fn only_part(text: &str, heading: &str) -> Option<String> {
-    let parsed = Skill::parse(text);
-    let part = parsed.part(heading)?;
-    let front = match (parsed.name(), parsed.description()) {
-        (Some(n), Some(d)) => format!(
-            "---\nname: {}\ndescription: {}\n---\n\n",
-            crate::md::quote(&n),
-            crate::md::quote(d.trim())
-        ),
-        _ => String::new(),
-    };
-    let title = parsed
-        .title()
-        .map(|t| format!("# {t}\n\n"))
-        .unwrap_or_default();
-    let under = part
-        .section
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| format!("## {s}\n\n"))
-        .unwrap_or_default();
-    Some(format!("{front}{title}{under}{}\n", part.markdown))
-}
-
 /// The file in a run's folder holding the Claude Code token kelve keeps
 /// sealed for check runs in a temporary home, when it keeps one: read into
 /// the run's environment by its command, and gone with the folder.
@@ -620,7 +594,7 @@ pub fn model_name(id: &str) -> String {
         .iter()
         .flat_map(|r| r.models.iter())
         .find(|(m, _)| *m == id)
-        .map_or_else(|| crate::hosted::model_said(id), |(_, n)| (*n).to_string())
+        .map_or_else(|| model_said(id), |(_, n)| (*n).to_string())
 }
 
 /// What a verdict says of what it was checked with, quietly: the agent,
@@ -1012,31 +986,6 @@ pub fn script(r: &Recipe, place: &Place, apart: bool, setting: &Setting) -> Stri
     )
 }
 
-/// The script in a judge's folder: a fresh session of the person's agent,
-/// in an empty folder, that only reads, inside its sandbox where it takes
-/// one for reading (Claude Code's judge has only its Read tool), reading the
-/// question and answering in a word.
-pub fn judge_script(r: &Recipe, place: &Place, model: Option<&str>) -> String {
-    let setting = Setting {
-        model: model.map(str::to_string),
-        ..Setting::default()
-    };
-    format!(
-        "#!/bin/sh\n# kelve's blind judge {}: a fresh session of {}, that only reads. Written and started by kelve.\n{}",
-        place.run,
-        r.agent.shown(),
-        command(
-            r,
-            place,
-            &place.prompt(),
-            &place.answer(),
-            true,
-            false,
-            &setting
-        )
-    )
-}
-
 /// The files kelve writes for a run beside its copy, each with its text:
 /// the agent's settings for the run, where it takes them as a file.
 pub fn files(r: &Recipe, place: &Place, setting: &Setting) -> Vec<(String, String)> {
@@ -1301,16 +1250,6 @@ pub fn read_transcript(text: &str, skill: &str) -> Transcript {
     t
 }
 
-/// Whether a model's ID is one a run can be told, and kelve keeps: short,
-/// and of the letters, digits and marks model IDs are written in.
-pub fn model_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 100
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._-:/[]".contains(c))
-}
-
 /// Whether what an agent reported as its model is something to keep and
 /// show: a short line of plain text.
 fn reported(model: &str) -> bool {
@@ -1361,6 +1300,47 @@ pub fn broke(guards: &Value) -> bool {
         .any(|k| guards.get(*k).and_then(Value::as_str) == Some("failed"))
 }
 
+/// A model as people name it, from the ID an agent gives: `claude-opus-5-5`
+/// is "Opus 5.5", `claude-sonnet-4-5-20250929` "Sonnet 4.5", `opus[1m]`
+/// "Opus", `gpt-5.5` "GPT-5.5", `gemini-2.5-pro` "Gemini 2.5 Pro". One it
+/// can't read is said as it was given.
+pub fn model_said(id: &str) -> String {
+    let id = id.trim();
+    let bare = id.split('[').next().unwrap_or_default().trim();
+    let lower = bare.to_lowercase();
+    if let Some(rest) = lower.strip_prefix("gpt-") {
+        return format!("GPT-{rest}");
+    }
+    let words: Vec<&str> = lower
+        .split(['-', '_', ' '])
+        .filter(|w| !w.is_empty() && *w != "claude")
+        // A date the release carries: 20250929.
+        .filter(|w| !(w.len() == 8 && w.chars().all(|c| c.is_ascii_digit())))
+        .collect();
+    let family = ["opus", "sonnet", "haiku", "fable", "gemini"];
+    let Some(first) = words.first().filter(|w| family.contains(w)) else {
+        return id.to_string();
+    };
+    let mut out = vec![capitalised(first)];
+    let numbers: Vec<&str> = words[1..]
+        .iter()
+        .copied()
+        .take_while(|w| w.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        .collect();
+    if !numbers.is_empty() {
+        out.push(numbers.join("."));
+    }
+    out.extend(words[1 + numbers.len()..].iter().map(|w| capitalised(w)));
+    out.join(" ")
+}
+
+fn capitalised(w: &str) -> String {
+    let mut c = w.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1379,173 +1359,6 @@ mod tests {
             recipe(Agent::Copilot).unwrap().project,
             Some(".github/skills")
         );
-    }
-
-    fn rust_setting() -> Setting {
-        Setting {
-            commands: vec!["cargo check".into(), "cargo test".into()],
-            caches: vec![Cache::Cargo],
-            cache: Some("/k/runs/b-1/cache".into()),
-            warm: vec!["target".into()],
-            model: Some("claude-sonnet-5-5".into()),
-        }
-    }
-
-    #[test]
-    fn a_spec_runs_the_persons_own_agent_in_its_sandbox_in_its_copy_and_names_no_arm() {
-        let place = Place::new("/k/runs", "r-ab12cd");
-        let claude = recipe(Agent::Claude).unwrap();
-        let setting = rust_setting();
-        let spec = spec(&claude, &place, "8fff36a", None, &setting);
-        // kelve starts the run's own script.
-        assert_eq!(spec["command"], "/k/runs/r-ab12cd/run.sh");
-        let script = script(&claude, &place, false, &setting);
-        // Their own home, sign-in and settings, inside Claude Code's sandbox
-        // as kelve sets it for this run alone, with caches of its own.
-        assert_eq!(
-            script,
-            "#!/bin/sh\n# kelve's check run r-ab12cd: Claude Code, inside Claude Code’s sandbox. Written and started by kelve.\ncd '/k/runs/r-ab12cd/work' && git init -q && printf '%s\\n' '/target' >> .git/info/exclude && git add -A && git -c core.hooksPath=/dev/null -c user.name=kelve -c user.email=check@kelve.invalid -c commit.gpgsign=false commit -qm start > /dev/null 2>&1 || exit 1\ncd '/k/runs/r-ab12cd/work' || exit 1\nmkdir -p '/k/runs/r-ab12cd/tmp'\nexport TMPDIR='/k/runs/r-ab12cd/tmp'\nexport CARGO_HOME='/k/runs/b-1/cache/cargo'\nenv -u CLAUDECODE KELVE_CHECK_RUN='/k/runs/r-ab12cd' CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude '--model=claude-sonnet-5-5' -p \"$(cat '/k/runs/r-ab12cd/request.md')\" --output-format stream-json --verbose --settings '/k/runs/r-ab12cd/sandbox.json' --permission-mode acceptEdits --permission-prompts none --allowedTools Read,Edit,Write,Glob,Grep,Skill --disallowedTools WebFetch,WebSearch --max-turns 80 > '/k/runs/r-ab12cd/transcript.jsonl' 2> '/k/runs/r-ab12cd/stderr.txt'\n"
-        );
-        // Bash is never allowed outright: only inside the sandbox.
-        assert!(!script.contains("Bash,"));
-        let files = files(&claude, &place, &setting);
-        assert_eq!(files[0].0, "/k/runs/r-ab12cd/sandbox.json");
-        let settings: Value = serde_json::from_str(&files[0].1).unwrap();
-        assert_eq!(settings["sandbox"]["enabled"], true);
-        assert_eq!(
-            settings["sandbox"]["filesystem"]["allowWrite"],
-            json!(["/k/runs/b-1/cache", "/k/runs/r-ab12cd/tmp"])
-        );
-        assert_eq!(spec["sandbox"]["by"], "Claude Code’s sandbox");
-        assert_eq!(spec["sandbox"]["network"][0], "crates.io");
-        assert_eq!(spec["sandbox"]["commands"], "any, inside the sandbox");
-        assert_eq!(spec["isolation"]["agent"], "yours");
-        assert_eq!(spec["warm"], json!(["target"]));
-        assert_eq!(spec["model"], "claude-sonnet-5-5");
-        assert!(spec.get("home").is_none());
-        let setup = spec["setup"][0].as_str().unwrap();
-        assert!(setup.contains(
-            "git init -q && printf '%s\\n' '/target' >> .git/info/exclude && git add -A"
-        ));
-        let text = format!("{spec}{script}");
-        for never in ["security", "keychain", "credentials", "auth.json", " HOME="] {
-            assert!(!text.contains(never), "{never}");
-        }
-        for arm in ["with", "without", "part"] {
-            assert!(!text.contains(&format!("\"{arm}\"")), "{arm}");
-        }
-        assert_eq!(confined_note(&claude), None);
-
-        // Every agent's run is its own command, in the copy, as it is,
-        // inside its sandbox, or held to the project's build and tests.
-        for name in agents() {
-            let r = recipe(Agent::parse(name).unwrap()).unwrap();
-            let c = super::script(&r, &place, false, &setting);
-            assert!(
-                c.contains("\ncd '/k/runs/r-ab12cd/work' || exit 1\n"),
-                "{c}"
-            );
-            assert!(c.contains(&format!(" {} ", r.bin)), "{c}");
-            // Told its model, by the agent's own flag, before anything else
-            // it's given; and told none when it's the agent's own.
-            assert_eq!(c.matches(" '--model=claude-sonnet-5-5' ").count(), 1, "{c}");
-            let own = Setting {
-                model: None,
-                ..setting.clone()
-            };
-            assert!(!super::script(&r, &place, false, &own).contains("--model"));
-            let judge = judge_script(&r, &place, Some("claude-sonnet-5-5"));
-            assert_eq!(judge.matches(" '--model=claude-sonnet-5-5' ").count(), 1);
-            assert!(!judge_script(&r, &place, None).contains("--model"));
-            assert!(!c.contains(" HOME="), "{c}");
-            assert!(!c.contains("--allow-all-tools"), "{c}");
-            assert!(!c.contains("dangerously"), "{c}");
-            for off in [
-                "--no-rules",
-                "--no-extensions",
-                "--disable-builtin-mcps",
-                "--strict-mcp-config",
-            ] {
-                assert!(!c.contains(off), "{off} in {c}");
-            }
-            let s = super::spec(&r, &place, "8fff36a", None, &setting);
-            assert_eq!(s["command"], "/k/runs/r-ab12cd/run.sh");
-            assert!(s["sandbox"]["by"].is_string(), "{name}");
-            // Its own caches only where its sandbox can let it write them.
-            assert_eq!(c.contains("export CARGO_HOME="), r.own_caches, "{name}");
-        }
-        let flags = |a: Agent| super::script(&recipe(a).unwrap(), &place, false, &setting);
-        assert!(flags(Agent::Codex).contains(
-            "codex exec '--model=claude-sonnet-5-5' --json --sandbox workspace-write --add-dir '/k/runs/b-1/cache' -c sandbox_workspace_write.network_access=true"
-        ));
-        assert!(flags(Agent::Gemini).contains("gemini '--model=claude-sonnet-5-5' --sandbox -p "));
-        assert!(flags(Agent::Qwen).contains("qwen '--model=claude-sonnet-5-5' --sandbox -p "));
-        assert!(flags(Agent::Copilot).contains(
-            "--sandbox --no-ask-user --output-format json --allow-tool 'write, shell(cargo check), shell(cargo test)'"
-        ));
-        assert!(
-            flags(Agent::Droid).contains(
-                "droid exec '--model=claude-sonnet-5-5' --auto medium --settings '/k/runs/r-ab12cd/sandbox.json'"
-            )
-        );
-        assert!(flags(Agent::Cursor).contains("--sandbox enabled"));
-        // Cursor's sandbox and Augment's allow-list go in the copy, the
-        // same in both runs.
-        let cursor = in_copy(&recipe(Agent::Cursor).unwrap(), &place, &setting);
-        assert_eq!(cursor[0].0, ".cursor/sandbox.json");
-        let augment = recipe(Agent::Augment).unwrap();
-        let rules = in_copy(&augment, &place, &setting);
-        assert_eq!(rules[0].0, ".augment/settings.local.json");
-        assert!(rules[0].1.contains("^(cargo check|cargo test)(\\\\s|$)"));
-        let s = super::spec(&augment, &place, "8fff36a", None, &setting);
-        assert_eq!(s["sandbox"]["by"], "an allow-list");
-        assert_eq!(
-            s["sandbox"]["commands"],
-            json!(["cargo check", "cargo test"])
-        );
-        assert_eq!(
-            confined_note(&augment).as_deref(),
-            Some(
-                "Its runs could run only the project’s own build and tests: Augment has no sandbox."
-            )
-        );
-
-        // Apart, in a temporary home, said plainly, with what it signs in
-        // with, and the token kelve keeps for Claude Code when there's one.
-        let apart = super::spec(&claude, &place, "8fff36a", Some("Its own copy."), &setting);
-        let command = super::script(&claude, &place, true, &setting);
-        assert!(command.contains(
-            "\nif [ -s '/k/runs/r-ab12cd/sign-in' ]; then export CLAUDE_CODE_OAUTH_TOKEN="
-        ));
-        assert!(command.contains("HOME='/k/runs/r-ab12cd/home'"));
-        assert!(command.contains("CLAUDE_CONFIG_DIR='/k/runs/r-ab12cd/home'/.claude"));
-        assert_eq!(apart["home"], "/k/runs/r-ab12cd/home");
-        assert_eq!(apart["isolation"]["agent"], "a temporary home");
-        assert_eq!(apart["isolation"]["why"], "Its own copy.");
-        assert_eq!(
-            apart["isolation"]["signIn"],
-            json!(["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"])
-        );
-        assert!(!apart.to_string().contains("security"));
-        // A judge is a fresh session of the person's own agent, that only
-        // reads, in an empty folder, inside its sandbox where it takes one.
-        let j = judge_script(&claude, &place, None);
-        assert!(j.contains("claude -p \"$(cat '/k/runs/r-ab12cd/prompt.md')\""));
-        assert!(j.contains("--tools Read"));
-        assert!(j.contains("> '/k/runs/r-ab12cd/answer.txt'"));
-        assert!(!j.contains("HOME=") && !j.contains("TMPDIR"));
-        for a in [Agent::Gemini, Agent::Qwen, Agent::Copilot, Agent::Cursor] {
-            assert!(
-                judge_script(&recipe(a).unwrap(), &place, None).contains(" --sandbox"),
-                "{a:?}"
-            );
-        }
-        assert!(
-            judge_script(&recipe(Agent::Codex).unwrap(), &place, None)
-                .contains("--sandbox read-only")
-        );
-        // A path with a quote in it stays one argument.
-        assert_eq!(quote("/a'b"), "'/a'\\''b'");
     }
 
     #[test]
@@ -1621,72 +1434,6 @@ mod tests {
             part_name("rust", "“Errors” are one enum!"),
             "rust-errors-are-one-enum"
         );
-    }
-
-    #[test]
-    fn a_transcript_says_whether_the_skill_loaded_its_tokens_and_its_commands() {
-        let claude = r#"{"type":"system","subtype":"init","tools":["Bash","Skill"]}
-{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"rust"}}]}}
-{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cargo test"}}],"usage":{"input_tokens":5,"output_tokens":5}}}
-not json
-{"type":"result","usage":{"input_tokens":1200,"output_tokens":300}}"#;
-        let t = read_transcript(claude, "rust");
-        assert_eq!(t.loaded, Some(true));
-        assert_eq!(t.tokens, Some(1500));
-        assert_eq!(t.commands, ["cargo test"]);
-        assert_eq!(read_transcript(claude, "python").loaded, Some(false));
-
-        // Codex: the skill read as a file, tokens turn by turn.
-        let codex = r#"{"type":"item.completed","item":{"type":"command_execution","command":"cat /h/.agents/skills/rust/SKILL.md"}}
-{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":20}}
-{"type":"turn.completed","usage":{"input_tokens":50,"output_tokens":10}}"#;
-        let t = read_transcript(codex, "rust");
-        assert_eq!(t.loaded, Some(true));
-        assert_eq!(t.tokens, Some(180));
-        // Gemini's activate_skill.
-        let gemini =
-            r#"{"type":"tool_use","tool_name":"activate_skill","parameters":{"name":"rust"}}"#;
-        assert_eq!(read_transcript(gemini, "rust").loaded, Some(true));
-        // Nothing to read says nothing.
-        assert_eq!(read_transcript("", "rust"), Transcript::default());
-        // The model a run used, as its agent reports it, of any family.
-        assert_eq!(read_transcript(claude, "rust").model, None);
-        let init = r#"{"type":"system","subtype":"init","model":"claude-fable-5-2","tools":[]}
-{"type":"assistant","message":{"model":"claude-other","content":[]}}"#;
-        assert_eq!(
-            read_transcript(init, "rust").model.as_deref(),
-            Some("claude-fable-5-2")
-        );
-        // Qwen Code's first event, Gemini CLI's, and Cursor's, which says it
-        // as people name it; Codex reports none.
-        let qwen = r#"{"type":"system","subtype":"session_start","model":"qwen3-coder-plus"}"#;
-        assert_eq!(
-            read_transcript(qwen, "rust").model.as_deref(),
-            Some("qwen3-coder-plus")
-        );
-        let gemini = r#"{"type":"init","session_id":"s","model":"gemini-3.5-flash"}"#;
-        assert_eq!(
-            read_transcript(gemini, "rust").model.as_deref(),
-            Some("gemini-3.5-flash")
-        );
-        let cursor = r#"{"type":"system","subtype":"init","model":"GPT-5.6 Sol"}"#;
-        assert_eq!(
-            read_transcript(cursor, "rust").model.as_deref(),
-            Some("GPT-5.6 Sol")
-        );
-        assert_eq!(read_transcript(codex, "rust").model, None);
-        // Said as people name it, whatever the family.
-        assert_eq!(model_name("gpt-5.5"), "GPT-5.5");
-        assert_eq!(model_name("gpt-6.1-sol"), "GPT-6.1 Sol");
-        assert_eq!(model_name("flash"), "Gemini Flash");
-        assert_eq!(model_name("GPT-5.6 Sol"), "GPT-5.6 Sol");
-        assert_eq!(model_name("qwen3-coder-plus"), "qwen3-coder-plus");
-        assert!(model_id("gpt-6.1-sol") && !model_id("not a model; rm -rf"));
-        // A run that couldn't sign in says so.
-        let out =
-            r#"{"type":"result","is_error":true,"result":"Invalid API key · Please run /login"}"#;
-        assert!(read_transcript(out, "rust").signed_out);
-        assert!(!read_transcript(claude, "rust").signed_out);
     }
 
     #[test]
@@ -1827,51 +1574,5 @@ not json
         assert!(broke(&json!({ "build": "passed", "tests": "failed" })));
         assert!(!broke(&json!({ "build": "passed", "tests": "none" })));
         assert!(!broke(&Value::Null));
-    }
-
-    #[test]
-    fn kelves_hook_gives_a_runs_part_where_it_can_and_at_a_sessions_moments() {
-        let on = |a| pushes(&recipe(a).unwrap(), Os::MacOs);
-        assert!(on(Agent::Claude) && on(Agent::Codex) && on(Agent::Gemini) && on(Agent::Qwen));
-        for a in [Agent::Copilot, Agent::Droid, Agent::Augment, Agent::Cursor] {
-            assert!(!on(a), "{}", a.name());
-        }
-        // Gemini CLI's and Qwen Code's sandbox is a container off macOS.
-        assert!(!pushes(&recipe(Agent::Gemini).unwrap(), Os::Linux));
-        assert!(pushes(&recipe(Agent::Codex).unwrap(), Os::Linux));
-        let kind = Pushed {
-            kind: Some("rust".into()),
-            text: "x".into(),
-            records: None,
-        };
-        assert!(!gives_at(&kind, "prompt", None));
-        assert!(!gives_at(&kind, "read", Some("README.md")));
-        assert!(gives_at(&kind, "read", Some("src/lib.rs")));
-        assert!(gives_at(&kind, "edit", Some("src/main.rs")));
-        let start = Pushed {
-            kind: None,
-            text: "x".into(),
-            records: None,
-        };
-        assert!(gives_at(&start, "prompt", None) && gives_at(&start, "read", Some("a.md")));
-        assert!(!gives_at(&start, "ran", None));
-        // The part alone, under its skill's title and section.
-        let only = only_part(RUST, "Walking directories").unwrap();
-        assert!(only.starts_with("---\nname: rust\n"), "{only}");
-        assert!(
-            only.contains("# Rust\n\n## How you like it\n\n### Walking directories"),
-            "{only}"
-        );
-        assert!(!only.contains("Never unwrap"));
-        assert_eq!(only_part(RUST, "Nothing like it"), None);
-        assert_eq!(Route::of(None), Route::Folder);
-        assert_eq!(Route::of(Some(Route::Hook.name())), Route::Hook);
-        // A judge isn't a run kelve's hook knows.
-        let judge = judge_script(
-            &recipe(Agent::Claude).unwrap(),
-            &Place::new("/k", "r-1"),
-            None,
-        );
-        assert!(!judge.contains(RUN_VAR));
     }
 }

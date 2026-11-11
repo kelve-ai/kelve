@@ -7,7 +7,7 @@
 
 import { type ReactNode, useEffect } from 'react'
 import { hrefOf, type Place } from './routes'
-import { ThemeSwitch } from './Top'
+import { ThemeSwitch, Unanswered } from './Top'
 import { useScreenKeys } from './ui/keys'
 
 export function Header({ here, example }: {
@@ -36,6 +36,7 @@ export function Header({ here, example }: {
         </a>
         <ThemeSwitch />
       </div>
+      <Unanswered />
     </header>
   )
 }
@@ -76,6 +77,7 @@ export function Corner({ example, back, children }: { example?: boolean; back?: 
     <div className="fx">
       <a href={to}>{back?.label ?? 'Home'}</a>
       <kbd aria-hidden="true">Esc</kbd>
+      <Unanswered />
       {children}
     </div>
   )

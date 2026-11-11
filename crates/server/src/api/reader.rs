@@ -14,18 +14,6 @@ use crate::error::{ApiError, ApiResult};
 use crate::reader::{self, Open};
 use crate::state::Shared;
 
-/// Shows the person what was handed over, in a new browser tab, which
-/// brings their browser to the front, so they see it at once; a tab they
-/// have open on something else, perhaps another agent's work, stays where
-/// it is (Nathan, 29 October). Work handed over doesn't come here if a tab's
-/// open: that tab goes to it (`App::show_in_tab`; Nathan, 5 November). It's
-/// signed in by a one-time link that goes to the person, never to whoever
-/// asked. Whether they see it.
-pub async fn show(app: &Shared, id: i64) -> ApiResult<bool> {
-    let link = crate::auth::link_to(app, Some(id)).await?;
-    Ok(app.hand_off(&link))
-}
-
 /// Opens a change in the repository a path is in, by its words:
 /// `uncommitted`, `against main`, `since main` or `commit 3f2a9c1`. Its id.
 pub async fn open_at(app: &Shared, path: &str, change: &str) -> ApiResult<i64> {
@@ -76,7 +64,6 @@ pub async fn open_at(app: &Shared, path: &str, change: &str) -> ApiResult<i64> {
     app.publish(ServerEvent::Opened);
     app.publish(ServerEvent::Asks);
     tracing::info!("opened a change");
-    crate::counts::count(app, "opened.change").await;
     Ok(id)
 }
 

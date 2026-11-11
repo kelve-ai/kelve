@@ -1,39 +1,14 @@
-// The tests' stand-in for the person's own agent: it says hello, takes
-// kelve's jobs and hands in answers, through the same calls `kelve mcp`
-// makes, with the command line's secret. It answers from what's in each
-// job, the way the browser tests need: not well, but always, and at once.
+// The tests' stand-in for the person's own agent: it says hello, hands work
+// over, and writes its account, through the same calls `kelve mcp` makes,
+// with the command line's secret: not well, but always, and at once.
 
-import * as loop from '../../dev/example/loop'
+import { answer as accountOf } from '../../dev/example/agent'
 
 export type Job = { job: number; kind: string; about: string; material: Record<string, unknown>; waiting: number }
 
-/** How the stand-in agent answers a job. */
+/** How the stand-in agent answers a job: its account, the one job it has. */
 export function answer(job: Job): unknown {
-  switch (job.kind) {
-    case 'debrief': return loop.debrief(job)
-    case 'research': return loop.research(job)
-    case 'explain': return loop.explain(job)
-    case 'learn': return loop.learn(job)
-    case 'signal': return loop.signal(job)
-    case 'draw': return loop.draw(job)
-    case 'question': return loop.question(job)
-    case 'account': return account()
-    default: throw new Error(`a job the stand-in agent doesn't know: ${job.kind}`)
-  }
-}
-
-/**
- * The agent's account of work it handed over, asked for as it hands it
- * over, while kelve's own model finds the rest: canned, in its shape.
- */
-function account(): unknown {
-  return {
-    decisions: [
-      { chose: 'Built it on the server', over: ['Built it in the browser'], why: 'The list is paged.', kind: 'approach' },
-      { chose: 'Tested it in Rust, and not in the browser', over: ['A browser test'], why: 'The button is only a link.', kind: 'check' },
-    ],
-    checks: 'I ran `cargo test`.',
-  }
+  return accountOf(job)
 }
 
 export type Agent = {

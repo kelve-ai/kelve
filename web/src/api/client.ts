@@ -49,8 +49,6 @@ export function answerFromExample(f: Fixture) {
   example = f
 }
 
-export const inExample = () => example !== null
-
 /** A call, answered from the example. */
 function fromExample<T>(f: Fixture, path: string, init?: RequestInit): Promise<T> {
   if (init?.method && init.method !== 'GET') return Promise.reject(new ApiError('The example can’t be changed. Open your own work to do that.', 400))

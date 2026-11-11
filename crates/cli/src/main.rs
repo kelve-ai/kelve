@@ -106,11 +106,6 @@ enum Command {
         /// The event, as the agent names it.
         #[arg(long)]
         on: Option<String>,
-        /// For a verified run: give the skills in this folder, one folder
-        /// each with its SKILL.md, as your own sessions get them, without
-        /// kelve running or the network.
-        #[arg(long, value_name = "SKILLS")]
-        bench: Option<std::path::PathBuf>,
     },
     /// Set kelve up: connect your agent, add its hook, and let kelve start it for comparisons
     ///
@@ -251,9 +246,7 @@ async fn main() -> std::process::ExitCode {
         Command::Hook {
             what: HookCommand::Remove { agent },
         } => hook::hook(false, &agent).await,
-        Command::Moment { agent, on, bench } => {
-            moment::run(agent.as_deref(), on.as_deref(), bench.as_deref()).await
-        }
+        Command::Moment { agent, on } => moment::run(agent.as_deref(), on.as_deref()).await,
         Command::Update => update::update().await,
         Command::Status => status::status().await,
         Command::Stop => open::stop().await,

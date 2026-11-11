@@ -2,70 +2,6 @@
 //! colour it and the export can mark it. kelve says, from what it quotes:
 //! a file's name, a shell command. A model never does.
 
-/// What a person or an agent wrote in words: quoted as prose.
-pub const PROSE: &str = "prose";
-
-/// The languages kelve colours, by the names the web app's highlighters know.
-pub const LANGUAGES: [&str; 57] = [
-    "bash",
-    "c",
-    "clojure",
-    "cmake",
-    "coffeescript",
-    "cpp",
-    "crystal",
-    "csharp",
-    "css",
-    "d",
-    "dart",
-    "diff",
-    "dockerfile",
-    "elm",
-    "erlang",
-    "fortran",
-    "fsharp",
-    "gherkin",
-    "go",
-    "groovy",
-    "haskell",
-    "hcl",
-    "ini",
-    "java",
-    "javascript",
-    "json",
-    "julia",
-    "kotlin",
-    "lisp",
-    "livescript",
-    "lua",
-    "markdown",
-    "objectivec",
-    "ocaml",
-    "pascal",
-    "perl",
-    "php",
-    "powershell",
-    "properties",
-    "protobuf",
-    "python",
-    "r",
-    "ruby",
-    "rust",
-    "scala",
-    "scheme",
-    "sql",
-    "stylus",
-    "swift",
-    "tcl",
-    "terraform",
-    "typescript",
-    "vbnet",
-    "verilog",
-    "vhdl",
-    "xml",
-    "yaml",
-];
-
 /// The language of a file, from its name or path: `src/main.rs` is Rust,
 /// `Dockerfile` is a Dockerfile. None when kelve can't tell.
 pub fn language(path: &str) -> Option<&'static str> {
@@ -222,53 +158,6 @@ mod tests {
         assert_eq!(named("cpp"), "C++");
         assert_eq!(named("sql"), "SQL");
         assert_eq!(named("lua"), "Lua");
-    }
-
-    #[test]
-    fn a_files_name_says_its_language() {
-        assert_eq!(language("crates/core/src/code.rs"), Some("rust"));
-        assert_eq!(language("Dockerfile"), Some("dockerfile"));
-        assert_eq!(language("deploy/api.Dockerfile"), Some("dockerfile"));
-        assert_eq!(language("charts/values/api.yaml"), Some("yaml"));
-        assert_eq!(language("web/src/App.tsx"), Some("typescript"));
-        assert_eq!(language("Cargo.toml"), Some("ini"));
-        assert_eq!(language("notes.txt"), None);
-        assert_eq!(language("README"), None);
-        assert_eq!(language("infra/main.tf"), Some("terraform"));
-        assert_eq!(language("prod.tfvars"), Some("terraform"));
-        assert_eq!(language("packer/build.pkr.hcl"), Some("hcl"));
-        assert_eq!(language("src/index.php"), Some("php"));
-        assert_eq!(language("CMakeLists.txt"), Some("cmake"));
-        // The files every project has, by their whole name.
-        assert_eq!(language(".gitignore"), Some("bash"));
-        assert_eq!(language("web/.dockerignore"), Some("bash"));
-        assert_eq!(language("Gemfile"), Some("ruby"));
-        assert_eq!(language("go.mod"), Some("go"));
-        assert_eq!(language("bun.lock"), Some("json"));
-        assert_eq!(language("yarn.lock"), Some("yaml"));
-        assert_eq!(language(".editorconfig"), Some("ini"));
-        assert_eq!(language(".env.local"), Some("ini"));
-        // And the ones a web project has.
-        assert_eq!(language("src/pages/index.astro"), Some("xml"));
-        assert_eq!(language("src/App.svelte"), Some("xml"));
-        assert_eq!(language("public/site.webmanifest"), Some("json"));
-        assert_eq!(language("src/styles.less"), Some("css"));
-        assert_eq!(language("config.fish"), Some("bash"));
-        assert_eq!(language("tools/defs.bzl"), Some("python"));
-        for found in [
-            "rust",
-            "dockerfile",
-            "yaml",
-            "typescript",
-            "ini",
-            "bash",
-            "terraform",
-            "hcl",
-            "php",
-            "cmake",
-        ] {
-            assert!(LANGUAGES.contains(&found));
-        }
     }
 
     #[test]

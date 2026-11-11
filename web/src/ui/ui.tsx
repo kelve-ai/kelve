@@ -4,21 +4,7 @@
 // sits in a light well with a Copy button. A hint is shown once, with an arrow,
 // beside what it explains.
 
-import { type ReactNode, useEffect, useState } from 'react'
-
-export function Button({ children, onClick, disabled, type = 'button', small }: {
-  children: ReactNode
-  onClick?: () => void
-  disabled?: boolean
-  type?: 'button' | 'submit'
-  small?: boolean
-}) {
-  return (
-    <button type={type} className={`raised${small ? ' small' : ''}`} onClick={onClick} disabled={disabled}>
-      {children}
-    </button>
-  )
-}
+import type { ReactNode } from 'react'
 
 /** A plain grey link beside the main action: "Not now", "Cancel". */
 export function Quiet({ children, onClick }: { children: ReactNode; onClick?: () => void }) {
@@ -55,38 +41,6 @@ export function Choice<T extends string>({ options, value, onChange, label, smal
         </button>
       ))}
     </span>
-  )
-}
-
-const COPY_ICON = (
-  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
-    <path d="M8.5 2.5V2A1 1 0 0 0 7.5 1h-5A1 1 0 0 0 1.5 2v5a1 1 0 0 0 1 1H3" fill="none" stroke="currentColor" strokeWidth="1.2" />
-  </svg>
-)
-
-/**
- * Something to copy: a command, with a `$` before it, or words to say to
- * an agent, without one. Copy says Copied for a moment.
- */
-export function CopyWell({ text, words }: { text: string; words?: boolean }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const t = window.setTimeout(() => setCopied(false), 1600)
-    return () => window.clearTimeout(t)
-  }, [copied])
-  const copy = () => {
-    void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {})
-  }
-  return (
-    <div className={`well${words ? ' words' : ''}`}>
-      <span className="what">{text}</span>
-      <button type="button" className="raised small" onClick={copy} aria-label={copied ? 'Copied' : `Copy ${words ? 'the words' : 'the command'}`}>
-        {COPY_ICON}
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-    </div>
   )
 }
 

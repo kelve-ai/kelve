@@ -37,12 +37,12 @@ use kelve_store::{asks, log as store};
 use serde_json::{Value, json};
 
 use crate::agent::{self, Ask, Priority, Resume};
-use crate::agent_loop::debrief::{changed_of, fit_change};
-use crate::agent_loop::fail;
 use crate::error::ApiResult;
 use crate::pipeline::{self, Then};
 use crate::state::Shared;
 use crate::v2jobs;
+use crate::work::fail;
+use crate::work::{changed_of, fit_change};
 
 /// How long kelve waits for the agent's account before it finds the
 /// decisions from the trace alone: about ninety seconds, as the agent is
@@ -147,8 +147,8 @@ pub async fn on_handover(
         handovers::set_repo(&mut conn, handover, &repo).await?;
         store::work_for(&mut conn, handover, &h.root, &h.session).await?
     };
-    crate::agent_loop::debrief::keep_task(app, &h, Some(id), &open.root).await?;
-    crate::agent_loop::debrief::ask(app, id)
+    crate::work::keep_task(app, &h, Some(id), &open.root).await?;
+    crate::work::ask(app, id)
         .await
         .map_err(crate::error::ApiError::from)?;
     app.publish(kelve_core::views::ServerEvent::Debriefs);
@@ -242,7 +242,7 @@ async fn account_material(app: &Shared, h: &Handover) -> ApiResult<Value> {
         .iter()
         .fold((0, 0), |(a, r), f| (a + f.added, r + f.removed));
     let (change, cut) = fit_change(&handed, ACCOUNT_CHANGE);
-    let said = crate::agent_loop::debrief::request_of(app, &h.session).await?;
+    let said = crate::work::request_of(app, &h.session).await?;
     Ok(json!({
         "work": { "title": h.title, "files": handed.len(), "added": added, "removed": removed },
         "youSaid": (!h.said.is_empty()).then(|| fence("said", &h.said)),
@@ -461,7 +461,7 @@ pub(crate) fn piece_material(
     (i, total): (usize, usize),
     account: Option<&Account>,
     (change, cut): (String, Option<String>),
-    changed: Vec<kelve_core::debrief::Changed>,
+    changed: Vec<kelve_core::change::Changed>,
     records: &[(i64, String)],
 ) -> Value {
     let requests: Vec<Value> = piece
@@ -533,7 +533,7 @@ pub(crate) fn shape(material: &Value, value: &Value) -> Result<(), String> {
         .flatten()
         .filter_map(|r| r["request"].as_u64().and_then(|n| usize::try_from(n).ok()))
         .collect();
-    let changed: Vec<kelve_core::debrief::Changed> =
+    let changed: Vec<kelve_core::change::Changed> =
         serde_json::from_value(material["changed"].clone()).unwrap_or_default();
     let records: Vec<i64> =
         serde_json::from_value(material["recordIds"].clone()).unwrap_or_default();
@@ -598,7 +598,7 @@ async fn keep(
         .map(|x| {
             [
                 match x.origin {
-                    kelve_core::debrief::Origin::Said => "said".to_string(),
+                    kelve_core::change::Origin::Said => "said".to_string(),
                     _ => "own".to_string(),
                 },
                 to_json(&x.lines),
@@ -770,10 +770,10 @@ async fn questions_material(
     log.mismatches = facts.mismatches.clone();
     let text = core::log_text(&requests, &log, &call_refs);
     let root = Path::new(&h.root).to_path_buf();
-    let project: Vec<String> = crate::agent_loop::debrief::INSTRUCTIONS
+    let project: Vec<String> = crate::work::INSTRUCTIONS
         .iter()
         .filter_map(|rel| {
-            crate::agent_loop::debrief::project_file(&root, rel).map(|t| {
+            crate::work::project_file(&root, rel).map(|t| {
                 fence_with(
                     "project-file",
                     &[("file", rel)],
@@ -851,9 +851,9 @@ pub(crate) fn log_of(rows: &[store::Found], stages: &[store::Stage]) -> Log {
                 kind: core::DecisionKind::parse(&r.decision_kind)
                     .unwrap_or(core::DecisionKind::Approach),
                 origin: match r.origin.as_str() {
-                    "said" => kelve_core::debrief::Origin::Said,
-                    "edit" => kelve_core::debrief::Origin::Edit,
-                    _ => kelve_core::debrief::Origin::Own,
+                    "said" => kelve_core::change::Origin::Said,
+                    "edit" => kelve_core::change::Origin::Edit,
+                    _ => kelve_core::change::Origin::Own,
                 },
                 events: list(&r.events),
                 seen: serde_json::from_str(&r.seen).unwrap_or_default(),

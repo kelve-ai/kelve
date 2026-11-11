@@ -275,49 +275,6 @@ pub fn without_the_answer(request: &str, words: &[String]) -> String {
     out
 }
 
-/// Words a sentence can't end on.
-const DANGLING: [&str; 16] = [
-    "because", "so", "and", "or", "but", "unless", "when", "with", "to", "the", "a", "an", "of",
-    "for", "that", "which",
-];
-
-/// Why a part can't be checked as written, when it can't: it's cut off
-/// mid-sentence, or too short to act on.
-pub fn uncheckable(heading: &str, body: &str) -> Option<&'static str> {
-    let text = if body.trim().is_empty() {
-        heading
-    } else {
-        body
-    };
-    let text = text.trim_end();
-    if text.split_whitespace().count() + heading.split_whitespace().count() < 3 {
-        return Some("It’s too short to act on: say what to do, and why.");
-    }
-    // A code block or a list ends a part as it is.
-    if text.ends_with("```")
-        || text
-            .lines()
-            .last()
-            .is_some_and(|l| l.trim_start().starts_with(['-', '*']))
-    {
-        return None;
-    }
-    let last = text
-        .rsplit(|c: char| c.is_whitespace())
-        .next()
-        .unwrap_or_default();
-    let bare = last
-        .trim_matches(|c: char| !c.is_alphanumeric())
-        .to_lowercase();
-    if last.ends_with([',', ':', ';', '(', '-', '—', '–'])
-        || (!last.ends_with(['.', '!', '?', ')', '`', '"', '”', '’', '*'])
-            && DANGLING.contains(&bare.as_str()))
-    {
-        return Some("It ends mid-sentence. Finish it, and it can be checked.");
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -502,34 +459,5 @@ mod tests {
             without_the_answer("walkdir everything", &words),
             "everything"
         );
-    }
-
-    #[test]
-    fn a_part_cut_off_mid_sentence_cant_be_checked() {
-        assert!(
-            uncheckable(
-                "Blocking work and caches in async code",
-                "`spawn_blocking`, with a process-wide `static` behind a `Mutex`, because"
-            )
-            .is_some_and(|w| w.contains("mid-sentence"))
-        );
-        assert!(uncheckable("Walking", "Use `walkdir` with").is_some());
-        assert!(uncheckable("Walking", "Use `walkdir`, and:").is_some());
-        assert_eq!(
-            uncheckable(
-                "Walking directories",
-                "`walkdir` with `max_depth`, for less code to get wrong."
-            ),
-            None
-        );
-        assert_eq!(
-            uncheckable("Never unwrap outside tests", "Return the error instead"),
-            None
-        );
-        assert_eq!(
-            uncheckable("Errors", "- one enum\n- a message for each"),
-            None
-        );
-        assert!(uncheckable("Walk", "").is_some_and(|w| w.contains("too short")));
     }
 }

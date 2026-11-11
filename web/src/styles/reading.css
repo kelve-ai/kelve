@@ -272,27 +272,9 @@ mark.nm{color:inherit;background:var(--accent-tint);border-radius:3px;box-shadow
 
 /* A label on a code block in what you wrote, and code in the column. */
 .cb { background: var(--well-2); border-radius: 9px; padding: 8px 14px 10px; overflow-x: auto; }
-.cb-l { font-family: var(--mono); font-size: 12.5px; line-height: 20px; color: var(--quiet); }
 .cb pre { margin: 0; background: none; border: 0; padding: 0; font-family: var(--mono); font-size: 14px; line-height: 23px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pcol p { margin: 0; }
-.pcol { display: flex; flex-direction: column; gap: 12px; }
-.pcol p code, .pcol li code, .ag-t p code { font-family: var(--mono); font-size: .86em; background: var(--well); padding: 1px 5px; border-radius: 5px; color: var(--code); }
-.pcol ul, .pcol ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
-.rail .field, .ov .field { width: 100%; box-sizing: border-box; font-size: 14px; padding: 7px 11px; margin-bottom: 8px; }
 .fnd { font-size: 13.5px; line-height: 20px; color: var(--quiet); padding: 0 8px 6px; }
-.hand .pa { font-size: 16px; }
-.ln .tx { font-family: var(--mono); }
-.ln .tx.code { margin: 0; font: inherit; font-family: var(--mono); }
-.rf { background: none; border: 0; padding: 0; font: inherit; }
 button.tm { all: unset; cursor: pointer; }
-.ag-who .character, .ag-who canvas { display: block; }
-.say-line { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-
-/* An action anywhere in a document: plain text, calm until you reach for it. */
-.pa { all: unset; cursor: pointer; font-weight: 500; color: var(--soft); text-underline-offset: 3px; }
-.pa.strong { color: var(--ink); }
-.pa:hover, .pa:focus-visible { color: var(--ink); text-decoration: underline; }
-.pacts { display: flex; gap: 6px 22px; flex-wrap: wrap; align-items: baseline; }
 /* The end of a debrief, once sent (board TeachEnd): what it taught, then
    finding out if it changes what the agent does; the skill beside it, the
    new parts marked, each with how its check stands. */
@@ -350,36 +332,10 @@ button.tm { all: unset; cursor: pointer; }
 }
 @media (prefers-reduced-motion: reduce) { .db-ck-res, .db-es-w.checking i { animation: none; } }
 
-/* The skills page, written the same way. */
-.sc { font-size: 13px; line-height: 18px; color: var(--quiet); }
-.ed-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; font-size: 16px; line-height: 25px; }
-.ed-go { display: inline-flex; align-items: baseline; gap: 10px; }
-.sk-need { display: flex; flex-direction: column; gap: 10px; }
-.sk-need > p { margin: 0; color: var(--soft); font-size: 15.5px; line-height: 24px; }
-.sk-need .md { font-size: 18px; line-height: 30px; color: var(--ink); }
-.sk-note .pa { font-size: 13.5px; line-height: 19px; }
-@media (hover: none) { .sc { display: none; } }
-
 @media (max-width: 999px) { .dt { display: block; } }
-.sk-fm { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
-.sk-fm label { display: flex; gap: 8px; align-items: baseline; font-family: var(--mono); font-size: 13px; line-height: 22px; color: var(--quiet); }
-.sk-fm input { all: unset; flex: 1; min-width: 0; color: var(--soft); }
-.sk-fm input:focus { color: var(--ink); }
-
-/* A part's words can start in lower case, after its name in the file. */
-
-/* The code's left edge, to drag it wider or narrower (Grip). */
-.pane-grip { position: absolute; z-index: 6; left: -5px; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
-.pane-grip::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: transparent; transition: background 0.15s; }
-.pane-grip:hover::after, .pane-grip:focus-visible::after, .resizing .pane-grip::after { width: 2px; left: 3.5px; background: var(--edge); }
-.pane-grip:focus-visible { outline: none; }
-/* The list of files' right edge, at full width: the grip sits on the line between it and the code. */
-.pane-grip.after { position: relative; left: auto; flex: none; margin: 0 -5px 0 -4px; }
 body.resizing { cursor: col-resize; user-select: none; }
 /* A long file's rows, in runs the browser can skip while they're off screen. */
 .run { content-visibility: auto; contain-intrinsic-size: auto 2100px; }
-/* Adding lines to what you're teaching, right beside them. */
-.sel-add { position: fixed; z-index: 9; box-shadow: 0 8px 24px -10px rgba(var(--shadow), .4); }
 
 /* Reading: most people scan first. Lines short enough to follow (45 to 90
    characters), a line and a half apart, with paragraphs further apart still;
@@ -393,7 +349,6 @@ body.resizing { cursor: col-resize; user-select: none; }
   .sum p { font-size: 18px; line-height: 30px; }
   .vw .pane-grip::after { background: transparent; }
 }
-@media (max-width: 999px) { .vw .pane-grip { display: none; } }
 
 /* A debrief with a first skill: what you taught, showing; and the choices about something else, standing back */
 .off { all: unset; display: block; box-sizing: border-box; width: 100%; cursor: pointer; margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 16.5px; line-height: 27px; color: var(--soft); }
@@ -402,67 +357,26 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* Room to breathe: each section is a place of its own, and the page never feels full */
 .dt .rd.rd { padding-top: 72px; padding-bottom: 220px; }
-.dt .read-in .sum { margin-top: 32px; }
-.pacts kbd { all: unset; margin-left: 6px; font: 500 11.5px/1 var(--mono); color: var(--quiet); }
-@media (hover: none), (max-width: 999px) { .pacts kbd { display: none; } }
 @media (max-width: 999px) { .dt .rd.rd { padding-top: 32px; padding-bottom: 96px; } }
-
-/* A debrief going by one thing at a time (board OneDown): one curve for all of it. */
-/* The code's always beside it here, so its line numbers are read, not glanced at. */
-.dt.flow .ln .num { color: var(--soft); }
-.dt.flow .ln.hot .num { color: var(--accent-ink); }
-.dt.flow .ln.hot .hljs-comment { color: var(--ink-2); }
 .dt.flow .rd.rd { padding-top: 28px; padding-bottom: 0; }
 @media (min-width: 1000px) { .dt.flow .vw:not(.full) { height: calc(100vh - var(--gap, 62px)); } }
-.dt.flow .read-in { max-width: 640px; }
 .dt.flow .rd h1 { font-size: 34px; line-height: 40px; }
 .dt.flow .fullw { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .56s cubic-bezier(.22, 1, .36, 1); }
 .dt.flow .fullin { overflow: clip; min-height: 0; margin-left: -54px; padding-left: 54px; transition: opacity .2s ease, transform .56s cubic-bezier(.22, 1, .36, 1); }
-.dt.flow .colline { all: unset; box-sizing: border-box; display: flex; gap: 16px; align-items: baseline; width: 100%; height: 0; opacity: 0; overflow: hidden; cursor: pointer; font-size: 15px; line-height: 26px; transition: height .56s cubic-bezier(.22, 1, .36, 1), opacity .38s ease .1s; }
-.dt.flow .colline b { flex: 0 1 auto; max-width: 56%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--soft); }
-.dt.flow .colline .cs { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-.dt.flow .colline::after { content: 'Edit'; flex: none; margin-left: auto; font-weight: 500; color: var(--quiet); opacity: 0; transition: opacity .15s ease; }
-.dt.flow .colline:hover::after, .dt.flow .colline:focus-visible::after { opacity: 1; }
-.dt.flow header.sum-h .colline::after { content: none; }
-.dt.flow header.sum-h .colline b { max-width: none; }
 .dt.flow .st { transition: padding .56s cubic-bezier(.22, 1, .36, 1); }
 .dt.flow .st.now { padding: 44px 0 16px; }
 .dt.flow .st.past { padding: 3px 0; }
-.dt.flow .st.past .colline { height: 26px; opacity: max(.62, calc(1 - var(--age, 0) * .1)); }
-.dt.flow .st.past .colline:hover, .dt.flow .st.past .colline:focus-visible { opacity: 1; transition: opacity .12s ease; }
-.dt.flow .st.past .fullw, .dt.flow header.sum-h.past .fullw { grid-template-rows: 0fr; }
-.dt.flow .st.past .fullin, .dt.flow header.sum-h.past .fullin { opacity: 0; transform: translateY(-12px); }
-.dt.flow header.sum-h { transition: padding .56s cubic-bezier(.22, 1, .36, 1); }
-.dt.flow header.sum-h.past { padding-bottom: 6px; }
-.dt.flow header.sum-h.past .colline { height: 26px; opacity: 1; }
+.dt.flow .st.past .fullw { grid-template-rows: 0fr; }
+.dt.flow .st.past .fullin { opacity: 0; transform: translateY(-12px); }
 .dt.flow.ending .st.past { padding: 0; }
-.dt.flow.ending .st.past .colline { height: 0; opacity: 0; }
 @keyframes flow-rise { from { transform: translateY(14px); } to { transform: none; } }
 .dt.flow .st.now .fullin > * { animation: flow-rise .52s cubic-bezier(.22, 1, .36, 1) both; }
 .dt.flow .st.now .fullin > *:nth-child(1) { animation-delay: .1s; }
 .dt.flow .st.now .fullin > *:nth-child(2) { animation-delay: .15s; }
 .dt.flow .st.now .fullin > *:nth-child(3) { animation-delay: .2s; }
 .dt.flow .st.now .fullin > *:nth-child(n+4) { animation-delay: .27s; }
-.dt.flow .st-t { margin: 0 0 8px; font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -.008em; color: var(--ink); }
-.dt.flow .st-p { margin: 0 0 8px; font-size: 16px; line-height: 26px; color: var(--text); }
-.dt.flow .st-p p { margin: 0 0 8px; font-size: inherit; line-height: inherit; color: inherit; }
-.dt.flow .st-p.quiet { color: var(--soft); }
-.dt.flow .st-from { margin: 0 0 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--quiet); }
-/* The work a choice of the day's sitting came from, over it: the work's names in its own weight. */
-.dt.flow .st-work { font-size: 14.5px; line-height: 22px; font-weight: 450; }
-.dt.flow .st-work b { font-weight: 600; color: var(--ink-2); }
 .dt.flow .foot .cnt { margin-left: auto; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Your agent's draft on a correction: greyed, and never on the page until you take it. */
-.dt.flow .st-draft { margin-top: 14px; color: var(--soft); }
-.dt.flow .st-draft .nb-ans-acts { opacity: 1; }
-.dt.flow .st-go { display: flex; gap: 6px 26px; flex-wrap: wrap; margin-top: 18px; font-size: 18px; }
-.dt.flow .st-either { margin-top: 12px; font-size: 16px; }
-.dt.flow .st-ask { margin-top: 22px; }
-.dt.flow .st-ask .ag-who { transform: scale(.72); transform-origin: right top; }
-.dt.flow .ask-q { margin: 0; font-size: 21px; line-height: 29px; font-weight: 600; letter-spacing: -.012em; color: var(--ink); text-wrap: pretty; }
-.dt.flow .w-at { margin-top: 12px; }
 .dt.flow .nb-page { padding: 0; min-height: 0; }
-.dt.flow .nb-page .wr .cm-editor { font-size: 18px; line-height: 29px; }
 /* The same room empty or written on, to the window's foot: a page, however short the note. */
 .dt.flow .nb-page .wr .cm-content, .dt.flow .nb-page .wr:has(.cm-placeholder) .cm-content { min-height: var(--to-foot, 145px); }
 /* While you write, one quiet line at the top: what's above the question, and then the question. It covers the rest of what's above. */
@@ -470,32 +384,13 @@ body.resizing { cursor: col-resize; user-select: none; }
 .dt.flow .above.on { opacity: 1; visibility: visible; transition: opacity .3s ease .2s; }
 .dt.flow .above[data-q="1"] { --tail: 22px; }
 .dt.flow .above span { flex: none; }
-.dt.flow .above .ab-t, .dt.flow .above .ab-q { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dt.flow .above .ab-q, .dt.flow .above[data-q="1"] .ab-t { display: none; }
-.dt.flow .above[data-q="1"] .ab-q { display: block; }
-.dt.flow .above:hover .ab-t, .dt.flow .above:hover .ab-q, .dt.flow .above:focus-visible .ab-t, .dt.flow .above:focus-visible .ab-q { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
-.dt.flow.wide .above { display: none; }
 .dt.flow .fin2 { padding-top: 56px; padding-bottom: 40px; }
-.dt.flow .sm-t { margin: 0 0 28px; font-size: 30px; line-height: 37px; font-weight: 700; letter-spacing: -.022em; }
-.dt.flow .endr { position: relative; padding: 20px 64px 20px 0; border-bottom: 1px solid var(--rule); cursor: pointer; }
-.dt.flow .sm-t + .endr { border-top: 1px solid var(--rule); }
-.dt.flow .endr .wds, .dt.flow .endr .y { margin: 0 0 4px; font-size: 19px; line-height: 29px; font-weight: 550; color: var(--ink); }
-.dt.flow .endr .wds p { margin: 0; font: inherit; color: inherit; }
-.dt.flow .endr .wds > * { margin: 0 0 2px; font: inherit; color: inherit; }
-.dt.flow .endr .wds ul, .dt.flow .endr .wds ol { padding-left: 20px; }
-.dt.flow .endr .wds li { margin: 0; }
-.dt.flow .endr > span { display: block; font-size: 14.5px; line-height: 22px; color: var(--quiet); }
-.dt.flow .endr.quietly .y { font-weight: 400; color: var(--soft); }
-.dt.flow .endr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.dt.flow .endr::after { content: 'Edit'; position: absolute; right: 0; top: 22px; font-size: 14.5px; line-height: 22px; font-weight: 500; color: var(--quiet); opacity: 0; transition: opacity .15s ease; }
-.dt.flow .endr:hover::after { opacity: 1; }
 .dt.flow .fi { margin: 20px 0 0; font-size: 16px; line-height: 26px; color: var(--soft); }
 .dt.flow .send { all: unset; margin-top: 28px; cursor: pointer; font-size: 21px; line-height: 32px; font-weight: 600; color: var(--accent-ink); }
 .dt.flow .send:disabled { opacity: .5; cursor: default; }
 .dt.flow .held { margin-top: 48px; }
 .dt.flow .held h3 { margin: 0 0 10px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--soft); }
-.dt.flow .fin2 > .sm-t, .dt.flow .fin2 > .endr, .dt.flow .fin2 > .fi, .dt.flow .fin2 > .send { animation: flow-rise .52s cubic-bezier(.22, 1, .36, 1) both; }
-.dt.flow .fin2 > .endr { animation-delay: .12s; }
+ .dt.flow .fin2 > .fi, .dt.flow .fin2 > .send { animation: flow-rise .52s cubic-bezier(.22, 1, .36, 1) both; }
 .dt.flow .fin2 > .fi { animation-delay: .2s; }
 .dt.flow .fin2 > .send { animation-delay: .26s; }
 .dt.flow #thread { transition: opacity .28s ease; }
@@ -507,20 +402,16 @@ body.resizing { cursor: col-resize; user-select: none; }
 .dt.flow .foot .done .dw { display: none; }
 .dt.flow .foot .done[data-m="empty"] .dw-empty, .dt.flow .foot .done[data-m="only"] .dw-only, .dt.flow .foot .done[data-m="text"] .dw-text, .dt.flow .foot .done[data-m="ask"] .dw-ask, .dt.flow .foot .done[data-m="sel"] .dw-sel, .dt.flow .foot .done[data-m="edit"] .dw-edit { display: inline; }
 .dt.flow .foot .done[data-m="sel"] { color: var(--accent-ink); }
-.dt.flow .foot kbd, .dt.flow .st-go kbd, .dt.flow .fin2 kbd { all: unset; margin-left: 6px; font: 500 11px/1 var(--mono); color: var(--quiet); opacity: .8; }
-/* On the page's own buttons, the key reads against the page: dark enough on its own. */
-.dt.flow .st-go kbd { color: var(--soft); opacity: 1; }
-.dt.flow .fin2 > .pa { display: block; margin-top: 18px; }
+.dt.flow .foot kbd, .dt.flow .fin2 kbd { all: unset; margin-left: 6px; font: 500 11px/1 var(--mono); color: var(--quiet); opacity: .8; }
 .dt.flow .send { display: block; width: fit-content; }
 .dt.flow .only-touch { display: none; }
 @media (max-width: 999px) {
   .dt.flow .foot { display: none; }
   .dt.flow .only-touch { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 14px; }
   .dt.flow .only-touch button { all: unset; cursor: pointer; font-size: 15.5px; line-height: 26px; font-weight: 600; color: var(--ink); }
-  .dt.flow .ask-q { font-size: 20px; line-height: 27px; }
   .dt.flow .st.now { padding-top: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dt.flow .fullw, .dt.flow .fullin, .dt.flow .colline, .dt.flow .st, .dt.flow #thread { transition: none; }
+    .dt.flow .fullw, .dt.flow .fullin, .dt.flow .st, .dt.flow #thread { transition: none; }
   .dt.flow .st.now .fullin > *, .dt.flow .st.now .fullin > *:nth-child(n), .dt.flow .fin2 > .sm-t, .dt.flow .fin2 > .endr, .dt.flow .fin2 > .fi, .dt.flow .fin2 > .send { animation: none; }
 }

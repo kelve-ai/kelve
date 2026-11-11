@@ -11,14 +11,14 @@ use kelve_core::views::Kept;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::reader::{open_at, show};
+use super::reader::open_at;
 use crate::agent::{self, Caller, HandedIn, Job};
 use crate::auth::Agent;
 use crate::error::{ApiError, ApiResult};
 use crate::reader;
 use crate::state::Shared;
 
-/// What the agent hands over: work, for its debrief. kelve opens nothing
+/// What the agent hands over: work, for its decision log. kelve opens nothing
 /// else, no folder and no file (Nathan, 7 November).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum What {
@@ -130,7 +130,7 @@ pub async fn open(
     }
     // What was committed since the last handover there is what was kept
     // of it, for comparing.
-    if let Err(e) = crate::agent_loop::after::look(&app, path, None, None).await {
+    if let Err(e) = crate::kept::look(&app, path, None, None).await {
         tracing::warn!(error = %e.message, "couldn't compare what was committed with a handover");
     }
     let id = open_at(&app, path, &change).await?;
@@ -169,35 +169,6 @@ pub async fn open(
         shown: false,
         log,
     }))
-}
-
-/// Where the agent opened kelve from, as the person said "Open kelve".
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FirstIn {
-    /// The folder it works in.
-    #[serde(default)]
-    pub path: String,
-}
-
-/// What kelve has for the agent as the person opens kelve: on the first
-/// time, an offer to make of a debrief of its earlier work (`earlier`).
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FirstOut {
-    pub text: String,
-    /// What was opened for the person's first question, when kelve started
-    /// one: its jobs are taken with this as `for`.
-    pub opened: Option<i64>,
-}
-
-pub async fn first(
-    State(app): State<Shared>,
-    _agent: Agent,
-    Json(asked): Json<FirstIn>,
-) -> ApiResult<Json<FirstOut>> {
-    let (text, opened) = crate::earlier::offer(&app, &asked.path).await?;
-    Ok(Json(FirstOut { text, opened }))
 }
 
 /// Says the agent is here: what settings show as connected.
@@ -282,68 +253,6 @@ pub struct Answered {
     /// of what the agent asked for by its number: it asks again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub preparing: bool,
-    /// A debrief taken: the link to its one question, for the agent to give
-    /// the person, or none when there's nothing worth asking.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub question: Option<String>,
-    /// A debrief taken with a question, and no session doing kelve's jobs:
-    /// the answer won't be checked until one is started.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub no_jobs_session: bool,
-    /// The job taken was a debrief: with no question, kelve says nothing.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub debrief: bool,
-}
-
-/// How many times, a quarter of a second apart, the hand-in waits for a
-/// debrief just taken to be kept, before saying whether it has a question.
-const QUESTION_TRIES: u32 = 40;
-
-/// The link to a hand-over's question, when its debrief, just taken, has
-/// one: as the agent gives it to the person. The question opens in their
-/// browser now, and not before, so work with nothing worth asking opens
-/// nothing.
-async fn question_of(app: &Shared, kind: &str, key: &str) -> Option<String> {
-    if kind != kelve_core::instructions::DEBRIEF {
-        return None;
-    }
-    let debrief: i64 = key
-        .strip_prefix("debrief:")?
-        .split(':')
-        .next()?
-        .parse()
-        .ok()?;
-    // The debrief is kept by the pipeline's own job, which a worker may be
-    // running as the answer comes: its question is there once that's done.
-    let mut page = crate::teach::handed_over(app, debrief).await.ok()?;
-    for _ in 0..QUESTION_TRIES {
-        if !page.writing {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-        page = crate::teach::handed_over(app, debrief).await.ok()?;
-    }
-    page.question.as_ref()?;
-    if let Some(opened) = opened_of(app, debrief).await
-        && !app.show_in_tab(opened)
-        && let Err(e) = show(app, opened).await
-    {
-        tracing::warn!(error = %e.message, "couldn't show a hand-over's question");
-    }
-    Some(format!("{}/q/{debrief}", app.config.url))
-}
-
-/// What was handed over for a debrief, as kelve's links name it (`#/o/<id>`).
-async fn opened_of(app: &Shared, debrief: i64) -> Option<i64> {
-    let mut conn = app.db.acquire().await.ok()?;
-    let handover = kelve_store::debriefs::get(&mut conn, debrief)
-        .await
-        .ok()??
-        .handover?;
-    kelve_store::handovers::get(&mut conn, handover)
-        .await
-        .ok()??
-        .opened
 }
 
 /// The most kelve waits, as an answer comes in, for work running then to
@@ -351,7 +260,7 @@ async fn opened_of(app: &Shared, debrief: i64) -> Option<i64> {
 const LINGER: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The most kelve waits for the next part of one thing opened, asked for by
-/// its number, while its own work runs: a debrief's next job comes a little
+/// its number, while its own work runs: its next part comes a little
 /// after the answer before it. Inside the two minutes the command line waits for a reply
 /// (`kelve mcp`), with `SPEND` before it.
 const PREPARING: std::time::Duration = std::time::Duration::from_secs(45);
@@ -376,9 +285,6 @@ pub async fn answer(
         resume_key: answered.as_ref().and_then(|a| a.resume_key.as_deref()),
     };
     let handed_in = agent::hand_in(&app, &given.caller, given.job, given.answer).await?;
-    let mut question = None;
-    let mut no_jobs_session = false;
-    let mut debrief = false;
     let (next, preparing) = match handed_in {
         HandedIn::Yes => {
             // The work the answer was for runs before the next job is
@@ -402,15 +308,6 @@ pub async fn answer(
                     break;
                 }
             }
-            // A debrief taken: its question, as the person will see it.
-            if let Some(a) = &answered {
-                // The agent's account is the debrief's lighter stand-in:
-                // kelve's model writes its questions later, so it has none.
-                debrief = a.kind == kelve_core::instructions::DEBRIEF
-                    || a.kind == kelve_core::instructions::ACCOUNT;
-                question = question_of(&app, &a.kind, &a.key).await;
-                no_jobs_session = question.is_some() && !app.jobs_session_here();
-            }
             if !given.more {
                 let mut conn = app.db.acquire().await?;
                 let left = kelve_store::asks::waiting(&mut conn).await?;
@@ -419,9 +316,6 @@ pub async fn answer(
                     next: None,
                     left: Some(left),
                     preparing: false,
-                    question,
-                    no_jobs_session,
-                    debrief,
                 }));
             }
             // Work running in the background as the answer came may ask
@@ -442,9 +336,6 @@ pub async fn answer(
         next,
         left: None,
         preparing,
-        question,
-        no_jobs_session,
-        debrief,
     }))
 }
 
@@ -486,91 +377,13 @@ pub async fn kept(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Ve
     ))
 }
 
-/// Which `kelve wait` asks: the agent, as it names itself, the model it
-/// said, and its session, where it has one to give, or the folder it runs in.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(default)]
-pub struct WaiterIn {
-    pub agent: String,
-    pub model: Option<String>,
-    pub session: Option<String>,
-    pub folder: String,
-    /// What an older `kelve wait` gave in their place: its own process.
-    pub waiter: String,
-}
-
-/// How many jobs wait for kelve's jobs session: what `kelve wait` asks,
-/// till there's one. The session asking is kelve's jobs session, the newest
-/// taking the place of any before it, which is told so when it asks again.
-pub async fn waiting(
-    State(app): State<Shared>,
-    _agent: Agent,
-    axum::extract::Query(who): axum::extract::Query<WaiterIn>,
-) -> ApiResult<Json<Value>> {
-    let plain = |t: &str, most: usize| -> String {
-        t.chars()
-            .filter(|c| !c.is_control())
-            .take(most)
-            .collect::<String>()
-            .trim()
-            .to_string()
-    };
-    let agent = plain(&who.agent, 60);
-    let by = who
-        .session
-        .as_deref()
-        .map(|s| plain(s, 120))
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| plain(&who.folder, 500));
-    // Who it is by its session, or folder, alone: the same session naming
-    // its agent in one call and not in the next is still one session.
-    let key = if by.is_empty() {
-        plain(&who.waiter, 120)
-    } else {
-        by
-    };
-    let now = kelve_store::now();
-    let session = crate::state::JobsSession {
-        key,
-        agent: if agent.is_empty() {
-            "agent".into()
-        } else {
-            agent
-        },
-        model: who
-            .model
-            .as_deref()
-            .map(|m| plain(m, 100))
-            .filter(|m| !m.is_empty()),
-        folder: plain(&who.folder, 500),
-        since: now,
-        seen_at: now,
-        tools: None,
-    };
-    let was = app.jobs_session().map(|s| s.key);
-    let key = session.key.clone();
-    if !app.jobs_session_seen(session) {
-        return Ok(Json(serde_json::json!({ "waiting": 0, "another": true })));
-    }
-    if was.as_deref() != Some(key.as_str()) {
-        crate::counts::count(&app, "jobs.started").await;
-    }
-    let mut conn = app.db.acquire().await?;
-    let waiting = kelve_store::asks::waiting_as_they_come(&mut conn).await?;
-    Ok(Json(serde_json::json!({ "waiting": waiting })))
-}
-
 /// The command line put kelve's hook in the agent's settings, or took it
 /// out: a page that's open says so at once.
 pub async fn hook_changed(State(app): State<Shared>, _agent: Agent) -> Json<serde_json::Value> {
-    // Setup may have linked the person's skills into an agent's folder too.
-    crate::agent_loop::links::sync_setting(&app).await;
-    // And `kelve setup --remove` takes back the yes to kelve starting the
-    // agent for skill checks: any check going stops, its runs with it.
-    if crate::check_runner::allowed(&app.config.data).is_none()
-        && let Err(e) = crate::skill_checks::stop_all(&app).await
-    {
-        tracing::warn!(error = %e.message, "couldn't stop the checks going");
+    // `kelve setup --remove` takes back the yes to kelve starting the agent
+    // for comparisons: any run going stops.
+    if crate::check_runner::allowed(&app.config.data).is_none() {
+        app.runner.stop_all();
     }
     app.publish(kelve_core::views::ServerEvent::Settings);
     Json(serde_json::json!({}))

@@ -1,7 +1,7 @@
 //! kelve's local service, end to end through its router, on a store of its
 //! own: signing a browser in the way `kelve open` does, work handed over
 //! landing a browser on it, what the command line's secret may and mayn't
-//! do, settings, kelve's hook, the stream, and the weekly counts.
+//! do, settings, kelve's hook and the stream.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -191,7 +191,7 @@ async fn settings_change_and_deleting_everything_puts_them_back() {
     let settings = k.json("GET", "/api/settings", None).await;
     assert_eq!(
         settings,
-        json!({ "shareCounts": false, "countsOff": null, "agent": "claudeCode", "codeSize": "medium", "textSize": "medium", "highlighting": "full", "hints": [], "hook": false, "hooksElsewhere": [] })
+        json!({ "agent": "claudeCode", "codeSize": "medium", "textSize": "medium", "highlighting": "full", "hints": [], "hook": false, "hooksElsewhere": [] })
     );
     let changed = k
         .json(
@@ -202,138 +202,13 @@ async fn settings_change_and_deleting_everything_puts_them_back() {
         .await;
     assert_eq!(
         changed,
-        json!({ "shareCounts": false, "countsOff": null, "agent": "claudeCode", "codeSize": "large", "textSize": "medium", "highlighting": "full", "hints": [], "hook": false, "hooksElsewhere": [] })
+        json!({ "agent": "claudeCode", "codeSize": "large", "textSize": "medium", "highlighting": "full", "hints": [], "hook": false, "hooksElsewhere": [] })
     );
     // Deleting everything puts the settings back, and keeps the browser in.
     let (status, _, _) = k.call("DELETE", "/api/everything", None, false).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let settings = k.json("GET", "/api/settings", None).await;
     assert_eq!(settings["codeSize"], "medium");
-    k.app.stop();
-}
-
-#[tokio::test]
-async fn the_weekly_count_goes_only_when_shared_and_only_once() {
-    use kelve_graph_api::stand_in::StandIn;
-
-    let graph = StandIn::start().await.unwrap();
-    let mut config = test_config();
-    config.endpoints.graph = graph.url.clone();
-    let mut k = Kelve::with(config).await;
-    k.sign_in().await;
-    let week = kelve_server::counts::monday(k.app.config.today()) - chrono::Duration::days(7);
-    let tuesday = (week + chrono::Duration::days(1)).to_string();
-    {
-        let mut conn = k.app.db.acquire().await.unwrap();
-        for what in ["opened.change", "opened.change", "jobs.done"] {
-            kelve_store::counts::add(&mut conn, &tuesday, what)
-                .await
-                .unwrap();
-        }
-        // What only the shared graph counted isn't sent.
-        kelve_store::counts::add(&mut conn, &tuesday, "links.followed")
-            .await
-            .unwrap();
-    }
-
-    assert_eq!(kelve_server::counts::send_due(&k.app).await.unwrap(), None);
-    assert!(
-        graph.counts().is_empty(),
-        "nothing goes until the person says"
-    );
-
-    k.json(
-        "POST",
-        "/api/settings",
-        Some(json!({ "shareCounts": true })),
-    )
-    .await;
-    let sent = kelve_server::counts::send_due(&k.app).await.unwrap();
-    assert_eq!(sent, Some(week.to_string()));
-    let got = graph.counts();
-    assert_eq!(got.len(), 1);
-    assert_eq!((got[0].days, got[0].deep_days), (1, 0));
-    assert_eq!(got[0].counts["opened.change"], 2);
-    assert_eq!(got[0].counts["jobs.done"], 1);
-    assert!(!got[0].counts.contains_key("links.followed"));
-    assert_eq!(
-        got[0].by_day[&tuesday]["opened.change"], 2,
-        "a day at a time too"
-    );
-    assert_eq!(got[0].by_day.len(), 1, "only days with use");
-    assert!(got[0].agent.starts_with("kelve/"));
-    assert!(!got[0].version.is_empty());
-    let install = got[0].install.clone();
-    assert_eq!(install.len(), 32, "the install's random ID, made on yes");
-    let settings = k.json("GET", "/api/settings", None).await;
-    assert!(
-        !settings.to_string().contains(&install),
-        "never shown beside anything else"
-    );
-
-    assert_eq!(
-        kelve_server::counts::send_due(&k.app).await.unwrap(),
-        None,
-        "a week goes once"
-    );
-    assert_eq!(graph.counts().len(), 1);
-    let shown = k.json("GET", "/api/counts", None).await;
-    assert_eq!(shown["sent"][0]["week"], week.to_string());
-    let as_sent: kelve_graph_api::Counts =
-        serde_json::from_str(shown["sent"][0]["report"].as_str().unwrap()).unwrap();
-    assert_eq!(as_sent, got[0], "exactly what went");
-
-    // Stopping deletes the ID; saying yes again makes a new one.
-    k.json(
-        "POST",
-        "/api/settings",
-        Some(json!({ "shareCounts": false })),
-    )
-    .await;
-    assert_eq!(k.app.settings().install, None);
-    k.json(
-        "POST",
-        "/api/settings",
-        Some(json!({ "shareCounts": true })),
-    )
-    .await;
-    assert!(
-        k.app
-            .settings()
-            .install
-            .as_deref()
-            .is_some_and(|i| i != install)
-    );
-    k.app.stop();
-}
-
-#[tokio::test]
-async fn do_not_track_keeps_counts_from_going_whatever_was_chosen() {
-    use kelve_graph_api::stand_in::StandIn;
-
-    let graph = StandIn::start().await.unwrap();
-    let mut config = test_config();
-    config.endpoints.graph = graph.url.clone();
-    config.counts_off = Some("DO_NOT_TRACK".into());
-    let mut k = Kelve::with(config).await;
-    k.sign_in().await;
-    let week = kelve_server::counts::monday(k.app.config.today()) - chrono::Duration::days(7);
-    {
-        let mut conn = k.app.db.acquire().await.unwrap();
-        kelve_store::counts::add(&mut conn, &week.to_string(), "opened.change")
-            .await
-            .unwrap();
-    }
-    let settings = k
-        .json(
-            "POST",
-            "/api/settings",
-            Some(json!({ "shareCounts": true })),
-        )
-        .await;
-    assert_eq!(settings["countsOff"], "DO_NOT_TRACK", "the line says so");
-    assert_eq!(kelve_server::counts::send_due(&k.app).await.unwrap(), None);
-    assert!(graph.counts().is_empty());
     k.app.stop();
 }
 

@@ -24,7 +24,10 @@ use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, State};
 use axum::response::{IntoResponse, Response};
 use kelve_core::decisions::{Checked, StageKind, WhySource};
-use kelve_core::instructions::{ACCOUNT, DEBRIEF, DECISIONS, QUESTIONS_FROM_LOG};
+use kelve_core::instructions::{ACCOUNT, DECISIONS, QUESTIONS_FROM_LOG};
+
+/// The kind of job an older kelve kept for a debrief, never kept now.
+const DEBRIEF: &str = "debrief";
 use kelve_core::model::{ModelIn, ModelProvider};
 use kelve_core::views::{LogAnswerIn, LogCorrectIn, LogState, LogStep};
 use kelve_server::agent::{self, Caller, HandedIn};
@@ -199,7 +202,7 @@ async fn stand_in() -> (Stand, String) {
 /// A kelve whose model is the stand-in: with its key, when `ready`.
 async fn kelve(ready: bool) -> (Shared, Stand) {
     let (stand, url) = stand_in().await;
-    let app = common::kelve_with(None, |c| c.endpoints.model = Some(url)).await;
+    let app = common::kelve_with(|c| c.endpoints.model = Some(url)).await;
     model::mark_own(&app, model::OWN).await.unwrap();
     if ready {
         model::change(

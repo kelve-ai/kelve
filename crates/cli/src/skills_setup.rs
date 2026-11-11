@@ -3,12 +3,11 @@
 //! `kelve setup --remove`, which takes out everything setup put in: kelve's
 //! hook, from every agent that has it, the reasoning summaries it turned
 //! on, and the yes to kelve starting the agent for comparisons
-//! (`server::agent_loop::links`, `server::hooks`, `server::check_runner`).
+//! (`server::older`, `server::hooks`, `server::check_runner`).
 
 use std::path::{Path, PathBuf};
 
 use kelve_core::hook::Agent;
-use kelve_server::agent_loop::links;
 
 use crate::style;
 
@@ -34,8 +33,8 @@ pub fn take_out_older(home: &Path, claude: &Path) -> Vec<String> {
     let skills = skills_dir(home);
     let mut said = Vec::new();
     for agent in Agent::ALL {
-        let links = match links::unlink(agent, home, claude, &skills) {
-            Ok(line) => !line.is_empty(),
+        let links = match kelve_server::older::take_out_links(agent, home, claude, &skills) {
+            Ok(gone) => gone > 0,
             Err(e) => {
                 said.push(e);
                 false

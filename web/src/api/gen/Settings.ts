@@ -8,22 +8,12 @@ import type { Size } from "./Size";
  */
 export type Settings = { 
 /**
- * Whether kelve sends its hosted service a count of how it was used,
- * once a week: numbers only. Off until the person turns it on.
- */
-shareCounts: boolean, 
-/**
- * What turned counts off where kelve runs, whatever was chosen:
- * `DO_NOT_TRACK` or `KELVE_TELEMETRY`. None when nothing did.
- */
-countsOff: string | null, 
-/**
  * The coding agent the person uses: named in what kelve says, and in
  * the line that connects it.
  */
 agent: AgentKind, 
 /**
- * How large code is drawn, and prose: debriefs and skills.
+ * How large code is drawn, and prose.
  */
 codeSize: Size, textSize: Size, 
 /**
@@ -31,12 +21,12 @@ codeSize: Size, textSize: Size,
  */
 highlighting: Highlighting, 
 /**
- * The hints the person has seen, each shown once: `hook`, `met`.
+ * The hints the person has seen, each shown once: `hook`.
  */
 hints: Array<string>, 
 /**
- * Whether the agent's settings have kelve's hook, which gives it the
- * person's skills as it works.
+ * Whether the agent's settings have kelve's hook, which keeps a log of
+ * its sessions and gives it the person's rules.
  */
 hook: boolean, 
 /**

@@ -194,7 +194,7 @@ async fn run(app: &Shared, job: jobs::Job) {
 async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
     match job.kind.as_str() {
         SWEEP => sweep(app).await,
-        crate::v2jobs::DEBRIEF => crate::agent_loop::debrief::job(app, &job.payload).await,
+        crate::v2jobs::DEBRIEF => crate::work::job(app, &job.payload).await,
         // Work an older kelve kept for skills, their checks, research,
         // explanations and your agent's look: kelve does none of it now,
         // and lets it go.
@@ -229,15 +229,6 @@ pub async fn add(
     Ok(())
 }
 
-/// Asks for a job by a time at the latest, under a key: asking again
-/// never puts it off.
-pub async fn add_by(app: &Shared, kind: &str, key: &str, at: DateTime<Utc>) -> Result<()> {
-    let mut conn = app.db.acquire().await?;
-    jobs::add_by(&mut conn, kind, key, &json!({}), at).await?;
-    app.wake.notify_one();
-    Ok(())
-}
-
 async fn sweep(app: &Shared) -> Result<Then> {
     let mut conn = app.db.acquire().await?;
     kelve_store::auth::sweep(&mut conn).await?;
@@ -245,17 +236,13 @@ async fn sweep(app: &Shared) -> Result<Then> {
     kelve_store::asks::sweep(&mut conn).await?;
     kelve_store::moments::sweep(&mut conn).await?;
     kelve_store::session_log::sweep(&mut conn).await?;
-    // What the person said to their agent is kept a week, with the evidence
-    // of it nothing rests on; what the agent handed over a month, unless a
-    // debrief or a past task is of it, and then only the handover's row and
-    // its files' names: their text and hunks go once the debrief is sent.
+    // What the person said to their agent is kept a week; what the agent
+    // handed over a month, unless a log or a past task is of it, and then
+    // only the handover's row and its files' names.
     const DAY: i64 = 24 * 60 * 60 * 1000;
     kelve_store::handovers::sweep_messages(&mut conn, kelve_store::now() - 7 * DAY).await?;
-    kelve_store::candidates::sweep_evidence(&mut conn, kelve_store::now() - 7 * DAY).await?;
     kelve_store::handovers::sweep(&mut conn, kelve_store::now() - 30 * DAY).await?;
     kelve_store::handovers::sweep_texts(&mut conn, kelve_store::now() - 30 * DAY).await?;
-    // Which skills a session had: sessions end within a day or two.
-    kelve_store::agent_loop::sweep_given(&mut conn, kelve_store::now() - 2 * DAY).await?;
     drop(conn);
     // The person's answers on decision logs, passed on to be written down
     // as rules: any left when kelve stopped, or kept with no key.

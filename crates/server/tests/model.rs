@@ -17,7 +17,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, Method, Request, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use http_body_util::BodyExt;
-use kelve_core::instructions::EXPLAIN;
+use kelve_core::instructions::ACCOUNT;
 use kelve_core::model::{ModelIn, ModelProvider};
 use kelve_server::agent::{self, Ask, HandedIn, Priority, Resume};
 use kelve_server::model::{self, Check, Error, Job, Shape};
@@ -128,7 +128,7 @@ async fn stand_in() -> (Model, String) {
 /// A kelve whose model is the stand-in, with no key yet.
 async fn kelve() -> (Shared, Model) {
     let (model, url) = stand_in().await;
-    let app = common::kelve_with(None, |c| c.endpoints.model = Some(url)).await;
+    let app = common::kelve_with(|c| c.endpoints.model = Some(url)).await;
     (app, model)
 }
 
@@ -272,9 +272,12 @@ async fn an_answer_that_doesnt_fit_is_asked_for_again_with_why_then_given_up() {
     with_key(&app, ModelProvider::Anthropic, ANTHROPIC_KEY).await;
     let check = || -> Option<Check> {
         Some(Box::new(|v: &Value| {
-            kelve_core::debrief::explanation(v["explanation"].as_str().unwrap_or_default())
-                .map(|_| ())
-                .map_err(|p| p.join(" "))
+            let text = v["explanation"].as_str().unwrap_or_default();
+            if text.starts_with('#') {
+                Err("The first line is a heading: write it as plain sentences.".to_string())
+            } else {
+                Ok(())
+            }
         }))
     };
     stand.say(Canned::Answer(
@@ -507,25 +510,22 @@ async fn past_the_daily_limit_kelves_jobs_wait_and_settings_says_so() {
     assert!(model::ask(&app, job(None)).await.is_ok());
 }
 
-/// Keeps a job as the work that asks for it does: explaining an idea.
-async fn keep_explain(app: &Shared, key: &str) -> Option<agent::Answer> {
+/// Keeps a job as the work that asks for it does: here an account, made
+/// one of kelve's own kinds for the test.
+async fn keep_account(app: &Shared, key: &str) -> Option<agent::Answer> {
     agent::ask(
         app,
         key,
         Ask {
-            kind: EXPLAIN,
-            about: "Explaining backoff".into(),
+            kind: ACCOUNT,
+            about: "An account of the retries".into(),
             opened: None,
-            material: json!({ "idea": "Exponential backoff", "lines": "<lines>\nlet ms = 250 * 2u64.pow(attempt);\n</lines>", "marks": "<marks>\n</marks>" }),
-            schema: json!({
-                "type": "object",
-                "properties": { "explanation": { "type": "string" } },
-                "required": ["explanation"],
-            }),
+            material: json!({ "change": "<change>\nlet ms = 250 * 2u64.pow(attempt);\n</change>" }),
+            schema: kelve_core::decisions::account_schema(),
             priority: Priority::Now,
             follows: None,
         },
-        Resume::job("v2.explain", format!("v2.explain:{key}"), json!({})),
+        Resume::job("v2.account", format!("v2.account:{key}"), json!({})),
     )
     .await
     .expect("asked")
@@ -534,9 +534,9 @@ async fn keep_explain(app: &Shared, key: &str) -> Option<agent::Answer> {
 #[tokio::test]
 async fn kelves_own_jobs_wait_for_a_key_then_its_model_does_them_as_the_agent_would() {
     let (app, stand) = kelve().await;
-    // Explaining stands in for a kind of kelve's own here: none is yet.
-    model::mark_own(&app, &[EXPLAIN]).await.unwrap();
-    assert!(keep_explain(&app, "explain:1").await.is_none());
+    // The account stands in for a kind of kelve's own here.
+    model::mark_own(&app, &[ACCOUNT]).await.unwrap();
+    assert!(keep_account(&app, "account:1").await.is_none());
 
     // The person's agent never sees it.
     assert!(
@@ -547,29 +547,20 @@ async fn kelves_own_jobs_wait_for_a_key_then_its_model_does_them_as_the_agent_wo
     );
     let mut conn = app.db.acquire().await.unwrap();
     assert_eq!(kelve_store::asks::waiting(&mut conn).await.unwrap(), 0);
-    assert_eq!(
-        kelve_store::asks::waiting_as_they_come(&mut conn)
-            .await
-            .unwrap(),
-        0
-    );
     drop(conn);
 
-    // With no key it waits, and Settings and home say a key is needed.
+    // With no key it waits, and Settings says a key is needed.
     assert_eq!(model::worker::run_once(&app).await.unwrap(), None);
     assert_eq!(
         model::stopped(&app).await.unwrap().as_deref(),
         Some("One of kelve’s jobs is waiting for a key. Add one, and kelve’s model does it.")
     );
-    let home = kelve_server::home::view(&app).await.unwrap();
-    let next = home.next.expect("a line on home");
-    assert_eq!(next.to.as_deref(), Some("settings/model"));
 
     // With a key, kelve's model does it, through the same check and
     // hand-in as the agent's answers.
     with_key(&app, ModelProvider::Anthropic, ANTHROPIC_KEY).await;
-    stand.say(Canned::Answer(json!({ "explanation": "# Not like this" })));
-    stand.say(Canned::Answer(json!({ "explanation": "It waits longer after each failed try, so the server can recover." })));
+    stand.say(Canned::Answer(json!({ "decisions": [{ "chose": "" }] })));
+    stand.say(Canned::Answer(json!({ "decisions": [], "checks": "It waits longer after each failed try, so the server can recover." })));
     assert_eq!(
         model::worker::run_once(&app).await.unwrap(),
         Some(HandedIn::Yes)
@@ -579,11 +570,11 @@ async fn kelves_own_jobs_wait_for_a_key_then_its_model_does_them_as_the_agent_wo
         None,
         "nothing more"
     );
-    let answer = keep_explain(&app, "explain:1").await.expect("answered");
+    let answer = keep_account(&app, "account:1").await.expect("answered");
     assert_eq!(answer.agent.as_deref(), Some("kelve"));
     assert_eq!(answer.model.as_deref(), Some("claude-opus-5-5"));
     assert!(
-        answer.value["explanation"]
+        answer.value["checks"]
             .as_str()
             .unwrap()
             .starts_with("It waits")
@@ -591,17 +582,17 @@ async fn kelves_own_jobs_wait_for_a_key_then_its_model_does_them_as_the_agent_wo
     // It was given the job's instructions, at their version.
     let call = &stand.calls()[0];
     let system = call.body["system"][0]["text"].as_str().unwrap();
-    assert!(system.starts_with(&agent::instructions(EXPLAIN).unwrap().text[..60]));
+    assert!(system.starts_with(&agent::instructions(ACCOUNT).unwrap().text[..60]));
     assert!(
         call.body["messages"][0]["content"]
             .as_str()
             .unwrap()
-            .contains(&format!("kind=\"{}\"", agent::version(EXPLAIN)))
+            .contains(&format!("kind=\"{}\"", agent::version(ACCOUNT)))
     );
     // The work that asked runs again with it.
     let mut conn = app.db.acquire().await.unwrap();
     let queued: i64 =
-        sqlx::query_scalar("select count(*) from jobs where key = 'v2.explain:explain:1'")
+        sqlx::query_scalar("select count(*) from jobs where key = 'v2.account:account:1'")
             .fetch_one(&mut *conn)
             .await
             .unwrap();
@@ -609,14 +600,14 @@ async fn kelves_own_jobs_wait_for_a_key_then_its_model_does_them_as_the_agent_wo
     drop(conn);
 
     // One it can't do now, the provider turning it away, waits again.
-    assert!(keep_explain(&app, "explain:2").await.is_none());
+    assert!(keep_account(&app, "account:2").await.is_none());
     stand.say(Canned::Status(401));
     assert!(matches!(
         model::worker::run_once(&app).await,
         Err(Error::Stopped(_))
     ));
     let mut conn = app.db.acquire().await.unwrap();
-    let state: String = sqlx::query_scalar("select state from asks where key = 'explain:2'")
+    let state: String = sqlx::query_scalar("select state from asks where key = 'account:2'")
         .fetch_one(&mut *conn)
         .await
         .unwrap();

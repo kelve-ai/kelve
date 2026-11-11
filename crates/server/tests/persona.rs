@@ -106,7 +106,7 @@ async fn sent(app: &Shared, id: i64) -> (i64, i64) {
 async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms() {
     let dir = repo();
     let w = dir.display().to_string();
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let ids = kelve_server::persona::keep(&app, None, &[cargo_add(&dir), small_commits()])
         .await
         .unwrap();
@@ -204,16 +204,10 @@ async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms
 async fn with_no_persona_on_the_hook_gives_nothing_and_with_one_its_records() {
     let dir = repo();
     let w = dir.display().to_string();
-    let app = common::kelve(None).await;
-    kelve_server::skills_home::write(
-        &app.config.skills_dir,
-        "everywhere",
-        "---\nname: everywhere\ndescription: Use always.\n---\n\n# Everywhere\n\n## How you like it\n\n### Plain words\nShort sentences.\n",
-    )
-    .unwrap();
+    let app = common::kelve().await;
     let prompt =
         |session: &str, text: &str| json!({ "session_id": session, "cwd": w, "prompt": text });
-    // No persona: nothing at all, at any moment, though a skill is on disk.
+    // No persona: nothing at all, at any moment.
     assert_eq!(
         hook(
             &app,
@@ -259,8 +253,6 @@ async fn with_no_persona_on_the_hook_gives_nothing_and_with_one_its_records() {
         "",
         "no skill for Rust either"
     );
-    // The skill is untouched on disk.
-    assert!(app.config.skills_dir.join("everywhere/SKILL.md").is_file());
     // Everything else carries on: the session log, and the correction
     // counted against the record it says again.
     let edit = json!({ "session_id": "b", "cwd": w, "tool_name": "Edit",
@@ -318,7 +310,7 @@ async fn with_no_persona_on_the_hook_gives_nothing_and_with_one_its_records() {
 #[tokio::test]
 async fn a_run_is_given_a_set_of_records_never_the_persons_live_persona() {
     let dir = repo();
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let place = kelve_server::check_runs::place(&app, &kelve_server::check_runs::name());
     std::fs::create_dir_all(&place.folder).unwrap();
     kelve_server::check_runs::give_records(&place, &[cargo_add(&dir), small_commits()]).unwrap();

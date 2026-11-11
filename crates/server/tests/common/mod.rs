@@ -6,28 +6,20 @@
 
 use std::path::PathBuf;
 
-use kelve_graph_api::stand_in::StandIn;
 use kelve_server::agent::{self, Caller, HandedIn, Job};
 use kelve_server::config::test_config;
 use kelve_server::state::{App, Shared};
 use serde_json::Value;
 
-/// A kelve with a store of its own, using the stand-in hosted service when
-/// there is one.
-pub async fn kelve(graph: Option<&StandIn>) -> Shared {
-    kelve_with(graph, |_| {}).await
+/// A kelve with a store of its own.
+pub async fn kelve() -> Shared {
+    kelve_with(|_| {}).await
 }
 
 /// A kelve as `kelve` makes one, its config changed first: the folders its
 /// check runs find a stand-in agent in, say.
-pub async fn kelve_with(
-    graph: Option<&StandIn>,
-    change: impl FnOnce(&mut kelve_server::config::Config),
-) -> Shared {
+pub async fn kelve_with(change: impl FnOnce(&mut kelve_server::config::Config)) -> Shared {
     let mut config = test_config();
-    if let Some(g) = graph {
-        config.endpoints.graph = g.url.clone();
-    }
     change(&mut config);
     let pool = kelve_store::open(&config.store).await.unwrap();
     kelve_store::migrate(&pool).await.unwrap();
@@ -338,7 +330,7 @@ pub async fn kelve_checking_as(
     agent: kelve_core::hook::Agent,
     change: impl FnOnce(&mut kelve_server::config::Config),
 ) -> Checking {
-    let app = kelve_with(None, |c| {
+    let app = kelve_with(|c| {
         c.run_path = Some(c.data.join("bin").into_os_string());
         change(c);
     })

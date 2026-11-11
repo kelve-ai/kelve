@@ -66,7 +66,7 @@ fn iso(ms: i64) -> String {
 
 #[tokio::test]
 async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let dir = common::folder(&[("src/cli.rs", "fn main() {}\n")]);
     let transcript = dir.join("s.jsonl");
     let at = |more| event("s", &dir, &transcript, more);
@@ -218,7 +218,7 @@ async fn a_handovers_trace_is_its_log_and_its_transcript_merged() {
 
 #[tokio::test]
 async fn a_moment_without_a_session_is_never_logged() {
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let dir = common::folder(&[("a.txt", "a")]);
     let m = moment(
         Agent::Claude,

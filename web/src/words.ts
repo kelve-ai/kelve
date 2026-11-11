@@ -43,29 +43,3 @@ export function dayMonth(at: Timestamp): string {
   return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 }
 
-/** Dollars, to the cent: "$0.84". */
-export const dollars = (v: number) => `$${v.toFixed(2)}`
-
-/** The agents kelve knows by the names they give themselves. */
-const AGENTS: Record<string, string> = {
-  'claude-code': 'Claude Code',
-  claude: 'Claude Code',
-  codex: 'Codex',
-  'codex-mcp-client': 'Codex',
-  cursor: 'Cursor',
-  'cursor-vscode': 'Cursor',
-  copilot: 'Copilot',
-  'github-copilot': 'Copilot',
-  'visual-studio-code': 'Copilot',
-  gemini: 'Gemini CLI',
-  'gemini-cli': 'Gemini CLI',
-}
-
-/** An agent as people say it: "Claude Code" for `claude-code`; "your agent" when none has said hello. */
-export function agentName(name: string | null | undefined): string {
-  if (!name) return 'your agent'
-  const known = AGENTS[name.toLowerCase()]
-  if (known) return known
-  const words = name.replace(/[-_]+/g, ' ').trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'your agent'
-}

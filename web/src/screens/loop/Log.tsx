@@ -360,7 +360,7 @@ export function LogScreen({ handover, example }: { handover: number; example?: b
               <li key={it.key} data-at={it.key} className={`lg-row lg-d${dotOf(d)}${it.sub ? ' lg-sub' : ''}${isCur ? ' cur' : ''}${isOpen ? ' open' : ''}${edge}`}>
                 <span className="lg-rail" aria-hidden="true"><i /></span>
                 <div className="lg-c">
-                  <p className="lg-chose" onClick={() => pick(it)} aria-expanded={isOpen}>
+                  <p className="lg-chose" onClick={() => pick(it)} data-open={isOpen || undefined}>
                     <span className="lg-t"><Coded text={d.chose} /></span>
                     {it.by && <span className="lg-by">{it.by}</span>}
                     {isCur && !isOpen && <span className="s-k" aria-hidden="true">↵</span>}

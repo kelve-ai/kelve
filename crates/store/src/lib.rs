@@ -7,16 +7,12 @@
 pub mod agent_loop;
 pub mod asks;
 pub mod auth;
-pub mod candidates;
 pub mod checking;
 pub mod checks;
 pub mod comparisons;
-pub mod counts;
-pub mod covered;
 pub mod debriefs;
 pub mod handovers;
 pub mod home;
-pub mod hosted;
 pub mod jobs;
 pub mod log;
 pub mod model;
@@ -26,10 +22,7 @@ pub mod questions;
 pub mod reader;
 pub mod session_log;
 pub mod settings;
-pub mod skills;
-pub mod teach;
 pub mod updates;
-pub mod your_agent;
 
 use std::path::Path;
 use std::str::FromStr;
