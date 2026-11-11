@@ -66,6 +66,21 @@ export const ANSWERS: Record<string, unknown | ((material: Material) => unknown)
         .map((d) => ({ decision: d.n, question: 'Would you have built it on the server too?', worth: 'either_way' })),
     }
   },
+  // One rule with nothing specific in it and no triggers, so kelve's guard
+  // passes it whatever the answer was.
+  expand: {
+    lines: [
+      {
+        rule: 'Ask before adding a dependency, and say what it saves.',
+        why: '',
+        example: '',
+        when: 'When your agent is about to add a dependency.',
+        group: 'When to ask',
+        triggers: { files: [] },
+        situations: ['Add a library for this', 'Pull in a package to do it', 'Use a crate for that'],
+      },
+    ],
+  },
 }
 
 /** The kind on a job's fence: `explain`, from `<material kind="explain@2">`. */

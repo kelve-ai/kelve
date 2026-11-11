@@ -19,6 +19,7 @@ pub mod debriefs;
 pub mod decisions;
 pub mod earlier;
 pub mod error;
+pub mod expand;
 pub mod first_run;
 pub mod handoff;
 pub mod handover;

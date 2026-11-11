@@ -202,6 +202,7 @@ async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
         crate::v2jobs::DRAW => crate::your_agent::job(app, &job.payload).await,
         crate::v2jobs::QUESTION => crate::under_part::job(app, &job.payload).await,
         crate::v2jobs::DECISIONS => crate::decisions::job(app, &job.payload).await,
+        crate::v2jobs::EXPAND => crate::expand::job(app, &job.payload).await,
         other => {
             tracing::warn!(job = other, "a job of a kind kelve doesn't know; dropped");
             Ok(Then::Done)

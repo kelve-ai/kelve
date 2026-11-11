@@ -11,6 +11,7 @@ pub mod covered;
 pub mod debrief;
 pub mod decisions;
 pub mod due;
+pub mod expand;
 pub mod fence;
 pub mod first_skill;
 pub mod hook;

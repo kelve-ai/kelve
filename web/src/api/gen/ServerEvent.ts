@@ -3,7 +3,7 @@
 /**
  * Something changed: fetch it again.
  */
-export type ServerEvent = { "type": "settings" } | { "type": "opened" } | { "type": "asks" } | { "type": "agent" } | { "type": "page", build: string, } | { "type": "skills" } | { "type": "debriefs" } | { "type": "show", opened: number, 
+export type ServerEvent = { "type": "settings" } | { "type": "opened" } | { "type": "asks" } | { "type": "agent" } | { "type": "page", build: string, } | { "type": "skills" } | { "type": "debriefs" } | { "type": "persona" } | { "type": "show", opened: number, 
 /**
  * When it was handed over, in ms since 1970.
  */

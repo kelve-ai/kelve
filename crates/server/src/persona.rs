@@ -12,22 +12,25 @@
 use std::collections::HashSet;
 
 use kelve_core::hook::Agent;
-use kelve_core::persona::{self, Moment, Record, Scope, State, When};
-use kelve_core::views::{PersonaRecordView, PersonaView};
+use kelve_core::persona::{self, Expansion, Moment, Record, Scope, State, When, Whose};
+use kelve_core::views::{
+    PersonaEditedView, PersonaInputView, PersonaMoment, PersonaRecordView, PersonaSummaryView,
+    PersonaTriedView, PersonaTryIn, PersonaTryView, PersonaView, PersonasView, ServerEvent,
+};
 use kelve_store::persona as store;
 
 use crate::error::{ApiError, ApiResult};
 use crate::moment::MomentIn;
 use crate::state::Shared;
 
-/// Keeps records in a persona, the person's work persona when none is
-/// named, made the first time a record is kept: their ids. For the stream
-/// that makes records from the person's answers.
+/// Keeps records in a persona, the one that's on when none is named (the
+/// person's work persona, made the first time a record is kept): their
+/// ids. The person's answers come in through `expand::take`.
 pub async fn keep(app: &Shared, persona: Option<i64>, records: &[Record]) -> ApiResult<Vec<i64>> {
     let mut tx = app.db.begin().await?;
     let persona = match persona {
         Some(p) => p,
-        None => store::work(&mut tx).await?,
+        None => store::current(&mut tx).await?,
     };
     let mut ids = Vec::new();
     for r in records {
@@ -98,7 +101,7 @@ pub async fn at_moment(
     };
     let (text, gave) = persona::stage(&at, &records, &given, starts);
     for (record, how) in gave {
-        store::give(&mut conn, session, record, how.name()).await?;
+        store::give(&mut conn, session, record, how.name(), Some(&root)).await?;
     }
     Ok(text)
 }
@@ -140,7 +143,20 @@ pub fn for_run(records: &[Record], work: &str) -> Vec<Record> {
 
 // ---------------------------------------------------------------- the reader's
 
-fn view(r: Record) -> PersonaRecordView {
+fn input_view(i: store::Input) -> PersonaInputView {
+    let work: kelve_core::expand::Work = serde_json::from_str(&i.work).unwrap_or_default();
+    PersonaInputView {
+        id: i.id,
+        said: i.said,
+        question: work.question,
+        did: work.did,
+        handover: i.handover,
+        decision: i.decision,
+        made: kelve_store::at(i.made).into(),
+    }
+}
+
+fn view(r: Record, inputs: Vec<store::Input>) -> PersonaRecordView {
     PersonaRecordView {
         id: r.id,
         said: r.said,
@@ -156,39 +172,71 @@ fn view(r: Record) -> PersonaRecordView {
         sent: r.used.sent,
         said_again: r.used.said_again,
         last_sent: r.used.last.map(|t| kelve_store::at(t).into()),
+        group: r.group,
+        when: r.when,
+        whose: r.whose,
+        expansion: r.expansion,
+        decision: r.origin.decision,
+        inputs: inputs.into_iter().map(input_view).collect(),
     }
 }
 
-/// The person's work persona, with every record, the newest first.
-pub async fn page(app: &Shared) -> ApiResult<PersonaView> {
+/// A record as the reader shows it, with the inputs it rests on.
+async fn view_of(conn: &mut kelve_store::Conn, r: Record) -> ApiResult<PersonaRecordView> {
+    let inputs = store::inputs_of(conn, r.id).await?;
+    Ok(view(r, inputs))
+}
+
+/// One of the person's personas, with every record, the newest first, and
+/// their answers still being written down: the one named, else the one
+/// that's on, else the first of theirs.
+pub async fn page(app: &Shared, persona: Option<i64>) -> ApiResult<PersonaView> {
     let mut conn = app.db.acquire().await?;
-    let work = store::personas(&mut conn)
+    let theirs: Vec<store::Persona> = store::personas(&mut conn)
         .await?
         .into_iter()
-        .find(|p| p.kind == persona::Kind::Work.name());
-    let Some(work) = work else {
+        .filter(|p| p.kind != persona::Kind::Placebo.name())
+        .collect();
+    let chosen = match persona {
+        Some(id) => Some(theirs.iter().find(|p| p.id == id).ok_or_else(no_persona)?),
+        None => theirs.iter().find(|p| p.on).or(theirs.first()),
+    };
+    let Some(p) = chosen else {
         return Ok(PersonaView {
             id: None,
             name: "Work".into(),
             kind: persona::Kind::Work,
             on: true,
             records: Vec::new(),
+            waiting: Vec::new(),
         });
     };
-    let records = store::records(&mut conn, work.id).await?;
+    let mut records = Vec::new();
+    for r in store::records(&mut conn, p.id).await? {
+        records.push(view_of(&mut conn, r).await?);
+    }
+    let waiting = store::inputs_waiting(&mut conn, p.id)
+        .await?
+        .into_iter()
+        .map(input_view)
+        .collect();
     Ok(PersonaView {
-        id: Some(work.id),
-        name: work.name,
-        kind: persona::Kind::Work,
-        on: work.on,
-        records: records.into_iter().map(view).collect(),
+        id: Some(p.id),
+        name: p.name.clone(),
+        kind: persona::Kind::parse(&p.kind).unwrap_or(persona::Kind::Work),
+        on: p.on,
+        records,
+        waiting,
     })
+}
+
+fn no_persona() -> ApiError {
+    ApiError::not_found("There's no such persona. Reload the page and try again.")
 }
 
 /// One of the person's own records: never a placebo's.
 async fn theirs(conn: &mut kelve_store::Conn, id: i64) -> ApiResult<Record> {
-    let not_found =
-        || ApiError::not_found("There's no such decision. Reload the page and try again.");
+    let not_found = || ApiError::not_found("There's no such rule. Reload the page and try again.");
     let (persona, r) = store::one(conn, id).await?.ok_or_else(not_found)?;
     let placebo = store::personas(conn)
         .await?
@@ -200,50 +248,130 @@ async fn theirs(conn: &mut kelve_store::Conn, id: i64) -> ApiResult<Record> {
     Ok(r)
 }
 
-/// The most a rule may be, in characters: one sentence.
-const MOST_RULE: usize = 400;
-
-/// The person rewords a record's rule: a new record, the old one kept,
-/// superseded by it. The new one.
-pub async fn reword(app: &Shared, id: i64, rule: &str) -> ApiResult<PersonaRecordView> {
+/// A rule as the person wrote it: on one line, one sentence.
+fn their_rule(rule: &str) -> ApiResult<String> {
     let rule = rule.split_whitespace().collect::<Vec<_>>().join(" ");
     if rule.is_empty() {
         return Err(ApiError::bad_request(
-            "Write the decision in a sentence, then save it.",
+            "Write the rule in a sentence, then save it.",
         ));
     }
+    let rule = kelve_core::redact::redact(&rule);
     if rule.chars().count() > MOST_RULE {
         return Err(ApiError::bad_request(format!(
-            "Keep the decision to one sentence, under {MOST_RULE} characters."
+            "Keep the rule to one sentence, under {MOST_RULE} characters."
         )));
     }
+    Ok(rule)
+}
+
+/// What the person's agent is now told of a rule they changed or added,
+/// and when, in a sentence: as it's found now, until kelve's model has
+/// written how it's found from their words.
+pub fn told(r: &Record, added: bool) -> String {
+    let done = if added { "Added." } else { "Updated." };
+    let when = r.when.trim().trim_end_matches('.');
+    if when.is_empty() {
+        let start = crate::expand::start_when(&r.scope);
+        let start = start.trim_end_matches('.');
+        let mut c = start.chars();
+        let start = match c.next() {
+            Some(f) => format!("{}{}", f.to_lowercase(), c.as_str()),
+            None => String::new(),
+        };
+        return format!(
+            "{done} Your agent is told this {start}, from its next session. kelve is working out when else to give it."
+        );
+    }
+    let mut c = when.chars();
+    let when = match c.next() {
+        Some(f) => format!("{}{}", f.to_lowercase(), c.as_str()),
+        None => String::new(),
+    };
+    format!("{done} Your agent is told this {when}, from its next session.")
+}
+
+/// The most a rule may be, in characters: one sentence.
+const MOST_RULE: usize = kelve_core::expand::MOST_RULE;
+
+/// The person changes a rule's words: a new record in their words, the old
+/// one kept, superseded by it. Their agent is given the new words at once,
+/// found as the old ones were, while kelve's model writes how they're found
+/// again. The new one, and what the agent is told of it.
+pub async fn reword(app: &Shared, id: i64, rule: &str) -> ApiResult<PersonaEditedView> {
+    let rule = their_rule(rule)?;
     let mut tx = app.db.begin().await?;
     theirs(&mut tx, id).await?;
     let new = store::reword(&mut tx, id, &rule).await?.ok_or_else(|| {
-        ApiError::conflict("That decision was already changed. Reload the page to see it as it is.")
+        ApiError::conflict("That rule was already changed. Reload the page to see it as it is.")
     })?;
-    let (_, r) = store::one(&mut tx, new)
-        .await?
-        .ok_or_else(|| ApiError::internal("a reworded record wasn't there"))?;
     tx.commit().await?;
-    Ok(view(r))
+    crate::expand::again(app, new, &rule).await?;
+    edited(app, new, false).await
 }
 
-/// The person retires a record: it's kept, and never given again.
+/// The person adds a rule in their own words, to the persona that's on, or
+/// the one named: given at once, everywhere, while kelve's model works out
+/// when else to give it and its group.
+pub async fn add(app: &Shared, persona: Option<i64>, rule: &str) -> ApiResult<PersonaEditedView> {
+    let rule = their_rule(rule)?;
+    let mut tx = app.db.begin().await?;
+    let persona = match persona {
+        Some(p) => {
+            let theirs = store::personas(&mut tx)
+                .await?
+                .into_iter()
+                .any(|x| x.id == p && x.kind != persona::Kind::Placebo.name());
+            if !theirs {
+                return Err(no_persona());
+            }
+            p
+        }
+        None => store::current(&mut tx).await?,
+    };
+    let r = Record {
+        said: rule.clone(),
+        rule: rule.clone(),
+        scope: Scope::Everywhere,
+        whose: Whose::Person,
+        expansion: Expansion::Waiting,
+        ..Record::default()
+    };
+    let new = store::keep(&mut tx, persona, &r).await?;
+    tx.commit().await?;
+    crate::expand::again(app, new, &rule).await?;
+    edited(app, new, true).await
+}
+
+async fn edited(app: &Shared, id: i64, added: bool) -> ApiResult<PersonaEditedView> {
+    let mut conn = app.db.acquire().await?;
+    let (_, r) = store::one(&mut conn, id)
+        .await?
+        .ok_or_else(|| ApiError::internal("a rule just kept wasn't there"))?;
+    let told = told(&r, added);
+    let record = view_of(&mut conn, r).await?;
+    drop(conn);
+    app.publish(ServerEvent::Persona);
+    Ok(PersonaEditedView { record, told })
+}
+
+/// The person removes a rule: it's kept, retired, and never given again.
 pub async fn retire(app: &Shared, id: i64) -> ApiResult<PersonaRecordView> {
     let mut tx = app.db.begin().await?;
     let r = theirs(&mut tx, id).await?;
     if r.state != State::Active {
         return Err(ApiError::conflict(
-            "That decision was already changed. Reload the page to see it as it is.",
+            "That rule was already changed. Reload the page to see it as it is.",
         ));
     }
     store::retire(&mut tx, id).await?;
     let (_, r) = store::one(&mut tx, id)
         .await?
         .ok_or_else(|| ApiError::internal("a retired record wasn't there"))?;
+    let v = view_of(&mut tx, r).await?;
     tx.commit().await?;
-    Ok(view(r))
+    app.publish(ServerEvent::Persona);
+    Ok(v)
 }
 
 /// The person widens or narrows where a record applies.
@@ -275,6 +403,184 @@ pub async fn set_scope(app: &Shared, id: i64, scope: Scope) -> ApiResult<Persona
     let (_, r) = store::one(&mut tx, id)
         .await?
         .ok_or_else(|| ApiError::internal("a record wasn't there"))?;
+    let v = view_of(&mut tx, r).await?;
     tx.commit().await?;
-    Ok(view(r))
+    app.publish(ServerEvent::Persona);
+    Ok(v)
+}
+
+// ---------------------------------------------------------------- trying a moment
+
+/// Trying a moment: the rules the person's agent would be given for a
+/// situation they might ask about, a file it might use or a command it
+/// might run, and at which moment, chosen by the stage's own code
+/// (`core::persona::stage`) from the persona that's on; and how much of
+/// the start's room their lines take. Nothing is kept, and nothing is
+/// counted as sent.
+pub async fn try_it(app: &Shared, t: PersonaTryIn) -> ApiResult<PersonaTryView> {
+    let some = |o: &Option<String>| {
+        o.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    let (situation, file, command) = (some(&t.situation), some(&t.file), some(&t.command));
+    if situation.is_none() && file.is_none() && command.is_none() {
+        return Err(ApiError::bad_request(
+            "Say what your agent might be asked, or name a file, to try it.",
+        ));
+    }
+    let mut conn = app.db.acquire().await?;
+    let root = match some(&t.root) {
+        Some(r) => r.trim_end_matches('/').to_string(),
+        None => store::last_root(&mut conn).await?.unwrap_or_default(),
+    };
+    let records = store::live(&mut conn).await?;
+    let mut lines: Vec<PersonaTriedView> = Vec::new();
+    // A rule given as a line at the start and whole later shows at the
+    // later moment, which says more of why it's given.
+    let tried = |gave: Vec<(i64, When)>, at: PersonaMoment, lines: &mut Vec<PersonaTriedView>| {
+        for (id, _) in gave {
+            match lines.iter_mut().find(|l| l.id == id) {
+                Some(l) => l.at = at,
+                None => {
+                    if let Some(r) = records.iter().find(|r| r.id == id) {
+                        lines.push(PersonaTriedView {
+                            id,
+                            rule: r.rule.clone(),
+                            at,
+                        });
+                    }
+                }
+            }
+        }
+    };
+    let (start_text, start) = persona::stage(
+        &moment(When::Start, &root, None, None, None),
+        &records,
+        &[],
+        true,
+    );
+    tried(start, PersonaMoment::Start, &mut lines);
+    if let Some(asked) = situation.as_deref() {
+        let found: HashSet<i64> = store::search(&mut conn, asked).await?.into_iter().collect();
+        let matched: Vec<Record> = records
+            .iter()
+            .filter(|r| found.contains(&r.id))
+            .cloned()
+            .collect();
+        let (_, gave) = persona::stage(
+            &moment(When::Prompt, &root, None, None, Some(asked)),
+            &matched,
+            &[],
+            true,
+        );
+        tried(gave, PersonaMoment::Message, &mut lines);
+    }
+    if file.is_some() || command.is_some() {
+        let (_, gave) = persona::stage(
+            &moment(When::Tool, &root, file.as_deref(), command.as_deref(), None),
+            &records,
+            &[],
+            true,
+        );
+        tried(gave, PersonaMoment::Tool, &mut lines);
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(PersonaTryView {
+        root,
+        lines,
+        room_used: start_text.chars().count().min(u32::MAX as usize) as u32,
+        room: persona::START_ROOM as u32,
+    })
+}
+
+/// A moment to try, as the stage reads one: a command is the shell's.
+fn moment<'a>(
+    when: When,
+    root: &'a str,
+    file: Option<&'a str>,
+    command: Option<&'a str>,
+    asked: Option<&'a str>,
+) -> Moment<'a> {
+    Moment {
+        when,
+        root,
+        file,
+        tool: command.map(|_| "Bash"),
+        command,
+        asked,
+    }
+}
+
+// ---------------------------------------------------------------- personas
+
+fn their_name(name: &str) -> ApiResult<String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > 60 {
+        return Err(ApiError::bad_request(
+            "Give it a name of a few words, under 60 characters.",
+        ));
+    }
+    Ok(name)
+}
+
+/// The person's personas, with how many rules each has and where each has
+/// been given: never a placebo.
+pub async fn personas(app: &Shared) -> ApiResult<PersonasView> {
+    let mut conn = app.db.acquire().await?;
+    let mut out = Vec::new();
+    for p in store::personas(&mut conn).await? {
+        if p.kind == persona::Kind::Placebo.name() {
+            continue;
+        }
+        out.push(PersonaSummaryView {
+            id: p.id,
+            rules: store::active_count(&mut conn, p.id).await?,
+            given_in: store::given_where(&mut conn, p.id).await?,
+            name: p.name,
+            kind: persona::Kind::parse(&p.kind).unwrap_or(persona::Kind::Work),
+            on: p.on,
+        });
+    }
+    Ok(PersonasView { personas: out })
+}
+
+/// The person makes a persona, off, with no rules; their work persona is
+/// made first, when they have none.
+pub async fn make(app: &Shared, name: &str) -> ApiResult<PersonasView> {
+    let name = their_name(name)?;
+    {
+        let mut tx = app.db.begin().await?;
+        store::work(&mut tx).await?;
+        store::make(&mut tx, &name, persona::Kind::Fun, false).await?;
+        tx.commit().await?;
+    }
+    app.publish(ServerEvent::Persona);
+    personas(app).await
+}
+
+/// The person renames one of their personas.
+pub async fn rename(app: &Shared, id: i64, name: &str) -> ApiResult<PersonasView> {
+    let name = their_name(name)?;
+    {
+        let mut conn = app.db.acquire().await?;
+        if !store::rename(&mut conn, id, &name).await? {
+            return Err(no_persona());
+        }
+    }
+    app.publish(ServerEvent::Persona);
+    personas(app).await
+}
+
+/// The person says which of their personas is on: that one, and no other.
+pub async fn turn_on(app: &Shared, id: i64) -> ApiResult<PersonasView> {
+    {
+        let mut conn = app.db.acquire().await?;
+        if !store::only_on(&mut conn, id).await? {
+            return Err(no_persona());
+        }
+    }
+    app.publish(ServerEvent::Persona);
+    personas(app).await
 }

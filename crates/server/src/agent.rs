@@ -322,11 +322,11 @@ fn taker<'a>(
         .map(str::trim)
         .filter(|k| !k.is_empty());
     if let Some(k) = kind
-        && !kelve_core::instructions::NAMES.contains(&k)
+        && !kelve_core::instructions::FOR_AGENTS.contains(&k)
     {
         return Err(ApiError::bad_request(format!(
             "kelve has no job of the kind {k}. Its kinds are {}.",
-            kelve_core::instructions::NAMES.join(", ")
+            kelve_core::instructions::FOR_AGENTS.join(", ")
         )));
     }
     let tools = caller.session.as_deref().filter(|s| !s.is_empty());
@@ -474,7 +474,7 @@ async fn busy(app: &Shared, only: Option<i64>) -> ApiResult<bool> {
 /// What of a job's material kelve keeps for reading its answer, and never
 /// gives the agent, by kind: what a debrief's change was, and what a
 /// learning job was given and its evidence.
-const KELVES: [(&str, &str); 9] = [
+const KELVES: [(&str, &str); 10] = [
     (DEBRIEF, "changed"),
     (DEBRIEF, "given"),
     (LEARN, "given"),
@@ -484,6 +484,7 @@ const KELVES: [(&str, &str); 9] = [
     (kelve_core::instructions::DECISIONS, "accountItems"),
     (kelve_core::instructions::DECISIONS, "recordIds"),
     (kelve_core::instructions::QUESTIONS_FROM_LOG, "askable"),
+    (kelve_core::instructions::EXPAND, "guard"),
 ];
 
 /// A job's material as the agent is given it: without what's kelve's own.
@@ -546,7 +547,13 @@ pub(crate) async fn keep(
     let material: Value = serde_json::from_str(&row.material).unwrap_or(Value::Null);
     let shaped = shape(&row.kind, &material, &value, row.tries);
     if let Err(why) = shaped {
-        let put_aside = asks::wrong(&mut conn, row.id, &why).await?;
+        let mut put_aside = asks::wrong(&mut conn, row.id, &why).await?;
+        // kelve's model was told why once already (`model::ask`): an answer
+        // that still doesn't pass is kept in the person's own words.
+        if row.kind == kelve_core::instructions::EXPAND && !put_aside {
+            asks::drop(&mut conn, row.id).await?;
+            put_aside = true;
+        }
         tracing::info!(kind = %row.kind, put_aside, "an agent's answer wasn't in the shape asked for");
         crate::agent_loop::wrong(app, row, &why, put_aside).await;
         drop(conn);
@@ -554,6 +561,10 @@ pub(crate) async fn keep(
         if put_aside && row.kind == kelve_core::instructions::DRAW {
             let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
             crate::your_agent::didnt_fit(app, &payload, &value).await;
+        }
+        if put_aside && row.kind == kelve_core::instructions::EXPAND {
+            let payload: Value = serde_json::from_str(&row.resume_payload).unwrap_or_default();
+            crate::expand::put_aside(app, &payload).await;
         }
         app.publish(ServerEvent::Asks);
         return Ok(HandedIn::No { why, put_aside });
@@ -594,6 +605,7 @@ pub(crate) fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> 
         kelve_core::instructions::QUESTIONS_FROM_LOG => {
             crate::decisions::questions_shape(material, value)
         }
+        kelve_core::instructions::EXPAND => crate::expand::shape(material, value),
         _ => Ok(()),
     }
 }
