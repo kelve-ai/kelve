@@ -1,0 +1,181 @@
+// The loop, as people use it while kelve's own model has a key (boards Ways,
+// LogA, AskA and DecideA): work is handed over, and its decision log appears
+// on home; a decision is corrected with the keyboard alone; the rule kelve's
+// model writes from it shows on How you decide with those words beneath it;
+// a question is answered; and a rule is changed by typing over it. The
+// person's agent is the stand-in (agent.ts), and kelve's model the stand-in
+// model (model.ts), whose rule is always the same sentence.
+
+import { expect, type Page, test } from '@playwright/test'
+import { answer, type Job } from '../agent'
+import { me, repo, secret, signIn, world } from '../world'
+
+const KEY = 'sk-ant-api03-e2e-key-0123456789abcdef'
+const caller = { agent: 'claude-code', model: 'stand-in', plan: 'pro' }
+/** The stand-in model's rule, whatever it's given. */
+const RULE = 'Ask before adding a dependency, and say what it saves.'
+
+async function model(page: Page, key: string) {
+  await page.request.post('/api/settings/model', { data: { provider: 'anthropic', key } })
+}
+
+/** The agent that handed the work over writes its account of it, as kelve asks. */
+async function account(opened: number) {
+  const w = world()
+  const call = async <T,>(path: string, body: unknown): Promise<T> => {
+    const res = await fetch(`${w.base}${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${secret(w)}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) throw new Error(`kelve said no to ${path}: ${await res.text()}`)
+    return (await res.json()) as T
+  }
+  for (let i = 0; i < 200; i++) {
+    const job = await call<Job | { preparing: true } | null>('/api/agent/next', { ...caller, for: opened })
+    if (!job || 'preparing' in job) {
+      await new Promise((done) => setTimeout(done, 250))
+      continue
+    }
+    await call('/api/agent/answer', { ...caller, for: opened, job: job.job, answer: answer(job), more: false })
+    if (job.kind === 'account') return
+  }
+  throw new Error('kelve never asked for the account.')
+}
+
+test.afterEach(async ({ page }) => {
+  // Every spec shares one kelve: the next starts with no key, as kelve was.
+  await model(page, '')
+})
+
+test('the loop: the log appears, a correction becomes a rule, a question is answered, and a rule is changed by typing', async ({ page }) => {
+  await signIn(page)
+  await model(page, KEY)
+  await page.goto('/#/')
+  await page.reload()
+  // With a key, How you decide takes the place of Skills.
+  const nav = page.getByRole('navigation', { name: 'kelve' })
+  await expect(nav.getByRole('link', { name: 'How you decide' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Skills' })).toHaveCount(0)
+
+  // The agent hands its work over, and writes its account.
+  const agent = me()
+  await agent.hello()
+  const opened = await agent.open({ what: 'change', path: repo(), title: 'Retries that back off', said: 'Each retry now waits twice as long as the last.', debrief: true })
+  await account(opened.id)
+
+  // Home: the work, and the way into its log and its questions.
+  await page.goto('/#/')
+  await expect(page.getByRole('heading', { name: 'Your agent handed over retries that back off' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('link', { name: /Look over what it decided/ })).toBeVisible({ timeout: 30_000 })
+
+  // The log, by the keyboard alone: ↵ opens it, ↵ opens the decision in focus, typing corrects it.
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/log\/\d+$/)
+  const handover = Number(/#\/log\/(\d+)/.exec(page.url())![1])
+  await expect(page.getByText('Built it on the server')).toBeVisible()
+  await page.keyboard.press('Enter')
+  const line = page.getByRole('textbox', { name: 'What would you have done?' })
+  await expect(line).toBeFocused()
+  const words = `Ask me first. A server route is a dependency of its own, ${Date.now().toString(36)}.`
+  await page.keyboard.type(words)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(words)).toBeVisible()
+  // What the agent will now be told, once kelve's model has written the rule.
+  await expect(page.getByText(`Your agent will now be told: ${RULE}`)).toBeVisible({ timeout: 30_000 })
+  // Esc closes it, then goes home.
+  await page.keyboard.press('Escape')
+  await expect(page.getByText(words)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/$/)
+
+  // How you decide: the rule, and opened, the words that made it.
+  await nav.getByRole('link', { name: 'How you decide' }).click()
+  // The newest: every spec shares one kelve, whose model always writes this rule.
+  const rule = page.locator('.s-rule', { hasText: RULE }).last()
+  await expect(rule).toBeVisible()
+  await rule.click()
+  await expect(rule.getByText(`“${words}”`)).toBeVisible()
+
+  // A question, answered.
+  await page.goto(`/#/log/${handover}/questions`)
+  const answerLine = page.getByRole('textbox', { name: /Would you have built it on the server too\?/ })
+  await expect(answerLine).toBeFocused()
+  await page.keyboard.type('Yes. The list is paged, so only the server has all of it.')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Yes. The list is paged, so only the server has all of it.')).toBeVisible()
+  await expect(page.locator('.s-follow')).toBeVisible()
+
+  // A rule changed by typing over it, and what the agent is now told.
+  await page.goto('/#/decide')
+  await expect(page.locator('.s-rule').first()).toBeVisible()
+  await page.keyboard.press('j')
+  await page.keyboard.press('k')
+  const changed = `Never add a dependency without asking first, ${Date.now().toString(36)}.`
+  await page.keyboard.type(changed)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.s-rule', { hasText: changed })).toBeVisible()
+  await expect(page.getByText(/^Updated\. Your agent is told this/)).toBeVisible()
+  const view = await (await page.request.get('/api/persona')).json() as { records: Array<{ rule: string; state: { kind: string } }> }
+  expect(view.records.some((r) => r.rule === changed && r.state.kind === 'active')).toBe(true)
+})
+
+test('with no key, kelve is as it was, and home says once that it needs a model of its own', async ({ page }) => {
+  await signIn(page)
+  await model(page, '')
+  await page.evaluate(() => localStorage.removeItem('kelve.model-said'))
+  await page.goto('/#/')
+  await page.reload()
+  const nav = page.getByRole('navigation', { name: 'kelve' })
+  await expect(nav.getByRole('link', { name: 'Skills' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'How you decide' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Give it a key in Settings' })).toBeVisible()
+  // Once: the next time, it's said no more.
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Give it a key in Settings' })).toHaveCount(0)
+})
+
+test('how you decide: adding a rule with A, and removing it with ⌫, asked once in the page', async ({ page }) => {
+  await signIn(page)
+  await model(page, KEY)
+  await page.goto('/#/decide')
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Add a rule/ })).toBeVisible()
+  await page.keyboard.press('a')
+  await expect(page.getByRole('textbox', { name: 'A new rule' })).toBeFocused()
+  const text = `Prefer deleting code to adding a setting ${Date.now().toString(36)}.`
+  await page.keyboard.type(text)
+  await page.keyboard.press('Enter')
+  const added = page.locator('.s-rule', { hasText: text })
+  await expect(added).toBeVisible()
+  await expect(page.getByText(/^Added\. Your agent is told this/)).toBeVisible()
+  // ⌫ asks first; Esc keeps it; ⌫ and ↵ remove it.
+  await page.keyboard.press('Backspace')
+  await expect(page.getByText('Remove this rule?')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Remove this rule?')).toHaveCount(0)
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Enter')
+  await expect(added).toHaveCount(0)
+})
+
+test('comparing opens from how you decide, and says plainly what it would redo, or why it can’t', async ({ page }) => {
+  await signIn(page)
+  await model(page, KEY)
+  await page.goto('/#/decide')
+  await page.reload()
+  const tasks = await (await page.request.get('/api/comparisons')).json() as { tasks: unknown[]; none: string | null; comparisons: unknown[] }
+  if (tasks.tasks.length === 0 && tasks.comparisons.length === 0) {
+    // Nothing to compare yet: How you decide says nothing of it.
+    await expect(page.getByRole('link', { name: /past task|comparison/ })).toHaveCount(0)
+    await page.goto('/#/compare')
+    await expect(page.getByRole('heading', { name: 'Try how you decide on a past task' })).toBeVisible()
+    await expect(page.getByText(tasks.none ?? 'There’s no past task to try it on yet.')).toBeVisible()
+  } else {
+    await page.getByRole('link', { name: /past task|comparison/ }).click()
+    await expect(page).toHaveURL(/#\/compare$/)
+  }
+  // Esc goes back to How you decide.
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/decide$/)
+})

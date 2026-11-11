@@ -266,6 +266,19 @@ pub async fn view(app: &Shared, handover: i64) -> ApiResult<LogView> {
     })
 }
 
+/// The log of the latest work handed over that has one, if any: what home
+/// shows while kelve's own model does its jobs.
+pub async fn latest(app: &Shared) -> ApiResult<Option<LogView>> {
+    let handover = {
+        let mut conn = app.db.acquire().await?;
+        store::latest(&mut conn).await?
+    };
+    match handover {
+        Some(h) => Ok(Some(view(app, h).await?)),
+        None => Ok(None),
+    }
+}
+
 /// The questions written from a hand-over's log, one at a time.
 pub async fn questions(app: &Shared, handover: i64) -> ApiResult<LogQuestions> {
     let (d, h, facts) = of_handover(app, handover).await?;

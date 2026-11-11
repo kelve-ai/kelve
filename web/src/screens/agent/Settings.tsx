@@ -239,9 +239,9 @@ function ModelSection({ example }: { example?: boolean }) {
 
 /** What kelve starting the person's agent for checks means, as it stands. */
 function startsWhat(s: AgentSettings): string {
-  if (!s.checkRuns) return 'Off, checks don’t run. kelve never starts your agent for anything else.'
+  if (!s.checkRuns) return 'Off, so skill checks and comparisons don’t run. kelve never starts your agent for anything else.'
   if (s.checkRunsCant) return s.checkRunsCant
-  return `kelve starts ${s.checkRuns} for each run, inside its own sandbox, on your plan. Never for anything else.`
+  return `kelve starts ${s.checkRuns} for each run of a skill check or a comparison, inside its own sandbox, on your plan. Never for anything else.`
 }
 
 function ChecksSection({ example }: { example?: boolean }) {

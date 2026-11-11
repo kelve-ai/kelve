@@ -7,7 +7,7 @@
 // tells and opens, ending with what ↵ does; then what happened, a day at a
 // time, each line with its pixel icon. Nothing is edited or done here.
 
-import { Fragment, type ReactNode, useEffect } from 'react'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import type { HomeNext, HomeView, ScoreSquare, SkillTrack, TimelineAct, TimelineItem } from '../api/types'
 import { post } from '../api/client'
 import { exampleHome, exampleJobs } from '../example/home'
@@ -19,6 +19,8 @@ import { Key } from '../ui/keys'
 import { type Pixel, PixelIcon } from '../ui/PixelIcon'
 import { and } from '../words'
 import { firstRunLeft } from './FirstRun'
+import { useLoopOn } from '../loop'
+import { LoopHome } from './loop/LoopHome'
 
 const ACT: Record<TimelineAct, string> = { undo: 'Undo', open: 'Open', tryItOn: 'Try it on', seeIt: 'See it' }
 
@@ -38,7 +40,37 @@ function Words({ text }: { text: string }) {
   return <>{bits.map((b, i) => (i % 2 ? <code key={i}>{b}</code> : <Fragment key={i}>{b}</Fragment>))}</>
 }
 
+/**
+ * Home: while kelve's own model has a key, the loop's (board Ways): the work
+ * handed over last and its decision log. Until then, as it was, saying once,
+ * quietly, that kelve needs a model of its own.
+ */
 export function Home({ example }: { example?: boolean }) {
+  const loop = useLoopOn(example)
+  return loop ? <LoopHome example={example} /> : <SkillsHome example={example} />
+}
+
+/** That kelve needs a model of its own: said on home once, the first time it's seen here. */
+let modelSaid: boolean | null = null
+function useModelSaid(example?: boolean): boolean {
+  const [said] = useState(() => {
+    if (example) return asOf() === 'needs-model'
+    if (modelSaid !== null) return modelSaid
+    let before = false
+    try {
+      before = localStorage.getItem('kelve.model-said') === 'yes'
+      localStorage.setItem('kelve.model-said', 'yes')
+    } catch {
+      // Said each visit instead.
+    }
+    modelSaid = !before
+    return modelSaid
+  })
+  return said
+}
+
+function SkillsHome({ example }: { example?: boolean }) {
+  const needsModel = useModelSaid(example)
   const loaded = useLoad<HomeView>(example ? null : '/api/home', ['debriefs', 'asks', 'agent', 'settings', 'skills'])
   const as = example ? asOf() : null
   const home = example ? exampleHome(as) : loaded.data
@@ -73,6 +105,9 @@ export function Home({ example }: { example?: boolean }) {
           <JobsLine session={session} agent={agent} />
         </div>
       </section>
+      {needsModel && (
+        <p className="hm-model">kelve can now show you what your agent decided, with a model of its own. <a href={hrefOf('settings/model', example)}>Give it a key in Settings</a></p>
+      )}
 
       {(home.tracks.length > 0 || home.also.length > 0) && (
         <section className="hm-tracks" aria-label="Your skills">

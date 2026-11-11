@@ -54,6 +54,18 @@ Through `/api/persona`, signed in on this browser only, never the agent:
 | `GET`, `POST /persona/personas`; `POST /persona/personas/{id}/rename`, `/on` | The person's personas, each with its rules and the repositories it was given in; making one, renaming one, and saying which is on |
 | `POST /persona/bring` | Brings the person's existing answers over: each part of their skills, their own words, goes through `take` once, with the decision it answered where kelve knows it. Says how many it took, and how many were brought before |
 
+## The screens
+
+While kelve's own model has a key, the web app runs the loop (`web/src/screens/loop`, boards `Ways`, `LogA`, `AskA`, `DecideA`, `CompareB` and `CompareA`); with none, it's as it was, and home says once, quietly, that kelve needs a model of its own. The header's places are Home, How you decide, Your agent and Settings: How you decide takes the place of Skills.
+
+- **Home** shows the work handed over last (`GET /api/log`): "Look over what it decided" (↵) and "or answer its three questions" (Q), and once, quietly, how many times it followed the person's rules. While the log is found, it says so. Work handed over opens home, not its old question page.
+- **The decision log** (`#/log/<handover>`): the person's requests as anchors, one line a decision, and only those worth a look: a mismatch (red), one that followed a rule (green, the one extra colour), one that went against an instruction, one a question waits on, one they corrected, and enough that could have gone either way to make three. The rest fold into "and five smaller ones", which ↵ opens. Opened, a decision shows its paths not taken and one sentence: the mismatch, the rule it followed, or why. Typing corrects it; ↵ on the empty line says it was right. After a correction, their words and one grey line: what their agent will now be told, once kelve's model has written the rule (read from the rules' inputs).
+- **The questions** (`#/log/<handover>/questions`): one at a time, each with its piece of the log. L opens the log at that decision and Esc comes back to the question; S skips; at the end, ↵ goes back to the log where they left it.
+- **How you decide** (`#/decide`): the persona's name, kelve's headings, each rule a sentence. ↵ opens a rule to the words that made it; typing over it changes it; A adds one; ⌫ removes one, asked once in the page. A rule they've had to say again says so in red. After a change, one grey line says what their agent is now told (`told`). Empty, it offers to bring over what they've taught (`bring`). One quiet line leads to comparing.
+- **Comparing** (`#/compare`): the past task and how many runs it is, then how far they've got; one difference at a time, ← or → to pick and S for the same, both ways before anything is revealed; then the two logs where they differ, with tokens and turns, and under a pick against one of their rules, ↵ to change it on How you decide.
+
+Keys work as everywhere in kelve: a letter alone where nothing's being written, ⌥ and the letter while writing, and the key shows faintly only beside what's in focus. Every action also has a click. The screens refetch on `persona`, `debriefs`, `asks` and `comparisons` events.
+
 ## Choosing, in code
 
 The stage chooses in plain code over the records (`core::persona::choose`): no model, no embeddings and no network, so the hook answers in milliseconds.

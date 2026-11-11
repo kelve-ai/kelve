@@ -198,3 +198,8 @@ a.hm-trk:hover .hm-tn b, a.hm-trk:focus-visible .hm-tn b { text-decoration-color
   .meet-lk { transition: none; }
   .meet-lk:hover { transform: none; }
 }
+
+/* That kelve needs a model of its own, said once, quietly, under your agent. */
+.hm-model { margin: 18px 0 0; font-size: 14.5px; line-height: 22px; color: var(--quiet); }
+.hm-model a { color: var(--soft); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--key-edge-2); }
+.hm-model a:hover { color: var(--ink); }

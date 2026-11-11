@@ -105,6 +105,7 @@ pub fn router() -> Router<Shared> {
         .route("/teach/{skill}", get(teach::one))
         .route("/q/{debrief}", get(teach::handed_over))
         // The decision log of a hand-over, and the questions from it.
+        .route("/log", get(log::latest))
         .route("/log/{handover}", get(log::view))
         .route("/log/{handover}/questions", get(log::questions))
         .route("/log/decisions/{id}/right", post(log::right))

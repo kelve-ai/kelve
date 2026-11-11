@@ -13,6 +13,11 @@ import { isSkillsRoute, SkillsScreens } from './Skills'
 import { FirstRun } from './FirstRun'
 import { Home } from './Home'
 import { Question, Teach } from './Teach'
+import { LogScreen, QuestionsScreen } from './loop/Log'
+import { Decide } from './loop/Decide'
+
+// Comparing: fetched only when it's opened.
+const Compare = lazy(() => import('./loop/Compare').then((m) => ({ default: m.Compare })))
 
 // Work handed over: fetched only when it's opened.
 const Change = lazy(() => import('./Change').then((m) => ({ default: m.Change })))
@@ -56,11 +61,24 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
   }, [key])
   // Changing how your agent looks has the corner to itself: the way back to Your agent, and Undo.
   if (route.screen === 'look') return <Customise example={example} />
+  const loop = ['log', 'questions', 'decide', 'compare'].includes(route.screen)
+  // The questions go back to their log, and comparing to how you decide.
+  const back = route.screen === 'questions' ? { path: `log/${route.handover}`, label: 'The log' } : route.screen === 'compare' ? { path: 'decide', label: 'How you decide' } : undefined
   return (
-    <div className="app">
-      {isFocus(route) ? <Corner example={example} /> : <Header here={placeOf(route)} example={example} />}
-      <main className={['home', 'teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen) ? 'app-own' : 'app-main'}>
-        {route.screen === 'settings' ? (
+    <div className={loop ? 'app s-page' : 'app'}>
+      {isFocus(route) ? <Corner example={example} back={back} /> : <Header here={placeOf(route)} example={example} />}
+      <main className={['home', 'teach', 'question', 'change', 'handover', 'welcome', 'first-run'].includes(route.screen) || loop ? 'app-own' : 'app-main'}>
+        {route.screen === 'log' ? (
+          <LogScreen key={route.handover} handover={route.handover} example={example} />
+        ) : route.screen === 'questions' ? (
+          <QuestionsScreen key={route.handover} handover={route.handover} example={example} />
+        ) : route.screen === 'decide' ? (
+          <Decide example={example} />
+        ) : route.screen === 'compare' ? (
+          <Suspense fallback={<Loading />}>
+            <Compare example={example} />
+          </Suspense>
+        ) : route.screen === 'settings' ? (
           <Settings section={route.section} example={example} />
         ) : isSkillsRoute(route) ? (
           <SkillsScreens route={route} example={example} />
