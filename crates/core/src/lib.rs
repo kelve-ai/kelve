@@ -17,6 +17,7 @@ pub mod hosted;
 pub mod instructions;
 pub mod learn;
 pub mod md;
+pub mod model;
 pub mod names;
 pub mod own;
 pub mod problems;

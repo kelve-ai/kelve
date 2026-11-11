@@ -10,12 +10,12 @@
 //   agent                       your agent
 //   agent/look                  changing how it looks: a focus moment, back to your agent
 //   agent/score/new             your agent, the verified run's step open
-//   settings/<section>          settings: agent, account, checks, reading, privacy, about
+//   settings/<section>          settings: agent, model, account, checks, reading, privacy, about
 //   welcome                     meeting your agent, once its first part holds
 //   first-run                   the first question, or what kelve needs for one
 // Work your agent handed over (#/o/<id>) is App's own: it leads to its question, or the change file by file.
 
-export const SECTIONS = ['agent', 'account', 'checks', 'reading', 'privacy', 'about'] as const
+export const SECTIONS = ['agent', 'model', 'account', 'checks', 'reading', 'privacy', 'about'] as const
 export type Section = (typeof SECTIONS)[number]
 
 export type Route =

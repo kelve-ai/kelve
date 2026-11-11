@@ -3,4 +3,4 @@
 /**
  * What home's top line tells.
  */
-export type HomeAskKind = "check" | "hook" | "stalled" | "teach" | "held" | "flat" | "ready" | "score" | "firstRun";
+export type HomeAskKind = "check" | "hook" | "model" | "stalled" | "teach" | "held" | "flat" | "ready" | "score" | "firstRun";

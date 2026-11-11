@@ -71,8 +71,8 @@ On kelve.ai, your agent with your skills runs against a standard agent, the same
 
 ## Yours, on your computer.
 
-- **Nothing of yours leaves,** but your skills, to kelve.ai, for a verified run you ask for, with secrets and paths stripped and every file shown to you first. Your work, your messages and your edits never leave.
-- **No model of its own.** Your agent does kelve's work, on the plan you already have.
+- **Nothing of yours leaves,** but what kelve's own jobs need, to the model provider you chose, on your key, and your skills, to kelve.ai, for a verified run you ask for, with secrets and paths stripped and every file shown to you first. Your work, your messages and your edits never leave.
+- **A model only on your key.** Your agent does most of kelve's work, on the plan you already have; kelve's own jobs use the model you choose, on your API key, with a daily limit you set.
 - **Nothing to sign up for.** You need an account on kelve.ai only for verified scores and your page.
 - **Open source.** Apache 2.0. Read every line of it.
 

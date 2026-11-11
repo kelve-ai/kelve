@@ -19,6 +19,8 @@ export interface World {
   logFile: string
   /** The stand-in for kelve's hosted service. */
   graph: string
+  /** The stand-in for kelve's own model, both providers' (model.ts). */
+  model: string
   /** The tests' own Claude Code folder, where kelve's hook goes. */
   claudeDir: string
   /** The person's own skills, as this kelve reads them. */

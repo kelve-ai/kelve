@@ -257,6 +257,22 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
             "settings/agent",
         ));
     }
+    // kelve's own jobs, waiting for its model: a key, the day's limit, or
+    // what went wrong.
+    let model_waits = match crate::model::waiting(app).await? {
+        0 => None,
+        _ => crate::model::stopped(app).await?,
+    };
+    if let Some(said) = &model_waits {
+        nexts.push(make(
+            "model".into(),
+            HomeAskKind::Model,
+            "kelve’s own jobs are waiting".into(),
+            said.clone(),
+            "Open Settings",
+            "settings/model",
+        ));
+    }
     let failed: Vec<_> = debriefs.iter().filter(|d| d.state == "failed").collect();
     for d in &failed {
         nexts.push(make(
@@ -516,7 +532,7 @@ pub async fn view(app: &Shared) -> ApiResult<HomeView> {
         .find(|n| !settings.put_off.contains(&n.id));
     let state = if !ever && !working {
         HomeState::Empty
-    } else if hook.is_some() || !failed.is_empty() {
+    } else if hook.is_some() || !failed.is_empty() || model_waits.is_some() {
         HomeState::Attention
     } else if working {
         HomeState::Working

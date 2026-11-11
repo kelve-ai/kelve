@@ -20,6 +20,7 @@ const Change = lazy(() => import('./Change').then((m) => ({ default: m.Change })
 /** What each settings section is called. */
 const SECTION_NAMES: Record<Section, string> = {
   agent: 'Your agent',
+  model: 'kelve’s model',
   account: 'Account',
   checks: 'Skill checks',
   reading: 'Reading',

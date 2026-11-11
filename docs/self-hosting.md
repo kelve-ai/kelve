@@ -20,6 +20,7 @@ kelve reads these from the environment as it starts. Everything else is set in t
 | `KELVE_AGENTS_HOME` | The home folder other agents' settings are in, for kelve's hook in them. Default your home folder. |
 | `KELVE_SKILLS` | The folder your own skills are kept in, a folder each with its `SKILL.md`. Default `~/.kelve/skills`. A project's skills are in its own `.kelve/skills/`. The sandbox and the tests set it, so they never touch yours. |
 | `KELVE_RUNS` | The folder a skill check's runs are kept in while they go: each run's copy of the project, and for each task a base with its warm build and clones of your package caches. Default: a folder of kelve's own in the system's temporary folder (`kelve-runs-…`), where no `AGENTS.md` or `CLAUDE.md` above can reach a run; keep it out of your home and your projects for the same reason. kelve empties it when no check is going, and as it stops. |
+| `KELVE_MODEL_URL` | Where kelve's own model is reached, for both providers, instead of Anthropic's and OpenAI's own addresses: a stand-in, for tests and developing kelve. |
 | `KELVE_RUN_PATH` | Folders a skill check's runs look in for your agent before your own `PATH`. Unset, they use your `PATH` as your login shell has it. The sandbox and the tests set it to a stand-in, so they never start your agent. |
 | `SHELL` | Your login shell, which kelve asks for the environment a skill check's runs start with: your own, never the one kelve was started with. Unset, or not answering, a run starts with who you are and a `PATH` of the usual places. |
 | `DO_NOT_TRACK` | Set to anything but `0` or `false`, kelve never sends anonymous counts of how it's used, whatever you chose. `KELVE_TELEMETRY=off` does the same. |
@@ -27,7 +28,7 @@ kelve reads these from the environment as it starts. Everything else is set in t
 | `KELVE_NO_BROWSER` | Set to anything, kelve never opens a browser: for a machine without one. Run `kelve serve` in a terminal there, which shows each sign-in link instead. |
 | `RUST_LOG` | How much kelve logs, like `info` or `kelve_server=debug`. |
 
-kelve has no model and no model key of its own: your own coding agent does its work. A verified run on kelve.ai is paid with your own model provider's key, which you give in the app when a run first needs it: it's sealed before it's kept, and sent with a run you confirm, and nowhere else.
+kelve has a model of its own only on your key: in Settings, under kelve's model, choose Anthropic or OpenAI and a model, and paste an API key. It's sealed before it's kept, never shown again, and sent only to that provider, with what each of kelve's own jobs needs and nothing else. Settings shows what it used today and this week, and past the daily limit you choose, kelve's own jobs wait until the next day. Every other job is done by your own coding agent. A verified run on kelve.ai is paid with your own model provider's key, which you give in the app when a run first needs it: it's sealed before it's kept, and sent with a run you confirm, and nowhere else.
 
 ## Keeping things private
 
