@@ -323,7 +323,7 @@ export function Decide({ example }: { example?: boolean }) {
                 ) : (
                   <p><Coded text={r.rule} />{isCur && !isOpen && removing !== r.id && <span className="s-k" aria-hidden="true">↵</span>}</p>
                 )}
-                {r.saidAgain > 0 && <p className="s-bad">You’ve had to say this again{r.saidAgain > 1 ? ` ${times(r.saidAgain)}` : ''}.</p>}
+                {r.notWorking ? <p className="s-bad">{r.notWorking}</p> : r.saidAgain > 0 && <p className="s-bad">You’ve had to say this again{r.saidAgain > 1 ? ` ${times(r.saidAgain)}` : ''}.</p>}
                 {isOpen && !writing && r.inputs.map((i) => <p key={i.id} className="s-from">“<Coded text={i.said} />”</p>)}
                 {isOpen && !writing && removing !== r.id && (
                   <p className="s-from"><button type="button" className="s-add" onClick={(e) => { e.stopPropagation(); setRemoving(r.id) }}>Remove it<span className="s-k">⌫</span></button></p>
