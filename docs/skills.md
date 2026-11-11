@@ -1,5 +1,7 @@
 # Skills from your work, and proof they make your agent better
 
+> kelve no longer works this way. It is now the persona loop alone ([persona.md](persona.md)): no debriefs, skills, checks of skills, jobs session, your agent or hosted account. This page is the design kelve had before, kept for the record until its code is taken out.
+
 Status: proposal, 4 November 2026. Much of it is now built. It replaces the earlier proposal for debriefs and briefs.
 
 ## The idea, in short

@@ -201,7 +201,7 @@ async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms
 }
 
 #[tokio::test]
-async fn a_persona_on_gives_records_not_skills_and_nothing_else_changes() {
+async fn with_no_persona_on_the_hook_gives_nothing_and_with_one_its_records() {
     let dir = repo();
     let w = dir.display().to_string();
     let app = common::kelve(None).await;
@@ -213,7 +213,7 @@ async fn a_persona_on_gives_records_not_skills_and_nothing_else_changes() {
     .unwrap();
     let prompt =
         |session: &str, text: &str| json!({ "session_id": session, "cwd": w, "prompt": text });
-    // No persona: as before, skills, and no start or before-a-tool text.
+    // No persona: nothing at all, at any moment, though a skill is on disk.
     assert_eq!(
         hook(
             &app,
@@ -231,7 +231,10 @@ async fn a_persona_on_gives_records_not_skills_and_nothing_else_changes() {
         prompt("a", "Add walkdir as a dependency to the crate"),
     )
     .await;
-    assert!(a.contains("### Plain words"), "{a}");
+    assert_eq!(a, "", "no skill, nothing");
+    let read = json!({ "session_id": "a", "cwd": w, "tool_name": "Read",
+        "tool_input": { "file_path": dir.join("src/lib.rs").display().to_string() } });
+    assert_eq!(hook(&app, Agent::Claude, "PostToolUse", read).await, "");
     // A record kept: the work persona is made, on.
     let ids = kelve_server::persona::keep(&app, None, &[cargo_add(&dir)])
         .await
@@ -259,7 +262,7 @@ async fn a_persona_on_gives_records_not_skills_and_nothing_else_changes() {
     // The skill is untouched on disk.
     assert!(app.config.skills_dir.join("everywhere/SKILL.md").is_file());
     // Everything else carries on: the session log, and the correction
-    // caught, and counted against the record it says again.
+    // counted against the record it says again.
     let edit = json!({ "session_id": "b", "cwd": w, "tool_name": "Edit",
         "tool_input": { "file_path": dir.join("Cargo.toml").display().to_string() } });
     hook(&app, Agent::Claude, "PostToolUse", edit).await;
@@ -282,13 +285,6 @@ async fn a_persona_on_gives_records_not_skills_and_nothing_else_changes() {
             log.iter().filter(|e| e.kind == "prompt").count() >= 2,
             "{log:?}"
         );
-        let caught = kelve_store::candidates::unused(&mut conn, 0).await.unwrap();
-        assert!(
-            caught
-                .iter()
-                .any(|e| e.text.contains("don't edit Cargo.toml")),
-            "{caught:?}"
-        );
     }
     assert_eq!(sent(&app, ids[0]).await.1, 1, "said again");
     // A correction in a session never given it counts nothing.
@@ -300,7 +296,7 @@ async fn a_persona_on_gives_records_not_skills_and_nothing_else_changes() {
     )
     .await;
     assert_eq!(sent(&app, ids[0]).await.1, 1);
-    // Turned off: skills again, as before.
+    // Turned off: nothing again.
     {
         let mut conn = app.db.acquire().await.unwrap();
         let work = kelve_store::persona::work(&mut conn).await.unwrap();
@@ -315,10 +311,7 @@ async fn a_persona_on_gives_records_not_skills_and_nothing_else_changes() {
         prompt("c", "Add walkdir as a dependency to the crate"),
     )
     .await;
-    assert!(
-        c.contains("### Plain words") && !c.contains("cargo add"),
-        "{c}"
-    );
+    assert_eq!(c, "");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

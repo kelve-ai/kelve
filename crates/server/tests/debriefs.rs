@@ -15,14 +15,11 @@ use std::path::Path;
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
-use kelve_core::views::{
-    DebriefLineKind, DebriefState, DecisionStatus, HomeAskKind, HomeState, TimelineKind,
-};
+use kelve_core::views::{DebriefLineKind, DebriefState, DecisionStatus, HomeAskKind, HomeState};
 use kelve_server::api::agent::{OpenIn, open};
 use kelve_server::api::debriefs::{self as api, FindIn, NameIn, PathIn};
 use kelve_server::auth::{Agent, Me};
 use kelve_server::state::Shared;
-use kelve_server::teach;
 use serde_json::json;
 
 fn git(dir: &Path, args: &[&str]) {
@@ -179,82 +176,6 @@ async fn someone_new_has_nothing_to_pick_on_home() {
     assert!(home.first_run.is_none());
     assert!(home.tracks.is_empty());
     assert!(home.days.is_empty());
-}
-
-#[tokio::test]
-async fn home_tells_what_there_is_and_opens_where_its_done() {
-    let app = common::kelve(None).await;
-    let (dir, h) = handed_over(&app).await;
-    // Handed over with nothing to teach: home has nothing to show of it.
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.state, HomeState::Normal);
-    assert!(home.next.is_none(), "nothing to tell: no top line");
-    assert!(home.days.is_empty(), "{:?}", home.days);
-
-    let id = written(&app, h, &dir).await;
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    let next = home.next.clone().unwrap();
-    // Its questions teach the skill for its kind of work: ↵ opens them.
-    assert_eq!(next.kind, HomeAskKind::Teach);
-    assert_eq!(next.title, "Teach Rust");
-    assert_eq!(next.sub, "Questions from your work, best first.");
-    assert_eq!(next.go.as_deref(), Some("Open Rust’s questions"));
-    assert_eq!(next.to.as_deref(), Some("teach/rust"));
-    let next_teach = next.clone();
-    // On the timeline, the work handed over, to open.
-    let line = &home.days[0].items[0];
-    assert_eq!(line.kind, TimelineKind::Pile);
-    assert_eq!(line.title, "Handed over: Retry failed downloads");
-    assert_eq!(line.to, Some(format!("q/{id}")));
-
-    // The person asks for more: their agent is at work.
-    {
-        let mut conn = app.db.acquire().await.unwrap();
-        kelve_store::handovers::keep_message(
-            &mut conn,
-            "s",
-            "claude",
-            &dir.display().to_string(),
-            "Retry 429 too.",
-        )
-        .await
-        .unwrap();
-    }
-    // kelve's hook told it of that message, but isn't in the agent's
-    // settings now: home says so first, and opens settings.
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.state, HomeState::Attention);
-    let next = home.next.unwrap();
-    assert_eq!(
-        next.title,
-        "kelve’s hook is gone from Claude Code’s settings"
-    );
-    assert_eq!(next.to.as_deref(), Some("settings/agent"));
-    // Seen: asked again tomorrow.
-    let home = api::later(
-        State(app.clone()),
-        Me,
-        Json(api::LaterIn { ask: "hook".into() }),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert_eq!(home.state, HomeState::Working);
-    // While it works, teaching the skill is still the top line.
-    assert_eq!(
-        home.next.as_ref().map(|n| n.id.clone()),
-        Some(next_teach.id.clone())
-    );
-    // Opened: nothing else to tell, until something new comes.
-    let home = api::later(
-        State(app.clone()),
-        Me,
-        Json(api::LaterIn { ask: next_teach.id }),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert!(home.next.is_none(), "{:?}", home.next);
 }
 
 #[tokio::test]
@@ -480,75 +401,4 @@ async fn beside_a_debrief_a_file_or_a_name_is_found_and_where_its_defined_and_us
         .unwrap()
         .0;
     assert_eq!(hf.found[0].path, "README.md");
-}
-
-#[tokio::test]
-async fn a_small_change_can_be_debriefed_and_a_failed_one_asked_for_again() {
-    let app = common::kelve(None).await;
-    let (_, h) = handed_over(&app).await;
-    let asked = api::debrief_it(State(app.clone()), Me, UrlPath(h))
-        .await
-        .unwrap()
-        .0;
-    let id: i64 = asked.id.parse().unwrap();
-    let v = kelve_server::debriefs::view(&app, id).await.unwrap();
-    assert_eq!(v.state, DebriefState::Waiting);
-    assert_eq!(v.steps[0].text, "Waiting for your agent");
-    assert_eq!(v.steps[1].text, "Reading the 2 files");
-    // Asked of the agent at once, by the agent loop.
-    {
-        let mut conn = app.db.acquire().await.unwrap();
-        let asked: Vec<(String, String)> =
-            sqlx::query_as("select kind, state from asks where kind = 'debrief'")
-                .fetch_all(&mut *conn)
-                .await
-                .unwrap();
-        assert_eq!(asked, [("debrief".to_string(), "waiting".to_string())]);
-    }
-    // Asked twice, it's the same debrief.
-    let twice = api::debrief_it(State(app.clone()), Me, UrlPath(h))
-        .await
-        .unwrap()
-        .0;
-    assert_eq!(twice.id, asked.id);
-
-    // The agent got it wrong twice: home needs the person.
-    {
-        let mut conn = app.db.acquire().await.unwrap();
-        for _ in 0..kelve_store::debriefs::MOST_TRIES {
-            kelve_store::debriefs::wrong(&mut conn, id, "The debrief has no title.")
-                .await
-                .unwrap();
-        }
-    }
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.state, HomeState::Attention);
-    let next = home.next.unwrap();
-    assert_eq!(next.kind, HomeAskKind::Stalled);
-    assert_eq!(
-        next.title,
-        "Your agent stopped before it asked about Retry failed downloads"
-    );
-    assert_eq!(next.id, format!("again:{id}"));
-    assert_eq!(
-        next.to,
-        Some(format!("q/{id}")),
-        "asked for again on its question's page"
-    );
-    let v = kelve_server::debriefs::view(&app, id).await.unwrap();
-    assert_eq!(v.state, DebriefState::Failed);
-    assert_eq!(v.problems, ["The debrief has no title."]);
-    let page = teach::handed_over(&app, id).await.unwrap();
-    assert!(page.stopped && !page.writing);
-    let page = api::again(State(app.clone()), Me, UrlPath(id))
-        .await
-        .unwrap()
-        .0;
-    assert!(
-        page.writing && !page.stopped,
-        "its question is asked for again"
-    );
-    let home = api::home(State(app.clone()), Me).await.unwrap().0;
-    assert_eq!(home.state, HomeState::Normal);
-    assert!(home.next.is_none(), "{:?}", home.next);
 }

@@ -21,35 +21,26 @@ use std::path::Path;
 use kelve_core::covered::{self, Covered, FileNew, Patches};
 use kelve_core::debrief::{self, Changed, Range};
 use kelve_core::due::{self, DebriefsWhen};
-use kelve_core::fence::{fence, fence_with};
+use kelve_core::fence::fence_with;
 use kelve_core::skills::WorkKind;
 use kelve_core::skills::work::kind_of;
 use kelve_engine::git::Which;
 use kelve_store::checks::NewTask;
 use kelve_store::handovers::{self, HandedFile, Handover, NewPart};
-use kelve_store::{agent_loop as store, asks, debriefs};
+use kelve_store::{agent_loop as store, debriefs};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use super::{fail, files};
-use crate::agent::{self, Ask, Priority, Resume};
+use super::files;
 use crate::error::{ApiError, ApiResult};
 use crate::pipeline::{self, Then};
 use crate::reader::Open;
 use crate::state::Shared;
-use crate::v2jobs;
 
 /// The most of a debrief's material, in characters, as the agent reads it:
 /// under what `kelve mcp` says a job may be, with room left for the job's
 /// instructions and the shape of its answer, which are never cut.
 pub const MATERIAL: usize = 80_000;
-/// The most of the change given in a debrief's material, in characters:
-/// the agent has the rest in front of it.
-const CHANGE: usize = 60_000;
-/// The least of the change kept, and of the debrief so far, whatever else
-/// there is: the change goes first, then the debrief.
-const LEAST_CHANGE: usize = 20_000;
-const LEAST_DEBRIEF: usize = 4_000;
 /// The most of each skill and instruction file given, in characters.
 const SKILL: usize = 8_000;
 /// The most of all skills given, in characters.
@@ -61,10 +52,6 @@ pub(crate) const INSTRUCTIONS: [&str; 4] = [
     ".github/copilot-instructions.md",
     "GEMINI.md",
 ];
-/// More files than this, or lines, and the change is large: the debrief
-/// groups its decisions by part.
-const LARGE_FILES: usize = 20;
-const LARGE_LINES: i64 = 1_000;
 /// A working day, in ms: work on the same branch joins the debrief begun
 /// within it, and what's new after one was sent within it goes after it.
 pub const WORKING_DAY: i64 = 12 * 60 * 60 * 1000;
@@ -166,31 +153,6 @@ pub fn changed_of(handed: &[HandedFile]) -> Vec<Changed> {
             }
         })
         .collect()
-}
-
-/// What a debrief's lines are checked against: the files of every handover
-/// rolled into it, with the runs of lines each added, together for a path.
-async fn changed_in(app: &Shared, debrief: i64, handed: &[HandedFile]) -> ApiResult<Vec<Changed>> {
-    let all = {
-        let mut conn = app.db.acquire().await?;
-        handovers::debriefs_files(&mut conn, debrief).await?
-    };
-    let mut out: Vec<Changed> = Vec::new();
-    for files in all.iter().map(Vec::as_slice).chain(std::iter::once(handed)) {
-        for c in changed_of(files) {
-            match out.iter_mut().find(|o| o.path == c.path) {
-                Some(o) => {
-                    for r in c.ranges {
-                        if !o.ranges.contains(&r) {
-                            o.ranges.push(r);
-                        }
-                    }
-                }
-                None => out.push(c),
-            }
-        }
-    }
-    Ok(out)
 }
 
 /// One file of the change, as it's shown: its heading, then its lines,
@@ -387,17 +349,6 @@ pub fn fit_change(handed: &[HandedFile], most: usize) -> (String, Option<String>
         )
     });
     (render(&files, most), note)
-}
-
-/// The answer's shape: one markdown file.
-fn schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "debrief": { "type": "string", "description": "The debrief: one markdown file, starting with its front matter (kelve: debrief/1, title)." },
-        },
-        "required": ["debrief"],
-    })
 }
 
 /// Whether the agent's debrief is sound: read against the change as it was
@@ -680,11 +631,6 @@ pub async fn on_handover(
     // the agent writes its account, and kelve's model the rest
     // (`crate::decisions`). Else, and for work brought up to date that
     // began as a debrief, the agent writes the debrief, as before.
-    if new {
-        drop(conn);
-        crate::decisions::choose(app, id).await?;
-        conn = app.db.acquire().await?;
-    }
     // What it learned from the person since, in this repository, shows in it.
     for c in store::unshown_in(&mut conn, &h.root).await? {
         store::show_in(&mut conn, c, id).await?;
@@ -745,7 +691,12 @@ pub async fn again(app: &Shared, debrief: i64) -> ApiResult<()> {
 
 /// The piece of work as a past task, for checks: what was asked, where it
 /// started, and what was kept, when it's committed.
-async fn keep_task(app: &Shared, h: &Handover, debrief: Option<i64>, root: &Path) -> ApiResult<()> {
+pub(crate) async fn keep_task(
+    app: &Shared,
+    h: &Handover,
+    debrief: Option<i64>,
+    root: &Path,
+) -> ApiResult<()> {
     let which = crate::reader::which(&h.change);
     let start = match which {
         Some(which) => {
@@ -987,124 +938,6 @@ pub fn skills_for(app: &Shared, root: &str, paths: &[&str]) -> (String, Vec<Stri
     (out, names)
 }
 
-/// The job's material: the change as it was handed over, what was said,
-/// the skills that applied, the project's instructions, and the debrief so
-/// far when it's brought up to date.
-async fn material(app: &Shared, d: &debriefs::Debrief, h: &Handover) -> ApiResult<Value> {
-    // Only what no other debrief covered: the rest is debriefed already.
-    let handed = {
-        let mut conn = app.db.acquire().await?;
-        handovers::new_files(&mut conn, h.id).await?
-    };
-    let left_out = usize::try_from(h.files)
-        .unwrap_or_default()
-        .saturating_sub(handed.len());
-    let root = Path::new(&h.root).to_path_buf();
-    let paths: Vec<&str> = handed.iter().map(|f| f.path.as_str()).collect();
-    let instructions: Vec<String> = INSTRUCTIONS
-        .iter()
-        .filter_map(|rel| {
-            project_file(&root, rel).map(|t| fence_with("project-file", &[("file", rel)], &t))
-        })
-        .collect();
-    let said = request_of(app, &h.session).await?;
-    let (added, removed): (i64, i64) = handed
-        .iter()
-        .fold((0, 0), |(a, r), f| (a + f.added, r + f.removed));
-    let (skills, skill_names) = skills_for(app, &h.root, &paths);
-    let project_files = instructions.join("\n");
-    // What's given whole, then the change and the debrief so far in the
-    // room that leaves: the change first, cut to fit, then the debrief.
-    let fixed = h.said.len() + said.len() + skills.len() + project_files.len() + 1_000;
-    let so_far = d
-        .markdown
-        .clone()
-        .filter(|_| d.state != "sent")
-        .unwrap_or_default();
-    let for_change = MATERIAL
-        .saturating_sub(fixed + so_far.len())
-        .clamp(LEAST_CHANGE, CHANGE);
-    let (change, change_cut) = fit_change(&handed, for_change);
-    let for_debrief = MATERIAL
-        .saturating_sub(fixed + change.len())
-        .max(LEAST_DEBRIEF);
-    let debrief_cut = (so_far.len() > for_debrief).then(|| {
-        "The debrief so far is cut short, so the material fits: keep each choice's title as it was, and write the rest afresh.".to_string()
-    });
-    let so_far = kelve_core::text::clip(&so_far, for_debrief);
-    let covered_note = (left_out > 0).then(|| {
-        format!(
-            "Only what no earlier debrief covered is shown: {left_out} of the {} files handed over were debriefed already, and are left out, as are the parts of files that were.",
-            h.files
-        )
-    });
-    let cut: Vec<String> = [covered_note, change_cut, debrief_cut]
-        .into_iter()
-        .flatten()
-        .collect();
-    Ok(json!({
-        "work": {
-            "title": h.title,
-            "files": handed.len(),
-            "added": added,
-            "removed": removed,
-            "cut": h.cut,
-        },
-        "youSaid": (!h.said.is_empty()).then(|| fence("said", &h.said)),
-        "change": fence_with("change", &[("shown", &h.change)], &change),
-        "said": (!said.is_empty()).then(|| fence("said", &said)),
-        "skills": Some(skills).filter(|s| !s.is_empty()),
-        "projectFiles": Some(project_files).filter(|p| !p.is_empty()),
-        "debrief": Some(so_far).filter(|m| !m.is_empty()).map(|m| fence("debrief", &m)),
-        "cut": (!cut.is_empty()).then(|| cut.join(" ")),
-        "firstSkill": app.settings().first_skill.as_deref().and_then(kelve_core::skills::work::WorkKind::of).map(|w| w.label()),
-        "askedHow": d.asked_how,
-        // kelve's own, to check the answer: never given to the agent. Every
-        // handover rolled into the debrief, so what it says of earlier work
-        // can stay.
-        "changed": changed_in(app, d.id, &handed).await?,
-        "given": { "skills": skill_names, "lines": added + removed, "own": own_of(&handed, &h.root) },
-    }))
-}
-
-/// What the change makes its project's own, which a choice's question, ways
-/// and heading may not name: the names its added lines define, its files,
-/// the numbers it writes and the project's folder.
-fn own_of(handed: &[HandedFile], root: &str) -> kelve_core::own::Own {
-    let hunks: Vec<(String, Vec<(u32, String)>)> = handed
-        .iter()
-        .map(|f| {
-            let added = hunks_of(f)
-                .iter()
-                .flat_map(|h| &h.lines)
-                .filter(|l| l.kind == "added")
-                .map(|l| (l.new.unwrap_or(0), l.text.clone()))
-                .collect();
-            (f.path.clone(), added)
-        })
-        .collect();
-    let project = Path::new(root)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or_default();
-    kelve_core::own::Own::of(
-        hunks.iter().map(|(p, lines)| {
-            (
-                p.as_str(),
-                lines.iter().map(|(n, t)| (*n, t.as_str())).collect(),
-            )
-        }),
-        [project],
-    )
-}
-
-/// The ask's key: the debrief and the handover it's of, so more on the same
-/// work asks afresh.
-fn key(debrief: i64, handover: i64, asked_how: bool) -> String {
-    let more = if asked_how { ":how" } else { "" };
-    format!("debrief:{debrief}:{handover}{more}")
-}
-
 /// Asks the agent for a debrief, or, once it's handed in, keeps it.
 pub async fn ask(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
     let (d, h) = {
@@ -1123,161 +956,12 @@ pub async fn ask(app: &Shared, debrief: i64) -> pipeline::Result<Then> {
     if d.state == "sent" {
         return Ok(Then::Done);
     }
-    if d.found {
-        return crate::decisions::start(app, &d, &h).await;
-    }
-    let key = key(d.id, h.id, d.asked_how);
-    // Asks for this debrief of earlier handovers of the work are let go.
-    {
-        let mut conn = app.db.acquire().await?;
-        let older: Vec<(i64,)> = sqlx::query_as(
-            "select id from asks where key like ? and key != ? and state in ('waiting', 'taken')",
-        )
-        .bind(format!("debrief:{}:%", d.id))
-        .bind(&key)
-        .fetch_all(&mut *conn)
-        .await?;
-        for (id,) in older {
-            asks::drop(&mut conn, id).await?;
-        }
-    }
-    let material = material(app, &d, &h).await.map_err(fail)?;
-    let title = if h.title.is_empty() {
-        "the work"
-    } else {
-        &h.title
-    };
-    let answer = agent::ask(
-        app,
-        &key,
-        Ask {
-            kind: kelve_core::instructions::DEBRIEF,
-            about: format!("Debriefing {title}"),
-            opened: h.opened,
-            material,
-            schema: schema(),
-            priority: Priority::Now,
-            follows: None,
-        },
-        Resume::job(
-            v2jobs::DEBRIEF,
-            // Keyed by the handover, as `v2jobs::queue` keys it.
-            format!("{}:{}", v2jobs::DEBRIEF, h.id),
-            json!({ "handover": h.id, "debrief": d.id, "opened": h.opened }),
-        ),
-    )
-    .await?;
-    let Some(answer) = answer else {
-        // Written now, while the agent remembers why: ahead of anything
-        // else waiting, as Do next puts a job.
-        let mut conn = app.db.acquire().await?;
-        if let Some(row) = asks::by_key(&mut conn, &key)
-            .await?
-            .filter(|r| r.state == "waiting")
-        {
-            asks::first(&mut conn, &[row.id]).await?;
-        }
+    // Work is only ever found as a decision log: a debrief kept from before
+    // is never asked for again.
+    if !d.found {
         return Ok(Then::Done);
-    };
-    keep(app, &d, &h, &answer.value, &answer.material).await?;
-    Ok(Then::Done)
-}
-
-/// Keeps the agent's debrief: its text, its size, and its decisions, each
-/// keeping the person's call when it's the same decision as before.
-async fn keep(
-    app: &Shared,
-    d: &debriefs::Debrief,
-    h: &Handover,
-    value: &Value,
-    material: &Value,
-) -> pipeline::Result<()> {
-    let text = value["debrief"].as_str().unwrap_or_default();
-    let changed: Vec<Changed> =
-        serde_json::from_value(material["changed"].clone()).unwrap_or_default();
-    let read = match debrief::read(text, &changed) {
-        Ok(read) => read,
-        Err(problems) => {
-            // Checked as it was handed in: only a change to the checks gets here.
-            let mut conn = app.db.acquire().await?;
-            store::debrief_failed(&mut conn, d.id, &problems.join(" ")).await?;
-            return Ok(());
-        }
-    };
-    // How big what it's of is: what's new in the handover, as the material had it.
-    let files = material["work"]["files"].as_u64().unwrap_or(h.files as u64) as usize;
-    let lines = material["work"]["added"].as_i64().unwrap_or(h.added)
-        + material["work"]["removed"].as_i64().unwrap_or(h.removed);
-    let large = files > LARGE_FILES
-        || lines > LARGE_LINES
-        || read.decisions.iter().any(|x| x.part.is_some());
-    let decisions: Vec<(String, String, String, String, String, &str, u32)> = read
-        .items()
-        .map(|x| {
-            let origin = match x.from {
-                debrief::Origin::Own => "own",
-                debrief::Origin::Said => "said",
-                debrief::Origin::Edit => "edit",
-            };
-            let lines: Vec<Value> = x
-                .lines
-                .iter()
-                .flat_map(|l| {
-                    if l.ranges.is_empty() {
-                        vec![json!({ "path": l.path })]
-                    } else {
-                        l.ranges
-                            .iter()
-                            .map(|r| json!({ "path": l.path, "from": r.from, "to": r.to }))
-                            .collect()
-                    }
-                })
-                .collect();
-            (
-                x.title.clone(),
-                origin.to_string(),
-                Value::Array(lines).to_string(),
-                x.part.clone().unwrap_or_default(),
-                x.ask.clone().unwrap_or_default(),
-                x.kind(),
-                x.size(),
-            )
-        })
-        .collect();
-    // Kept in one go: a debrief reads as ready only with its decisions, so
-    // the hand-in, waiting for its question (`api::agent::question_of`),
-    // never finds it ready with none yet.
-    let mut tx = app.db.begin().await?;
-    debriefs::written(
-        &mut tx,
-        d.id,
-        &read.title,
-        if large { "large" } else { "small" },
-        text,
-    )
-    .await?;
-    let new: Vec<debriefs::NewDecision<'_>> = decisions
-        .iter()
-        .enumerate()
-        .map(
-            |(n, (title, origin, lines, part, question, kind, size))| debriefs::NewDecision {
-                number: n as i64 + 1,
-                title,
-                origin,
-                lines,
-                part,
-                question,
-                kind,
-                size: i64::from(*size),
-            },
-        )
-        .collect();
-    debriefs::keep_decisions(&mut tx, d.id, &new).await?;
-    debriefs::adopt_caught(&mut tx, d.id, &d.root).await?;
-    tx.commit().await?;
-    app.publish(kelve_core::views::ServerEvent::Debriefs);
-    app.publish(kelve_core::views::ServerEvent::Asks);
-    Ok(())
+    }
+    crate::decisions::start(app, &d, &h).await
 }
 
 /// The pipeline job: asks for the debrief its payload names, or keeps it.
@@ -1292,6 +976,7 @@ pub async fn job(app: &Shared, payload: &Value) -> pipeline::Result<Then> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use serde_json::json;
 
     fn handed(path: &str, status: &str, hunks: Value) -> HandedFile {
         HandedFile {
@@ -1318,7 +1003,7 @@ mod tests {
         let files = [handed("src/a.rs", "modified", hunks)];
         let changed = changed_of(&files);
         assert_eq!(changed[0].ranges, vec![Range::new(2, 3)]);
-        let text = change_text(&files, CHANGE);
+        let text = change_text(&files, 60_000);
         assert!(text.contains("--- src/a.rs (modified, +2 -1)"), "{text}");
         assert!(text.contains("    2 +   new()"), "{text}");
         assert!(text.contains("  (2) -   old()"), "{text}");

@@ -195,12 +195,15 @@ async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
     match job.kind.as_str() {
         SWEEP => sweep(app).await,
         crate::v2jobs::DEBRIEF => crate::agent_loop::debrief::job(app, &job.payload).await,
-        crate::v2jobs::RESEARCH => crate::agent_loop::research::job(app, &job.payload).await,
-        crate::v2jobs::EXPLAIN => crate::agent_loop::explain::job(app, &job.payload).await,
-        crate::v2jobs::LEARN => crate::agent_loop::learn::job(app, job).await,
-        crate::v2jobs::CHECK => crate::skill_checks::check_job(app, &job.payload).await,
-        crate::v2jobs::DRAW => crate::your_agent::job(app, &job.payload).await,
-        crate::v2jobs::QUESTION => crate::under_part::job(app, &job.payload).await,
+        // Work an older kelve kept for skills, their checks, research,
+        // explanations and your agent's look: kelve does none of it now,
+        // and lets it go.
+        crate::v2jobs::RESEARCH
+        | crate::v2jobs::EXPLAIN
+        | crate::v2jobs::LEARN
+        | crate::v2jobs::CHECK
+        | crate::v2jobs::DRAW
+        | crate::v2jobs::QUESTION => Ok(Then::Done),
         crate::v2jobs::DECISIONS => crate::decisions::job(app, &job.payload).await,
         crate::v2jobs::EXPAND => crate::expand::job(app, &job.payload).await,
         crate::v2jobs::ANSWERS => crate::answers::job(app).await,

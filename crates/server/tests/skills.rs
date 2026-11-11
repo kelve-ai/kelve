@@ -14,7 +14,7 @@ use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use kelve_core::skills::SkillKind;
 use kelve_core::views::{
-    AgentSettingsIn, CheckStage, ChecksWhen, HomeAskKind, PartCheck, SkillView, TimelineKind,
+    AgentSettingsIn, ChecksWhen, HomeAskKind, PartCheck, SkillView, TimelineKind,
 };
 use kelve_server::api::skills::{self, CheckIn, DecideIn, MarkdownIn, PartIn, UndoIn};
 use kelve_server::auth::Me;
@@ -634,77 +634,6 @@ async fn checks_run_unasked_and_the_one_check_checks_again() {
 /// part in code, from the jobs session, then kelve runs it itself
 /// (tests/checks.rs follows its runs).
 #[cfg(unix)]
-#[tokio::test]
-async fn a_check_asked_for_waits_for_its_signal_then_kelve_runs_it() {
-    let app = with_rust().await;
-    // Only the part this asks for is checked: the others are taken as
-    // checked at their text, so none starts by itself.
-    one(&app, "rust").await;
-    let mut conn = app.db.acquire().await.unwrap();
-    sqlx::query("update parts set tried = body_hash")
-        .execute(&mut *conn)
-        .await
-        .unwrap();
-    drop(conn);
-    past_task(&app).await;
-    let view = one(&app, "rust").await;
-    let key = part(&view, "Errors are one enum").key.clone();
-    let started = skills::check(
-        State(app.clone()),
-        Me,
-        UrlPath("rust".into()),
-        Json(CheckIn {
-            keys: vec![key],
-            model: None,
-        }),
-    )
-    .await
-    .unwrap()
-    .0;
-    assert_eq!(started.stage, CheckStage::Waiting);
-    assert!(started.agent, "kelve may start the agent for it");
-
-    // First, what shows the part in code: kelve asks the agent for it.
-    common::jobs(&app).await;
-    let signal = kelve_server::agent::next(&app, &common::caller())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(signal.kind, "signal");
-    assert_eq!(
-        part(&one(&app, "rust").await, "Errors are one enum").check,
-        PartCheck::Waiting
-    );
-    kelve_server::agent::hand_in(
-        &app,
-        &common::caller(),
-        signal.job,
-        serde_json::json!({ "signal": { "kind": "adds", "pattern": "pub enum \\w*Error", "files": [".rs"] }, "why": "The enum." }),
-    )
-    .await
-    .unwrap();
-    // Then kelve runs it, and no job for the runs is the agent's.
-    common::jobs(&app).await;
-    for _ in 0..3000 {
-        if !app.runner.any() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    common::jobs(&app).await;
-    assert!(
-        kelve_server::agent::next(&app, &common::caller())
-            .await
-            .unwrap()
-            .is_none_or(|j| j.kind != "compare" && j.kind != "judge")
-    );
-    assert!(
-        part(&one(&app, "rust").await, "Errors are one enum")
-            .verdict
-            .is_some()
-    );
-}
-
 #[tokio::test]
 async fn when_the_agent_is_free_new_and_changed_parts_are_checked_without_asking() {
     let app = with_rust().await;

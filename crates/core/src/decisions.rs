@@ -3,7 +3,7 @@
 //! person's requests, the stages of what it did, and the decisions as points
 //! among them (persona-loop-design.md, sections 2 and 3).
 //!
-//! Neither source is trusted alone. The agent's account (`account@1`),
+//! Neither source is trusted alone. The agent's account (`account@2`),
 //! written as it hands over while it remembers, is the only place a reason
 //! never said aloud can come from; the trace (`core::trace`) is what it
 //! actually did. kelve's own model reads the reduced trace a request at a

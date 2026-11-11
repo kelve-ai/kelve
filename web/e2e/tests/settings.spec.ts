@@ -1,5 +1,5 @@
 // Settings (board Settings): reading, how text and code look; your agent's
-// hook; and privacy, with anonymous counts.
+// hook, and kelve starting it for comparisons; and privacy.
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -43,21 +43,22 @@ test('the hook goes into Claude Code’s settings only when you turn it on', asy
   expect(readFileSync(file, 'utf8')).not.toContain('kelve moment')
 })
 
-test('privacy says who gets what, and anonymous counts are shared only when you say', async ({ page }) => {
+test('agents: those connected, and kelve starting yours for comparisons, never for checks of skills', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/#/settings/agent')
+  const agents = page.getByRole('region', { name: 'Agents' })
+  await expect(agents.getByRole('switch', { name: 'Let kelve start your agent for comparisons' })).toBeVisible()
+  await expect(agents).toContainText('comparison')
+  for (const gone of ['skill', 'jobs session', '/kelve-jobs', 'A question when your agent hands work over']) {
+    await expect(agents).not.toContainText(gone)
+  }
+})
+
+test('privacy says who gets what, and there are no counts to share', async ({ page }) => {
   await signIn(page)
   await page.goto('/#/settings/privacy')
   const privacy = page.getByRole('region', { name: 'Privacy' })
   await expect(privacy).toContainText('No one else gets anything.')
-  const counts = privacy.getByRole('switch', { name: 'Share anonymous counts' })
-  // Every browser shares one kelve: start from it off, and leave it so.
-  if ((await counts.getAttribute('aria-checked')) === 'true') await counts.click()
-  await expect(counts).toHaveAttribute('aria-checked', 'false')
-  await privacy.getByRole('button', { name: 'See what it sends' }).click()
-  await expect(privacy.locator('pre').first()).toContainText('"week"')
-  await counts.click()
-  await expect(counts).toHaveAttribute('aria-checked', 'true')
-  await page.reload()
-  await expect(counts).toHaveAttribute('aria-checked', 'true')
-  await counts.click()
-  await expect(counts).toHaveAttribute('aria-checked', 'false')
+  await expect(privacy).not.toContainText('kelve.ai')
+  await expect(privacy.getByRole('switch', { name: 'Share anonymous counts' })).toHaveCount(0)
 })

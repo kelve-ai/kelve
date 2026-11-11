@@ -1,5 +1,6 @@
-// The loop, as people use it while kelve's own model has a key (boards Ways,
-// LogA, AskA and DecideA): work is handed over, and its decision log appears
+// The loop, as people use it (boards Ways, LogA, AskA and DecideA): with no
+// key for kelve's model, home asks for one; with one, work is handed over,
+// and its decision log appears
 // on home; a decision is corrected with the keyboard alone; the rule kelve's
 // model writes from it shows on the persona's page with those words beneath it;
 // a question is answered; and a rule is changed by typing over it. The
@@ -53,15 +54,15 @@ test('the loop: the log appears, a correction becomes a rule, a question is answ
   await model(page, KEY)
   await page.goto('/#/')
   await page.reload()
-  // With a key, home is the one page: the header has no places, only kelve's name, Docs and Settings.
+  // Home is the one page: the header has no places, only kelve's name, Docs and Settings.
   await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Personas' })).toBeVisible()
 
   // The agent hands its work over, and writes its account.
   const agent = me()
   await agent.hello()
-  const opened = await agent.open({ what: 'change', path: repo(), title: 'Retries that back off', said: 'Each retry now waits twice as long as the last.', debrief: true })
+  const opened = await agent.open({ what: 'change', path: repo(), title: 'Retries that back off', said: 'Each retry now waits twice as long as the last.' })
   await account(opened.id)
 
   // Home: the work, and the way into its log and its questions.
@@ -111,8 +112,9 @@ test('the loop: the log appears, a correction becomes a rule, a question is answ
   // A rule changed by typing over it, and what the agent is now told.
   await page.goto('/#/decide')
   await expect(page.locator('.s-rule').first()).toBeVisible()
-  await page.keyboard.press('j')
+  // Up to the name and back down: the first rule, whatever was in focus.
   await page.keyboard.press('k')
+  await page.keyboard.press('j')
   const changed = `Never add a dependency without asking first, ${Date.now().toString(36)}.`
   await page.keyboard.type(changed)
   await page.keyboard.press('Enter')
@@ -122,19 +124,38 @@ test('the loop: the log appears, a correction becomes a rule, a question is answ
   expect(view.records.some((r) => r.rule === changed && r.state.kind === 'active')).toBe(true)
 })
 
-test('with no key, kelve is as it was, and home says once that it needs a model of its own', async ({ page }) => {
+test('with no key, home says one thing: kelve needs a key for its model, and ↵ goes to Settings to add one', async ({ page }) => {
   await signIn(page)
   await model(page, '')
-  await page.evaluate(() => localStorage.removeItem('kelve.model-said'))
   await page.goto('/#/')
   await page.reload()
-  const nav = page.getByRole('navigation', { name: 'kelve' })
-  await expect(nav.getByRole('link', { name: 'Skills' })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'How you decide' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Give it a key in Settings' })).toBeVisible()
-  // Once: the next time, it's said no more.
+  await expect(page.getByRole('heading', { level: 1, name: 'kelve needs a key for its model' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Personas' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/settings\/model$/)
+  // With one, home is the loop's.
+  await model(page, KEY)
+  await page.goto('/#/')
   await page.reload()
-  await expect(page.getByRole('link', { name: 'Give it a key in Settings' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Personas' })).toBeVisible()
+})
+
+test('work handed over again is the same work in kelve, and a folder or a file is never opened', async ({ page }) => {
+  await signIn(page)
+  await model(page, KEY)
+  const agent = me()
+  await agent.hello()
+  const root = repo()
+  const first = await agent.open({ what: 'worktree', base: 'main', path: root, title: 'Retries' }) as { id: number; shown: boolean; log?: { work: number; again: boolean } }
+  expect(first.shown).toBe(false)
+  expect(first.log?.again).toBe(false)
+  const again = await agent.open({ what: 'worktree', base: 'main', path: root, title: 'Retries' }) as typeof first
+  expect(again.id).toBe(first.id)
+  expect(again.log).toEqual({ ...first.log, again: true, ready: true })
+  for (const what of ['folder', 'file']) {
+    await expect(agent.open({ what, path: root })).rejects.toThrow(/It doesn't open folders or files/)
+  }
 })
 
 test('how you decide: adding a rule with A, and removing it with ⌫, asked once in the page', async ({ page }) => {

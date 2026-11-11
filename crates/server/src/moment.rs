@@ -1,20 +1,16 @@
 //! The hook's router: each moment in the person's agent's work, as `kelve
 //! moment` passes it on (`core::hook`), and what kelve has for the agent
-//! then. As the person sends a message: what they said, kept short with
-//! secrets stripped, to catch what they corrected. As the agent reads or
-//! edits a file, or writes one through its shell: which files it touched,
-//! so kelve knows what work it did. As it hands work over in kelve: that
-//! its session did, and the handover made then is its session's. As it
-//! commits: what the person changed in work it handed over (`handover`).
+//! then. At every moment, the session log: what the hook saw, in order, and
+//! where the agent's transcript is (`trace`). As the person sends a
+//! message: what they said, kept short with secrets stripped, and whether
+//! it says one of their rules again. As the agent reads or edits a file, or
+//! writes one through its shell: which files it touched, so kelve knows
+//! what work it did. As it hands work over in kelve: that its session did.
 //! As it commits, or its turn ends: to hand the work over in kelve, once
-//! for each piece of work (`handoff`). Through it all, the person's skills,
-//! or, while a persona of theirs is on, its records, as the session starts,
-//! before a tool and as they apply (`persona`); otherwise the skills, as they apply
-//! (`agent_loop::deliver`), and again after it compacts its conversation. What checks of them found is told once, at the
-//! next hand-over, in the `hand_over` reply, never again here. For an agent
-//! that can't be given text at the moment (Antigravity), what's kept for it.
-//! And at every moment, the session log: what the hook saw, in order, and
-//! where the agent's transcript is (`trace`).
+//! for each piece of work (`handoff`). While a persona of the person's is
+//! on, its rules, as the session starts, before a tool and as they apply
+//! (`persona`); with none on, no rules, and nothing else. For an agent that
+//! can't be given text at the moment (Antigravity), what's kept for it.
 
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -134,15 +130,15 @@ pub async fn moment(
         };
         return Ok(Json(MomentOut { text }));
     }
-    // A persona of the person's is on: the hook gives its records, and no
-    // longer gives skills (`persona`).
+    // A persona of the person's is on: the hook gives its rules; with none
+    // on, nothing (`persona`).
     let persona = crate::persona::is_on(&app).await?;
     // It handed work over in kelve: kept for its session, and nothing more.
     if m.what == "opened" {
         kept(&app, session, "opened", agent).await?;
         if let Some(id) = m.opened {
             crate::handover::of_session(&app, id, session).await?;
-            // The agent loop's: the debrief and the past task are its session's.
+            // The piece of work and its past task are its session's.
             if let Err(e) = crate::agent_loop::debrief::in_session(&app, id, session).await {
                 tracing::warn!(error = %e.message, "couldn't keep which session handed work over");
             }
@@ -187,7 +183,8 @@ pub async fn moment(
     // person's. They can't be told apart if they write in the same moment.
     let written_from = before.filter(|_| matches!(m.what.as_str(), "ran" | "failed"));
     // A commit or push the agent made is seen for what it is, and first, or
-    // it'd be taken for one the person made in their own terminal.
+    // it'd be taken for one the person made in their own terminal: what's
+    // committed is what was kept of the work, for comparing.
     if m.what == "ran"
         && let Some(handover) = &m.handover
     {
@@ -199,8 +196,6 @@ pub async fn moment(
             tracing::warn!(error = %e.message, "couldn't compare what the agent committed with a handover");
         }
     }
-    // The agent loop's: what was committed since the last handover here,
-    // however it was, is compared with it.
     if let Err(e) = crate::agent_loop::after::look(&app, &cwd, written_from, None).await {
         tracing::warn!(error = %e.message, "couldn't compare what was committed with a handover");
     }
@@ -212,8 +207,7 @@ pub async fn moment(
                 if persona {
                     crate::persona::at_moment(&app, session, &m, hooked).await?
                 } else {
-                    // The skill for this kind of work, once.
-                    crate::agent_loop::deliver::on_file(&app, session, &cwd, file, hooked).await?
+                    String::new()
                 }
             }
             None => String::new(),
@@ -232,24 +226,20 @@ pub async fn moment(
             None => String::new(),
         },
         // The turn ends, or, for an agent that can't say so, the person
-        // writes again: work it did, to hand over if it's finished. Never
-        // kelve's jobs: only kelve's jobs session does those.
+        // writes again: work it did, to hand over if it's finished.
         "end" | "prompt" => {
             if let Some(said) = m.prompt.as_deref().filter(|_| m.what == "prompt") {
                 kept_message(&app, session, agent, &cwd, said).await?;
-                // The agent loop's: a correction is learned from.
-                let root = crate::agent_loop::repo_of(&cwd).await;
-                crate::agent_loop::learn::on_message(&app, session, &root, said).await?;
-            }
-            // The agent loop's: the skills the session starts with, as it
-            // does. What checks found isn't told here: the next hand-over
-            // tells it, once.
-            let skills = match m.what.as_str() {
-                "prompt" if persona => crate::persona::at_moment(&app, session, &m, hooked).await?,
-                "prompt" => {
-                    crate::agent_loop::deliver::at_prompt(&app, session, &cwd, hooked).await?
+                // A correction that says one of their rules again: that rule
+                // isn't working.
+                if kelve_core::learn::corrects(said) {
+                    crate::persona::said_again(&app, session, said).await?;
                 }
-                _ => String::new(),
+            }
+            let rules = if m.what == "prompt" && persona {
+                crate::persona::at_moment(&app, session, &m, hooked).await?
+            } else {
+                String::new()
             };
             // Work to hand over: as the turn ends, for an agent that says
             // so; else as the person writes again.
@@ -259,13 +249,10 @@ pub async fn moment(
             } else {
                 String::new()
             };
-            joined([skills, hand_over])
+            joined([rules, hand_over])
         }
-        // Its conversation was compacted: the skills it had are given again.
+        // Its conversation was compacted: the rules it had are given again.
         "compacted" if persona => crate::persona::at_moment(&app, session, &m, hooked).await?,
-        "compacted" => {
-            crate::agent_loop::deliver::after_compacting(&app, session, &cwd, hooked).await?
-        }
         "failed" => {
             shell_writes(&app, session, read_root.as_deref(), before).await?;
             String::new()

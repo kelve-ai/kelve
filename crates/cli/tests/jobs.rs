@@ -1,6 +1,7 @@
-//! `/kelve-jobs` goes in and comes out with kelve's hook, in each agent that
-//! has commands, and the job commands choose and set aside: the `kelve`
-//! command as built, on a folder, a port and agents' homes of its own.
+//! kelve's hook goes in with no `/kelve-jobs` beside it, an older kelve's
+//! comes out with it, and the job command takes only the agent's account:
+//! the `kelve` command as built, on a folder, a port and agents' homes of
+//! its own.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -74,60 +75,41 @@ fn said(out: &Output) -> String {
 }
 
 #[test]
-fn kelve_jobs_goes_in_and_out_with_the_hook_in_each_agent_with_commands() {
+fn no_command_goes_in_with_the_hook_and_an_older_kelves_comes_out() {
     let place = Place::new("commands");
     let home = place.dir.join("home");
     let claude = place.dir.join("claude");
-    let commands = [
-        ("claude", claude.join("commands/kelve-jobs.md")),
-        ("codex", home.join(".codex/prompts/kelve-jobs.md")),
-        ("gemini", home.join(".gemini/commands/kelve-jobs.toml")),
-        ("qwen", home.join(".qwen/commands/kelve-jobs.md")),
-        ("droid", home.join(".factory/commands/kelve-jobs.md")),
-        ("augment", home.join(".augment/commands/kelve-jobs.md")),
-        ("qoder", home.join(".qoder/commands/kelve-jobs.md")),
-        (
-            "antigravity",
-            home.join(".gemini/config/workflows/kelve-jobs.md"),
-        ),
-    ];
-    for (agent, command) in &commands {
-        let on = place.kelve(&["hook", "install", agent]);
-        assert!(on.status.success(), "{}", said(&on));
-        let says = std::fs::read_to_string(command).unwrap();
-        assert!(says.contains("kelve's jobs session"), "{agent}: {says}");
-        assert!(says.contains("kelve wait --agent"), "{agent}: {says}");
-        let off = place.kelve(&["hook", "remove", agent]);
-        assert!(off.status.success(), "{}", said(&off));
-        assert!(
-            !command.exists(),
-            "{agent}'s command comes out with its hook"
-        );
-    }
+    let command = claude.join("commands/kelve-jobs.md");
+    let on = place.kelve(&["hook", "install", "claude"]);
+    assert!(on.status.success(), "{}", said(&on));
+    assert!(!command.exists(), "no /kelve-jobs");
+    assert!(
+        said(&on).contains("keeps a log of each session"),
+        "{}",
+        said(&on)
+    );
+    // An older kelve's, left from before, comes out with the hook.
+    let old = "---\ndescription: Do kelve's jobs as they come, in this session, until you close it\n---\n\nDo kelve's jobs as they come: run `kelve wait` in the background, and each time it ends, do what it says. Keep this session for that, and say in a line what you did each time.\n";
+    std::fs::create_dir_all(command.parent().unwrap()).unwrap();
+    std::fs::write(&command, old).unwrap();
+    let off = place.kelve(&["hook", "remove", "claude"]);
+    assert!(off.status.success(), "{}", said(&off));
+    assert!(!command.exists(), "the older command comes out");
     // An agent without commands gets the hook alone.
     let on = place.kelve(&["hook", "install", "cursor"]);
     assert!(on.status.success(), "{}", said(&on));
-    assert!(!home.join(".cursor/commands").exists());
-    // Nothing went anywhere but the test's own homes.
     assert!(home.join(".cursor/hooks.json").exists());
 }
 
 #[test]
-fn a_job_is_chosen_by_kind_and_one_not_open_cant_be_set_aside() {
+fn the_job_command_takes_only_the_account_and_one_not_open_cant_be_set_aside() {
     let place = Place::new("choose");
-    let wrong = place.kelve(&["job", "--kind", "lunch"]);
+    let wrong = place.kelve(&["job", "--kind", "learn"]);
     assert!(!wrong.status.success(), "{}", said(&wrong));
     assert!(
-        said(&wrong).contains("kelve has no job of the kind lunch. Its kinds are debrief, learn"),
+        said(&wrong).contains("kelve has no job of the kind learn. Its one job for you is account"),
         "{}",
         said(&wrong)
-    );
-    let none = place.kelve(&["job", "--kind", "learn"]);
-    assert!(none.status.success(), "{}", said(&none));
-    assert!(
-        said(&none).contains("There's no more of kelve's work."),
-        "{}",
-        said(&none)
     );
     let aside = place.kelve(&["job", "aside", "999", "It needs a build I can't run."]);
     assert!(!aside.status.success(), "{}", said(&aside));

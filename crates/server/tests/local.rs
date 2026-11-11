@@ -368,7 +368,7 @@ fn git(root: &Path, args: &[&str]) {
 }
 
 #[tokio::test]
-async fn work_opens_nothing_until_kelve_has_a_question_about_it() {
+async fn work_handed_over_is_kept_with_a_log_and_opens_nothing() {
     let mut k = Kelve::new().await;
     let root = folder(&[("src/ledger.rs", "pub fn reserve() {}\n")]);
     git(&root, &["init", "-q", "-b", "main"]);
@@ -380,43 +380,29 @@ async fn work_opens_nothing_until_kelve_has_a_question_about_it() {
         "pub fn reserve() {}\npub fn settle() {}\n",
     )
     .unwrap();
-    // With nothing to teach, it's kept on home, and nothing opens.
-    let quiet = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent" });
-    let (status, bytes, _) = k.call("POST", "/api/agent/open", Some(quiet), true).await;
-    assert_eq!(
-        status,
-        StatusCode::OK,
-        "{}",
-        String::from_utf8_lossy(&bytes)
-    );
-    let said: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(said["debrief"]["due"], false);
-    assert_eq!(said["shown"], false);
-    assert!(k.links.lock().unwrap().is_empty(), "no browser opened");
-    // With a debrief due, nothing opens while the agent writes it: its
-    // question opens the browser once it's handed in, if it has one.
-    let hand_over = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent", "debrief": true });
-    let (status, bytes, _) = k
-        .call("POST", "/api/agent/open", Some(hand_over), true)
-        .await;
-    assert_eq!(
-        status,
-        StatusCode::OK,
-        "{}",
-        String::from_utf8_lossy(&bytes)
-    );
-    let said: Value = serde_json::from_slice(&bytes).unwrap();
-    let id = said["id"].as_i64().unwrap();
-    assert_eq!(said["debrief"]["due"], true);
-    assert_eq!(
-        said["shown"], false,
-        "nothing opens before there's a question"
-    );
-    assert!(said.get("url").is_none(), "the link never comes back");
-    assert!(
-        k.links.lock().unwrap().is_empty(),
-        "no browser opened while the debrief is written"
-    );
+    // Kept with a log of what the agent decided, its account asked for, and
+    // nothing opens: the person sees it on home.
+    let hand_over = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent" });
+    let mut id = 0;
+    for again in [false, true] {
+        let (status, bytes, _) = k
+            .call("POST", "/api/agent/open", Some(hand_over.clone()), true)
+            .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        let said: Value = serde_json::from_slice(&bytes).unwrap();
+        id = said["id"].as_i64().unwrap();
+        assert!(said["log"]["work"].is_i64(), "{said}");
+        assert_eq!(said["log"]["again"], again, "{said}");
+        assert!(said.get("debrief").is_none(), "{said}");
+        assert_eq!(said["shown"], false);
+        assert!(said.get("url").is_none(), "the link never comes back");
+        assert!(k.links.lock().unwrap().is_empty(), "no browser opened");
+    }
     k.sign_in().await;
     // The command line can't read what was handed over.
     let agent = Kelve {
@@ -433,14 +419,6 @@ async fn work_opens_nothing_until_kelve_has_a_question_about_it() {
     let opened = k.json("GET", &format!("/api/opened/{id}"), None).await;
     assert_eq!(opened["title"], "Settle after reserving");
     assert!(opened["handover"].is_i64(), "{opened}");
-    // Counted, as a number only.
-    let shown = k.json("GET", "/api/counts", None).await;
-    let text = shown["thisWeek"].as_str().unwrap();
-    let week: Value = serde_json::from_str(text).unwrap();
-    assert_eq!(week["counts"]["opened.change"], 2, "{text}");
-    for private in ["ledger", "Settle", root.to_str().unwrap()] {
-        assert!(!text.contains(private), "{private} never goes in a count");
-    }
     std::fs::remove_dir_all(&root).unwrap();
     k.app.stop();
 }

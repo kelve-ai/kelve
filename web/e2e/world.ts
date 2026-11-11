@@ -1,14 +1,13 @@
 // The world the end-to-end tests run in, as the stack seeded it; signing a
-// browser in the way `kelve open` does; and the person's agent, standing
-// in, handing work over in kelve and doing its work.
+// browser in the way `kelve open` does; the person's agent, standing in;
+// and a small repository for it to hand over.
 
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { agent, type Agent } from './agent'
-import { makeLedger } from '../../dev/example/make'
 
 export interface World {
   base: string
@@ -82,55 +81,8 @@ export async function link(w: Pick<World, 'base' | 'secretFile' | 'logFile'> = w
 }
 
 /** Signs the page's browser in. */
-export async function signIn(page: Page, w?: Pick<World, 'base' | 'secretFile' | 'logFile'>, opts: { new?: boolean } = {}) {
+export async function signIn(page: Page, w?: Pick<World, 'base' | 'secretFile' | 'logFile'>) {
   await page.goto(await link(w))
-  if (opts.new) return
-  await met(page, (w ?? world()).base)
-  // The page read its settings before that: read them again, so home is
-  // home. A goto that only changes the address's # stays on the page, as a
-  // browser does.
-  await page.reload()
-}
-
-/** The person has met their agent, so home is home. Whether they hadn't before. */
-async function met(page: Page, base: string): Promise<boolean> {
-  const before = (await (await page.request.get(`${base}/api/settings`)).json()) as { hints: string[] }
-  await page.request.post(`${base}/api/settings`, { data: { hintSeen: 'met' } })
-  return !before.hints.includes('met')
-}
-
-/**
- * The agent hands work over, as its `open` tool does, and does kelve's
- * work on it, unless `work: false`. With no tab open, it's a new tab: with
- * no browser to open it in, kelve shows its link where it runs, and the
- * browser follows it to what was handed over.
- */
-export async function open(page: Page, what: Record<string, unknown>, opts: { work?: boolean } = {}) {
-  const w = world()
-  const agent = me(w)
-  await agent.hello()
-  // A test's tabs close saying nothing, as a browser's say they've gone: this
-  // one has nothing open yet, so work handed over opens a new tab, as with none.
-  await page.request.get(await link(w))
-  await page.request.post(`${w.base}/api/tabs/gone`)
-  const before = shown(w.logFile).length
-  const opened = await agent.open(what)
-  if (opened.shown) await page.waitForURL(/#\/o\/\d+/)
-  // With nothing to teach, nothing opens: the browser signs in at home.
-  else if (opened.debrief?.debrief == null) await page.goto(await link(w))
-  else {
-    // A debrief due opens nothing till the agent has written it: then its
-    // question opens the browser, when it has one of its own; else the
-    // browser goes to it from home.
-    const { writeDebrief } = await import('./debriefs')
-    await writeDebrief(opened.id, w)
-    const asked = await newLink(w.logFile, before).catch(() => null)
-    await page.goto(asked ?? (await link(w)))
-    if (!asked) await page.goto(`${w.base}/#/o/${opened.id}`)
-  }
-  await met(page, w.base)
-  if (opts.work !== false) await agent.work()
-  return opened
 }
 
 const LEDGER = `use sqlx::PgPool;
@@ -162,16 +114,4 @@ export function repo(): string {
   writeFileSync(join(root, 'src/retry.rs'), RETRY)
   git(root, 'add', '.')
   return root
-}
-
-/** The example project, made afresh in a folder of its own: the ledger, and its change as its last commit. */
-export function ledger(): string {
-  const root = join(realpathSync(mkdtempSync(join(tmpdir(), 'kelve-e2e-ledger-'))), 'ledger')
-  makeLedger(root)
-  return root
-}
-
-/** Takes away the person's own skills, as every spec shares one kelve: for a spec that starts with none. */
-export function noSkills(w: Pick<World, 'skillsDir'> = world()) {
-  rmSync(w.skillsDir, { recursive: true, force: true })
 }

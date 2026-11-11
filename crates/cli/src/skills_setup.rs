@@ -1,8 +1,8 @@
-//! Setup's offer to put the person's skills in their agent's own skills
-//! folder, so they work where kelve isn't running and in any agent that
-//! reads skills; and `kelve setup --remove`, which takes out what setup put
-//! in: those links, kelve's hook, from every agent that has them, and the
-//! yes to kelve starting the agent for skill checks
+//! What an older kelve put in for skills, taken out: its links in each
+//! agent's own skills folder and `/kelve-jobs`, as `kelve setup` runs; and
+//! `kelve setup --remove`, which takes out everything setup put in: kelve's
+//! hook, from every agent that has it, the reasoning summaries it turned
+//! on, and the yes to kelve starting the agent for comparisons
 //! (`server::agent_loop::links`, `server::hooks`, `server::check_runner`).
 
 use std::path::{Path, PathBuf};
@@ -27,58 +27,48 @@ pub fn skills_dir(home: &Path) -> PathBuf {
         })
 }
 
-/// Offers to link the person's skills into the agent's skills folder: asked
-/// of the person in a terminal; for the agent they asked to install kelve,
-/// their yes.
-pub fn offer(
-    agent: Agent,
-    shown: &str,
-    asked: impl FnOnce(&str) -> anyhow::Result<bool>,
-    home: &Path,
-    claude: &Path,
-) -> anyhow::Result<()> {
-    let Some(folder) = links::folder(agent, home, claude) else {
-        style::line(&format!(
-            "{shown} has no skills folder kelve knows of: your skills reach it through kelve's hook, and its skills tool."
+/// Takes out what an older kelve put in each agent for skills: kelve's
+/// links in its skills folder, and the `/kelve-jobs` command, kelve's own
+/// only. A line for each agent it changed.
+pub fn take_out_older(home: &Path, claude: &Path) -> Vec<String> {
+    let skills = skills_dir(home);
+    let mut said = Vec::new();
+    for agent in Agent::ALL {
+        let links = match links::unlink(agent, home, claude, &skills) {
+            Ok(line) => !line.is_empty(),
+            Err(e) => {
+                said.push(e);
+                false
+            }
+        };
+        let command = kelve_server::hooks::take_out_command(agent, home, claude);
+        let what = match (links, command) {
+            (true, true) => "kelve’s links to your skills and its /kelve-jobs command",
+            (true, false) => "kelve’s links to your skills",
+            (false, true) => "kelve’s /kelve-jobs command",
+            (false, false) => continue,
+        };
+        said.push(format!(
+            "Took {what} out of {}: kelve gives your rules through its hook now. Your skills themselves stay in {}.",
+            agent.shown(),
+            kelve_server::reader::shown(&skills)
         ));
-        return Ok(());
-    };
-    let yes = asked(&format!(
-        "Put your skills in {shown}’s skills folder too, so they work where kelve isn’t running? kelve links each one there, in {}, and keeps them in step.",
-        kelve_server::reader::shown(&folder)
-    ))?;
-    if !yes {
-        // Kept, so kelve's setting says so too, and nothing's linked for them.
-        if let Err(e) = links::unlink(agent, home, claude, &skills_dir(home)) {
-            style::line(&e);
-        }
-        return Ok(());
     }
-    match links::link(agent, home, claude, &skills_dir(home)) {
-        Ok(said) => style::line(&format!("✓ {said} `kelve setup --remove` takes them out.")),
-        Err(e) => style::line(&e),
-    }
-    Ok(())
+    said
 }
 
-/// `kelve setup --remove`: takes kelve's links to the person's skills out of
-/// every agent's skills folder, and kelve's hook out of every agent's
-/// settings, leaving the rest as it was, and stops kelve starting their
-/// agent for skill checks. The skills themselves stay.
+/// `kelve setup --remove`: takes kelve's hook out of every agent's
+/// settings, and anything an older kelve put in for skills, leaving the
+/// rest as it was, and stops kelve starting their agent for comparisons.
 pub async fn remove() -> anyhow::Result<()> {
     let (home, claude) = crate::hook::homes()?;
-    let skills = skills_dir(&home);
     style::head("setup --remove");
     let mut did = false;
+    for line in take_out_older(&home, &claude) {
+        style::line(&format!("✓ {line}"));
+        did = true;
+    }
     for agent in Agent::ALL {
-        match links::unlink(agent, &home, &claude, &skills) {
-            Ok(said) if !said.is_empty() => {
-                style::line(&format!("✓ {said}"));
-                did = true;
-            }
-            Ok(_) => {}
-            Err(e) => style::line(&e),
-        }
         if kelve_server::hooks::installed(agent, &home, &claude) {
             match kelve_server::hooks::set(agent, false, &home, &claude) {
                 Ok(said) => {
@@ -89,19 +79,18 @@ pub async fn remove() -> anyhow::Result<()> {
             }
         }
     }
-    // kelve starting the agent for skill checks and comparisons: off, so
-    // neither runs.
+    // kelve starting the agent for comparisons: off, so none runs.
     let data = kelve_server::config::data_dir();
     if kelve_server::check_runner::allowed(&data).is_some() {
         match kelve_server::check_runner::allow(&data, None) {
             Ok(()) => {
                 style::line(
-                    "✓ kelve no longer starts your agent for skill checks and comparisons, so they don’t run.",
+                    "✓ kelve no longer starts your agent for comparisons, so they don’t run.",
                 );
                 did = true;
             }
             Err(e) => style::line(&format!(
-                "kelve couldn't stop starting your agent for checks: {e}. Turn it off in Settings, under Skill checks."
+                "kelve couldn't stop starting your agent for comparisons: {e}. Turn it off in Settings, under Agents."
             )),
         }
     }
@@ -129,7 +118,7 @@ pub async fn remove() -> anyhow::Result<()> {
         crate::hook::hook_changed().await;
     } else {
         style::line(
-            "kelve's hook and links to your skills weren't in any agent's settings, and kelve wasn't starting your agent for checks.",
+            "kelve's hook wasn't in any agent's settings, and kelve wasn't starting your agent for comparisons.",
         );
     }
     style::line(

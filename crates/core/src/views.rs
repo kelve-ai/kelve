@@ -2537,18 +2537,6 @@ pub struct PersonaNameIn {
     pub name: String,
 }
 
-/// What bringing the person's existing answers over took: how many, and how
-/// many were brought before.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct PersonaBroughtView {
-    #[ts(type = "number")]
-    pub took: i64,
-    #[ts(type = "number")]
-    pub already: i64,
-}
-
 /// The person's rewording of a record's rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

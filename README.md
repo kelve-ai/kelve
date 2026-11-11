@@ -5,12 +5,11 @@
   </picture>
 </h1>
 
-<h3 align="center">Everyone gets the same agent. Make yours better.</h3>
+<h3 align="center">See what your agent decided. Teach it how you decide.</h3>
 
-<p align="center">Teach your agent what you know, in a debrief after each piece of work. Then put it up against a standard agent.<br>It runs on your computer, with the agent you already use.</p>
+<p align="center">kelve lays out the decisions in every piece of work your agent hands over, turns your corrections into rules it's given as it works, and tests whether they help.<br>It runs on your computer, with the agent you already use.</p>
 
 <p align="center">
-  <a href="https://kelve.ai/demo/#/example"><b>Try the example</b></a> ·
   <a href="https://kelve.ai">kelve.ai</a> ·
   <a href="https://kelve.ai/docs/">Docs</a>
 </p>
@@ -25,55 +24,27 @@ Works with Claude Code, Codex, Cursor and other agents.
 
 ---
 
-Everyone gets the same agent. What you know that it doesn't is what makes yours better than anyone else's. kelve catches it as you work, keeps it as skills, and checks that each part changes what your agent does.
+## What your agent decided.
 
-## A debrief of every piece of work.
+kelve's hook keeps a log of each of your agent's sessions, on your computer. When your agent hands its work over, it writes a short account of the decisions it made, and kelve's own model, on your key, reads the log beside it and lays out the work as a decision log: your requests, what your agent did between them, and only the decisions worth a look, with what else it could have done and why. Where its account doesn't match what it did, kelve says so: "It said it ran the tests. The trace shows no test command."
 
-When your agent hands its work over, kelve asks it for a debrief, while it still remembers why. A short summary leads you to the code. Then it goes through how your agent went about the work, one choice at a time: why this library, data structure or migration, and what else it could have done. Under each is its question for you, and a page to write on. Teach it what to do next time, start a line with `?` to ask it first, or click a term to ask about it.
+## Your corrections become rules.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/debrief-dark.png">
-  <img src=".github/assets/debrief-light.png" width="880" alt="A debrief in kelve: a short summary of what the agent did, then one choice at a time, with the agent's question and a page to write on, and the code on the facing side.">
-</picture>
+Say a decision was right, or correct it in your own words; or answer one of the few questions kelve asks of the log. kelve's model writes what you said down as a rule, a sentence in your voice, and keeps your words beside it. It never adds a command, a path or a number you didn't say or the work didn't show. Your rules are a persona: change one by typing over it, add one, remove one, and have more than one.
 
-The code sits beside it, at three distances: these lines, the whole file, or all files. Phrases in the prose lead to their lines, each choice sits beside the lines it holds, and anything you changed after it was handed over is marked as yours.
+## Given as your agent works.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/change-dark.png">
-  <img src=".github/assets/change-light.png" width="880" alt="The debrief at full width: its files down the side, the file whole with what changed, and each choice beside its first line.">
-</picture>
+kelve's hook gives your agent your rules at the moment each applies: as a session starts, as you ask for something, and just before it edits a file or runs a command that a rule is about. It advises; it never blocks. With no persona on, it gives nothing.
 
-## Skills from what you correct.
+## Tested, blind.
 
-kelve catches what you tell your agent while it works, and what you change in its work after it hands over, and brings them to your next debrief, to teach or leave. What you teach goes into a skill as you wrote it, and nothing else does: how you like it, how you do something, or what a project needs. They're standard `SKILL.md` files, yours alone, and you can edit them as you like.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/skills-dark.png">
-  <img src=".github/assets/skills-light.png" width="880" alt="A skill in kelve: how you like your Rust, part by part, each with what showed it and whether it's been checked.">
-</picture>
-
-## Every agent gets them.
-
-kelve's hook hands your skills to your agent at the moment they help: your general ones as a session starts, a kind of work's the first time it touches that kind of file. Once kelve keeps decisions from your answers, it gives those instead, each where it applies. With your yes, they go in each agent's own skills folder too, so they work wherever you do.
-
-## Each part is checked.
-
-A part earns its place by changing what your agent does. kelve has your agent redo one of your past tasks twice, with the part and without, and compares what each did. With your yes at setup, kelve starts your agent for these runs itself, and for comparing runs with and without the decisions it keeps, and for nothing else, each inside the agent's own sandbox, on your plan. A part that makes no difference can go; one your agent still gets wrong is reworded. Fits you does the same with all your skills against none, and you pick the one you'd rather keep, blind.
-
-## A score you can show.
-
-On kelve.ai, your agent with your skills runs against a standard agent, the same one as it comes from its provider, on tasks nobody sees in advance, with hidden tests and a fixed judge. The score is yours to share at its own link, or keep private, and to show on your agent's own page, beside its character, if you publish one.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/agent-dark.png">
-  <img src=".github/assets/agent-light.png" width="880" alt="Your agent in kelve: its character, what it knows, part by part, and how well it fits you.">
-</picture>
+Comparing redoes one of your past tasks with your agent: with nothing, with your rules, and with a stand-in's rules of the same size. You pick the decision you'd rather have at each difference, without knowing which run was which, and then kelve tells you.
 
 ## Yours, on your computer.
 
-- **Nothing of yours leaves,** but what kelve's own jobs need, to the model provider you chose, on your key, and your skills, to kelve.ai, for a verified run you ask for, with secrets and paths stripped and every file shown to you first. Your work, your messages and your edits never leave.
-- **A model only on your key.** Your agent does most of kelve's work, on the plan you already have; kelve's own jobs use the model you choose, on your API key, with a daily limit you set.
-- **Nothing to sign up for.** You need an account on kelve.ai only for verified scores and your page.
+- **Nothing of yours leaves,** but what each of kelve's own jobs needs, to the model provider you chose, on your key, with secrets taken out. Your rules never leave.
+- **A model only on your key.** Until kelve has one, home asks for it. Your agent's one job is its short account.
+- **Nothing to sign up for.**
 - **Open source.** Apache 2.0. Read every line of it.
 
 ## Start
@@ -90,11 +61,7 @@ Start it again if it needs to, and ask it:
 Open kelve.
 ```
 
-The first time, kelve opens on one question about the latest work your agent did in Rust, Python or TypeScript, so you teach it straight away. After that, one comes as it hands over work. To have one for any work, ask it:
-
-```
-Debrief this in kelve.
-```
+Give kelve a key for its model in Settings. Then, each time your agent hands work over, what it decided shows on home.
 
 <details>
 <summary>Install it yourself</summary>
@@ -131,7 +98,7 @@ Then start a new session with your agent, so it has kelve’s tools, and ask it:
 ## Docs
 
 - **[kelve’s docs](https://kelve.ai/docs/)**, on kelve.ai: installing kelve, using it with your agent, and what it does with your work. To start: [install](https://kelve.ai/docs/install/), [connect your agent](https://kelve.ai/docs/connect/) and [what goes where](https://kelve.ai/docs/what-leaves/).
-- [The design](docs/skills.md), [how kelve is built](docs/architecture.md), [developing it](docs/developing.md), [its settings](docs/self-hosting.md) and [releasing it](docs/releasing.md).
+- [The design](docs/persona.md), [how kelve is built](docs/architecture.md), [developing it](docs/developing.md), [its settings](docs/self-hosting.md) and [releasing it](docs/releasing.md).
 - [Contributing](CONTRIBUTING.md), [working on kelve with agents](AGENTS.md) and [reporting a security problem](SECURITY.md).
 
 ## License

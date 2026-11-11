@@ -8,6 +8,8 @@ From the repo root, with [kelve-graph](#what-you-need) checked out beside it and
 bun dev/kelve.ts up
 ```
 
+> kelve is now the persona loop alone ([persona.md](persona.md)). The sandbox's story, verified runs and kelve.ai below are from the kelve before it, and are taken out with its code: to try the loop, give the sandbox a key for kelve's model in Settings (a stand-in's does), and be the agent ([Being the agent](#being-the-agent)).
+
 Open the link it prints at the end. Then, in another terminal:
 
 ```bash
@@ -80,23 +82,25 @@ Signing in as a local person is kelve-graph's `KELVE_GRAPH_DEV_SIGNIN=on`, which
 
 ## Being the agent
 
-The best way to try a change to anything an agent touches is to be the agent yourself: hand work over, take each job, do it, hand it in, and watch the app. One MCP call at a time, exactly as an agent makes them:
+The best way to try a change to anything an agent touches is to be the agent yourself: hand work over, write your account, and watch the app. One MCP call at a time, exactly as an agent makes them:
 
 ```bash
-bun dev/kelve.ts call hand_over '{"base":"main","path":"'$PWD'/.sandbox/ledger","debrief":true}'
+bun dev/kelve.ts call hand_over '{"base":"main","path":"'$PWD'/.sandbox/ledger"}'
 ```
+
+`hand_over` says the number of what it handed over; take your account with it as `for`:
 
 ```bash
-bun dev/kelve.ts call next_job
+bun dev/kelve.ts call next_job '{"for":1}'
 ```
 
-Do the job as its instructions say, write the answer in the shape it gives, and hand it in, where `answer.json` is `{"job": 1, "answer": {…}}`:
+Write it as its instructions say, in the shape it gives, and hand it in, where `answer.json` is `{"job": 1, "for": 1, "answer": {…}}`:
 
 ```bash
 bun dev/kelve.ts call hand_in @answer.json
 ```
 
-Each answer taken comes back with the next job. `call next_job '{"kind":"learn"}'` takes the next of one kind, `'{"job":3}'` one by its number, and `call set_aside '{"job":3,"why":"…"}'` sets one aside. `hand_over` says the number of what it handed over; give it as `for` (`call next_job '{"for":1}'`) to take only that one's jobs, as an agent in one of several tabs does. `bun dev/kelve.ts tools` lists the tools as an agent sees them, and `call skills` reads the sandbox's skills as the agent would. Or give your own coding agent the sandbox's tools: `bun dev/kelve.ts mcp` prints the line that adds them, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
+The account is the agent's one job: kelve's model does the rest, once the sandbox has a key for it. `bun dev/kelve.ts tools` lists the tools as an agent sees them. Or give your own coding agent the sandbox's tools: `bun dev/kelve.ts mcp` prints the line that adds them, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
 
 - **The hook.** Be the agent's hook, one of Claude Code's events at a time: a message, a file read, a turn's end.
 
@@ -106,7 +110,7 @@ Each answer taken comes back with the next job. `call next_job '{"kind":"learn"}
   bun dev/kelve.ts moment '{"hook_event_name":"Stop"}'
   ```
 
-  They're all one session of the agent's; `SANDBOX_SESSION` names another. A message that corrects the agent becomes a `learn` job, and the skill for a kind of work comes the first time a file of that kind is read.
+  They're all one session of the agent's; `SANDBOX_SESSION` names another. Each goes in the session's log, and while a persona is on, its rules come as they apply; with none on, nothing does.
 - **A verified run, with the stand-in for kelve.ai** (no kelve-graph beside this repo). Sign in from Your agent or Settings, Account: the stand-in sends the browser straight back. It takes any key starting `sk-test`, as an API key or a subscription's token. A run moves on a task each time its page asks; `hosted finish <run>` finishes it at once, `hosted taken <address>` gives an address to someone else, and `hosted runs <n>` sets how many runs a day. With kelve-graph, runs move by themselves, in Docker, and it allows 20 a day.
 - **Turning on the hook.** The sandbox has a Claude Code folder of its own (`.sandbox/claude`) and a home of its own for other agents' settings (`.sandbox/home`), so turning on kelve's hook never touches yours.
 - `bun dev/kelve.ts link` signs a browser in again.

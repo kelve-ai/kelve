@@ -705,46 +705,9 @@ async fn personas_are_listed_made_renamed_and_one_is_on() {
 }
 
 #[tokio::test]
-async fn existing_answers_are_brought_over_once() {
-    let k = kelve().await;
-    let dir = k.app.config.skills_dir.join("rust");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(
-        dir.join("SKILL.md"),
-        "---\nname: rust\ndescription: How they like Rust. Use when writing Rust.\n---\n\n# Rust\n\nHow they like Rust.\n\n## How you like it\n\n### Errors with thiserror\n\nOne error enum a crate, with `thiserror`; `anyhow` only in binaries.\n\n### Money in pence\n\nMoney stays in pence until it's shown.\n",
-    )
-    .unwrap();
-    let brought = k.json("POST", "/api/persona/bring", None).await;
-    assert_eq!(brought, json!({ "took": 2, "already": 0 }));
-    k.stand.say(json!({ "lines": [line(
-        "One error enum a crate, with `thiserror`; `anyhow` only in binaries.",
-        "", "When your agent writes errors in a Rust crate.", "Handling errors", json!({ "files": [] }),
-    )]}));
-    k.stand.say(json!({ "lines": [line(
-        "Money stays in pence until it's shown.",
-        "", "When your agent works with money.", "Handling numbers", json!({ "files": [] }),
-    )]}));
-    k.settle().await;
-    let page = k.page().await;
-    assert_eq!(page["records"].as_array().unwrap().len(), 2);
-    assert!(
-        page["records"][1]["said"]
-            .as_str()
-            .unwrap()
-            .starts_with("Errors with thiserror\n\nOne error enum"),
-        "{page}"
-    );
-    assert_eq!(page["records"][1]["scope"], json!({ "kind": "everywhere" }));
-
-    let again = k.json("POST", "/api/persona/bring", None).await;
-    assert_eq!(again, json!({ "took": 0, "already": 2 }));
-    assert_eq!(k.stand.sent().len(), 2, "nothing new for the model");
-}
-
-#[tokio::test]
 async fn the_routes_are_the_persons_alone() {
     let k = kelve().await;
-    let routes: [(&str, &str, Option<Value>); 9] = [
+    let routes: [(&str, &str, Option<Value>); 8] = [
         ("GET", "/api/persona", None),
         ("POST", "/api/persona/rules", Some(json!({ "rule": "x" }))),
         (
@@ -758,7 +721,6 @@ async fn the_routes_are_the_persons_alone() {
             "/api/persona/try",
             Some(json!({ "situation": "x" })),
         ),
-        ("POST", "/api/persona/bring", None),
         ("GET", "/api/persona/personas", None),
         (
             "POST",

@@ -28,7 +28,7 @@ kelve reads these from the environment as it starts. Everything else is set in t
 | `KELVE_NO_BROWSER` | Set to anything, kelve never opens a browser: for a machine without one. Run `kelve serve` in a terminal there, which shows each sign-in link instead. |
 | `RUST_LOG` | How much kelve logs, like `info` or `kelve_server=debug`. |
 
-kelve has a model of its own only on your key: in Settings, under kelve's model, choose Anthropic or OpenAI and a model, and paste an API key. It's sealed before it's kept, never shown again, and sent only to that provider, with what each of kelve's own jobs needs and nothing else. Settings shows what it used today and this week, and past the daily limit you choose, kelve's own jobs wait until the next day. Every other job is done by your own coding agent. A verified run on kelve.ai is paid with your own model provider's key, which you give in the app when a run first needs it: it's sealed before it's kept, and sent with a run you confirm, and nowhere else.
+kelve has a model of its own only on your key: in Settings, under kelve's model, choose Anthropic or OpenAI and a model, and paste an API key. It's sealed before it's kept, never shown again, and sent only to that provider, with what each of kelve's own jobs needs and nothing else. Settings shows what it used today and this week, and past the daily limit you choose, kelve's own jobs wait until the next day. Your own coding agent's one job is its short account of work it hands over. Until kelve's model has a key, home asks for one.
 
 ## Keeping things private
 

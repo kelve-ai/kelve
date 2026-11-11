@@ -23,7 +23,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::pipeline;
 use crate::state::Shared;
 
-pub use kelve_core::instructions::{DEBRIEF, EXPLAIN, LEARN, RESEARCH};
+pub use kelve_core::instructions::{ACCOUNT, DEBRIEF, EXPLAIN, LEARN, RESEARCH};
 
 /// How soon a job is wanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -292,8 +292,7 @@ pub async fn next_after(
     }
     hello(app, caller).await?;
     let name = caller.name();
-    let jobs = app.jobs_session();
-    let taker = taker(app, caller, &name, jobs.as_ref())?;
+    let taker = taker(caller, &name)?;
     let mut conn = app.db.acquire().await?;
     let Some(row) = asks::take_for(&mut conn, &taker, after).await? else {
         return Ok(None);
@@ -302,59 +301,31 @@ pub async fn next_after(
     Ok(Some(job_of(app, row).await?))
 }
 
-/// Who's taking a job, as the store chooses one for them. kelve's jobs
-/// session says it's doing jobs as they come, and its later calls through
-/// the same session of kelve's tools are its own: what it takes is kept as
-/// its own, to show what it's doing and did. While one is active, an agent
-/// that names nothing it's doing jobs for leaves a debrief just asked for,
-/// as the jobs session does: an older session's tools can't say they're
-/// doing jobs as they come (`asTheyCome`), and the agent that handed work
-/// over names it, by its number, to write its debrief.
-fn taker<'a>(
-    app: &Shared,
-    caller: &'a Caller,
-    name: &'a str,
-    jobs: Option<&'a crate::state::JobsSession>,
-) -> ApiResult<asks::Taker<'a>> {
+/// Who's taking a job, as the store chooses one for them: only ever the
+/// agent's account of work it handed over.
+fn taker<'a>(caller: &'a Caller, name: &'a str) -> ApiResult<asks::Taker<'a>> {
+    // The agent's one job in kelve is its account of work it handed over:
+    // kelve's model does the rest. Any other kind kept from before waits,
+    // never given.
     let kind = caller
         .kind
         .as_deref()
         .map(str::trim)
         .filter(|k| !k.is_empty());
     if let Some(k) = kind
-        && !kelve_core::instructions::FOR_AGENTS.contains(&k)
+        && k != ACCOUNT
     {
         return Err(ApiError::bad_request(format!(
-            "kelve has no job of the kind {k}. Its kinds are {}.",
-            kelve_core::instructions::FOR_AGENTS.join(", ")
+            "kelve has no job of the kind {k}. Its one job for you is {ACCOUNT}: your account of work you handed over."
         )));
     }
-    let tools = caller.session.as_deref().filter(|s| !s.is_empty());
-    let jobs_session =
-        jobs.filter(|j| caller.as_they_come || (tools.is_some() && j.tools.as_deref() == tools));
-    let as_they_come = jobs_session.is_some()
-        || caller.as_they_come
-        || (caller.only.is_none() && caller.choose.is_none() && jobs.is_some());
-    let session = match jobs_session {
-        Some(j) => {
-            app.jobs_session_heard(tools);
-            Some(j.key.as_str())
-        }
-        None => tools,
-    };
-    // A working session asking for what's waiting for its own work takes
-    // only its debrief, or its account, which is asked in the debrief's
-    // place: the rest is the jobs session's (decision 48).
-    let kind = match kind {
-        None if caller.only.is_some() && !as_they_come => Some(DEBRIEF),
-        k => k,
-    };
+    let session = caller.session.as_deref().filter(|s| !s.is_empty());
     Ok(asks::Taker {
         agent: name,
         session,
         only: caller.only,
-        as_they_come,
-        kind,
+        as_they_come: false,
+        kind: Some(ACCOUNT),
         job: caller.choose,
     })
 }
@@ -371,8 +342,7 @@ pub async fn set_aside(app: &Shared, caller: &Caller, job: i64, why: &str) -> Ap
         ));
     }
     let name = caller.name();
-    let jobs = app.jobs_session();
-    let taker = taker(app, caller, &name, jobs.as_ref())?;
+    let taker = taker(caller, &name)?;
     let mut conn = app.db.acquire().await?;
     let row = asks::get(&mut conn, job).await?;
     let set = match &row {

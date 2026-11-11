@@ -15,6 +15,75 @@ pub async fn set_found(conn: &mut Conn, debrief: i64) -> Result<()> {
     Ok(())
 }
 
+/// The piece of work a hand-over is of, as a decision log: the one an
+/// earlier hand-over of the same work made (the same folder and change, as
+/// opened in kelve), brought up to this hand-over, or a new one. Work kelve
+/// kept in an older way, as a debrief, never joins: it makes a new one. Its
+/// id, and whether it's new. Bringing it up to date sets it waiting again,
+/// with its tries forgotten.
+pub async fn work_for(
+    conn: &mut Conn,
+    handover: i64,
+    root: &str,
+    session: &str,
+) -> Result<(i64, bool)> {
+    use sqlx::Connection;
+    // Finding it and making one are one step, so two hand-overs of the
+    // same work at once can't each make their own.
+    let mut tx = conn.begin_with("begin immediate").await?;
+    let at = now();
+    let found: Option<i64> = sqlx::query_scalar(
+        "select d.id from handovers h
+           join handovers e on e.opened = h.opened and e.id != h.id
+           join debriefs d on d.id = e.debrief
+          where h.id = ? and h.opened is not null and d.found = 1 and d.state != 'sent'
+          order by d.id desc limit 1",
+    )
+    .bind(handover)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (id, new) = match found {
+        Some(id) => {
+            // It only moves on: an earlier hand-over never takes a later one's place.
+            sqlx::query(
+                "update debriefs set handover = ?1, updated_at = ?2,
+                   session = case when session = '' then ?3 else session end,
+                   state = case when state in ('ready', 'failed') then 'waiting' else state end,
+                   tries = 0, last_error = null
+                 where id = ?4 and coalesce(handover, 0) < ?1",
+            )
+            .bind(handover)
+            .bind(at)
+            .bind(session)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            (id, false)
+        }
+        None => {
+            let id = sqlx::query_scalar(
+                "insert into debriefs (handover, root, session, made_at, updated_at, found)
+                 values (?, ?, ?, ?, ?, 1) returning id",
+            )
+            .bind(handover)
+            .bind(root)
+            .bind(session)
+            .bind(at)
+            .bind(at)
+            .fetch_one(&mut *tx)
+            .await?;
+            (id, true)
+        }
+    };
+    sqlx::query("update handovers set debrief = ? where id = ?")
+        .bind(id)
+        .bind(handover)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok((id, new))
+}
+
 /// The latest work handed over whose debrief is a decision log, by its
 /// hand-over: what home shows while kelve's own model does its jobs.
 pub async fn latest(conn: &mut Conn) -> Result<Option<i64>> {

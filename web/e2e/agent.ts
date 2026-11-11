@@ -23,8 +23,8 @@ export function answer(job: Job): unknown {
 }
 
 /**
- * The agent's account of work it handed over, asked for in place of its
- * debrief when kelve's own model finds the rest: canned, in its shape.
+ * The agent's account of work it handed over, asked for as it hands it
+ * over, while kelve's own model finds the rest: canned, in its shape.
  */
 function account(): unknown {
   return {
@@ -40,7 +40,7 @@ export type Agent = {
   /** Says hello, as `kelve mcp` does when the agent starts it. */
   hello: () => Promise<void>
   /** Hands work over, as the `open` tool does: what kelve says back. */
-  open: (what: Record<string, unknown>) => Promise<{ id: number; title: string; shown: boolean; debrief?: { debrief: number | null; due: boolean; reason: string; again: boolean } }>
+  open: (what: Record<string, unknown>) => Promise<{ id: number; title: string; shown: boolean; log?: { work: number | null; again: boolean; ready: boolean } }>
   /**
    * Does kelve's work until there's none left: the jobs it was given. With
    * `until`, it stops at the first job of that kind, having taken it. With

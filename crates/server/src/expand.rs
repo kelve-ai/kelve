@@ -14,12 +14,11 @@
 //!
 //! A rule the person writes or changes themselves is theirs, word for word:
 //! it's given at once, and kelve's model writes only how it's found
-//! (`again`). Bringing their existing answers over (`bring`) puts each part
-//! of their skills through `take`, once.
+//! (`again`).
 
 use kelve_core::expand::{self as core, Known, Line, Work};
 use kelve_core::persona::{About, Expansion, Origin, Record, Scope, Whose};
-use kelve_core::views::{PersonaBroughtView, ServerEvent};
+use kelve_core::views::ServerEvent;
 use kelve_store::persona as store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -110,12 +109,6 @@ impl AnswerIn {
 /// Takes the person's answer: keeps it as given, in the persona that's on,
 /// and keeps the job that writes it down as rules.
 pub async fn take(app: &Shared, answer: AnswerIn) -> ApiResult<()> {
-    take_as(app, &answer, None).await.map(|_| ())
-}
-
-/// Takes an answer; one brought over from somewhere (`brought`) is taken
-/// once. Its input's id, or None when it was brought already.
-async fn take_as(app: &Shared, answer: &AnswerIn, brought: Option<&str>) -> ApiResult<Option<i64>> {
     let work = answer.work();
     if work.said.is_empty() {
         return Err(ApiError::bad_request("Write your answer, then send it."));
@@ -133,7 +126,6 @@ async fn take_as(app: &Shared, answer: &AnswerIn, brought: Option<&str>) -> ApiR
                 handover: answer.handover,
                 decision: answer.decision.as_ref().and_then(|d| d.id),
                 rule: None,
-                brought,
             },
         )
         .await?
@@ -142,7 +134,7 @@ async fn take_as(app: &Shared, answer: &AnswerIn, brought: Option<&str>) -> ApiR
         queue(app, id).await?;
         app.publish(ServerEvent::Persona);
     }
-    Ok(id)
+    Ok(())
 }
 
 /// The person wrote or changed a rule, in their words: kept as the input
@@ -174,7 +166,6 @@ pub async fn again(app: &Shared, record: i64, words: &str) -> ApiResult<()> {
                 handover: first.as_ref().and_then(|i| i.handover),
                 decision: first.as_ref().and_then(|i| i.decision),
                 rule: Some(record),
-                brought: None,
             },
         )
         .await?;
@@ -441,64 +432,4 @@ pub async fn put_aside(app: &Shared, payload: &Value) {
     if let Err(e) = plain(app, input).await {
         tracing::warn!(error = %e.message, "couldn't keep an answer in the person's own words");
     }
-}
-
-// ---------------------------------------------------------------- bringing answers over
-
-/// Brings the person's existing answers over: each part of their skills,
-/// their own words, with what it answered where kelve knows, goes through
-/// `take` as an answer, once. How many it took, and how many were brought
-/// before.
-pub async fn bring(app: &Shared) -> ApiResult<PersonaBroughtView> {
-    crate::skills_sync::sync(app)
-        .await
-        .map_err(|e| ApiError::internal(e.to_string()))?;
-    let skills = {
-        let mut conn = app.db.acquire().await?;
-        kelve_store::skills::all(&mut conn, "made").await?
-    };
-    let (mut took, mut already) = (0, 0);
-    for skill in skills {
-        let dir = crate::skills_sync::dir_of(app, &skill.root);
-        let text = match crate::skills_home::read(&dir, &skill.name) {
-            Ok(Some(t)) => t,
-            Ok(None) => continue,
-            Err(e) => {
-                tracing::warn!(error = %e, "couldn't read a skill to bring it over");
-                continue;
-            }
-        };
-        for part in kelve_core::skills::Skill::parse(&text).parts() {
-            let said = format!("{}\n\n{}", part.heading.trim(), part.body.trim());
-            let said = said.trim();
-            if said.is_empty() {
-                continue;
-            }
-            let what = format!("part:{}:{}:{}", skill.root, skill.name, part.key);
-            let decided = {
-                let mut conn = app.db.acquire().await?;
-                if store::brought(&mut conn, &what).await? {
-                    already += 1;
-                    continue;
-                }
-                store::decided_of_part(&mut conn, &part.heading).await?
-            };
-            let (did, handover) = decided.unwrap_or_default();
-            let answer = AnswerIn {
-                said: said.to_string(),
-                decision: (!did.is_empty()).then(|| DecisionIn {
-                    did,
-                    ..DecisionIn::default()
-                }),
-                handover,
-                root: skill.root.clone(),
-                ..AnswerIn::default()
-            };
-            match take_as(app, &answer, Some(&what)).await? {
-                Some(_) => took += 1,
-                None => already += 1,
-            }
-        }
-    }
-    Ok(PersonaBroughtView { took, already })
 }
