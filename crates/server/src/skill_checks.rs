@@ -1944,6 +1944,7 @@ async fn prepare(app: &Shared, id: i64, recipe: &Recipe) -> Result<Option<Prepar
                     path,
                     text: only,
                 }),
+                records: None,
             })
         })
         .flatten();

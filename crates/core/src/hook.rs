@@ -334,8 +334,52 @@ impl Agent {
         }
     }
 
+    /// The event kelve's hook runs on as a session starts, where the
+    /// agent's docs say what a hook says then reaches the model (11
+    /// November 2026): Claude Code's, Codex's, Qwen Code's, Qoder's,
+    /// Droid's and Gemini CLI's `SessionStart` (`additionalContext`),
+    /// Cursor's `sessionStart` (`additional_context`, "the conversation's
+    /// initial system context") and Copilot CLI's (`additionalContext`, the
+    /// only output it reads there). Kiro, Augment and Antigravity: none
+    /// kelve could confirm. kelve gives the person's persona there, when
+    /// it's on (`persona`); its source says a compaction where it's one.
+    pub fn on_start(self) -> Option<&'static str> {
+        match self {
+            Agent::Claude
+            | Agent::Codex
+            | Agent::Qwen
+            | Agent::Qoder
+            | Agent::Droid
+            | Agent::Gemini => Some("SessionStart"),
+            Agent::Cursor | Agent::Copilot => Some("sessionStart"),
+            Agent::Kiro | Agent::Augment | Agent::Antigravity => None,
+        }
+    }
+
+    /// The event kelve's hook runs on before a tool call, where the agent
+    /// adds what a hook says there to what its model reads, with the tools
+    /// it's for: Claude Code's `PreToolUse` (`additionalContext`, a system
+    /// reminder beside the call), Codex's (`additionalContext`, "extra
+    /// developer context"; `Edit` and `Write` match its apply_patch), and
+    /// Qwen Code's and Qoder's, shaped as Claude Code's (11 November 2026).
+    /// Gemini CLI, Cursor, Copilot CLI, Droid and Augment take only a
+    /// refusal's reason there; kelve gives no text before their tools, and
+    /// gives after a read or edit instead.
+    pub fn before_tool(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Agent::Claude | Agent::Qoder => {
+                Some(("PreToolUse", "Read|Edit|Write|MultiEdit|NotebookEdit|Bash"))
+            }
+            Agent::Codex => Some(("PreToolUse", "Bash|Edit|Write")),
+            Agent::Qwen => Some(("PreToolUse", "read_file|write_file|edit|run_shell_command")),
+            _ => None,
+        }
+    }
+
     /// The events kelve's hook runs on, each with the tools it's for, if
-    /// only some: its own, and the one after compacting, where there is one.
+    /// only some: its own, the one after compacting, where there is one,
+    /// as a session starts and before a tool. Where the agent says a
+    /// compaction as a session start, one entry runs on every start.
     fn events(self) -> Vec<(&'static str, Option<&'static str>)> {
         let mut events: Vec<_> = self
             .own_events()
@@ -346,7 +390,14 @@ impl Agent {
             })
             .collect();
         events.extend(self.logged_events());
-        events.extend(self.after_compacting());
+        match (self.on_start(), self.after_compacting()) {
+            (Some(start), Some((compact, _))) if start == compact => events.push((start, None)),
+            (start, compact) => {
+                events.extend(compact);
+                events.extend(start.map(|s| (s, None)));
+            }
+        }
+        events.extend(self.before_tool().map(|(e, tools)| (e, Some(tools))));
         events
     }
 
@@ -812,7 +863,9 @@ pub struct Moment {
     /// `prompt`, `read`, `edit`, `ran`, `failed`, `next`: the agent is
     /// about to call its model, and can be given what was kept for it;
     /// `opened`: it handed work over in kelve; `compacted`: its
-    /// conversation was compacted; or `end`: its turn ends.
+    /// conversation was compacted; `start`: its session starts; `before`:
+    /// it's about to use a tool, and takes text there; or `end`: its turn
+    /// ends.
     pub what: String,
     pub agent: String,
     pub session: String,
@@ -826,6 +879,9 @@ pub struct Moment {
     /// (`step`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    /// The tool it used, or is about to, as the agent names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
     /// The agent can't be given text now: keep it for its next `next`.
     pub hold: bool,
     /// Work the command handed over, read from the whole command, not its
@@ -1532,8 +1588,10 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         m.what = "compacted".into();
         return Some(m);
     }
+    // Any other start: the session's, where kelve's hook runs on it.
     if lower == "sessionstart" {
-        return None;
+        m.what = "start".into();
+        return Some(m);
     }
     // A turn ends; but one kelve already held up goes on, never asked twice.
     // Only where kelve says something as a turn ends: elsewhere it's logged.
@@ -1547,12 +1605,21 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         m.what = "end".into();
         return Some(m);
     }
-    // Before a command: nothing, now kelve asks after work is handed over.
-    // A hook from an older kelve still sends it.
-    if lower == "pretooluse" {
+    // Before a tool: only where the agent takes text there. A hook from an
+    // older kelve sent it before every command, for another reason: that's
+    // nothing now.
+    let before = lower == "pretooluse";
+    if before
+        && agent
+            .before_tool()
+            .is_none_or(|(e, _)| !e.eq_ignore_ascii_case(on))
+    {
         return None;
     }
     let (tool, _, response) = call_of(event);
+    if !tool.is_empty() {
+        m.tool = Some(tool.clone());
+    }
     // A tool kelve's hook runs on only to log it.
     if agent.logs_every_tool() && !agent.acts_on(on, &tool) {
         return None;
@@ -1611,6 +1678,21 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     let command = ran
         .as_deref()
         .map(|c| crate::redact::redact(&command_key(c)));
+    // About to use it: the file or the command, and nothing it hasn't done.
+    if before {
+        m.what = "before".into();
+        if SHELLS.contains(&t.as_str()) {
+            m.file = command
+                .as_deref()
+                .and_then(read_by)
+                .map(|f| absolute(&m.cwd, &f));
+            m.command = Some(command?);
+        } else {
+            m.file = Some(absolute(&m.cwd, &file?));
+            m.command = Some(format!("{tool} {}", m.file.as_deref().unwrap_or_default()));
+        }
+        return Some(m);
+    }
     // Failed: the event says so, or an error came with it, or the command
     // exited badly.
     let (failed, _) = failed_call(&lower, event, &input, &response);
@@ -2096,17 +2178,20 @@ mod tests {
             at(Some("/w/ledger"))
         );
         assert_eq!(handed("/w/ledger", "cargo test").handover, None);
-        // Before a command is nothing to kelve now, even from an older hook.
+        // Before a command: never work handed over, only what it's about
+        // to run, for the persona; and nothing where the agent takes no
+        // text before a tool.
         let event = json!({ "session_id": "s", "cwd": "/w/ledger", "tool_name": "Bash", "tool_input": { "command": "git push" } });
-        assert_eq!(moment(Agent::Claude, "PreToolUse", &event), None);
-        // And it's no longer installed.
-        for agent in [Agent::Claude, Agent::Qoder, Agent::Codex] {
-            assert!(
-                !agent.events().iter().any(|(e, _)| *e == "PreToolUse"),
-                "{}",
-                agent.name()
-            );
-        }
+        let before = moment(Agent::Claude, "PreToolUse", &event).unwrap();
+        assert_eq!(
+            (
+                before.what.as_str(),
+                before.command.as_deref(),
+                before.handover
+            ),
+            ("before", Some("git push"), None)
+        );
+        assert_eq!(moment(Agent::Droid, "PreToolUse", &event), None);
     }
 
     #[test]
@@ -2133,7 +2218,10 @@ mod tests {
             let now = install(agent, "", HOME).unwrap();
             assert!(installed(agent, &now), "{}", agent.name());
             assert!(now.contains(&format!("--on {event}")), "{}", agent.name());
-            if let Some(m) = matcher {
+            // Where it's a session start, every start runs kelve's hook.
+            if let Some(m) = matcher
+                && agent.on_start() != Some(event)
+            {
                 assert!(now.contains(&format!("\"matcher\": \"{m}\"")), "{now}");
             }
         }
@@ -2147,7 +2235,8 @@ mod tests {
         let now = install(Agent::Claude, &older, HOME).unwrap();
         assert!(installed(Agent::Claude, &now));
         let v: Value = serde_json::from_str(&now).unwrap();
-        assert_eq!(v["hooks"]["SessionStart"][0]["matcher"], "compact");
+        assert_eq!(v["hooks"]["SessionStart"].as_array().unwrap().len(), 1);
+        assert_eq!(v["hooks"]["SessionStart"][0].get("matcher"), None);
         assert_eq!(v["hooks"]["UserPromptSubmit"].as_array().unwrap().len(), 1);
         // Kiro's own file, written before PostCompact.
         let kiro = install(Agent::Kiro, "", HOME).unwrap();
@@ -2165,7 +2254,7 @@ mod tests {
     }
 
     #[test]
-    fn a_compaction_is_a_moment_and_any_other_start_isnt() {
+    fn a_compaction_is_a_moment_and_so_is_any_other_start() {
         let compact = json!({ "session_id": "s", "cwd": "/w", "source": "compact" });
         for agent in [
             Agent::Claude,
@@ -2178,7 +2267,10 @@ mod tests {
             assert_eq!((m.what.as_str(), m.session.as_str()), ("compacted", "s"));
         }
         let startup = json!({ "session_id": "s", "cwd": "/w", "source": "startup" });
-        assert_eq!(moment(Agent::Codex, "SessionStart", &startup), None);
+        assert_eq!(
+            moment(Agent::Codex, "SessionStart", &startup).unwrap().what,
+            "start"
+        );
         let kiro = json!({ "session_id": "k", "cwd": "/w", "summary": "…" });
         assert_eq!(
             moment(Agent::Kiro, "PostCompact", &kiro).unwrap().what,
@@ -2193,6 +2285,109 @@ mod tests {
             reply(Agent::Kiro, "PostCompact", "skills").unwrap(),
             "skills"
         );
+    }
+
+    #[test]
+    fn a_session_start_and_before_a_tool_are_installed_where_agents_take_text_there() {
+        for agent in Agent::ALL {
+            let text = install(agent, "", HOME).unwrap();
+            assert!(installed(agent, &text), "{}", agent.name());
+            if let Some(start) = agent.on_start() {
+                assert!(text.contains(&format!("--on {start}")), "{}", agent.name());
+            }
+            match agent.before_tool() {
+                Some((event, _)) => assert!(text.contains(&format!("--on {event}"))),
+                None => assert!(!text.contains("--on PreToolUse"), "{}", agent.name()),
+            }
+        }
+        // Claude Code and Codex have every moment.
+        for agent in [Agent::Claude, Agent::Codex] {
+            assert!(agent.on_start().is_some() && agent.before_tool().is_some());
+            assert!(agent.after_compacting().is_some());
+        }
+        // One SessionStart entry, on every start, compactions with them.
+        let claude: Value =
+            serde_json::from_str(&install(Agent::Claude, "", HOME).unwrap()).unwrap();
+        assert_eq!(claude["hooks"]["SessionStart"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            claude["hooks"]["PreToolUse"][0]["matcher"],
+            "Read|Edit|Write|MultiEdit|NotebookEdit|Bash"
+        );
+        // A hook installed before them is brought up to date.
+        let older = install(Agent::Codex, "", HOME)
+            .unwrap()
+            .replace("--on PreToolUse", "--on PostToolUse");
+        assert!(partly(Agent::Codex, &older) && !installed(Agent::Codex, &older));
+        for agent in [Agent::Kiro, Agent::Augment, Agent::Antigravity] {
+            assert_eq!(agent.on_start(), None);
+        }
+    }
+
+    #[test]
+    fn before_a_tool_is_the_file_or_the_command_it_is_about_to_use() {
+        let at = |agent, tool: &str, input: Value| {
+            moment(
+                agent,
+                "PreToolUse",
+                &json!({ "session_id": "s", "cwd": "/w", "tool_name": tool, "tool_input": input }),
+            )
+        };
+        let read = at(Agent::Claude, "Read", json!({ "file_path": "src/lib.rs" })).unwrap();
+        assert_eq!(
+            (
+                read.what.as_str(),
+                read.file.as_deref(),
+                read.tool.as_deref()
+            ),
+            ("before", Some("/w/src/lib.rs"), Some("Read"))
+        );
+        let ran = at(
+            Agent::Codex,
+            "Bash",
+            json!({ "command": "cargo add walkdir" }),
+        )
+        .unwrap();
+        assert_eq!(
+            (ran.what.as_str(), ran.command.as_deref(), ran.file),
+            ("before", Some("cargo add walkdir"), None)
+        );
+        let patch =
+            "*** Begin Patch\n*** Update File: Cargo.toml\n@@\n+walkdir = \"2\"\n*** End Patch";
+        let edit = at(Agent::Codex, "apply_patch", json!({ "command": patch })).unwrap();
+        assert_eq!(edit.file.as_deref(), Some("/w/Cargo.toml"));
+        let qwen = at(Agent::Qwen, "read_file", json!({ "path": "/w/a.md" })).unwrap();
+        assert_eq!(qwen.what, "before");
+        // Nothing to log before a call: the call is logged once it ends.
+        assert!(
+            super::moment(
+                Agent::Claude,
+                "PreToolUse",
+                &json!({ "session_id": "s", "cwd": "/w", "tool_name": "Read", "tool_input": { "file_path": "/w/a" } })
+            )
+            .unwrap()
+            .step
+            .is_none()
+        );
+        // Said as each agent takes it there, and at the start.
+        assert_eq!(
+            reply(Agent::Claude, "PreToolUse", "records").unwrap(),
+            json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": "records" } }).to_string()
+        );
+        assert_eq!(
+            reply(Agent::Cursor, "sessionStart", "records").unwrap(),
+            json!({ "additional_context": "records" }).to_string()
+        );
+        assert_eq!(
+            reply(Agent::Copilot, "sessionStart", "records").unwrap(),
+            json!({ "additionalContext": "records" }).to_string()
+        );
+        let start = moment(
+            Agent::Cursor,
+            "sessionStart",
+            &json!({ "session_id": "c", "workspace_roots": ["/w"] }),
+        )
+        .unwrap();
+        assert_eq!((start.what.as_str(), start.cwd.as_str()), ("start", "/w"));
     }
 
     #[test]
@@ -2836,13 +3031,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(m.step.unwrap().kind, "compacted");
-        // Nothing to log, nothing at all.
+        // A session starting: kelve's moment, with nothing to log.
         assert!(
             super::moment(
                 Agent::Codex,
                 "SessionStart",
                 &json!({ "session_id": "s", "source": "startup" })
             )
+            .unwrap()
+            .step
             .is_none()
         );
         assert!(

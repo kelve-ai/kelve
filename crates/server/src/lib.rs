@@ -25,6 +25,7 @@ pub mod hooks;
 pub mod hosted;
 pub mod how_you_work;
 pub mod moment;
+pub mod persona;
 pub mod pipeline;
 pub mod problems;
 pub mod reader;

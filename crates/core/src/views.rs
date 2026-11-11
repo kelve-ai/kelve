@@ -2326,3 +2326,66 @@ pub struct PartAskView {
     /// for one.
     pub drafting: bool,
 }
+
+// ---------------------------------------------------------------- the persona
+
+/// The person's persona: its records, every state, the newest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaView {
+    /// None until the first record is kept.
+    #[ts(type = "number | null")]
+    pub id: Option<i64>,
+    pub name: String,
+    pub kind: crate::persona::Kind,
+    /// Whether the hook gives it: then it gives records, not skills.
+    pub on: bool,
+    pub records: Vec<PersonaRecordView>,
+}
+
+/// One record, with where it came from and how it's been used.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaRecordView {
+    #[ts(type = "number")]
+    pub id: i64,
+    /// Their answer, as they gave it.
+    pub said: String,
+    /// What it was about.
+    pub about: crate::persona::About,
+    pub rule: String,
+    pub why: String,
+    pub example: String,
+    pub scope: crate::persona::Scope,
+    pub situations: Vec<String>,
+    pub state: crate::persona::State,
+    /// The work handed over it was an answer about, by its number.
+    #[ts(type = "number | null")]
+    pub handover: Option<i64>,
+    pub made: Timestamp,
+    /// Times it was sent to the agent.
+    #[ts(type = "number")]
+    pub sent: i64,
+    /// Times the person had to say it again after it was.
+    #[ts(type = "number")]
+    pub said_again: i64,
+    pub last_sent: Option<Timestamp>,
+}
+
+/// The person's rewording of a record's rule.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaRewordIn {
+    pub rule: String,
+}
+
+/// Where a record applies, as the person widens or narrows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaScopeIn {
+    pub scope: crate::persona::Scope,
+}

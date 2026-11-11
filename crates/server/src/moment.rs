@@ -7,7 +7,9 @@
 //! its session did, and the handover made then is its session's. As it
 //! commits: what the person changed in work it handed over (`handover`).
 //! As it commits, or its turn ends: to hand the work over in kelve, once
-//! for each piece of work (`handoff`). Through it all, the person's skills, as they apply
+//! for each piece of work (`handoff`). Through it all, the person's skills,
+//! or, while a persona of theirs is on, its records, as the session starts,
+//! before a tool and as they apply (`persona`); otherwise the skills, as they apply
 //! (`agent_loop::deliver`), and again after it compacts its conversation. What checks of them found is told once, at the
 //! next hand-over, in the `hand_over` reply, never again here. For an agent
 //! that can't be given text at the moment (Antigravity), what's kept for it.
@@ -30,7 +32,7 @@ use crate::state::Shared;
 #[serde(rename_all = "camelCase")]
 pub struct MomentIn {
     /// `read`, `edit`, `ran`, `failed`, `prompt`, `next`, `compacted`,
-    /// `opened` or `end`.
+    /// `start`, `before`, `opened` or `end`.
     pub what: String,
     pub session: String,
     /// The folder it works in.
@@ -42,6 +44,9 @@ pub struct MomentIn {
     /// knowing when the same thing passes.
     #[serde(default)]
     pub command: Option<String>,
+    /// The tool it used, or is about to, as the agent names it.
+    #[serde(default)]
+    pub tool: Option<String>,
     /// The agent, as its hook names it.
     #[serde(default)]
     pub agent: Option<String>,
@@ -111,6 +116,19 @@ pub async fn moment(
     if m.what == "logged" {
         return Ok(Json(MomentOut::default()));
     }
+    // The session starts, or the agent is about to use a tool: the
+    // person's persona, when it's on, and nothing more.
+    if matches!(m.what.as_str(), "start" | "before") {
+        let text = if crate::persona::is_on(&app).await? {
+            crate::persona::at_moment(&app, session, &m, hooked).await?
+        } else {
+            String::new()
+        };
+        return Ok(Json(MomentOut { text }));
+    }
+    // A persona of the person's is on: the hook gives its records, and no
+    // longer gives skills (`persona`).
+    let persona = crate::persona::is_on(&app).await?;
     // It handed work over in kelve: kept for its session, and nothing more.
     if m.what == "opened" {
         kept(&app, session, "opened", agent).await?;
@@ -183,8 +201,12 @@ pub async fn moment(
             Some(file) => {
                 let edit = m.what == "edit";
                 touch(&app, session, file, edit, Some(&root)).await?;
-                // The skill for this kind of work, once.
-                crate::agent_loop::deliver::on_file(&app, session, &cwd, file, hooked).await?
+                if persona {
+                    crate::persona::at_moment(&app, session, &m, hooked).await?
+                } else {
+                    // The skill for this kind of work, once.
+                    crate::agent_loop::deliver::on_file(&app, session, &cwd, file, hooked).await?
+                }
             }
             None => String::new(),
         },
@@ -193,7 +215,11 @@ pub async fn moment(
                 // What the command wrote, first: a command that writes a file
                 // and runs the tests, as agents' do, passes with it.
                 shell_writes(&app, session, read_root.as_deref(), before).await?;
-                String::new()
+                if persona {
+                    crate::persona::at_moment(&app, session, &m, hooked).await?
+                } else {
+                    String::new()
+                }
             }
             None => String::new(),
         },
@@ -211,6 +237,7 @@ pub async fn moment(
             // does. What checks found isn't told here: the next hand-over
             // tells it, once.
             let skills = match m.what.as_str() {
+                "prompt" if persona => crate::persona::at_moment(&app, session, &m, hooked).await?,
                 "prompt" => {
                     crate::agent_loop::deliver::at_prompt(&app, session, &cwd, hooked).await?
                 }
@@ -227,6 +254,7 @@ pub async fn moment(
             joined([skills, hand_over])
         }
         // Its conversation was compacted: the skills it had are given again.
+        "compacted" if persona => crate::persona::at_moment(&app, session, &m, hooked).await?,
         "compacted" => {
             crate::agent_loop::deliver::after_compacting(&app, session, &cwd, hooked).await?
         }

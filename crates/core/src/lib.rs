@@ -19,6 +19,7 @@ pub mod learn;
 pub mod md;
 pub mod names;
 pub mod own;
+pub mod persona;
 pub mod problems;
 pub mod questions;
 pub mod redact;

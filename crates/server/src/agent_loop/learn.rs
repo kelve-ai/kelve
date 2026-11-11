@@ -143,6 +143,8 @@ pub async fn on_message(app: &Shared, session: &str, root: &str, said: &str) -> 
     if !learn::corrects(said) {
         return Ok(());
     }
+    // A record the session was given, said again: it isn't working.
+    crate::persona::said_again(app, session, said).await?;
     let done = {
         let mut conn = app.db.acquire().await?;
         handovers::edited_since(&mut conn, session, kelve_store::now() - RECENT).await?

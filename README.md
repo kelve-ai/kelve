@@ -54,7 +54,7 @@ kelve catches what you tell your agent while it works, and what you change in it
 
 ## Every agent gets them.
 
-kelve's hook hands your skills to your agent at the moment they help: your general ones as a session starts, a kind of work's the first time it touches that kind of file. With your yes, they go in each agent's own skills folder too, so they work wherever you do.
+kelve's hook hands your skills to your agent at the moment they help: your general ones as a session starts, a kind of work's the first time it touches that kind of file. Once kelve keeps decisions from your answers, it gives those instead, each where it applies. With your yes, they go in each agent's own skills folder too, so they work wherever you do.
 
 ## Each part is checked.
 
