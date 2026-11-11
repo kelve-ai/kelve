@@ -13,6 +13,7 @@ pub mod debriefs;
 pub mod hosted;
 pub mod me;
 pub mod model;
+pub mod persona;
 pub mod problems;
 pub mod reader;
 pub mod settings;
@@ -33,6 +34,7 @@ pub fn router() -> Router<Shared> {
         .route("/jobs-session", get(me::jobs_session))
         .route("/settings", get(settings::get).post(settings::post))
         .merge(your_agent::router())
+        .merge(persona::router())
         .route("/counts", get(settings::counts))
         .route("/settings/model", get(model::get).post(model::post))
         .route("/settings/model/check", post(model::check))

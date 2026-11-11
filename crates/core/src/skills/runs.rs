@@ -197,6 +197,12 @@ pub struct Pushed {
     pub kind: Option<String>,
     /// What's said: empty in the run without the part.
     pub text: String,
+    /// A set of records the run is given instead, chosen and said at each
+    /// moment as a person's own session is given their persona
+    /// (`persona::stage`): none, the person's, or a placebo's, for
+    /// comparing. Then `kind` and `text` say nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub records: Option<Vec<crate::persona::Record>>,
 }
 
 /// The variable a run's script sets to its folder, so kelve's hook knows it
@@ -759,12 +765,21 @@ impl Place {
     pub fn gave(&self) -> String {
         format!("{}/{GAVE}", self.tmp())
     }
+
+    /// The records kelve's hook gave each session of the run, in its
+    /// temporary folder, when the run is given records.
+    pub fn gave_records(&self) -> String {
+        format!("{}/{GAVE_RECORDS}", self.tmp())
+    }
 }
 
 /// The file in a run's folder kelve's hook reads (`Place::pushed`).
 pub const PUSHED: &str = "kelve-hook.json";
 /// The file in a run's temporary folder kelve's hook keeps what it gave in.
 pub const GAVE: &str = "kelve-gave.json";
+/// The file in a run's temporary folder kelve's hook keeps the records it
+/// gave each session in, when the run is given records.
+pub const GAVE_RECORDS: &str = "kelve-gave-records.json";
 
 /// The name the part goes by, as a skill of its own in the run with it: the
 /// skill's name and the part's heading, as the format allows a name. Never
@@ -1827,6 +1842,7 @@ not json
         let kind = Pushed {
             kind: Some("rust".into()),
             text: "x".into(),
+            records: None,
         };
         assert!(!gives_at(&kind, "prompt", None));
         assert!(!gives_at(&kind, "read", Some("README.md")));
@@ -1835,6 +1851,7 @@ not json
         let start = Pushed {
             kind: None,
             text: "x".into(),
+            records: None,
         };
         assert!(gives_at(&start, "prompt", None) && gives_at(&start, "read", Some("a.md")));
         assert!(!gives_at(&start, "ran", None));

@@ -19,6 +19,7 @@ pub mod hosted;
 pub mod jobs;
 pub mod model;
 pub mod moments;
+pub mod persona;
 pub mod questions;
 pub mod reader;
 pub mod session_log;
@@ -203,9 +204,23 @@ async fn copy_aside(pool: &Pool, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// SQLite's tables for the persona's text search, kept by its triggers.
+#[cfg(test)]
+const TEXT_SEARCH: [&str; 5] = [
+    "persona_text",
+    "persona_text_data",
+    "persona_text_idx",
+    "persona_text_docsize",
+    "persona_text_config",
+];
+
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 43] = [
+const EVERYTHING: [&str; 46] = [
+    // The persona's text search empties with its records.
+    "persona_given",
+    "persona_records",
+    "personas",
     "session_events",
     "session_transcripts",
     "model_usage",
@@ -290,7 +305,10 @@ mod tests {
         .fetch_all(&pool)
         .await
         .expect("listed");
-        let named: Vec<&str> = EVERYTHING.iter().chain(KEPT.iter()).copied().collect();
+        let mut named: Vec<&str> = EVERYTHING.iter().chain(KEPT.iter()).copied().collect();
+        // The persona's text search and its own tables: emptied by its
+        // triggers as its records are.
+        named.extend(TEXT_SEARCH);
         let missed: Vec<&String> = tables
             .iter()
             .filter(|t| !named.contains(&t.as_str()))

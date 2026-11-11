@@ -45,7 +45,7 @@ kelve's other jobs, research, explanations, learning from what they corrected, d
 
 When they ask you to do kelve's jobs, or one by its number, take them with next_job, giving for when they give a number, and hand each in with hand_in. You may choose a job by its kind or its number, and set aside one you can't do properly with set_aside, saying why. When kelve says it's still preparing the next part, call next_job again.
 
-Their skills come through kelve's hook as you work: follow them as theirs. When it didn't give them, or says one had no room, whole or in part, read it with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
+Their skills, or what they've decided, come through kelve's hook as you work: decisions they made, theirs, to follow unless what they've just asked says otherwise. When it didn't give them, or says one had no room, whole or in part, read it with skills. A project's .kelve/ holds its skills: commit it with your work, never ignore it.
 
 When they say \"Open kelve\", use open and nothing else. kelve shows only work handed over, never a folder or a file: when they ask to see one there, say so. Asked about kelve itself, read https://kelve.ai/llms.txt and the pages that answer. Then tell them, in a sentence, what you did."
     )
@@ -1034,10 +1034,11 @@ mod tests {
             "kelve going back isn't news"
         );
         // One procedure, said once, in about 500 words with room to breathe,
-        // since it says how to be kelve's jobs session too.
+        // since it says how to be kelve's jobs session too, and what the
+        // hook's lines of the person's decisions are.
         let said = instructions("claude-code");
         let words = said.split_whitespace().count();
-        assert!((400..=620).contains(&words), "{words} words");
+        assert!((400..=640).contains(&words), "{words} words");
         assert!(said.contains("kelve wait --agent claude-code"));
         assert!(said.contains("\"Do kelve's jobs as they come\""));
         assert!(said.lines().count() >= 5, "paragraphs, not one block");
@@ -1045,6 +1046,9 @@ mod tests {
         // It speaks of handing work over, never of showing it.
         assert!(said.contains("hand your work over"));
         assert!(!said.contains("show it in kelve") && !said.contains("what: worktree"));
+        // What the hook's lines of the person's decisions are, said once.
+        assert_eq!(said.matches("what they've decided").count(), 1);
+        assert!(said.contains("unless what they've just asked says otherwise"));
     }
 
     #[test]

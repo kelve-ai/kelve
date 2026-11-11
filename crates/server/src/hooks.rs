@@ -255,8 +255,8 @@ mod tests {
         let claude = home.join(".claude");
         std::fs::create_dir_all(&claude).unwrap();
         std::fs::create_dir_all(home.join(".codex")).unwrap();
-        // Claude Code's, from an older kelve: on fewer events, and on one
-        // kelve no longer uses, before a command.
+        // Claude Code's, from an older kelve: on fewer events, and before a
+        // command alone, as kelve no longer runs it.
         let older = r#"{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"kelve moment --agent claude --on UserPromptSubmit"}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"kelve moment --agent claude --on PreToolUse"}]}],"Stop":[{"hooks":[{"type":"command","command":"say done"}]}]}}"#;
         std::fs::write(claude.join("settings.json"), older).unwrap();
         // Codex's, with no kelve hook: never asked for, so never added.
@@ -266,10 +266,16 @@ mod tests {
         assert!(installed(Agent::Claude, &home, &claude));
         let now = std::fs::read_to_string(claude.join("settings.json")).unwrap();
         assert!(
-            now.contains("--on PostToolUseFailure")
-                && !now.contains("--on PreToolUse")
-                && now.contains("say done"),
+            now.contains("--on PostToolUseFailure") && now.contains("say done"),
             "{now}"
+        );
+        // Before a tool, now on the tools kelve gives records before, once.
+        let v: serde_json::Value = serde_json::from_str(&now).unwrap();
+        let before = v["hooks"]["PreToolUse"].as_array().unwrap();
+        assert_eq!(before.len(), 1, "{now}");
+        assert_eq!(
+            before[0]["matcher"],
+            "Read|Edit|Write|MultiEdit|NotebookEdit|Bash"
         );
         assert_eq!(
             std::fs::read_to_string(home.join(".codex/hooks.json")).unwrap(),

@@ -9,7 +9,8 @@
 //! it hasn't, and the jobs waiting for it. As it opens something in kelve:
 //! nothing, but kelve keeps that its session handed that work over. As the
 //! agent compacts its conversation, where its hook can say so: the skills
-//! again. In a check's run whose part kelve's hook gives, what the run's
+//! again. While the person's persona is on, its records in their place, as
+//! the session starts and before a tool too (`server::persona`). In a check's run whose part kelve's hook gives, what the run's
 //! folder says to give, at the moment the person's own sessions would get
 //! it, without reaching kelve (`check_run`). It reads the event on
 //! standard input,
@@ -18,11 +19,13 @@
 //! running. Never an error. At every event it passes on what the session
 //! log keeps (`core::hook::step`): on events kelve only logs, that alone.
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use kelve_core::hook::{Agent, Moment, Skill, bench, moment, reply, skill};
+use kelve_core::persona;
 use kelve_core::skills::runs::{self, Pushed};
 use serde_json::Value;
 
@@ -163,6 +166,9 @@ fn in_run(m: &Moment, folder: &Path, pushed: &Pushed) -> String {
         &folder.parent().unwrap_or(folder).display().to_string(),
         &folder.file_name().unwrap_or_default().to_string_lossy(),
     );
+    if let Some(records) = &pushed.records {
+        return records_in_run(m, &place, records);
+    }
     let gave_file = PathBuf::from(place.gave());
     let mut gave: Vec<String> = std::fs::read_to_string(&gave_file)
         .ok()
@@ -196,6 +202,58 @@ fn in_run(m: &Moment, folder: &Path, pushed: &Pushed) -> String {
         return String::new();
     }
     pushed.text.clone()
+}
+
+/// What kelve's hook says at a moment in a run given a set of records: what
+/// the stage would give a person's own session with those records
+/// (`core::persona::stage`), chosen and said by the same code, at the same
+/// moments. What it gave each session is kept in the run's temporary
+/// folder; where that can't be written, it gives nothing, so it never says
+/// a record twice.
+fn records_in_run(m: &Moment, place: &runs::Place, records: &[persona::Record]) -> String {
+    let agent = Agent::parse(&m.agent);
+    let before = agent.is_some_and(|a| a.before_tool().is_some());
+    let starts = agent.is_some_and(|a| a.on_start().is_some());
+    let Some(when) = persona::When::of(&m.what, before) else {
+        return String::new();
+    };
+    let gave_file = PathBuf::from(place.gave_records());
+    let mut gave: HashMap<String, Vec<persona::Given>> = std::fs::read_to_string(&gave_file)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    if when == persona::When::Compacted {
+        gave.remove(&m.session);
+    }
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let work = real(Path::new(&place.work));
+    let file = m.file.as_deref().map(|f| {
+        real(Path::new(f))
+            .strip_prefix(&work)
+            .map(|r| r.display().to_string())
+            .unwrap_or_else(|_| f.to_string())
+    });
+    let at = persona::Moment {
+        when,
+        root: &place.work,
+        file: file.as_deref(),
+        tool: m.tool.as_deref(),
+        command: m.command.as_deref(),
+        asked: m.prompt.as_deref(),
+    };
+    let given = gave.get(&m.session).cloned().unwrap_or_default();
+    let (text, kept) = persona::stage(&at, records, &given, starts);
+    gave.entry(m.session.clone())
+        .or_default()
+        .extend(kept.into_iter().map(|(record, how)| persona::Given {
+            record,
+            whole: how.whole(),
+        }));
+    let written = std::fs::write(&gave_file, serde_json::to_string(&gave).unwrap_or_default());
+    if written.is_err() {
+        return String::new();
+    }
+    text
 }
 
 /// A session's id as a file's name: its letters, digits and dashes, 64 at most.
@@ -303,6 +361,7 @@ mod tests {
         let pushed = Pushed {
             kind: Some("rust".into()),
             text: "kelve: the person's own skills… No unwrap".into(),
+            records: None,
         };
         std::fs::write(
             folder.join(runs::PUSHED),
@@ -379,6 +438,113 @@ mod tests {
         std::fs::remove_dir_all(folder.join("tmp")).unwrap();
         fresh.session = "v".into();
         assert_eq!(in_run(&fresh, &f, &start), "");
+        let _ = std::fs::remove_dir_all(&runs);
+    }
+
+    #[test]
+    fn a_run_given_records_gets_them_as_a_persons_session_would() {
+        let runs = std::env::temp_dir().join(format!("kelve-runs-rec-{}", std::process::id()));
+        let folder = runs.join("r-abcdefabcdef");
+        let work = folder.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::create_dir_all(folder.join("tmp")).unwrap();
+        let w = work.display().to_string();
+        let place = runs::Place::new(&runs.display().to_string(), "r-abcdefabcdef");
+        let record = persona::Record {
+            id: 7,
+            said: "always cargo add".into(),
+            rule: "When adding a dependency to a Rust crate, they run `cargo add`.".into(),
+            example: "You edited Cargo.toml by hand.".into(),
+            scope: persona::Scope::Repository { root: w.clone() },
+            triggers: persona::Triggers {
+                files: vec!["Cargo.toml".into()],
+                ..Default::default()
+            },
+            situations: vec!["Adding a dependency to a Rust crate".into()],
+            ..Default::default()
+        };
+        let pushed = Pushed {
+            records: Some(vec![record]),
+            ..Pushed::default()
+        };
+        std::fs::write(place.pushed(), serde_json::to_string(&pushed).unwrap()).unwrap();
+        let var = Some(folder.clone().into_os_string());
+        let at = |agent: Agent, on: &str, event: serde_json::Value| {
+            let mut e = json!({ "session_id": "s", "cwd": w });
+            for (k, v) in event.as_object().unwrap() {
+                e[k] = v.clone();
+            }
+            let m = moment(agent, on, &e).unwrap();
+            let (f, p) = check_run(var.clone(), &m).unwrap();
+            in_run(&m, &f, &p)
+        };
+        // Claude Code: one line as the session starts; whole at the
+        // message; and before its tool, nothing more, once a session.
+        let start = at(
+            Agent::Claude,
+            "SessionStart",
+            json!({ "source": "startup" }),
+        );
+        assert!(start.starts_with("kelve: decisions the person"), "{start}");
+        let asked = at(
+            Agent::Claude,
+            "UserPromptSubmit",
+            json!({ "prompt": "Add a dependency on walkdir to the crate" }),
+        );
+        assert!(
+            asked.contains("Their words: \"always cargo add\"."),
+            "{asked}"
+        );
+        let before = at(
+            Agent::Claude,
+            "PreToolUse",
+            json!({ "tool_name": "Edit", "tool_input": { "file_path": work.join("Cargo.toml").display().to_string() } }),
+        );
+        assert_eq!(before, "");
+        // After compacting, the line again, and the example at its file.
+        let compact = at(
+            Agent::Claude,
+            "SessionStart",
+            json!({ "source": "compact" }),
+        );
+        assert!(compact.contains("`cargo add`"), "{compact}");
+        let before = at(
+            Agent::Claude,
+            "PreToolUse",
+            json!({ "tool_name": "Edit", "tool_input": { "file_path": work.join("Cargo.toml").display().to_string() } }),
+        );
+        assert!(
+            before.contains("Last time: you edited Cargo.toml by hand."),
+            "{before}"
+        );
+        // Gemini CLI, another family, in its own session: no text before a
+        // tool, so the record comes after it reads the file.
+        let gemini = |on: &str, event: serde_json::Value| {
+            let mut e = event;
+            e["session_id"] = json!("g");
+            at(Agent::Gemini, on, e)
+        };
+        let read = json!({ "tool_name": "read_file", "tool_input": { "path": work.join("Cargo.toml").display().to_string() } });
+        assert!(Agent::Gemini.before_tool().is_none());
+        let after = gemini("AfterTool", read);
+        assert!(after.contains("Last time"), "{after}");
+        // The run with nothing: an empty set says nothing.
+        let empty = Pushed {
+            records: Some(Vec::new()),
+            ..Pushed::default()
+        };
+        std::fs::write(place.pushed(), serde_json::to_string(&empty).unwrap()).unwrap();
+        let mut e = json!({ "session_id": "e", "cwd": w, "prompt": "Add a dependency on walkdir to the crate" });
+        let m = moment(Agent::Codex, "UserPromptSubmit", &e).unwrap();
+        let (f, p) = check_run(var.clone(), &m).unwrap();
+        assert_eq!(in_run(&m, &f, &p), "");
+        // Where what it gave can't be kept, nothing.
+        std::fs::write(place.pushed(), serde_json::to_string(&pushed).unwrap()).unwrap();
+        std::fs::remove_dir_all(folder.join("tmp")).unwrap();
+        e["session_id"] = json!("x");
+        let m = moment(Agent::Codex, "UserPromptSubmit", &e).unwrap();
+        let (f, p) = check_run(var.clone(), &m).unwrap();
+        assert_eq!(in_run(&m, &f, &p), "");
         let _ = std::fs::remove_dir_all(&runs);
     }
 

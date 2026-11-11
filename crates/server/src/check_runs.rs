@@ -124,6 +124,28 @@ pub struct Given {
     pub agent: kelve_core::hook::Agent,
 }
 
+/// Gives a run a set of records through kelve's hook, in place of a
+/// part: what kelve's hook reads in the run's folder, and the temporary
+/// folder it keeps what it gave in. The hook chooses and says them at each
+/// moment as the person's own sessions are given their persona
+/// (`core::persona::stage`), from this file alone: a run never reads the
+/// person's live persona. An empty set is the run with nothing; the
+/// person's records, or a placebo's, the others. A repository's records
+/// are the run's copy's (`persona::for_run`). For comparing runs.
+pub fn give_records(place: &Place, records: &[kelve_core::persona::Record]) -> Result<(), String> {
+    let pushed = runs::Pushed {
+        kind: None,
+        text: String::new(),
+        records: Some(crate::persona::for_run(records, &place.work)),
+    };
+    std::fs::write(
+        place.pushed(),
+        serde_json::to_string(&pushed).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(place.tmp()).map_err(|e| e.to_string())
+}
+
 /// A skill file in a project, wherever an agent might find it.
 fn is_skill_file(path: &str) -> bool {
     path == "SKILL.md" || path.ends_with("/SKILL.md")
@@ -547,6 +569,7 @@ pub fn prepare(
                 } else {
                     String::new()
                 },
+                records: None,
             };
             std::fs::write(
                 place.pushed(),
@@ -1060,6 +1083,7 @@ mod tests {
         let pushed = runs::Pushed {
             kind: Some("rust".into()),
             text: "kelve: the person's own skills… ### Walking directories".into(),
+            records: None,
         };
         let hook_given = Given {
             push: Some(pushed.clone()),
@@ -1077,7 +1101,8 @@ mod tests {
             read_pushed(&without),
             runs::Pushed {
                 kind: Some("rust".into()),
-                text: String::new()
+                text: String::new(),
+                records: None,
             }
         );
         for p in [&with, &without] {
