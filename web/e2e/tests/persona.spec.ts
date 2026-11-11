@@ -153,7 +153,8 @@ test('work handed over again is the same work in kelve, and a folder or a file i
   expect(first.log?.again).toBe(false)
   const again = await agent.open({ what: 'worktree', base: 'main', path: root, title: 'Retries' }) as typeof first
   expect(again.id).toBe(first.id)
-  expect(again.log).toEqual({ ...first.log, again: true, ready: true })
+  // Nothing changed since: it's the same work, and kelve asks for nothing and reads nothing again.
+  expect(again.log).toEqual({ ...first.log, again: true, ready: true, unchanged: true })
   for (const what of ['folder', 'file']) {
     await expect(agent.open({ what, path: root })).rejects.toThrow(/It doesn't open folders or files/)
   }
