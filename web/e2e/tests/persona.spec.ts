@@ -57,6 +57,7 @@ test('the loop: the log appears, a correction becomes a rule, a question is answ
   // Home is the one page: the header has no places, only kelve's name, Docs and Settings.
   await expect(page.getByRole('navigation', { name: 'kelve' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Docs' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Personas' })).toBeVisible()
 
   // The agent hands its work over, and writes its account.
@@ -243,4 +244,45 @@ test('personas on home: a new one named in place, opened by its key, renamed by 
   const all = (await (await page.request.get('/api/persona/personas')).json()) as { personas: Array<{ id: number; kind: string }> }
   const work = all.personas.find((p) => p.kind === 'work')
   if (work) await page.request.post(`/api/persona/personas/${work.id}/on`)
+})
+
+test('the log stays a page to take in: the message cut to two lines with no markup, nothing touching the line, and a long session at a glance', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/?example#/example/log/7?as=pasted')
+  const said = page.locator('.lg-said').first()
+  await expect(said).toBeVisible()
+  // Plain words only: the harness's tag is gone, its contents too.
+  await expect(said).not.toContainText('pasted_content')
+  await expect(said).not.toContainText('INV-0042')
+  // Two lines at most until asked for all of it.
+  const lines = await said.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))
+  expect(lines).toBeLessThanOrEqual(2)
+  await page.getByRole('button', { name: 'All of it' }).click()
+  expect(await said.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))).toBeGreaterThan(2)
+  // No words cross the joining line: every line of words starts right of the rail.
+  const clear = await page.evaluate(() => {
+    const rail = document.querySelector('.lg-rail')!.getBoundingClientRect()
+    return [...document.querySelectorAll('.lg-c')].every((c) => c.getBoundingClientRect().left >= rail.right)
+  })
+  expect(clear).toBe(true)
+  // Where you are is a soft band, never a red ring.
+  const cur = page.locator('.lg-row.cur').first()
+  expect(await cur.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+  // Opened: what it did, in the code face, first; a subagent's decision one step in, with its few words.
+  await page.keyboard.press('j')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('list', { name: 'What it did' }).getByText('Edited src/routes/invoices.rs')).toBeVisible()
+  await expect(page.locator('.lg-sub .lg-by')).toHaveText('Wire up the button')
+  // Twenty requests and sixty decisions: a page you can take in at a glance.
+  await page.goto('/?example#/example/log/7?as=twenty')
+  await expect(page.locator('.lg-row').first()).toBeVisible()
+  expect(await page.locator('.lg-d').count()).toBeLessThanOrEqual(12)
+  expect(await page.locator('.lg-r.faint').count()).toBeGreaterThan(8)
+})
+
+test('a question shows only the decision it’s about, never the person’s message', async ({ page }) => {
+  await page.goto('/?example#/example/log/7/questions')
+  await expect(page.locator('.qa-chose')).toContainText('csv')
+  await expect(page.getByText('Add a CSV export to the invoices page.')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Where should a new crate’s version come from?' })).toBeFocused()
 })

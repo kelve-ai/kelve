@@ -1,6 +1,6 @@
 // The top of every page where you look around (boards Shell and LoopHeader):
-// kelve's square and its name, which leads home, then the docs, the tactile
-// Settings button with its cog, and light or dark, one click away. It sits
+// kelve's square and its name, which leads home, then Settings and light or
+// dark, each a quiet word in the loop's own style, Settings with its key, S. It sits
 // at the top of the page and scrolls away with it. Where you do one thing,
 // a focus moment, there's no header: only "Home Esc" in the corner
 // (`Corner`), and Esc goes home once nothing on the page has used it.
@@ -8,13 +8,7 @@
 import { type ReactNode, useEffect } from 'react'
 import { hrefOf, type Place } from './routes'
 import { ThemeSwitch, Unanswered } from './Top'
-
-const GEAR = (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
-  </svg>
-)
+import { useScreenKeys } from './ui/keys'
 
 export function Header({ here, example }: {
   /** The place the page is under, said as the current page. */
@@ -22,6 +16,13 @@ export function Header({ here, example }: {
   /** In the example: every link stays in it. */
   example?: boolean
 }) {
+  const settings = hrefOf('settings/model', example)
+  // S opens Settings, from anywhere with the header, while nothing's being written.
+  useScreenKeys((k) => {
+    if (k.writing || k.key !== 's' || here === 'settings') return false
+    location.hash = settings
+    return true
+  })
   return (
     <header className="hd">
       <div className="hd-l">
@@ -30,9 +31,8 @@ export function Header({ here, example }: {
         </a>
       </div>
       <div className="hd-r">
-        <a className="hd-docs" href="https://kelve.ai/docs/" target="_blank" rel="noopener">Docs</a>
-        <a className="hd-set" href={hrefOf('settings/model', example)} aria-label="Settings" aria-current={here === 'settings' ? 'page' : undefined}>
-          {GEAR}<span>Settings</span>
+        <a className="hd-set" href={settings} aria-current={here === 'settings' ? 'page' : undefined} aria-keyshortcuts="S">
+          Settings<span className="s-k" aria-hidden="true" style={here === 'settings' ? { visibility: 'hidden' } : undefined}>S</span>
         </a>
         <ThemeSwitch />
       </div>
