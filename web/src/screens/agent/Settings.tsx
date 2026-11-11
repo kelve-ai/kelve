@@ -1,21 +1,17 @@
-// Settings' sections (board Settings), but the account's, which signing in to
-// kelve.ai brings: your agent and the agents connected; kelve's model; skill
-// checks; reading; privacy; and about. A row for each choice, its line
-// under it, the choice on the right.
+// Settings' sections (board Settings): kelve's model; the agents connected,
+// and kelve starting yours for comparisons; reading; privacy; and about. A
+// row for each choice, its line under it, the choice on the right.
 
 import { type ReactNode, useEffect, useState } from 'react'
 import { changed, del, post } from '../../api/client'
-import type { AgentSettings, AgentSettingsIn, ChecksWhen, CountsView, DebriefsWhen, Highlighting, ModelChecked, ModelIn, ModelProvider, ModelView, Problem, Settings, SettingsIn, Size, UpdateView } from '../../api/types'
-import { AS_THEY_COME } from '../../agentNow'
-import { EXAMPLE_CHARACTER, exampleSettings } from '../../example/agent'
+import type { AgentSettings, AgentSettingsIn, Highlighting, ModelChecked, ModelIn, ModelProvider, ModelView, Problem, Settings, SettingsIn, Size, UpdateView } from '../../api/types'
+import { exampleSettings } from '../../example/agent'
 import { exampleModel, MODELS } from '../../example/model'
 import { KeyField } from '../hosted/common'
-import { hrefOf, type Section } from '../../routes'
+import type { Section } from '../../routes'
 import { getTheme, onTheme, setTheme, type Theme } from '../../theme'
-import { useMyCharacter } from '../../ui/Character'
 import { Btn, CopyLine, Segmented, Toggle, useToast } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
-import { useAsTheyCome } from '../../ui/AsTheyCome'
 import { roughly } from '../../words'
 import { useAgentLoad } from './looks'
 
@@ -32,28 +28,7 @@ function Opt({ title, what, stack, children, label }: { title: ReactNode; what?:
   )
 }
 
-const DEBRIEFS: Array<{ value: DebriefsWhen; label: string; what: string }> = [
-  { value: 'worthOne', label: 'For work worth one', what: 'Small changes are kept on home, with no question.' },
-  { value: 'every', label: 'For every hand-over', what: 'Every time your agent hands work over.' },
-  { value: 'onlyAsked', label: 'Only when I ask', what: 'Tell your agent “debrief this” as it hands work over.' },
-]
-
-const CHECKS: Array<{ value: ChecksWhen; label: string; what: string }> = [
-  { value: 'whenFree', label: 'When my agent is free', what: 'Each new or changed part, when your agent has nothing else to do.' },
-  { value: 'never', label: 'Never', what: 'Parts of your skills stay not checked.' },
-]
-
-/** The most runs a check of one part takes, as kelve keeps them for it (`skill_checks::RUNS_A_PART`): a screen, then a pair on up to six tasks. */
-const RUNS_A_PART = 13
-
-/** How many parts a week's runs check, at most: "seven parts". */
-const partsIn = (runs: number) => {
-  const n = Math.floor(runs / RUNS_A_PART)
-  const words = ['no parts', 'one part', 'two parts', 'three parts', 'four parts', 'five parts', 'six parts', 'seven parts', 'eight parts', 'nine parts']
-  return words[n] ?? `${n} parts`
-}
-
-/** The settings for your agent and for checks, and a way to change them. */
+/** The settings for the agents connected, and a way to change them. */
 function useAgentSettings(example?: boolean) {
   // The example's state, from `?as=` in its address.
   const as = example ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') : null
@@ -92,22 +67,19 @@ function useAgentSettings(example?: boolean) {
   return { s, set, said, error: loaded.error }
 }
 
+/** What kelve starting the person's agent for comparisons means, as it stands. */
+function startsWhat(s: AgentSettings): string {
+  if (!s.checkRuns) return 'Off, so comparisons don’t run. kelve never starts your agent for anything else.'
+  if (s.checkRunsCant) return s.checkRunsCant
+  return `kelve starts ${s.checkRuns} for each run of a comparison, inside its own sandbox, on your plan. Never for anything else.`
+}
+
 function AgentSection({ example }: { example?: boolean }) {
-  const waiter = useAsTheyCome() && !example
   const { s, set, said } = useAgentSettings(example)
-  const mine = useMyCharacter()
-  const c = example ? EXAMPLE_CHARACTER : mine
   const [toast, say] = useToast()
   if (!s) return null
-  const debriefs = DEBRIEFS.find((d) => d.value === s.debriefs) ?? DEBRIEFS[0]
   return (
     <>
-      <div className="me">
-        <div className="me-r">
-          <span className="nm">{c?.name ?? 'Name it'}</span>
-          <Btn size="small" href={hrefOf('agent/look', example)}>Change its look</Btn>
-        </div>
-      </div>
       {s.connected.map((a) => (
         <Opt key={a.agent} title={a.name} what={<span className="on"><i aria-hidden="true" />Connected</span>}>
           <Btn
@@ -121,18 +93,17 @@ function AgentSection({ example }: { example?: boolean }) {
         </Opt>
       ))}
       {s.connected.length === 0 && <Opt title="No agent is connected" what="kelve needs one to do anything. Connect it below." />}
-      <Opt stack title="A question when your agent hands work over" what={debriefs.what}>
-        <Segmented label="A question when your agent hands work over" options={DEBRIEFS} value={s.debriefs} onChange={(debriefs) => void set({ debriefs })} />
-      </Opt>
-      <Opt stack title="Your jobs session" what={waiter ? 'A session of your agent is doing kelve’s jobs now, as they come.' : 'Start a session of your agent and leave it open for kelve’s jobs: type /kelve-jobs in it, or tell it this.'}>
-        <CopyLine words text={AS_THEY_COME} />
-      </Opt>
-      <Opt title="Put your skills in each agent’s skills folder" what="So they work even when kelve isn’t running.">
-        <Toggle label="Put your skills in each agent’s skills folder" on={s.skillsFolder} onChange={(skillsFolder) => void set({ skillsFolder })} />
-      </Opt>
       <Opt stack title="Connect another agent" what="Run this in your terminal.">
         <CopyLine text="kelve setup" />
       </Opt>
+      <Opt title="Let kelve start your agent for comparisons" what={startsWhat(s)}>
+        <Toggle label="Let kelve start your agent for comparisons" on={!!s.checkRuns} onChange={(checkRuns) => void set({ checkRuns })} />
+      </Opt>
+      {s.checkRuns && s.checkNeeds && (
+        <Opt stack title="Comparisons are waiting for you" what={<>{s.checkNeeds.what} {s.checkNeeds.lead} <code className="say-cmd">{s.checkNeeds.command}</code> {s.checkNeeds.after}</>}>
+          <CopyLine text={s.checkNeeds.command} />
+        </Opt>
+      )}
       {said && <p className="warn" role="alert">{said}</p>}
       {toast}
     </>
@@ -197,7 +168,7 @@ function ModelSection({ example }: { example?: boolean }) {
   const chosen = m.models.find((o) => o.value === m.model) ?? m.models[0]
   return (
     <>
-      <p className="lede">Some of kelve’s jobs are done by a model of its own, on your key. It’s given only what each job needs, with secrets taken out.</p>
+      <p className="lede">kelve reads what your agent did, finds what it decided, and writes your answers down as rules, with a model of its own, on your key. It’s given only what each job needs, with secrets taken out.</p>
       {m.said && <p className="warn" role="alert">{m.said}</p>}
       <Opt stack title="Whose model">
         <Segmented<ModelProvider> label="Whose model" options={m.providers.map((p) => ({ value: p.value as ModelProvider, label: p.label }))} value={m.provider} onChange={(provider) => void set({ provider })} />
@@ -229,59 +200,9 @@ function ModelSection({ example }: { example?: boolean }) {
         </Opt>
       )}
       <Opt title="What it’s used" what={`Today, ${use(m.today)}. This week, ${use(m.week)}.`} />
-      <Opt stack title="A day’s use, at most" what="Past it, kelve’s own jobs wait until the next day.">
+      <Opt stack title="A day’s use, at most" what="Past it, kelve’s model waits until the next day.">
         <Segmented label="A day’s use, at most" options={m.dailyLimits.map((n) => ({ value: String(n), label: tokens(n) }))} value={String(m.dailyLimit)} onChange={(n) => void set({ dailyLimit: Number(n) })} />
       </Opt>
-      {said && <p className="warn" role="alert">{said}</p>}
-    </>
-  )
-}
-
-/** What kelve starting the person's agent for checks means, as it stands. */
-function startsWhat(s: AgentSettings): string {
-  if (!s.checkRuns) return 'Off, so skill checks and comparisons don’t run. kelve never starts your agent for anything else.'
-  if (s.checkRunsCant) return s.checkRunsCant
-  return `kelve starts ${s.checkRuns} for each run of a skill check or a comparison, inside its own sandbox, on your plan. Never for anything else.`
-}
-
-function ChecksSection({ example }: { example?: boolean }) {
-  const { s, set, said } = useAgentSettings(example)
-  if (!s) return null
-  const when = CHECKS.find((c) => c.value === s.checks) ?? CHECKS[0]
-  return (
-    <>
-      <p className="lede">A check redoes a past task with and without part of a skill.</p>
-      <Opt title="Let kelve start your agent for checks" what={startsWhat(s)}>
-        <Toggle label="Let kelve start your agent for checks" on={!!s.checkRuns} onChange={(checkRuns) => void set({ checkRuns })} />
-      </Opt>
-      {s.checkRuns && s.checkNeeds && (
-        <Opt stack title="Checks are waiting for you" what={<>{s.checkNeeds.what} {s.checkNeeds.lead} <code className="say-cmd">{s.checkNeeds.command}</code> {s.checkNeeds.after}</>}>
-          <CopyLine text={s.checkNeeds.command} />
-        </Opt>
-      )}
-      {s.checkRuns && s.checkModels.length > 0 && (
-        <Opt stack title="Check with" what="A cheaper model makes checks quicker and lighter on your plan, and a part that changes what it does usually changes what the others do too. A verified score is offered on the model your parts hold on.">
-          <Segmented label="Check with" options={s.checkModels} value={s.checkModel} onChange={(checkModel) => void set({ checkModel })} />
-        </Opt>
-      )}
-      <Opt stack title="When to run checks" what={when.what}>
-        <Segmented label="When to run checks" options={CHECKS} value={s.checks} onChange={(checks) => void set({ checks })} />
-      </Opt>
-      {s.checks !== 'never' && (
-        <Opt title="Runs a week, at most" what={`About ${partsIn(s.checksAWeek)} a week at most, as a check takes up to ${RUNS_A_PART} runs. ${s.checksThisWeek} of ${s.checksAWeek} used this week.`}>
-          <Segmented
-            label="Runs a week, at most"
-            options={['40', '100', '200'].map((n) => ({ value: n, label: n }))}
-            value={String(s.checksAWeek)}
-            onChange={(n) => void set({ checksAWeek: Number(n) })}
-          />
-        </Opt>
-      )}
-      {s.checkToken && (
-        <Opt title="Claude Code’s token for check runs" what={<>Kept sealed, from <code className="say-cmd">claude setup-token</code>, and used only for checks that run apart from your own set-up.</>}>
-          <Btn size="small" onClick={() => void set({ checkToken: '' })}>Forget it</Btn>
-        </Opt>
-      )}
       {said && <p className="warn" role="alert">{said}</p>}
     </>
   )
@@ -358,10 +279,8 @@ function ReadingSection({ example }: { example?: boolean }) {
 }
 
 function PrivacySection({ example }: { example?: boolean }) {
-  const { s, set, said } = useSettings(example)
-  const counts = useLoad<CountsView>(example ? null : '/api/counts', ['settings'])
+  const { said } = useSettings(example)
   const problems = useLoad<Problem[]>(example ? null : '/api/problems', ['settings'])
-  const [open, setOpen] = useState(false)
   const [report, setReport] = useState(false)
   const [sure, setSure] = useState(false)
   const [failed, setFailed] = useState<string>()
@@ -377,30 +296,14 @@ function PrivacySection({ example }: { example?: boolean }) {
   return (
     <>
       <ul className="swho">
-        <li><b>Your agent</b> gets your work, with secrets taken out.</li>
-        <li><b>kelve.ai</b> gets your skills only for a verified run you ask for, a score only if you share it, and your page if you publish it.</li>
-        <li><b>No one else</b> gets anything.</li>
+        <li><b>Your agent</b> gets your rules as it works.</li>
+        <li><b>Your model’s provider</b>, Anthropic or OpenAI, gets what each of kelve’s jobs needs from your agent’s work, with secrets taken out, on your key.</li>
+        <li><b>No one else</b> gets anything. Your rules are never shared.</li>
       </ul>
       <p className="slinks">
         Read <a className="go" href="https://kelve.ai/privacy" target="_blank" rel="noopener">the privacy policy</a> and{' '}
         <a className="go" href="https://kelve.ai/terms" target="_blank" rel="noopener">the terms</a>.
       </p>
-      <Opt
-        title="Share anonymous counts"
-        what={
-          <>
-            {s.countsOff ? `${s.countsOff === 'DO_NOT_TRACK' ? 'DO_NOT_TRACK is set' : 'KELVE_TELEMETRY is off'}, so nothing is sent.` : 'Numbers only, once a week. Never your work or your skills.'}
-            {counts.data && (
-              <>
-                <button type="button" className="btn btn-g btn-sm sreport-b" aria-expanded={open} onClick={() => setOpen(!open)}>See what it sends</button>
-                {open && <pre className="sreport">{counts.data.thisWeek}</pre>}
-              </>
-            )}
-          </>
-        }
-      >
-        <Toggle label="Share anonymous counts" on={!!s.shareCounts && !s.countsOff} disabled={!!s.countsOff} onChange={(shareCounts) => void set({ shareCounts, hintSeen: 'counts' })} />
-      </Opt>
       {problem && (
         <Opt
           title={`${problem.what === 'the page' ? 'Something went wrong on the page' : 'kelve stopped unexpectedly'} ${roughly(problem.at)}`}
@@ -418,7 +321,7 @@ function PrivacySection({ example }: { example?: boolean }) {
           </div>
         </Opt>
       )}
-      <Opt title="Delete everything" what={sure ? 'It can’t be undone. Your skills stay.' : 'Everything kelve keeps. Your skills stay.'}>
+      <Opt title="Delete everything" what={sure ? 'It can’t be undone.' : 'Everything kelve keeps: the work handed over, its logs and your rules.'}>
         {sure ? (
           <div className="row">
             <Btn size="small" onClick={example ? () => setSure(false) : everything}><span className="danger">Delete everything</span></Btn>
@@ -453,15 +356,13 @@ function AboutSection({ example }: { example?: boolean }) {
   )
 }
 
-/** A section of settings, but the account's. */
-export function SettingsSection({ section, example }: { section: Exclude<Section, 'account'>; example?: boolean }) {
+/** A section of settings. */
+export function SettingsSection({ section, example }: { section: Section; example?: boolean }) {
   switch (section) {
     case 'agent':
       return <AgentSection example={example} />
     case 'model':
       return <ModelSection example={example} />
-    case 'checks':
-      return <ChecksSection example={example} />
     case 'reading':
       return <ReadingSection example={example} />
     case 'privacy':

@@ -19,8 +19,9 @@ struct Place {
 }
 
 impl Place {
-    fn new() -> Place {
-        let dir = std::env::temp_dir().join(format!("kelve-cli-setup-{}", std::process::id()));
+    fn new(name: &str) -> Place {
+        let dir =
+            std::env::temp_dir().join(format!("kelve-cli-setup-{name}-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("bin")).unwrap();
         // A stand-in for Claude Code's command, that says kelve is connected:
         // setup never runs the real one.
@@ -103,8 +104,9 @@ fn consent(place: &Place) -> Option<String> {
 }
 
 #[test]
-fn setup_lets_kelve_start_the_agent_for_checks_takes_out_the_old_rule_and_remove_takes_it_back() {
-    let place = Place::new();
+fn setup_lets_kelve_start_the_agent_for_comparisons_takes_out_the_old_rule_and_remove_takes_it_back()
+ {
+    let place = Place::new("runs");
     // What the person had, with the rule an older kelve added for its check
     // runs: theirs kept as it was, kelve's taken out.
     let runs = std::env::temp_dir().join("kelve-runs-0a1b2c3d4e");
@@ -122,11 +124,11 @@ fn setup_lets_kelve_start_the_agent_for_checks_takes_out_the_old_rule_and_remove
     // Run by the agent, with no one to ask: installing kelve is the yes,
     // said plainly, with how to take it back.
     assert!(
-        text.contains("to starting your agent for skill checks and comparisons"),
+        text.contains("to its hook and to starting your agent for comparisons"),
         "{text}"
     );
     assert!(
-        text.contains("✓ Skill checks and comparisons: kelve starts Claude Code for each one’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`."),
+        text.contains("✓ Comparisons: kelve starts Claude Code for each one’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`."),
         "{text}"
     );
     assert_eq!(consent(&place).as_deref(), Some("{\"agent\":\"claude\"}\n"));
@@ -153,9 +155,7 @@ fn setup_lets_kelve_start_the_agent_for_checks_takes_out_the_old_rule_and_remove
     let text = said(&out);
     assert!(out.status.success(), "{text}");
     assert!(
-        text.contains(
-            "kelve no longer starts your agent for skill checks and comparisons, so they don’t run."
-        ),
+        text.contains("kelve no longer starts your agent for comparisons, so they don’t run."),
         "{text}"
     );
     assert_eq!(consent(&place), None);
@@ -166,4 +166,49 @@ fn setup_lets_kelve_start_the_agent_for_checks_takes_out_the_old_rule_and_remove
     );
     assert_eq!(settings["model"], "opus");
     assert!(!settings.to_string().contains("kelve-runs-"));
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_takes_out_what_an_older_kelve_put_in_for_skills_and_only_that() {
+    let place = Place::new("older");
+    let claude = place.dir.join("claude");
+    let skills = place.dir.join("skills");
+    std::fs::create_dir_all(skills.join("rust")).unwrap();
+    std::fs::write(skills.join("rust/SKILL.md"), "# Rust\n").unwrap();
+    // An older kelve's link to a skill, and its /kelve-jobs, beside the
+    // person's own skill and command.
+    std::fs::create_dir_all(claude.join("skills/theirs")).unwrap();
+    std::os::unix::fs::symlink(skills.join("rust"), claude.join("skills/rust")).unwrap();
+    std::fs::create_dir_all(claude.join("commands")).unwrap();
+    let old = "---\ndescription: Do kelve's jobs as they come, in this session, until you close it\n---\n\nDo kelve's jobs as they come: run `kelve wait` in the background, and each time it ends, do what it says. Keep this session for that, and say in a line what you did each time.\n";
+    std::fs::write(claude.join("commands/kelve-jobs.md"), old).unwrap();
+    std::fs::write(claude.join("commands/mine.md"), "Mine.\n").unwrap();
+
+    let out = place.kelve(&["setup", "--agent", "claude"]);
+    let text = said(&out);
+    assert!(out.status.success(), "{text}");
+    assert!(
+        text.contains(
+            "Took kelve’s links to your skills and its /kelve-jobs command out of Claude Code"
+        ),
+        "{text}"
+    );
+    assert!(!claude.join("skills/rust").exists(), "kelve's link is out");
+    assert!(
+        !claude.join("commands/kelve-jobs.md").exists(),
+        "kelve's command is out"
+    );
+    assert!(claude.join("skills/theirs").is_dir(), "theirs stays");
+    assert!(claude.join("commands/mine.md").is_file(), "theirs stays");
+    assert!(
+        skills.join("rust/SKILL.md").is_file(),
+        "the skill itself stays"
+    );
+    // Nothing is linked or written in their place.
+    assert!(!text.contains("skills folder too"), "{text}");
+    assert!(!claude.join("commands/kelve-jobs.md").exists());
+    // Set up again, there's nothing more to take out.
+    let again = said(&place.kelve(&["setup", "--agent", "claude"]));
+    assert!(!again.contains("Took kelve’s links"), "{again}");
 }

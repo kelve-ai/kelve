@@ -1,10 +1,13 @@
 //! Finding what the person's agent decided in work it handed over, as a
-//! decision log (persona-loop-design.md, sections 2 and 3), when kelve's own
-//! model is ready to: in place of the debrief, which runs as before when it
-//! isn't (`agent_loop::debrief`).
+//! decision log (persona-loop-design.md, sections 2 and 3).
+//!
+//! Every hand-over that changed something is a piece of work with a log
+//! (`on_handover`): of what the agent did since it last handed over other
+//! work, whether or not kelve has seen those files before. Handing the same
+//! work over again brings its log up to date. No debrief is ever asked for.
 //!
 //! As the work is handed over, kelve asks the agent for its account
-//! (`account@1`): the decisions it made, what else was open, and why, while
+//! (`account@2`): the decisions it made, what else was open, and why, while
 //! it remembers. Once that's in, or after a short wait without it, kelve
 //! reads the hand-over's trace (`trace::for_handover`), reduced, a request at
 //! a time when it's long, and asks its own model to find the stages and the
@@ -42,9 +45,9 @@ use crate::state::Shared;
 use crate::v2jobs;
 
 /// How long kelve waits for the agent's account before it finds the
-/// decisions from the trace alone: as long as a debrief is left for the
-/// agent that handed the work over.
-pub const WAIT_MS: i64 = asks::DEBRIEF_HELD_MS;
+/// decisions from the trace alone: about ninety seconds, as the agent is
+/// asked for it at once.
+pub const WAIT_MS: i64 = 90 * 1000;
 /// The most of the trace kelve's model reads at once, in characters: more,
 /// and it's read a request at a time, a long request in parts.
 pub const PIECE: usize = 60_000;
@@ -87,16 +90,73 @@ fn at(ms: i64) -> DateTime<Utc> {
     DateTime::from_timestamp_millis(ms).unwrap_or_else(Utc::now)
 }
 
-/// Whether a debrief of new work is found as a log: kelve's model can do
-/// its jobs. Decided once, as the debrief is made: work brought up to date
-/// keeps the way it began.
-pub async fn choose(app: &Shared, debrief: i64) -> ApiResult<bool> {
-    if !crate::model::ready(app).await {
-        return Ok(false);
+/// What handing work over came to, for the agent: the piece of work it's
+/// of, by its log, and whether this brought that log up to date.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Logged {
+    /// The piece of work, by its log's id; none when nothing changed.
+    pub work: Option<i64>,
+    /// Whether it brings an earlier hand-over's log up to date.
+    pub again: bool,
+    /// Whether kelve's model has a key, to find the decisions with.
+    pub ready: bool,
+}
+
+/// The agent handed its work over, as `open` kept it: a piece of work with
+/// a log of what the agent did since it last handed over other work, or
+/// the log of the same work brought up to date. The agent's account is
+/// asked for at once. Nothing changed, nothing is kept.
+pub async fn on_handover(
+    app: &Shared,
+    open: &crate::reader::Open,
+    handover: i64,
+) -> ApiResult<Logged> {
+    let ready = crate::model::ready(app).await;
+    let (h, files) = {
+        let mut conn = app.db.acquire().await?;
+        let h = handovers::get(&mut conn, handover)
+            .await?
+            .ok_or_else(|| crate::error::ApiError::internal("a handover not kept"))?;
+        let files = handovers::files(&mut conn, handover).await?;
+        (h, files)
+    };
+    if files.is_empty() {
+        return Ok(Logged {
+            work: None,
+            again: false,
+            ready,
+        });
     }
-    let mut conn = app.db.acquire().await?;
-    store::set_found(&mut conn, debrief).await?;
-    Ok(true)
+    // The branch, from git, when the change's words didn't say; and the
+    // repository, for its past task.
+    let root = open.root.clone();
+    let (branch, repo) = tokio::task::spawn_blocking(move || {
+        (
+            kelve_engine::git::branch(&root).unwrap_or_default(),
+            kelve_engine::git::repository(&root).unwrap_or_default(),
+        )
+    })
+    .await
+    .unwrap_or_default();
+    let (id, new) = {
+        let mut conn = app.db.acquire().await?;
+        if h.branch.is_empty() && !branch.is_empty() {
+            kelve_store::agent_loop::set_branch(&mut conn, handover, &branch).await?;
+        }
+        handovers::set_repo(&mut conn, handover, &repo).await?;
+        store::work_for(&mut conn, handover, &h.root, &h.session).await?
+    };
+    crate::agent_loop::debrief::keep_task(app, &h, Some(id), &open.root).await?;
+    crate::agent_loop::debrief::ask(app, id)
+        .await
+        .map_err(crate::error::ApiError::from)?;
+    app.publish(kelve_core::views::ServerEvent::Debriefs);
+    Ok(Logged {
+        work: Some(id),
+        again: !new,
+        ready,
+    })
 }
 
 /// Starts finding a debrief's log as its work is handed over: asks the agent

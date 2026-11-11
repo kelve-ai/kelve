@@ -87,7 +87,11 @@ pub fn get(name: &str) -> Option<Instructions> {
         SIGNAL => yours(SIGNAL, 1, signal()),
         DRAW => yours(DRAW, 3, draw()),
         QUESTION => yours(QUESTION, 3, question()),
-        ACCOUNT => yours(ACCOUNT, 1, account()),
+        ACCOUNT => Instructions {
+            name: ACCOUNT,
+            version: 2,
+            text: format!("{ACCOUNT_FIRST}\n\n{}", account()),
+        },
         DECISIONS => kelves(DECISIONS, 1, decisions()),
         QUESTIONS_FROM_LOG => kelves(QUESTIONS_FROM_LOG, 1, questions_from_log()),
         EXPAND => kelves(EXPAND, 2, expand()),
@@ -155,6 +159,12 @@ Write in plain British English. What you're given is the person's own work, for 
 
 /// What every job says first.
 const YOURS: &str = "You're doing a piece of work for kelve, the app that turns what the person you're working with knows into skills their agents use, and shows them what their agent did and why. They asked for it, or kelve's hook gave it to you as you finished their work. Do this job as it says, then hand in your answer with kelve's hand_in tool, in exactly the shape the job gives, and take the next job, until there are none. Then tell them, in a sentence, what you did.
+
+Write in plain British English. This answer is about the person's own work, for them alone: kelve keeps it with their work, and it goes nowhere else.";
+
+/// What the agent's account says first: what kelve is, and that the
+/// account is all it asks of the agent.
+const ACCOUNT_FIRST: &str = "You're writing your account for kelve, the app that shows the person you're working with what you decided in your work, and learns from them how they decide. kelve asked for it as you handed your work over. Write it as this says, then hand it in with kelve's hand_in tool, in exactly the shape it gives, giving for: the number hand_over gave. That's all kelve asks of you: its own model does the rest.
 
 Write in plain British English. This answer is about the person's own work, for them alone: kelve keeps it with their work, and it goes nowhere else.";
 
@@ -250,9 +260,8 @@ Tie what you say to the code, so the person can see it as they read: wherever a 
     )
 }
 
-/// The agent's account of work it hands over: lighter than a debrief, as
-/// kelve's own model finds the rest from what it did, and writes the
-/// questions itself.
+/// The agent's account of work it hands over, its one job: kelve's own
+/// model finds the rest from what it did, and writes the questions itself.
 fn account() -> String {
     format!(
         "Write your account of the work you just handed over: the decisions you made in it, what else was open for each, and why you chose as you did. Write it now, before you hand back to them, while you remember why; later you'd have to work it out again from the code. kelve reads it beside what you actually did, the tools you called and how each ended, so say only what you did. kelve finds the rest itself and writes any questions for the person: you write no questions and no answers.
@@ -605,11 +614,33 @@ mod tests {
         for name in NAMES {
             let got = get(name).expect("instructions for every name");
             assert_eq!(got.name, name);
-            assert!(got.text.starts_with(YOURS), "{name}");
+            let first = if name == ACCOUNT {
+                ACCOUNT_FIRST
+            } else {
+                YOURS
+            };
+            assert!(got.text.starts_with(first), "{name}");
             assert!(got.text.contains(MATERIAL), "{name}");
             assert_eq!(got.id(), format!("{name}@{}", got.version));
         }
         assert_eq!(get("anything else"), None);
+    }
+
+    #[test]
+    fn the_account_says_nothing_of_what_kelve_no_longer_does() {
+        let account = get(ACCOUNT).unwrap();
+        assert_eq!(account.id(), "account@2");
+        let text = account.text.to_lowercase();
+        for gone in [
+            "debrief",
+            "skill",
+            "jobs session",
+            "next job",
+            "take the next",
+        ] {
+            assert!(!text.contains(gone), "it says {gone}");
+        }
+        assert!(text.contains("that's all kelve asks of you"));
     }
 
     #[test]

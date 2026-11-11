@@ -6,15 +6,15 @@
 // words that made it, and nothing else. Typing over a rule changes it, A
 // adds one, ⌫ removes one, asked once in the page. A rule that isn't working
 // says so in one red line. After a change, one grey line says what their
-// agent is now told. Empty, one line offers to bring over what they've
-// already taught. At the end, one quiet line leads to comparing.
+// agent is now told. Empty, it shows its name and the way to add a rule.
+// At the end, one quiet line leads to comparing.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { post } from '../../api/client'
-import type { CompareTasks, PersonaBroughtView, PersonaEditedView, PersonaRecordView, PersonasView, PersonaView } from '../../api/types'
+import type { CompareTasks, PersonaEditedView, PersonaRecordView, PersonasView, PersonaView } from '../../api/types'
 import { exampleCompareTasks, examplePersona } from '../../example/persona'
-import { count, times } from '../../loop'
+import { times } from '../../loop'
 import { useLoad } from '../../useLoad'
 import { useScreenKeys } from '../../ui/keys'
 import { asOf, Coded, hrefTo, Write } from './Bits'
@@ -91,8 +91,6 @@ export function Decide({ example, which = null }: { example?: boolean; which?: n
   const [removing, setRemoving] = useState<number | null>(null)
   const [told, setTold] = useState<{ id: number; text: string } | null>(null)
   const [said, setSaid] = useState<string | null>(null)
-  const [brought, setBrought] = useState<string | null>(null)
-  const [bringing, setBringing] = useState(false)
   // The name, being typed over: renaming it.
   const [naming, setNaming] = useState<string | null>(as === 'naming' ? 'Side projects' : null)
   const named = persona?.id != null
@@ -177,22 +175,6 @@ export function Decide({ example, which = null }: { example?: boolean; which?: n
     setTold(null)
     setEditing({ id: 'new', text: '' })
   }
-  const bring = async () => {
-    if (bringing || example) return
-    setBringing(true)
-    try {
-      const b = await post<PersonaBroughtView>('/api/persona/bring')
-      setBrought(
-        b.took > 0
-          ? `Brought over ${count(b.took)} of your answers. kelve is writing them down as rules.`
-          : b.already > 0 ? 'What you’ve taught is here already.' : 'There was nothing to bring over yet.',
-      )
-    } catch (e) {
-      setBrought((e as Error).message)
-    } finally {
-      setBringing(false)
-    }
-  }
   const rename = async () => {
     const name = naming?.trim() ?? ''
     if (!name || name === persona?.name || persona?.id == null) {
@@ -253,7 +235,7 @@ export function Decide({ example, which = null }: { example?: boolean; which?: n
       }
       if (k.writing) return false
       if (!here) {
-        void bring()
+        add()
         return true
       }
       setOpen((o) => !o)
@@ -354,17 +336,6 @@ export function Decide({ example, which = null }: { example?: boolean; which?: n
         <p style={{ margin: '10px 0 0' }}><button type="button" className="s-add" onClick={() => void turnOn()}>Turn it on<span className="s-k">O</span></button></p>
       )}
 
-      {rules.length === 0 && !editing && persona.on && (
-        <section className="s-grp">
-          <p>
-            <button type="button" className="s-go" onClick={() => void bring()} disabled={bringing}>
-              Bring over what you’ve already taught your agent<span className="s-k" aria-hidden="true">↵</span>
-            </button>
-          </p>
-          {(brought || bringing) && <p className="s-follow" role="status">{bringing ? 'Bringing it over.' : brought}</p>}
-        </section>
-      )}
-
       {groups.map((g) => (
         <section className="s-grp" key={g.group || 'none'} aria-label={g.group || 'Not grouped yet'}>
           {g.group && <h2>{g.group}</h2>}
@@ -373,7 +344,7 @@ export function Decide({ example, which = null }: { example?: boolean; which?: n
             const isOpen = isCur && open
             const writing = editing?.id === r.id
             return (
-              <div key={r.id} data-rule={r.id} className={`s-rule${isCur ? ' cur' : ''}`} onClick={() => pick(r)} aria-expanded={isOpen}>
+              <div key={r.id} data-rule={r.id} className={`s-rule${isCur ? ' cur' : ''}`} onClick={() => pick(r)} data-open={isOpen || undefined}>
                 {writing ? (
                   <Write ref={writer} value={editing.text} onChange={(text) => setEditing({ id: r.id, text })} placeholder="Write the rule in a sentence." label="The rule" autoFocus />
                 ) : (

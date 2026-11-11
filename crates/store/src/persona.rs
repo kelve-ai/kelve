@@ -688,12 +688,11 @@ pub struct Input {
     pub rule: Option<i64>,
     /// `waiting`, `kept` or `plain`.
     pub state: String,
-    pub brought: Option<String>,
     pub made: i64,
     pub done: Option<i64>,
 }
 
-const INPUT: &str = "id, persona, said, work, handover, decision, rule, state, brought, made, done";
+const INPUT: &str = "id, persona, said, work, handover, decision, rule, state, made, done";
 
 /// An input to keep.
 #[derive(Debug, Clone, Default)]
@@ -704,16 +703,13 @@ pub struct NewInput<'a> {
     pub handover: Option<i64>,
     pub decision: Option<i64>,
     pub rule: Option<i64>,
-    pub brought: Option<&'a str>,
 }
 
-/// Keeps an input, waiting for kelve's model: its id, or None when what it
-/// was brought from was brought already.
+/// Keeps an input, waiting for kelve's model: its id.
 pub async fn input(conn: &mut Conn, i: &NewInput<'_>) -> Result<Option<i64>> {
     Ok(sqlx::query_scalar(
-        "insert into persona_inputs (persona, said, work, handover, decision, rule, brought, made)
-         values (?, ?, ?, ?, ?, ?, ?, ?)
-         on conflict (brought) do nothing
+        "insert into persona_inputs (persona, said, work, handover, decision, rule, made)
+         values (?, ?, ?, ?, ?, ?, ?)
          returning id",
     )
     .bind(i.persona)
@@ -722,7 +718,6 @@ pub async fn input(conn: &mut Conn, i: &NewInput<'_>) -> Result<Option<i64>> {
     .bind(i.handover)
     .bind(i.decision)
     .bind(i.rule)
-    .bind(i.brought)
     .bind(now())
     .fetch_optional(&mut *conn)
     .await?)
@@ -779,32 +774,6 @@ pub async fn inputs_waiting(conn: &mut Conn, persona: i64) -> Result<Vec<Input>>
     )))
     .bind(persona)
     .fetch_all(&mut *conn)
-    .await?)
-}
-
-/// Whether something was brought over already.
-pub async fn brought(conn: &mut Conn, what: &str) -> Result<bool> {
-    Ok(
-        sqlx::query_scalar("select exists (select 1 from persona_inputs where brought = ?)")
-            .bind(what)
-            .fetch_one(&mut *conn)
-            .await?,
-    )
-}
-
-/// What the agent decided, and the work handed over, that the person's
-/// answer under this part's heading was about, when their answer to a
-/// debrief's question became the part (`notebook`).
-pub async fn decided_of_part(
-    conn: &mut Conn,
-    heading: &str,
-) -> Result<Option<(String, Option<i64>)>> {
-    Ok(sqlx::query_as(
-        "select n.title, d.handover from notebook n join debriefs d on d.id = n.debrief
-          where n.heading = ? and n.title != '' order by n.updated_at desc limit 1",
-    )
-    .bind(heading)
-    .fetch_optional(&mut *conn)
     .await?)
 }
 

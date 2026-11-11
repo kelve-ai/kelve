@@ -15,8 +15,9 @@ pub fn file(agent: Agent, home: &Path, claude: &Path) -> PathBuf {
     }
 }
 
-/// Where an agent's `/kelve-jobs` goes, if it has one: Claude Code's in its
-/// own folder, the rest from the home folder.
+/// Where an older kelve put `/kelve-jobs`, in an agent with commands:
+/// Claude Code's in its own folder, the rest from the home folder. kelve
+/// no longer has one, and takes out its own.
 fn command_file(agent: Agent, home: &Path, claude: &Path) -> Option<(PathBuf, String)> {
     let (path, says) = agent.slash_command()?;
     let base = if agent == Agent::Claude { claude } else { home };
@@ -46,23 +47,6 @@ pub fn up_to_date(home: &Path, claude: &Path) {
             continue;
         }
         if holds(agent, &text) {
-            // Its command, when a kelve from before it had none, or said
-            // it otherwise: never over one the person changed.
-            if let Some((command, says)) = command_file(agent, home, claude) {
-                let was = std::fs::read_to_string(&command).ok();
-                if was
-                    .as_deref()
-                    .is_none_or(|w| w != says && kelves_command(w, &says))
-                {
-                    let made = command
-                        .parent()
-                        .map_or(Ok(()), std::fs::create_dir_all)
-                        .and_then(|()| std::fs::write(&command, says));
-                    if let Err(e) = made {
-                        tracing::warn!(agent = agent.name(), error = %e, "couldn't add kelve's command");
-                    }
-                }
-            }
             continue;
         }
         match set(agent, true, home, claude) {
@@ -134,14 +118,10 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
             }
             std::fs::write(&path, now).map_err(cant)?;
         }
-        if let Some((command, says)) = command_file(agent, home, claude) {
-            if let Some(dir) = command.parent() {
-                std::fs::create_dir_all(dir).map_err(cant)?;
-            }
-            std::fs::write(&command, says).map_err(cant)?;
-        }
+        // The command an older kelve put in with its hook goes.
+        take_out_command(agent, home, claude);
         let mut said = format!(
-            "{} is given your skills as it works. The hook is in {}.",
+            "{} keeps a log of each session for kelve, and is given your rules as it works. The hook is in {}.",
             agent.shown(),
             shown(&path)
         );
@@ -160,13 +140,22 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
         if let Some((script, _)) = agent.script() {
             let _ = std::fs::remove_file(home.join(script));
         }
-        // kelve's own command only: one the person changed is theirs.
-        if let Some((command, says)) = command_file(agent, home, claude)
-            && std::fs::read_to_string(&command).is_ok_and(|t| kelves_command(&t, &says))
-        {
-            let _ = std::fs::remove_file(command);
-        }
+        take_out_command(agent, home, claude);
         Ok(format!("kelve's hook is out of {}.", shown(&path)))
+    }
+}
+
+/// Takes out `/kelve-jobs`, as an older kelve put it in an agent's
+/// commands: kelve's own only, as it wrote it, since one the person
+/// changed is theirs. Whether it took one out.
+pub fn take_out_command(agent: Agent, home: &Path, claude: &Path) -> bool {
+    match command_file(agent, home, claude) {
+        Some((command, says))
+            if std::fs::read_to_string(&command).is_ok_and(|t| kelves_command(&t, &says)) =>
+        {
+            std::fs::remove_file(command).is_ok()
+        }
+        _ => false,
     }
 }
 
@@ -327,27 +316,23 @@ mod tests {
     }
 
     #[test]
-    fn a_hook_from_before_gets_kelve_jobs_and_one_the_person_changed_is_kept() {
+    fn no_command_goes_in_and_an_older_kelves_comes_out_but_never_one_the_person_changed() {
         let home =
             std::env::temp_dir().join(format!("kelve-hooks-{}", uuid::Uuid::now_v7().simple()));
         let claude = home.join(".claude");
         set(Agent::Claude, true, &home, &claude).unwrap();
         let command = claude.join("commands/kelve-jobs.md");
-        std::fs::remove_file(&command).unwrap();
-        // As kelve starts, a current hook with no command gets it.
+        assert!(!command.exists(), "no /kelve-jobs");
         up_to_date(&home, &claude);
-        assert!(command.exists());
-        // One an older kelve wrote is brought up to date.
+        assert!(!command.exists(), "nor as kelve starts");
+        // One an older kelve wrote comes out.
+        std::fs::create_dir_all(command.parent().unwrap()).unwrap();
         std::fs::write(&command, kelve_core::hook::JOBS_COMMAND_BEFORE).unwrap();
-        up_to_date(&home, &claude);
-        assert!(
-            std::fs::read_to_string(&command)
-                .unwrap()
-                .contains("kelve's jobs session")
-        );
+        assert!(take_out_command(Agent::Claude, &home, &claude));
+        assert!(!command.exists());
         // One the person changed stays, even as the hook comes out.
         std::fs::write(&command, "Mine.\n").unwrap();
-        up_to_date(&home, &claude);
+        assert!(!take_out_command(Agent::Claude, &home, &claude));
         set(Agent::Claude, false, &home, &claude).unwrap();
         assert_eq!(std::fs::read_to_string(&command).unwrap(), "Mine.\n");
         let _ = std::fs::remove_dir_all(&home);
@@ -365,24 +350,14 @@ mod tests {
         )
         .unwrap();
         for agent in Agent::ALL {
-            set(agent, true, &home, &claude).unwrap();
+            let said = set(agent, true, &home, &claude).unwrap();
+            assert!(!said.contains("skills"), "{said}");
             assert!(installed(agent, &home, &claude), "{}", agent.name());
-            // `/kelve-jobs`, where the agent has commands, makes a session
-            // kelve's jobs session.
-            match command_file(agent, &home, &claude) {
-                Some((command, _)) => {
-                    let says = std::fs::read_to_string(&command).unwrap();
-                    assert!(
-                        says.contains("kelve's jobs session")
-                            && says.contains("kelve wait --agent"),
-                        "{}: {says}",
-                        agent.name()
-                    );
-                    set(agent, false, &home, &claude).unwrap();
-                    assert!(!command.exists(), "{}'s command goes", agent.name());
-                }
-                None => set(agent, false, &home, &claude).map(|_| ()).unwrap(),
+            // No `/kelve-jobs` goes in.
+            if let Some((command, _)) = command_file(agent, &home, &claude) {
+                assert!(!command.exists(), "{}", agent.name());
             }
+            set(agent, false, &home, &claude).unwrap();
             assert!(!installed(agent, &home, &claude), "{}", agent.name());
         }
         let with: Vec<&str> = Agent::ALL
@@ -414,10 +389,6 @@ mod tests {
         assert!(
             !home.join(".copilot/hooks/kelve.json").exists(),
             "kelve's own file goes"
-        );
-        assert!(
-            !claude.join("commands/kelve-jobs.md").exists(),
-            "/kelve-jobs goes with the hook"
         );
         assert!(
             !home.join(".augment/hooks/kelve-moment.sh").exists(),

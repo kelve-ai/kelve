@@ -270,7 +270,7 @@ export function LogScreen({ handover, example }: { handover: number; example?: b
                 const isOpen = isCur && open
                 return (
                   <div key={it.key}>
-                    <p data-at={it.key} className={`s-d${dotOf(d)}${isCur ? ' cur' : ''}`} aria-expanded={isOpen} onClick={() => pick(it)}>
+                    <p data-at={it.key} className={`s-d${dotOf(d)}${isCur ? ' cur' : ''}`} data-open={isOpen || undefined} onClick={() => pick(it)}>
                       <Coded text={d.chose} />{isCur && !isOpen && <span className="s-k" aria-hidden="true">↵</span>}
                     </p>
                     {isOpen && (

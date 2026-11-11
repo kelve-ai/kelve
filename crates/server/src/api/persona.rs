@@ -2,16 +2,15 @@
 //! persona's rules, with the answers each rests on, where each came from
 //! and how it's been used; changing a rule's words, adding one, removing
 //! one, and widening or narrowing where it applies (`crate::persona`);
-//! trying a moment; their personas, and which is on; and bringing their
-//! existing answers over (`crate::expand::bring`). Never the agent's: a
+//! trying a moment; and their personas, and which is on. Never the agent's: a
 //! persona is the person's alone.
 
 use axum::extract::{Path, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use kelve_core::views::{
-    PersonaBroughtView, PersonaEditedView, PersonaNameIn, PersonaRecordView, PersonaRewordIn,
-    PersonaRuleIn, PersonaScopeIn, PersonaTryIn, PersonaTryView, PersonaView, PersonasView,
+    PersonaEditedView, PersonaNameIn, PersonaRecordView, PersonaRewordIn, PersonaRuleIn,
+    PersonaScopeIn, PersonaTryIn, PersonaTryView, PersonaView, PersonasView,
 };
 use serde::Deserialize;
 
@@ -28,7 +27,6 @@ pub fn router() -> Router<Shared> {
         .route("/persona/records/{id}/retire", post(retire))
         .route("/persona/records/{id}/scope", post(scope))
         .route("/persona/try", post(try_it))
-        .route("/persona/bring", post(bring))
         .route("/persona/personas", get(personas).post(make))
         .route("/persona/personas/{id}/rename", post(rename))
         .route("/persona/personas/{id}/on", post(turn_on))
@@ -89,10 +87,6 @@ async fn try_it(
     Json(t): Json<PersonaTryIn>,
 ) -> ApiResult<Json<PersonaTryView>> {
     Ok(Json(persona::try_it(&app, t).await?))
-}
-
-async fn bring(State(app): State<Shared>, _me: Me) -> ApiResult<Json<PersonaBroughtView>> {
-    Ok(Json(crate::expand::bring(&app).await?))
 }
 
 async fn personas(State(app): State<Shared>, _me: Me) -> ApiResult<Json<PersonasView>> {

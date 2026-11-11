@@ -323,19 +323,30 @@ fn blank() -> NewEvent<'static> {
     }
 }
 
-/// The agent hands the work over, asking for its debrief, and its hook
-/// says it was session `session`'s.
+/// The agent hands the work over, and its hook says it was session
+/// `session`'s.
 async fn hand_over(app: &Shared, dir: &Path, session: &str) -> Opened {
-    let asked: OpenIn = serde_json::from_value(json!({
-        "what": "worktree",
+    hand_over_as(
+        app,
+        dir,
+        session,
+        json!({ "what": "worktree", "base": "main" }),
+    )
+    .await
+}
+
+/// The agent hands over what `what` says: a worktree, or one commit.
+async fn hand_over_as(app: &Shared, dir: &Path, session: &str, what: Value) -> Opened {
+    let mut asked = json!({
         "path": dir.display().to_string(),
-        "base": "main",
         "title": "CSV export for invoices",
         "said": "Added a CSV export.",
         "agent": "stand-in-agent",
-        "debrief": true,
-    }))
-    .unwrap();
+    });
+    for (k, v) in what.as_object().unwrap() {
+        asked[k] = v.clone();
+    }
+    let asked: OpenIn = serde_json::from_value(asked).unwrap();
     let opened = open(State(app.clone()), Agent, Json(asked))
         .await
         .unwrap()
@@ -453,35 +464,156 @@ fn decisions_of(view: &kelve_core::views::LogView) -> Vec<&kelve_core::views::Lo
 
 // ---------------------------------------------------------------- the tests
 
+/// The kinds of job kelve has kept, for the agent or its model.
+async fn kinds(app: &Shared) -> Vec<String> {
+    let mut conn = app.db.acquire().await.unwrap();
+    sqlx::query_scalar("select kind from asks")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
-async fn with_no_key_the_agent_writes_its_debrief_as_it_always_did() {
+async fn with_no_key_the_agent_writes_its_account_and_no_debrief_is_ever_asked_for() {
     let (app, stand) = kelve(false).await;
     let dir = repo();
     logged(&app, "s").await;
     let opened = hand_over(&app, &dir, "s").await;
-    let handed = opened.debrief.clone().expect("a debrief");
-    assert!(handed.due);
+    let log = opened.log.clone().expect("a log");
+    assert!(log.work.is_some() && !log.again && !log.ready);
     let job = agent::next(&app, &its_own(opened.id))
         .await
         .unwrap()
-        .expect("a job for it");
-    assert_eq!(job.kind, DEBRIEF, "the debrief, not the account");
+        .expect("its account");
+    assert_eq!(job.kind, ACCOUNT, "the account, never a debrief");
     let d = debrief_of(&app, handover_of(&app, opened.id).await).await;
-    assert!(!d.found);
-    common::jobs(&app).await;
-    assert!(stand.sent().is_empty(), "kelve's model is never called");
-    let mut conn = app.db.acquire().await.unwrap();
-    let kinds: Vec<String> = sqlx::query_scalar("select kind from asks")
-        .fetch_all(&mut *conn)
+    assert!(d.found, "a decision log");
+    agent::hand_in(&app, &its_own(opened.id), job.job, account())
         .await
         .unwrap();
-    assert!(kinds.contains(&DEBRIEF.to_string()), "{kinds:?}");
+    common::jobs(&app).await;
     assert!(
-        !kinds
-            .iter()
-            .any(|k| k == ACCOUNT || k == DECISIONS || k == QUESTIONS_FROM_LOG),
-        "{kinds:?}"
+        stand.sent().is_empty(),
+        "kelve's model is never called without a key"
     );
+    // The decisions wait for the key; the log says it's being read.
+    let view = kelve_server::log::view(&app, handover_of(&app, opened.id).await)
+        .await
+        .unwrap();
+    assert_eq!(view.state, LogState::Reading);
+    assert!(!kinds(&app).await.contains(&DEBRIEF.to_string()));
+    // Asking for any other kind of job is refused: the account is the one.
+    let other = Caller {
+        kind: Some(DEBRIEF.into()),
+        ..common::caller()
+    };
+    assert!(agent::next(&app, &other).await.is_err());
+}
+
+#[tokio::test]
+async fn work_kelve_has_seen_before_still_gets_a_log() {
+    let (app, stand) = kelve(true).await;
+    let dir = repo();
+    logged(&app, "s").await;
+    let first = hand_over(&app, &dir, "s").await;
+    let job = agent::next(&app, &its_own(first.id))
+        .await
+        .unwrap()
+        .unwrap();
+    agent::hand_in(&app, &its_own(first.id), job.job, account())
+        .await
+        .unwrap();
+    model_works(&app).await;
+    // One commit, handed over on its own, of a file that work changed
+    // already: a piece of work of its own, with its own log.
+    let code: String = (0..31)
+        .map(|n| format!("pub fn column_{n}() -> u32 {{ {n} }}\n"))
+        .collect();
+    std::fs::write(dir.join("src/export.rs"), code).unwrap();
+    git(&dir, &["commit", "-q", "-am", "One more column"]);
+    let head = String::from_utf8(
+        std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let one = hand_over_as(
+        &app,
+        &dir,
+        "s",
+        json!({ "what": "change", "commit": head.trim() }),
+    )
+    .await;
+    assert_ne!(one.id, first.id);
+    let log = one.log.clone().expect("a log");
+    assert!(!log.again, "its own piece of work");
+    assert_ne!(log.work, first.log.clone().unwrap().work);
+    let job = agent::next(&app, &its_own(one.id))
+        .await
+        .unwrap()
+        .expect("its account");
+    assert_eq!(job.kind, ACCOUNT);
+    agent::hand_in(&app, &its_own(one.id), job.job, account())
+        .await
+        .unwrap();
+    let before = stand.sent().len();
+    model_works(&app).await;
+    assert!(
+        stand.sent().len() > before,
+        "kelve's model found its decisions"
+    );
+    let view = kelve_server::log::view(&app, handover_of(&app, one.id).await)
+        .await
+        .unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    assert!(!decisions_of(&view).is_empty());
+    assert!(!kinds(&app).await.contains(&DEBRIEF.to_string()));
+}
+
+#[tokio::test]
+async fn handing_the_same_work_over_again_brings_its_log_up_to_date() {
+    let (app, _stand) = kelve(true).await;
+    let dir = repo();
+    logged(&app, "s").await;
+    let first = hand_over(&app, &dir, "s").await;
+    let job = agent::next(&app, &its_own(first.id))
+        .await
+        .unwrap()
+        .unwrap();
+    agent::hand_in(&app, &its_own(first.id), job.job, account())
+        .await
+        .unwrap();
+    model_works(&app).await;
+    let was = handover_of(&app, first.id).await;
+    let work = first.log.clone().unwrap().work;
+    // More on the same branch, handed over again.
+    std::fs::write(dir.join("src/more.rs"), "pub fn more() {}\n").unwrap();
+    let again = hand_over(&app, &dir, "s").await;
+    assert_eq!(again.id, first.id, "the same work");
+    let log = again.log.clone().expect("a log");
+    assert!(log.again);
+    assert_eq!(log.work, work, "the same piece of work");
+    let now = handover_of(&app, again.id).await;
+    assert_ne!(now, was);
+    // Its account is asked for again, and the log found afresh, up to date.
+    let job = agent::next(&app, &its_own(again.id))
+        .await
+        .unwrap()
+        .expect("its account again");
+    assert_eq!(job.kind, ACCOUNT);
+    let view = kelve_server::log::view(&app, now).await.unwrap();
+    assert_eq!(view.state, LogState::Reading);
+    agent::hand_in(&app, &its_own(again.id), job.job, account())
+        .await
+        .unwrap();
+    model_works(&app).await;
+    let view = kelve_server::log::view(&app, now).await.unwrap();
+    assert_eq!(view.state, LogState::Ready);
+    assert_eq!(debrief_of(&app, now).await.id, work.unwrap());
+    assert!(!kinds(&app).await.contains(&DEBRIEF.to_string()));
 }
 
 #[tokio::test]
@@ -490,17 +622,12 @@ async fn the_account_and_the_trace_make_a_checked_log_and_questions_never_about_
     let dir = repo();
     logged(&app, "s").await;
     let opened = hand_over(&app, &dir, "s").await;
-    assert!(opened.debrief.as_ref().unwrap().due);
+    assert!(opened.log.as_ref().unwrap().work.is_some());
     let handover = handover_of(&app, opened.id).await;
     assert!(debrief_of(&app, handover).await.found);
 
     // The agent that did the work is asked for its account, by the work's
-    // number; a session doing kelve's jobs as they come never gets it.
-    let doing = Caller {
-        as_they_come: true,
-        ..common::caller()
-    };
-    assert!(agent::next(&app, &doing).await.unwrap().is_none());
+    // number.
     let job = agent::next(&app, &its_own(opened.id))
         .await
         .unwrap()

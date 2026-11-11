@@ -1,8 +1,10 @@
 //! Setting kelve up, as the installer does once kelve is in place: connecting
-//! the person's agent, adding kelve's hook so it gets their skills as it
-//! works, and letting kelve start it for skill checks' and comparisons' runs,
-//! each inside its own sandbox. Run by their agent, which they asked to install kelve, it
-//! does each. Run by the person in a terminal, it asks.
+//! the person's agent, adding kelve's hook so it keeps a log of each session
+//! and gives the agent the person's rules as it works, and letting kelve
+//! start it for comparisons' runs, each inside its own sandbox. What an
+//! older kelve put in for skills, links in agents' skills folders and the
+//! `/kelve-jobs` command, comes out. Run by their agent, which they asked to
+//! install kelve, it does each. Run by the person in a terminal, it asks.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
@@ -375,12 +377,18 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     };
 
+    // What an older kelve put in for skills: its links in each agent's
+    // skills folder, and `/kelve-jobs`. kelve's own only; the skills stay.
+    for line in crate::skills_setup::take_out_older(&home, &claude) {
+        style::line(&format!("✓ {line}"));
+    }
+
     // Run by their agent, or with the installer piped in, there's no one to
     // ask: asking to install kelve was the yes, and it says so, and exactly
     // what it did.
     if !person {
         style::line(
-            "No terminal to ask in, so kelve takes installing it as yes to its hook, to linking your skills and to starting your agent for skill checks and comparisons, and says what it did.",
+            "No terminal to ask in, so kelve takes installing it as yes to its hook and to starting your agent for comparisons, and says what it did.",
         );
     }
     // The hook: asked of the person; added for the agent they asked to
@@ -388,7 +396,7 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     let hook = !person
         || ask(
             &format!(
-                "Give {} your skills as it works? It adds one hook to its settings.",
+                "Let kelve keep a log of {}’s sessions, and give it your rules as it works? It adds one hook to its settings.",
                 chosen.shown
             ),
             &["Yes", "No"],
@@ -399,16 +407,10 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
             Ok(_) => {
                 crate::hook::hook_changed().await;
                 style::line(&format!(
-                    "✓ Skills: one hook in {}’s settings. `kelve hook remove {}` takes it out.",
+                    "✓ One hook in {}’s settings: it keeps a log of each session, and gives your rules. `kelve hook remove {}` takes it out.",
                     chosen.shown,
                     chosen.agent.name()
                 ));
-                if let Some(command) = chosen.agent.jobs_command() {
-                    style::line(&format!(
-                        "✓ {command}: type it in a {} session you leave open, and that session does kelve’s jobs as they come. It comes out with the hook.",
-                        chosen.shown
-                    ));
-                }
             }
             Err(e) => style::line(&e),
         }
@@ -435,13 +437,13 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     }
 
-    // Starting their agent for skill checks and comparisons: kelve starts
+    // Starting their agent for comparisons: kelve starts
     // each run itself, inside the agent's own sandbox, on their plan. Asked
     // of the person; for the agent they asked to install kelve, their yes.
     let checks = !person
         || ask(
             &format!(
-                "Let kelve start {} for skill checks and comparisons? Each run starts inside {}’s own sandbox, on your plan.",
+                "Let kelve start {} to compare runs with and without your rules? Each run starts inside {}’s own sandbox, on your plan.",
                 chosen.shown, chosen.shown
             ),
             &["Yes", "No"],
@@ -456,16 +458,16 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
             match runnable {
                 Some(Err(why)) => style::line(&why),
                 _ => style::line(&format!(
-                    "✓ Skill checks and comparisons: kelve starts {} for each one’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`.",
+                    "✓ Comparisons: kelve starts {} for each one’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`.",
                     chosen.shown
                 )),
             }
         }
         (Ok(()), false) => style::line(
-            "Skill checks and comparisons don’t run until you let kelve start your agent for them, in Settings, under Skill checks.",
+            "Comparisons don’t run until you let kelve start your agent for them, in Settings, under Agents.",
         ),
         (Err(e), _) => style::line(&format!(
-            "kelve couldn't keep whether it starts your agent for checks: {e}. Run `kelve setup` again."
+            "kelve couldn't keep whether it starts your agent for comparisons: {e}. Run `kelve setup` again."
         )),
     }
     // The rule an older kelve added so Claude Code could start its check
@@ -476,38 +478,21 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         Err(e) => style::line(&e),
     }
 
-    // The skills folder: asked of the person; for the agent they asked to
-    // install kelve, their yes.
-    crate::skills_setup::offer(
-        chosen.agent,
-        chosen.shown,
-        |question| Ok(!person || ask(question, &["Yes", "No"], 0)? == 0),
-        &home,
-        &claude,
-    )?;
     // kelve's settings say so too.
     crate::hook::hook_changed().await;
 
-    // kelve opens straight away, on its first question: about the latest
-    // work in a language it can score, wherever kelve finds it. kelve
-    // learns the folder this ran in, to look there first.
-    let (opened, first) = open_now().await;
+    // kelve opens at home, which asks for a key for its model until it has
+    // one.
+    let opened = open_now().await;
     let shown = if opened {
         "It’s open in your browser"
     } else {
         "Run `kelve open` to see it"
     };
-    style::line(&match &first {
-        First::Question { opened: id } => format!(
-            "kelve is set up. {shown}, on one question about how {agent} did your latest work. {agent} writes it now: `kelve job --for {id}`, as the job says, then `kelve job done` with the job’s number and `--for {id}`.",
-            agent = chosen.shown
-        ),
-        First::Said(text) => format!("kelve is set up. {shown}. {text}"),
-        First::Nothing => format!(
-            "kelve is set up. {shown}: its first question comes when {} next hands work over.",
-            chosen.shown
-        ),
-    });
+    style::line(&format!(
+        "kelve is set up. {shown}. Give it a key for its model in Settings; then, when {} next hands work over, what it decided shows on home.",
+        chosen.shown
+    ));
     if fresh {
         style::line(&format!(
             "Start {} again, so it has kelve’s tools.",
@@ -517,40 +502,16 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// What kelve said of the first question, as setup opened it.
-enum First {
-    /// It started one: the agent writes it now, for what was opened.
-    Question { opened: i64 },
-    /// It said what the agent should tell the person: none of their recent
-    /// work is in a language kelve can score.
-    Said(String),
-    /// There's no recent work to ask about.
-    Nothing,
-}
-
-/// Starts kelve, tells it the folder setup ran in, so it starts the first
-/// question, and opens it in the browser. Whether it opened, and what kelve
-/// said of the first question: setup is done either way.
-async fn open_now() -> (bool, First) {
+/// Starts kelve and opens it in the browser. Whether it opened: setup is
+/// done either way.
+async fn open_now() -> bool {
     let opened = async {
         crate::open::started().await?;
         let kelve = crate::client::Kelve::new(std::time::Duration::from_secs(30))?;
-        let first = kelve
-            .send(
-                kelve
-                    .post("/api/agent/first")
-                    .json(&serde_json::json!({ "path": crate::hook::here() })),
-            )
-            .await?;
-        let first = match (first["opened"].as_i64(), first["text"].as_str()) {
-            (Some(id), _) => First::Question { opened: id },
-            (None, Some(text)) if !text.trim().is_empty() => First::Said(text.to_string()),
-            _ => First::Nothing,
-        };
         let answer = kelve.send(kelve.post("/api/signin-link")).await?;
-        anyhow::Ok((answer["opened"].as_bool().unwrap_or(false), first))
+        anyhow::Ok(answer["opened"].as_bool().unwrap_or(false))
     };
-    opened.await.unwrap_or((false, First::Nothing))
+    opened.await.unwrap_or(false)
 }
 
 #[cfg(test)]

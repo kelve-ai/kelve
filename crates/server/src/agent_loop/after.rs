@@ -231,18 +231,14 @@ async fn compare(
 }
 
 /// A commit was compared with a handover: it's what the person kept of the
-/// work, the same commit isn't compared again, and what they changed, as
-/// evidence, is learned from.
+/// work, for comparing, and the same commit isn't compared again. What they
+/// changed is kept as evidence; kelve no longer learns skills from it.
 pub async fn compared(app: &Shared, handover: i64, head: &str, edits: &[i64]) -> ApiResult<()> {
     let mut conn = app.db.acquire().await?;
     store::compared_head(&mut conn, handover, head).await?;
     store::kept_at(&mut conn, handover, head, !edits.is_empty()).await?;
     for id in edits {
         store::unlearn(&mut conn, *id).await?;
-    }
-    drop(conn);
-    if !edits.is_empty() {
-        super::learn::from_edits(app, handover).await?;
     }
     Ok(())
 }

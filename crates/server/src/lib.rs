@@ -1,8 +1,10 @@
-//! kelve's local service: it keeps what the person's agent handed over and
-//! asks it for a debrief (`agent_loop`), learns the person's skills from
-//! what they correct (`agent_loop::learn`), hands those skills to their
-//! agents through the hook (`moment`), and serves the
-//! web app, on the person's own computer (docs/architecture.md).
+//! kelve's local service: it keeps the log of the person's agent's sessions
+//! through its hook (`moment`, `trace`), keeps the work it hands over with a
+//! log of what it decided, found by kelve's own model (`decisions`), turns
+//! the person's corrections and answers into rules (`expand`, `persona`),
+//! gives those rules to their agent through the hook, tests them by
+//! comparing (`compare`), and serves the web app, on the person's own
+//! computer (docs/architecture.md).
 
 pub mod agent;
 pub mod agent_loop;
@@ -117,25 +119,11 @@ async fn start(config: Config) -> Result<Shared, ServeError> {
     let db = kelve_store::open(&config.store).await?;
     kelve_store::migrate_file(&db, &config.store).await?;
     let app = App::new(config, db).await?;
-    // The first skill follows the first answer, in a store from before it did.
-    if let Err(e) = first_run::repair(&app).await {
-        tracing::warn!(error = %e.message, "couldn't check the first skill against the first answer");
-    }
-    // How you work, in a store from when it was Everywhere, and checked.
-    if let Err(e) = how_you_work::settle(&app).await {
-        tracing::warn!(error = %e.message, "couldn't put the How you work skill right");
-    }
     problems::watch(&app.config.data);
     pipeline::start(&app);
     model::start(&app);
-    counts::start(&app);
-    hosted::start(&app);
     updates::start(&app);
-    skills_sync::start(&app);
     hooks::up_to_date(&app.config.agents_home, &app.config.claude_dir);
-    // Skills linked into agents' folders, in step with what's on disk now.
-    agent_loop::links::sent_in_step(&app).await;
-    agent_loop::links::sync_setting(&app).await;
     // Comparisons a restart left go on.
     if let Err(e) = compare::resume(&app).await {
         tracing::warn!(error = %e.message, "couldn't pick up the comparisons going");

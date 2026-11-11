@@ -61,34 +61,25 @@ pub struct OpenIn {
     /// and why.
     #[serde(default)]
     pub said: String,
-    /// The person asked for a debrief of this work ("debrief this").
-    #[serde(default)]
-    pub debrief: bool,
     #[serde(flatten)]
     pub caller: Caller,
 }
 
-/// What handing work over came to, for the agent: its number, and whether
-/// the person sees it.
+/// What handing work over came to, for the agent: its number, and its
+/// decision log.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Opened {
-    /// Its number: what the agent gives next_job, as `for`, to take only its jobs.
+    /// Its number: what the agent gives next_job, as `for`, to take its account.
     pub id: i64,
     pub title: String,
+    /// Whether kelve opened in the person's browser: it never does for
+    /// work handed over, which is kept on home.
     pub shown: bool,
-    /// Work handed over: whether a debrief is due, and, when it is, its
-    /// number, for the agent to write it now.
+    /// The piece of work it's part of, by its decision log; none when
+    /// kelve couldn't read a change, or nothing changed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub debrief: Option<crate::agent_loop::debrief::Handed>,
-    /// How many of kelve's jobs wait while no jobs session is doing them,
-    /// for the agent to tell the person how to start one: once a day.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub jobs_waiting: Option<i64>,
-    /// What came of checks since the last hand-over, in a line, for the
-    /// agent to pass on before the rest.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub results: Option<String>,
+    pub log: Option<crate::decisions::Logged>,
 }
 
 /// The longest title an agent may give the work.
@@ -96,8 +87,8 @@ const TITLE: usize = 80;
 /// The longest line an agent may say about the work.
 const SAID: usize = 200;
 
-/// Shows the person work their agent hands over, and asks for its debrief
-/// when one is due.
+/// Keeps work the person's agent hands over, with a decision log of what
+/// it did, and asks the agent for its account.
 pub async fn open(
     State(app): State<Shared>,
     _agent: Agent,
@@ -122,7 +113,7 @@ pub async fn open(
         }
         What::Other => {
             return Err(ApiError::bad_request(
-                "kelve takes only work you hand over, for its debrief: hand_over with the branch it'll merge into as base. It doesn't open folders or files.",
+                "kelve takes only work you hand over: hand_over with the branch it'll merge into as base. It doesn't open folders or files.",
             ));
         }
     };
@@ -137,8 +128,8 @@ pub async fn open(
             "That's a check's run, in kelve's own folder: it isn't work to hand over. Hand in the check's job instead.",
         ));
     }
-    // What the person committed since the last handover there is compared
-    // with it first, so it's learned from before more is handed over.
+    // What was committed since the last handover there is what was kept
+    // of it, for comparing.
     if let Err(e) = crate::agent_loop::after::look(&app, path, None, None).await {
         tracing::warn!(error = %e.message, "couldn't compare what was committed with a handover");
     }
@@ -157,55 +148,26 @@ pub async fn open(
         kelve_store::reader::opened_by(&mut conn, id, &asked.caller.agent, &title, &said).await?;
     }
     let open = reader::opened(&app, id).await?;
-    // Work handed over is kept as it is now, to compare with what's
-    // committed later.
-    let mut debrief = None;
+    // Work handed over is kept as it is now: a piece of work, with its
+    // decision log, and the agent's account asked for at once.
+    let mut log = None;
     match crate::handover::record(&app, &open, &asked.caller.agent, &title, &said).await {
-        Ok(Some(handover)) => {
-            match crate::agent_loop::debrief::on_handover(&app, &open, handover, asked.debrief)
-                .await
-            {
-                Ok(handed) => debrief = Some(handed),
-                Err(e) => {
-                    tracing::warn!(error = %e.message, "couldn't ask for a debrief of what was handed over")
-                }
+        Ok(Some(handover)) => match crate::decisions::on_handover(&app, &open, handover).await {
+            Ok(logged) => log = Some(logged),
+            Err(e) => {
+                tracing::warn!(error = %e.message, "couldn't start the decision log of what was handed over")
             }
-        }
+        },
         Ok(None) => {}
         Err(e) => {
             tracing::warn!(error = %e.message, "couldn't keep what the agent handed over")
         }
     }
-    // Work goes to the browser only once kelve has a question about it: to
-    // the tab they have, or with none, to a tab of its own. A debrief still
-    // to be written opens nothing yet: its question opens the browser as it's
-    // handed in (`question_of`). With nothing worth asking, kelve says
-    // nothing, and the work is kept on home.
-    let asks = match debrief.as_ref().filter(|d| !d.due).and_then(|d| d.debrief) {
-        Some(d) => crate::teach::handed_over(&app, d)
-            .await
-            .is_ok_and(|p| p.question.is_some()),
-        None => false,
-    };
-    let shown = asks && (app.show_in_tab(id) || show(&app, id).await?);
-    // Only kelve's jobs session does kelve's jobs: with none, and some
-    // waiting, the agent tells the person how to start one, once a day.
-    let waiting = if app.jobs_session_here() {
-        0
-    } else {
-        let mut conn = app.db.acquire().await?;
-        kelve_store::asks::waiting_as_they_come(&mut conn).await?
-    };
-    let jobs_waiting =
-        (waiting > 0 && app.tell_how_to_start_jobs(app.config.today())).then_some(waiting);
-    let results = crate::results::tell(&app).await?;
     Ok(Json(Opened {
         id,
         title: open.row.title.clone(),
-        shown,
-        debrief,
-        jobs_waiting,
-        results,
+        shown: false,
+        log,
     }))
 }
 

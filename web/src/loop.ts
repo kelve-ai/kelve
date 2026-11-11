@@ -1,43 +1,38 @@
 // The persona loop's screens (docs/persona.md, boards Ways to CompareA): the
-// decision log, its questions, how you decide and comparing. They're on once
-// kelve's own model has a key; until then kelve is as it was. What they share:
-// whether the loop is on, where the person was in a log, and how numbers and
-// the agent's text are said.
+// decision log, its questions, how you decide and comparing. What they
+// share: whether kelve's model has a key, where the person was in a log,
+// and how numbers and the agent's text are said.
 
 import type { LogDecision, ModelView, PersonaView } from './api/types'
 import { useLoad } from './useLoad'
 
-/** In the example: whether the loop is on, by its address (`as=loop…`) or the screen. */
-function exampleOn(): boolean {
-  const hash = location.hash
-  const as = new URLSearchParams(hash.split('?')[1] ?? '').get('as') ?? ''
-  return as.startsWith('loop') || /^#\/example\/(log|decide|persona|compare)(\/|\?|$)/.test(hash)
-}
-
-let lastOn: boolean | undefined
+let lastReady: boolean | undefined
 try {
-  lastOn = localStorage.getItem('kelve.loop') === 'on'
+  const kept = localStorage.getItem('kelve.loop')
+  lastReady = kept === null ? undefined : kept === 'on'
 } catch {
   // Read from the server each time instead.
 }
 
 /**
- * Whether the loop is on: kelve's own model has a key. As it was last time
- * until the server says, so the header doesn't change under the person.
+ * Whether kelve's own model has a key: until it has, home asks for one. As
+ * it was last time until the server says, so home doesn't change under the
+ * person; unknown the very first time. In the example, it has one unless
+ * `as=needs-key`.
  */
-export function useLoopOn(example?: boolean): boolean {
+export function useModelReady(example?: boolean): boolean | undefined {
   const model = useLoad<ModelView>(example ? null : '/api/settings/model', ['settings'])
-  if (example) return exampleOn()
-  const on = model.data ? model.data.ready : lastOn ?? false
-  if (model.data && on !== lastOn) {
-    lastOn = on
+  if (example) return new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') !== 'needs-key'
+  const ready = model.data ? model.data.ready : lastReady
+  if (model.data && ready !== lastReady) {
+    lastReady = ready
     try {
-      localStorage.setItem('kelve.loop', on ? 'on' : 'off')
+      localStorage.setItem('kelve.loop', ready ? 'on' : 'off')
     } catch {
       // Kept for this page only.
     }
   }
-  return on
+  return ready
 }
 
 /** Where the person was in a log, and in its questions, kept while kelve is open. */

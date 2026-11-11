@@ -67,12 +67,9 @@ enum Command {
     /// Then ask your agent: Open kelve.
     #[command(verbatim_doc_comment)]
     Mcp,
-    /// Take kelve's next job, for an agent without MCP
+    /// Take your account of work you handed over, for an agent without MCP
     ///
-    ///   kelve job                        the next job, as JSON
-    ///   kelve job --for 12               the next job for the work handed over as 12
-    ///   kelve job --kind learn           the next job of one kind
-    ///   kelve job --job 7                job 7, if it's waiting
+    ///   kelve job --for 12               the account of the work handed over as 12, as JSON
     ///   kelve job done 7 < answer.json   hand in job 7's answer
     ///   kelve job aside 7 "why"          set job 7 aside, saying why
     #[command(verbatim_doc_comment)]
@@ -88,8 +85,7 @@ enum Command {
         /// Only the jobs for one piece of work handed over, by its number.
         #[arg(long = "for", global = true)]
         only: Option<i64>,
-        /// Only jobs of one kind: debrief, learn, research, explain, signal,
-        /// question or draw.
+        /// Only jobs of one kind: account, the one there is.
         #[arg(long)]
         kind: Option<String>,
         /// One job, by its number.
@@ -98,33 +94,10 @@ enum Command {
     },
     /// What's kept for your agent to do
     Kept,
-    /// Wait for kelve's jobs, in the session you leave doing them
-    ///
-    /// The session that runs it is kelve's jobs session. It ends when any
-    /// are waiting, saying how many and how to do them, or within 8
-    /// minutes with none, saying to run it again. Start a session of your
-    /// agent with /kelve-jobs, or tell it:
-    ///
-    ///   Do kelve's jobs as they come.
-    #[command(verbatim_doc_comment)]
-    Wait {
-        /// How long to wait for a job, in minutes.
-        #[arg(long, default_value_t = jobs::MINUTES, value_parser = clap::value_parser!(u64).range(1..=1440))]
-        minutes: u64,
-        /// The agent, as it names itself: claude-code, say.
-        #[arg(long, default_value = "agent")]
-        agent: String,
-        /// The model the agent runs on.
-        #[arg(long)]
-        model: Option<String>,
-        /// The agent's session, if it has one to give.
-        #[arg(long)]
-        session: Option<String>,
-    },
     /// What kelve has for your agent now: what its hook runs
     ///
-    /// Reads the event your agent gives it, and prints your skills as they
-    /// apply, or nothing.
+    /// Reads the event your agent gives it, keeps it in the session's log,
+    /// and prints your rules as they apply, or nothing.
     Moment {
         /// The agent whose hook this is: claude, codex, cursor, copilot,
         /// gemini, antigravity, kiro, droid, qwen, qoder or augment.
@@ -139,12 +112,12 @@ enum Command {
         #[arg(long, value_name = "SKILLS")]
         bench: Option<std::path::PathBuf>,
     },
-    /// Set kelve up: connect your agent, add its hook, and let kelve start it for checks
+    /// Set kelve up: connect your agent, add its hook, and let kelve start it for comparisons
     ///
     /// The installer runs this. It connects the agent running it, or the one
-    /// installed, adds kelve's hook so it gets your skills as it works, and
-    /// lets kelve start it for skill checks and comparisons, each run inside
-    /// its own sandbox.
+    /// installed, adds kelve's hook so it keeps a log of each session and
+    /// gives your rules as it works, and lets kelve start it for
+    /// comparisons, each run inside its own sandbox.
     ///
     ///   kelve setup
     ///   kelve setup --agent codex
@@ -154,14 +127,13 @@ enum Command {
         /// The agent to connect: claude, codex, cursor or gemini.
         #[arg(long)]
         agent: Option<String>,
-        /// Take out what setup put in: kelve's hook, the links to your
-        /// skills in each agent's skills folder, and the reasoning
+        /// Take out what setup put in: kelve's hook, and the reasoning
         /// summaries it turned on in Claude Code; and stop kelve starting
-        /// your agent for skill checks and comparisons.
+        /// your agent for comparisons.
         #[arg(long)]
         remove: bool,
     },
-    /// Give your agent your skills as it works
+    /// Keep a log of your agent's sessions, and give it your rules as it works
     ///
     /// Adds kelve's hook to your agent's settings, or takes it out, and
     /// leaves the rest of the file as it was. For claude, codex, cursor,
@@ -271,22 +243,6 @@ async fn main() -> std::process::ExitCode {
             ..
         } => jobs::aside(job, &why, &agent, model.as_deref()).await,
         Command::Kept => jobs::kept().await,
-        Command::Wait {
-            minutes,
-            agent,
-            model,
-            session,
-        } => {
-            jobs::wait(
-                minutes,
-                &jobs::Waiter {
-                    agent,
-                    model,
-                    session,
-                },
-            )
-            .await
-        }
         Command::Setup { remove: true, .. } => skills_setup::remove().await,
         Command::Setup { agent, .. } => setup::setup(agent.as_deref()).await,
         Command::Hook {
