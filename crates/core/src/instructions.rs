@@ -51,6 +51,13 @@ pub const DECISIONS: &str = "decisions";
 /// Writing the questions worth asking from a finished decision log: kelve's
 /// own model's job.
 pub const QUESTIONS_FROM_LOG: &str = "questions_from_log";
+/// Writing a stand-in's records for comparing: as many as the person's
+/// persona has, as long, for the same kind of work, without sight of
+/// theirs. kelve's own model's job.
+pub const STAND_IN: &str = "stand_in";
+/// Grouping the decisions of a comparison's runs by what they're about:
+/// kelve's own model's job.
+pub const PAIR: &str = "pair";
 
 /// Every job there are instructions for. A check's runs and its blind
 /// judge were the `compare` and `judge` jobs until kelve started them
@@ -60,7 +67,7 @@ pub const NAMES: [&str; 8] = [
 ];
 
 /// Every job only kelve's own model does: never the person's agent's.
-pub const OWN_NAMES: [&str; 2] = [DECISIONS, QUESTIONS_FROM_LOG];
+pub const OWN_NAMES: [&str; 4] = [DECISIONS, QUESTIONS_FROM_LOG, STAND_IN, PAIR];
 
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
@@ -75,6 +82,8 @@ pub fn get(name: &str) -> Option<Instructions> {
         ACCOUNT => yours(ACCOUNT, 1, account()),
         DECISIONS => kelves(DECISIONS, 1, decisions()),
         QUESTIONS_FROM_LOG => kelves(QUESTIONS_FROM_LOG, 1, questions_from_log()),
+        STAND_IN => kelves(STAND_IN, 1, stand_in()),
+        PAIR => kelves(PAIR, 1, pair()),
         _ => return None,
     })
 }
@@ -94,6 +103,8 @@ pub fn tags(name: &str) -> &'static [&'static str] {
         ACCOUNT => &["change", "said"],
         DECISIONS => &["trace", "account", "change", "record"],
         QUESTIONS_FROM_LOG => &["log", "project-file", "earlier"],
+        STAND_IN => &["work"],
+        PAIR => &["request", "decisions"],
         _ => &[],
     }
 }
@@ -313,6 +324,47 @@ Plain words; no markdown but code spans. kelve checks each question names a deci
 
 {} Never put a secret in an answer. {MATERIAL}",
         material_line(QUESTIONS_FROM_LOG)
+    )
+}
+
+/// Writing a stand-in's records for comparing, from their number, their
+/// lengths and the kinds of work, never from the person's own.
+fn stand_in() -> String {
+    format!(
+        "Write the records of a stand-in persona, to compare a person's own against. A record is one rule a person's coding agent is given about how they decide, with the reason, so the agent works more as they would. The stand-in is someone else's: sensible, specific rules a careful developer might hold for this kind of work, that are plainly not drawn from this person.
+
+You're given how many records to write, how long each one's rule and reason are, in characters, and the kinds of work the task involves. You're never given the person's records, and you mustn't guess at them.
+
+Answer with records, exactly as many as asked, in the order of the lengths given. Each has:
+- rule: one sentence, about as long as its length says: what to do, when, and the exception where there is one, said as fact about the person (`They keep state someone might share in the URL.`). Specific to the kinds of work given, naming a language's, its libraries' or its tools' own things in code spans where it helps. Never a path, a person's name, a project's name or a secret.
+- why: the reason, in a sentence about as long as its length says; empty when its length is 0.
+- situations: one to three plain sentences of when it would come up (`Adding a filter to a list page.`).
+
+Plain British English. kelve checks the count and each length, and sends an answer that fails back to you once, with what to fix.
+
+{} Never put a secret in an answer. {MATERIAL}",
+        material_line(STAND_IN)
+    )
+}
+
+/// Grouping a comparison's decisions by what they're about, the way `git
+/// range-diff` pairs commits: by likeness, not by where they fall.
+fn pair() -> String {
+    format!(
+        "Group the decisions a person's coding agent made in several runs of the same task by what they're about, so kelve can show where the runs went the same way and where they differed.
+
+You're given the task as the person asked it, and each run's decisions, under the run, each with an id (`r2d3`), its kind, what it chose, and what else was open. The runs are numbered at random: their order says nothing.
+
+Answer with groups. A group is the decisions, from any of the runs, about one thing: where some state is kept, how an error is handled, which library is used, what was tested and how. Each has:
+- about: what they're about, in a few words (`Where the filter is kept`).
+- ways: the ways the runs went on it, each the ids of the decisions that chose the same, in substance, not in wording. Two decisions that chose differently on the same thing are two ways of one group; two that chose alike are one way.
+
+Put each id in one way of one group at most. A decision about something no other run decided is a group of its own, or left out. Never group decisions only because they're of the same kind, or come at the same point.
+
+kelve checks every id and that none is in two places, and sends an answer that fails back to you once, with what to fix.
+
+{} Never put a secret in an answer. {MATERIAL}",
+        material_line(PAIR)
     )
 }
 

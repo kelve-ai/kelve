@@ -17,6 +17,7 @@
 //! | [`DRAW`] | a fresh id per ask | your agent: asks `draw`, keeps the part or character |
 //! | [`QUESTION`] | the part's question's id, payload `{question}` | `under_part`: asks `question`, keeps the draft |
 //! | [`DECISIONS`] | `v2.decisions:<debrief id>`, payload `{debrief, handover}` | `decisions`: asks the agent's `account`, then kelve's own model's `decisions` and `questions_from_log`, and keeps the log |
+//! | [`COMPARE`] | `v2.compare:<comparison id>`, payload `{comparison}`, with `run` from a run's log | `compare`: kelve's own model's `stand_in`, the runs kelve starts itself (`check_runner`), each run's `decisions`, then `pair` |
 
 use crate::pipeline;
 use crate::state::Shared;
@@ -40,6 +41,9 @@ pub const QUESTION: &str = "v2.question";
 /// Find a hand-over's decision log: the agent's account, then kelve's own
 /// model's decisions and questions.
 pub const DECISIONS: &str = "v2.decisions";
+/// Take a comparison as far as it goes: the stand-in, the runs, each run's
+/// decision log, and the pairing.
+pub const COMPARE: &str = "v2.compare";
 
 /// Queues `kind` for `key` now, with `payload`. The same kind and key queued
 /// again replaces the payload instead of adding a second job. Keys are kept

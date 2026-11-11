@@ -49,7 +49,7 @@ pub const WAIT_MS: i64 = asks::DEBRIEF_HELD_MS;
 /// and it's read a request at a time, a long request in parts.
 pub const PIECE: usize = 60_000;
 /// The most of the change given with it, in characters.
-const CHANGE: usize = 24_000;
+pub(crate) const CHANGE: usize = 24_000;
 /// The most of the change given with the account, in characters.
 const ACCOUNT_CHANGE: usize = 40_000;
 /// How many of the person's other decisions the questions are written
@@ -364,9 +364,37 @@ fn material(
     h: &Handover,
     reduced: &kelve_core::trace::Reduced,
     piece: &[core::Part],
-    (i, total): (usize, usize),
+    at: (usize, usize),
     account: Option<&Account>,
     handed: &[kelve_store::handovers::HandedFile],
+    records: &[(i64, String)],
+) -> Value {
+    piece_material(
+        &h.title,
+        &h.change,
+        reduced,
+        piece,
+        at,
+        account,
+        fit_change(handed, CHANGE),
+        changed_of(handed),
+        records,
+    )
+}
+
+/// What `decisions@1` is given for one piece of any trace, a hand-over's or
+/// a comparison's run's: the work's title, the change as shown and as it
+/// fits, with its lines to check against, and the rest as `material` says.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn piece_material(
+    title: &str,
+    shown: &str,
+    reduced: &kelve_core::trace::Reduced,
+    piece: &[core::Part],
+    (i, total): (usize, usize),
+    account: Option<&Account>,
+    (change, cut): (String, Option<String>),
+    changed: Vec<kelve_core::debrief::Changed>,
     records: &[(i64, String)],
 ) -> Value {
     let requests: Vec<Value> = piece
@@ -396,7 +424,6 @@ fn material(
         .flat_map(|p| reduced.events.get(p.from..p.to).unwrap_or_default())
         .map(|e| json!({ "n": e.n, "kind": e.kind.name(), "line": e.line }))
         .collect();
-    let (change, cut) = fit_change(handed, CHANGE);
     let records_text: Vec<String> = records
         .iter()
         .map(|(id, rule)| {
@@ -408,19 +435,24 @@ fn material(
         })
         .collect();
     json!({
-        "work": { "title": h.title },
+        "work": { "title": title },
         "piece": (total > 1).then(|| format!("This is piece {} of {total} of the trace: answer for its requests only.", i + 1)),
         "requests": requests,
         "account": account.map(|a| fence("account", &core::account_text(a))),
-        "change": fence_with("change", &[("shown", &h.change)], &change),
+        "change": fence_with("change", &[("shown", shown)], &change),
         "cut": cut,
         "records": (!records_text.is_empty()).then(|| fence("record", &records_text.join("\n"))),
         // kelve's own, to check the answer: never given to the model.
         "events": events,
-        "changed": changed_of(handed),
+        "changed": changed,
         "accountItems": account.map(|a| a.decisions.len()),
         "recordIds": records.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
     })
+}
+
+/// The events a piece's material gave, as kelve kept them beside it.
+pub(crate) fn piece_events(material: &Value) -> Vec<Numbered> {
+    events_of(material)
 }
 
 /// Whether kelve's model's answer about decisions is in the shape asked

@@ -36,6 +36,8 @@ use crate::state::Shared;
 pub const OWN: &[&str] = &[
     kelve_core::instructions::DECISIONS,
     kelve_core::instructions::QUESTIONS_FROM_LOG,
+    kelve_core::instructions::STAND_IN,
+    kelve_core::instructions::PAIR,
 ];
 
 /// How kelve names itself as the one that answered a job.

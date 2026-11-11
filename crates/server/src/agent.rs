@@ -474,7 +474,7 @@ async fn busy(app: &Shared, only: Option<i64>) -> ApiResult<bool> {
 /// What of a job's material kelve keeps for reading its answer, and never
 /// gives the agent, by kind: what a debrief's change was, and what a
 /// learning job was given and its evidence.
-const KELVES: [(&str, &str); 9] = [
+const KELVES: [(&str, &str); 11] = [
     (DEBRIEF, "changed"),
     (DEBRIEF, "given"),
     (LEARN, "given"),
@@ -484,6 +484,8 @@ const KELVES: [(&str, &str); 9] = [
     (kelve_core::instructions::DECISIONS, "accountItems"),
     (kelve_core::instructions::DECISIONS, "recordIds"),
     (kelve_core::instructions::QUESTIONS_FROM_LOG, "askable"),
+    (kelve_core::instructions::PAIR, "ids"),
+    (kelve_core::instructions::PAIR, "runs"),
 ];
 
 /// A job's material as the agent is given it: without what's kelve's own.
@@ -594,6 +596,8 @@ pub(crate) fn shape(kind: &str, material: &Value, value: &Value, tries: i64) -> 
         kelve_core::instructions::QUESTIONS_FROM_LOG => {
             crate::decisions::questions_shape(material, value)
         }
+        kelve_core::instructions::STAND_IN => crate::compare::stand_in_shape(material, value),
+        kelve_core::instructions::PAIR => crate::compare::pair_shape(material, value),
         _ => Ok(()),
     }
 }

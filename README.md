@@ -58,7 +58,7 @@ kelve's hook hands your skills to your agent at the moment they help: your gener
 
 ## Each part is checked.
 
-A part earns its place by changing what your agent does. kelve has your agent redo one of your past tasks twice, with the part and without, and compares what each did. With your yes at setup, kelve starts your agent for these runs itself, and for nothing else, each inside the agent's own sandbox, on your plan. A part that makes no difference can go; one your agent still gets wrong is reworded. Fits you does the same with all your skills against none, and you pick the one you'd rather keep, blind.
+A part earns its place by changing what your agent does. kelve has your agent redo one of your past tasks twice, with the part and without, and compares what each did. With your yes at setup, kelve starts your agent for these runs itself, and for comparing runs with and without the decisions it keeps, and for nothing else, each inside the agent's own sandbox, on your plan. A part that makes no difference can go; one your agent still gets wrong is reworded. Fits you does the same with all your skills against none, and you pick the one you'd rather keep, blind.
 
 ## A score you can show.
 

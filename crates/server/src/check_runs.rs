@@ -147,7 +147,7 @@ pub fn give_records(place: &Place, records: &[kelve_core::persona::Record]) -> R
 }
 
 /// A skill file in a project, wherever an agent might find it.
-fn is_skill_file(path: &str) -> bool {
+pub fn is_skill_file(path: &str) -> bool {
     path == "SKILL.md" || path.ends_with("/SKILL.md")
 }
 

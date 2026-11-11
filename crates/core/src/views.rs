@@ -200,6 +200,9 @@ pub enum ServerEvent {
     /// A debrief moved on: written, answered, researched, explained or sent;
     /// or a handover came in. Home and the debrief fetch again.
     Debriefs,
+    /// A comparison moved on: a run ended, its logs were read, its pairs
+    /// made, or a pick or a reveal.
+    Comparisons,
     /// Work was handed over: the kelve tab the person used last goes to it,
     /// if it was open by then. A tab opened since is for something else.
     Show {
@@ -2599,4 +2602,267 @@ pub struct LogAnswerIn {
     pub decision: i64,
     #[serde(default)]
     pub answer: String,
+}
+
+// ---------------------------------------------------------------- comparing
+
+/// The past tasks a comparison could redo, the best first, each with why
+/// (persona-loop-design.md, section 6); what starting one means; and the
+/// comparisons there are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareTasks {
+    pub tasks: Vec<CompareTask>,
+    /// Said when no task qualifies, in a full sentence. kelve never falls
+    /// back to a task it learned from.
+    pub none: Option<String>,
+    /// How many runs of the person's agent a comparison takes, and that
+    /// said plainly, before it starts.
+    pub runs: u32,
+    pub runs_said: String,
+    /// Why a comparison can't start now, in a full sentence that says what
+    /// to do: none when it can.
+    pub blocked: Option<String>,
+    /// The comparisons there are, the newest first.
+    pub comparisons: Vec<ComparisonItem>,
+}
+
+/// A past task a comparison could redo, and why it qualifies.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareTask {
+    #[ts(type = "number")]
+    pub task: i64,
+    /// What the person asked.
+    pub request: String,
+    pub at: Timestamp,
+    /// Whether it was done after the answers it tests.
+    pub later: bool,
+    /// How many of the persona's lines apply to it.
+    pub records: u32,
+    /// How big the change the person kept was.
+    pub files: u32,
+    pub lines: u32,
+    /// Why it qualifies, a sentence each.
+    pub why: Vec<String>,
+}
+
+/// A comparison, as a list shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ComparisonItem {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub request: String,
+    pub made: Timestamp,
+    pub state: ComparisonState,
+}
+
+/// The person starts a comparison of a past task.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareStartIn {
+    #[ts(type = "number")]
+    pub task: i64,
+}
+
+/// How a comparison stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ComparisonState {
+    /// kelve's model is writing the stand-in's lines.
+    Making,
+    /// The person's agent is redoing the task.
+    Running,
+    /// kelve's model is reading each run as a decision log.
+    Reading,
+    /// kelve's model is pairing the runs' decisions.
+    Pairing,
+    /// Ready for the person's picks.
+    Ready,
+    /// The person finished picking, both ways: revealed.
+    Finished,
+    /// It couldn't go on: `said` says why.
+    Failed,
+}
+
+/// How far a comparison has got, said plainly. Nothing in it says which
+/// run had what.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ComparisonProgress {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub request: String,
+    pub state: ComparisonState,
+    /// Where it's got, or why it stopped, in a full sentence.
+    pub said: String,
+    /// The runs in all, those that finished, those that didn't and won't
+    /// count, and those going now.
+    pub runs: u32,
+    pub finished: u32,
+    pub failed: u32,
+    pub running: u32,
+    /// Each run that didn't count, why, a sentence each.
+    pub failures: Vec<String>,
+}
+
+/// One comparison of the person's persona against nothing or against the
+/// stand-in: the two runs as two decision logs, Run 1 and Run 2, in an
+/// order chosen at random and kept, and their decisions paired. Until the
+/// person finishes picking, nothing in it says which run had their persona,
+/// and tokens and turns are withheld.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub against: crate::compare::Against,
+    pub request: String,
+    pub state: ComparisonState,
+    /// Why it can't be shown yet, while it runs or after it failed.
+    pub said: Option<String>,
+    /// How many runs each side's differences held across: two, or one when
+    /// a run didn't count, when what differs is an illustration.
+    pub repeats: u32,
+    pub run1: CompareRun,
+    pub run2: CompareRun,
+    /// What the runs decided, paired by what it's about, in order.
+    pub pairs: Vec<ComparePair>,
+    /// The differences the person picks at, and how many they've picked.
+    pub differences: u32,
+    pub picked: u32,
+    /// Whether they've finished picking here.
+    pub finished: bool,
+    /// Once they've finished picking both ways: which was which.
+    pub reveal: Option<CompareReveal>,
+}
+
+/// One side's run as a decision log, in the log's own shapes. Before the
+/// reveal no decision says which record it followed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareRun {
+    pub requests: Vec<LogRequest>,
+    pub calls: u32,
+    pub failed: u32,
+}
+
+/// Something the runs decided, paired: the decision on each side by its
+/// number in that side's log, none where that side made none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ComparePair {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub about: String,
+    pub state: crate::compare::PairState,
+    pub run1: Option<u32>,
+    pub run2: Option<u32>,
+    /// The person's pick, at a difference.
+    pub pick: Option<ComparePick>,
+}
+
+/// What the person picked at a difference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ComparePick {
+    Run1,
+    Run2,
+    Same,
+}
+
+/// The person picks the decision they prefer at a difference: Run 1's or
+/// Run 2's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ComparePickIn {
+    pub run: u8,
+}
+
+/// Which run had the person's persona, what they preferred from each, what
+/// each cost, and the record behind each pick.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareReveal {
+    /// The run that had their persona: 1 or 2.
+    pub persona: u8,
+    /// Of the differences they chose between, how many they preferred from
+    /// their persona's run and from the other, and how many were the same
+    /// to them.
+    pub preferred: u32,
+    pub other: u32,
+    pub same: u32,
+    /// Said plainly: which run had what, and what they preferred.
+    pub said: String,
+    /// What the stand-in is, against the stand-in.
+    pub stand_in: Option<String>,
+    pub run1: CompareCost,
+    pub run2: CompareCost,
+    pub picks: Vec<CompareRevealPick>,
+}
+
+/// What a side's runs took, on average over those that counted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareCost {
+    #[ts(type = "number | null")]
+    pub tokens: Option<i64>,
+    pub turns: Option<u32>,
+    pub runs: u32,
+}
+
+/// A pick, revealed: whether it was for the persona's run, and the record
+/// that caused the difference, when the log says the run followed one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareRevealPick {
+    #[ts(type = "number")]
+    pub pair: i64,
+    pub pick: ComparePick,
+    pub persona: bool,
+    #[ts(type = "number | null")]
+    pub record: Option<i64>,
+    pub rule: Option<String>,
+}
+
+/// The experiment so far, across finished comparisons: against nothing and
+/// against the stand-in. No pass mark: that's the person's to set.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareSummary {
+    pub comparisons: u32,
+    pub nothing: CompareShare,
+    pub stand_in: CompareShare,
+}
+
+/// Of the differing decisions the person chose between, how many they
+/// preferred from their persona's run and from the other, how many were
+/// the same to them, the share from their persona's, and in how many tasks
+/// their persona's run won the majority.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CompareShare {
+    pub tasks: u32,
+    pub preferred: u32,
+    pub other: u32,
+    pub same: u32,
+    pub share: Option<f64>,
+    pub won: u32,
 }

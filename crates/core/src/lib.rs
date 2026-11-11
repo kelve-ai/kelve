@@ -7,6 +7,7 @@
 
 pub mod character;
 pub mod code;
+pub mod compare;
 pub mod covered;
 pub mod debrief;
 pub mod decisions;
