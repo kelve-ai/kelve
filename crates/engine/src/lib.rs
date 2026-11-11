@@ -7,6 +7,7 @@ pub mod clone;
 pub mod copy;
 pub mod git;
 pub mod read;
+pub mod transcript;
 pub mod walk;
 
 /// Why something couldn't be opened.

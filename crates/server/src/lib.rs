@@ -37,6 +37,7 @@ pub mod skills_sync;
 pub mod spec;
 pub mod state;
 pub mod teach;
+pub mod trace;
 pub mod under_part;
 pub mod updates;
 pub mod v2jobs;

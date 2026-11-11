@@ -153,8 +153,9 @@ enum Command {
         /// The agent to connect: claude, codex, cursor or gemini.
         #[arg(long)]
         agent: Option<String>,
-        /// Take out what setup put in: kelve's hook and the links to your
-        /// skills in each agent's skills folder; and stop kelve starting
+        /// Take out what setup put in: kelve's hook, the links to your
+        /// skills in each agent's skills folder, and the reasoning
+        /// summaries it turned on in Claude Code; and stop kelve starting
         /// your agent for skill checks.
         #[arg(long)]
         remove: bool,

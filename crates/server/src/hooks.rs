@@ -170,6 +170,79 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
     }
 }
 
+/// The file in kelve's data folder that says kelve set reasoning
+/// summaries on in Claude Code's settings, so `kelve setup --remove` takes
+/// out only what kelve put in.
+const SUMMARIES_FILE: &str = "reasoning-summaries.json";
+
+/// Turns on Claude Code's reasoning summaries in its user settings, with
+/// the person's yes, merging into what's there; keeps that kelve did, in
+/// its data folder. What was done, in a sentence, or why it couldn't be.
+pub fn ask_for_summaries(claude: &Path, data: &Path) -> Result<String, String> {
+    use kelve_core::hook::Summaries;
+    let path = claude.join("settings.json");
+    let cant = |e: std::io::Error| {
+        format!(
+            "kelve couldn't change {}: {e}. Check you can write there, and try again.",
+            shown(&path)
+        )
+    };
+    let was = std::fs::read_to_string(&path).unwrap_or_default();
+    match kelve_core::hook::ask_for_summaries(&was)? {
+        Summaries::Set(now) => {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).map_err(cant)?;
+            }
+            std::fs::create_dir_all(data).map_err(cant)?;
+            std::fs::write(data.join(SUMMARIES_FILE), "{\"claude\": true}\n").map_err(cant)?;
+            std::fs::write(&path, now).map_err(cant)?;
+            Ok(format!(
+                "Claude Code keeps summaries of its reasoning: `showThinkingSummaries` in {}.",
+                shown(&path)
+            ))
+        }
+        Summaries::Theirs => Ok("Claude Code keeps summaries of its reasoning already.".into()),
+        Summaries::TheirsOff => Ok(format!(
+            "Your Claude Code settings turn summaries of its reasoning off, so kelve left them as they are, in {}.",
+            shown(&path)
+        )),
+    }
+}
+
+/// Whether kelve set Claude Code's reasoning summaries on.
+pub fn asked_for_summaries(data: &Path) -> bool {
+    std::fs::read_to_string(data.join(SUMMARIES_FILE))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .is_some_and(|v| v["claude"] == true)
+}
+
+/// Takes the reasoning summaries kelve set out of Claude Code's settings,
+/// and only those: a value the person had is left. What was done, in a
+/// sentence, when there was anything to do; or why it couldn't be.
+pub fn stop_asking_for_summaries(claude: &Path, data: &Path) -> Result<Option<String>, String> {
+    if !asked_for_summaries(data) {
+        return Ok(None);
+    }
+    let path = claude.join("settings.json");
+    let cant = |e: std::io::Error| {
+        format!(
+            "kelve couldn't change {}: {e}. Check you can write there, and try again.",
+            shown(&path)
+        )
+    };
+    let was = std::fs::read_to_string(&path).unwrap_or_default();
+    let now = kelve_core::hook::stop_asking_for_summaries(&was)?;
+    if now != was {
+        std::fs::write(&path, now).map_err(cant)?;
+    }
+    let _ = std::fs::remove_file(data.join(SUMMARIES_FILE));
+    Ok(Some(format!(
+        "Took `showThinkingSummaries` out of {}: Claude Code no longer keeps summaries of its reasoning for kelve.",
+        shown(&path)
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -347,5 +420,57 @@ mod tests {
         let cursor = std::fs::read_to_string(home.join(".cursor/hooks.json")).unwrap();
         assert!(cursor.contains("say done") && !cursor.contains("kelve moment"));
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn reasoning_summaries_go_in_with_a_yes_and_only_kelves_come_out() {
+        let home =
+            std::env::temp_dir().join(format!("kelve-summaries-{}", uuid::Uuid::now_v7().simple()));
+        let (claude, data) = (home.join(".claude"), home.join("data"));
+        let settings = claude.join("settings.json");
+        std::fs::create_dir_all(&claude).unwrap();
+        std::fs::write(&settings, "{\"model\": \"opus\"}").unwrap();
+        // Set: merged in, and kept that kelve did.
+        ask_for_summaries(&claude, &data).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(
+            (v["showThinkingSummaries"].clone(), v["model"].clone()),
+            (true.into(), "opus".into())
+        );
+        assert!(asked_for_summaries(&data));
+        // Removed: only what kelve put in.
+        assert!(stop_asking_for_summaries(&claude, &data).unwrap().is_some());
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert!(v.get("showThinkingSummaries").is_none());
+        assert_eq!(v["model"], "opus");
+        assert!(!asked_for_summaries(&data));
+        assert_eq!(stop_asking_for_summaries(&claude, &data).unwrap(), None);
+        // Already set by the person: theirs, and stays when kelve's are
+        // taken out.
+        let theirs = "{\"showThinkingSummaries\": true}";
+        std::fs::write(&settings, theirs).unwrap();
+        let said = ask_for_summaries(&claude, &data).unwrap();
+        assert!(said.contains("already"), "{said}");
+        assert!(!asked_for_summaries(&data));
+        assert_eq!(stop_asking_for_summaries(&claude, &data).unwrap(), None);
+        assert_eq!(std::fs::read_to_string(&settings).unwrap(), theirs);
+        // Off by the person: left off.
+        std::fs::write(&settings, "{\"showThinkingSummaries\": false}").unwrap();
+        ask_for_summaries(&claude, &data).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&settings).unwrap(),
+            "{\"showThinkingSummaries\": false}"
+        );
+        // No settings file yet: one is made.
+        std::fs::remove_file(&settings).unwrap();
+        ask_for_summaries(&claude, &data).unwrap();
+        assert!(
+            std::fs::read_to_string(&settings)
+                .unwrap()
+                .contains("showThinkingSummaries")
+        );
+        std::fs::remove_dir_all(&home).ok();
     }
 }

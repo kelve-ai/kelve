@@ -11,6 +11,8 @@
 //! (`agent_loop::deliver`), and again after it compacts its conversation. What checks of them found is told once, at the
 //! next hand-over, in the `hand_over` reply, never again here. For an agent
 //! that can't be given text at the moment (Antigravity), what's kept for it.
+//! And at every moment, the session log: what the hook saw, in order, and
+//! where the agent's transcript is (`trace`).
 
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -55,6 +57,12 @@ pub struct MomentIn {
     /// For `prompt`: what the person sent, when the agent's event says.
     #[serde(default)]
     pub prompt: Option<String>,
+    /// What the session log keeps of the event (`core::hook::step`).
+    #[serde(default)]
+    pub step: Option<kelve_core::hook::Step>,
+    /// Where the agent keeps its transcript, when its event said.
+    #[serde(default)]
+    pub transcript: Option<String>,
 }
 
 /// What kelve has for the agent at a moment: text to put before it, or
@@ -95,6 +103,12 @@ pub async fn moment(
             .as_deref()
             .is_some_and(|f| crate::check_runs::inside(&app, Path::new(f)))
     {
+        return Ok(Json(MomentOut::default()));
+    }
+    // The session log, in order (`trace`); an event kelve only logs is
+    // nothing more.
+    crate::trace::keep(&app, session, agent, &m).await;
+    if m.what == "logged" {
         return Ok(Json(MomentOut::default()));
     }
     // It handed work over in kelve: kept for its session, and nothing more.

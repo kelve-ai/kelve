@@ -280,7 +280,9 @@ impl Agent {
     /// is working from the person's prompt until it hands back, and kelve
     /// needn't guess from how lately it was heard from.
     pub fn says_when_turns_end(self) -> bool {
-        self.events().iter().any(|(event, _)| *event == "Stop")
+        // Codex's Stop is only logged (`logged_events`): kelve says nothing
+        // there yet.
+        self.own_events().iter().any(|(event, _)| *event == "Stop")
     }
 
     /// The most kelve says at one moment, in characters: what the agent's
@@ -335,9 +337,58 @@ impl Agent {
     /// The events kelve's hook runs on, each with the tools it's for, if
     /// only some: its own, and the one after compacting, where there is one.
     fn events(self) -> Vec<(&'static str, Option<&'static str>)> {
-        let mut events = self.own_events();
+        let mut events: Vec<_> = self
+            .own_events()
+            .into_iter()
+            .map(|(event, tools)| match tools {
+                Some(_) if self.logs_every_tool() && is_after_tool(event) => (event, None),
+                _ => (event, tools),
+            })
+            .collect();
+        events.extend(self.logged_events());
         events.extend(self.after_compacting());
         events
+    }
+
+    /// Whether kelve's hook runs after every tool call, for the session
+    /// log, where the agent's docs say a hook with no matcher matches every
+    /// tool: Claude Code's and Codex's (11 November 2026). kelve acts only
+    /// on the tools it did before (`acts_on`); the rest are only logged.
+    /// The other agents' hooks run on the tools kelve acts on, so their log
+    /// has only those.
+    fn logs_every_tool(self) -> bool {
+        matches!(self, Agent::Claude | Agent::Codex)
+    }
+
+    /// Events kelve's hook runs on only to log the session (`step`): the
+    /// person's message, and the agent's last message as its turn ends,
+    /// where kelve has no other event for them. From each agent's hooks
+    /// reference (11 November 2026): Codex's `Stop`
+    /// (`last_assistant_message`), Gemini CLI's `AfterAgent`
+    /// (`prompt_response`), Cursor's `beforeSubmitPrompt` (`prompt`) and
+    /// `afterAgentResponse` (`text`). kelve says nothing on them.
+    fn logged_events(self) -> Vec<(&'static str, Option<&'static str>)> {
+        match self {
+            Agent::Codex => vec![("Stop", None)],
+            Agent::Gemini => vec![("AfterAgent", None)],
+            Agent::Cursor => vec![("beforeSubmitPrompt", None), ("afterAgentResponse", None)],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether kelve acts on a tool at an event, beyond logging it: the
+    /// tools its hook ran on before it ran on every one.
+    fn acts_on(self, on: &str, tool: &str) -> bool {
+        let Some((_, Some(tools))) = self.own_events().into_iter().find(|(e, _)| *e == on) else {
+            return true;
+        };
+        if self == Agent::Codex {
+            // Codex matches `Bash`, `Edit` and `Write` to its shell and
+            // apply_patch.
+            let t = tool.to_lowercase();
+            return SHELLS.contains(&t.as_str()) || EDITS.contains(&t.as_str());
+        }
+        regex::Regex::new(&format!("^(?:{tools})$")).is_ok_and(|r| r.is_match(tool))
     }
 
     fn own_events(self) -> Vec<(&'static str, Option<&'static str>)> {
@@ -563,7 +614,7 @@ pub fn installed(agent: Agent, text: &str) -> bool {
                     let line = x.to_string();
                     (line.contains(&format!("--on {event}"))
                         || line.contains(&format!("kelve-moment.sh {event}")))
-                        && matcher.is_none_or(|m| x["matcher"] == m)
+                        && x.get("matcher").and_then(Value::as_str) == *matcher
                 })
             })
     })
@@ -708,6 +759,52 @@ pub fn disallow_runs(text: &str) -> Result<String, String> {
     Ok(write(&settings))
 }
 
+/// Claude Code's setting that has it keep summaries of its reasoning, which
+/// the API otherwise leaves out: `showThinkingSummaries`, a boolean, off by
+/// default, in any of its settings files (code.claude.com/docs/en/
+/// settings-reference, 11 November 2026). kelve sets it in the person's
+/// user settings with their yes at setup, so a hand-over's trace has the
+/// agent's reasons where it gave none in words. Codex keeps reasoning
+/// summaries by default (`model_reasoning_summary`, `auto`), and Gemini CLI
+/// its thoughts, so neither has a setting kelve changes.
+pub const THINKING_SUMMARIES: &str = "showThinkingSummaries";
+
+/// What setting reasoning summaries in Claude Code's settings came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Summaries {
+    /// kelve set it: the settings, with it on.
+    Set(String),
+    /// The person has it on already: nothing changes, and it stays theirs.
+    Theirs,
+    /// The person has it off: kelve leaves their choice as it is.
+    TheirsOff,
+}
+
+/// Claude Code's settings with reasoning summaries on, merged into what's
+/// there, never replacing it; a value the person set is theirs.
+pub fn ask_for_summaries(text: &str) -> Result<Summaries, String> {
+    let mut settings = parse(Agent::Claude, text)?;
+    match settings.get(THINKING_SUMMARIES) {
+        Some(Value::Bool(true)) => Ok(Summaries::Theirs),
+        Some(_) => Ok(Summaries::TheirsOff),
+        None => {
+            settings.insert(THINKING_SUMMARIES.into(), Value::Bool(true));
+            Ok(Summaries::Set(write(&settings)))
+        }
+    }
+}
+
+/// Claude Code's settings without the reasoning summaries kelve set, and
+/// nothing else changed; as they were when it isn't on.
+pub fn stop_asking_for_summaries(text: &str) -> Result<String, String> {
+    let mut settings = parse(Agent::Claude, text)?;
+    if settings.get(THINKING_SUMMARIES) != Some(&Value::Bool(true)) {
+        return Ok(text.to_string());
+    }
+    settings.remove(THINKING_SUMMARIES);
+    Ok(write(&settings))
+}
+
 /// A moment in the agent's work, as kelve's server takes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -723,9 +820,10 @@ pub struct Moment {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
     /// The command it ran, as a key for knowing when the same thing passes,
-    /// with secrets stripped; or the tool and the file. Never what the
-    /// command printed, or what an edit wrote: kelve's server doesn't read
-    /// them, so they don't leave the agent.
+    /// with secrets stripped; or the tool and the file. What the command
+    /// printed and what an edit wrote never go here: the session log keeps
+    /// only a clip of a tool's input and the first lines of an error
+    /// (`step`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
     /// The agent can't be given text now: keep it for its next `next`.
@@ -742,6 +840,219 @@ pub struct Moment {
     /// computer, to catch what they corrected.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
+    /// What the session log keeps of this event (`step`), when it keeps
+    /// anything.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<Step>,
+    /// Where the agent keeps its own transcript of the session, when its
+    /// event says: read at hand-over (`engine::transcript`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<String>,
+}
+
+/// What the session log keeps of one event in the agent's work: the
+/// person's message, a tool call and how it ended, the agent's last
+/// message as its turn ends, or that it compacted its conversation. Every
+/// text is clipped and has its secrets stripped. Kept on the person's
+/// computer, in order, a month (`store::session_log`); it leaves only as a
+/// job's material, to the person's own model.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    /// `prompt`, `tool`, `turn_end` or `compacted` (`trace::Kind`).
+    pub kind: String,
+    /// The tool call's id, as the agent names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// What the tool was given, as JSON, clipped (`STEP_INPUT`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+    /// `ok` or `failed`, when the event says how it ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<String>,
+    /// How much its result held, in characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<i64>,
+    /// The first lines of what a failed call said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The person's message, or the agent's last message of its turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// The most of a tool's input the log keeps, in characters.
+pub const STEP_INPUT: usize = 2_000;
+/// The most of the agent's last message the log keeps, in characters.
+pub const STEP_TEXT: usize = 4_000;
+
+/// Whether an event comes after a tool call.
+fn is_after_tool(on: &str) -> bool {
+    let lower = on.to_lowercase();
+    lower.starts_with("posttool") || lower == "aftertool"
+}
+
+/// What the session log keeps of an agent's event, if anything. Never
+/// anything but the fields named here: not Cursor's `user_email`, nor
+/// anything else the event carries.
+pub fn step(on: &str, event: &Value) -> Option<Step> {
+    let lower = on.to_lowercase();
+    let kind = |k: crate::trace::Kind| Step {
+        kind: k.name().into(),
+        ..Step::default()
+    };
+    use crate::trace::Kind;
+    if [
+        "userpromptsubmit",
+        "beforeagent",
+        "userpromptsubmitted",
+        "beforesubmitprompt",
+    ]
+    .contains(&lower.as_str())
+    {
+        return Some(Step {
+            text: prompt_of(event),
+            ..kind(Kind::Prompt)
+        });
+    }
+    if lower == "postcompact"
+        || lower == "sessionstart" && first_str(event, &["source"]).as_deref() == Some("compact")
+    {
+        return Some(kind(Kind::Compacted));
+    }
+    if ["stop", "afteragent", "afteragentresponse"].contains(&lower.as_str()) {
+        let text = first_str(
+            event,
+            &["last_assistant_message", "prompt_response", "text"],
+        )
+        .map(|t| crate::text::clip(crate::redact::redact(&t).trim(), STEP_TEXT))
+        .filter(|t| !t.is_empty());
+        return Some(Step {
+            text,
+            ..kind(Kind::TurnEnd)
+        });
+    }
+    if !is_after_tool(on) {
+        return None;
+    }
+    let (tool, input, response) = call_of(event);
+    let (failed, error) = failed_call(&lower, event, &input, &response);
+    let error = failed
+        .then(|| {
+            error.or_else(|| {
+                ["stderr", "error", "output", "stdout", "llmContent"]
+                    .iter()
+                    .filter_map(|k| response.get(*k).and_then(Value::as_str))
+                    .chain(response.as_str())
+                    .find(|t| !t.trim().is_empty())
+                    .map(str::to_string)
+            })
+        })
+        .flatten()
+        .map(|e| crate::trace::error_lines(&e))
+        .filter(|e| !e.is_empty());
+    let input = (!input.is_null()).then(|| {
+        let text = serde_json::to_string(&crate::redact::redact_value(&input)).unwrap_or_default();
+        crate::text::clip(&crate::redact::redact(&text), STEP_INPUT)
+    });
+    let call = first_str(event, &["tool_use_id", "toolUseId", "tool_call_id"])
+        .or_else(|| event.get("toolCall").and_then(|c| first_str(c, &["id"])));
+    Some(Step {
+        call,
+        tool: (!tool.is_empty()).then_some(tool),
+        input,
+        ended: Some(if failed { "failed" } else { "ok" }.into()),
+        size: size_of(&response),
+        error,
+        ..kind(Kind::Tool)
+    })
+}
+
+/// How much a tool's result held, in characters: its text where it has
+/// text, else all of it as JSON; None when the event has none.
+fn size_of(response: &Value) -> Option<i64> {
+    let count = |s: &str| i64::try_from(s.chars().count()).unwrap_or(i64::MAX);
+    match response {
+        Value::Null => None,
+        Value::String(s) => Some(count(s)),
+        other => {
+            let texts: Vec<&str> = ["stdout", "stderr", "output", "content", "llmContent"]
+                .iter()
+                .filter_map(|k| other.get(*k).and_then(Value::as_str))
+                .collect();
+            Some(if texts.is_empty() {
+                count(&other.to_string())
+            } else {
+                texts.iter().map(|t| count(t)).sum()
+            })
+        }
+    }
+}
+
+/// Where the agent keeps its transcript, as its event says: an absolute
+/// path, or none.
+pub fn transcript_of(event: &Value) -> Option<String> {
+    first_str(event, &["transcript_path", "transcriptPath"])
+        .filter(|p| p.starts_with('/') || p.chars().nth(1) == Some(':'))
+}
+
+/// A tool call's name, what it was given and what came back, from each
+/// agent's after-tool event.
+fn call_of(event: &Value) -> (String, Value, Value) {
+    let call = event.get("toolCall");
+    let input = unstring(
+        ["tool_input", "toolArgs"]
+            .iter()
+            .find_map(|k| event.get(*k))
+            .or_else(|| call.and_then(|c| c.get("args")))
+            .unwrap_or(&Value::Null),
+    );
+    let tool = first_str(event, &["tool_name", "toolName"])
+        .or_else(|| call.and_then(|c| first_str(c, &["name"])))
+        .unwrap_or_default();
+    let response = unstring(
+        ["tool_response", "tool_output", "toolResult", "tool_result"]
+            .iter()
+            .find_map(|k| event.get(*k))
+            .unwrap_or(&Value::Null),
+    );
+    (tool, input, response)
+}
+
+/// Whether a tool call failed: the event says so, or an error came with
+/// it, or the command exited badly; and the error, when one came.
+fn failed_call(
+    lower: &str,
+    event: &Value,
+    input: &Value,
+    response: &Value,
+) -> (bool, Option<String>) {
+    let ran = first_str(input, &["command", "CommandLine", "command_line", "cmd"])
+        .filter(|c| !c.contains("*** Begin Patch"))
+        .map(|c| c.trim().to_string());
+    let error = first_str(event, &["error", "error_message", "tool_error"]).or_else(|| {
+        response
+            .get("error")
+            .and_then(Value::as_str)
+            .filter(|e| !e.is_empty())
+            .map(str::to_string)
+    });
+    let bad_result = response
+        .get("resultType")
+        .or_else(|| response.get("result_type"))
+        .and_then(Value::as_str)
+        .is_some_and(|r| r != "success");
+    let failed = lower.contains("failure")
+        || error.is_some()
+        || exit_code(response).is_some_and(|c| c != 0)
+        || bad_result
+        || response.get("interrupted").and_then(Value::as_bool) == Some(true)
+        || ran
+            .as_deref()
+            .is_some_and(|c| failed_behind_filter(c, response));
+    (failed, error)
 }
 
 /// The most of the person's message the hook passes on, in characters.
@@ -1140,8 +1451,30 @@ pub fn handing_over(command: &str) -> Option<Handover> {
 }
 
 /// An agent's event, as one of kelve's moments: None for one kelve has
-/// nothing for. `on` is the event, as the installed command names it.
+/// nothing for. `on` is the event, as the installed command names it. Each
+/// carries what the session log keeps of it (`step`) and where the
+/// agent's transcript is; an event kelve only logs is a moment `logged`.
 pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
+    let step = step(on, event);
+    let transcript = transcript_of(event);
+    let mut m = match kelves_moment(agent, on, event) {
+        Some(m) => m,
+        None => {
+            step.as_ref()?;
+            // Where and whose: as kelve's own moment would have them.
+            let mut m = kelves_moment(agent, "UserPromptSubmit", event)?;
+            m.what = "logged".into();
+            m.prompt = None;
+            m
+        }
+    };
+    m.step = step;
+    m.transcript = transcript;
+    Some(m)
+}
+
+/// An agent's event, as kelve acts on it: None for one it has nothing for.
+fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     let session = first_str(
         event,
         &[
@@ -1203,7 +1536,11 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         return None;
     }
     // A turn ends; but one kelve already held up goes on, never asked twice.
+    // Only where kelve says something as a turn ends: elsewhere it's logged.
     if lower == "stop" {
+        if !agent.says_when_turns_end() {
+            return None;
+        }
         if event.get("stop_hook_active").and_then(Value::as_bool) == Some(true) {
             return None;
         }
@@ -1215,17 +1552,13 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     if lower == "pretooluse" {
         return None;
     }
-    let tool = first_str(event, &["tool_name", "toolName"])
-        .or_else(|| call.and_then(|c| first_str(c, &["name"])))
-        .unwrap_or_default();
+    let (tool, _, response) = call_of(event);
+    // A tool kelve's hook runs on only to log it.
+    if agent.logs_every_tool() && !agent.acts_on(on, &tool) {
+        return None;
+    }
     let t = tool.to_lowercase();
     let t = t.rsplit("__").next().unwrap_or(&t).to_string();
-    let response = unstring(
-        ["tool_response", "tool_output", "toolResult", "tool_result"]
-            .iter()
-            .find_map(|k| event.get(*k))
-            .unwrap_or(&Value::Null),
-    );
     let file = first_str(
         &input,
         &[
@@ -1280,26 +1613,7 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         .map(|c| crate::redact::redact(&command_key(c)));
     // Failed: the event says so, or an error came with it, or the command
     // exited badly.
-    let error = first_str(event, &["error", "error_message", "tool_error"]).or_else(|| {
-        response
-            .get("error")
-            .and_then(Value::as_str)
-            .filter(|e| !e.is_empty())
-            .map(str::to_string)
-    });
-    let bad_result = response
-        .get("resultType")
-        .or_else(|| response.get("result_type"))
-        .and_then(Value::as_str)
-        .is_some_and(|r| r != "success");
-    let failed = lower.contains("failure")
-        || error.is_some()
-        || exit_code(&response).is_some_and(|c| c != 0)
-        || bad_result
-        || response.get("interrupted").and_then(Value::as_bool) == Some(true)
-        || ran
-            .as_deref()
-            .is_some_and(|c| failed_behind_filter(c, &response));
+    let (failed, _) = failed_call(&lower, event, &input, &response);
     m.hold = agent == Agent::Antigravity;
     if failed {
         m.what = "failed".into();
@@ -1515,6 +1829,18 @@ pub fn bench(
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    /// What kelve acts on at an event, as before the session log: the
+    /// moment without what the log keeps, and none for an event only
+    /// logged. The log has its own tests, below.
+    fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
+        let m = super::moment(agent, on, event)?;
+        (m.what != "logged").then_some(Moment {
+            step: None,
+            transcript: None,
+            ..m
+        })
+    }
 
     #[test]
     fn the_rule_kelve_once_added_for_its_runs_comes_out_alone() {
@@ -1895,12 +2221,8 @@ mod tests {
             v["hooks"]["PostToolUse"][0]["hooks"][0]["command"],
             "kelve moment --agent claude --on PostToolUse"
         );
-        assert!(
-            v["hooks"]["PostToolUse"][0]["matcher"]
-                .as_str()
-                .unwrap()
-                .contains("Read")
-        );
+        // Every tool, for the session log.
+        assert!(v["hooks"]["PostToolUse"][0].get("matcher").is_none());
         assert_eq!(install(Agent::Claude, &with, HOME).unwrap(), with, "once");
         let without = remove(Agent::Claude, &with).unwrap().unwrap();
         assert!(!installed(Agent::Claude, &without));
@@ -2178,15 +2500,12 @@ mod tests {
         let now: Value =
             serde_json::from_str(&install(Agent::Claude, older, HOME).unwrap()).unwrap();
         assert_eq!(now["hooks"]["PostToolUse"].as_array().unwrap().len(), 1);
-        assert!(
-            now["hooks"]["PostToolUse"][0]["matcher"]
-                .as_str()
-                .unwrap()
-                .ends_with("|mcp__kelve__hand_over|mcp__kelve__open")
-        );
-        let from_open = install(Agent::Claude, older, HOME).unwrap().replace(
-            "|mcp__kelve__hand_over|mcp__kelve__open",
-            "|mcp__kelve__open",
+        // On every tool now, for the session log: one on some tools only,
+        // as a kelve before it, is brought up to date.
+        assert!(now["hooks"]["PostToolUse"][0].get("matcher").is_none());
+        let from_open = older.replace(
+            "|NotebookEdit|Bash",
+            "|NotebookEdit|Bash|mcp__kelve__hand_over|mcp__kelve__open",
         );
         assert!(!installed(Agent::Claude, &from_open));
     }
@@ -2349,5 +2668,236 @@ mod tests {
             moment(Agent::Claude, "PostToolUse", &edit).unwrap().prompt,
             None
         );
+    }
+
+    #[test]
+    fn the_log_keeps_every_tool_call_and_kelve_acts_only_on_its_own() {
+        let key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH";
+        let grep = json!({ "session_id": "s", "cwd": "/w", "transcript_path": "/h/.claude/projects/w/s.jsonl",
+            "tool_name": "Grep", "tool_use_id": "toolu_1",
+            "tool_input": { "pattern": format!("fn main {key}"), "path": "/w" },
+            "tool_response": { "content": "a.rs:1:fn main" } });
+        let m = super::moment(Agent::Claude, "PostToolUse", &grep).unwrap();
+        assert_eq!(m.what, "logged", "kelve doesn't act on Grep");
+        assert_eq!((m.session.as_str(), m.cwd.as_str()), ("s", "/w"));
+        assert_eq!(
+            m.transcript.as_deref(),
+            Some("/h/.claude/projects/w/s.jsonl")
+        );
+        let step = m.step.unwrap();
+        assert_eq!(step.kind, "tool");
+        assert_eq!(step.call.as_deref(), Some("toolu_1"));
+        assert_eq!(step.tool.as_deref(), Some("Grep"));
+        assert_eq!(step.ended.as_deref(), Some("ok"));
+        assert_eq!(step.size, Some(14));
+        let input = step.input.unwrap();
+        assert!(input.contains("fn main [secret]"), "{input}");
+        assert!(!input.contains("abcdefghijklmnop"));
+        // A tool kelve acts on is its moment, with the step beside it.
+        let read = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Read",
+            "tool_input": { "file_path": "/w/a.rs" }, "tool_response": "x".repeat(10) });
+        let m = super::moment(Agent::Claude, "PostToolUse", &read).unwrap();
+        assert_eq!(m.what, "read");
+        assert_eq!(m.step.unwrap().size, Some(10));
+        // Codex: its MCP tools are only logged; its shell is acted on.
+        let mcp = json!({ "session_id": "c", "cwd": "/w", "tool_name": "mcp__kelve__hand_over", "tool_input": {} });
+        assert_eq!(
+            super::moment(Agent::Codex, "PostToolUse", &mcp)
+                .unwrap()
+                .what,
+            "logged"
+        );
+        let shell = json!({ "session_id": "c", "cwd": "/w", "tool_name": "Bash",
+            "tool_input": { "command": "cargo build" }, "tool_response": { "exit_code": 0, "output": "ok" } });
+        assert_eq!(
+            super::moment(Agent::Codex, "PostToolUse", &shell)
+                .unwrap()
+                .what,
+            "ran"
+        );
+        // A long input is clipped.
+        let long = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Write",
+            "tool_input": { "file_path": "/w/b.rs", "content": "x".repeat(10_000) } });
+        let step = super::moment(Agent::Claude, "PostToolUse", &long)
+            .unwrap()
+            .step
+            .unwrap();
+        assert_eq!(step.input.unwrap().chars().count(), STEP_INPUT);
+    }
+
+    #[test]
+    fn a_failed_call_keeps_the_first_lines_of_its_error() {
+        let failed = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Bash",
+            "tool_input": { "command": "cargo test" },
+            "error": "Exit code 101\nerror[E0308]: mismatched types\n --> src/a.rs:1\nl4\nl5\nl6 not kept" });
+        let s = step("PostToolUseFailure", &failed).unwrap();
+        assert_eq!(s.ended.as_deref(), Some("failed"));
+        let error = s.error.unwrap();
+        assert!(error.starts_with("Exit code 101 / error[E0308]"), "{error}");
+        assert!(!error.contains("l6"));
+        // A command that exited badly, its stderr.
+        let bad = json!({ "tool_name": "Bash", "tool_input": { "command": "make" },
+            "tool_response": { "stdout": "", "stderr": "make: *** No rule", "exit_code": 2 } });
+        let s = step("PostToolUse", &bad).unwrap();
+        assert_eq!(s.ended.as_deref(), Some("failed"));
+        assert_eq!(s.error.as_deref(), Some("make: *** No rule"));
+        // Cursor's failure event.
+        let cursor = json!({ "conversation_id": "k", "tool_name": "Shell", "tool_input": { "command": "ls" },
+            "error_message": "permission denied", "failure_type": "permission_denied" });
+        let s = step("postToolUseFailure", &cursor).unwrap();
+        assert_eq!(
+            (s.ended.as_deref(), s.error.as_deref()),
+            (Some("failed"), Some("permission denied"))
+        );
+    }
+
+    #[test]
+    fn the_log_keeps_messages_and_turn_ends_from_each_agents_own_event() {
+        let key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH";
+        let cases = [
+            (
+                Agent::Claude,
+                "Stop",
+                json!({ "session_id": "s", "cwd": "/w", "last_assistant_message": format!("Done. {key}") }),
+                "end",
+            ),
+            (
+                Agent::Codex,
+                "Stop",
+                json!({ "session_id": "s", "cwd": "/w", "last_assistant_message": "Done." }),
+                "logged",
+            ),
+            (
+                Agent::Gemini,
+                "AfterAgent",
+                json!({ "session_id": "s", "cwd": "/w", "prompt": "Go", "prompt_response": "Done." }),
+                "logged",
+            ),
+            (
+                Agent::Cursor,
+                "afterAgentResponse",
+                json!({ "conversation_id": "s", "workspace_roots": ["/w"], "text": "Done.", "user_email": "ada@example.com" }),
+                "logged",
+            ),
+        ];
+        for (agent, on, event, what) in cases {
+            let m = super::moment(agent, on, &event).unwrap();
+            assert_eq!(m.what, what, "{agent:?}");
+            assert_eq!(m.session, "s");
+            let step = m.step.unwrap();
+            assert_eq!(step.kind, "turn_end");
+            assert!(
+                step.text.as_deref().unwrap().starts_with("Done."),
+                "{agent:?}"
+            );
+            assert!(
+                !serde_json::to_string(&step)
+                    .unwrap()
+                    .contains("abcdefghijklmnop")
+            );
+            assert!(
+                !serde_json::to_string(&step).unwrap().contains("ada@"),
+                "never the email"
+            );
+        }
+        // Cursor's message, logged only: kelve says nothing there.
+        let m = super::moment(
+            Agent::Cursor,
+            "beforeSubmitPrompt",
+            &json!({ "conversation_id": "k", "workspace_roots": ["/w"], "prompt": "Fix it", "user_email": "ada@example.com" }),
+        )
+        .unwrap();
+        assert_eq!((m.what.as_str(), m.prompt.as_deref()), ("logged", None));
+        assert!(
+            !serde_json::to_string(&m)
+                .unwrap_or_default()
+                .contains("ada@")
+        );
+        let step = m.step.unwrap();
+        assert_eq!(
+            (step.kind.as_str(), step.text.as_deref()),
+            ("prompt", Some("Fix it"))
+        );
+        // Claude Code's message: kelve's own moment, logged too.
+        let m = super::moment(
+            Agent::Claude,
+            "UserPromptSubmit",
+            &json!({ "session_id": "s", "prompt": "Fix it" }),
+        )
+        .unwrap();
+        assert_eq!(
+            (m.what.as_str(), m.step.unwrap().kind.as_str()),
+            ("prompt", "prompt")
+        );
+        let m = super::moment(
+            Agent::Claude,
+            "SessionStart",
+            &json!({ "session_id": "s", "source": "compact" }),
+        )
+        .unwrap();
+        assert_eq!(m.step.unwrap().kind, "compacted");
+        // Nothing to log, nothing at all.
+        assert!(
+            super::moment(
+                Agent::Codex,
+                "SessionStart",
+                &json!({ "session_id": "s", "source": "startup" })
+            )
+            .is_none()
+        );
+        assert!(
+            super::moment(Agent::Antigravity, "PreInvocation", &json!({}))
+                .unwrap()
+                .step
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn turn_end_events_are_installed_where_documented_and_change_nothing_else() {
+        let on = |agent: Agent| agent.events();
+        assert!(on(Agent::Codex).contains(&("Stop", None)));
+        assert!(on(Agent::Codex).contains(&("PostToolUse", None)));
+        assert!(on(Agent::Gemini).contains(&("AfterAgent", None)));
+        assert!(on(Agent::Cursor).contains(&("afterAgentResponse", None)));
+        assert!(on(Agent::Cursor).contains(&("beforeSubmitPrompt", None)));
+        // Only Claude Code and Qoder are told anything as a turn ends.
+        assert!(Agent::Claude.says_when_turns_end() && Agent::Qoder.says_when_turns_end());
+        assert!(!Agent::Codex.says_when_turns_end());
+        for agent in Agent::ALL {
+            let text = install(agent, "", HOME).unwrap();
+            assert!(installed(agent, &text), "{agent:?}");
+        }
+        // Codex's hook from before the log is brought up to date.
+        let before = r#"{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"kelve moment --agent codex --on UserPromptSubmit"}]}],"PostToolUse":[{"matcher":"Bash|Edit|Write","hooks":[{"type":"command","command":"kelve moment --agent codex --on PostToolUse"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"kelve moment --agent codex --on SessionStart"}]}]}}"#;
+        assert!(partly(Agent::Codex, before) && !installed(Agent::Codex, before));
+        assert!(transcript_of(&json!({ "transcript_path": "relative.jsonl" })).is_none());
+        assert_eq!(
+            transcript_of(&json!({ "transcriptPath": "/t/x.jsonl" })).as_deref(),
+            Some("/t/x.jsonl")
+        );
+    }
+
+    #[test]
+    fn reasoning_summaries_are_merged_in_and_a_value_the_person_set_is_theirs() {
+        let theirs = "{\n  \"model\": \"opus\",\n  \"hooks\": {}\n}\n";
+        let Summaries::Set(on) = ask_for_summaries(theirs).unwrap() else {
+            panic!("set");
+        };
+        let v: Value = serde_json::from_str(&on).unwrap();
+        assert_eq!(v[THINKING_SUMMARIES], true);
+        assert_eq!(v["model"], "opus");
+        assert_eq!(ask_for_summaries(&on).unwrap(), Summaries::Theirs);
+        assert_eq!(
+            ask_for_summaries(r#"{"showThinkingSummaries": false}"#).unwrap(),
+            Summaries::TheirsOff
+        );
+        assert!(matches!(ask_for_summaries("").unwrap(), Summaries::Set(_)));
+        assert!(ask_for_summaries("{ not json").is_err());
+        let off: Value = serde_json::from_str(&stop_asking_for_summaries(&on).unwrap()).unwrap();
+        assert!(off.get(THINKING_SUMMARIES).is_none());
+        assert_eq!(off["model"], "opus");
+        let kept = r#"{"showThinkingSummaries": false}"#;
+        assert_eq!(stop_asking_for_summaries(kept).unwrap(), kept);
     }
 }
