@@ -14,6 +14,21 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 /** What the stand-in answers each kind of job with, by its name. */
 export const ANSWERS: Record<string, unknown> = {
   explain: { explanation: 'It waits longer after each failed try, so a busy server has room to recover.' },
+  // One rule with nothing specific in it and no triggers, so kelve's guard
+  // passes it whatever the answer was.
+  expand: {
+    lines: [
+      {
+        rule: 'Ask before adding a dependency, and say what it saves.',
+        why: '',
+        example: '',
+        when: 'When your agent is about to add a dependency.',
+        group: 'When to ask',
+        triggers: { files: [] },
+        situations: ['Add a library for this', 'Pull in a package to do it', 'Use a crate for that'],
+      },
+    ],
+  },
 }
 
 /** The kind on a job's fence: `explain`, from `<material kind="explain@2">`. */

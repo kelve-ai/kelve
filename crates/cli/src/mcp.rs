@@ -363,7 +363,7 @@ fn as_they_come_property() -> Value {
 fn kind_property() -> Value {
     json!({
         "type": "string",
-        "enum": kelve_core::instructions::NAMES,
+        "enum": kelve_core::instructions::FOR_AGENTS,
         "description": "Only a job of this kind: learn, learning from what the person corrected; compare, a check's runs of a part of their skills; signal, what shows a part in code; judge, a check's blind judge; research; explain; debrief; or draw. Leave it out for the next in kelve's order.",
     })
 }
@@ -1217,7 +1217,7 @@ mod tests {
         let next = tool("next_job");
         assert_eq!(
             next["inputSchema"]["properties"]["kind"]["enum"],
-            json!(kelve_core::instructions::NAMES)
+            json!(kelve_core::instructions::FOR_AGENTS)
         );
         assert!(next["inputSchema"]["properties"]["job"].is_object());
         assert_eq!(

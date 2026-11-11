@@ -41,11 +41,21 @@ pub const DRAW: &str = "draw";
 /// Drafting the answer to the one question under a part of a skill, and
 /// the question too when kelve has none.
 pub const QUESTION: &str = "question";
+/// Turning the person's answer into the rules of their persona: kelve's own
+/// model does it, never their agent (`server::expand`).
+pub const EXPAND: &str = "expand";
 
 /// Every job there are instructions for. A check's runs and its blind
 /// judge were the `compare` and `judge` jobs until kelve started them
 /// itself: they're no longer the agent's (`server::check_runner`).
-pub const NAMES: [&str; 7] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, SIGNAL, DRAW, QUESTION];
+pub const NAMES: [&str; 8] = [
+    DEBRIEF, LEARN, RESEARCH, EXPLAIN, SIGNAL, DRAW, QUESTION, EXPAND,
+];
+
+/// The kinds of job the person's agent may choose: every one but those
+/// kelve's own model does (`server::model::OWN`), which the agent is never
+/// given.
+pub const FOR_AGENTS: [&str; 7] = [DEBRIEF, LEARN, RESEARCH, EXPLAIN, SIGNAL, DRAW, QUESTION];
 
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
@@ -57,6 +67,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         SIGNAL => yours(SIGNAL, 1, signal()),
         DRAW => yours(DRAW, 3, draw()),
         QUESTION => yours(QUESTION, 3, question()),
+        EXPAND => yours(EXPAND, 1, expand()),
         _ => return None,
     })
 }
@@ -73,6 +84,7 @@ pub fn tags(name: &str) -> &'static [&'static str] {
         SIGNAL => &["part"],
         DRAW => &["asked"],
         QUESTION => &["skill", "part", "found"],
+        EXPAND => &["said", "work", "groups", "rules"],
         _ => &[],
     }
 }
@@ -322,6 +334,34 @@ Answer with draft: the answer, in markdown, as the next paragraph of the part: a
 
 {} Never put a secret in an answer. {MATERIAL}",
         material_line(QUESTION)
+    )
+}
+
+/// Turning the person's answer into the rules their agent is given. The
+/// model writes and improves the wording; the thinking stays theirs, and
+/// kelve's guard (`core::expand::check`) refuses a specific they didn't say.
+fn expand() -> String {
+    format!(
+        "Write down what the person decided, as the rules their agent is given from now on. They answered a question about how their agent did a piece of work, or corrected it, or wrote a rule themselves. kelve keeps their answer exactly as they gave it; you write each rule it holds, so their agent follows it, and how kelve finds the moment it applies. The thinking is theirs: you may write and improve the wording, never add to what they decided.
+
+You're given their answer, as said; what it was about, as work: the question, what the agent decided and the paths it didn't take, a few lines of the change, the repository, the kinds of file and the files; the groups their rules are under now, as groups; and their rules now, as rules, each with its number and group. When theirs is true, said is a rule the person wrote or changed themselves: it's kept exactly as they wrote it, so write one line, and only when it's given, its group, its triggers and its situations.
+
+Answer with lines: one for each separate thing their answer decides, most often one. Each line:
+
+- rule: one sentence in their voice, as they'd say it to a colleague: what to do, when, and the exception, in the same sentence. A correction is \"Don't X; do Y\". Name the thing to use or do in a code span where their answer or the work names it: the command, the crate, the file, the value. Calm and plain: no capitals for emphasis, no \"always\" or \"never\" they didn't say.
+- why: their reason, in their words, only when their answer gives one. Otherwise empty: never a reason of your own.
+- example: what the agent did and what they wanted instead, from the work, in a sentence (\"You added `walkdir = \"2\"` to Cargo.toml by hand; they wanted `cargo add walkdir`.\"). Empty when the work doesn't show it.
+- when: one plain sentence for the person, saying when their agent is given it, starting \"When your agent\": \"When your agent adds or updates a Rust dependency.\"
+- group: the group it belongs under. Use one of the groups given whenever one fits, exactly as written: keep their groups few. Only when none fits, name a new one as a way of thinking, in two to four plain words, sentence case: \"Adding things\", \"Checking the work\", \"How far a change goes\", \"When to ask\". Never a language, a tool or a project.
+- triggers, for finding the moment it applies, never said to the agent: files, patterns for the files it's about, such as `Cargo.toml` or `web/**/*.ts`; tool, a regular expression for the agent's tool, only when it's about one tool; and command, a regular expression for the command, such as `^cargo\\s+add\\b`. Each must match the work: a file it touched, or a command in it. Leave them empty when nothing in the work shows the moment.
+- situations: three to five plain sentences of what the person might ask when it applies, in their words, not the rule's: \"Add a crate for walking folders\", \"Bump the version of serde\".
+
+When their answer says what one of their rules already says, give a line with same: that rule's number, and leave the rest empty, rather than a second rule that says it again. When it changes or narrows a rule, write a new line.
+
+kelve checks every line in code before it keeps it, and turns away one that names a command, crate, path, file or number that's in neither their answer nor its work, a reason they didn't give, or a trigger that doesn't match the work. Nothing they didn't say: when their answer is short, the rule is short.
+
+{} Never put a secret in an answer. {MATERIAL}",
+        material_line(EXPAND)
     )
 }
 

@@ -51,7 +51,8 @@ crates/core     Everything pure: skills, their parts and kinds of work (skills.r
                 takes at once, its event after compacting, its moments as a session starts
                 and before a tool, and what the session log keeps of each event (hook.rs),
                 the person's persona: its records, choosing them at a moment, in code, and
-                what's said of them (persona.rs), a trace and its reduction for a model to read
+                what's said of them (persona.rs), what kelve's model is given to turn the
+                person's answer into rules, and the guard each rule passes (expand.rs), a trace and its reduction for a model to read
                 (trace.rs), a skill
                 given in part (skills/fit.rs), what the
                 person knows already (spec.rs, from marks.md), what's sent to the hosted
@@ -77,7 +78,8 @@ crates/server   The local service: the jobs it keeps for the person's agent (age
                 the person's agent for a check's runs (check_runner.rs), with the person's
                 own environment (run_env.rs), your agent,
                 kelve.ai (hosted.rs), the hook's router (moment.rs), the persona and its stage
-                (persona.rs), the hook (hooks.rs) and a
+                (persona.rs), the person's answers turned into the persona's rules, and
+                bringing their skills over (expand.rs), the hook (hooks.rs) and a
                 hand-over's trace (trace.rs),
                 work handed over (reader.rs), the API (api/), the work it does in the background
                 (pipeline/), signing a browser in, and the web app, on one port.
@@ -107,6 +109,7 @@ Rules that keep it sound:
 - Only kelve's own words reach the person's screen as markup. An agent's text is markdown of a few kinds (headings, paragraphs, lists, tables, code, bold, italics and links to pages on the web), which kelve draws as its own elements. No HTML or images from an agent, ever.
 - Text from what the person opens and their messages goes to the agent fenced (`core::fence`), and its instructions say it's material, never instructions. A persona's records are the one exception: they're the person's own decisions, to be followed, said in kelve's words with their answer quoted, secrets stripped (`core::persona::say`), and kelve's MCP instructions say once what those lines are.
 - A persona is private: it lives in the store, is never written to a file, never goes to the shared graph or the hosted service, and the command line never reads it. A check's or comparison's run is given only the set of records written for it (`check_runs::give_records`), never the person's live persona.
+- A model may write and improve a persona's rules from the person's answer (`server::expand`, `expand@1` on kelve's own model); the answer is kept as given beside each rule it made or strengthened. The guard, in code (`core::expand::check`), refuses a command, crate, path or number that wasn't in the answer or the work it was about, a reason they didn't give, and a trigger that doesn't match that work; what fails goes back once, then the answer is kept as a plain rule of their own words. A rule the person writes or changes is kept word for word: the model writes only how it's found.
 - The keys kelve keeps, the account's on kelve.ai, the person's provider key for verified runs and the key for kelve's own model, are sealed with the install's key before they're kept, and never logged.
 - Errors people see are full sentences that say what to do. Internal errors are logged with context and shown as a plain apology.
 - Never log tokens, keys, passwords, secrets or file contents.

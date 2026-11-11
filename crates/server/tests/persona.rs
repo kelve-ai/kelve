@@ -461,7 +461,7 @@ async fn the_person_reads_and_changes_their_records_and_their_agent_cant() {
     let id = ids[0];
     {
         let mut conn = k.app.db.acquire().await.unwrap();
-        kelve_store::persona::give(&mut conn, "s", id, "prompt")
+        kelve_store::persona::give(&mut conn, "s", id, "prompt", Some("/w/ledger"))
             .await
             .unwrap();
     }
@@ -485,11 +485,22 @@ async fn the_person_reads_and_changes_their_records_and_their_agent_cant() {
             Some(json!({ "rule": "  One change a commit,\n said in the message.  " })),
         )
         .await;
+    assert!(
+        new["told"]
+            .as_str()
+            .unwrap()
+            .starts_with("Updated. Your agent is told this"),
+        "{new}"
+    );
+    let new = &new["record"];
     assert_eq!(new["rule"], "One change a commit, said in the message.");
     assert_eq!(new["said"], "one change a commit", "their words kept");
+    assert_eq!(new["whose"], "person");
     let new_id = new["id"].as_i64().unwrap();
     let page = k.json("GET", "/api/persona", None).await;
+    // The pipeline hasn't run: the new words wait for kelve's model.
     assert_eq!(page["records"].as_array().unwrap().len(), 2);
+    assert_eq!(page["records"][0]["expansion"], "waiting");
     assert_eq!(page["records"][1]["state"]["kind"], "superseded");
     assert_eq!(page["records"][1]["state"]["by"], new_id);
     let (status, said, _) = k

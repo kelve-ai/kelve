@@ -3,7 +3,9 @@
 //! words of what the person asks (SQLite's FTS5). Private: nothing here
 //! leaves the person's computer.
 
-use kelve_core::persona::{Given, Kind, Origin, Record, Scope, State, Used};
+use kelve_core::persona::{
+    Expansion, Given, Kind, Origin, Record, Scope, State, Triggers, Used, Whose,
+};
 
 use crate::{Conn, Result, now};
 
@@ -38,13 +40,19 @@ struct Row {
     said_again: i64,
     last_sent: Option<i64>,
     made: i64,
+    group: String,
+    given_when: String,
+    whose: String,
+    expansion: String,
+    decision: Option<i64>,
 }
 
 /// A record's columns, as `Row` reads them.
 macro_rules! columns {
     () => {
         "id, persona, said, about, rule, why, example, scope, triggers, situations,
-         state, superseded_by, state_at, handover, sent, said_again, last_sent, made"
+         state, superseded_by, state_at, handover, sent, said_again, last_sent, made,
+         \"group\", given_when, whose, expansion, decision"
     };
 }
 
@@ -80,8 +88,13 @@ impl Row {
                 },
                 origin: Origin {
                     handover: self.handover,
+                    decision: self.decision,
                     at: self.made,
                 },
+                group: self.group,
+                when: self.given_when,
+                whose: Whose::parse(&self.whose),
+                expansion: Expansion::parse(&self.expansion),
             },
         )
     }
@@ -138,10 +151,11 @@ pub async fn turn(conn: &mut Conn, persona: i64, on: bool) -> Result<()> {
 /// Keeps a record in a persona, active: its id.
 pub async fn keep(conn: &mut Conn, persona: i64, r: &Record) -> Result<i64> {
     Ok(sqlx::query_scalar(
-        "insert into persona_records
-           (persona, said, about, rule, why, example, scope, triggers, situations, handover, made)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         returning id",
+        r#"insert into persona_records
+           (persona, said, about, rule, why, example, scope, triggers, situations, handover, made,
+            "group", given_when, whose, expansion, decision)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         returning id"#,
     )
     .bind(persona)
     .bind(&r.said)
@@ -154,6 +168,11 @@ pub async fn keep(conn: &mut Conn, persona: i64, r: &Record) -> Result<i64> {
     .bind(json(&r.situations))
     .bind(r.origin.handover)
     .bind(now())
+    .bind(&r.group)
+    .bind(&r.when)
+    .bind(r.whose.name())
+    .bind(r.expansion.name())
+    .bind(r.origin.decision)
     .fetch_one(&mut *conn)
     .await?)
 }
@@ -240,17 +259,26 @@ pub async fn search(conn: &mut Conn, text: &str) -> Result<Vec<i64>> {
     .await?)
 }
 
-/// Keeps that a session was given a record at a moment, and counts it as
-/// sent.
-pub async fn give(conn: &mut Conn, session: &str, record: i64, moment: &str) -> Result<()> {
+/// Keeps that a session was given a record at a moment, in the repository
+/// at `root` when it was in one, and counts it as sent.
+pub async fn give(
+    conn: &mut Conn,
+    session: &str,
+    record: i64,
+    moment: &str,
+    root: Option<&str>,
+) -> Result<()> {
     let at = now();
-    sqlx::query("insert into persona_given (session, record, moment, at) values (?, ?, ?, ?)")
-        .bind(session)
-        .bind(record)
-        .bind(moment)
-        .bind(at)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "insert into persona_given (session, record, moment, at, root) values (?, ?, ?, ?, ?)",
+    )
+    .bind(session)
+    .bind(record)
+    .bind(moment)
+    .bind(at)
+    .bind(root.filter(|r| !r.is_empty()))
+    .execute(&mut *conn)
+    .await?;
     sqlx::query("update persona_records set sent = sent + 1, last_sent = ? where id = ?")
         .bind(at)
         .bind(record)
@@ -329,8 +357,10 @@ pub async fn retire(conn: &mut Conn, record: i64) -> Result<bool> {
 }
 
 /// The person's rewording of an active record: a new record with their
-/// rule, the old one superseded by it, kept as it was. The new one's id,
-/// or None when the record isn't active.
+/// rule, in their words, the old one superseded by it, kept as it was. The
+/// new one rests on what the old one did, and is found as the old one was
+/// until kelve's model writes how it's found again (`waiting`). The new
+/// one's id, or None when the record isn't active.
 pub async fn reword(conn: &mut Conn, record: i64, rule: &str) -> Result<Option<i64>> {
     let Some((persona, mut r)) = one(conn, record).await? else {
         return Ok(None);
@@ -339,7 +369,14 @@ pub async fn reword(conn: &mut Conn, record: i64, rule: &str) -> Result<Option<i
         return Ok(None);
     }
     r.rule = rule.to_string();
+    r.whose = Whose::Person;
+    r.expansion = Expansion::Waiting;
     let new = keep(conn, persona, &r).await?;
+    sqlx::query("insert or ignore into persona_rests (record, input) select ?, input from persona_rests where record = ?")
+        .bind(new)
+        .bind(record)
+        .execute(&mut *conn)
+        .await?;
     sqlx::query(
         "update persona_records set state = 'superseded', superseded_by = ?, state_at = ? where id = ?",
     )
@@ -359,6 +396,272 @@ pub async fn set_scope(conn: &mut Conn, record: i64, scope: &Scope) -> Result<bo
         .execute(&mut *conn)
         .await?;
     Ok(done.rows_affected() == 1)
+}
+
+// ---------------------------------------------------------------- personas
+
+/// The persona records are kept in now: the person's own that's on, else
+/// their work persona, made the first time.
+pub async fn current(conn: &mut Conn) -> Result<i64> {
+    let on: Option<i64> = sqlx::query_scalar(
+        r#"select id from personas where "on" = 1 and kind != 'placebo' order by id limit 1"#,
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    match on {
+        Some(id) => Ok(id),
+        None => work(conn).await,
+    }
+}
+
+/// Turns one of the person's personas on, and their others off: one is on
+/// at a time. A placebo is never theirs to turn on. Whether it was there.
+pub async fn only_on(conn: &mut Conn, persona: i64) -> Result<bool> {
+    let done = sqlx::query(
+        r#"update personas set "on" = (id = ?1) where kind != 'placebo'
+            and exists (select 1 from personas where id = ?1 and kind != 'placebo')"#,
+    )
+    .bind(persona)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// Renames a persona. Whether it was there.
+pub async fn rename(conn: &mut Conn, persona: i64, name: &str) -> Result<bool> {
+    let done = sqlx::query("update personas set name = ? where id = ? and kind != 'placebo'")
+        .bind(name)
+        .bind(persona)
+        .execute(&mut *conn)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// The repositories a persona's records were given in, the latest first.
+pub async fn given_where(conn: &mut Conn, persona: i64) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "select g.root from persona_given g join persona_records r on r.id = g.record
+          where r.persona = ? and g.root is not null
+          group by g.root order by max(g.at) desc",
+    )
+    .bind(persona)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// The repository the person's agent was last given a record in.
+pub async fn last_root(conn: &mut Conn) -> Result<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "select root from persona_given where root is not null order by at desc limit 1",
+    )
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// How many active records a persona has.
+pub async fn active_count(conn: &mut Conn, persona: i64) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "select count(*) from persona_records where persona = ? and state = 'active'",
+    )
+    .bind(persona)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// The groups a persona's active records are under, the most used first.
+pub async fn groups(conn: &mut Conn, persona: i64) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        r#"select "group" from persona_records
+            where persona = ? and state = 'active' and "group" != ''
+            group by "group" order by count(*) desc, min(id)"#,
+    )
+    .bind(persona)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// A persona's active records, the newest first.
+pub async fn active_in(conn: &mut Conn, persona: i64) -> Result<Vec<Record>> {
+    let rows: Vec<Row> = sqlx::query_as(concat!(
+        "select ",
+        columns!(),
+        " from persona_records where persona = ? and state = 'active' order by id desc"
+    ))
+    .bind(persona)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| r.record().1).collect())
+}
+
+/// Writes how an active record is found and grouped again, from kelve's
+/// model, its rule and reason untouched. Whether it was still active.
+pub async fn found(
+    conn: &mut Conn,
+    record: i64,
+    when: &str,
+    group: &str,
+    triggers: &Triggers,
+    situations: &[String],
+) -> Result<bool> {
+    let done = sqlx::query(
+        r#"update persona_records set given_when = ?, "group" = ?, triggers = ?, situations = ?,
+                expansion = 'done'
+          where id = ? and state = 'active'"#,
+    )
+    .bind(when)
+    .bind(group)
+    .bind(json(triggers))
+    .bind(json(&situations))
+    .bind(record)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Marks how far kelve's model has got with a record.
+pub async fn expansion(conn: &mut Conn, record: i64, e: Expansion) -> Result<()> {
+    sqlx::query("update persona_records set expansion = ? where id = ?")
+        .bind(e.name())
+        .bind(record)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- inputs
+
+/// One of the person's answers, corrections or own lines, as kept.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Input {
+    pub id: i64,
+    pub persona: i64,
+    pub said: String,
+    /// What it was about, as JSON (`core::expand::Work`).
+    pub work: String,
+    pub handover: Option<i64>,
+    pub decision: Option<i64>,
+    /// The rule the person wrote or changed, when it's one.
+    pub rule: Option<i64>,
+    /// `waiting`, `kept` or `plain`.
+    pub state: String,
+    pub brought: Option<String>,
+    pub made: i64,
+    pub done: Option<i64>,
+}
+
+const INPUT: &str = "id, persona, said, work, handover, decision, rule, state, brought, made, done";
+
+/// An input to keep.
+#[derive(Debug, Clone, Default)]
+pub struct NewInput<'a> {
+    pub persona: i64,
+    pub said: &'a str,
+    pub work: &'a str,
+    pub handover: Option<i64>,
+    pub decision: Option<i64>,
+    pub rule: Option<i64>,
+    pub brought: Option<&'a str>,
+}
+
+/// Keeps an input, waiting for kelve's model: its id, or None when what it
+/// was brought from was brought already.
+pub async fn input(conn: &mut Conn, i: &NewInput<'_>) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar(
+        "insert into persona_inputs (persona, said, work, handover, decision, rule, brought, made)
+         values (?, ?, ?, ?, ?, ?, ?, ?)
+         on conflict (brought) do nothing
+         returning id",
+    )
+    .bind(i.persona)
+    .bind(i.said)
+    .bind(i.work)
+    .bind(i.handover)
+    .bind(i.decision)
+    .bind(i.rule)
+    .bind(i.brought)
+    .bind(now())
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// One input.
+pub async fn get_input(conn: &mut Conn, id: i64) -> Result<Option<Input>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select {INPUT} from persona_inputs where id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// Says what came of an input: `kept` or `plain`.
+pub async fn input_done(conn: &mut Conn, id: i64, state: &str) -> Result<()> {
+    sqlx::query("update persona_inputs set state = ?, done = ? where id = ?")
+        .bind(state)
+        .bind(now())
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Keeps that a record rests on an input.
+pub async fn rest(conn: &mut Conn, record: i64, input: i64) -> Result<()> {
+    sqlx::query("insert or ignore into persona_rests (record, input) values (?, ?)")
+        .bind(record)
+        .bind(input)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The inputs a record rests on, the first first.
+pub async fn inputs_of(conn: &mut Conn, record: i64) -> Result<Vec<Input>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select {INPUT} from persona_inputs
+          where id in (select input from persona_rests where record = ?) order by id"
+    )))
+    .bind(record)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// A persona's answers still waiting for kelve's model, that aren't a
+/// rule of the person's being found again.
+pub async fn inputs_waiting(conn: &mut Conn, persona: i64) -> Result<Vec<Input>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select {INPUT} from persona_inputs
+          where persona = ? and state = 'waiting' and rule is null order by id"
+    )))
+    .bind(persona)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Whether something was brought over already.
+pub async fn brought(conn: &mut Conn, what: &str) -> Result<bool> {
+    Ok(
+        sqlx::query_scalar("select exists (select 1 from persona_inputs where brought = ?)")
+            .bind(what)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// What the agent decided, and the work handed over, that the person's
+/// answer under this part's heading was about, when their answer to a
+/// debrief's question became the part (`notebook`).
+pub async fn decided_of_part(
+    conn: &mut Conn,
+    heading: &str,
+) -> Result<Option<(String, Option<i64>)>> {
+    Ok(sqlx::query_as(
+        "select n.title, d.handover from notebook n join debriefs d on d.id = n.debrief
+          where n.heading = ? and n.title != '' order by n.updated_at desc limit 1",
+    )
+    .bind(heading)
+    .fetch_optional(&mut *conn)
+    .await?)
 }
 
 #[cfg(test)]
@@ -472,8 +775,10 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         let work = work(&mut conn).await.unwrap();
         let a = keep(&mut conn, work, &record("A.", "a")).await.unwrap();
-        give(&mut conn, "s", a, "start").await.unwrap();
-        give(&mut conn, "s", a, "prompt").await.unwrap();
+        give(&mut conn, "s", a, "start", Some("/w/ledger"))
+            .await
+            .unwrap();
+        give(&mut conn, "s", a, "prompt", None).await.unwrap();
         assert_eq!(
             given(&mut conn, "s").await.unwrap(),
             [

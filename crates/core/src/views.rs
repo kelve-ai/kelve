@@ -200,6 +200,9 @@ pub enum ServerEvent {
     /// A debrief moved on: written, answered, researched, explained or sent;
     /// or a handover came in. Home and the debrief fetch again.
     Debriefs,
+    /// The person's persona changed: a rule kept, written down by kelve's
+    /// model, changed or retired.
+    Persona,
     /// Work was handed over: the kelve tab the person used last goes to it,
     /// if it was open by then. A tab opened since is for something else.
     Show {
@@ -2344,6 +2347,9 @@ pub struct PersonaView {
     /// Whether the hook gives it: then it gives records, not skills.
     pub on: bool,
     pub records: Vec<PersonaRecordView>,
+    /// The person's answers kelve's model hasn't written down yet: kept,
+    /// and given as rules once it has.
+    pub waiting: Vec<PersonaInputView>,
 }
 
 /// One record, with where it came from and how it's been used.
@@ -2374,6 +2380,156 @@ pub struct PersonaRecordView {
     #[ts(type = "number")]
     pub said_again: i64,
     pub last_sent: Option<Timestamp>,
+    /// The group kelve put it under, named as a way of thinking; empty
+    /// until it's grouped.
+    pub group: String,
+    /// When the agent is given it, as a plain sentence; empty until kelve
+    /// has worked it out.
+    pub when: String,
+    /// Whose words the rule is.
+    pub whose: crate::persona::Whose,
+    pub expansion: crate::persona::Expansion,
+    /// The decision in the log it came from, by its number there.
+    #[ts(type = "number | null")]
+    pub decision: Option<i64>,
+    /// The answers and corrections it rests on: those that made it,
+    /// strengthened it, or changed its words, the first first.
+    pub inputs: Vec<PersonaInputView>,
+}
+
+/// One of the person's answers, corrections or own rules, as they gave it,
+/// with what it was about and where it came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaInputView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub said: String,
+    /// The question it answered, when there was one.
+    pub question: String,
+    /// What the agent decided, when it was about a decision.
+    pub did: String,
+    #[ts(type = "number | null")]
+    pub handover: Option<i64>,
+    #[ts(type = "number | null")]
+    pub decision: Option<i64>,
+    pub made: Timestamp,
+}
+
+/// A rule the person writes themselves, in their own words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaRuleIn {
+    pub rule: String,
+}
+
+/// A rule the person changed or added, and what their agent is now told
+/// of it, and when, in a sentence.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaEditedView {
+    pub record: PersonaRecordView,
+    pub told: String,
+}
+
+/// Trying a moment: a situation the person might ask about, a file the
+/// agent might use, or a command it might run, in a repository (the one
+/// the agent was last given rules in, when none is named).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaTryIn {
+    #[serde(default)]
+    pub situation: Option<String>,
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub command: Option<String>,
+    #[serde(default)]
+    pub root: Option<String>,
+}
+
+/// When a rule would be given, trying a moment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PersonaMoment {
+    /// At the start of the session, one line each.
+    Start,
+    /// At the person's message.
+    Message,
+    /// Before the tool, with its example.
+    Tool,
+}
+
+/// One rule that would be given, and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaTriedView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub rule: String,
+    pub at: PersonaMoment,
+}
+
+/// What trying a moment found: the rules that would be given, the start's
+/// first, and how much of the start's room their lines take, in characters.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaTryView {
+    pub root: String,
+    pub lines: Vec<PersonaTriedView>,
+    pub room_used: u32,
+    pub room: u32,
+}
+
+/// One of the person's personas, with how many rules it has and the
+/// repositories it has been given in, the latest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaSummaryView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub name: String,
+    pub kind: crate::persona::Kind,
+    pub on: bool,
+    #[ts(type = "number")]
+    pub rules: i64,
+    pub given_in: Vec<String>,
+}
+
+/// The person's personas. One is on at a time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonasView {
+    pub personas: Vec<PersonaSummaryView>,
+}
+
+/// A persona's name, to make one or rename one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaNameIn {
+    pub name: String,
+}
+
+/// What bringing the person's existing answers over took: how many, and how
+/// many were brought before.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaBroughtView {
+    #[ts(type = "number")]
+    pub took: i64,
+    #[ts(type = "number")]
+    pub already: i64,
 }
 
 /// The person's rewording of a record's rule.

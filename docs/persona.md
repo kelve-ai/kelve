@@ -1,6 +1,6 @@
 # The persona: how it's stored and given
 
-A persona is what kelve keeps of the person's answers: one record for each decision they made, given to their agent through kelve's hook at the moments it applies. It replaces skills as what the agent is given: while a persona of theirs is on and has an active record, the hook gives records and no longer gives skills. Skills stay stored and untouched, and everything else the hook does carries on: catching corrections, the reminder to hand work over, and the session log. With no persona on, the hook behaves as it did before.
+A persona is what kelve keeps of the person's answers: a short list of rules of how they think, each resting on the answers and corrections that made it, given to their agent through kelve's hook at the moments it applies. In the code a rule is a record. It replaces skills as what the agent is given: while a persona of theirs is on and has an active record, the hook gives records and no longer gives skills. Skills stay stored and untouched, and everything else the hook does carries on: catching corrections, the reminder to hand work over, and the session log. With no persona on, the hook behaves as it did before.
 
 A persona is private. It lives in kelve's store, is never written to a file, and never goes to the shared graph or the hosted service. The command line never reads it.
 
@@ -18,12 +18,41 @@ A record (`core::persona::Record`) has two kinds of part: what's said to the age
 | `scope` | Everywhere, one repository, or a kind of file. Starts where the answer was given | Finding it, first |
 | `triggers` | File patterns, a tool pattern and a command pattern | Finding it at a tool |
 | `situations` | Plain sentences of when it would come up | Finding it in what the person asks |
+| `when` | When the agent is given it, in a plain sentence: "When your agent adds or updates a Rust dependency" | Telling the person, never the agent |
+| `group` | The heading kelve put it under, named as a way of thinking ("Adding things", "When to ask"). The person never files it | Showing the rules together |
+| `whose` | The person's words, as they wrote or changed it, or kelve's wording of their answer | Showing whose it is |
+| `expansion` | Written by kelve's model, waiting for it, or kept plain, in the person's words | Showing how far it's got |
 | `state` | Active, superseded by another record, or retired. Never overwritten | Only active records are given |
 | `used` | Times sent, times the person had to say it again, when last sent | Showing which records aren't working |
 
-The store has `personas` (a name, a kind, `work`, `fun` or `placebo`, and whether it's on), `persona_records`, an FTS5 table over each record's rule, situations and reason (`persona_text`), and `persona_given`, what each session was given and when (`crates/store/migrations/0102_persona.sql`, `store::persona`). One `work` persona is made, on, the first time a record is kept. A placebo is never given in the person's own sessions. Rewording a record makes a new one and marks the old one superseded by it.
+The store has `personas` (a name, a kind, `work`, `fun` or `placebo`, and whether it's on), `persona_records`, an FTS5 table over each record's rule, situations and reason (`persona_text`), `persona_given`, what each session was given, when, and in which repository, `persona_inputs`, each answer, correction or rule of the person's as they gave it, with what it was about, and `persona_rests`, which inputs each rule rests on (`crates/store/migrations/0102_persona.sql`, `0105_answers_kept.sql`, `store::persona`). One `work` persona is made, on, the first time a record is kept; the person can make others, and one is on at a time. A placebo is never given in the person's own sessions. Rewording a record makes a new one and marks the old one superseded by it; the new one rests on what the old one did.
 
-Other parts of kelve keep records with `server::persona::keep` and read the ones that could apply to a folder with `server::persona::active`. The person reads their records, with where each came from and how it's been used, and rewords, retires, widens or narrows one, through `/api/persona` (signed in on this browser only).
+The person's answers come in through `server::expand::take` (below). Other parts of kelve read the rules that could apply to a folder with `server::persona::active`.
+
+## From an answer to rules
+
+`server::expand::take(app, AnswerIn)` takes an answer as the person gave it, with what it was about: the question, if there was one; the decision in the log, with what the agent decided and the paths it didn't take; the work handed over; the repository; the files; and a few lines of the change. It keeps the answer at once, in the persona that's on, and keeps an `expand@1` job for kelve's own model (`server::model::OWN`, `core::instructions`). With no key for kelve's model, the answer waits, kept, and the page shows it as waiting.
+
+The model is given the answer and its work, fenced, the groups the persona has, and its rules. It answers with one or more lines, each a rule in one sentence in the person's voice (what to do, when, and the exception; "Don't X; do Y" for a correction), their reason only if they gave one, an example from the work, when it's given, its group (an existing one where one fits, so groups stay few), its triggers, and three to five situations. Or it says the answer says the same as one of their rules, by its number, and the answer is added to what that rule rests on.
+
+kelve's guard checks every line in code before it's kept (`core::expand::check`): no command, crate, path, file name, flag or number in a rule, its reason or its example that's in neither the answer nor its work; no reason the person didn't give; every trigger parses and matches the work (a file it touched, a command in it, a tool it used); a rule it says is the same is one of the persona's, active. What fails goes back to the model once, with why. If what comes back fails too, the answer is kept as a plain rule made only of the person's words, given at the start of each session where it was said and when what they ask matches it, so nothing they said is lost.
+
+Each rule starts narrow: where the answer was given, its repository, or everywhere for an answer from no repository. Only the person widens it.
+
+## Editing the rules
+
+Through `/api/persona`, signed in on this browser only, never the agent:
+
+| Route | What it does |
+|---|---|
+| `GET /persona?persona=` | A persona, the one that's on unless named: its rules, every state, the newest first, each with whose words, its group, when it's given, the decision and hand-over it came from, the inputs it rests on, how often it was sent and said again; and the answers still waiting for kelve's model |
+| `POST /persona/records/{id}/reword` | Changes a rule's words: the new words are the person's, given at once, found as before while kelve's model writes how they're found again (`expand@1`, with the rule kept exactly as written). Says what the agent is now told, and when |
+| `POST /persona/rules` | Adds a rule in the person's words, everywhere, given at once; kelve's model writes when else to give it and its group |
+| `POST /persona/records/{id}/retire` | Removes a rule: kept, never given again |
+| `POST /persona/records/{id}/scope` | Widens or narrows where a rule applies |
+| `POST /persona/try` | Trying a moment: a situation, a file or a command, in a repository. The rules that would be given and at which moment, chosen by the stage's own code (`core::persona::stage`), and how much of the start's room their lines take. It keeps nothing and counts nothing |
+| `GET`, `POST /persona/personas`; `POST /persona/personas/{id}/rename`, `/on` | The person's personas, each with its rules and the repositories it was given in; making one, renaming one, and saying which is on |
+| `POST /persona/bring` | Brings the person's existing answers over: each part of their skills, their own words, goes through `take` once, with the decision it answered where kelve knows it. Says how many it took, and how many were brought before |
 
 ## Choosing, in code
 

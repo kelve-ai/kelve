@@ -216,9 +216,11 @@ const TEXT_SEARCH: [&str; 5] = [
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 46] = [
+const EVERYTHING: [&str; 48] = [
     // The persona's text search empties with its records.
     "persona_given",
+    "persona_rests",
+    "persona_inputs",
     "persona_records",
     "personas",
     "session_events",

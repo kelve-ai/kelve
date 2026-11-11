@@ -16,6 +16,7 @@
 //! | [`CHECK`] | `part:<part>:<batch>`, `signal:<part>`, or the check's id | skills (`skill_checks`): asks `signal`, starts the check's runs itself (`check_runner`), keeps the verdict |
 //! | [`DRAW`] | a fresh id per ask | your agent: asks `draw`, keeps the part or character |
 //! | [`QUESTION`] | the part's question's id, payload `{question}` | `under_part`: asks `question`, keeps the draft |
+//! | [`EXPAND`] | the answer's input id, payload `{input}` | `expand`: asks `expand` of kelve's own model, keeps the rules |
 
 use crate::pipeline;
 use crate::state::Shared;
@@ -36,6 +37,8 @@ pub const CHECK: &str = "v2.check";
 pub const DRAW: &str = "v2.draw";
 /// Ask the agent to draft the answer to the one question under a part.
 pub const QUESTION: &str = "v2.question";
+/// Ask kelve's own model to write the person's answer down as rules.
+pub const EXPAND: &str = "v2.expand";
 
 /// Queues `kind` for `key` now, with `payload`. The same kind and key queued
 /// again replaces the payload instead of adding a second job. Keys are kept

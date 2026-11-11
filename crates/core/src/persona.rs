@@ -56,10 +56,89 @@ pub struct Record {
     /// Where it came from.
     #[serde(default)]
     pub origin: Origin,
+    /// The group kelve put it under, named as a way of thinking ("Adding
+    /// things", "When to ask"): empty until kelve has grouped it. The
+    /// person never files it.
+    #[serde(default)]
+    pub group: String,
+    /// When the agent is given it, as a plain sentence: "When your agent
+    /// adds or updates a Rust dependency". Written for the person, never
+    /// said to the agent.
+    #[serde(default)]
+    pub when: String,
+    /// Whose words the rule is: the person's, as they wrote or changed it,
+    /// or kelve's wording of their answer.
+    #[serde(default)]
+    pub whose: Whose,
+    /// Whether kelve's model has written how it's found yet.
+    #[serde(default)]
+    pub expansion: Expansion,
 }
 
-/// What an answer was about: the question, what the agent did, and a few
-/// lines of the change.
+/// Whose words a rule is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "PersonaWhose")]
+pub enum Whose {
+    /// The person's own: written or changed by them.
+    Person,
+    /// kelve's wording of the person's answer.
+    #[default]
+    Kelve,
+}
+
+impl Whose {
+    pub fn name(self) -> &'static str {
+        match self {
+            Whose::Person => "person",
+            Whose::Kelve => "kelve",
+        }
+    }
+
+    pub fn parse(name: &str) -> Whose {
+        if name == "person" {
+            Whose::Person
+        } else {
+            Whose::Kelve
+        }
+    }
+}
+
+/// How far kelve's model has got with a rule: written (`done`), waiting
+/// for it (`waiting`: an answer, or the person's words, given meanwhile as
+/// they stand), or kept in the person's own words because what it wrote
+/// didn't pass the guard twice (`plain`, `core::expand`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "PersonaExpansion")]
+pub enum Expansion {
+    #[default]
+    Done,
+    Waiting,
+    Plain,
+}
+
+impl Expansion {
+    pub fn name(self) -> &'static str {
+        match self {
+            Expansion::Done => "done",
+            Expansion::Waiting => "waiting",
+            Expansion::Plain => "plain",
+        }
+    }
+
+    pub fn parse(name: &str) -> Expansion {
+        match name {
+            "waiting" => Expansion::Waiting,
+            "plain" => Expansion::Plain,
+            _ => Expansion::Done,
+        }
+    }
+}
+
+/// What an answer was about: the question, what the agent did and the
+/// paths it didn't take, a few lines of the change, and where: the
+/// repository and the files.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "PersonaAbout")]
@@ -70,6 +149,14 @@ pub struct About {
     pub did: String,
     #[serde(default)]
     pub change: String,
+    #[serde(default)]
+    pub not_taken: Vec<String>,
+    /// The repository's root, absolute; empty for none.
+    #[serde(default)]
+    pub root: String,
+    /// The files involved, from the root.
+    #[serde(default)]
+    pub files: Vec<String>,
 }
 
 /// Where a record applies. It starts narrow, where the answer was given,
@@ -208,6 +295,9 @@ pub struct Used {
 pub struct Origin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handover: Option<i64>,
+    /// The decision in the log it was an answer about, when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<i64>,
     #[serde(default)]
     pub at: i64,
 }

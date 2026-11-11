@@ -10,6 +10,7 @@ pub mod code;
 pub mod covered;
 pub mod debrief;
 pub mod due;
+pub mod expand;
 pub mod fence;
 pub mod first_skill;
 pub mod hook;
