@@ -236,17 +236,13 @@ async fn sweep(app: &Shared) -> Result<Then> {
     kelve_store::asks::sweep(&mut conn).await?;
     kelve_store::moments::sweep(&mut conn).await?;
     kelve_store::session_log::sweep(&mut conn).await?;
-    // What the person said to their agent is kept a week, with the evidence
-    // of it nothing rests on; what the agent handed over a month, unless a
-    // debrief or a past task is of it, and then only the handover's row and
-    // its files' names: their text and hunks go once the debrief is sent.
+    // What the person said to their agent is kept a week; what the agent
+    // handed over a month, unless a log or a past task is of it, and then
+    // only the handover's row and its files' names.
     const DAY: i64 = 24 * 60 * 60 * 1000;
     kelve_store::handovers::sweep_messages(&mut conn, kelve_store::now() - 7 * DAY).await?;
-    kelve_store::candidates::sweep_evidence(&mut conn, kelve_store::now() - 7 * DAY).await?;
     kelve_store::handovers::sweep(&mut conn, kelve_store::now() - 30 * DAY).await?;
     kelve_store::handovers::sweep_texts(&mut conn, kelve_store::now() - 30 * DAY).await?;
-    // Which skills a session had: sessions end within a day or two.
-    kelve_store::agent_loop::sweep_given(&mut conn, kelve_store::now() - 2 * DAY).await?;
     drop(conn);
     // The person's answers on decision logs, passed on to be written down
     // as rules: any left when kelve stopped, or kept with no key.

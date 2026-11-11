@@ -13,11 +13,6 @@ use serde::Deserialize;
 
 use crate::views::CheckStage;
 
-/// The most of a run's change kelve keeps, in characters.
-pub const MOST_DIFF: usize = 200_000;
-/// The longest clearer wording, in characters.
-pub const MOST_WORDING: usize = 1_200;
-
 /// A line a change added or took out, in a file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Line {
@@ -36,55 +31,6 @@ impl Line {
             text: text.split_whitespace().collect::<Vec<_>>().join(" "),
         }
     }
-}
-
-/// The lines a unified diff, as `git diff` prints it, adds and takes out,
-/// each with its file. Blank lines are left out: they say nothing about
-/// the work.
-pub fn lines_of(diff: &str) -> Vec<Line> {
-    let mut out = Vec::new();
-    let mut path = String::new();
-    let mut old = String::new();
-    for raw in diff.lines() {
-        if let Some(rest) = raw.strip_prefix("diff --git ") {
-            // `a/x b/x`: the new side, until +++ says otherwise.
-            path = rest.rsplit_once(" b/").map_or(rest, |(_, b)| b).to_string();
-            old = path.clone();
-            continue;
-        }
-        if let Some(rest) = raw.strip_prefix("--- ") {
-            old = side(rest);
-            continue;
-        }
-        if let Some(rest) = raw.strip_prefix("+++ ") {
-            let new = side(rest);
-            // A file taken out is known by its old name.
-            path = if new == "/dev/null" { old.clone() } else { new };
-            continue;
-        }
-        if raw.starts_with("@@") || raw.starts_with('\\') {
-            continue;
-        }
-        let (added, text) = match raw.as_bytes().first() {
-            Some(b'+') => (true, &raw[1..]),
-            Some(b'-') => (false, &raw[1..]),
-            _ => continue,
-        };
-        if text.trim().is_empty() {
-            continue;
-        }
-        out.push(Line::new(&path, added, text));
-    }
-    out
-}
-
-/// A side of a diff's file header, without its `a/` or `b/`.
-fn side(header: &str) -> String {
-    let name = header.split('\t').next().unwrap_or(header).trim();
-    name.strip_prefix("a/")
-        .or_else(|| name.strip_prefix("b/"))
-        .unwrap_or(name)
-        .to_string()
 }
 
 /// Which of two changes a blind judge says does what the part says.
@@ -128,17 +74,6 @@ impl Does {
     }
 }
 
-/// What a blind judge's fresh session answered, from what it wrote: its
-/// last line, in a word, or unclear when that isn't one of the five.
-pub fn judge_answer(text: &str) -> Does {
-    text.lines()
-        .rev()
-        .map(|l| l.trim_matches(|c: char| !c.is_alphanumeric()))
-        .find(|l| !l.is_empty())
-        .and_then(Does::of)
-        .unwrap_or(Does::Unclear)
-}
-
 /// What the blind judge found, both ways round: in the first order the run
 /// with the part was A, in the second it was B. Whether each run did what
 /// the part says, as (with, without), counts only when both orders agree;
@@ -148,60 +83,6 @@ pub fn judged(with_first: Does, with_second: Does) -> (Option<bool>, Option<bool
         (Some((w1, wo1)), Some((wo2, w2))) if w1 == w2 && wo1 == wo2 => (Some(w1), Some(wo1)),
         _ => (None, None),
     }
-}
-
-/// A change as text, as `git diff` would print it, from the lines a run's
-/// files gained and lost: what a judge reads.
-pub fn diff_text(files: &[(String, Vec<(bool, String)>)]) -> String {
-    let mut out = String::new();
-    for (path, lines) in files {
-        out.push_str(&format!(
-            "diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
-        ));
-        for (added, text) in lines {
-            out.push(if *added { '+' } else { '-' });
-            out.push_str(text);
-            out.push('\n');
-        }
-    }
-    out
-}
-
-/// What's wrong with a clearer wording for a part, if anything.
-pub fn wording_problem(wording: &str) -> Result<(), String> {
-    let wording = wording.trim();
-    if wording.chars().count() > MOST_WORDING {
-        return Err(format!(
-            "The wording is longer than {MOST_WORDING} characters. Say the rule in its heading, and why in a sentence or two."
-        ));
-    }
-    let Some((heading, body)) = split_part(wording) else {
-        return Err("The wording must start with a `###` heading that is the rule itself.".into());
-    };
-    if heading.is_empty() {
-        return Err(
-            "The wording's `###` heading is empty. Write the rule itself, in a few words.".into(),
-        );
-    }
-    if crate::md::lines(body)
-        .iter()
-        .any(|l| !l.code && crate::md::heading(l.text).is_some())
-    {
-        return Err(
-            "The wording can only have its one `###` heading. Use bold, or a list, for the rest."
-                .into(),
-        );
-    }
-    Ok(())
-}
-
-/// A part's markdown, split into its heading's words and what's under it.
-pub fn split_part(markdown: &str) -> Option<(String, &str)> {
-    let markdown = markdown.trim_start();
-    let first = markdown.lines().next()?;
-    let heading = first.strip_prefix("### ")?.trim().to_string();
-    let body = markdown[first.len()..].trim_matches(['\n', '\r']);
-    Some((heading, body))
 }
 
 /// One check of a part on a past task, as kelve's running of it stands:
@@ -274,169 +155,4 @@ pub fn progress(jobs: &[CheckJob]) -> (CheckStage, u32, u32, bool) {
             .iter()
             .any(|j| !j.done && (j.heard || (j.taken && !j.answered && !j.fresh)));
     (stage, done, all, quiet)
-}
-
-/// A skill's text without one part: what the run without it is given.
-pub fn without_part(text: &str, heading: &str) -> Option<String> {
-    let mut skill = super::Skill::parse(text);
-    skill.remove_part(heading).ok()?;
-    Some(skill.write())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const KEPT: &str = "diff --git a/src/fetch.rs b/src/fetch.rs
-index 1111111..2222222 100644
---- a/src/fetch.rs
-+++ b/src/fetch.rs
-@@ -1,3 +1,8 @@
--pub fn fetch(url: &str) -> Result<String, String> {
-+pub enum FetchError {
-+    Timeout,
-+    Status(u16),
-+}
-+
-+pub fn fetch(url: &str) -> Result<String, FetchError> {
-     todo!()
- }
-";
-
-    #[test]
-    fn a_check_is_under_way_only_while_the_agent_says_so() {
-        let job = |taken, started, finished| CheckJob {
-            runs: 2,
-            taken,
-            started,
-            finished,
-            ..CheckJob::default()
-        };
-        // Asked for, nobody's taken it.
-        assert_eq!(
-            progress(&[job(false, 0, 0), job(false, 0, 0)]),
-            (CheckStage::Waiting, 0, 4, false)
-        );
-        // Taken a moment ago: about to start.
-        let fresh = CheckJob {
-            fresh: true,
-            ..job(true, 0, 0)
-        };
-        assert_eq!(progress(&[fresh]).0, CheckStage::Checking);
-        // Taken and set aside: nothing said, so it waits, and says it went quiet.
-        assert_eq!(
-            progress(&[job(true, 0, 0)]),
-            (CheckStage::Waiting, 0, 2, true)
-        );
-        // Two runs going, one finished: the count moves.
-        assert_eq!(
-            progress(&[job(true, 2, 1), job(false, 0, 0)]),
-            (CheckStage::Checking, 1, 4, false)
-        );
-        // Both runs finished, the answer not in: comparing them.
-        assert_eq!(
-            progress(&[job(true, 2, 2)]),
-            (CheckStage::Comparing, 2, 2, false)
-        );
-        // One check's runs done, the next not taken yet: still checking.
-        assert_eq!(
-            progress(&[job(true, 2, 2), job(false, 0, 0)]),
-            (CheckStage::Checking, 2, 4, false)
-        );
-        // One check found, the other's job let go after it said something.
-        let found = CheckJob {
-            done: true,
-            ..job(false, 0, 0)
-        };
-        let let_go = CheckJob {
-            heard: true,
-            ..job(false, 0, 0)
-        };
-        assert_eq!(
-            progress(&[found, let_go]),
-            (CheckStage::Waiting, 2, 4, true)
-        );
-        // A screen is one run.
-        let first = CheckJob {
-            runs: 1,
-            ..job(true, 1, 1)
-        };
-        assert_eq!(progress(&[first]), (CheckStage::Comparing, 1, 1, false));
-    }
-
-    #[test]
-    fn a_diffs_lines_are_read_with_their_files() {
-        let lines = lines_of(KEPT);
-        assert_eq!(lines.len(), 6);
-        assert_eq!(
-            lines[0],
-            Line::new(
-                "src/fetch.rs",
-                false,
-                "pub fn fetch(url: &str) -> Result<String, String> {"
-            )
-        );
-        assert!(
-            lines
-                .iter()
-                .skip(1)
-                .all(|l| l.added && l.path == "src/fetch.rs")
-        );
-        // Indenting a line again doesn't make it another line.
-        assert_eq!(
-            Line::new("a", true, "    Timeout,"),
-            Line::new("a", true, "Timeout,")
-        );
-    }
-
-    #[test]
-    fn a_file_taken_out_is_known_by_its_old_name() {
-        let lines = lines_of(
-            "diff --git a/old.rs b/old.rs\ndeleted file mode 100644\n--- a/old.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n",
-        );
-        assert_eq!(lines, vec![Line::new("old.rs", false, "gone")]);
-    }
-
-    #[test]
-    fn a_judges_preference_counts_only_when_both_orders_agree() {
-        // With the part as A, then as B: both say only it did it.
-        assert_eq!(judged(Does::A, Does::B), (Some(true), Some(false)));
-        assert_eq!(judged(Does::Both, Does::Both), (Some(true), Some(true)));
-        // The judge took whichever came first: no preference.
-        assert_eq!(judged(Does::A, Does::A), (None, None));
-        assert_eq!(judged(Does::Unclear, Does::B), (None, None));
-        assert_eq!(judge_answer("B\n"), Does::B);
-        assert_eq!(
-            judge_answer("Having read both:\n**neither**."),
-            Does::Neither
-        );
-        assert_eq!(judge_answer("maybe"), Does::Unclear);
-        assert_eq!(judge_answer(""), Does::Unclear);
-    }
-
-    #[test]
-    fn a_change_is_written_as_a_diff_the_judge_can_read() {
-        let text = diff_text(&[(
-            "src/a.rs".into(),
-            vec![(false, "old".into()), (true, "new".into())],
-        )]);
-        assert_eq!(
-            text,
-            "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n-old\n+new\n"
-        );
-        assert_eq!(lines_of(&text).len(), 2);
-    }
-
-    #[test]
-    fn the_run_without_a_part_is_given_the_skill_without_it() {
-        let text = "---\nname: rust\n---\n\n# Rust\n\n## How you like it\n\n### One\nKeep.\n\n### Two\nGo.\n";
-        let without = without_part(text, "two").unwrap();
-        assert!(without.contains("### One"));
-        assert!(!without.contains("### Two"));
-        assert_eq!(without_part(text, "three"), None);
-        assert_eq!(
-            split_part("### Two\nGo.\n"),
-            Some(("Two".to_string(), "Go."))
-        );
-    }
 }

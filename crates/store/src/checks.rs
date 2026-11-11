@@ -98,17 +98,6 @@ pub async fn tasks(conn: &mut Conn, most: i64) -> Result<Vec<PastTask>> {
     .await?)
 }
 
-/// The past task a debrief was the debrief of, when kelve kept one with
-/// what the person kept.
-pub async fn task_of_debrief(conn: &mut Conn, debrief: i64) -> Result<Option<PastTask>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{TASK} where debrief = ? and kept is not null order by id desc limit 1"
-    )))
-    .bind(debrief)
-    .fetch_optional(&mut *conn)
-    .await?)
-}
-
 /// What the person kept of a past task: a commit, or a tree.
 pub async fn kept(conn: &mut Conn, id: i64, kept: &str) -> Result<()> {
     sqlx::query("update past_tasks set kept = ? where id = ?")
@@ -125,19 +114,6 @@ pub async fn running(conn: &mut Conn, id: i64) -> Result<()> {
         .bind(id)
         .execute(&mut *conn)
         .await?;
-    Ok(())
-}
-
-/// A check that couldn't be done.
-pub async fn check_failed(conn: &mut Conn, id: i64, notes: &str) -> Result<()> {
-    sqlx::query(
-        "update checks set state = 'failed', notes = ?, done_at = ? where id = ? and state in ('waiting', 'running', 'judging')",
-    )
-    .bind(notes)
-    .bind(now())
-    .bind(id)
-    .execute(&mut *conn)
-    .await?;
     Ok(())
 }
 
@@ -158,33 +134,6 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
     use crate::memory;
-    use crate::skills::{self, NewSkill, SeenPart};
-
-    async fn a_part(conn: &mut Conn) -> i64 {
-        let skill = skills::add(
-            conn,
-            &NewSkill {
-                name: "rust",
-                kind: "like",
-                work: "rust",
-                ..NewSkill::default()
-            },
-        )
-        .await
-        .expect("kept");
-        skills::seen(
-            conn,
-            skill,
-            &[SeenPart {
-                key: "exit 1",
-                heading: "Exit 1",
-                section: "like",
-                body_hash: "a",
-            }],
-        )
-        .await
-        .expect("seen")[0]
-    }
 
     #[tokio::test]
     async fn a_commit_is_kept_as_a_past_task_once() {
@@ -209,61 +158,5 @@ mod tests {
             ("a1", Some("b2"), 5)
         );
         assert_eq!(listed[0].handover, None);
-    }
-
-    #[tokio::test]
-    async fn a_part_is_checked_on_past_tasks_and_can_be_stopped() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let part = a_part(&mut conn).await;
-        let t = add_task(
-            &mut conn,
-            &NewTask {
-                request: "Add a --quiet flag. My key is ghp_abcdefghijklmnopqrstuvwxyz0123456789",
-                root: "/w",
-                start: "3f2a9c1",
-                ..NewTask::default()
-            },
-        )
-        .await
-        .expect("kept");
-        assert!(
-            tasks(&mut conn, 10).await.expect("read").is_empty(),
-            "not till what was kept is known"
-        );
-        kept(&mut conn, t, "9b8c7d6").await.expect("kept");
-        let listed = tasks(&mut conn, 10).await.expect("read");
-        assert_eq!(listed.len(), 1);
-        assert!(
-            !listed[0].request.contains("ghp_abc"),
-            "{}",
-            listed[0].request
-        );
-
-        let one = crate::checking::ask_run(&mut conn, part, t, 1, "pair", None)
-            .await
-            .expect("asked");
-        let two = crate::checking::ask_run(&mut conn, part, t, 1, "pair", None)
-            .await
-            .expect("asked");
-        running(&mut conn, one).await.expect("taken");
-        check_failed(&mut conn, one, "The runs didn't finish.")
-            .await
-            .expect("failed");
-        assert_eq!(stop(&mut conn, part).await.expect("stopped"), 1);
-        let state = |id| {
-            let pool = pool.clone();
-            async move {
-                let mut conn = pool.acquire().await.expect("a connection");
-                crate::checking::ran(&mut conn, id)
-                    .await
-                    .expect("read")
-                    .expect("there")
-                    .state
-            }
-        };
-        drop(conn);
-        assert_eq!(state(one).await, "failed");
-        assert_eq!(state(two).await, "stopped", "a stopped check stays stopped");
     }
 }

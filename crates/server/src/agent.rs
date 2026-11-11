@@ -23,7 +23,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::pipeline;
 use crate::state::Shared;
 
-pub use kelve_core::instructions::{ACCOUNT, DEBRIEF, EXPLAIN, LEARN, RESEARCH};
+pub use kelve_core::instructions::ACCOUNT;
 
 /// How soon a job is wanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -431,13 +431,8 @@ async fn busy(app: &Shared, only: Option<i64>) -> ApiResult<bool> {
 }
 
 /// What of a job's material kelve keeps for reading its answer, and never
-/// gives the agent, by kind: what a debrief's change was, and what a
-/// learning job was given and its evidence.
-const KELVES: [(&str, &str); 12] = [
-    (DEBRIEF, "changed"),
-    (DEBRIEF, "given"),
-    (LEARN, "given"),
-    (LEARN, "evidence"),
+/// gives whoever answers it, by kind.
+const KELVES: [(&str, &str); 8] = [
     (kelve_core::instructions::DECISIONS, "events"),
     (kelve_core::instructions::DECISIONS, "changed"),
     (kelve_core::instructions::DECISIONS, "accountItems"),

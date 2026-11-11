@@ -10,11 +10,6 @@ use ts_rs::TS;
 /// (`2026-09-30T12:40:00.000Z`), like JavaScript's `toISOString`, so two of
 /// them compare the same as strings as they do as times.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, TS)]
-#[cfg_attr(
-    feature = "openapi",
-    derive(utoipa::ToSchema),
-    schema(value_type = String, format = DateTime)
-)]
 #[ts(export)]
 pub struct Timestamp(pub DateTime<Utc>);
 

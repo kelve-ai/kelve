@@ -101,33 +101,6 @@ pub async fn add_once(
     Ok(())
 }
 
-/// Asks for a job by `run_at` at the latest: one already waiting under the
-/// key keeps the earlier time, so asking often never puts it off. One
-/// running now runs again once it's done.
-pub async fn add_by(
-    conn: &mut Conn,
-    kind: &str,
-    key: &str,
-    payload: &serde_json::Value,
-    run_at: DateTime<Utc>,
-) -> Result<()> {
-    sqlx::query(
-        "insert into jobs (kind, key, payload, run_at) values (?1, ?2, ?3, ?4)
-         on conflict (key) do update set
-           run_at = case when jobs.locked_at is null then min(jobs.run_at, excluded.run_at)
-                         else jobs.run_at end,
-           again_at = case when jobs.locked_at is null then jobs.again_at
-                           else min(coalesce(jobs.again_at, excluded.run_at), excluded.run_at) end",
-    )
-    .bind(kind)
-    .bind(key)
-    .bind(payload.to_string())
-    .bind(ms(run_at))
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
-
 /// Claims the next job that's due, if any.
 /// Claims one job by its key, if it's due and no one has it: the work an
 /// agent's answer was for, run as the answer comes in.
@@ -231,17 +204,6 @@ pub async fn later(conn: &mut Conn, id: i64, run_at: DateTime<Utc>) -> Result<()
     Ok(())
 }
 
-/// Brings the waiting job under one key forward to now, if there is one:
-/// work that was waiting on something just done, and only that.
-pub async fn due_now_at(conn: &mut Conn, key: &str) -> Result<()> {
-    sqlx::query("update jobs set run_at = ?1 where key = ?2 and locked_at is null")
-        .bind(ms(Utc::now()))
-        .bind(key)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
 /// When the next job is due, for a worker deciding how long to sleep.
 pub async fn next_due(conn: &mut Conn) -> Result<Option<DateTime<Utc>>> {
     let t: Option<i64> =
@@ -264,19 +226,6 @@ pub async fn busy(conn: &mut Conn) -> Result<bool> {
     .fetch_one(&mut *conn)
     .await?
         > 0)
-}
-
-/// Whether any of the work for something opened, by its number, is still
-/// to run, now or later, or running: reading it isn't finished.
-pub async fn pending_for(conn: &mut Conn, opened: i64) -> Result<bool> {
-    Ok(sqlx::query_scalar(
-        "select exists(select 1 from jobs
-          where json_extract(payload, '$.opened') = ?1 and attempts < ?2)",
-    )
-    .bind(opened)
-    .bind(MAX_ATTEMPTS)
-    .fetch_one(&mut *conn)
-    .await?)
 }
 
 /// Whether any of the work for something opened, by its number, is running
@@ -334,18 +283,6 @@ pub async fn payload(conn: &mut Conn, key: &str) -> Result<Option<serde_json::Va
     Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
 }
 
-/// Whether the job under a key failed when it last ran, and waits to try
-/// again, or gave up.
-pub async fn failing(conn: &mut Conn, key: &str) -> Result<bool> {
-    Ok(sqlx::query_scalar::<_, i64>(
-        "select count(*) from jobs where key = ? and last_error is not null",
-    )
-    .bind(key)
-    .fetch_one(&mut *conn)
-    .await?
-        > 0)
-}
-
 /// Jobs that gave up: kept for a day for anyone looking, then swept.
 pub async fn sweep(conn: &mut Conn) -> Result<()> {
     sqlx::query("delete from jobs where attempts >= ? and coalesce(locked_at, run_at) < ?")
@@ -367,121 +304,6 @@ mod tests {
         assert_eq!(backoff_ms(0), 1000);
         assert!(backoff_ms(3) > backoff_ms(2));
         assert_eq!(backoff_ms(20), backoff_ms(10));
-    }
-
-    #[tokio::test]
-    async fn only_the_job_under_a_key_is_brought_forward() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let later = Utc::now() + chrono::Duration::minutes(2);
-        let json = serde_json::json!({});
-        for key in ["folder:1:", "folder:1:src", "folder:1:src/api"] {
-            add_once(&mut conn, "folder", key, &json, later)
-                .await
-                .expect("added");
-        }
-        due_now_at(&mut conn, "folder:1:src").await.expect("due");
-        let job = claim(&mut conn).await.expect("claimed").expect("due now");
-        assert_eq!(job.key.as_deref(), Some("folder:1:src"));
-        assert!(claim(&mut conn).await.expect("claimed").is_none());
-    }
-
-    #[tokio::test]
-    async fn work_for_something_opened_is_pending_until_done_and_busy_only_when_due() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let later = Utc::now() + chrono::Duration::minutes(2);
-        let mine = serde_json::json!({ "opened": 7, "path": "src" });
-        add(&mut conn, "folder", Some("folder:7:src"), &mine, later)
-            .await
-            .expect("added");
-        // Waiting on its files: its reading isn't finished, but nothing
-        // will ask the agent for anything in a moment.
-        assert!(pending_for(&mut conn, 7).await.expect("asked"));
-        assert!(!busy_for(&mut conn, 7).await.expect("asked"));
-        assert!(
-            !pending_for(&mut conn, 8).await.expect("asked"),
-            "only its own"
-        );
-        // Due, and while it runs.
-        due_now_at(&mut conn, "folder:7:src").await.expect("due");
-        assert!(busy_for(&mut conn, 7).await.expect("asked"));
-        let job = claim(&mut conn).await.expect("claimed").expect("due now");
-        assert!(busy_for(&mut conn, 7).await.expect("asked"));
-        assert!(!busy_for(&mut conn, 8).await.expect("asked"));
-        // Done: nothing of its is left.
-        done(&mut conn, job.id).await.expect("done");
-        assert!(!pending_for(&mut conn, 7).await.expect("asked"));
-        assert!(!busy_for(&mut conn, 7).await.expect("asked"));
-    }
-
-    #[tokio::test]
-    async fn a_job_that_gave_up_is_asked_for_afresh() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let now = Utc::now() - chrono::Duration::seconds(1);
-        let json = serde_json::json!({});
-        add_once(&mut conn, "read", "k", &json, now)
-            .await
-            .expect("added");
-        for _ in 0..MAX_ATTEMPTS {
-            let job = claim(&mut conn).await.expect("claimed").expect("due");
-            assert!(failing(&mut conn, "k").await.expect("read") == (job.attempts > 1));
-            failed(&mut conn, job.id, "couldn't reach the API")
-                .await
-                .expect("failed");
-            sqlx::query("update jobs set run_at = ?")
-                .bind(ms(now))
-                .execute(&mut *conn)
-                .await
-                .expect("due");
-        }
-        assert!(
-            claim(&mut conn).await.expect("claimed").is_none(),
-            "it gave up"
-        );
-        assert!(failing(&mut conn, "k").await.expect("read"));
-        // Asked for again, it starts afresh.
-        add_once(&mut conn, "read", "k", &json, now)
-            .await
-            .expect("asked again");
-        let job = claim(&mut conn).await.expect("claimed").expect("due again");
-        assert_eq!(job.attempts, 1);
-        assert!(!failing(&mut conn, "k").await.expect("read"));
-        // A round that goes well forgets what failed before.
-        failed(&mut conn, job.id, "couldn't reach the API")
-            .await
-            .expect("failed");
-        sqlx::query("update jobs set run_at = ?")
-            .bind(ms(now))
-            .execute(&mut *conn)
-            .await
-            .expect("due");
-        let job = claim(&mut conn).await.expect("claimed").expect("due");
-        later(&mut conn, job.id, Utc::now()).await.expect("later");
-        assert!(!failing(&mut conn, "k").await.expect("read"));
-        // One that asks for itself again while it runs, going well, forgets
-        // it too.
-        sqlx::query("update jobs set run_at = ?")
-            .bind(ms(now))
-            .execute(&mut *conn)
-            .await
-            .expect("due");
-        let job = claim(&mut conn).await.expect("claimed").expect("due");
-        failed(&mut conn, job.id, "couldn't reach the API")
-            .await
-            .expect("failed");
-        sqlx::query("update jobs set run_at = ?")
-            .bind(ms(now))
-            .execute(&mut *conn)
-            .await
-            .expect("due");
-        let job = claim(&mut conn).await.expect("claimed").expect("due");
-        add(&mut conn, "read", Some("k"), &json, Utc::now())
-            .await
-            .expect("asked again");
-        done(&mut conn, job.id).await.expect("done");
-        assert!(!failing(&mut conn, "k").await.expect("read"));
     }
 
     #[tokio::test]
@@ -528,48 +350,6 @@ mod tests {
             .expect("read");
         assert!(run_at > now(), "it waits before trying again");
         assert!(next_due(&mut conn).await.expect("read").is_some());
-    }
-
-    #[tokio::test]
-    async fn asking_by_a_time_never_puts_a_job_off_and_reruns_one_running() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        let soon = Utc::now() - chrono::Duration::seconds(1);
-        let none = serde_json::json!({});
-        add_by(&mut conn, "test", "k", &none, soon)
-            .await
-            .expect("added");
-        add_by(
-            &mut conn,
-            "test",
-            "k",
-            &none,
-            soon + chrono::Duration::minutes(5),
-        )
-        .await
-        .expect("asked again");
-        let run_at: i64 = sqlx::query_scalar("select run_at from jobs where key = 'k'")
-            .fetch_one(&mut *conn)
-            .await
-            .expect("read");
-        assert!(run_at <= ms(soon), "the earlier time stands");
-        let job = claim(&mut conn).await.expect("claimed").expect("due");
-        add_by(&mut conn, "test", "k", &none, soon)
-            .await
-            .expect("asked while running");
-        done(&mut conn, job.id).await.expect("done");
-        let again: Option<i64> = sqlx::query_scalar("select run_at from jobs where key = 'k'")
-            .fetch_optional(&mut *conn)
-            .await
-            .expect("read");
-        assert!(again.is_some(), "it stays, to run again");
-        let job = claim(&mut conn).await.expect("claimed").expect("due again");
-        done(&mut conn, job.id).await.expect("done");
-        let left: i64 = sqlx::query_scalar("select count(*) from jobs")
-            .fetch_one(&mut *conn)
-            .await
-            .expect("counted");
-        assert_eq!(left, 0, "then it goes");
     }
 
     #[tokio::test]

@@ -232,7 +232,7 @@ pub async fn moment(
                 kept_message(&app, session, agent, &cwd, said).await?;
                 // A correction that says one of their rules again: that rule
                 // isn't working.
-                if kelve_core::learn::corrects(said) {
+                if kelve_core::said::corrects(said) {
                     crate::persona::said_again(&app, session, said).await?;
                 }
             }

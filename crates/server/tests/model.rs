@@ -128,7 +128,7 @@ async fn stand_in() -> (Model, String) {
 /// A kelve whose model is the stand-in, with no key yet.
 async fn kelve() -> (Shared, Model) {
     let (model, url) = stand_in().await;
-    let app = common::kelve_with(None, |c| c.endpoints.model = Some(url)).await;
+    let app = common::kelve_with(|c| c.endpoints.model = Some(url)).await;
     (app, model)
 }
 
@@ -272,9 +272,12 @@ async fn an_answer_that_doesnt_fit_is_asked_for_again_with_why_then_given_up() {
     with_key(&app, ModelProvider::Anthropic, ANTHROPIC_KEY).await;
     let check = || -> Option<Check> {
         Some(Box::new(|v: &Value| {
-            kelve_core::debrief::explanation(v["explanation"].as_str().unwrap_or_default())
-                .map(|_| ())
-                .map_err(|p| p.join(" "))
+            let text = v["explanation"].as_str().unwrap_or_default();
+            if text.starts_with('#') {
+                Err("The first line is a heading: write it as plain sentences.".to_string())
+            } else {
+                Ok(())
+            }
         }))
     };
     stand.say(Canned::Answer(

@@ -11,7 +11,6 @@ repository.workspace = true
 kelve-core = { workspace = true }
 kelve-store = { workspace = true }
 kelve-engine = { workspace = true }
-kelve-graph-api = { workspace = true }
 tokio = { workspace = true }
 axum = { workspace = true }
 tower-http = { workspace = true }
@@ -35,7 +34,6 @@ tracing = { workspace = true }
 rust-embed = { version = "8", features = ["mime-guess"] }
 
 [dev-dependencies]
-kelve-graph-api = { workspace = true, features = ["stand-in"] }
 tower = { workspace = true, features = ["util"] }
 http-body-util = "0.1"
 # What went wrong inside a failing test, in its output.

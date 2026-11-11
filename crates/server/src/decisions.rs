@@ -461,7 +461,7 @@ pub(crate) fn piece_material(
     (i, total): (usize, usize),
     account: Option<&Account>,
     (change, cut): (String, Option<String>),
-    changed: Vec<kelve_core::debrief::Changed>,
+    changed: Vec<kelve_core::change::Changed>,
     records: &[(i64, String)],
 ) -> Value {
     let requests: Vec<Value> = piece
@@ -533,7 +533,7 @@ pub(crate) fn shape(material: &Value, value: &Value) -> Result<(), String> {
         .flatten()
         .filter_map(|r| r["request"].as_u64().and_then(|n| usize::try_from(n).ok()))
         .collect();
-    let changed: Vec<kelve_core::debrief::Changed> =
+    let changed: Vec<kelve_core::change::Changed> =
         serde_json::from_value(material["changed"].clone()).unwrap_or_default();
     let records: Vec<i64> =
         serde_json::from_value(material["recordIds"].clone()).unwrap_or_default();
@@ -598,7 +598,7 @@ async fn keep(
         .map(|x| {
             [
                 match x.origin {
-                    kelve_core::debrief::Origin::Said => "said".to_string(),
+                    kelve_core::change::Origin::Said => "said".to_string(),
                     _ => "own".to_string(),
                 },
                 to_json(&x.lines),
@@ -851,9 +851,9 @@ pub(crate) fn log_of(rows: &[store::Found], stages: &[store::Stage]) -> Log {
                 kind: core::DecisionKind::parse(&r.decision_kind)
                     .unwrap_or(core::DecisionKind::Approach),
                 origin: match r.origin.as_str() {
-                    "said" => kelve_core::debrief::Origin::Said,
-                    "edit" => kelve_core::debrief::Origin::Edit,
-                    _ => kelve_core::debrief::Origin::Own,
+                    "said" => kelve_core::change::Origin::Said,
+                    "edit" => kelve_core::change::Origin::Edit,
+                    _ => kelve_core::change::Origin::Own,
                 },
                 events: list(&r.events),
                 seen: serde_json::from_str(&r.seen).unwrap_or_default(),

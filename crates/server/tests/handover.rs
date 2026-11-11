@@ -81,7 +81,7 @@ async fn what_the_person_changed_after_handover_is_kept_and_the_agents_own_edits
         "TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\n",
     )
     .unwrap();
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
 
     // It shows its work: handed over, as kelve read it.
     let asked: OpenIn = serde_json::from_value(json!({
@@ -240,7 +240,7 @@ async fn handed_over() -> (std::path::PathBuf, Shared, i64) {
     std::fs::write(dir.join("src/lib.rs"), "pub fn a() { work(); }\n").unwrap();
     std::fs::write(dir.join("src/b.rs"), "pub fn b() { work(); }\n").unwrap();
     git(&dir, &["commit", "-qam", "The work"]);
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let asked: OpenIn = serde_json::from_value(json!({
         "what": "worktree",
         "path": dir.display().to_string(),
@@ -392,7 +392,7 @@ async fn a_commit_with_nothing_handed_over_or_nothing_changed_keeps_nothing() {
     git(&dir, &["init", "-q", "-b", "main"]);
     git(&dir, &["add", "."]);
     git(&dir, &["commit", "-q", "-m", "Start"]);
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
 
     // Nothing handed over here.
     std::fs::write(dir.join("src/lib.rs"), "pub fn a() { b(); }\n").unwrap();
@@ -470,7 +470,7 @@ async fn a_worktree_reads_as_one_change_since_its_base_committed_or_not() {
     // kelve's own folder, beside the work, isn't part of the change.
     std::fs::create_dir_all(dir.join(".kelve/skills/rust")).unwrap();
     std::fs::write(dir.join(".kelve/skills/rust/SKILL.md"), "# Rust\n").unwrap();
-    let app = common::kelve(None).await;
+    let app = common::kelve().await;
     let id = kelve_server::api::reader::open_at(&app, &dir.display().to_string(), "since main")
         .await
         .unwrap();

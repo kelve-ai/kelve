@@ -24,7 +24,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use kelve_core::hook::{Agent, Moment, Skill, bench, moment, reply, skill};
+use kelve_core::hook::{Agent, Moment, moment, reply};
 use kelve_core::persona;
 use kelve_core::skills::runs::{self, Pushed};
 use serde_json::Value;
@@ -54,11 +54,7 @@ fn which(agent: Option<&str>, on: Option<&str>, event: &Value) -> (Agent, String
 }
 
 /// `kelve moment`.
-pub async fn run(
-    agent: Option<&str>,
-    on: Option<&str>,
-    bench: Option<&Path>,
-) -> anyhow::Result<()> {
+pub async fn run(agent: Option<&str>, on: Option<&str>) -> anyhow::Result<()> {
     let mut input = String::new();
     if std::io::stdin().read_to_string(&mut input).is_err() {
         return Ok(());
@@ -68,22 +64,10 @@ pub async fn run(
     let Some(m) = moment(agent, &on, &event) else {
         return Ok(());
     };
-    // An event only logged: nothing to say, and nothing in a verified or a
-    // check's run, whose agent kelve started.
+    // An event only logged: nothing to say, and nothing in a comparison's
+    // run, whose agent kelve started.
     let logged = m.what == "logged";
-    if logged && (bench.is_some() || std::env::var_os(runs::RUN_VAR).is_some()) {
-        return Ok(());
-    }
-    if let Some(folder) = bench {
-        let given = given_file(&m.session);
-        let text = benched(&m, agent, folder, &given);
-        if !text.is_empty() {
-            // The runner reads this back: the skills reached the agent.
-            let _ = std::fs::write(delivered_file(), "1");
-        }
-        if let Some(out) = reply(agent, &on, &text) {
-            anstream::println!("{out}");
-        }
+    if logged && std::env::var_os(runs::RUN_VAR).is_some() {
         return Ok(());
     }
     if let Some((folder, pushed)) = check_run(std::env::var_os(runs::RUN_VAR), &m) {
@@ -307,51 +291,6 @@ fn first_moment(session: &str) -> bool {
         return false;
     }
     std::fs::write(&seen, b"").is_ok()
-}
-
-/// Where a benchmark run's hook keeps the skills it has handed over in a
-/// session: `KELVE_BENCH_GIVEN`, or a file in the temporary folder, named for
-/// the session.
-fn given_file(session: &str) -> PathBuf {
-    if let Some(file) = std::env::var_os("KELVE_BENCH_GIVEN") {
-        return PathBuf::from(file);
-    }
-    std::env::temp_dir().join(format!("kelve-bench-given-{}.json", session_name(session)))
-}
-
-/// Where a benchmark run's hook says it handed skills over at all, for the
-/// runner to read back: a run where they never reached the agent isn't a
-/// score (research/benchmarks-and-loop.md, §3.3).
-pub fn delivered_file() -> PathBuf {
-    std::env::temp_dir().join("kelve-bench-delivered")
-}
-
-/// What a verified run's hook says, from the skills in `folder`, one
-/// folder each with its `SKILL.md`, as the person's own sessions are told
-/// (`core::hook::bench`), keeping what it handed over in `given`. Nothing
-/// leaves the computer it runs on: no kelve, no network.
-fn benched(m: &Moment, agent: Agent, folder: &Path, given: &Path) -> String {
-    let mut skills: Vec<Skill> = std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().to_string();
-            let file = entry.path().join("SKILL.md");
-            let text = std::fs::read_to_string(&file).ok()?;
-            Some(skill(&name, &file.display().to_string(), &text))
-        })
-        .collect();
-    skills.sort_by(|a, b| a.name.cmp(&b.name));
-    let before: Vec<String> = std::fs::read_to_string(given)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    let (text, now) = bench(m, agent, &skills, &before);
-    if now != before {
-        let _ = std::fs::write(given, serde_json::to_string(&now).unwrap_or_default());
-    }
-    text
 }
 
 #[cfg(test)]
@@ -714,55 +653,5 @@ mod tests {
             "{after}"
         );
         let _ = std::fs::remove_dir_all(&runs);
-    }
-
-    #[test]
-    fn a_verified_run_reads_its_skills_from_a_folder() {
-        let dir = std::env::temp_dir().join(format!("kelve-bench-test-{}", std::process::id()));
-        let skills = dir.join("skills");
-        std::fs::create_dir_all(skills.join("everywhere")).unwrap();
-        std::fs::create_dir_all(skills.join("rust")).unwrap();
-        std::fs::create_dir_all(skills.join("empty")).unwrap();
-        std::fs::write(
-            skills.join("everywhere/SKILL.md"),
-            "---\nname: everywhere\ndescription: All work\n---\nSmall changes.\n",
-        )
-        .unwrap();
-        std::fs::write(
-            skills.join("rust/SKILL.md"),
-            "---\nname: rust\n---\nOne error enum.\n",
-        )
-        .unwrap();
-        let given = dir.join("given.json");
-        let event = json!({ "session_id": "s1", "cwd": "/workspace", "prompt": "Add a flag" });
-        let m = moment(Agent::Claude, "UserPromptSubmit", &event).unwrap();
-        let said = benched(&m, Agent::Claude, &skills, &given);
-        assert!(
-            said.starts_with("kelve: the person's own skills for this work"),
-            "{said}"
-        );
-        let file = skills.join("everywhere/SKILL.md").display().to_string();
-        assert!(
-            said.contains(&format!("<skill name=\"everywhere\" file=\"{file}\">")),
-            "{said}"
-        );
-        assert!(!said.contains("rust"), "{said}");
-        assert_eq!(benched(&m, Agent::Claude, &skills, &given), "");
-        let read = json!({
-            "session_id": "s1", "cwd": "/workspace", "tool_name": "Read",
-            "tool_input": { "file_path": "/workspace/src/lib.rs" }
-        });
-        let m = moment(Agent::Claude, "PostToolUse", &read).unwrap();
-        assert!(benched(&m, Agent::Claude, &skills, &given).contains("One error enum."));
-        // After compacting, How you work again.
-        let compact = json!({ "session_id": "s1", "cwd": "/workspace", "source": "compact" });
-        let m = moment(Agent::Claude, "SessionStart", &compact).unwrap();
-        assert!(benched(&m, Agent::Claude, &skills, &given).contains("Small changes."));
-        // A folder that isn't there says nothing.
-        assert_eq!(
-            benched(&m, Agent::Claude, &dir.join("none"), &dir.join("g2.json")),
-            ""
-        );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

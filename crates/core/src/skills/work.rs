@@ -442,69 +442,9 @@ pub fn kind_of(path: &str) -> Option<WorkKind> {
         })
 }
 
-/// The one kind a set of kinds comes to: the kind most of them are, as most
-/// of a session's files are the work and a few are its settings or docs;
-/// the first when two are even; and `Everywhere` only when none is known.
-pub fn one_kind(kinds: &[WorkKind]) -> WorkKind {
-    let mut counted: Vec<(WorkKind, usize)> = Vec::new();
-    for k in kinds.iter().filter(|k| **k != WorkKind::Everywhere) {
-        match counted.iter_mut().find(|(c, _)| c == k) {
-            Some((_, n)) => *n += 1,
-            None => counted.push((*k, 1)),
-        }
-    }
-    let mut best: Option<(WorkKind, usize)> = None;
-    for (k, n) in counted {
-        if best.is_none_or(|(_, most)| n > most) {
-            best = Some((k, n));
-        }
-    }
-    best.map_or(WorkKind::Everywhere, |(k, _)| k)
-}
-
-/// The kind of work a change is mostly in, by the lines it changed in each
-/// file: the code first, as most of a change is its code and a little its
-/// settings or docs; settings, docs or words only when it changed no code.
-/// None when no file is of a kind kelve knows.
-pub fn dominant<'a>(files: impl IntoIterator<Item = (&'a str, u32)>) -> Option<WorkKind> {
-    let mut lines: Vec<(WorkKind, u64)> = Vec::new();
-    for (path, n) in files {
-        let Some(kind) = kind_of(path) else { continue };
-        match lines.iter_mut().find(|(k, _)| *k == kind) {
-            Some((_, total)) => *total += u64::from(n),
-            None => lines.push((kind, u64::from(n))),
-        }
-    }
-    let aside = |k: WorkKind| matches!(k, WorkKind::Config | WorkKind::Docs | WorkKind::Words);
-    let most = |code: bool| {
-        lines
-            .iter()
-            .filter(|(k, _)| aside(*k) != code)
-            .max_by_key(|(k, n)| (*n, std::cmp::Reverse(*k)))
-            .map(|(k, _)| *k)
-    };
-    most(true).or_else(|| most(false))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_change_is_mostly_in_the_kind_of_its_code() {
-        let rust = [("src/walk.rs", 40), ("Cargo.toml", 2), ("README.md", 90)];
-        assert_eq!(dominant(rust), Some(WorkKind::Rust));
-        let both = [
-            ("api/app.py", 30),
-            ("web/main.ts", 120),
-            ("web/main.css", 300),
-        ];
-        assert_eq!(dominant(both), Some(WorkKind::Css));
-        let docs = [("README.md", 12), ("docs/a.md", 5)];
-        assert_eq!(dominant(docs), Some(WorkKind::Docs));
-        assert_eq!(dominant([("logo.png", 3)]), None);
-        assert_eq!(dominant([("model.bin", 30)]), None);
-    }
 
     #[test]
     fn files_are_matched_by_their_names() {
@@ -580,27 +520,6 @@ mod tests {
             WorkKind::Rust.when(),
             "Use when reading, writing or reviewing Rust."
         );
-    }
-
-    #[test]
-    fn the_kind_most_files_are_wins_and_none_known_is_everywhere() {
-        assert_eq!(one_kind(&[WorkKind::Rust]), WorkKind::Rust);
-        assert_eq!(one_kind(&[WorkKind::Rust, WorkKind::Rust]), WorkKind::Rust);
-        assert_eq!(
-            one_kind(&[WorkKind::Rust, WorkKind::Everywhere]),
-            WorkKind::Rust
-        );
-        assert_eq!(
-            one_kind(&[WorkKind::Config, WorkKind::Rust, WorkKind::Rust]),
-            WorkKind::Rust
-        );
-        assert_eq!(
-            one_kind(&[WorkKind::Rust, WorkKind::Docs]),
-            WorkKind::Rust,
-            "even: the first touched"
-        );
-        assert_eq!(one_kind(&[]), WorkKind::Everywhere);
-        assert_eq!(one_kind(&[WorkKind::Everywhere]), WorkKind::Everywhere);
     }
 
     #[test]

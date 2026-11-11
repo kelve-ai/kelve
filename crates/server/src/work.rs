@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use kelve_core::debrief::{Changed, Range};
+use kelve_core::change::{Changed, Range};
 use kelve_store::asks;
 use kelve_store::checks::NewTask;
 use kelve_store::handovers::{self, HandedFile, Handover};
