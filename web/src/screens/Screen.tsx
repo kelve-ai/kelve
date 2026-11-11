@@ -61,9 +61,9 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
   }, [key])
   // Changing how your agent looks has the corner to itself: the way back to Your agent, and Undo.
   if (route.screen === 'look') return <Customise example={example} />
-  const loop = ['log', 'questions', 'decide', 'compare'].includes(route.screen)
+  const loop = ['log', 'questions', 'decide', 'persona', 'compare'].includes(route.screen)
   // The questions go back to their log, and comparing to how you decide.
-  const back = route.screen === 'questions' ? { path: `log/${route.handover}`, label: 'The log' } : route.screen === 'compare' ? { path: 'decide', label: 'How you decide' } : undefined
+  const back = route.screen === 'questions' ? { path: `log/${route.handover}`, label: 'The log' } : route.screen === 'compare' ? { path: 'decide', label: 'Back' } : undefined
   return (
     <div className={loop ? 'app s-page' : 'app'}>
       {isFocus(route) ? <Corner example={example} back={back} /> : <Header here={placeOf(route)} example={example} />}
@@ -72,8 +72,8 @@ export function Screen({ route, example }: { route: Route; example?: boolean }) 
           <LogScreen key={route.handover} handover={route.handover} example={example} />
         ) : route.screen === 'questions' ? (
           <QuestionsScreen key={route.handover} handover={route.handover} example={example} />
-        ) : route.screen === 'decide' ? (
-          <Decide example={example} />
+        ) : route.screen === 'decide' || route.screen === 'persona' ? (
+          <Decide key={route.screen === 'persona' ? route.id : 'on'} which={route.screen === 'persona' ? route.id : null} example={example} />
         ) : route.screen === 'compare' ? (
           <Suspense fallback={<Loading />}>
             <Compare example={example} />

@@ -196,7 +196,7 @@ function grown(): PersonaRecordView[] {
   ]
 }
 
-/** How you decide, as `as` draws it: three rules, twenty-five, two sets of them, or none. */
+/** A persona's page, as `as` draws it: three rules, twenty-five, or none; Side projects (2) and Writing (3) are off. */
 export function examplePersona(as: string | null, which?: number | null): PersonaView {
   const all = grown()
   const records = as === 'three'
@@ -205,14 +205,20 @@ export function examplePersona(as: string | null, which?: number | null): Person
       ? []
       : which === 2
         ? [rule(31, 'Adding things', 'Try the new thing first, and say what it was.'), rule(32, 'Checking the work', 'A side project needs one test: that it starts.')]
-        : all
-  return { id: which ?? 1, name: which === 2 ? 'Side projects' : 'Work', kind: which === 2 ? 'fun' : 'work', on: which !== 2, records: [...records].reverse(), waiting: [] }
+        : which === 3
+          ? [rule(33, '', 'Short sentences, in British English.')]
+          : all
+  const name = which === 2 ? 'Side projects' : which === 3 ? 'Writing' : 'Work'
+  const theirs = which === 2 || which === 3
+  return { id: which ?? 1, name, kind: theirs ? 'fun' : 'work', on: !theirs, records: [...records].reverse(), waiting: [] }
 }
 
 export function examplePersonas(as: string | null): PersonasView {
   const work = { id: 1, name: 'Work', kind: 'work' as const, on: true, rules: 25, givenIn: ['~/projects/invoices'] }
+  const side = { id: 2, name: 'Side projects', kind: 'fun' as const, on: false, rules: 2, givenIn: [] }
+  if (as === 'loop-three') return { personas: [work, side, { id: 3, name: 'Writing', kind: 'fun', on: false, rules: 1, givenIn: [] }] }
   if (as !== 'two') return { personas: [work] }
-  return { personas: [work, { id: 2, name: 'Side projects', kind: 'fun', on: false, rules: 2, givenIn: [] }] }
+  return { personas: [work, side] }
 }
 
 /** The rule kept from a correction on the log, or an answer to a question, as the example shows it once kept. */

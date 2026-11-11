@@ -1,7 +1,8 @@
-// How you decide (board DecideA): the rules your agent is given, a sentence
-// each, under the headings kelve writes; those not grouped yet together at
-// the end, with none. The page carries the name of the set of rules, and 1
-// and 2 switch when there's more than one. ↵ opens a rule to the person's own
+// A persona's page (board DecideA), opened from home: the rules your agent is
+// given, a sentence each, under the headings kelve writes; those not grouped
+// yet together at the end, with none. Its name is the title, typed over to
+// rename it (K from the first rule reaches it); one quiet action, O, turns it
+// on when it isn't. ↵ opens a rule to the person's own
 // words that made it, and nothing else. Typing over a rule changes it, A
 // adds one, ⌫ removes one, asked once in the page. A rule that isn't working
 // says so in one red line. After a change, one grey line says what their
@@ -12,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { post } from '../../api/client'
 import type { CompareTasks, PersonaBroughtView, PersonaEditedView, PersonaRecordView, PersonasView, PersonaView } from '../../api/types'
-import { exampleCompareTasks, examplePersona, examplePersonas } from '../../example/persona'
+import { exampleCompareTasks, examplePersona } from '../../example/persona'
 import { count, times } from '../../loop'
 import { useLoad } from '../../useLoad'
 import { useScreenKeys } from '../../ui/keys'
@@ -63,17 +64,21 @@ function grouped(records: PersonaRecordView[]): Array<{ group: string; rules: Pe
 /** Where to start, from the address: a rule to open, `?rule=12`. */
 const ruleAsked = () => Number(new URLSearchParams(location.hash.split('?')[1] ?? '').get('rule')) || null
 
-export function Decide({ example }: { example?: boolean }) {
+/** The persona's name, as the cursor's place above its first rule. */
+const TITLE = -1
+
+/** A persona's page: `which` is the one opened from home, or none for the one that's on. */
+export function Decide({ example, which = null }: { example?: boolean; which?: number | null }) {
   const as = example ? asOf() : null
-  const [which, setWhich] = useState<number | null>(null)
   const loaded = useLoad<PersonaView>(example ? null : `/api/persona${which ? `?persona=${which}` : ''}`, ['persona'])
-  const sets = useLoad<PersonasView>(example ? null : '/api/persona/personas', ['persona'])
   const comparing = useLoad<CompareTasks>(example ? null : '/api/comparisons', ['comparisons'])
-  const fixture = useMemo(() => (example ? { persona: examplePersona(as, which), sets: examplePersonas(as), compare: exampleCompareTasks(as) } : null), [example, as, which])
+  const fixture = useMemo(() => (example ? { persona: examplePersona(as, which), compare: exampleCompareTasks(as) } : null), [example, as, which])
   // What the person changed here, in the example, where nothing is kept.
   const [local, setLocal] = useState<PersonaRecordView[] | null>(null)
-  const persona = fixture ? { ...fixture.persona, records: local ?? fixture.persona.records } : loaded.data
-  const theirs = (fixture ? fixture.sets : sets.data)?.personas.filter((p) => p.kind !== 'placebo') ?? []
+  const [localName, setLocalName] = useState<string | null>(null)
+  const [localOn, setLocalOn] = useState(false)
+  const shown = fixture ? { ...fixture.persona, records: local ?? fixture.persona.records } : loaded.data
+  const persona = shown && fixture ? { ...shown, name: localName ?? shown.name, on: shown.on || localOn } : shown
   const groups = useMemo(() => grouped(persona?.records ?? []), [persona?.records])
   const rules = groups.flatMap((g) => g.rules)
 
@@ -88,9 +93,14 @@ export function Decide({ example }: { example?: boolean }) {
   const [said, setSaid] = useState<string | null>(null)
   const [brought, setBrought] = useState<string | null>(null)
   const [bringing, setBringing] = useState(false)
-  const at = Math.max(0, rules.findIndex((r) => r.id === cur))
-  const here = rules[at] as PersonaRecordView | undefined
+  // The name, being typed over: renaming it.
+  const [naming, setNaming] = useState<string | null>(as === 'naming' ? 'Side projects' : null)
+  const named = persona?.id != null
+  const at = cur === TITLE && named ? TITLE : Math.max(0, rules.findIndex((r) => r.id === cur))
+  const here = at === TITLE ? undefined : (rules[at] as PersonaRecordView | undefined)
+  const onTitle = at === TITLE
   const writer = useRef<HTMLTextAreaElement>(null)
+  const namer = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     if (here) document.querySelector(`[data-rule="${here.id}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -98,15 +108,18 @@ export function Decide({ example }: { example?: boolean }) {
 
   const settle = () => {
     setEditing(null)
+    setNaming(null)
     setRemoving(null)
     setSaid(null)
     ;(document.activeElement as HTMLElement | null)?.blur()
   }
   const move = (by: number) => {
-    const next = rules[Math.min(rules.length - 1, Math.max(0, at + by))]
-    if (!next) return
+    // Above the first rule is the name.
+    const to = Math.min(rules.length - 1, Math.max(named ? TITLE : 0, at + by))
+    const next = to === TITLE ? TITLE : rules[to]?.id
+    if (next === undefined) return
     settle()
-    setCur(next.id)
+    setCur(next)
     setOpen(false)
     setTold(null)
   }
@@ -135,7 +148,7 @@ export function Decide({ example }: { example?: boolean }) {
     }
     try {
       const e = editing.id === 'new'
-        ? await post<PersonaEditedView>(`/api/persona/rules${which ? `?persona=${which}` : ''}`, { rule })
+        ? await post<PersonaEditedView>(`/api/persona/rules${persona?.id ? `?persona=${persona.id}` : ''}`, { rule })
         : await post<PersonaEditedView>(`/api/persona/records/${editing.id}/reword`, { rule })
       kept(e, was?.id ?? null)
     } catch (e) {
@@ -180,20 +193,38 @@ export function Decide({ example }: { example?: boolean }) {
       setBringing(false)
     }
   }
-  const switchTo = (n: number) => {
-    const p = theirs[n - 1]
-    if (!p) return
+  const rename = async () => {
+    const name = naming?.trim() ?? ''
+    if (!name || name === persona?.name || persona?.id == null) {
+      settle()
+      return
+    }
+    if (fixture) setLocalName(name)
+    else {
+      try {
+        await post<PersonasView>(`/api/persona/personas/${persona.id}/rename`, { name })
+      } catch (e) {
+        setSaid((e as Error).message)
+        return
+      }
+    }
     settle()
-    setLocal(null)
-    setCur(null)
-    setOpen(false)
-    setTold(null)
-    setWhich(p.id)
+  }
+  const turnOn = async () => {
+    if (persona?.id == null || persona.on) return
+    if (fixture) setLocalOn(true)
+    else {
+      try {
+        await post<PersonasView>(`/api/persona/personas/${persona.id}/on`)
+      } catch (e) {
+        setSaid((e as Error).message)
+      }
+    }
   }
 
   useScreenKeys((k) => {
     if (k.key === 'esc') {
-      if (editing || removing != null) {
+      if (editing || removing != null || naming !== null) {
         settle()
         return true
       }
@@ -204,6 +235,14 @@ export function Decide({ example }: { example?: boolean }) {
       return false
     }
     if (k.key === '↵') {
+      if (naming !== null) {
+        void rename()
+        return true
+      }
+      if (onTitle && !k.writing) {
+        startNaming(persona?.name ?? '')
+        return true
+      }
       if (editing) {
         void save()
         return true
@@ -238,26 +277,43 @@ export function Decide({ example }: { example?: boolean }) {
       setRemoving(here.id)
       return true
     }
-    if (/^[1-9]$/.test(k.key) && theirs.length > 1) {
-      switchTo(Number(k.key))
+    if (k.key === 'o' && persona && !persona.on && named) {
+      void turnOn()
       return true
     }
     return false
   })
+  const startNaming = (text: string) => {
+    flushSync(() => {
+      setRemoving(null)
+      setTold(null)
+      setNaming(text)
+    })
+    const w = namer.current
+    w?.focus({ preventScroll: true })
+    w?.setSelectionRange(w.value.length, w.value.length)
+  }
+
   // Typing over the rule in focus changes it: the first letter starts the new words.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.key.length !== 1 || e.key === ' ') return
-      if (editing || !here) return
+      if (editing || naming !== null || (!here && !onTitle)) return
       const t = e.target instanceof HTMLElement ? e.target : null
       if (t?.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
-      if (/^[jka]$/.test(e.key) || (/^[1-9]$/.test(e.key) && theirs.length > 1)) return
+      if (/^[jka]$/.test(e.key) || (e.key === 'o' && persona && !persona.on)) return
       e.preventDefault()
+      // Typing over the name renames it.
+      if (onTitle) {
+        startNaming(e.key)
+        return
+      }
+      if (!here) return
       // At once, so the next letters land in it too.
       flushSync(() => {
         setRemoving(null)
         setTold(null)
-        setEditing({ id: here.id, text: e.key })
+        setEditing({ id: here!.id, text: e.key })
       })
       const w = writer.current
       w?.focus({ preventScroll: true })
@@ -285,20 +341,20 @@ export function Decide({ example }: { example?: boolean }) {
   const line = compareLine(fixture ? fixture.compare : comparing.data)
 
   return (
-    <div className="s" style={{ paddingTop: 56 }}>
-      <div className="s-top">
-        {theirs.length > 1 ? (
-          <div className="s-who" role="group" aria-label="Your rules">
-            {theirs.map((p, i) => (
-              <button key={p.id} type="button" aria-current={p.id === (persona.id ?? theirs[0].id) ? 'true' : 'false'} aria-keyshortcuts={String(i + 1)} onClick={() => switchTo(i + 1)}>{p.name}</button>
-            ))}
-          </div>
+    <div className="s">
+      <div className={`s-title${onTitle ? ' cur' : ''}`} onClick={() => { if (named && naming === null) { setCur(TITLE); startNaming(persona.name) } }}>
+        {naming !== null ? (
+          <div className="s-h"><Write ref={namer} value={naming} onChange={setNaming} placeholder="Its name" label="Its name" autoFocus /></div>
         ) : (
           <h1 className="s-h">{persona.name}</h1>
         )}
+        {onTitle && naming !== null && said && <p className="s-bad" role="alert">{said}</p>}
       </div>
+      {named && !persona.on && (
+        <p style={{ margin: '10px 0 0' }}><button type="button" className="s-add" onClick={() => void turnOn()}>Turn it on<span className="s-k">O</span></button></p>
+      )}
 
-      {rules.length === 0 && !editing && (
+      {rules.length === 0 && !editing && persona.on && (
         <section className="s-grp">
           <p>
             <button type="button" className="s-go" onClick={() => void bring()} disabled={bringing}>
@@ -356,7 +412,7 @@ export function Decide({ example }: { example?: boolean }) {
 
       <div className="s-end">
         {!editing && <p><button type="button" className="s-add" onClick={add}>Add a rule<span className="s-k">A</span></button></p>}
-        {line && rules.length > 0 && <p><a className="s-go s-quiet" href={hrefTo('compare', example)}>{line}</a></p>}
+        {line && rules.length > 0 && persona.on && <p><a className="s-go s-quiet" href={hrefTo('compare', example)}>{line}</a></p>}
       </div>
     </div>
   )

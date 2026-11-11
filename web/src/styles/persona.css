@@ -128,3 +128,17 @@
 @media (prefers-reduced-motion: reduce) {
   .rise, .c1-pair p { animation: none; transition: none; }
 }
+
+/* A persona's name, typed over to rename it, and its list on home. */
+.s-title { margin: 0 -16px; padding: 4px 16px; border-radius: 12px; cursor: text; }
+.s-title.cur { background: var(--well-2); }
+.s-title .s-write { font-size: 34px; line-height: 42px; font-weight: 600; letter-spacing: -0.02em; }
+.s-ps { margin: 72px 0 0; }
+.s-ps h2 { margin: 0 0 4px; font-size: 19px; line-height: 32px; font-weight: 600; color: var(--sq-grey); }
+.s-ps p { margin: 0; padding: 6px 0; }
+.s-ps a { color: var(--ink); text-decoration: none; border-radius: 6px; }
+.s-ps a:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.s-ps a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.s-ps .s-faint { margin-left: 12px; }
+.s-ps .s-write { display: inline-block; }
+@media (max-width: 760px) { .s-title .s-write { font-size: 28px; line-height: 36px; } }
