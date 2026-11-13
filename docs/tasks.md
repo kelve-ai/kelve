@@ -16,7 +16,8 @@ content/
 ```
 
 `cargo test -p kelve-core` loads every file and checks it (`core::task::check`): a task that isn't
-sound fails the build, with a sentence saying why.
+sound fails the build, with a sentence saying why. `kelve-author`, below, is the tool for writing
+them: the same checks with where and how to fix, and more.
 
 ## Areas
 
@@ -59,7 +60,7 @@ rest is what its world does.
 | `conds` | how things stand, said plainly: `{ match, if, on }`, for `if …:` and a `when` about how things stand |
 | `happens` | what can happen (below) |
 | `whatifs` | `{ id, title, sets }`: the task's other courses, and the flags each starts with |
-| `endings` | `{ if, line }`: what the person who asked says at the end; the first that holds. The last has no `if` |
+| `endings` | `{ if, line, undone }`: what the person who asked says at the end; the first that holds. The last has no `if`. `undone` marks one where the job plainly isn't done: doing nothing must land on one, and Standard's flow never should |
 | `offers` | what the editor offers: `before`, the step inside `before saying done:`; `next`, Standard's steps, each with `if`, how things must stand for it still to be next |
 | `lessons` | for a task that teaches the language (below) |
 | `alone` | Dot writes this one alone |
@@ -104,6 +105,18 @@ verb and its colon, with curly quotes made straight. Rules are tried in order:
 - `says` and `thinks`: every `say` rule whose words fit sets its flags (and its `reply`, said back
   by whoever asked, unless it's the last `say`); the first `think` rule that fits.
 - `searches`: the first whose words fit, with the files it finds (`found`).
+
+Every rule with words has `examples`: two to five steps as people would write them, each of which
+must reach this rule; and may have `not`, near misses that mustn't. They're checked like unit tests
+(`kelve-author words`), so a pattern written from the author's head, which misses how people
+ordinarily put it, is caught. Write the examples first, then the pattern.
+
+```json
+{ "id": "rate", "to": "Sam", "match": "how much|charge|penalt|…",
+  "examples": ["ask Sam: how much, and from when?", "ask Sam: what should we charge?",
+               "check with Sam what the fee is"],
+  "not": ["ask Sam: shall I fix the rounding?"] }
+```
 
 ### Happenings
 
@@ -189,3 +202,99 @@ each what-if. They were recorded from the prototype's own engine, and `core::wor
 same. `content/tests/lex/` holds flows and their tokens, which kelve's lexer and the web app's
 both must give. When a change to a task means a run should change, record it again and look at
 what changed.
+
+## kelve-author
+
+The tool for writing tasks and episodes, for agents and people alike. It's a crate of its own,
+`crates/author`, that only developers build: releases build `-p kelve`, and never include it.
+
+```bash
+cargo run -q -p kelve-author -- <command>          # or --release for explore on big tasks
+```
+
+Every command prints JSON when its output isn't a terminal (or with `--json`), and a plain reading
+otherwise; exits 0 when all is well, 1 when it found problems, 2 when it was used wrongly; and has
+`--help` with examples. Nothing it prints has a time in it: the same content gives the same bytes.
+
+| Command | Does |
+|---|---|
+| `status` | every area, theme and task: made or coming, and its errors and warnings |
+| `check [<id>…] [--only errors] [--strict]` | every problem, each with a code, the file, a JSON pointer, the line, a sentence and a fix |
+| `new task <area>/<theme>/<id> [--title] [--size] [--dry-run]` | a task scaffolded in its folder and listed in `areas.json`, passing `check` (with its words marked TODO) |
+| `new episode <id> [--title] [--dry-run]` | the same for an episode, in `episodes.json` |
+| `run <task> [flow file \| -] [--whatif w] [--stop] [--left a,b]` | a flow run in the task's world (Standard's when none is given), with the flags after each step, as JSON or as the output pane shows it |
+| `explore <task> [--target t] [--detail] [--depth n]` | whether every ending, happening, rule, text and failing test can be reached; a witness flow for each, and why the rest can't be |
+| `words [<task>…] [--detail]` | each rule's examples and near misses, tried |
+| `golden [<task>…] [--update]` | the recorded runs in `tests/runs/` run again, with what differs; `--update` records them again |
+| `episode check [<id>]` | every way through every fork of an episode: how its endings spread, whether its words fill in, how long it takes |
+| `play <task> --as standard [--times n]` | a player works the task through its verbs as tools, and its moves become a proposal for Standard's flow, with the split |
+| `explain [<code>]` | the long story of a problem's code, with an example of the fix |
+
+### What check finds
+
+kelve's own checks (`core::task::issues`, which `cargo test` runs too), each with a code and a JSON
+pointer; and these, which kelve-author's own tests run on the content, so `cargo test` fails on an
+error in them too:
+
+- **Flags.** A flag read (in an `if`, a test, an ending, a text) that nothing sets is an error:
+  usually a typo, and the fix names the nearest flag that is set. A flag set and never read is a
+  warning: usually half an idea. Flags starting `k.` (what the agent found out), `r.` and the
+  world's own may go unread. Note that a typo after `!` is always true, so only this check sees it.
+- **Standard's flow.** A block for each happening of the main course (an error); every one of its
+  steps understood, not falling to someone's plain answer; each offer's `if` holding where someone
+  writing it a line at a time would reach it; and its ending not one marked `undone`. A flow of
+  only `say: Done.` must land on an ending marked `undone`.
+- **What-ifs.** Each should be met by Standard's flow, or Standard's what-if run shows nothing.
+- **The house style.** A brief of one or two sentences and 30 words at most (a warning over 25),
+  saying nothing about how flows work; no exclamation marks in anything a person reads (an emote
+  `!` in a show is stage direction); curly quotes; British spelling; no real company, product or
+  person (`crates/author/names/deny.txt`), and a warning for a capitalised word that isn't one of
+  the task's own; a small task with one happening and one what-if at most; and no TODO left from
+  the scaffold.
+- **Examples.** A rule with words and no `examples` is a warning; `words` tries them.
+
+### How explore works
+
+Running every short flow doesn't scale (depth 3 on A late fee was 138,584 runs, and missed two
+endings that need six steps). `explore` searches over the world's state, its flags and which
+happenings have happened, rather than over flow text. Each move is one step, run by the real
+world (`core::world::run`) from that state; where something happens, each way of meeting it is a
+branch: Standard's way, the offered block, a note, stopping, or saying so and stopping, and the
+block's own `inside` rules. A shallow pass covers what's near; then each target left is headed
+for directly, keeping only the flags its condition can come to depend on (planning backwards from
+it), nearest first. The steps it uses are each rule's first example, reading each file, running
+the tests, and a plain question for each person. Every plan is then written out as a flow, made
+as short as it will go, and run whole to confirm it; a plan the real run disagrees with is
+reported, since it means the matching does something unexpected.
+
+Read each witness: does that flow deserve that ending? What isn't reached comes with what it needs,
+and which of those flags nothing sets. The last ending is often never heard, since every flow
+lands on one before it; that's reported, and isn't a failure.
+
+### How words works
+
+Each example is run as a flow of its own in a copy of the task where every rule also sets a flag
+of its own (so the run says exactly which rules it reached), nothing happens, and the world starts
+with the flags that make the rule's own `if` hold. An example must reach its rule; one taken by an
+earlier rule in the same list is shadowed; one read as another verb is said to be. Widen the
+pattern until people's ordinary wording is understood, then run `golden` to see whether any
+recorded run changed.
+
+### play, and Standard from a real model
+
+`play --as standard` is the harness that lets a model play a task through its verbs as tools. The
+player sees only who asked and their words, the legend and what each call gives back: never
+`task.json`. Each call becomes a flow line, run from the top in the task's world. When something
+happens that its flow has no block for, it's told what happened, not Standard's way, and its next
+calls are its reaction; afterwards it says which were because of what happened, and those become
+the block. Of several plays, the commonest main line and the commonest reaction to each happening
+make the proposal, shown against `standard.flow` with the split.
+
+Only the stand-in player is wired up. It plays `standard.flow` back, so the harness can be tested
+for nothing; a real model plays through the same `Player` once kelve's model has its providers.
+That spends usage, so it waits for Nathan's yes.
+
+### The workflow
+
+The skills `.claude/skills/write-a-task/SKILL.md` and `write-an-episode/SKILL.md` are the workflow
+for an agent: draft, `check`, `explore`, `words`, play, and hand to Nathan.
