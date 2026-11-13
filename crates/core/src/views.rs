@@ -1,5 +1,6 @@
 //! What kelve's local API sends and takes: who's asking, the agents
-//! connected, reports of problems and updates. Plain data, exported
+//! connected, the persona and what was learnt, reports of problems and
+//! updates. Plain data, exported
 //! to TypeScript for the web app (`web/src/api/gen`), so the two never
 //! disagree.
 
@@ -74,6 +75,8 @@ pub enum ServerEvent {
     Page {
         build: String,
     },
+    /// The persona changed: lines learnt, its look, its character.
+    Persona,
 }
 
 /// The agent that last did kelve's work, as settings show it.
@@ -140,4 +143,97 @@ pub struct AgentSettingsIn {
     /// Take kelve's hook out of this agent's settings, by kelve's name for it.
     #[ts(optional)]
     pub disconnect: Option<String>,
+}
+
+// ---------------------------------------------------------------- the persona
+
+/// A line, as the person's page shows it: its trait, and opened, its
+/// sentence, where it came from, their words and the date.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LineView {
+    #[ts(type = "number")]
+    pub id: i64,
+    #[serde(rename = "trait")]
+    #[ts(rename = "trait")]
+    pub trait_: String,
+    pub sentence: String,
+    /// Their reason, as they gave it: empty when they gave none.
+    pub reason: String,
+    /// Their own words it came from, as they wrote them.
+    pub said: Vec<String>,
+    pub area: String,
+    pub origin: crate::line::Origin,
+    /// `active`, `replaced` or `removed`.
+    pub state: String,
+    /// Times it was given.
+    #[ts(type = "number")]
+    pub given: i64,
+    pub made: crate::Timestamp,
+}
+
+impl LineView {
+    pub fn of(l: &crate::line::Line) -> LineView {
+        LineView {
+            id: l.id,
+            trait_: crate::line::render(l, crate::line::Form::Quarters),
+            sentence: l.sentence.clone(),
+            reason: l.parts.reason.clone(),
+            said: l.said.clone(),
+            area: l.area.clone(),
+            origin: l.origin.clone(),
+            state: l.state.name().to_string(),
+            given: l.used.given,
+            made: crate::Timestamp(
+                chrono::DateTime::from_timestamp_millis(l.made).unwrap_or_default(),
+            ),
+        }
+    }
+}
+
+/// An area's lines.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AreaLines {
+    pub area: String,
+    pub title: String,
+    pub lines: Vec<LineView>,
+}
+
+/// The persona: its name, the agents it's on in, its look, its character
+/// as written, its active lines by area, and the words its agent is given
+/// as a session starts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonaView {
+    pub name: String,
+    pub agents: Vec<ConnectedAgent>,
+    pub look: Option<crate::character::Look>,
+    pub character: String,
+    pub areas: Vec<AreaLines>,
+    pub start: String,
+}
+
+/// What was learnt from a run: the lines kept or changed, and how many of
+/// its partings were only order, already said, or left for later.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Learnt {
+    pub lines: Vec<LineView>,
+    /// Lines of theirs each found to say the same again: they gained the
+    /// new words.
+    #[ts(type = "Array<number>")]
+    pub same: Vec<i64>,
+    /// Lines a new one replaced.
+    #[ts(type = "Array<number>")]
+    pub replaced: Vec<i64>,
+    /// Partings that were only order, not a wish.
+    pub order: usize,
+    /// Partings left to learn from later: their lines failed kelve's checks
+    /// twice.
+    pub left: usize,
 }

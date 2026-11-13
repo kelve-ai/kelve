@@ -1,0 +1,371 @@
+//! The persona's lines (`core::line::Line`): kept, replaced, merged and
+//! removed, never overwritten; given counts; and finding them by the words
+//! of what the person asks (SQLite's FTS5). Private: nothing here leaves
+//! the person's computer.
+
+use kelve_core::line::{Line, Origin, Parts, State, Triggers, Used};
+
+use crate::{Conn, Result, now};
+
+/// A line's row.
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct Row {
+    id: i64,
+    cue: String,
+    act: String,
+    rather: String,
+    unless: String,
+    reason: String,
+    sentence: String,
+    said: String,
+    #[sqlx(rename = "trait")]
+    trait_: String,
+    area: String,
+    origin: String,
+    last: String,
+    triggers: String,
+    situations: String,
+    state: String,
+    replaced_by: Option<i64>,
+    state_at: Option<i64>,
+    given: i64,
+    last_given: Option<i64>,
+    made: i64,
+}
+
+/// A line's columns, as `Row` reads them.
+macro_rules! columns {
+    () => {
+        "id, cue, act, rather, unless, reason, sentence, said, trait, area, origin, last,
+         triggers, situations, state, replaced_by, state_at, given, last_given, made"
+    };
+}
+
+impl Row {
+    fn line(self) -> Line {
+        let state = match self.state.as_str() {
+            "replaced" => State::Replaced {
+                by: self.replaced_by.unwrap_or_default(),
+                at: self.state_at.unwrap_or_default(),
+            },
+            "removed" => State::Removed {
+                at: self.state_at.unwrap_or_default(),
+            },
+            _ => State::Active,
+        };
+        Line {
+            id: self.id,
+            parts: Parts {
+                when: self.cue,
+                act: self.act,
+                rather: self.rather,
+                unless: self.unless,
+                reason: self.reason,
+            },
+            sentence: self.sentence,
+            said: serde_json::from_str(&self.said).unwrap_or_default(),
+            trait_: self.trait_,
+            area: self.area,
+            origin: serde_json::from_str::<Origin>(&self.origin).unwrap_or_default(),
+            last: self.last,
+            triggers: serde_json::from_str::<Triggers>(&self.triggers).unwrap_or_default(),
+            situations: serde_json::from_str(&self.situations).unwrap_or_default(),
+            state,
+            used: Used {
+                given: self.given,
+                last: self.last_given,
+            },
+            made: self.made,
+        }
+    }
+}
+
+fn json<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_string(value).unwrap_or_default()
+}
+
+/// Keeps a line, active, its sentence written from its parts: its id.
+pub async fn keep(conn: &mut Conn, l: &Line) -> Result<i64> {
+    let parts = l.parts.tidy();
+    Ok(sqlx::query_scalar(
+        "insert into lines
+           (cue, act, rather, unless, reason, sentence, said, trait, area, origin, last,
+            triggers, situations, made)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         returning id",
+    )
+    .bind(&parts.when)
+    .bind(&parts.act)
+    .bind(&parts.rather)
+    .bind(&parts.unless)
+    .bind(&parts.reason)
+    .bind(parts.sentence())
+    .bind(json(&l.said))
+    .bind(&l.trait_)
+    .bind(&l.area)
+    .bind(json(&l.origin))
+    .bind(&l.last)
+    .bind(json(&l.triggers))
+    .bind(json(&l.situations))
+    .bind(now())
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Keeps a line in place of another, in one go: the old one is kept,
+/// marked replaced by the new. The new one's id.
+pub async fn replace(conn: &mut Conn, old: i64, l: &Line) -> Result<i64> {
+    let id = keep(conn, l).await?;
+    sqlx::query(
+        "update lines set state = 'replaced', replaced_by = ?, state_at = ?
+          where id = ? and state = 'active'",
+    )
+    .bind(id)
+    .bind(now())
+    .bind(old)
+    .execute(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+/// A line found to say the same again: it gains the new words, each once.
+pub async fn merge(conn: &mut Conn, id: i64, said: &[String]) -> Result<()> {
+    let Some(line) = one(conn, id).await? else {
+        return Ok(());
+    };
+    let mut all = line.said;
+    for s in said {
+        if !s.trim().is_empty() && !all.contains(s) {
+            all.push(s.clone());
+        }
+    }
+    sqlx::query("update lines set said = ? where id = ?")
+        .bind(json(&all))
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Takes a line out: kept, marked removed, never given again. Whether it
+/// was active.
+pub async fn remove(conn: &mut Conn, id: i64) -> Result<bool> {
+    let done = sqlx::query(
+        "update lines set state = 'removed', state_at = ? where id = ? and state = 'active'",
+    )
+    .bind(now())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// Gives a line when it applies: its triggers and situations.
+pub async fn applies(
+    conn: &mut Conn,
+    id: i64,
+    triggers: &Triggers,
+    situations: &[String],
+) -> Result<()> {
+    sqlx::query("update lines set triggers = ?, situations = ? where id = ?")
+        .bind(json(triggers))
+        .bind(json(&situations))
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// One line.
+pub async fn one(conn: &mut Conn, id: i64) -> Result<Option<Line>> {
+    let row: Option<Row> =
+        sqlx::query_as(concat!("select ", columns!(), " from lines where id = ?"))
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row.map(Row::line))
+}
+
+/// The active lines, the newest first.
+pub async fn live(conn: &mut Conn) -> Result<Vec<Line>> {
+    let rows: Vec<Row> = sqlx::query_as(concat!(
+        "select ",
+        columns!(),
+        " from lines where state = 'active' order by id desc"
+    ))
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().map(Row::line).collect())
+}
+
+/// Every line, active or not, the newest first.
+pub async fn all(conn: &mut Conn) -> Result<Vec<Line>> {
+    let rows: Vec<Row> = sqlx::query_as(concat!(
+        "select ",
+        columns!(),
+        " from lines order by id desc"
+    ))
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().map(Row::line).collect())
+}
+
+/// Whether the persona has an active line.
+pub async fn any(conn: &mut Conn) -> Result<bool> {
+    Ok(
+        sqlx::query_scalar("select exists (select 1 from lines where state = 'active')")
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// The live lines whose sentence, situations or reason share a word with
+/// `text`, as SQLite's text search finds them, the best first: those the
+/// floor is then applied to (`core::persona::choose`).
+pub async fn search(conn: &mut Conn, text: &str) -> Result<Vec<i64>> {
+    let words = kelve_core::persona::words(text);
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Each word as a prefix, quoted: what's asked is never the search's own
+    // syntax.
+    let query = words
+        .iter()
+        .map(|w| format!("\"{}\"*", w.replace('"', "")))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    Ok(sqlx::query_scalar(
+        r#"select lines_text.rowid from lines_text
+            join lines l on l.id = lines_text.rowid
+           where lines_text match ?
+             and l.state = 'active'
+           order by bm25(lines_text)"#,
+    )
+    .bind(query)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn line(when: &str, situation: &str) -> Line {
+        let mut l = Line::new(&Parts {
+            when: when.into(),
+            act: "do it the way they like".into(),
+            rather: "the usual way".into(),
+            unless: String::new(),
+            reason: "the lockfile drifted".into(),
+        });
+        l.said = vec!["always cargo add".into()];
+        l.situations = vec![situation.into()];
+        l.area = "coding".into();
+        l.origin = Origin::Task {
+            task: "a-late-fee".into(),
+            lines: vec![3],
+        };
+        l
+    }
+
+    #[tokio::test]
+    async fn fts5_is_compiled_in_and_finds_lines_by_their_words() {
+        let pool = crate::memory().await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let fts5: bool = sqlx::query_scalar("select sqlite_compileoption_used('ENABLE_FTS5')")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+        assert!(fts5);
+        assert!(!any(&mut conn).await.unwrap(), "no lines yet");
+        let a = keep(
+            &mut conn,
+            &line(
+                "you add a dependency",
+                "Adding a dependency to a Rust crate",
+            ),
+        )
+        .await
+        .unwrap();
+        let b = keep(
+            &mut conn,
+            &line("you write tests", "Writing tests for a module"),
+        )
+        .await
+        .unwrap();
+        assert!(any(&mut conn).await.unwrap());
+        assert_eq!(
+            search(&mut conn, "add the walkdir dependencies")
+                .await
+                .unwrap(),
+            [a]
+        );
+        assert_eq!(search(&mut conn, "write a test").await.unwrap(), [b]);
+        assert!(search(&mut conn, "\" OR * NEAR(").await.unwrap().is_empty());
+        let got = one(&mut conn, a).await.unwrap().unwrap();
+        assert_eq!(got.parts.when, "you add a dependency");
+        assert_eq!(
+            got.sentence,
+            "When you add a dependency, do it the way they like, rather than the usual way."
+        );
+        assert_eq!(got.origin, line("x", "y").origin);
+        assert_eq!(got.said, ["always cargo add"]);
+        let ids: Vec<i64> = live(&mut conn)
+            .await
+            .unwrap()
+            .iter()
+            .map(|l| l.id)
+            .collect();
+        assert_eq!(ids, [b, a]);
+        // Removed: never given, nor found, and kept.
+        assert!(remove(&mut conn, b).await.unwrap());
+        assert!(!remove(&mut conn, b).await.unwrap());
+        assert_eq!(live(&mut conn).await.unwrap().len(), 1);
+        assert!(search(&mut conn, "write a test").await.unwrap().is_empty());
+        assert!(matches!(
+            one(&mut conn, b).await.unwrap().unwrap().state,
+            State::Removed { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn replaced_lines_are_kept_and_merged_ones_gain_words() {
+        let pool = crate::memory().await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let a = keep(&mut conn, &line("a test fails", "x")).await.unwrap();
+        let b = replace(&mut conn, a, &line("a test fails after a change", "y"))
+            .await
+            .unwrap();
+        let old = one(&mut conn, a).await.unwrap().unwrap();
+        assert!(matches!(old.state, State::Replaced { by, .. } if by == b));
+        assert_eq!(live(&mut conn).await.unwrap().len(), 1);
+        assert_eq!(all(&mut conn).await.unwrap().len(), 2);
+        merge(
+            &mut conn,
+            b,
+            &["stop and tell Sam".into(), "always cargo add".into()],
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            one(&mut conn, b).await.unwrap().unwrap().said,
+            ["always cargo add", "stop and tell Sam"]
+        );
+        applies(
+            &mut conn,
+            b,
+            &Triggers {
+                files: vec!["tests/**".into()],
+                tool: None,
+                command: Some("test".into()),
+            },
+            &["The tests fail".into()],
+        )
+        .await
+        .unwrap();
+        let got = one(&mut conn, b).await.unwrap().unwrap();
+        assert_eq!(got.triggers.files, ["tests/**"]);
+        assert_eq!(search(&mut conn, "the tests fail").await.unwrap(), [b]);
+    }
+}

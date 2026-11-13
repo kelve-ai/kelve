@@ -4,33 +4,28 @@ kelve makes your coding agent work the way you do. kelve 0.2.0 is being built in
 
 ## The app
 
-This repo is everything that runs on the person's computer: the `kelve` command, the local service, and the web app. It needs nothing else but the model provider the person gives a key for, and today it sends that provider nothing but a check of the key. Their persona and the log of their agent's sessions go nowhere.
+This repo is everything that runs on the person's computer: the `kelve` command, the local service, and the web app. It needs nothing else but the model provider the person gives a key for, which gets only a job's material ([the pipeline](pipeline.md#kelves-models-jobs)): made-up tasks and what they wrote about them, and for "instead" one moment of a real session, with secrets stripped. Their persona and the log of their agent's sessions go nowhere else.
 
 ## The crates
 
 | Crate | What it holds |
 |---|---|
-| `crates/core` | Everything that's pure: the hook for each agent, and what the session log keeps of each event (`hook.rs`); a session's events as kelve reads them (`session.rs`); the person's persona, choosing its records at a moment and what's said of them (`persona.rs`); kelve's model's providers and models, and how a key is shown and checked (`model.rs`); secret stripping (`redact.rs`), fencing material (`fence.rs`), text (`text.rs`), times (`time.rs`), reports of problems (`problems.rs`), updating (`update.rs`), and the API's shapes (`views.rs`). No IO, and nothing panics on bad input. |
+| `crates/core` | Everything that's pure: the flow language (`flow/`), tasks and their world (`task.rs`, `world.rs`); the line, its parts, its check and its three forms (`line.rs`); the partings between a person's run and Standard's (`learn.rs`); the character and its paragraph, its look and its voice (`character.rs`); choosing and staging lines and the character at a moment (`persona.rs`); the hook for each agent, and what the session log keeps of each event (`hook.rs`); a session's events as kelve reads them (`session.rs`); kelve's model's providers and models, how a key is shown and checked, and the shape of a request and its answer (`model.rs`); what the model is told for each job, by version, and the shape each answer must fit (`instructions.rs`); secret stripping (`redact.rs`), fencing material (`fence.rs`), text (`text.rs`), times (`time.rs`), reports of problems (`problems.rs`), updating (`update.rs`), and the API's shapes (`views.rs`). No IO, and nothing panics on bad input. |
 | `crates/store` | The local store: one SQLite file, its schema (`migrations/0001_kelve.sql`), and every query, grouped by what it's about. |
 | `crates/engine` | Reading the agent's own transcript of a session, Claude Code's JSONL and Codex's rollout files, loosely (`transcript.rs`): a shape it doesn't know is skipped, never an error. It runs nothing from what it reads. Nothing calls it yet: the log of step 8 will. |
-| `crates/server` | The local service: the hook's router and the session log (`moment.rs`), the persona's stage (`persona.rs`), kelve's hook in each agent's settings (`hooks.rs`) and the agents connected (`agents.rs`), kelve's own model on the person's key (`model/`), the work it does in the background (`pipeline/`), reports of what went wrong (`problems.rs`), newer releases (`updates.rs`), signing a browser in (`auth.rs`), the API (`api/`), and the web app (`web.rs`), on one port. |
+| `crates/server` | The local service: the hook's router and the session log (`moment.rs`), the persona's stage and the persona as the app shows it (`persona.rs`), kelve's hook in each agent's settings (`hooks.rs`) and the agents connected (`agents.rs`), kelve's own model on the person's key (`model/`) and its jobs (`jobs.rs`), the content built into kelve (`content.rs`, from `build.rs`), the work it does in the background and what waits for a key (`pipeline/`), reports of what went wrong (`problems.rs`), newer releases (`updates.rs`), signing a browser in (`auth.rs`), the API (`api/`), and the web app (`web.rs`), on one port. |
 | `crates/cli` | The `kelve` command: `open`, `serve`, `status`, `stop` and `update`; `setup`, to connect the person's agent and add kelve's hook, and `setup --undo`, to take everything out; and for the person's agent, `mcp` (kelve over MCP) and `moment` (what kelve's hook runs). |
 | `web/` | The web app, in React: settings, and a home that says kelve 0.2.0 is being built. `web/e2e` tests it in a browser. |
 
 Where 0.2.0 puts each new part, as the build goes on:
 
 ```
-crates/core     agents/ (one adapter per coding agent), flow/ (the flow language), task.rs,
-                world.rs, learn.rs, line.rs, character.rs, persona.rs (choosing and staging what's
-                given at each moment), session.rs, model.rs and instructions.rs (kelve's model's
-                jobs, by version)
-crates/store    the persona, its lines, character and look, flows and runs, what was given, the
-                session log, instead, settings, first-run state, jobs, auth, updates
+crates/core     agents/ (one adapter per coding agent), session.rs (a session's events read as
+                flow lines)
+crates/store    instead, first-run state
 crates/engine   session files, a reader for each agent's
-crates/server   the web app's API, the hook and MCP endpoints, model calls and the small queue,
-                the content bundle, signing a browser in, the web app on one port
+crates/server   the rest of the web app's API, the hook and MCP endpoints
 crates/cli      setup, moment, mcp, serve, open, status, stop, update
-content/        areas, tasks and episodes, as data, built into the binary
 ```
 
 ## Running kelve
@@ -49,22 +44,27 @@ One SQLite file in kelve's data folder, `kelve.db` (`config::STORE`), in WAL mod
 |---|---|
 | `instance`, `secrets` | Settings, and the key for kelve's own model, sealed with the install's key. |
 | `sign_in_links`, `browser_sessions` | Signing a browser in, as hashes. |
-| `jobs` | Background work, debounced by key, retried with a growing wait. Today, the hourly tidy. |
+| `jobs` | Background work, debounced by key, retried with a growing wait: the hourly tidy, and kelve's model's jobs that couldn't be done while the person waited, those waiting for a key (`for_key`) and those tried again after a failure. |
 | `agents` | The agents that have said hello, with the model and plan each runs on. |
 | `held_for_agent` | What an agent that can't be given text at the moment gets at its next call. Kept a day. |
 | `session_events`, `session_transcripts` | The session log, kept a month: each session's events in order as the hook saw them (the person's messages, each tool call with its input clipped and secrets stripped, how it ended and the first lines of an error, the agent's last message of a turn, compactions), each with the folder the agent was in and, for a subagent's, its id; and where its agent keeps its own transcript. |
-| `persona_records`, `persona_text`, `persona_given` | The person's persona: its records, the words of each for SQLite's text search, and what each session was given, when, how and at which of its tool calls. |
+| `persona` | The persona: its name, its character as they wrote it in "Who is Dot?", and its look, with what they described. |
+| `lines`, `lines_text`, `given` | Its lines (`core::line::Line`), never overwritten; the words of each for SQLite's text search; and what each session was given, when, how and at which of its tool calls, the character included. |
+| `flows`, `runs` | The person's flow for each task as last typed, and the agent's own for a task it wrote alone; each run that reached its end, and what's still to learn from it. |
+| `voices` | What the agent says in each episode, in its voice, for the character as it was then. |
 | `updates` | The newest release kelve heard of. |
 
 Times are milliseconds since 1970, UTC, so they compare as numbers.
 
 ## kelve's model
 
-kelve has a model of its own, on the person's key (`server::model`, `core::model`): in Settings they choose Anthropic or OpenAI and a model, and give it an API key, which kelve seals with the install's key before keeping it, never sends back to the browser and never logs. Checking the key asks the provider about the model, which costs nothing. Nothing else calls it yet: its jobs come in step 5.
+kelve has a model of its own, on the person's key (`server::model`, `core::model`): in Settings they choose Anthropic or OpenAI and a model, and give it an API key, which kelve seals with the install's key before keeping it, never sends back to the browser and never logs. Checking the key asks the provider about the model, which costs nothing.
+
+Its jobs (`core::instructions`, `server::jobs`) are learning lines from a finished run, a line from what the person wrote instead, when each line applies, drawing the agent, its voice in an episode, and its own flow for an unseen task ([the pipeline](pipeline.md)). Each is called directly while the person waits, its material fenced and stripped of secrets again before it leaves, its instructions first so the provider caches them, and the provider holds the answer to the job's JSON Schema; kelve checks it again in code, asks once more saying why when it doesn't fit, and keeps nothing that fails twice. Nothing kelve sends or gets back is logged, only the job, a status and the tokens it took. With no key, the API answers 428 with `needsKey`, and the job waits in `jobs` until one is given; after a failure it's tried again from there.
 
 ## The hook
 
-kelve's hook, `kelve moment --agent <agent> --on <event>` (`cli::moment`), runs on each agent's own events, for eleven agents (`core::hook` reads each one's event as kelve's moment and answers it its own way; `server::hooks` puts it in and takes it out). At every event, the session log (`core::hook::step`, `store::session_log`): the person's message, each tool call and how it ended, with the folder the agent was in and, for a call in one of Claude Code's subagents, its id, the agent's last message as its turn ends, and where its transcript is. While the person's persona has active records, the hook gives them at the moments each applies: as the session starts, as the person sends a message, before a tool call or just after, and after a compaction; with none, nothing (`core::persona`, `server::persona`). It advises; it never blocks a tool call. With the person's yes in `kelve setup`, Claude Code keeps summaries of its reasoning (`showThinkingSummaries`), which its transcript then holds.
+kelve's hook, `kelve moment --agent <agent> --on <event>` (`cli::moment`), runs on each agent's own events, for eleven agents (`core::hook` reads each one's event as kelve's moment and answers it its own way; `server::hooks` puts it in and takes it out). At every event, the session log (`core::hook::step`, `store::session_log`): the person's message, each tool call and how it ended, with the folder the agent was in and, for a call in one of Claude Code's subagents, its id, the agent's last message as its turn ends, and where its transcript is. While the person's persona has active lines or a character, the hook gives them at the moments each applies: the character's paragraph and each line's sentence as the session starts and after a compaction, and lines whole as the person sends a message, and before a tool call or just after; with neither, nothing (`core::persona`, `server::persona`). It advises; it never blocks a tool call. With the person's yes in `kelve setup`, Claude Code keeps summaries of its reasoning (`showThinkingSummaries`), which its transcript then holds.
 
 ## When something goes wrong
 
@@ -76,4 +76,4 @@ kelve makes a one-time link that signs a browser in, and opens the person's brow
 
 ## The tests
 
-`cargo test` runs everything, with stores made in memory or in a temporary folder, and a stand-in for kelve's model (`crates/server/tests/model.rs`). It also writes the web app's types (`web/src/api/gen`) from `core::views` and `core::model`. `web/e2e` starts kelve beside a stand-in model answering both providers' endpoints (`web/e2e/model.ts`, reached through `KELVE_MODEL_URL`), with a stand-in agent that says hello as `kelve mcp` does (`web/e2e/agent.ts`) and a stand-in browser that keeps each sign-in link kelve opens it with (`KELVE_BROWSER`), and tests it in a browser, as people use it (`web/e2e/tests`). `web/e2e/looks` takes a screenshot of every state of every screen (`src/example/states.ts`), drawn from the example, and compares each with the one committed, in Playwright's Linux image.
+`cargo test` runs everything, with stores made in memory or in a temporary folder, and a stand-in for kelve's model that answers each of its jobs in its shape (`crates/server/tests/common/model.rs`), with the same words as the end-to-end tests' (`web/e2e/model-answers.json`). It also writes the web app's types (`web/src/api/gen`) from `core::views` and `core::model`. `web/e2e` starts kelve beside a stand-in model answering both providers' endpoints and each of kelve's jobs (`web/e2e/model.ts`, reached through `KELVE_MODEL_URL`), with a stand-in agent that says hello as `kelve mcp` does (`web/e2e/agent.ts`) and a stand-in browser that keeps each sign-in link kelve opens it with (`KELVE_BROWSER`), and tests it in a browser, as people use it (`web/e2e/tests`). `web/e2e/looks` takes a screenshot of every state of every screen (`src/example/states.ts`), drawn from the example, and compares each with the one committed, in Playwright's Linux image.

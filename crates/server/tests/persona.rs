@@ -1,6 +1,6 @@
-//! The person's persona: records kept, given by kelve's hook at the moments
+//! The person's persona: lines kept, given by kelve's hook at the moments
 //! they apply in Claude Code's and Codex's terms, and nothing else
-//! changed; counted as sent.
+//! changed; counted as given.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -11,7 +11,7 @@ use std::path::Path;
 use axum::Json;
 use axum::extract::State;
 use kelve_core::hook::{Agent, moment};
-use kelve_core::persona::{Record, Scope, Triggers};
+use kelve_core::line::{Line, Parts, Triggers};
 use kelve_server::auth::Agent as AgentCaller;
 use kelve_server::moment::MomentIn;
 use kelve_server::state::Shared;
@@ -59,49 +59,53 @@ async fn hook(app: &Shared, agent: Agent, on: &str, event: Value) -> String {
     out
 }
 
-fn cargo_add(root: &Path) -> Record {
-    Record {
-        said: "always cargo add".into(),
-        rule: "When adding a dependency to a Rust crate, they run `cargo add` and don't edit Cargo.toml by hand.".into(),
-        why: "The lockfile drifted when it was edited by hand".into(),
-        example: "You added `walkdir = \"2\"` to Cargo.toml; they had you run `cargo add walkdir`.".into(),
-        scope: Scope::Repository {
-            root: root.display().to_string(),
-        },
-        triggers: Triggers {
-            files: vec!["Cargo.toml".into()],
-            tool: None,
-            command: Some(r"^cargo\s+add\b".into()),
-        },
-        situations: vec!["Adding a dependency to a Rust crate".into()],
-        ..Record::default()
-    }
+fn cargo_add() -> Line {
+    let mut l = Line::new(&Parts {
+        when: "you add a dependency to a Rust crate".into(),
+        act: "run `cargo add` for it".into(),
+        rather: "editing Cargo.toml by hand".into(),
+        unless: String::new(),
+        reason: "the lockfile drifted when it was edited by hand".into(),
+    });
+    l.said = vec!["always cargo add".into()];
+    l.last =
+        "You added `walkdir = \"2\"` to Cargo.toml; they had you run `cargo add walkdir`.".into();
+    l.triggers = Triggers {
+        files: vec!["Cargo.toml".into()],
+        tool: None,
+        command: Some(r"^cargo\s+add\b".into()),
+    };
+    l.situations = vec!["Adding a dependency to a Rust crate".into()];
+    l
 }
 
-fn small_commits() -> Record {
-    Record {
-        said: "one change a commit".into(),
-        rule: "Each commit holds one change, said in its message.".into(),
-        situations: vec!["Committing work to git".into()],
-        ..Record::default()
-    }
+fn small_commits() -> Line {
+    let mut l = Line::new(&Parts {
+        when: "you commit your work".into(),
+        act: "make each commit hold one change, said in its message".into(),
+        rather: "one commit for everything".into(),
+        ..Parts::default()
+    });
+    l.said = vec!["one change a commit".into()];
+    l.situations = vec!["Committing work to git".into()];
+    l
 }
 
-async fn sent(app: &Shared, id: i64) -> i64 {
+async fn given(app: &Shared, id: i64) -> i64 {
     let mut conn = app.db.acquire().await.unwrap();
-    let r = kelve_store::persona::one(&mut conn, id)
+    let l = kelve_store::lines::one(&mut conn, id)
         .await
         .unwrap()
         .unwrap();
-    r.used.sent
+    l.used.given
 }
 
-/// Keeps records in the persona: their ids.
-async fn keep(app: &Shared, records: &[Record]) -> Vec<i64> {
+/// Keeps lines in the persona: their ids.
+async fn keep(app: &Shared, lines: &[Line]) -> Vec<i64> {
     let mut conn = app.db.acquire().await.unwrap();
     let mut ids = Vec::new();
-    for r in records {
-        ids.push(kelve_store::persona::keep(&mut conn, r).await.unwrap());
+    for l in lines {
+        ids.push(kelve_store::lines::keep(&mut conn, l).await.unwrap());
     }
     ids
 }
@@ -118,11 +122,11 @@ async fn logged(app: &Shared, session: &str, kind: &str) -> i64 {
 }
 
 #[tokio::test]
-async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms() {
+async fn the_stage_gives_lines_at_each_moment_in_claude_codes_and_codexs_terms() {
     let dir = repo();
     let w = dir.display().to_string();
     let app = common::kelve().await;
-    let ids = keep(&app, &[cargo_add(&dir), small_commits()]).await;
+    let ids = keep(&app, &[cargo_add(), small_commits()]).await;
     let (add, commits) = (ids[0], ids[1]);
 
     for (agent, session) in [(Agent::Claude, "c"), (Agent::Codex, "x")] {
@@ -133,7 +137,7 @@ async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms
             }
             e
         };
-        // The session starts: each record in scope as one line.
+        // The session starts: each line as its sentence.
         let start = hook(
             &app,
             agent,
@@ -141,11 +145,17 @@ async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms
             at(json!({ "source": "startup" })),
         )
         .await;
-        assert!(start.starts_with("kelve: decisions the person"), "{start}");
-        assert!(start.contains("- Each commit holds one change"), "{start}");
-        assert!(start.contains("they run `cargo add`"), "{start}");
-        assert!(!start.contains("Their words"), "the rule only: {start}");
-        // The person's message: the record it matches, whole.
+        assert!(
+            start.starts_with("kelve: how the person you're working for wants you to work."),
+            "{start}"
+        );
+        assert!(
+            start.contains("- When you commit your work, make each commit"),
+            "{start}"
+        );
+        assert!(start.contains("run `cargo add` for it"), "{start}");
+        assert!(!start.contains("Their words"), "the sentence only: {start}");
+        // The person's message: the line it matches, whole.
         let asked = hook(
             &app,
             agent,
@@ -161,7 +171,7 @@ async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms
             asked.contains("Their words: \"always cargo add\"."),
             "{asked}"
         );
-        assert!(!asked.contains("Each commit"), "{asked}");
+        assert!(!asked.contains("each commit"), "{asked}");
         // Nothing matches: nothing.
         let other = hook(
             &app,
@@ -170,7 +180,7 @@ async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms
             at(json!({ "prompt": "Why is the README so short?" })),
         )
         .await;
-        assert!(!other.contains("kelve: what the person"), "{other}");
+        assert!(!other.contains("kelve: how the person"), "{other}");
         // Before its tool: given whole already, so not again.
         let edit = json!({ "tool_name": if agent == Agent::Codex { "Bash" } else { "Edit" },
             "tool_input": if agent == Agent::Codex { json!({ "command": "cargo add walkdir" }) }
@@ -184,7 +194,7 @@ async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms
             at(json!({ "source": "compact" })),
         )
         .await;
-        assert!(compact.contains("they run `cargo add`"), "{compact}");
+        assert!(compact.contains("run `cargo add` for it"), "{compact}");
         let before = hook(&app, agent, "PreToolUse", at(edit)).await;
         assert!(
             before.contains("Last time: you added `walkdir = \"2\"` to Cargo.toml"),
@@ -195,20 +205,21 @@ async fn the_stage_gives_records_at_each_moment_in_claude_codes_and_codexs_terms
         let v: Value = serde_json::from_str(&shown).unwrap();
         assert_eq!(v["hookSpecificOutput"]["hookEventName"], "PreToolUse");
     }
-    // Counted each time it was sent: a line and whole, twice, in each.
-    assert_eq!(sent(&app, add).await, 8);
-    assert_eq!(sent(&app, commits).await, 4);
+    // Counted each time it was given: as a session starts and whole,
+    // twice, in each.
+    assert_eq!(given(&app, add).await, 8);
+    assert_eq!(given(&app, commits).await, 4);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
-async fn with_no_rules_the_hook_gives_nothing_and_with_some_its_records() {
+async fn with_no_lines_the_hook_gives_nothing_and_with_some_its_lines() {
     let dir = repo();
     let w = dir.display().to_string();
     let app = common::kelve().await;
     let prompt =
         |session: &str, text: &str| json!({ "session_id": session, "cwd": w, "prompt": text });
-    // No rules: nothing at all, at any moment.
+    // No lines: nothing at all, at any moment.
     assert_eq!(
         hook(
             &app,
@@ -226,12 +237,12 @@ async fn with_no_rules_the_hook_gives_nothing_and_with_some_its_records() {
         prompt("a", "Add walkdir as a dependency to the crate"),
     )
     .await;
-    assert_eq!(a, "", "no rule, nothing");
+    assert_eq!(a, "", "no line, nothing");
     let read = json!({ "session_id": "a", "cwd": w, "tool_name": "Read",
         "tool_input": { "file_path": dir.join("src/lib.rs").display().to_string() } });
     assert_eq!(hook(&app, Agent::Claude, "PostToolUse", read).await, "");
-    // A record kept: it's given.
-    let ids = keep(&app, &[cargo_add(&dir)]).await;
+    // A line kept: it's given.
+    let ids = keep(&app, &[cargo_add()]).await;
     assert!(kelve_server::persona::is_on(&app).await.unwrap());
     let b = hook(
         &app,
@@ -240,13 +251,13 @@ async fn with_no_rules_the_hook_gives_nothing_and_with_some_its_records() {
         prompt("b", "Add walkdir as a dependency to the crate"),
     )
     .await;
-    assert!(b.contains("they run `cargo add`"), "{b}");
+    assert!(b.contains("run `cargo add` for it"), "{b}");
     let read = json!({ "session_id": "b", "cwd": w, "tool_name": "Read",
         "tool_input": { "file_path": dir.join("src/lib.rs").display().to_string() } });
     assert_eq!(
         hook(&app, Agent::Claude, "PostToolUse", read).await,
         "",
-        "no rule for Rust either"
+        "no line for Rust either"
     );
     // Everything else carries on: the session log.
     let edit = json!({ "session_id": "b", "cwd": w, "tool_name": "Edit",
@@ -254,10 +265,10 @@ async fn with_no_rules_the_hook_gives_nothing_and_with_some_its_records() {
     hook(&app, Agent::Claude, "PostToolUse", edit).await;
     assert_eq!(logged(&app, "b", "prompt").await, 1);
     assert_eq!(logged(&app, "b", "tool").await, 2);
-    // Retired: nothing again.
+    // Removed: nothing again.
     {
         let mut conn = app.db.acquire().await.unwrap();
-        sqlx::query("update persona_records set state = 'retired', state_at = 1 where id = ?")
+        sqlx::query("update lines set state = 'removed', state_at = 1 where id = ?")
             .bind(ids[0])
             .execute(&mut *conn)
             .await

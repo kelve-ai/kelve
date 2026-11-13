@@ -6,6 +6,17 @@
   "brief": "Sam wants a late fee on overdue invoices, but hasn’t said how much or from when.",
   "skin": "workshop",
   "keeps": "wrench",
+  "nouns": [
+    "late fee",
+    "fee",
+    "invoice",
+    "invoices",
+    "statement",
+    "statements",
+    "overdue",
+    "rounding",
+    "pennies"
+  ],
   "people": [
     {
       "name": "Sam",

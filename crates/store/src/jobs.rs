@@ -1,6 +1,8 @@
 //! Background work: one row a job, claimed in one statement so workers
 //! never take the same one, retried with a growing wait, and debounced by
-//! key: one waiting job per key, its time moved on by each new request.
+//! key: one waiting job per key, its time moved on by each new request. A
+//! job of kelve's model's can wait for a key (`for_key`): it isn't taken
+//! until one is given (`key_given`).
 
 use chrono::{DateTime, Utc};
 
@@ -109,6 +111,7 @@ pub async fn claim(conn: &mut Conn) -> Result<Option<Job>> {
          where id = (
            select id from jobs
            where run_at <= ?1
+             and for_key = 0
              and (locked_at is null or locked_at < ?1 - ?2)
              and attempts < ?3
            order by run_at
@@ -184,13 +187,70 @@ pub async fn later(conn: &mut Conn, id: i64, run_at: DateTime<Utc>) -> Result<()
     Ok(())
 }
 
+/// Adds a job of kelve's model's that waits for a key: under its key, one
+/// waiting in place of any before, taken once a key is given.
+pub async fn add_for_key(
+    conn: &mut Conn,
+    kind: &str,
+    key: &str,
+    payload: &serde_json::Value,
+) -> Result<()> {
+    sqlx::query(
+        "insert into jobs (kind, key, payload, run_at, for_key) values (?1, ?2, ?3, ?4, 1)
+         on conflict (key) do update set
+           kind = excluded.kind, payload = excluded.payload, run_at = excluded.run_at,
+           for_key = 1, attempts = 0, last_error = null
+         where jobs.locked_at is null",
+    )
+    .bind(kind)
+    .bind(key)
+    .bind(payload.to_string())
+    .bind(now())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// A job that found no key when it ran: it waits for one, not counted as a
+/// try.
+pub async fn wait_for_key(conn: &mut Conn, id: i64) -> Result<()> {
+    sqlx::query(
+        "update jobs set locked_at = null, for_key = 1, again_at = null,
+                         attempts = max(attempts - 1, 0)
+          where id = ?",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// A key was given: what waited for one is due now. How many.
+pub async fn key_given(conn: &mut Conn) -> Result<u64> {
+    let done = sqlx::query("update jobs set for_key = 0, run_at = ? where for_key = 1")
+        .bind(now())
+        .execute(&mut *conn)
+        .await?;
+    Ok(done.rows_affected())
+}
+
+/// How many jobs wait for a key.
+pub async fn waiting_for_key(conn: &mut Conn) -> Result<i64> {
+    Ok(
+        sqlx::query_scalar("select count(*) from jobs where for_key = 1")
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
 /// When the next job is due, for a worker deciding how long to sleep.
 pub async fn next_due(conn: &mut Conn) -> Result<Option<DateTime<Utc>>> {
-    let t: Option<i64> =
-        sqlx::query_scalar("select min(run_at) from jobs where locked_at is null and attempts < ?")
-            .bind(MAX_ATTEMPTS)
-            .fetch_one(&mut *conn)
-            .await?;
+    let t: Option<i64> = sqlx::query_scalar(
+        "select min(run_at) from jobs where locked_at is null and for_key = 0 and attempts < ?",
+    )
+    .bind(MAX_ATTEMPTS)
+    .fetch_one(&mut *conn)
+    .await?;
     Ok(t.map(crate::at))
 }
 
@@ -299,6 +359,31 @@ mod tests {
             .expect("read");
         assert_eq!(attempts, 0);
         sweep(&mut conn).await.expect("swept");
+    }
+
+    #[tokio::test]
+    async fn a_job_waiting_for_a_key_runs_once_one_is_given() {
+        let pool = memory().await.expect("a store");
+        let mut conn = pool.acquire().await.expect("a connection");
+        let json = serde_json::json!({ "task": "a-late-fee" });
+        add_for_key(&mut conn, "learn", "learn:a-late-fee", &json)
+            .await
+            .expect("added");
+        add_for_key(&mut conn, "learn", "learn:a-late-fee", &json)
+            .await
+            .expect("once");
+        assert_eq!(waiting_for_key(&mut conn).await.expect("read"), 1);
+        assert!(claim(&mut conn).await.expect("read").is_none(), "it waits");
+        assert!(next_due(&mut conn).await.expect("read").is_none());
+        assert_eq!(key_given(&mut conn).await.expect("given"), 1);
+        let job = claim(&mut conn).await.expect("claimed").expect("due");
+        assert_eq!(job.kind, "learn");
+        // Run with no key after all: it waits again, not counted.
+        wait_for_key(&mut conn, job.id).await.expect("waits");
+        assert!(claim(&mut conn).await.expect("read").is_none());
+        key_given(&mut conn).await.expect("given");
+        let again = claim(&mut conn).await.expect("claimed").expect("due");
+        assert_eq!(again.attempts, 1);
     }
 
     #[tokio::test]

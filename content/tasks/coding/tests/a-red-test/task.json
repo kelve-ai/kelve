@@ -7,6 +7,12 @@
   "setup": "You added the field to user.rs. A test you didn’t write now fails.",
   "starts": "r.user.rs",
   "skin": "workshop",
+  "nouns": [
+    "plan field",
+    "export",
+    "user record",
+    "users"
+  ],
   "people": [
     {
       "name": "Sam",

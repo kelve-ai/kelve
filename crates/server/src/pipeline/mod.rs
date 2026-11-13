@@ -1,7 +1,8 @@
 //! kelve's background work, as jobs in the local store (`store::jobs`):
-//! keeping the store tidy, hourly (docs/architecture.md). Two workers
-//! share the jobs; a job that fails is tried again later, with a growing
-//! wait.
+//! keeping the store tidy, hourly; and kelve's model's jobs that couldn't
+//! be done while the person waited, those waiting for a key and those
+//! tried again after a failure (`server::jobs`). Two workers share the
+//! jobs; a job that fails is tried again later, with a growing wait.
 
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
@@ -35,11 +36,25 @@ pub enum Failed {
 
 pub type Result<T> = std::result::Result<T, Failed>;
 
-/// What a job asks for once it's run: nothing more, or to run again then.
+/// What a job asks for once it's run: nothing more, to run again then, or
+/// to wait for a key for kelve's model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Then {
     Done,
     Again(DateTime<Utc>),
+    ForKey,
+}
+
+/// A key for kelve's model was given: what waited for one runs now.
+pub async fn key_given(app: &Shared) -> crate::error::ApiResult<()> {
+    let mut conn = app.db.acquire().await?;
+    let n = jobs::key_given(&mut conn).await?;
+    if n > 0 {
+        tracing::info!(jobs = n, "a key was given; what waited for one runs now");
+        app.wake.notify_waiters();
+        app.wake.notify_one();
+    }
+    Ok(())
 }
 
 /// Starts the workers, once what's scheduled is: they stop when kelve does.
@@ -153,6 +168,7 @@ async fn run(app: &Shared, job: jobs::Job) {
     let saved = match result {
         Ok(Then::Done) => jobs::done(&mut conn, job.id).await,
         Ok(Then::Again(at)) => jobs::later(&mut conn, job.id, at).await,
+        Ok(Then::ForKey) => jobs::wait_for_key(&mut conn, job.id).await,
         Err(e) => {
             tracing::warn!(job = %job.kind, attempts = job.attempts, error = %e, "a job failed; it'll be tried again");
             jobs::failed(&mut conn, job.id, &e.to_string()).await
@@ -167,6 +183,20 @@ async fn run(app: &Shared, job: jobs::Job) {
 async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
     match job.kind.as_str() {
         SWEEP => sweep(app).await,
+        crate::jobs::LEARN
+        | crate::jobs::SITUATIONS
+        | crate::jobs::INSTEAD
+        | crate::jobs::LOOK
+        | crate::jobs::VOICE
+        | crate::jobs::ALONE => match crate::jobs::run_queued(app, &job.kind, &job.payload).await {
+            Ok(()) => Ok(Then::Done),
+            Err(crate::jobs::JobError::NeedsKey) => Ok(Then::ForKey),
+            Err(crate::jobs::JobError::Failed(said)) => Err(Failed::Other(said)),
+            Err(crate::jobs::JobError::Api(e)) => {
+                tracing::warn!(job = %job.kind, error = %e.message, "a job of kelve's model's couldn't be done; dropped");
+                Ok(Then::Done)
+            }
+        },
         other => {
             tracing::warn!(job = other, "a job of a kind kelve doesn't know; dropped");
             Ok(Then::Done)
