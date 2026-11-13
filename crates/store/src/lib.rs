@@ -1,30 +1,21 @@
 //! kelve's local store: one SQLite file on the person's computer. The
 //! schema is in `migrations/`, embedded in the binary and run on start.
-//! Every query lives in this crate, grouped by what it's about; each
-//! function takes a connection, so callers decide what runs in one
-//! transaction. Times are milliseconds since 1970, UTC (`ms`).
+//! kelve 0.2.0 starts it afresh: a store an older kelve made is moved
+//! aside, untouched, as `kelve.0.1.db` (`open_current`). Every query lives
+//! in this crate, grouped by what it's about; each function takes a
+//! connection, so callers decide what runs in one transaction. Times are
+//! milliseconds since 1970, UTC (`ms`).
 
-pub mod agent_loop;
-pub mod asks;
+pub mod agents;
 pub mod auth;
-pub mod checking;
-pub mod checks;
-pub mod comparisons;
-pub mod debriefs;
-pub mod handovers;
-pub mod home;
 pub mod jobs;
-pub mod log;
-pub mod model;
 pub mod moments;
 pub mod persona;
-pub mod questions;
-pub mod reader;
 pub mod session_log;
 pub mod settings;
 pub mod updates;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -47,6 +38,10 @@ pub enum Error {
         "kelve couldn't copy its data aside before updating it, to {0}: {1}. Check there's room on the disk, then start kelve again."
     )]
     Copy(String, String),
+    #[error(
+        "kelve couldn't move an older kelve's data aside, to {0}: {1}. Check kelve's data folder is yours to change, then start kelve again."
+    )]
+    Move(String, String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -146,6 +141,69 @@ pub async fn migrate_file(pool: &Pool, path: &Path) -> Result<()> {
     migrate(pool).await
 }
 
+/// What an older kelve's store is called once it's moved aside, beside
+/// where it was.
+pub const OLDER: &str = "kelve.0.1.db";
+
+/// Opens the store at `path` for this kelve, brought up to date
+/// (`migrate_file`), and says where an older one went: a store made before
+/// 0.2.0 is moved aside first, untouched, as [`OLDER`] beside it, and a
+/// fresh one made in its place.
+pub async fn open_current(path: &Path) -> Result<(Pool, Option<PathBuf>)> {
+    let pool = open(path).await?;
+    if !older(&pool).await? {
+        migrate_file(&pool, path).await?;
+        return Ok((pool, None));
+    }
+    pool.close().await;
+    let aside = move_aside(path)?;
+    tracing::info!(aside = %aside.display(), "moved an older kelve's data aside, and started afresh");
+    let pool = open(path).await?;
+    migrate(&pool).await?;
+    Ok((pool, Some(aside)))
+}
+
+/// Whether a store was made by a kelve before 0.2.0: its first migration
+/// isn't this kelve's first.
+async fn older(pool: &Pool) -> Result<bool> {
+    if applied(pool).await?.is_empty() {
+        return Ok(false);
+    }
+    let first: Option<Vec<u8>> =
+        sqlx::query_scalar("select checksum from _sqlx_migrations where version = 1")
+            .fetch_optional(pool)
+            .await?;
+    let ours = MIGRATIONS
+        .iter()
+        .find(|m| m.version == 1)
+        .map(|m| m.checksum.to_vec());
+    Ok(first != ours)
+}
+
+/// Moves the store at `path` aside, with its write-ahead log and shared
+/// memory where they're left, as [`OLDER`] beside it; never over one moved
+/// before, which keeps its name. Where it went.
+fn move_aside(path: &Path) -> Result<PathBuf> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut aside = dir.join(OLDER);
+    if aside.exists() {
+        aside = dir.join(format!("kelve.0.1-{}.db", now()));
+    }
+    let failed = |e: std::io::Error| Error::Move(aside.display().to_string(), e.to_string());
+    std::fs::rename(path, &aside).map_err(failed)?;
+    for end in ["-wal", "-shm"] {
+        let mut from = path.as_os_str().to_owned();
+        from.push(end);
+        let from = PathBuf::from(from);
+        if from.exists() {
+            let mut to = aside.as_os_str().to_owned();
+            to.push(end);
+            std::fs::rename(&from, PathBuf::from(to)).map_err(failed)?;
+        }
+    }
+    Ok(aside)
+}
+
 /// The migrations a store has had: none for a new one.
 async fn applied(pool: &Pool) -> Result<Vec<i64>> {
     let made: Option<String> = sqlx::query_scalar(
@@ -211,64 +269,16 @@ const TEXT_SEARCH: [&str; 5] = [
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 57] = [
-    "comparison_picks",
-    "comparison_pairs",
-    "comparison_runs",
-    "comparisons",
+const EVERYTHING: [&str; 9] = [
     // The persona's text search empties with its records.
-    "persona_outcomes",
     "persona_given",
-    "persona_rests",
-    "persona_inputs",
     "persona_records",
-    "personas",
-    "decision_answers",
-    "decision_stages",
-    "log_windows",
-    "session_taken",
     "session_events",
     "session_transcripts",
-    "model_usage",
-    "skill_edits",
-    "part_questions",
-    "questions",
-    "told",
-    "skills_given",
-    "hosted_runs",
-    "fits_picks",
-    "part_held",
-    "checks",
-    "check_verdicts",
-    "past_tasks",
-    "evidence",
-    "teachings",
-    "notebook",
-    "candidates",
-    "explanations",
-    "research",
-    "decisions",
-    "taught_choices",
-    "sitting_choices",
-    "sittings",
-    "debriefed",
-    "debriefs",
-    "handover_files",
-    "handovers",
-    "messages",
-    "parts",
-    "skills",
     "jobs",
-    "opened",
     "secrets",
-    "counts",
-    "counted",
-    "counts_sent",
-    "asks",
     "agents",
     "held_for_agent",
-    "touched",
-    "moments",
     "sign_in_links",
 ];
 
@@ -277,12 +287,10 @@ const EVERYTHING: [&str; 57] = [
 /// kelve last heard of its newest release, which is nothing of anyone's.
 /// Named so the test can tell a new table was left out of both.
 #[cfg(test)]
-// `own_kinds` is what this kelve was built with, written as it starts.
-const KEPT: [&str; 4] = ["instance", "browser_sessions", "updates", "own_kinds"];
+const KEPT: [&str; 3] = ["instance", "browser_sessions", "updates"];
 
-/// Deletes everything kelve keeps: settings, keys, skills and their
-/// evidence, debriefs, what was handed over, and work in hand. The browsers signed in stay signed
-/// in.
+/// Deletes everything kelve keeps: settings, keys, the persona, the
+/// session log, and work in hand. The browsers signed in stay signed in.
 pub async fn delete_everything(conn: &mut Conn) -> Result<()> {
     for table in EVERYTHING {
         sqlx::query(sqlx::AssertSqlSafe(format!("delete from {table}")))
@@ -416,6 +424,65 @@ mod tests {
             .expect("with what was kept");
         assert_eq!(newest, "0.3.0");
         copied.close().await;
+        pool.close().await;
+        std::fs::remove_dir_all(&dir).expect("tidied");
+    }
+
+    #[tokio::test]
+    async fn an_older_kelves_store_is_moved_aside_untouched_and_a_fresh_one_made() {
+        let dir =
+            std::env::temp_dir().join(format!("kelve-older-{}", uuid::Uuid::now_v7().simple()));
+        let path = dir.join("kelve.db");
+        // A store as a kelve before 0.2.0 left it: its own first migration,
+        // and a table this kelve doesn't have, with a row.
+        let old = open(&path).await.expect("opened");
+        for sql in [
+            "create table _sqlx_migrations (version bigint primary key, description text not null,
+               installed_on timestamp not null default current_timestamp, success boolean not null,
+               checksum blob not null, execution_time bigint not null)",
+            "insert into _sqlx_migrations (version, description, success, checksum, execution_time)
+               values (1, 'kelve', 1, x'0102', 0), (112, 'log windows', 1, x'03', 0)",
+            "create table handovers (id integer primary key, root text not null)",
+            "insert into handovers (root) values ('/w/ledger')",
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(&old)
+                .await
+                .expect("made");
+        }
+        old.close().await;
+        let (pool, aside) = open_current(&path).await.expect("opened afresh");
+        let aside = aside.expect("moved aside");
+        assert_eq!(aside, dir.join(OLDER));
+        // The new one is this kelve's, with nothing of the old.
+        let tables: Vec<String> = sqlx::query_scalar(
+            "select name from sqlite_master where type = 'table' and name = 'handovers'",
+        )
+        .fetch_all(&pool)
+        .await
+        .expect("listed");
+        assert!(tables.is_empty());
+        let mut conn = pool.acquire().await.expect("conn");
+        assert!(!persona::is_on(&mut conn).await.expect("read"));
+        drop(conn);
+        pool.close().await;
+        // The old one is as it was.
+        let moved = open(&aside).await.expect("it opens");
+        let root: String = sqlx::query_scalar("select root from handovers")
+            .fetch_one(&moved)
+            .await
+            .expect("with what was kept");
+        assert_eq!(root, "/w/ledger");
+        let versions: Vec<i64> =
+            sqlx::query_scalar("select version from _sqlx_migrations order by version")
+                .fetch_all(&moved)
+                .await
+                .expect("read");
+        assert_eq!(versions, [1, 112]);
+        moved.close().await;
+        // Opened again, this kelve's store stays, and nothing more moves.
+        let (pool, aside) = open_current(&path).await.expect("opened again");
+        assert!(aside.is_none());
         pool.close().await;
         std::fs::remove_dir_all(&dir).expect("tidied");
     }

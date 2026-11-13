@@ -15,21 +15,6 @@ pub fn file(agent: Agent, home: &Path, claude: &Path) -> PathBuf {
     }
 }
 
-/// Where an older kelve put `/kelve-jobs`, in an agent with commands:
-/// Claude Code's in its own folder, the rest from the home folder. kelve
-/// no longer has one, and takes out its own.
-fn command_file(agent: Agent, home: &Path, claude: &Path) -> Option<(PathBuf, String)> {
-    let (path, says) = agent.slash_command()?;
-    let base = if agent == Agent::Claude { claude } else { home };
-    Some((base.join(path), says))
-}
-
-/// Whether a command file is kelve's own, as kelve wrote it now or before:
-/// one the person changed is theirs.
-fn kelves_command(text: &str, says: &str) -> bool {
-    text == says || text == kelve_core::hook::JOBS_COMMAND_BEFORE
-}
-
 /// Whether the agent's settings hold kelve's hook.
 pub fn installed(agent: Agent, home: &Path, claude: &Path) -> bool {
     let text = std::fs::read_to_string(file(agent, home, claude)).unwrap_or_default();
@@ -58,31 +43,15 @@ pub fn up_to_date(home: &Path, claude: &Path) {
     }
 }
 
-/// Takes the rule kelve once added to Claude Code's settings for its check
-/// runs out, leaving the rest as it was: kelve starts its runs itself now,
-/// so it's no longer needed. What was done, in a sentence, when it was
-/// there; or why it couldn't be.
-pub fn take_out_runs_rule(claude: &Path) -> Result<Option<String>, String> {
-    let path = claude.join("settings.json");
-    let was = std::fs::read_to_string(&path).unwrap_or_default();
-    if !kelve_core::hook::allows_runs(&was) {
-        return Ok(None);
+/// A path as the person would write it: `~/.claude/settings.json`.
+pub fn shown(path: &Path) -> String {
+    let text = path.display().to_string();
+    match std::env::home_dir().map(|h| h.display().to_string()) {
+        Some(home) if !home.is_empty() && text.starts_with(&home) => {
+            format!("~{}", &text[home.len()..])
+        }
+        _ => text,
     }
-    let now = kelve_core::hook::disallow_runs(&was)?;
-    std::fs::write(&path, now).map_err(|e| {
-        format!(
-            "kelve couldn't change {}: {e}. Check you can write there, and try again.",
-            shown(&path)
-        )
-    })?;
-    Ok(Some(format!(
-        "Took kelve's rule for its check runs out of {}: kelve starts them itself now.",
-        shown(&path)
-    )))
-}
-
-fn shown(path: &Path) -> String {
-    crate::reader::shown(path)
 }
 
 /// Puts kelve's hook in, or takes it out, leaving the rest of the agent's
@@ -118,8 +87,6 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
             }
             std::fs::write(&path, now).map_err(cant)?;
         }
-        // The command an older kelve put in with its hook goes.
-        take_out_command(agent, home, claude);
         let mut said = format!(
             "{} keeps a log of each session for kelve, and is given your rules as it works. The hook is in {}.",
             agent.shown(),
@@ -140,22 +107,7 @@ pub fn set(agent: Agent, on: bool, home: &Path, claude: &Path) -> Result<String,
         if let Some((script, _)) = agent.script() {
             let _ = std::fs::remove_file(home.join(script));
         }
-        take_out_command(agent, home, claude);
         Ok(format!("kelve's hook is out of {}.", shown(&path)))
-    }
-}
-
-/// Takes out `/kelve-jobs`, as an older kelve put it in an agent's
-/// commands: kelve's own only, as it wrote it, since one the person
-/// changed is theirs. Whether it took one out.
-pub fn take_out_command(agent: Agent, home: &Path, claude: &Path) -> bool {
-    match command_file(agent, home, claude) {
-        Some((command, says))
-            if std::fs::read_to_string(&command).is_ok_and(|t| kelves_command(&t, &says)) =>
-        {
-            std::fs::remove_file(command).is_ok()
-        }
-        _ => false,
     }
 }
 
@@ -316,29 +268,6 @@ mod tests {
     }
 
     #[test]
-    fn no_command_goes_in_and_an_older_kelves_comes_out_but_never_one_the_person_changed() {
-        let home =
-            std::env::temp_dir().join(format!("kelve-hooks-{}", uuid::Uuid::now_v7().simple()));
-        let claude = home.join(".claude");
-        set(Agent::Claude, true, &home, &claude).unwrap();
-        let command = claude.join("commands/kelve-jobs.md");
-        assert!(!command.exists(), "no /kelve-jobs");
-        up_to_date(&home, &claude);
-        assert!(!command.exists(), "nor as kelve starts");
-        // One an older kelve wrote comes out.
-        std::fs::create_dir_all(command.parent().unwrap()).unwrap();
-        std::fs::write(&command, kelve_core::hook::JOBS_COMMAND_BEFORE).unwrap();
-        assert!(take_out_command(Agent::Claude, &home, &claude));
-        assert!(!command.exists());
-        // One the person changed stays, even as the hook comes out.
-        std::fs::write(&command, "Mine.\n").unwrap();
-        assert!(!take_out_command(Agent::Claude, &home, &claude));
-        set(Agent::Claude, false, &home, &claude).unwrap();
-        assert_eq!(std::fs::read_to_string(&command).unwrap(), "Mine.\n");
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
     fn each_agents_hook_goes_in_and_comes_out_leaving_theirs() {
         let home =
             std::env::temp_dir().join(format!("kelve-hooks-{}", uuid::Uuid::now_v7().simple()));
@@ -350,42 +279,11 @@ mod tests {
         )
         .unwrap();
         for agent in Agent::ALL {
-            let said = set(agent, true, &home, &claude).unwrap();
-            assert!(!said.contains("skills"), "{said}");
+            set(agent, true, &home, &claude).unwrap();
             assert!(installed(agent, &home, &claude), "{}", agent.name());
-            // No `/kelve-jobs` goes in.
-            if let Some((command, _)) = command_file(agent, &home, &claude) {
-                assert!(!command.exists(), "{}", agent.name());
-            }
             set(agent, false, &home, &claude).unwrap();
             assert!(!installed(agent, &home, &claude), "{}", agent.name());
         }
-        let with: Vec<&str> = Agent::ALL
-            .iter()
-            .filter(|a| a.slash_command().is_some())
-            .map(|a| a.name())
-            .collect();
-        assert_eq!(
-            with,
-            [
-                "claude",
-                "codex",
-                "gemini",
-                "antigravity",
-                "droid",
-                "qwen",
-                "qoder",
-                "augment"
-            ]
-        );
-        assert_eq!(
-            claude.join("commands/kelve-jobs.md"),
-            command_file(Agent::Claude, &home, &claude).unwrap().0
-        );
-        assert_eq!(
-            home.join(".codex/prompts/kelve-jobs.md"),
-            command_file(Agent::Codex, &home, &claude).unwrap().0
-        );
         assert!(
             !home.join(".copilot/hooks/kelve.json").exists(),
             "kelve's own file goes"

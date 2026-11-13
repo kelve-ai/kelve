@@ -5,6 +5,12 @@
 import { expect, test } from '@playwright/test'
 import { me, signIn } from '../world'
 
+test('home says kelve 0.2.0 is being built, under the header', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/#/')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('kelve 0.2.0 is being built.')
+})
+
 test('the header has kelve’s name, Settings and light or dark, and nothing else', async ({ page }) => {
   await me().hello()
   await signIn(page)
@@ -22,7 +28,7 @@ test('the header has kelve’s name, Settings and light or dark, and nothing els
   await settings.click()
   await expect(page).toHaveURL(/#\/settings\/model$/)
   const sections = page.getByRole('navigation', { name: 'Settings' })
-  await expect(sections.getByRole('link')).toHaveText(['kelve’s model', 'Agents', 'Reading', 'Privacy', 'About'])
+  await expect(sections.getByRole('link')).toHaveText(['kelve’s model', 'Agents', 'Appearance', 'Privacy', 'About'])
   await sections.getByRole('link', { name: 'Agents' }).click()
   await expect(page.getByRole('region', { name: 'Agents' }).getByRole('heading', { level: 2 })).toHaveText('Agents')
   await expect(sections.getByRole('link', { name: 'Agents' })).toHaveAttribute('aria-current', 'page')
@@ -34,7 +40,7 @@ test('the header has kelve’s name, Settings and light or dark, and nothing els
 test('an older kelve’s addresses lead home', async ({ page }) => {
   await me().hello()
   await signIn(page)
-  for (const path of ['skills', 'skills/rust', 'agent', 'agent/look', 'q/3', 'o/5', 'change/2', 'handover/2', 'teach/rust', 'welcome', 'first-run', 'settings/account', 'settings/checks', 'start']) {
+  for (const path of ['skills', 'skills/rust', 'agent', 'agent/look', 'q/3', 'o/5', 'change/2', 'handover/2', 'teach/rust', 'welcome', 'first-run', 'settings/account', 'settings/checks', 'settings/reading', 'start', 'log/7', 'log/7/questions', 'decide', 'persona/2', 'compare']) {
     await page.goto(`/#/${path}`)
     await expect(page, path).toHaveURL(/#\/$/)
   }
@@ -43,7 +49,7 @@ test('an older kelve’s addresses lead home', async ({ page }) => {
 test('light or dark, one click away, kept as chosen', async ({ page }) => {
   await me().hello()
   await signIn(page)
-  await page.goto('/#/settings/reading')
+  await page.goto('/#/settings/appearance')
   await page.getByRole('button', { name: 'Switch to the dark theme' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
@@ -70,29 +76,17 @@ test('nothing moves between home and settings’ sections', async ({ page }) => 
       await page.goto(`/#/example/${path}`)
       await expect(page.locator(wait).first()).toBeVisible()
     }
-    await go('home', '.s-ps')
+    await go('home', 'main h1')
     const top = await header()
     await go('settings/model', '.sets-nav')
     expect(await header(), `the header on settings at ${width}`).toEqual(top)
     const nav = await at('.sets-nav')
     const heading = await at('.sets-body > h2')
-    for (const section of ['agent', 'reading', 'privacy', 'about']) {
+    for (const section of ['agent', 'appearance', 'privacy', 'about']) {
       await go(`settings/${section}`, '.sets-nav')
       expect(await at('.sets-nav'), `its sections on ${section} at ${width}`).toEqual(nav)
       expect(await at('.sets-body > h2'), `its heading on ${section} at ${width}`).toEqual(heading)
       expect(await header(), `the header on ${section} at ${width}`).toEqual(top)
     }
   }
-})
-
-test('a focus moment has no header, and Esc goes home', async ({ page }) => {
-  await signIn(page)
-  await page.goto('/?example#/example/log/7')
-  await expect(page.locator('main h1').first()).toBeVisible()
-  await expect(page.getByRole('banner')).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expect(page).toHaveURL(/#\/example\/home$/)
-  // Home is a place to look around: the header is at its top, and scrolls away.
-  await expect(page.getByRole('banner')).toBeVisible()
-  expect(await page.locator('.hd').evaluate((el) => getComputedStyle(el).position)).not.toMatch(/sticky|fixed/)
 })

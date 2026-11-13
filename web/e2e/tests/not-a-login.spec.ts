@@ -18,9 +18,6 @@ test('no input on any screen is taken for a login', async ({ page }, info) => {
     // A fresh page for each, so what it asks for is asked afresh.
     await page.goto(`/?${s.name}${s.path}`)
     await expect(page.locator('main').first()).toBeVisible()
-    for (const words of s.clicks ?? []) await page.getByText(words, { exact: true }).first().click()
-    // The editor comes a moment after the page: wait for it where there's one.
-    await expect(page.locator('.wr-coming')).toHaveCount(0)
     const fields = await page.locator('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, [contenteditable="true"]').evaluateAll((els, needed) =>
       els.map((el) => ({
         what: `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.id}`,

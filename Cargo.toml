@@ -9,7 +9,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.1.12"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
@@ -20,7 +20,6 @@ homepage = "https://kelve.ai"
 kelve-core = { path = "crates/core" }
 kelve-store = { path = "crates/store" }
 kelve-server = { path = "crates/server" }
-kelve-engine = { path = "crates/engine" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["full"] }
@@ -50,14 +49,11 @@ serde_json = { version = "1", features = ["preserve_order"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 regex = "1"
-# Line diffs for the lines a piece of work changed.
-similar = "3"
-# The hosted service's OpenAPI documents, from the types its API speaks.
+# The web app's TypeScript types, from the Rust types kelve's API speaks.
 ts-rs = { version = "12", features = ["chrono-impl", "uuid-impl", "serde-json-impl", "no-serde-warnings"] }
 
 # Crypto
 sha2 = "0.11"
-hmac = "0.13"
 getrandom = "0.4"
 base64 = "0.23"
 chacha20poly1305 = "0.11"

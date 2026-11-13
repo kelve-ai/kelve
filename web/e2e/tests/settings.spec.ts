@@ -1,7 +1,8 @@
-// Settings (board Settings): reading, how text and code look; your agent's
-// hook, and kelve starting it for comparisons; and privacy.
+// Settings (board Settings): the agents connected, how kelve looks, and
+// privacy.
 
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { signIn, world } from '../world'
@@ -11,47 +12,51 @@ test('a browser that isn’t signed in is told how to open kelve', async ({ page
   await expect(page.getByText('kelve open')).toBeVisible()
 })
 
-test('reading: text size and code colours change how code is drawn', async ({ page }) => {
+test('appearance: light, dark or as your system has it, kept as chosen', async ({ page }) => {
   await signIn(page)
-  await page.goto('/#/settings/reading')
-  const reading = page.getByRole('region', { name: 'Reading' })
-  await reading.getByRole('group', { name: 'Text size' }).getByRole('button', { name: 'Large' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-code', 'large')
-  await reading.getByRole('group', { name: 'Code colours' }).getByRole('button', { name: 'None' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-highlighting', 'none')
-  await reading.getByRole('group', { name: 'Text size' }).getByRole('button', { name: 'Medium' }).click()
-  await reading.getByRole('group', { name: 'Code colours' }).getByRole('button', { name: 'Full' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-highlighting', 'full')
+  await page.goto('/#/settings/appearance')
+  const appearance = page.getByRole('region', { name: 'Appearance' })
+  await appearance.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await appearance.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Your system’s' }).click()
+  for (const gone of ['Text size', 'Code colours']) await expect(appearance).not.toContainText(gone)
+  expect((await page.request.get('/api/settings')).ok()).toBe(false)
 })
 
-test('reading: how text and code look, and nothing left of ideas you know', async ({ page }) => {
+test('agents: those connected, and disconnecting one takes kelve’s hook out of its settings', async ({ page }) => {
   await signIn(page)
-  await page.goto('/#/settings/reading')
-  const reading = page.getByRole('region', { name: 'Reading' })
-  await expect(reading.getByRole('group', { name: 'Text size' })).toBeVisible()
-  await expect(reading).not.toContainText('Ideas you know')
-  expect((await page.request.get('/api/known')).ok()).toBe(false)
-})
-
-test('the hook goes into Claude Code’s settings only when you turn it on', async ({ page }) => {
-  await signIn(page)
-  const file = join(world().claudeDir, 'settings.json')
-  const set = (on: boolean) => page.evaluate((on) => fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hook: on }) }).then((r) => r.json()), on)
-  expect((await set(true)).hook).toBe(true)
-  expect(readFileSync(file, 'utf8')).toContain('kelve moment')
-  expect((await set(false)).hook).toBe(false)
-  expect(readFileSync(file, 'utf8')).not.toContain('kelve moment')
-})
-
-test('agents: those connected, and kelve starting yours for comparisons, never for checks of skills', async ({ page }) => {
-  await signIn(page)
+  const w = world()
+  const file = join(w.claudeDir, 'settings.json')
+  mkdirSync(w.claudeDir, { recursive: true })
+  writeFileSync(file, JSON.stringify({ model: 'opus' }))
+  // kelve's hook, as `kelve setup` puts it in, run by an agent: Claude Code
+  // itself isn't on its PATH, so it's never connected, or started.
+  execFileSync(w.kelve, ['setup', '--agent', 'claude'], {
+    env: {
+      PATH: '/usr/bin:/bin',
+      HOME: join(w.claudeDir, '..', 'home'),
+      KELVE_URL: w.base,
+      KELVE_BIND: `127.0.0.1:${new URL(w.base).port}`,
+      KELVE_SECRET_FILE: w.secretFile,
+      KELVE_DATA: w.dataDir,
+      KELVE_CLAUDE_DIR: w.claudeDir,
+      KELVE_AGENTS_HOME: join(w.claudeDir, '..', 'home'),
+      KELVE_BROWSER: 'false',
+      NO_COLOR: '1',
+    },
+    stdio: 'ignore',
+  })
   await page.goto('/#/settings/agent')
   const agents = page.getByRole('region', { name: 'Agents' })
-  await expect(agents.getByRole('switch', { name: 'Let kelve start your agent for comparisons' })).toBeVisible()
-  await expect(agents).toContainText('comparison')
-  for (const gone of ['skill', 'jobs session', '/kelve-jobs', 'A question when your agent hands work over']) {
+  await expect(agents).toContainText('Claude Code')
+  for (const gone of ['comparison', 'skill', 'jobs session', '/kelve-jobs', 'hands work over']) {
     await expect(agents).not.toContainText(gone)
   }
+  await agents.getByRole('button', { name: 'Disconnect Claude Code' }).click()
+  await expect(agents).toContainText('No agent is connected')
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ model: 'opus' })
 })
 
 test('privacy says who gets what, and there are no counts to share', async ({ page }) => {

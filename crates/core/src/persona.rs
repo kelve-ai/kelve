@@ -1,9 +1,8 @@
-//! A persona: what's kept of the person's answers, one record for each
-//! decision they made, and the stage that gives them to their agent at the
-//! moments they apply (docs/persona.md). Each record keeps the answer as
-//! they gave it beside what a model wrote from it: the rule, said to the
-//! agent; the reason and an example, said with it; and its scope, triggers
-//! and situations, used only for finding it.
+//! A persona: the person's records, one for each decision they made, and
+//! the stage that gives them to their agent at the moments they apply. Each
+//! record keeps the person's own words beside the rule said to the agent;
+//! the reason and an example, said with it; and its scope, triggers and
+//! situations, used only for finding it.
 //!
 //! Choosing is plain code over the records, with no model, no embeddings
 //! and no network, so the hook answers in milliseconds (`choose`): scope
@@ -11,12 +10,10 @@
 //! each record's situations, rule and reason, with a floor below which
 //! nothing is sent. At most three records at one moment, each once a
 //! session, and nothing when nothing matches. What's said is said as fact
-//! about the person, calmly, with the reason (`say`). The person's own
-//! sessions (`server::persona`) and a run given a set of records (`kelve
-//! moment` in a check's run) both choose and say through here. No IO.
+//! about the person, calmly, with the reason (`say`). The person's
+//! sessions choose and say through here (`server::persona`). No IO.
 
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 /// One decision the person made, as it's kept.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,9 +24,6 @@ pub struct Record {
     pub id: i64,
     /// The person's answer, as they gave it. Never changed.
     pub said: String,
-    /// What it was about.
-    #[serde(default)]
-    pub about: About,
     /// One sentence: what to do, when, and the exception. What the agent is
     /// given.
     pub rule: String,
@@ -45,11 +39,6 @@ pub struct Record {
     /// For finding it as the agent works.
     #[serde(default)]
     pub triggers: Triggers,
-    /// A pattern that shows it's about to be broken, kept only when it was
-    /// proven on the work it came from (`Check::prove`): tested before a
-    /// tool call, never said to the agent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub check: Option<Check>,
     /// Plain sentences of when it would come up: for finding it in what the
     /// person asks.
     #[serde(default)]
@@ -58,117 +47,15 @@ pub struct Record {
     pub state: State,
     #[serde(default)]
     pub used: Used,
-    /// Where it came from.
+    /// When it was kept, in ms since 1970.
     #[serde(default)]
-    pub origin: Origin,
-    /// The group kelve put it under, named as a way of thinking ("Adding
-    /// things", "When to ask"): empty until kelve has grouped it. The
-    /// person never files it.
-    #[serde(default)]
-    pub group: String,
-    /// When the agent is given it, as a plain sentence: "When your agent
-    /// adds or updates a Rust dependency". Written for the person, never
-    /// said to the agent.
-    #[serde(default)]
-    pub when: String,
-    /// Whose words the rule is: the person's, as they wrote or changed it,
-    /// or kelve's wording of their answer.
-    #[serde(default)]
-    pub whose: Whose,
-    /// Whether kelve's model has written how it's found yet.
-    #[serde(default)]
-    pub expansion: Expansion,
-}
-
-/// Whose words a rule is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename = "PersonaWhose")]
-pub enum Whose {
-    /// The person's own: written or changed by them.
-    Person,
-    /// kelve's wording of the person's answer.
-    #[default]
-    Kelve,
-}
-
-impl Whose {
-    pub fn name(self) -> &'static str {
-        match self {
-            Whose::Person => "person",
-            Whose::Kelve => "kelve",
-        }
-    }
-
-    pub fn parse(name: &str) -> Whose {
-        if name == "person" {
-            Whose::Person
-        } else {
-            Whose::Kelve
-        }
-    }
-}
-
-/// How far kelve's model has got with a rule: written (`done`), waiting
-/// for it (`waiting`: an answer, or the person's words, given meanwhile as
-/// they stand), or kept in the person's own words because what it wrote
-/// didn't pass the guard twice (`plain`, `core::expand`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename = "PersonaExpansion")]
-pub enum Expansion {
-    #[default]
-    Done,
-    Waiting,
-    Plain,
-}
-
-impl Expansion {
-    pub fn name(self) -> &'static str {
-        match self {
-            Expansion::Done => "done",
-            Expansion::Waiting => "waiting",
-            Expansion::Plain => "plain",
-        }
-    }
-
-    pub fn parse(name: &str) -> Expansion {
-        match name {
-            "waiting" => Expansion::Waiting,
-            "plain" => Expansion::Plain,
-            _ => Expansion::Done,
-        }
-    }
-}
-
-/// What an answer was about: the question, what the agent did and the
-/// paths it didn't take, a few lines of the change, and where: the
-/// repository and the files.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename = "PersonaAbout")]
-pub struct About {
-    #[serde(default)]
-    pub question: String,
-    #[serde(default)]
-    pub did: String,
-    #[serde(default)]
-    pub change: String,
-    #[serde(default)]
-    pub not_taken: Vec<String>,
-    /// The repository's root, absolute; empty for none.
-    #[serde(default)]
-    pub root: String,
-    /// The files involved, from the root.
-    #[serde(default)]
-    pub files: Vec<String>,
+    pub made: i64,
 }
 
 /// Where a record applies. It starts narrow, where the answer was given,
 /// and is widened only by the person.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-#[ts(export, rename = "PersonaScope")]
 pub enum Scope {
     #[default]
     Everywhere,
@@ -179,12 +66,6 @@ pub enum Scope {
 }
 
 impl Scope {
-    /// Whether a record could apply to work at `root`: files of a kind
-    /// could, anywhere.
-    pub fn in_scope(&self, root: &str) -> bool {
-        self.holds(root, None, true)
-    }
-
     /// Whether the work at `root`, on `file` (from the root) when there is
     /// one, is in it. Files of a kind are in it only with a file of that
     /// kind; with none, `no_file` says.
@@ -242,27 +123,31 @@ impl Triggers {
 /// A pattern, as a regular expression, matched case-blind; never one too
 /// big to build.
 fn matches(pattern: &str, text: &str) -> bool {
-    compiled(pattern, true).is_some_and(|r| r.is_match(text))
+    compiled(pattern).is_some_and(|r| r.is_match(text))
 }
 
-/// A pattern compiled, case-blind or as written, within the size limit:
-/// none for one that doesn't compile. Each is compiled once in a process,
-/// and kept while there are few, so the hook's moments stay in
-/// milliseconds with a hundred rules.
-fn compiled(pattern: &str, blind: bool) -> Option<regex::Regex> {
-    type Kept = std::collections::HashMap<(String, bool), Option<regex::Regex>>;
+/// The most a pattern may take once compiled, in bytes: small, so testing a
+/// hundred of them at a tool call stays in milliseconds.
+const PATTERN_SIZE: usize = 1 << 16;
+
+/// A pattern compiled, case-blind, within the size limit: none for one
+/// that doesn't compile. Each is compiled once in a process, and kept while
+/// there are few, so the hook's moments stay in milliseconds with a
+/// hundred rules.
+fn compiled(pattern: &str) -> Option<regex::Regex> {
+    type Kept = std::collections::HashMap<String, Option<regex::Regex>>;
     static KEPT: std::sync::LazyLock<std::sync::Mutex<Kept>> =
         std::sync::LazyLock::new(Default::default);
-    let key = (pattern.to_string(), blind);
+    let key = pattern.to_string();
     if let Ok(kept) = KEPT.lock()
         && let Some(r) = kept.get(&key)
     {
         return r.clone();
     }
     let r = regex::RegexBuilder::new(pattern)
-        .case_insensitive(blind)
-        .size_limit(CHECK_SIZE)
-        .dfa_size_limit(CHECK_SIZE)
+        .case_insensitive(true)
+        .size_limit(PATTERN_SIZE)
+        .dfa_size_limit(PATTERN_SIZE)
         .build()
         .ok();
     if let Ok(mut kept) = KEPT.lock() {
@@ -272,130 +157,6 @@ fn compiled(pattern: &str, blind: bool) -> Option<regex::Regex> {
         kept.insert(key, r.clone());
     }
     r
-}
-
-// ---------------------------------------------------------------- checks
-
-/// Where a check looks: in the text an edit writes, or in a command.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Looks {
-    #[default]
-    Edit,
-    Command,
-}
-
-/// A pattern that shows a rule is about to be broken: a regular expression
-/// over the text an edit is about to write to one of its files, or over a
-/// command about to run. Matched as written, case and all, unless the
-/// pattern says otherwise. kelve keeps one only when it compiles within a
-/// small limit, fires on what the agent did in the work the rule came from
-/// and not on what the person wanted instead (`prove`).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Check {
-    pub pattern: String,
-    #[serde(default)]
-    pub looks: Looks,
-    /// For an edit: the files it looks in, as patterns; none for any file
-    /// in the rule's scope.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub files: Vec<String>,
-}
-
-/// The longest a check's pattern may be, in characters.
-pub const MOST_PATTERN: usize = 200;
-/// The most a check's pattern may take once compiled, in bytes: small, so
-/// testing a hundred of them before a tool call stays in milliseconds.
-const CHECK_SIZE: usize = 1 << 16;
-/// The most of what an edit writes, or of a command, the hook tests, in
-/// characters.
-pub const MOST_WRITES: usize = 64 * 1024;
-
-impl Check {
-    /// The pattern, compiled: none for one that doesn't, or is too large.
-    pub fn regex(&self) -> Option<regex::Regex> {
-        let p = self.pattern.trim();
-        if p.is_empty() || p.chars().count() > MOST_PATTERN {
-            return None;
-        }
-        compiled(p, false)
-    }
-
-    /// Whether it looks at this tool call: an edit to one of its files, or
-    /// a command.
-    pub fn looks_at(&self, file: Option<&str>, w: &Writes) -> bool {
-        match self.looks {
-            Looks::Command => w.looks == Looks::Command,
-            Looks::Edit => {
-                w.looks == Looks::Edit
-                    && (self.files.is_empty()
-                        || file.is_some_and(|f| self.files.iter().any(|p| glob(p, f))))
-            }
-        }
-    }
-
-    /// Whether it fires on this tool call: it looks at it, and its pattern
-    /// is in what it writes or runs.
-    pub fn fires(&self, file: Option<&str>, w: &Writes) -> bool {
-        self.looks_at(file, w) && self.regex().is_some_and(|r| r.is_match(&w.text))
-    }
-
-    /// The check, kept only when it's safe and proven: its files are
-    /// patterns that parse; it compiles within the limit; it fires on at
-    /// least one of what the agent did (`did`: the lines an edit wrote, or
-    /// the commands it ran, as `looks` says); and on none of what the
-    /// person wanted instead (`instead`), where that's known. None
-    /// otherwise, and the rule is kept with no check.
-    pub fn prove(&self, did: &[String], instead: &[String]) -> Option<Check> {
-        let files: Vec<String> = self
-            .files
-            .iter()
-            .map(|f| f.trim().to_string())
-            .filter(|f| !f.is_empty())
-            .collect();
-        if files
-            .iter()
-            .any(|f| f.chars().count() > 200 || f.contains(char::is_whitespace))
-        {
-            return None;
-        }
-        let check = Check {
-            pattern: self.pattern.trim().to_string(),
-            looks: self.looks,
-            files,
-        };
-        let r = check.regex()?;
-        let fired = did.iter().any(|d| r.is_match(d));
-        let wanted = instead.iter().any(|i| r.is_match(i));
-        (fired && !wanted).then_some(check)
-    }
-}
-
-/// What a tool call writes or runs, as kelve's hook reads it from the
-/// agent's event, before the call or just after it: the new text of an
-/// edit, with what it replaces where the event says, or the whole command,
-/// secrets stripped. It's tested against the checks of the rules in scope
-/// and never kept: nothing stores it, nothing logs it, and it never leaves
-/// the person's computer. Its `Debug` says only how long it is.
-#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Writes {
-    pub looks: Looks,
-    pub text: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub replaces: String,
-}
-
-impl std::fmt::Debug for Writes {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "Writes {{ looks: {:?}, {} characters }}",
-            self.looks,
-            self.text.chars().count()
-        )
-    }
 }
 
 /// Whether a rule is said as a "don't": what not to do.
@@ -408,74 +169,19 @@ pub fn is_dont(rule: &str) -> bool {
     DONT.is_match(rule)
 }
 
-/// The records whose check fires on a tool call: each check that looks at
-/// it, tested in one pass over what it writes or runs, so a hundred cost
-/// about what one does. The set is compiled once in a process.
-fn fired(rel: Option<&str>, w: &Writes, records: &[Record]) -> Vec<i64> {
-    let looking: Vec<(i64, &str)> = records
-        .iter()
-        .filter_map(|r| {
-            let c = r.check.as_ref()?;
-            (c.looks_at(rel, w) && c.regex().is_some()).then(|| (r.id, c.pattern.trim()))
-        })
-        .collect();
-    if looking.is_empty() {
-        return Vec::new();
-    }
-    type Sets = std::collections::HashMap<String, Option<regex::RegexSet>>;
-    static SETS: std::sync::LazyLock<std::sync::Mutex<Sets>> =
-        std::sync::LazyLock::new(Default::default);
-    let key = looking
-        .iter()
-        .map(|(_, p)| *p)
-        .collect::<Vec<_>>()
-        .join("\u{0}");
-    let kept = SETS.lock().ok().and_then(|s| s.get(&key).cloned());
-    let set = kept.unwrap_or_else(|| {
-        let set = regex::RegexSetBuilder::new(looking.iter().map(|(_, p)| *p))
-            .size_limit(CHECK_SIZE.saturating_mul(looking.len()))
-            .dfa_size_limit(CHECK_SIZE.saturating_mul(looking.len()))
-            .build()
-            .ok();
-        if let Ok(mut sets) = SETS.lock() {
-            if sets.len() >= 64 {
-                sets.clear();
-            }
-            sets.insert(key, set.clone());
-        }
-        set
-    });
-    match set {
-        Some(set) => set
-            .matches(&w.text)
-            .into_iter()
-            .map(|i| looking[i].0)
-            .collect(),
-        None => looking
-            .iter()
-            .filter(|(_, p)| compiled(p, false).is_some_and(|r| r.is_match(&w.text)))
-            .map(|(id, _)| *id)
-            .collect(),
-    }
-}
-
 /// Whether a record is followed now. Never overwritten: a record reworded
 /// is superseded by the new one.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-#[ts(export, rename = "PersonaState")]
 pub enum State {
     #[default]
     Active,
     /// By another record, when.
     Superseded {
-        #[ts(type = "number")]
         by: i64,
-        #[ts(type = "number")]
         at: i64,
     },
     Retired {
-        #[ts(type = "number")]
         at: i64,
     },
 }
@@ -490,108 +196,15 @@ impl State {
     }
 }
 
-/// How a record has been used: times it was sent, times the person had to
-/// say it again after it was, and when it was last sent; and, where it has
-/// a check, times it held and times it was broken after a tool call it was
-/// about (`outcomes`), and of those, times it was broken after the session
-/// had been given it twice. `troubled` is when it was last broken or said
-/// again.
+/// How a record has been used: times it was sent, and when it was last
+/// sent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Used {
     #[serde(default)]
     pub sent: i64,
     #[serde(default)]
-    pub said_again: i64,
-    #[serde(default)]
     pub last: Option<i64>,
-    #[serde(default)]
-    pub held: i64,
-    #[serde(default)]
-    pub broken: i64,
-    #[serde(default)]
-    pub ignored: i64,
-    #[serde(default)]
-    pub troubled: Option<i64>,
-}
-
-impl Used {
-    /// Whether the record isn't working: the person had to say it again,
-    /// or the agent went against it after being given it twice in a
-    /// session.
-    pub fn working(&self) -> bool {
-        self.said_again == 0 && self.ignored == 0
-    }
-
-    /// The sentence for the person when it isn't working: none when it
-    /// is. "Given 6 times. Your agent still went against it twice."
-    pub fn not_working(&self) -> Option<String> {
-        if self.working() {
-            return None;
-        }
-        let given = format!("Given {}.", times(self.sent));
-        Some(if self.said_again > 0 {
-            format!(
-                "{given} You still had to say it again {}.",
-                times(self.said_again)
-            )
-        } else {
-            format!(
-                "{given} Your agent still went against it {}.",
-                times(self.broken.max(self.ignored))
-            )
-        })
-    }
-}
-
-/// A count as words: "once", "twice", "6 times".
-fn times(n: i64) -> String {
-    match n {
-        1 => "once".into(),
-        2 => "twice".into(),
-        n => format!("{n} times"),
-    }
-}
-
-/// Where a record came from: the work handed over it was an answer about,
-/// when it was, and when it was kept.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Origin {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub handover: Option<i64>,
-    /// The decision in the log it was an answer about, when it was.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decision: Option<i64>,
-    #[serde(default)]
-    pub at: i64,
-}
-
-/// A persona's kind: the person's work, for fun, or a placebo, someone
-/// else's of the same length, for comparing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename = "PersonaKind")]
-pub enum Kind {
-    Work,
-    Fun,
-    Placebo,
-}
-
-impl Kind {
-    pub fn name(self) -> &'static str {
-        match self {
-            Kind::Work => "work",
-            Kind::Fun => "fun",
-            Kind::Placebo => "placebo",
-        }
-    }
-
-    pub fn parse(name: &str) -> Option<Kind> {
-        [Kind::Work, Kind::Fun, Kind::Placebo]
-            .into_iter()
-            .find(|k| k.name() == name)
-    }
 }
 
 // ---------------------------------------------------------------- the stage
@@ -654,18 +267,11 @@ pub struct Moment<'a> {
     pub command: Option<&'a str>,
     /// What the person asked, at their message.
     pub asked: Option<&'a str>,
-    /// At a tool: what it writes or runs, for the checks (`Writes`).
-    pub writes: Option<&'a Writes>,
-    /// At a tool: whether the call has happened, for an agent that takes no
-    /// text before its tools, or a moment just after one.
-    pub done: bool,
     /// The tool call's id, as the agent names it, when its event says.
     pub call: Option<&'a str>,
     /// At the person's message: the records SQLite's text search found,
-    /// the only ones chosen whole then; none for every record, as in a run.
+    /// the only ones chosen whole then; none for every record.
     pub found: Option<&'a [i64]>,
-    /// Now, in milliseconds, for what was lately: 0 when it isn't known.
-    pub now: i64,
 }
 
 impl<'a> Moment<'a> {
@@ -678,11 +284,8 @@ impl<'a> Moment<'a> {
             tool: None,
             command: None,
             asked: None,
-            writes: None,
-            done: false,
             call: None,
             found: None,
-            now: 0,
         }
     }
 
@@ -710,8 +313,7 @@ pub struct Given {
 
 /// How a session was given a record: one line as it started, after a
 /// compaction, or as a rule made since it started (`New`); whole at the
-/// person's message or at a tool; whole as its check fired (`Check`); or
-/// whole again, a "don't" whose trigger fired a long way on (`Again`).
+/// person's message or at a tool; or whole again, a "don't" whose trigger fired a long way on (`Again`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Way {
@@ -719,18 +321,16 @@ pub enum Way {
     Compacted,
     Prompt,
     Tool,
-    Check,
     Again,
     New,
 }
 
 impl Way {
-    const ALL: [Way; 7] = [
+    const ALL: [Way; 6] = [
         Way::Start,
         Way::Compacted,
         Way::Prompt,
         Way::Tool,
-        Way::Check,
         Way::Again,
         Way::New,
     ];
@@ -742,7 +342,6 @@ impl Way {
             Way::Compacted => "compacted",
             Way::Prompt => "prompt",
             Way::Tool => "tool",
-            Way::Check => "check",
             Way::Again => "again",
             Way::New => "new",
         }
@@ -754,7 +353,7 @@ impl Way {
 
     /// Whether the record was given whole, not as one line.
     pub fn whole(self) -> bool {
-        matches!(self, Way::Prompt | Way::Tool | Way::Check | Way::Again)
+        matches!(self, Way::Prompt | Way::Tool | Way::Again)
     }
 }
 
@@ -858,22 +457,16 @@ impl Past {
 }
 
 /// The most records given whole at one moment: at the person's message,
-/// and at a tool, where a check firing or a "don't" coming up again can
-/// make it three.
+/// and at a tool, where a "don't" coming up again can make it three.
 pub const MOST_AT_PROMPT: usize = 3;
 pub const MOST_AT_TOOL: usize = 2;
 pub const MOST_AT_ONCE: usize = 3;
 /// About how much the lines a session starts with may take, in characters.
 pub const START_ROOM: usize = 1_500;
-/// The most times a session is given a record because its check fired.
-pub const MOST_WARNINGS: usize = 2;
 /// A "don't" is given again when its trigger fires this many tool calls on
 /// from when it was last given, twice a session at most.
 pub const AGAIN_AFTER: i64 = 30;
 pub const MOST_AGAIN: usize = 2;
-/// How long ago a record broken or said again still comes first as a
-/// session starts, in milliseconds: thirty days.
-const LATELY: i64 = 30 * 24 * 60 * 60 * 1000;
 
 /// The records to give at a moment, in the order they're said: those in
 /// scope, active, and not given this way since the session's last
@@ -881,16 +474,14 @@ const LATELY: i64 = 30 * 24 * 60 * 60 * 1000;
 ///
 /// - As the session starts, or after a compaction: every one in scope as
 ///   one line, while the lines fit in about `START_ROOM`; files of a kind
-///   wait for one of their files. Those lately broken or said again come
-///   first, then those that have held, then the newest.
+///   wait for one of their files. The newest first.
 /// - At the person's message: up to three whose situations, rule or reason
 ///   match what they asked, above the floor (`fits`), of those text search
 ///   found where it was asked.
 /// - At a tool: up to two whose triggers fire on its file, tool or command.
 ///
-/// At a message, ordered by how well what was asked matches; then the
-/// ones the person had to say again most; then the newest. Nothing when
-/// nothing matches.
+/// At a message, ordered by how well what was asked matches, then the
+/// newest. Nothing when nothing matches.
 pub fn choose<'r>(m: &Moment, records: &'r [Record], given: &[Given]) -> Vec<&'r Record> {
     let rel = m.rel();
     let had = |r: &Record| {
@@ -914,21 +505,7 @@ pub fn choose<'r>(m: &Moment, records: &'r [Record], given: &[Given]) -> Vec<&'r
             When::Tool => r.triggers.fire(rel, m.tool, m.command).then_some((0.0, r)),
         })
         .collect();
-    let lately = |r: &Record| {
-        r.used
-            .troubled
-            .filter(|t| m.now == 0 || m.now - t <= LATELY)
-    };
-    found.sort_by(|(a, x), (b, y)| match m.when {
-        When::Start | When::Compacted => lately(y)
-            .cmp(&lately(x))
-            .then(y.used.held.cmp(&x.used.held))
-            .then(y.id.cmp(&x.id)),
-        When::Prompt | When::Tool => b
-            .total_cmp(a)
-            .then(y.used.said_again.cmp(&x.used.said_again))
-            .then(y.id.cmp(&x.id)),
-    });
+    found.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(y.id.cmp(&x.id)));
     let chosen = found.into_iter().map(|(_, r)| r);
     match m.when {
         When::Prompt => chosen.take(MOST_AT_PROMPT).collect(),
@@ -949,32 +526,6 @@ fn fitting<'r>(records: impl Iterator<Item = &'r Record>, lead: &str) -> Vec<&'r
             fits
         })
         .collect()
-}
-
-/// The records in scope whose check fires on what the tool call writes or
-/// runs, that the session hasn't been warned of twice: two at most, those
-/// the person had to say again first, then the newest.
-fn warned<'r>(m: &Moment, records: &'r [Record], past: &Past) -> Vec<&'r Record> {
-    let Some(w) = m.writes else {
-        return Vec::new();
-    };
-    let rel = m.rel();
-    let fired = fired(rel, w, records);
-    let mut out: Vec<&Record> = records
-        .iter()
-        .filter(|r| fired.contains(&r.id))
-        .filter(|r| r.state == State::Active && !r.rule.trim().is_empty())
-        .filter(|r| r.scope.holds(m.root, rel, false))
-        .filter(|r| past.ways(r.id, Way::Check) < MOST_WARNINGS)
-        .collect();
-    out.sort_by(|x, y| {
-        y.used
-            .said_again
-            .cmp(&x.used.said_again)
-            .then(y.id.cmp(&x.id))
-    });
-    out.truncate(MOST_AT_TOOL);
-    out
 }
 
 /// The "don'ts" whose trigger fires again a long way on from when the
@@ -1006,7 +557,7 @@ fn new_since<'r>(m: &Moment, records: &'r [Record], past: &Past, now: &[i64]) ->
     let mut out: Vec<&Record> = records
         .iter()
         .filter(|r| r.state == State::Active && !r.rule.trim().is_empty())
-        .filter(|r| r.origin.at > since && !now.contains(&r.id))
+        .filter(|r| r.made > since && !now.contains(&r.id))
         .filter(|r| r.scope.holds(m.root, None, false))
         .filter(|r| past.last(r.id).is_none())
         .collect();
@@ -1021,10 +572,6 @@ fn new_since<'r>(m: &Moment, records: &'r [Record], past: &Past, now: &[i64]) ->
 ///   one line each, before the usual choosing (`new_since`).
 /// - Where the agent's hook has no session start (`starts`), the lines a
 ///   session starts with, at its first message or tool instead.
-/// - At a tool, the rules whose check fires on what it writes or runs,
-///   each as what the person decided and what's about to go against it,
-///   or just went, for an agent with no moment before a tool: even if the
-///   session had it already, twice a session at most (`warned`).
 /// - The records chosen for the moment (`choose`).
 /// - At a tool, a "don't" whose trigger fires a long way on from when it
 ///   was given, again (`again`).
@@ -1036,14 +583,8 @@ pub fn stage(
     past: &Past,
     starts: bool,
 ) -> (String, Vec<(i64, Way)>) {
-    let given = past.given();
     let at_tool = m.when == When::Tool;
-    let warned = if at_tool {
-        warned(m, records, past)
-    } else {
-        Vec::new()
-    };
-    let mut taken = given.clone();
+    let mut taken = past.given();
     let whole_of = |rs: &[&Record]| {
         rs.iter()
             .map(|r| Given {
@@ -1052,19 +593,15 @@ pub fn stage(
             })
             .collect::<Vec<_>>()
     };
-    taken.extend(whole_of(&warned));
-    let mut whole = choose(m, records, &taken);
-    if at_tool {
-        whole.truncate(MOST_AT_ONCE.saturating_sub(warned.len()));
-    }
+    let whole = choose(m, records, &taken);
     taken.extend(whole_of(&whole));
-    let now: Vec<i64> = warned.iter().chain(&whole).map(|r| r.id).collect();
+    let now: Vec<i64> = whole.iter().map(|r| r.id).collect();
     let mut again = if at_tool {
         again(m, records, past, &now)
     } else {
         Vec::new()
     };
-    again.truncate(MOST_AT_ONCE.saturating_sub(warned.len() + whole.len()));
+    again.truncate(MOST_AT_ONCE.saturating_sub(whole.len()));
     taken.extend(whole_of(&again));
     let new = if m.when == When::Prompt && starts {
         new_since(m, records, past, &now)
@@ -1085,7 +622,6 @@ pub fn stage(
     for (rs, way) in [
         (&new, Way::New),
         (&lines, Way::Start),
-        (&warned, Way::Check),
         (&whole, Way::from(m.when)),
         (&again, Way::Again),
     ] {
@@ -1094,12 +630,6 @@ pub fn stage(
     let said = [
         said(NEW_LEAD, new.iter().map(|r| line(r))),
         say(When::Start, &lines),
-        said(
-            if m.done { WARNED_LEAD } else { WARN_LEAD },
-            warned
-                .iter()
-                .map(|r| format!("{} {}", whole_line(r, true), against(m))),
-        ),
         say(m.when, &whole),
         said(AGAIN_LEAD, again.iter().map(|r| whole_line(r, true))),
     ];
@@ -1111,87 +641,6 @@ pub fn stage(
     (text, kept)
 }
 
-/// What came of a tool call for a record it was about: whether the record
-/// held or was broken, and, when broken, whether the session had been
-/// given it twice before.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Outcome {
-    pub record: i64,
-    pub held: bool,
-    pub ignored: bool,
-}
-
-/// What came of a tool call that has happened, for each record in scope
-/// that has a check looking at it and that the session was given: broken
-/// when the check fires on what it wrote or ran; held when it doesn't and
-/// the record's triggers matched the call. A warning given for this very
-/// call doesn't count as given before it: told by the call's id, or, with
-/// none, by the session's count of tool calls.
-pub fn outcomes(m: &Moment, records: &[Record], past: &Past) -> Vec<Outcome> {
-    let Some(w) = m.writes.filter(|_| m.done) else {
-        return Vec::new();
-    };
-    let rel = m.rel();
-    let fired = fired(rel, w, records);
-    records
-        .iter()
-        .filter(|r| r.state == State::Active)
-        .filter(|r| r.scope.holds(m.root, rel, false))
-        .filter_map(|r| {
-            let c = r.check.as_ref()?;
-            if !c.looks_at(rel, w) || c.regex().is_none() {
-                return None;
-            }
-            let broken = fired.contains(&r.id);
-            if !broken && !r.triggers.fire(rel, m.tool, m.command) {
-                return None;
-            }
-            let before = past
-                .had
-                .iter()
-                .filter(|h| h.record == r.id)
-                .filter(|h| match m.call {
-                    Some(call) => h.call.as_deref() != Some(call),
-                    // With no id to tell the call by: a warning given at
-                    // its own tool calls' count is taken to be for it.
-                    None => !(h.way == Way::Check && h.calls >= past.calls - 1),
-                })
-                .count();
-            (before > 0).then_some(Outcome {
-                record: r.id,
-                held: !broken,
-                ignored: broken && before >= 2,
-            })
-        })
-        .collect()
-}
-
-/// A session of a run given a set of records, as kelve's hook keeps it in
-/// the run's temporary folder: what it had, and the tool calls after which
-/// a rule held, with the rule, for its decision log. The person's own
-/// sessions keep the same in the store.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RunSession {
-    #[serde(default)]
-    pub past: Past,
-    #[serde(default)]
-    pub held: Vec<(String, i64)>,
-}
-
-/// What's about to go against a rule, or just went, in a sentence.
-fn against(m: &Moment) -> String {
-    let file = m.rel().map(|f| f.replace('`', ""));
-    match (m.writes.map(|w| w.looks), file, m.done) {
-        (Some(Looks::Command), _, false) => "The command about to run goes against it.".into(),
-        (Some(Looks::Command), _, true) => "The command just run went against it.".into(),
-        (_, Some(f), false) => format!("The edit about to be made to `{f}` goes against it."),
-        (_, Some(f), true) => format!("The edit just made to `{f}` went against it."),
-        (_, None, false) => "The edit about to be made goes against it.".into(),
-        (_, None, true) => "The edit just made went against it.".into(),
-    }
-}
-
 fn chars(s: &str) -> usize {
     s.chars().count()
 }
@@ -1201,12 +650,6 @@ const START_LEAD: &str = "kelve: decisions the person you're working for has mad
 
 /// How records given whole are introduced.
 const LEAD: &str = "kelve: what the person you're working for has decided about this. It's theirs, from their own answer: where it differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
-
-/// How a record whose check fired is introduced, before the tool call.
-const WARN_LEAD: &str = "kelve: what the person you're working for decided, and what's about to go against it. It's theirs, from their own answer: do it their way, unless what they've just asked says otherwise.";
-
-/// And just after it, for an agent with no moment before a tool.
-const WARNED_LEAD: &str = "kelve: what the person you're working for decided, and what just went against it. It's theirs, from their own answer: put it right their way, unless what they've just asked says otherwise.";
 
 /// How a "don't" given again a long way on is introduced.
 const AGAIN_LEAD: &str = "kelve: what the person you're working for decided about this, again, as it's come up again. It's theirs, from their own answer: where it differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
@@ -1407,22 +850,6 @@ pub fn fits(r: &Record, asked: &str) -> Option<f64> {
 
 /// The least part of a sentence's words what was asked must share.
 const FLOOR: f64 = 0.3;
-
-/// Whether what the person said, correcting their agent, says again what a
-/// record says: their words, its rule, situations or reason clear the floor
-/// against it (`fits`), or their own words do.
-pub fn said_again(r: &Record, said: &str) -> bool {
-    if fits(r, said).is_some() {
-        return true;
-    }
-    let theirs = Record {
-        situations: vec![r.said.clone(), r.example.clone()],
-        rule: String::new(),
-        why: String::new(),
-        ..Record::default()
-    };
-    fits(&theirs, said).is_some()
-}
 
 /// Whether a path matches a pattern: `*` within a name, `**` across
 /// folders, `?` one letter. A pattern with no `/` matches a file's name,
@@ -1634,18 +1061,17 @@ mod tests {
                 r
             })
             .collect();
-        // One the person had to say again comes first; then the newest.
-        records[0].used.said_again = 2;
+        // The newest first.
         let asked = Moment {
             asked: Some("Write a migration for the database"),
             ..at(When::Prompt, "/w")
         };
         let ids: Vec<i64> = choose(&asked, &records, &[]).iter().map(|r| r.id).collect();
-        assert_eq!(ids, [1, 5, 4]);
+        assert_eq!(ids, [5, 4, 3]);
         // A better match comes before them all.
         records[2].situations = vec!["Write a migration for the database".into()];
         let ids: Vec<i64> = choose(&asked, &records, &[]).iter().map(|r| r.id).collect();
-        assert_eq!(ids, [3, 1, 5]);
+        assert_eq!(ids, [3, 5, 4]);
         let tool = Moment {
             file: Some("/w/migrations/0001.sql"),
             ..at(When::Tool, "/w")
@@ -1789,258 +1215,11 @@ mod tests {
     }
 
     #[test]
-    fn a_correction_says_a_record_again() {
-        let r = cargo_add();
-        assert!(said_again(
-            &r,
-            "No, use cargo add for the dependency, don't edit Cargo.toml"
-        ));
-        assert!(said_again(&r, "I said always cargo add"));
-        assert!(!said_again(&r, "No, the test should check the empty case"));
-    }
-
-    // ------------------------------------------------------------ checks
-
-    fn no_unwrap() -> Record {
-        Record {
-            id: 9,
-            said: "No unwrap in the library: return the error.".into(),
-            rule: "In library code, don't call `.unwrap()`; return the error with `?`.".into(),
-            example: "You wrote `parse().unwrap()` in src/lib.rs; they wanted `parse()?`.".into(),
-            scope: Scope::Repository {
-                root: "/w/ledger".into(),
-            },
-            triggers: Triggers {
-                files: vec!["src/**/*.rs".into()],
-                ..Triggers::default()
-            },
-            check: Some(Check {
-                pattern: r"\.unwrap\(\)".into(),
-                looks: Looks::Edit,
-                files: vec!["src/**/*.rs".into()],
-            }),
-            ..Record::default()
-        }
-    }
-
-    fn edit(text: &str) -> Writes {
-        Writes {
-            looks: Looks::Edit,
-            text: text.into(),
-            replaces: String::new(),
-        }
-    }
-
-    fn before<'a>(file: &'a str, w: &'a Writes) -> Moment<'a> {
-        Moment {
-            file: Some(file),
-            tool: Some("Edit"),
-            command: Some("Edit"),
-            writes: Some(w),
-            ..at(When::Tool, "/w/ledger")
-        }
-    }
-
-    #[test]
-    fn a_check_is_kept_only_when_it_fires_on_the_work_and_not_on_what_they_wanted() {
-        let c = Check {
-            pattern: r"\.unwrap\(\)".into(),
-            looks: Looks::Edit,
-            files: vec!["src/**/*.rs".into()],
-        };
-        let did = ["let n = s.parse().unwrap();".to_string()];
-        let wanted = ["let n = s.parse()?;".to_string()];
-        assert_eq!(c.prove(&did, &wanted), Some(c.clone()));
-        // Not on the work: dropped.
-        assert_eq!(c.prove(&wanted, &[]), None);
-        // On what they wanted instead too: dropped.
-        assert_eq!(c.prove(&did, &did), None);
-        // Doesn't compile, too long, or too large once compiled: dropped.
-        for bad in [
-            "(unwrap".to_string(),
-            "a".repeat(MOST_PATTERN + 1),
-            r"\w{500}\w{500}\w{500}".to_string(),
-        ] {
-            let c = Check {
-                pattern: bad.clone(),
-                ..c.clone()
-            };
-            assert_eq!(c.prove(&[format!("{bad} {}", "x".repeat(2000))], &[]), None);
-        }
-        // A file pattern that doesn't parse.
-        let spaced = Check {
-            files: vec!["src/ x.rs".into()],
-            ..c
-        };
-        assert_eq!(spaced.prove(&did, &[]), None);
-    }
-
-    #[test]
-    fn what_is_written_is_never_shown_in_debug() {
-        let w = edit("let secret_ish = s.parse().unwrap();");
-        let shown = format!("{w:?}");
-        assert!(
-            !shown.contains("unwrap") && shown.contains("characters"),
-            "{shown}"
-        );
-    }
-
-    #[test]
-    fn a_check_firing_before_a_tool_gives_the_rule_at_most_twice_a_session() {
-        let records = [no_unwrap()];
-        let bad = edit("let n = s.parse().unwrap();");
-        let good = edit("let n = s.parse()?;");
-        let mut past = Past::default();
-        // Given at the start already: still given when the check fires.
-        past.keep(&[(9, Way::Start)], None);
-        let (said, kept) = stage(&before("/w/ledger/src/lib.rs", &bad), &records, &past, true);
-        assert_eq!(kept, [(9, Way::Check)]);
-        assert!(said.starts_with(WARN_LEAD), "{said}");
-        assert!(
-            said.contains("don't call `.unwrap()`; return the error with `?`. Their words: \"No unwrap in the library: return the error\". Last time: you wrote"),
-            "{said}"
-        );
-        assert!(
-            said.ends_with("The edit about to be made to `src/lib.rs` goes against it."),
-            "{said}"
-        );
-        // What it's about to write isn't quoted back.
-        assert!(!said.contains("s.parse().unwrap()"), "{said}");
-        past.keep(&kept, None);
-        // Not when it doesn't fire, nor on another file, nor a command.
-        let (said, kept) = stage(
-            &before("/w/ledger/src/lib.rs", &good),
-            &records,
-            &past,
-            true,
-        );
-        assert_eq!((said.as_str(), kept.len()), ("", 0));
-        let (said, _) = stage(&before("/w/ledger/README.md", &bad), &records, &past, true);
-        assert_eq!(said, "");
-        // A second time; never a third.
-        let (_, kept) = stage(&before("/w/ledger/src/a.rs", &bad), &records, &past, true);
-        assert_eq!(kept, [(9, Way::Check)]);
-        past.keep(&kept, None);
-        let (said, kept) = stage(&before("/w/ledger/src/b.rs", &bad), &records, &past, true);
-        assert_eq!((said.as_str(), kept.len()), ("", 0));
-        // After a tool, for an agent with no moment before one: what just
-        // went against it.
-        let w = edit("x.unwrap()");
-        let after = Moment {
-            done: true,
-            ..before("/w/ledger/src/lib.rs", &w)
-        };
-        let (said, _) = stage(&after, &records, &Past::default(), true);
-        assert!(said.starts_with(WARNED_LEAD), "{said}");
-        assert!(
-            said.ends_with("The edit just made to `src/lib.rs` went against it."),
-            "{said}"
-        );
-        // A command.
-        let mut npm = record(4, "In this repository, don't use npm; run bun.");
-        npm.check = Some(Check {
-            pattern: r"\bnpm\s+(i|install)\b".into(),
-            looks: Looks::Command,
-            files: Vec::new(),
-        });
-        let ran = Writes {
-            looks: Looks::Command,
-            text: "cd web && npm install left-pad".into(),
-            replaces: String::new(),
-        };
-        let m = Moment {
-            tool: Some("Bash"),
-            command: Some("npm install left-pad"),
-            writes: Some(&ran),
-            ..at(When::Tool, "/w")
-        };
-        let (said, kept) = stage(&m, &[npm], &Past::default(), true);
-        assert_eq!(kept, [(4, Way::Check)]);
-        assert!(
-            said.ends_with("The command about to run goes against it."),
-            "{said}"
-        );
-    }
-
-    #[test]
-    fn held_and_broken_are_counted_after_the_call() {
-        let records = [no_unwrap()];
-        let bad = edit("x.unwrap()");
-        let good = edit("x?");
-        let done = |w: &'static Writes, call: &'static str| Moment {
-            done: true,
-            call: Some(call),
-            ..before("/w/ledger/src/lib.rs", w)
-        };
-        let bad: &'static Writes = Box::leak(Box::new(bad));
-        let good: &'static Writes = Box::leak(Box::new(good));
-        // Never given this session: nothing counted.
-        assert!(outcomes(&done(good, "c1"), &records, &Past::default()).is_empty());
-        let mut past = Past::default();
-        past.keep(&[(9, Way::Start)], None);
-        assert_eq!(
-            outcomes(&done(good, "c1"), &records, &past),
-            [Outcome {
-                record: 9,
-                held: true,
-                ignored: false
-            }]
-        );
-        // The warning given for this very call doesn't count as given
-        // before it: broken, not yet ignored.
-        past.keep(&[(9, Way::Check)], Some("c2"));
-        assert_eq!(
-            outcomes(&done(bad, "c2"), &records, &past),
-            [Outcome {
-                record: 9,
-                held: false,
-                ignored: false
-            }]
-        );
-        // Broken again after being given twice: ignored.
-        assert_eq!(
-            outcomes(&done(bad, "c3"), &records, &past),
-            [Outcome {
-                record: 9,
-                held: false,
-                ignored: true
-            }]
-        );
-        // With no call ids, a warning at the call's own count is its own.
-        let mut quiet = Past {
-            calls: 4,
-            ..Past::default()
-        };
-        quiet.keep(&[(9, Way::Start)], None);
-        quiet.keep(&[(9, Way::Check)], None);
-        quiet.calls = 5;
-        let unnamed = Moment {
-            done: true,
-            ..before("/w/ledger/src/lib.rs", bad)
-        };
-        assert_eq!(
-            outcomes(&unnamed, &records, &quiet),
-            [Outcome {
-                record: 9,
-                held: false,
-                ignored: false
-            }]
-        );
-        // Before the call, or a call it isn't about: nothing.
-        assert!(outcomes(&before("/w/ledger/src/lib.rs", bad), &records, &past).is_empty());
-        let readme = Moment {
-            done: true,
-            ..before("/w/ledger/README.md", good)
-        };
-        assert!(outcomes(&readme, &records, &past).is_empty());
-    }
-
-    #[test]
     fn a_rule_made_since_the_session_started_reaches_it_at_its_next_message() {
         let mut old = record(1, "Small commits, one change each.");
-        old.origin.at = 1_000;
+        old.made = 1_000;
         let mut new = record(2, "Ask before adding a dependency.");
-        new.origin.at = 5_000;
+        new.made = 5_000;
         let records = [old, new];
         let mut past = Past {
             since: Some(2_000),
@@ -2136,65 +1315,24 @@ mod tests {
     }
 
     #[test]
-    fn the_start_leads_with_what_was_lately_broken_then_what_held_then_the_newest() {
-        let mut rs: Vec<Record> = (1..=5)
-            .map(|id| record(id, &format!("Rule {id}.")))
-            .collect();
-        rs[0].used.held = 4;
-        rs[1].used.troubled = Some(9_000);
-        rs[1].used.broken = 1;
-        rs[2].used.said_again = 1;
-        rs[2].used.troubled = Some(10_000);
-        // Broken long ago: not lately.
-        rs[3].used.troubled = Some(1);
-        let m = Moment {
-            now: 10_000 + LATELY - 5_000,
-            ..at(When::Start, "/w")
-        };
-        let ids: Vec<i64> = choose(&m, &rs, &[]).iter().map(|r| r.id).collect();
-        assert_eq!(ids, [3, 2, 1, 5, 4]);
-    }
-
-    #[test]
-    fn health_says_when_a_rule_isnt_working() {
-        let mut u = Used {
-            sent: 6,
-            held: 3,
-            ..Used::default()
-        };
-        assert_eq!(u.not_working(), None);
-        u.broken = 2;
-        assert_eq!(u.not_working(), None, "broken before it was given twice");
-        u.ignored = 1;
-        assert_eq!(
-            u.not_working().as_deref(),
-            Some("Given 6 times. Your agent still went against it twice.")
-        );
-        u.said_again = 1;
-        assert_eq!(
-            u.not_working().as_deref(),
-            Some("Given 6 times. You still had to say it again once.")
-        );
-    }
-
-    #[test]
-    fn the_stage_with_a_hundred_rules_and_checks_answers_in_milliseconds() {
+    fn the_stage_with_a_hundred_rules_answers_in_milliseconds() {
         let records: Vec<Record> = (1..=100)
             .map(|id| {
-                let mut r = no_unwrap();
-                r.id = id;
+                let mut r = Record {
+                    id,
+                    said: format!("said {id}"),
+                    scope: Scope::Repository {
+                        root: "/w/ledger".into(),
+                    },
+                    ..Record::default()
+                };
+                r.triggers.files = vec!["src/**/*.rs".into()];
                 r.rule = format!("Rule {id}: don't write thing{id}.");
                 r.situations = vec![format!("Writing thing {id} in the library")];
-                r.check = Some(Check {
-                    pattern: format!(r"\bthing{id}\b|\.unwrap\(\)\s*;\s*// {id}"),
-                    looks: Looks::Edit,
-                    files: vec!["src/**/*.rs".into()],
-                });
+                r.triggers.command = Some(format!(r"^cargo\s+thing{id}\b"));
                 r
             })
             .collect();
-        let text = "fn main() { let x = parse(); }\n".repeat(MOST_WRITES / 32);
-        let w = edit(&text);
         let mut past = Past::default();
         past.keep(
             &records
@@ -2204,16 +1342,11 @@ mod tests {
             None,
         );
         past.calls = 40;
-        let tool_at = |done| Moment {
-            done,
-            ..before("/w/ledger/src/lib.rs", &w)
-        };
-        // Before a tool: the checks tested. After one: what came of it,
-        // and, for an agent with nothing before a tool, the checks too.
-        let before_tool = || stage(&tool_at(false), &records, &past, true);
-        let after_tool = || {
-            let _ = outcomes(&tool_at(true), &records, &past);
-            stage(&tool_at(true), &records, &past, true)
+        let tool = Moment {
+            file: Some("/w/ledger/src/lib.rs"),
+            tool: Some("Edit"),
+            command: Some("Edit /w/ledger/src/lib.rs"),
+            ..at(When::Tool, "/w/ledger")
         };
         let asked = Moment {
             asked: Some("Write thing 42 in the library"),
@@ -2224,30 +1357,21 @@ mod tests {
             f();
             started.elapsed()
         };
-        // The first moment in a process compiles the checks.
+        // The first moment in a process compiles the triggers.
         let first = timed(&|| {
-            let _ = before_tool();
+            let _ = stage(&tool, &records, &past, true);
         });
         let warm = [
             timed(&|| {
-                let _ = before_tool();
-            }),
-            timed(&|| {
-                let _ = after_tool();
+                let _ = stage(&tool, &records, &past, true);
             }),
             timed(&|| {
                 let _ = stage(&asked, &records, &past, true);
             }),
         ];
-        let warned =
-            |(_, kept): (String, Vec<(i64, Way)>)| kept.iter().any(|(_, w)| *w == Way::Check);
-        assert!(
-            !warned(before_tool()) && !warned(after_tool()),
-            "nothing fires"
-        );
         // The hook waits 200 ms for kelve, starting its process and the
         // request included: each moment keeps well inside it, even
-        // unoptimised, and the first, compiling the checks, too.
+        // unoptimised, and the first, compiling the triggers, too.
         for took in warm {
             assert!(took < std::time::Duration::from_millis(40), "{took:?}");
         }
@@ -2268,15 +1392,13 @@ mod tests {
     }
 
     #[test]
-    fn a_record_travels_as_json_and_kinds_parse() {
+    fn a_record_travels_as_json_and_moments_parse() {
         let r = cargo_add();
         let back: Record = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
         let bare: Record = serde_json::from_str(r#"{"said":"x","rule":"y"}"#).unwrap();
         assert_eq!(bare.state, State::Active);
         assert_eq!(bare.scope, Scope::Everywhere);
-        assert_eq!(Kind::parse("placebo"), Some(Kind::Placebo));
-        assert_eq!(Kind::parse("x"), None);
         assert_eq!(When::of("read", true), None);
         assert_eq!(When::of("read", false), Some(When::Tool));
         assert_eq!(When::of("before", true), Some(When::Tool));

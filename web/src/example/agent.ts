@@ -8,8 +8,6 @@ const EXAMPLE_SETTINGS: AgentSettings = {
     { agent: 'claude', name: 'Claude Code' },
     { agent: 'codex', name: 'Codex' },
   ],
-  checkRuns: 'Claude Code',
-  checkRunsCant: null,
 }
 
 /** Settings for the agents connected, as the example shows them. The same object each time, so the page settles. */

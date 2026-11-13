@@ -5,7 +5,7 @@ import { me, signIn } from '../world'
 
 const sideways = (page: import('@playwright/test').Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
-for (const path of ['/', '/#/decide', '/#/compare', '/#/settings/model', '/#/settings/agent']) {
+for (const path of ['/', '/#/settings/model', '/#/settings/agent', '/#/settings/privacy']) {
   test(`${path} fits a phone`, async ({ page }) => {
     await me().hello()
     await signIn(page)

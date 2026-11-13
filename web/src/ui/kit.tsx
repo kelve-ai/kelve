@@ -1,5 +1,5 @@
 // kelve's controls, as the canvas draws them (styles in kit.css): buttons, a
-// segmented choice, a switch, something to copy and a toast. One main action
+// segmented choice, something to copy and a toast. One main action
 // a screen, and it names what it does.
 
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
@@ -8,33 +8,28 @@ type BtnProps = {
   children?: ReactNode
   /** `primary`: the one main action; `secondary`: a white key beside it; `quiet`: words until pointed at. */
   kind?: 'primary' | 'secondary' | 'quiet'
-  size?: 'small' | 'large'
-  /** Only an icon: `label` says what it does. */
-  icon?: boolean
+  size?: 'small'
   label?: string
-  /** A toggle: on or off, read aloud as pressed. */
-  pressed?: boolean
   /** A link that looks like a button. */
   href?: string
   onClick?: () => void
   disabled?: boolean
   type?: 'button' | 'submit'
-  title?: string
 }
 
 const KIND = { primary: 'btn-p', secondary: 'btn-s', quiet: 'btn-g' }
 
-export function Btn({ children, kind = 'secondary', size, icon, label, pressed, href, onClick, disabled, type = 'button', title }: BtnProps) {
-  const cls = ['btn', KIND[kind], size === 'small' && 'btn-sm', size === 'large' && 'btn-lg', icon && 'btn-icon'].filter(Boolean).join(' ')
+export function Btn({ children, kind = 'secondary', size, label, href, onClick, disabled, type = 'button' }: BtnProps) {
+  const cls = ['btn', KIND[kind], size === 'small' && 'btn-sm'].filter(Boolean).join(' ')
   if (href) {
     return (
-      <a className={cls} href={disabled ? undefined : href} aria-disabled={disabled || undefined} aria-label={label} title={title ?? (icon ? label : undefined)} onClick={onClick}>
+      <a className={cls} href={disabled ? undefined : href} aria-disabled={disabled || undefined} aria-label={label} onClick={onClick}>
         {children}
       </a>
     )
   }
   return (
-    <button type={type} className={cls} onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={pressed} title={title ?? (icon ? label : undefined)}>
+    <button type={type} className={cls} onClick={onClick} disabled={disabled} aria-label={label}>
       {children}
     </button>
   )
@@ -57,11 +52,6 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
       ))}
     </div>
   )
-}
-
-/** On or off, red when on. `label` is what it turns on. */
-export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
-  return <button type="button" className="sw" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
 }
 
 /**
@@ -120,6 +110,3 @@ export function useToast(ms = 2600): [ReactNode, (text: string) => void] {
   const say = useCallback((t: string) => setText(t), [])
   return [text ? <Toast>{text}</Toast> : null, say]
 }
-
-/** A kind of event, in its colour: a debrief, a check, a skill, a score, a new part, or done. */
-export type Tone = 'debrief' | 'check' | 'skill' | 'score' | 'part' | 'done'

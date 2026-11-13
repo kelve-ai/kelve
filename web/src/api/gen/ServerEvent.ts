@@ -3,8 +3,4 @@
 /**
  * Something changed: fetch it again.
  */
-export type ServerEvent = { "type": "settings" } | { "type": "opened" } | { "type": "asks" } | { "type": "agent" } | { "type": "page", build: string, } | { "type": "skills" } | { "type": "debriefs" } | { "type": "persona" } | { "type": "comparisons" } | { "type": "show", opened: number, 
-/**
- * When it was handed over, in ms since 1970.
- */
-at: number, };
+export type ServerEvent = { "type": "settings" } | { "type": "agent" } | { "type": "page", build: string, };

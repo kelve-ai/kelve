@@ -1,11 +1,10 @@
 //! kelve's local service, end to end through its router, on a store of its
-//! own: signing a browser in the way `kelve open` does, work handed over
-//! landing a browser on it, what the command line's secret may and mayn't
-//! do, settings, kelve's hook and the stream.
+//! own: signing a browser in the way `kelve open` does, what the command
+//! line's secret may and mayn't do, settings, the agents connected and the
+//! stream.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -143,10 +142,10 @@ impl Kelve {
 async fn a_browser_signs_in_once_and_the_secret_only_asks_for_links() {
     let mut k = Kelve::new().await;
     // Nobody signed in reads nothing.
-    let (status, _, _) = k.call("GET", "/api/settings", None, false).await;
+    let (status, _, _) = k.call("GET", "/api/settings/agent", None, false).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     // The command line's secret can't read settings either.
-    let (status, _, _) = k.call("GET", "/api/settings", None, true).await;
+    let (status, _, _) = k.call("GET", "/api/settings/agent", None, true).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     k.sign_in().await;
     let me = k.json("GET", "/api/me", None).await;
@@ -161,7 +160,7 @@ async fn answers_are_gzipped_for_a_browser_that_takes_them() {
     let mut k = Kelve::new().await;
     k.sign_in().await;
     let request = Request::builder()
-        .uri("/api/settings")
+        .uri("/api/settings/model")
         .header(header::HOST, "localhost:4600")
         .header("sec-fetch-site", "same-origin")
         .header(header::ACCEPT_ENCODING, "gzip")
@@ -178,108 +177,74 @@ async fn answers_are_gzipped_for_a_browser_that_takes_them() {
         Some("gzip")
     );
     // The same answer, plain, for one that doesn't.
-    let (status, bytes, _) = k.call("GET", "/api/settings", None, false).await;
+    let (status, bytes, _) = k.call("GET", "/api/settings/model", None, false).await;
     assert_eq!(status, StatusCode::OK);
     let settings: Value = serde_json::from_slice(&bytes).expect("JSON");
     assert!(settings.is_object());
 }
 
 #[tokio::test]
-async fn settings_change_and_deleting_everything_puts_them_back() {
+async fn deleting_everything_empties_the_store_and_keeps_the_browser_in() {
     let mut k = Kelve::new().await;
     k.sign_in().await;
-    let settings = k.json("GET", "/api/settings", None).await;
-    assert_eq!(
-        settings,
-        json!({ "agent": "claudeCode", "codeSize": "medium", "textSize": "medium", "highlighting": "full", "hints": [], "hook": false, "hooksElsewhere": [] })
-    );
-    let changed = k
-        .json(
+    let (status, _, _) = k
+        .call(
             "POST",
-            "/api/settings",
-            Some(json!({ "codeSize": "large" })),
+            "/api/agent/hello",
+            Some(json!({ "agent": "codex", "model": "gpt-6" })),
+            true,
         )
         .await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        changed,
-        json!({ "agent": "claudeCode", "codeSize": "large", "textSize": "medium", "highlighting": "full", "hints": [], "hook": false, "hooksElsewhere": [] })
+        k.json("GET", "/api/me", None).await["agent"]["name"],
+        "codex"
     );
-    // Deleting everything puts the settings back, and keeps the browser in.
     let (status, _, _) = k.call("DELETE", "/api/everything", None, false).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let settings = k.json("GET", "/api/settings", None).await;
-    assert_eq!(settings["codeSize"], "medium");
+    assert_eq!(k.json("GET", "/api/me", None).await["agent"], json!(null));
     k.app.stop();
 }
 
-fn folder(files: &[(&str, &str)]) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!("kelve-local-{}", uuid::Uuid::now_v7().simple()));
-    for (rel, text) in files {
-        let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::canonicalize(root).unwrap()
-}
-
-fn git(root: &Path, args: &[&str]) {
-    let ok = std::process::Command::new("git")
-        .args(args)
-        .current_dir(root)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_SYSTEM", "/dev/null")
-        .env("GIT_AUTHOR_NAME", "Test")
-        .env("GIT_AUTHOR_EMAIL", "test@example.com")
-        .env("GIT_COMMITTER_NAME", "Test")
-        .env("GIT_COMMITTER_EMAIL", "test@example.com")
-        .output()
-        .expect("git runs");
-    assert!(
-        ok.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&ok.stderr)
-    );
-}
-
 #[tokio::test]
-async fn work_handed_over_is_kept_with_a_log_and_opens_nothing() {
+async fn the_agents_connected_are_listed_and_one_disconnected_keeps_the_rest_of_its_settings() {
     let mut k = Kelve::new().await;
-    let root = folder(&[("src/ledger.rs", "pub fn reserve() {}\n")]);
-    git(&root, &["init", "-q", "-b", "main"]);
-    git(&root, &["add", "."]);
-    git(&root, &["commit", "-q", "-m", "first"]);
-    git(&root, &["checkout", "-q", "-b", "settle"]);
-    std::fs::write(
-        root.join("src/ledger.rs"),
-        "pub fn reserve() {}\npub fn settle() {}\n",
+    k.sign_in().await;
+    let file = k.app.config.claude_dir.join("settings.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{ "model": "opus" }"#).unwrap();
+    let none = k.json("GET", "/api/settings/agent", None).await;
+    assert_eq!(none, json!({ "connected": [] }));
+    kelve_server::hooks::set(
+        kelve_core::hook::Agent::Claude,
+        true,
+        &k.app.config.agents_home,
+        &k.app.config.claude_dir,
     )
     .unwrap();
-    // Kept with a log of what the agent decided, its account asked for, and
-    // nothing opens: the person sees it on home.
-    let hand_over = json!({ "what": "worktree", "base": "main", "path": root.display().to_string(), "title": "Settle after reserving", "agent": "stand-in-agent" });
-    let mut id = 0;
-    for again in [false, true] {
-        let (status, bytes, _) = k
-            .call("POST", "/api/agent/open", Some(hand_over.clone()), true)
-            .await;
-        assert_eq!(
-            status,
-            StatusCode::OK,
-            "{}",
-            String::from_utf8_lossy(&bytes)
-        );
-        let said: Value = serde_json::from_slice(&bytes).unwrap();
-        id = said["id"].as_i64().unwrap();
-        assert!(said["log"]["work"].is_i64(), "{said}");
-        assert_eq!(said["log"]["again"], again, "{said}");
-        assert!(said.get("debrief").is_none(), "{said}");
-        assert_eq!(said["shown"], false);
-        assert!(said.get("url").is_none(), "the link never comes back");
-        assert!(k.links.lock().unwrap().is_empty(), "no browser opened");
-    }
-    k.sign_in().await;
-    // The command line can't read what was handed over.
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("kelve moment")
+            && text.contains("PostToolUseFailure")
+            && text.contains("opus")
+    );
+    let one = k.json("GET", "/api/settings/agent", None).await;
+    assert_eq!(
+        one,
+        json!({ "connected": [{ "agent": "claude", "name": "Claude Code" }] })
+    );
+    // Disconnected: kelve's hook comes out, and nothing else.
+    let after = k
+        .json(
+            "POST",
+            "/api/settings/agent",
+            Some(json!({ "disconnect": "claude" })),
+        )
+        .await;
+    assert_eq!(after, json!({ "connected": [] }));
+    let left: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(left, json!({ "model": "opus" }));
+    // Never the agent's to change.
     let agent = Kelve {
         cookie: None,
         app: k.app.clone(),
@@ -287,99 +252,14 @@ async fn work_handed_over_is_kept_with_a_log_and_opens_nothing() {
         links: k.links.clone(),
     };
     let (status, _, _) = agent
-        .call("GET", &format!("/api/opened/{id}"), None, true)
+        .call(
+            "POST",
+            "/api/settings/agent",
+            Some(json!({ "disconnect": "claude" })),
+            true,
+        )
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    // The person reads where it is: its handover, for the web app to go to.
-    let opened = k.json("GET", &format!("/api/opened/{id}"), None).await;
-    assert_eq!(opened["title"], "Settle after reserving");
-    assert!(opened["handover"].is_i64(), "{opened}");
-    std::fs::remove_dir_all(&root).unwrap();
-    k.app.stop();
-}
-
-#[tokio::test]
-async fn kelve_opens_no_folder_or_file_and_says_what_to_do_instead() {
-    let k = Kelve::new().await;
-    let root = folder(&[("notes/plan.md", "# Plan\n")]);
-    for what in [
-        json!({ "what": "folder", "path": root.display().to_string(), "agent": "stand-in-agent" }),
-        json!({ "what": "file", "path": root.join("notes/plan.md").display().to_string(), "agent": "stand-in-agent" }),
-        json!({ "what": "files", "paths": [root.join("notes/plan.md").display().to_string()], "agent": "stand-in-agent" }),
-    ] {
-        let (status, bytes, _) = k.call("POST", "/api/agent/open", Some(what), true).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        let said = String::from_utf8_lossy(&bytes);
-        assert!(said.contains("It doesn't open folders or files."), "{said}");
-        assert!(said.contains("hand_over with the branch"), "{said}");
-    }
-    // Work outside a git repository: nothing to hand over.
-    let (status, bytes, _) = k
-        .call(
-            "POST",
-            "/api/agent/open",
-            Some(json!({ "what": "worktree", "path": root.display().to_string(), "agent": "stand-in-agent" })),
-            true,
-        )
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(
-        String::from_utf8_lossy(&bytes).contains("no work to hand over"),
-        "{}",
-        String::from_utf8_lossy(&bytes)
-    );
-    // Nor does the person's command line open them: there's no way to.
-    let (status, _, _) = k
-        .call(
-            "POST",
-            "/api/open",
-            Some(json!({ "path": root.display().to_string() })),
-            true,
-        )
-        .await;
-    assert!(!status.is_success());
-    std::fs::remove_dir_all(&root).unwrap();
-    k.app.stop();
-}
-
-#[tokio::test]
-async fn the_hook_goes_into_claude_codes_settings_only_when_asked_and_comes_out_alone() {
-    let mut k = Kelve::new().await;
-    k.sign_in().await;
-    let file = k.app.config.claude_dir.join("settings.json");
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, r#"{ "model": "opus" }"#).unwrap();
-    let before = k.json("GET", "/api/settings", None).await;
-    assert_eq!(before["hook"], false);
-    let after = k
-        .json("POST", "/api/settings", Some(json!({ "hook": true })))
-        .await;
-    assert_eq!(after["hook"], true);
-    let text = std::fs::read_to_string(&file).unwrap();
-    assert!(
-        text.contains("kelve moment")
-            && text.contains("PostToolUseFailure")
-            && text.contains("opus")
-    );
-    assert_eq!(after["hooksElsewhere"], json!([]));
-    // Switched to another agent: its own hook, and Claude Code's said.
-    let codex = k
-        .json("POST", "/api/settings", Some(json!({ "agent": "codex" })))
-        .await;
-    assert_eq!(codex["hook"], false, "{codex}");
-    assert_eq!(codex["hooksElsewhere"], json!(["Claude Code"]));
-    k.json(
-        "POST",
-        "/api/settings",
-        Some(json!({ "agent": "claudeCode" })),
-    )
-    .await;
-    let after = k
-        .json("POST", "/api/settings", Some(json!({ "hook": false })))
-        .await;
-    assert_eq!(after["hook"], false);
-    let left: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!(left, json!({ "model": "opus" }));
     k.app.stop();
 }
 

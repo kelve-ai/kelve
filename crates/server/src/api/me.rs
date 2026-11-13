@@ -15,14 +15,14 @@ const LATELY_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 pub async fn me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<MeView>> {
     let mut conn = app.db.acquire().await?;
-    let seen = |a: kelve_store::asks::Agent| kelve_core::views::AgentSeen {
+    let seen = |a: kelve_store::agents::Agent| kelve_core::views::AgentSeen {
         name: a.name,
         model: a.model,
         plan: a.plan,
         last_seen_at: kelve_core::Timestamp(kelve_store::at(a.last_seen_at)),
     };
-    let agent = kelve_store::asks::latest_agent(&mut conn).await?;
-    let agents = kelve_store::asks::agents_since(&mut conn, kelve_store::now() - LATELY_MS).await?;
+    let agent = kelve_store::agents::latest(&mut conn).await?;
+    let agents = kelve_store::agents::since(&mut conn, kelve_store::now() - LATELY_MS).await?;
     Ok(Json(MeView {
         agent: agent.map(seen),
         agents: agents.into_iter().map(seen).collect(),
@@ -65,9 +65,8 @@ pub async fn stop(State(app): State<Shared>, _who: Who) -> StatusCode {
     StatusCode::ACCEPTED
 }
 
-/// Deletes everything kelve keeps: settings, keys, the work handed over,
-/// its logs, and the person's rules. It can't be undone; the settings page
-/// says so.
+/// Deletes everything kelve keeps: settings, keys, the session log, and
+/// the person's rules. It can't be undone; the settings page says so.
 pub async fn everything(State(app): State<Shared>, _me: Me) -> ApiResult<StatusCode> {
     let mut tx = app.db.begin().await?;
     kelve_store::delete_everything(&mut tx).await?;

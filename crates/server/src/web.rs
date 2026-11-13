@@ -61,18 +61,6 @@ pub async fn serve(uri: Uri) -> Response {
         )
             .into_response();
     }
-    // The question at a hand-over, as the agent links to it: the app's own
-    // address for it.
-    if let Some(n) = path.strip_prefix("q/")
-        && !n.is_empty()
-        && n.chars().all(|c| c.is_ascii_digit())
-    {
-        return (
-            StatusCode::SEE_OTHER,
-            [(header::LOCATION, format!("/#/q/{n}"))],
-        )
-            .into_response();
-    }
     // A built file that isn't here, like code from an older version, is missing, not a page.
     if path.starts_with("assets/") {
         return (StatusCode::NOT_FOUND, "Not found").into_response();
@@ -103,12 +91,5 @@ mod tests {
     async fn built_files_that_have_gone_are_missing_not_the_page() {
         let response = serve(Uri::from_static("/assets/Connect-gone.js")).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    }
-
-    #[tokio::test]
-    async fn the_link_to_a_question_leads_to_its_page() {
-        let response = serve(Uri::from_static("/q/12")).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(response.headers()[header::LOCATION], "/#/q/12");
     }
 }

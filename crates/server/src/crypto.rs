@@ -1,10 +1,9 @@
-//! Random tokens, hashes, signed values and sealed secrets.
+//! Random tokens, hashes and sealed secrets.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chacha20poly1305::aead::Aead;
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
-use hmac::{Hmac, KeyInit as MacKey, Mac};
 use sha2::{Digest, Sha256};
 
 fn random<const N: usize>() -> [u8; N] {
@@ -56,31 +55,6 @@ impl Key {
         self.0.iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    fn mac(&self, purpose: &str, data: &str) -> Hmac<Sha256> {
-        // Any key length works for HMAC.
-        #[allow(clippy::expect_used)]
-        let mut mac =
-            <Hmac<Sha256> as MacKey>::new_from_slice(&self.0).expect("HMAC takes any key");
-        mac.update(purpose.as_bytes());
-        mac.update(b"\0");
-        mac.update(data.as_bytes());
-        mac
-    }
-
-    /// `data`, signed for one purpose: `data.signature`.
-    pub fn sign(&self, purpose: &str, data: &str) -> String {
-        let tag = self.mac(purpose, data).finalize().into_bytes();
-        format!("{data}.{}", URL_SAFE_NO_PAD.encode(tag))
-    }
-
-    /// The data in a signed value, if the signature is this key's, for this purpose.
-    pub fn verify<'a>(&self, purpose: &str, signed: &'a str) -> Option<&'a str> {
-        let (data, tag) = signed.rsplit_once('.')?;
-        let tag = URL_SAFE_NO_PAD.decode(tag).ok()?;
-        self.mac(purpose, data).verify_slice(&tag).ok()?;
-        Some(data)
-    }
-
     /// Encrypts a secret for the database: a fresh nonce, then the ciphertext.
     pub fn seal(&self, secret: &[u8]) -> Vec<u8> {
         let nonce = random::<24>();
@@ -108,16 +82,6 @@ impl Key {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn signed_values_check_out_only_with_their_key_and_purpose() {
-        let key = Key::generate();
-        let signed = key.sign("invite", "abc");
-        assert_eq!(key.verify("invite", &signed), Some("abc"));
-        assert_eq!(key.verify("share", &signed), None);
-        assert_eq!(Key::generate().verify("invite", &signed), None);
-        assert_eq!(key.verify("invite", "abc.AAAA"), None);
-    }
 
     #[test]
     fn sealed_secrets_open_only_with_their_key() {

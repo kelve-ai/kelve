@@ -1,45 +1,25 @@
 //! kelve's local service: it keeps the log of the person's agent's sessions
-//! through its hook (`moment`, `trace`), keeps the work it hands over with a
-//! log of what it decided, found by kelve's own model (`decisions`), turns
-//! the person's corrections and answers into rules (`expand`, `persona`),
-//! gives those rules to their agent through the hook, tests them by
-//! comparing (`compare`), and serves the web app, on the person's own
+//! through its hook (`moment`), gives the person's persona to their agent
+//! through the hook as it applies (`persona`), keeps kelve's hook in each
+//! agent's settings (`hooks`), and serves the web app, on the person's own
 //! computer (docs/architecture.md).
 
-pub mod agent;
 pub mod agents;
-pub mod answers;
 pub mod api;
 pub mod auth;
-pub mod check_runner;
-pub mod check_runs;
-pub mod compare;
 pub mod config;
 pub mod crypto;
-pub mod decisions;
 pub mod error;
-pub mod expand;
-pub mod handoff;
-pub mod handover;
 pub mod hooks;
-pub mod kept;
-pub mod log;
 pub mod model;
 pub mod moment;
-pub mod older;
-pub mod past;
 pub mod persona;
 pub mod pipeline;
 pub mod problems;
-pub mod reader;
-pub mod run_env;
 pub mod settings;
 pub mod state;
-pub mod trace;
 pub mod updates;
-pub mod v2jobs;
 pub mod web;
-pub mod work;
 
 use std::future::IntoFuture;
 use std::time::Duration;
@@ -60,7 +40,7 @@ const BODY_LIMIT: usize = 4 * 1024 * 1024;
 
 /// What kelve's pages may load and run: only kelve's own, nothing inline
 /// but styles, and never anything a model wrote. Only kelve's own pages may
-/// frame it: the first run shows the example in one.
+/// frame it: the states gallery shows the example in frames.
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
 img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'self'; \
 base-uri 'none'; form-action 'self'; object-src 'none'";
@@ -101,20 +81,15 @@ pub fn router(app: Shared) -> Router {
         .with_state(app)
 }
 
-/// Opens and migrates the store, and starts the work done in the background.
+/// Opens and migrates the store, moving an older kelve's aside, and starts
+/// the work done in the background.
 async fn start(config: Config) -> Result<Shared, ServeError> {
-    let db = kelve_store::open(&config.store).await?;
-    kelve_store::migrate_file(&db, &config.store).await?;
+    let (db, _aside) = kelve_store::open_current(&config.store).await?;
     let app = App::new(config, db).await?;
     problems::watch(&app.config.data);
     pipeline::start(&app);
-    model::start(&app);
     updates::start(&app);
     hooks::up_to_date(&app.config.agents_home, &app.config.claude_dir);
-    // Comparisons a restart left go on.
-    if let Err(e) = compare::resume(&app).await {
-        tracing::warn!(error = %e.message, "couldn't pick up the comparisons going");
-    }
     Ok(app)
 }
 
@@ -160,9 +135,6 @@ pub async fn serve(
         served = server => served?,
         () = grace => tracing::warn!("stopped with requests still in flight"),
     }
-    // A check's runs end, group and all: kelve started them, so none goes
-    // on without it. Its check runs again from the start when kelve does.
-    app.runner.stop_all();
     // Jobs running finish too, so what they did is kept, as when `kelve
     // update` restarts kelve. One cut short runs again from the start.
     tokio::select! {
@@ -170,12 +142,6 @@ pub async fn serve(
             tracing::warn!("stopped with jobs still running; they run again when kelve starts");
         },
         _ = tokio::signal::ctrl_c() => {},
-    }
-    // With no check's runs left going, nothing of them is kept on disk:
-    // every base, warm build and cloned cache goes, to be made again by the
-    // next check.
-    if !app.runner.any() {
-        check_runs::clear(&check_runs::dir(&app));
     }
     Ok(())
 }

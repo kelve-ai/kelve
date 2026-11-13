@@ -51,7 +51,7 @@ export function answerFromExample(f: Fixture) {
 
 /** A call, answered from the example. */
 function fromExample<T>(f: Fixture, path: string, init?: RequestInit): Promise<T> {
-  if (init?.method && init.method !== 'GET') return Promise.reject(new ApiError('The example can’t be changed. Open your own work to do that.', 400))
+  if (init?.method && init.method !== 'GET') return Promise.reject(new ApiError('The example can’t be changed: it’s there to look at.', 400))
   if (path in f.answers) return Promise.resolve(structuredClone(f.answers[path]) as T)
   return Promise.reject(new ApiError('That isn’t part of the example.', 404))
 }
@@ -98,7 +98,7 @@ export const del = <T>(path: string) => call<T>(path, { method: 'DELETE' })
 
 /** The screens the server says changed: each fetches again. */
 export type Screen = ServerEvent['type']
-const SCREENS: Screen[] = ['settings', 'opened', 'asks', 'agent']
+const SCREENS: Screen[] = ['settings', 'agent']
 
 type Listener = (event?: ServerEvent) => void
 const listeners = new Map<Screen, Set<Listener>>()
@@ -152,16 +152,6 @@ export function watchPage() {
   })
 }
 
-/** How often a tab says it's open. */
-const TAB_HERE = 30_000
-
-let showing: ((opened: number, at: number) => void) | undefined
-
-/** What to do when work is handed over: `tabs.ts` says which tab shows it. */
-export function onShow(fn: (opened: number, at: number) => void) {
-  showing = fn
-}
-
 /**
  * Listens to the server's stream of changes, each a `ServerEvent` naming the
  * screen to fetch again. After the stream drops and comes back, everything
@@ -193,10 +183,6 @@ export function listen() {
         page ??= event.build
         return
       }
-      if (event.type === 'show') {
-        showing?.(event.opened, event.at)
-        return
-      }
       told(event)
     }
     s.onerror = () => {
@@ -220,14 +206,8 @@ export function listen() {
   }
   sight()
   document.addEventListener('visibilitychange', sight)
-  // Out of sight it has no stream, so it says it's still here another way.
-  const here = window.setInterval(() => void fetch('/api/tabs/here', { method: 'POST' }).catch(() => {}), TAB_HERE)
-  const gone = () => navigator.sendBeacon('/api/tabs/gone')
-  window.addEventListener('pagehide', gone)
   return () => {
     document.removeEventListener('visibilitychange', sight)
-    window.clearInterval(here)
-    window.removeEventListener('pagehide', gone)
     source?.close()
   }
 }

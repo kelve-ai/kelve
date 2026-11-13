@@ -5,8 +5,6 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use chrono::FixedOffset;
-
 use crate::crypto::Key;
 
 #[derive(Clone)]
@@ -18,80 +16,30 @@ pub struct Config {
     pub url: String,
     pub bind: SocketAddr,
     /// The local store: one SQLite file, in the data folder unless
-    /// `KELVE_STORE` says otherwise: one for each address of kelve's hosted
-    /// service (`store_name`).
+    /// `KELVE_STORE` says otherwise.
     pub store: PathBuf,
     /// Seals the keys pasted in the app before they're stored.
     pub key: Key,
     /// Where kelve keeps files of its own.
     pub data: PathBuf,
     /// The secret kelve and its command line share (`kelve open`, `kelve
-    /// diff`), in a file only its owner can read.
+    /// mcp`), in a file only its owner can read.
     pub secret_file: PathBuf,
-    /// Where kelve reaches its hosted service: kelve.ai's, unless a test's
-    /// stand-in or another is set.
+    /// Where kelve reaches the services it calls: each model provider's
+    /// own address, unless a test's stand-in is set.
     pub endpoints: Endpoints,
-    /// The person's time zone, as an offset from UTC: what "today" means.
-    pub offset: FixedOffset,
     /// Claude Code's folder, whose settings hold the hook that gives it the
-    /// person's skills (`KELVE_CLAUDE_DIR`, else Claude Code's own
+    /// person's rules (`KELVE_CLAUDE_DIR`, else Claude Code's own
     /// `CLAUDE_CONFIG_DIR`, else `~/.claude`).
     pub claude_dir: PathBuf,
     /// The home folder other agents' settings are in, for their hooks
     /// (`KELVE_AGENTS_HOME`, else `HOME`).
     pub agents_home: PathBuf,
-    /// The folder the person's own skills are kept in, one folder each
-    /// (`KELVE_SKILLS`, else `~/.kelve/skills`). A project's skills are in
-    /// its own `.kelve/skills/`.
-    pub skills_dir: PathBuf,
     /// Where kelve asks for its newest release, once a day: GitHub's
     /// newest release of its repository, or `KELVE_UPDATES`'s address.
     /// None with `KELVE_UPDATES=off`, and for a development build that
     /// isn't given an address (`updates::source`).
     pub updates: Option<String>,
-    /// Where a skill check's runs are kept (`check_runs::dir_for`, or
-    /// `KELVE_RUNS`): the system's temporary folder, where no instruction
-    /// file above can reach a run.
-    pub runs: PathBuf,
-    /// Folders the check runs kelve starts look in first for the person's
-    /// agent, before their own PATH (`KELVE_RUN_PATH`): a stand-in agent,
-    /// for the tests and the sandbox. None for the person's PATH as it is.
-    pub run_path: Option<std::ffi::OsString>,
-    /// The person's login shell (`SHELL`), asked once for the environment a
-    /// check's runs start with (`run_env`). None on Windows, where the
-    /// registry is read instead, and in a test that gives no stand-in for
-    /// it: then a run starts with who the person is and the usual places.
-    pub shell: Option<PathBuf>,
-    /// The environment kelve itself was started with, often an agent's
-    /// session's. Only who the person is is taken from it for a run
-    /// (`core::skills::env::base`); it's never passed on, shown or logged.
-    pub started_with: StartedWith,
-}
-
-/// The environment kelve was started with: its values are never shown.
-#[derive(Clone, Default)]
-pub struct StartedWith(pub Vec<(String, String)>);
-
-impl StartedWith {
-    /// What this process was started with.
-    pub fn now() -> StartedWith {
-        StartedWith(
-            std::env::vars_os()
-                .map(|(n, v)| {
-                    (
-                        n.to_string_lossy().into_owned(),
-                        v.to_string_lossy().into_owned(),
-                    )
-                })
-                .collect(),
-        )
-    }
-}
-
-impl std::fmt::Debug for StartedWith {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "StartedWith({} variables)", self.0.len())
-    }
 }
 
 impl std::fmt::Debug for Config {
@@ -147,7 +95,7 @@ fn http_url(name: &'static str, value: String) -> Result<String, ConfigError> {
 }
 
 impl Config {
-    /// Reads the environment. See `docs/self-hosting.md` for every setting.
+    /// Reads the environment. See `docs/developing.md` for every setting.
     pub fn from_env() -> Result<Config, ConfigError> {
         let bind: SocketAddr = var("KELVE_BIND")
             .unwrap_or_else(|| "127.0.0.1:4600".into())
@@ -175,17 +123,6 @@ impl Config {
         if let Some(value) = var("KELVE_MODEL_URL") {
             endpoints.model = Some(http_url("KELVE_MODEL_URL", value)?);
         }
-        let offset = match var("KELVE_UTC_OFFSET_MINUTES") {
-            Some(m) => m
-                .parse::<i32>()
-                .ok()
-                .and_then(|m| FixedOffset::east_opt(m * 60))
-                .ok_or(ConfigError::Invalid {
-                    name: "KELVE_UTC_OFFSET_MINUTES",
-                    why: "use a whole number of minutes, like 60 or -300".into(),
-                })?,
-            None => *chrono::Local::now().offset(),
-        };
         let claude_dir = var("KELVE_CLAUDE_DIR")
             .or_else(|| var("CLAUDE_CONFIG_DIR"))
             .map(PathBuf::from)
@@ -196,12 +133,6 @@ impl Config {
             .map(PathBuf::from)
             .or_else(std::env::home_dir)
             .unwrap_or_default();
-        let skills_dir = var("KELVE_SKILLS").map(PathBuf::from).unwrap_or_else(|| {
-            std::env::home_dir()
-                .unwrap_or_default()
-                .join(".kelve")
-                .join("skills")
-        });
         let updates = crate::updates::source(var("KELVE_UPDATES").as_deref()).map_err(|why| {
             ConfigError::Invalid {
                 name: "KELVE_UPDATES",
@@ -210,27 +141,15 @@ impl Config {
         })?;
         Ok(Config {
             updates,
-            run_path: std::env::var_os("KELVE_RUN_PATH").filter(|p| !p.is_empty()),
-            shell: var("SHELL")
-                .map(PathBuf::from)
-                .filter(|s| !cfg!(windows) && s.is_absolute() && s.is_file()),
-            started_with: StartedWith::now(),
-            runs: var("KELVE_RUNS")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| crate::check_runs::dir_for(&data)),
             claude_dir,
             agents_home,
-            skills_dir,
             url,
             bind,
-            store: var("KELVE_STORE")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| data.join(STORE)),
+            store: store_path(&data),
             key,
             data,
             secret_file,
             endpoints,
-            offset,
         })
     }
 
@@ -252,16 +171,6 @@ impl Config {
     pub fn secure(&self) -> bool {
         self.url.starts_with("https://")
     }
-
-    /// Today, in the person's time zone.
-    pub fn today(&self) -> chrono::NaiveDate {
-        chrono::Utc::now().with_timezone(&self.offset).date_naive()
-    }
-
-    /// The day a moment falls on, in the person's time zone.
-    pub fn day_of(&self, at: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
-        at.with_timezone(&self.offset).date_naive()
-    }
 }
 
 /// Where kelve keeps its files: `KELVE_DATA`, or beside the secret
@@ -273,6 +182,13 @@ pub fn data_dir() -> PathBuf {
             .map_or_else(|| PathBuf::from("data"), Path::to_path_buf)
     });
     std::path::absolute(&data).unwrap_or(data)
+}
+
+/// Where the store is: `KELVE_STORE`, or [`STORE`] in the data folder.
+pub fn store_path(data: &Path) -> PathBuf {
+    var("KELVE_STORE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| data.join(STORE))
 }
 
 /// Where the secret kelve shares with its command line lives:
@@ -343,7 +259,7 @@ fn check_private(path: &Path) -> Result<(), ConfigError> {
 }
 
 // Windows keeps a user's profile folders private by default; kelve doesn't
-// set an access list of its own yet (docs/self-hosting.md says so).
+// set an access list of its own yet (docs/developing.md says so).
 #[cfg(not(unix))]
 fn check_private(_path: &Path) -> Result<(), ConfigError> {
     Ok(())
@@ -419,28 +335,16 @@ pub fn test_config() -> Config {
             // a test gives its stand-in.
             model: Some("http://127.0.0.1:9".into()),
         },
-        offset: FixedOffset::east_opt(0)
-            .unwrap_or_else(|| *chrono::Utc::now().fixed_offset().offset()),
         // Never the person's own Claude Code settings.
         claude_dir: data.join("claude"),
         agents_home: data.join("home"),
-        // Never the person's own skills.
-        skills_dir: data.join("skills"),
         // Never GitHub.
         updates: None,
-        // Never the person's own agent: a test gives its stand-in.
-        run_path: None,
-        // Never the person's own shell and profile: a test gives a stand-in.
-        shell: None,
-        started_with: StartedWith::now(),
-        // With the test's data, so removing that folder removes its runs.
-        runs: data.join("runs"),
     }
 }
 
-/// The store's file in the data folder. An older kelve named it for the
-/// hosted service it used: `kelve.db` for the one a release uses, which is
-/// where everyone's is, so theirs is found as it was.
+/// The store's file in the data folder. A store an older kelve left there
+/// is moved aside as kelve starts (`store::open_current`).
 pub const STORE: &str = "kelve.db";
 
 #[cfg(test)]

@@ -1,24 +1,3 @@
-/* kelve's controls (board C-1): raised, never
-   black. One main action a page, white with a hairline and a soft shadow;
-   the rest are plain grey links beside it. */
-
-.raised {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 38px; padding: 0 16px; border: 0; border-radius: 9px;
-  background: var(--white); color: var(--ink);
-  font: 600 14px/1 var(--sans); white-space: nowrap; cursor: pointer;
-  box-shadow: 0 0 0 1px var(--edge), 0 1px 2px rgba(var(--shadow), 0.08), 0 4px 12px rgba(var(--shadow), 0.06);
-}
-.raised:hover { box-shadow: 0 0 0 1px var(--quiet), 0 1px 2px rgba(var(--shadow), 0.1), 0 4px 12px rgba(var(--shadow), 0.08); }
-.raised:active { transform: translateY(0.5px); }
-.raised:disabled { opacity: 0.55; cursor: default; }
-.raised:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.raised.small { height: 28px; padding: 0 10px; gap: 6px; border-radius: 7px; font-weight: 500; font-size: 12.5px; box-shadow: 0 0 0 1px var(--edge), 0 1px 2px rgba(var(--shadow), 0.06); }
-
-.quiet-link { all: unset; cursor: pointer; font-size: 14px; color: var(--quiet); }
-.quiet-link:hover { color: var(--ink); }
-.quiet-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 3px; }
-
 /* A choice of a few: plain words, the chosen one softly filled (board L-7). */
 .track { display: inline-flex; flex-wrap: wrap; gap: 2px; }
 .track button {
@@ -28,28 +7,4 @@
 .track button:hover { color: var(--ink); }
 .track button.on { background: var(--well); color: var(--ink); font-weight: 500; }
 .track button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.track .found { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
-.track.small button { height: 26px; padding: 0 9px; font-size: 12.5px; }
 
-/* Something to copy: a light well; a command with a $ before it. */
-.well {
-  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 8px 6px 16px;
-  border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule);
-  font: 400 13.5px/22px var(--mono); color: var(--ink);
-}
-.well .what { flex: 1; min-width: 0; overflow-x: auto; white-space: pre; scrollbar-width: none; }
-.well .what::-webkit-scrollbar { display: none; }
-.well .what::before { content: '$ '; color: var(--sq-grey); }
-.well.words { font-family: var(--sans); font-size: 14.5px; }
-.well.words .what { white-space: normal; }
-.well.words .what::before { content: none; }
-.well .raised { flex: none; }
-
-/* kelve's square, saying where something stands. */
-.lsq { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 2.5px; box-shadow: inset 0 0 0 1.5px var(--dim); }
-/* Your agent's work is a dial, in ink: never red, which only ever means new. */
-.lsq.now, .lsq.queued, .lsq.done { border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink); }
-.lsq.now { background: conic-gradient(var(--ink) 66%, transparent 0); }
-.lsq.done { background: var(--ink); }
-.lsq.ready { box-shadow: none; background: var(--ink); }
-.lsq.dash { width: 9px; height: 1.5px; border-radius: 0; box-shadow: none; background: var(--mute); }

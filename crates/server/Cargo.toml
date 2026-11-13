@@ -1,6 +1,6 @@
 [package]
 name = "kelve-server"
-description = "kelve's local service: the agent's jobs, debriefs, skills and learning, the hook, notes, the API, signing in, and the web app itself."
+description = "kelve's local service: the hook's moments and the persona they give, kelve's model on the person's key, the API, signing in, and the web app itself."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,6 @@ repository.workspace = true
 [dependencies]
 kelve-core = { workspace = true }
 kelve-store = { workspace = true }
-kelve-engine = { workspace = true }
 tokio = { workspace = true }
 axum = { workspace = true }
 tower-http = { workspace = true }
@@ -24,7 +23,6 @@ serde_json = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
 sha2 = { workspace = true }
-hmac = { workspace = true }
 getrandom = { workspace = true }
 base64 = { workspace = true }
 chacha20poly1305 = { workspace = true }
@@ -36,8 +34,6 @@ rust-embed = { version = "8", features = ["mime-guess"] }
 [dev-dependencies]
 tower = { workspace = true, features = ["util"] }
 http-body-util = "0.1"
-# What went wrong inside a failing test, in its output.
-tracing-subscriber = { workspace = true }
 
 [lints]
 workspace = true

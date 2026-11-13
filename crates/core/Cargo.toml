@@ -1,6 +1,6 @@
 [package]
 name = "kelve-core"
-description = "What's pure in kelve: agents' hooks, traces and decisions, the persona, comparing, instructions, redaction, and the API's shapes. No IO."
+description = "What's pure in kelve: agents' hooks, a session's events, the persona and its stage, kelve's model's choices, redaction, and the API's shapes. No IO."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,6 @@ serde_json = { workspace = true }
 chrono = { workspace = true }
 regex = { workspace = true }
 sha2 = { workspace = true }
-thiserror = { workspace = true }
 ts-rs = { workspace = true }
 
 [lints]

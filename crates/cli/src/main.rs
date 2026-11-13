@@ -2,13 +2,10 @@
 
 mod client;
 mod config;
-mod hook;
-mod jobs;
 mod mcp;
 mod moment;
 mod open;
 mod setup;
-mod skills_setup;
 mod status;
 mod style;
 mod update;
@@ -19,7 +16,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 #[command(
     name = "kelve",
     version,
-    about = "Make your coding agent better as you work, and prove it.",
+    about = "Make your coding agent work the way you do.",
     styles = style::HELP
 )]
 struct Cli {
@@ -35,7 +32,7 @@ enum Command {
     ///
     /// `kelve open` starts kelve by itself, in the background; this runs it
     /// here instead, showing what it does. kelve reads its settings from
-    /// the environment: see docs/self-hosting.md.
+    /// the environment: see docs/developing.md.
     #[command(verbatim_doc_comment)]
     Serve {
         /// Started by `kelve open`, in the background.
@@ -47,53 +44,11 @@ enum Command {
     /// kelve opens in your browser, starting first if it isn't running,
     /// with a new link that signs you in, once.
     #[command(verbatim_doc_comment)]
-    Open {
-        /// What kelve opened before it showed only work handed over: refused.
-        #[arg(hide = true)]
-        path: Option<std::path::PathBuf>,
-    },
-    /// What opened a change before kelve showed only work handed over: refused.
-    #[command(hide = true)]
-    Diff {
-        #[arg(hide = true)]
-        what: Option<String>,
-    },
-    /// kelve's tools for your coding agent, over MCP
+    Open,
+    /// kelve for your coding agent, over MCP
     ///
-    /// Your agent starts this itself. Add it once, for Claude Code:
-    ///
-    ///   claude mcp add --scope user kelve -- kelve mcp
-    ///
-    /// Then ask your agent: Open kelve.
-    #[command(verbatim_doc_comment)]
+    /// Your agent starts this itself: `kelve setup` connects it.
     Mcp,
-    /// Take your account of work you handed over, for an agent without MCP
-    ///
-    ///   kelve job --for 12               the account of the work handed over as 12, as JSON
-    ///   kelve job done 7 < answer.json   hand in job 7's answer
-    ///   kelve job aside 7 "why"          set job 7 aside, saying why
-    #[command(verbatim_doc_comment)]
-    Job {
-        #[command(subcommand)]
-        done: Option<JobCommand>,
-        /// The agent, as it names itself.
-        #[arg(long, default_value = "agent", global = true)]
-        agent: String,
-        /// The model the agent runs on.
-        #[arg(long, global = true)]
-        model: Option<String>,
-        /// Only the jobs for one piece of work handed over, by its number.
-        #[arg(long = "for", global = true)]
-        only: Option<i64>,
-        /// Only jobs of one kind: account, the one there is.
-        #[arg(long)]
-        kind: Option<String>,
-        /// One job, by its number.
-        #[arg(long)]
-        job: Option<i64>,
-    },
-    /// What's kept for your agent to do
-    Kept,
     /// What kelve has for your agent now: what its hook runs
     ///
     /// Reads the event your agent gives it, keeps it in the session's log,
@@ -107,39 +62,24 @@ enum Command {
         #[arg(long)]
         on: Option<String>,
     },
-    /// Set kelve up: connect your agent, add its hook, and let kelve start it for comparisons
+    /// Set kelve up: connect your agent, and add its hook
     ///
     /// The installer runs this. It connects the agent running it, or the one
-    /// installed, adds kelve's hook so it keeps a log of each session and
-    /// gives your rules as it works, and lets kelve start it for
-    /// comparisons, each run inside its own sandbox.
+    /// installed, to kelve, and adds kelve's hook so it keeps a log of each
+    /// session and gives your rules as it works.
     ///
     ///   kelve setup
     ///   kelve setup --agent codex
-    ///   kelve setup --remove
+    ///   kelve setup --undo
     #[command(verbatim_doc_comment)]
     Setup {
         /// The agent to connect: claude, codex, cursor or gemini.
         #[arg(long)]
         agent: Option<String>,
-        /// Take out what setup put in: kelve's hook, and the reasoning
-        /// summaries it turned on in Claude Code; and stop kelve starting
-        /// your agent for comparisons.
+        /// Take out everything setup put in: kelve's MCP server, kelve's
+        /// hook, and the reasoning summaries it turned on in Claude Code.
         #[arg(long)]
-        remove: bool,
-    },
-    /// Keep a log of your agent's sessions, and give it your rules as it works
-    ///
-    /// Adds kelve's hook to your agent's settings, or takes it out, and
-    /// leaves the rest of the file as it was. For claude, codex, cursor,
-    /// copilot, gemini, antigravity, kiro, droid, qwen, qoder and augment:
-    ///
-    ///   kelve hook install claude
-    ///   kelve hook remove codex
-    #[command(verbatim_doc_comment)]
-    Hook {
-        #[command(subcommand)]
-        what: HookCommand,
+        undo: bool,
     },
     /// Update kelve to its newest version
     ///
@@ -153,36 +93,6 @@ enum Command {
     Status,
     /// Stop kelve
     Stop,
-}
-
-#[derive(Debug, Subcommand)]
-enum HookCommand {
-    /// Add kelve's hook to an agent's settings
-    Install {
-        /// The agent: claude, codex, cursor, copilot, gemini, antigravity, kiro, droid, qwen, qoder or augment.
-        agent: String,
-    },
-    /// Take kelve's hook out of an agent's settings
-    Remove {
-        /// The agent, as for install.
-        agent: String,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-enum JobCommand {
-    /// Hand in a job's answer, as JSON on standard input
-    Done {
-        /// The job's number.
-        job: i64,
-    },
-    /// Set a job aside, as one you can't do properly, saying why
-    Aside {
-        /// The job's number.
-        job: i64,
-        /// Why, in a line, for the agent that takes it next.
-        why: String,
-    },
 }
 
 #[tokio::main]
@@ -213,39 +123,10 @@ async fn main() -> std::process::ExitCode {
     update::tidy();
     let outcome = match cli.command {
         Command::Serve { background } => open::serve(background).await,
-        Command::Open { path: None } => open::open().await,
-        Command::Open { path: Some(_) } | Command::Diff { .. } => open::only_handed_over(),
+        Command::Open => open::open().await,
         Command::Mcp => mcp::serve().await,
-        Command::Job {
-            done: None,
-            agent,
-            model,
-            only,
-            kind,
-            job,
-        } => jobs::next(&agent, model.as_deref(), &jobs::Chosen { only, kind, job }).await,
-        Command::Job {
-            done: Some(JobCommand::Done { job }),
-            agent,
-            model,
-            only,
-            ..
-        } => jobs::done(job, &agent, model.as_deref(), only).await,
-        Command::Job {
-            done: Some(JobCommand::Aside { job, why }),
-            agent,
-            model,
-            ..
-        } => jobs::aside(job, &why, &agent, model.as_deref()).await,
-        Command::Kept => jobs::kept().await,
-        Command::Setup { remove: true, .. } => skills_setup::remove().await,
+        Command::Setup { undo: true, .. } => setup::undo().await,
         Command::Setup { agent, .. } => setup::setup(agent.as_deref()).await,
-        Command::Hook {
-            what: HookCommand::Install { agent },
-        } => hook::hook(true, &agent).await,
-        Command::Hook {
-            what: HookCommand::Remove { agent },
-        } => hook::hook(false, &agent).await,
         Command::Moment { agent, on } => moment::run(agent.as_deref(), on.as_deref()).await,
         Command::Update => update::update().await,
         Command::Status => status::status().await,

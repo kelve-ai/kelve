@@ -16,15 +16,12 @@ for (const s of states()) {
   for (const theme of ['light', 'dark'] as const) {
     test(`${s.name}, ${theme}`, async ({ page }, info) => {
       test.skip(info.project.name === 'phone' && !s.phone, 'drawn at a desktop’s width only')
-      if (s.width && info.project.name !== 'phone') await page.setViewportSize({ width: s.width, height: 900 })
       await page.clock.setFixedTime(now)
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
       await page.goto(`/${s.path}${s.path.includes('?') ? '&' : '?'}theme=${theme}`)
       await expect(page.locator('main').first()).toBeVisible()
       // Waited for in the page: the font set itself can't come back.
       await page.evaluate(async () => { await document.fonts.ready })
-      for (const words of s.clicks ?? []) await page.getByText(words, { exact: true }).first().click()
-      if (s.hovers) await page.locator(s.hovers).first().hover()
       await page.waitForTimeout(400)
       await expect(page).toHaveScreenshot(`${s.name}-${theme}${info.project.name === 'phone' ? '-phone' : ''}.png`)
     })

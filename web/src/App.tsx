@@ -4,7 +4,7 @@
 //   #/states           every state of every screen, in development only
 
 import { lazy, Suspense, useEffect, useState } from 'react'
-import type { Me, Settings } from './api/types'
+import type { Me } from './api/types'
 import { isSignedOut, listen, onSignedOut } from './api/client'
 import { SignedOut } from './screens/SignedOut'
 import { Screen } from './screens/Screen'
@@ -43,21 +43,6 @@ export function App() {
 function Kelve() {
   const out = useSignedOut()
   const me = useLoad<Me>('/api/me', ['settings', 'agent'])
-  const settings = useLoad<Settings>('/api/settings', ['settings'])
-  // How code and text are drawn, from settings.
-  const s = settings.data
-  useEffect(() => {
-    if (!s) return
-    const root = document.documentElement.dataset
-    root.code = s.codeSize
-    root.text = s.textSize
-    root.highlighting = s.highlighting
-    try {
-      localStorage.setItem('kelve.drawn', JSON.stringify({ code: s.codeSize, text: s.textSize, highlighting: s.highlighting }))
-    } catch {
-      // Drawn from settings each time instead.
-    }
-  }, [s])
   // Changes on the server, as they happen, once kelve knows who you are.
   const known = !!me.data
   useEffect(() => (known ? listen() : undefined), [known])
@@ -67,12 +52,7 @@ function Kelve() {
 
 function Shell() {
   const parts = useRoute()
-  const [screen, a] = parts
   const route = routeOf(parts)
-  // Every page opens at its top, not where the last one was.
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [screen, a])
   // An address kelve doesn't have, an older kelve's among them, goes home.
   useEffect(() => {
     if (!route) location.replace('#/')

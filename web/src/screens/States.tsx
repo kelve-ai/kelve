@@ -13,26 +13,9 @@ const PHONE = { width: 390, height: 844 }
 /** One state, in one theme, drawn small. */
 function Shot({ state, theme, phone, heard }: { state: State; theme: 'light' | 'dark'; phone: boolean; heard?: (words: string[]) => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
-  const size = phone ? PHONE : { ...DESKTOP, width: state.width ?? DESKTOP.width }
+  const size = phone ? PHONE : DESKTOP
   const scale = phone ? 0.6 : 0.44
   const src = `/${state.path}${state.path.includes('?') ? '&' : '?'}theme=${theme}`
-  useEffect(() => {
-    const f = frame.current
-    if (!f || (!state.clicks?.length && !state.hovers)) return
-    // Once it's drawn: what the state clicks, by the words it shows; and
-    // what it points at, drawn as pointed at.
-    const click = () => {
-      window.setTimeout(() => {
-        for (const words of state.clicks ?? []) {
-          const found = [...(f.contentDocument?.querySelectorAll<HTMLElement>('summary, button, label') ?? [])].find((el) => el.textContent?.trim() === words)
-          found?.click()
-        }
-        if (state.hovers) f.contentDocument?.querySelector(state.hovers)?.classList.add('pointed')
-      }, 1000)
-    }
-    f.addEventListener('load', click)
-    return () => f.removeEventListener('load', click)
-  }, [state.clicks, state.hovers, src])
   useEffect(() => {
     const f = frame.current
     if (!f || !heard) return

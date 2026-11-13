@@ -1,88 +1,31 @@
-/* kelve's look: warm paper, Geist for text and
-   Geist Mono for code, quiet highlighting, and one mark, a small square.
-   Red is for squares only. Dark is a warm grey, never black. Words come
+/* kelve's look: warm paper, Geist for text and Geist Mono for commands,
+   and one mark, a small square. Red is for squares only. Dark is a warm grey, never black. Words come
    in the same steps in both: --ink, then --ink-2, --soft and --quiet, each
    clearly softer than the one before, all readable as text. */
 
 @import '@fontsource-variable/geist/wght.css';
 @import '@fontsource-variable/geist-mono/wght.css';
-@import '@fontsource-variable/pixelify-sans/wght.css';
 
 :root {
   --page: #fcfbf8;
-  --raised: #f7f5f0;
   --well: #f2efe9;
   --well-2: #f4f1eb;
   --white: #ffffff;
   --ink: #1c1b19;
-  --soft: #5c5852;
-  --quiet: #6f6a62;
-  --rule: #ebe7df;
-  --edge: #cfc8bc;
-  --red: #c8361f;
-  --sq-grey: #a39d93;
-  --stem-grey: #dcd6cc;
-  --ruler-grey: #cfc8bc;
-  --lit: #f4f1eb;
-  --green: #3f8f4f;
-  /* A change: what it took out is red-brown, never red; each tints its lines, faintly. */
-  --brown: #a24f37;
-  --ochre: #8a5a12;
-  /* Counts of lines added, as text: darker than --green, to read on any row. */
-  --added-ink: #2c7539;
-  --added-tint: rgba(63, 143, 79, 0.07);
-  --removed-tint: rgba(176, 88, 63, 0.06);
-  --added-mark: #7fb58a;
-  --removed-mark: #d29a86;
-  --shadow: 28, 27, 25;
-  /* Code: only what you scan for has a colour. */
-  --code: #2b2925;
-  /* Dark on light looks thinner than light on dark: light code is a touch heavier. */
-  --code-weight: 450;
-  --c-string: #17602f;
-  --c-const: #6b2dab;
-  --c-comment: #833f00;
-  --c-def: #0c4ea6;
-  --line-n: #a8a195;
-  /* The names the entry's blocks and figures were drawn with. */
-  --paper: var(--page);
-  --sheet: var(--page);
-  --sheet-edge: var(--rule);
-  --rule-2: var(--well-2);
-  --hair: var(--rule);
-  --hair-2: var(--rule);
   --ink-2: #3d3a35;
   --text: #3d3a35;
+  --soft: #5c5852;
+  --quiet: #6f6a62;
   --faint: var(--quiet);
-  --fainter: var(--quiet);
   --mute: #c4beb3;
-  --under: #c4beb3;
-  --dim: #b5afa5;
-  --placeholder: #a39d93;
-  --red-soft: rgba(200, 54, 31, 0.12);
+  --rule: #ebe7df;
+  --red: #c8361f;
+  --better: #2e8a5a;
+  --shadow: 28, 27, 25;
   --selection: rgba(42, 94, 168, 0.16);
-  --ok: var(--green);
-  /* A plain file's parts, numbered in order: the link colour, softly. */
-  --step-ink: #1f5fb4; --step-tint: rgba(31, 95, 180, 0.09);
-  --c-keyword: var(--code);
-  /* What only full highlighting colours: the code's own colour until then. */
-  --hl-keyword: var(--code); --hl-type: var(--code); --hl-attr: var(--code); --hl-call: var(--code); --hl-punct: var(--code);
-  --c-number: var(--c-const);
-  --c-title: var(--c-def);
-  --c-type: var(--c-def);
-  --c-attr: var(--code);
-  /* Comments in code an entry quotes: quieter, until code is one colour. */
-  --c-aside: var(--quiet);
-  /* Sizes, from settings (O-7). */
-  --code-size: 13.5px;
-  --code-line: 24px;
-  --text-size: 16.5px;
-  --text-line: 28px;
   color-scheme: light;
   --sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  /* The agent's name, and nothing else: pixels, like the character it names. */
-  --pixel: 'Pixelify Sans Variable', 'Pixelify Sans', var(--sans);
   /* kelve's red, as the canvas has it (STYLE.css): the logo's square; the one
      main action, a soft tint with a key-cap edge, never solid; and what's on. */
   --logo: #cf4a2f;
@@ -90,88 +33,38 @@
   --accent-ink: #a8361f; --accent-ink-2: #8a2c18; --accent-rgb: 168, 54, 31;
   --accent-tint: #fdf0ec; --accent-tint-2: #fbe6df; --accent-press: #f9dfd7; --accent-key: #f6dcd3;
   --accent-edge: #f0c4b8; --accent-edge-2: #eab3a5;
-  /* A white key: the secondary button, a field, a switch at rest. */
-  --key-hover: #fdfcfa; --key-press: #f6f3ee; --key-edge: #ddd6cb; --key-edge-2: #cfc7ba; --key-under: #efeae2; --hi: 255, 255, 255;
-  /* Kinds of event, each a colour, a tint behind it, and an ink to read on the tint. */
-  --ev-debrief: #c8452c; --ev-debrief-tint: #fdf0ec; --ev-debrief-ink: #a8361f;
-  --ev-check: #7c5cd6; --ev-check-tint: #efe9fb; --ev-check-ink: #5b3fb8;
-  --ev-skill: #2e8a5a; --ev-skill-tint: #e3f2e8; --ev-skill-ink: #23704a;
-  --ev-score: #b8801a; --ev-score-tint: #fbf0d8; --ev-score-ink: #8a5a12;
-  --ev-part: #d6457f; --ev-part-tint: #fbe5ee; --ev-part-ink: #a1286a;
-  /* A part's state, the same on every screen: taught, being checked, holds, changed nothing, waiting. */
-  --state-unchecked: var(--key-edge-2); --state-checking: var(--ev-check); --state-holds: var(--ev-skill); --state-not: var(--ev-debrief-ink); --state-waiting: var(--accent);
-  --ev-done: #6e6960; --ev-done-tint: #f1eee8; --ev-done-ink: #5e5952;
-  /* A task's result: better, the same, worse. */
-  --better: #2e8a5a; --same: #d6d0c5; --worse: #e58a3c;
-  /* The person's own edit, after their agent handed over. */
-  --own-edit: rgba(242, 182, 50, 0.2);
-  /* A part's state, one colour each on every screen, light and dark alike, as
-     the colours they're made of change with the theme: taught and not checked
-     yet; being checked; holds; changed nothing or made things worse; waiting
-     on the person or their agent, drawn as a ring so it never reads as red. */
-  --state-unchecked: var(--quiet);
-  --state-checking: var(--ev-check);
-  --state-holds: var(--better);
-  --state-not: var(--red);
-  --state-waiting: var(--accent);
+  /* A white key: the secondary button, a field. */
+  --key-hover: #fdfcfa; --key-press: #f6f3ee; --key-edge: #ddd6cb; --key-edge-2: #cfc7ba; --key-under: #efeae2;
+  /* The header's quiet words. */
+  --ev-done: #6e6960;
 }
 
 /* Dark: chosen in settings, or following the system until you choose. */
 :root[data-theme='dark'] {
-  --page: #1b1a18; --raised: #1f1d1b; --well: #26241f; --well-2: #26241f; --white: #2c2a26;
-  --ink: #ece8e0; --soft: #b0a99e; --quiet: #a39d93; --rule: #2c2a26; --edge: #3f3b35;
-  --red: #e27862; --sq-grey: #8a847a; --stem-grey: #3a3732; --ruler-grey: #4a4640;
-  --lit: rgba(255, 255, 255, 0.06); --green: #7cc48a; --shadow: 0, 0, 0;
-    --brown: #d9917a; --ochre: #d6a659; --added-ink: #7cc48a; --added-tint: rgba(124, 196, 138, 0.08); --removed-tint: rgba(217, 145, 122, 0.08); --added-mark: #4f7d58; --removed-mark: #8a5a4b;
-  --step-ink: #9cc2f2; --step-tint: rgba(141, 180, 236, 0.13); --code: #ddd8cf; --code-weight: 400; --c-string: #8fc49a; --c-const: #c3a6e6; --c-comment: #e3a868; --c-def: #8db4ec; --line-n: #5f5a52;
-  --ink-2: #c2bbb0; --text: #c2bbb0; --mute: #4a4640; --under: #5f5a52; --dim: #6f6a62; --placeholder: #6f6a62;
-  --red-soft: rgba(226, 120, 98, 0.16); --selection: rgba(141, 180, 236, 0.22);
+  --page: #1b1a18; --well: #26241f; --well-2: #26241f; --white: #2c2a26;
+  --ink: #ece8e0; --ink-2: #c2bbb0; --text: #c2bbb0; --soft: #b0a99e; --quiet: #a39d93; --mute: #4a4640; --rule: #2c2a26;
+  --red: #e27862; --better: #6cc28f; --shadow: 0, 0, 0; --selection: rgba(141, 180, 236, 0.22);
   --logo: #e2694c; --accent: #e27862; --accent-ink: #ef8f7a; --accent-ink-2: #f4a593; --accent-rgb: 239, 143, 122;
   --accent-tint: #35221d; --accent-tint-2: #3d241e; --accent-press: #452820; --accent-key: #4a2a22; --accent-edge: #6b3a2e; --accent-edge-2: #7a4234;
-  --key-hover: #312e2a; --key-press: #2c2a26; --key-edge: #3f3b35; --key-edge-2: #4a4640; --key-under: #24221f; --hi: 27, 26, 24;
-  --ev-debrief: #e27862; --ev-debrief-tint: #35221d; --ev-debrief-ink: #ef8f7a; --ev-check: #a991f0; --ev-check-tint: #2a2440; --ev-check-ink: #b9a5f5;
-  --ev-skill: #6cc28f; --ev-skill-tint: #1e3227; --ev-skill-ink: #7cc48a; --ev-score: #e0b04f; --ev-score-tint: #382e1a; --ev-score-ink: #d6a659;
-  --ev-part: #ee7fae; --ev-part-tint: #3a2230; --ev-part-ink: #ee8fb8; --ev-done: #a39d93; --ev-done-tint: #26241f; --ev-done-ink: #b0a99e;
-  --better: #6cc28f; --same: #4a4640; --worse: #f0a060; --own-edit: rgba(212, 165, 78, 0.22);
+  --key-hover: #312e2a; --key-press: #2c2a26; --key-edge: #3f3b35; --key-edge-2: #4a4640; --key-under: #24221f;
+  --ev-done: #a39d93;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --page: #1b1a18; --raised: #1f1d1b; --well: #26241f; --well-2: #26241f; --white: #2c2a26;
-    --ink: #ece8e0; --soft: #b0a99e; --quiet: #a39d93; --rule: #2c2a26; --edge: #3f3b35;
-    --red: #e27862; --sq-grey: #8a847a; --stem-grey: #3a3732; --ruler-grey: #4a4640;
-    --lit: rgba(255, 255, 255, 0.06); --green: #7cc48a; --shadow: 0, 0, 0;
-    --brown: #d9917a; --ochre: #d6a659; --added-ink: #7cc48a; --added-tint: rgba(124, 196, 138, 0.08); --removed-tint: rgba(217, 145, 122, 0.08); --added-mark: #4f7d58; --removed-mark: #8a5a4b;
-    --step-ink: #9cc2f2; --step-tint: rgba(141, 180, 236, 0.13); --code: #ddd8cf; --code-weight: 400; --c-string: #8fc49a; --c-const: #c3a6e6; --c-comment: #e3a868; --c-def: #8db4ec; --line-n: #5f5a52;
-    --ink-2: #c2bbb0; --text: #c2bbb0; --mute: #4a4640; --under: #5f5a52; --dim: #6f6a62; --placeholder: #6f6a62;
-    --red-soft: rgba(226, 120, 98, 0.16); --selection: rgba(141, 180, 236, 0.22);
+    --page: #1b1a18; --well: #26241f; --well-2: #26241f; --white: #2c2a26;
+    --ink: #ece8e0; --ink-2: #c2bbb0; --text: #c2bbb0; --soft: #b0a99e; --quiet: #a39d93; --mute: #4a4640; --rule: #2c2a26;
+    --red: #e27862; --better: #6cc28f; --shadow: 0, 0, 0; --selection: rgba(141, 180, 236, 0.22);
     --logo: #e2694c; --accent: #e27862; --accent-ink: #ef8f7a; --accent-ink-2: #f4a593; --accent-rgb: 239, 143, 122;
     --accent-tint: #35221d; --accent-tint-2: #3d241e; --accent-press: #452820; --accent-key: #4a2a22; --accent-edge: #6b3a2e; --accent-edge-2: #7a4234;
-    --key-hover: #312e2a; --key-press: #2c2a26; --key-edge: #3f3b35; --key-edge-2: #4a4640; --key-under: #24221f; --hi: 27, 26, 24;
-    --ev-debrief: #e27862; --ev-debrief-tint: #35221d; --ev-debrief-ink: #ef8f7a; --ev-check: #a991f0; --ev-check-tint: #2a2440; --ev-check-ink: #b9a5f5;
-    --ev-skill: #6cc28f; --ev-skill-tint: #1e3227; --ev-skill-ink: #7cc48a; --ev-score: #e0b04f; --ev-score-tint: #382e1a; --ev-score-ink: #d6a659;
-    --ev-part: #ee7fae; --ev-part-tint: #3a2230; --ev-part-ink: #ee8fb8; --ev-done: #a39d93; --ev-done-tint: #26241f; --ev-done-ink: #b0a99e;
-    --better: #6cc28f; --same: #4a4640; --worse: #f0a060; --own-edit: rgba(212, 165, 78, 0.22);
+    --key-hover: #312e2a; --key-press: #2c2a26; --key-edge: #3f3b35; --key-edge-2: #4a4640; --key-under: #24221f;
+    --ev-done: #a39d93;
     color-scheme: dark;
   }
 }
-:root[data-code='small'] { --code-size: 12.5px; --code-line: 22px; }
-:root[data-code='large'] { --code-size: 14.5px; --code-line: 26px; }
-:root[data-text='small'] { --text-size: 15.5px; --text-line: 26px; }
-:root[data-text='large'] { --text-size: 18px; --text-line: 30px; }
-/* Highlighting: none. Code is all one colour. */
-:root[data-highlighting='none'] { --c-string: var(--code); --c-const: var(--code); --c-comment: var(--code); --c-def: var(--code); --c-title: var(--code); --c-type: var(--code); --c-aside: var(--code); }
-/* Highlighting: full, the default, so code is coloured from the first paint,
-   before settings arrive. Keywords, types, properties and calls get colours
-   of their own too, as an IDE gives them, each kept readable on its page. */
-:root:not([data-highlighting='quiet']):not([data-highlighting='none']) { --hl-keyword: #a1286a; --hl-type: #0b6b70; --hl-attr: #7a4a12; --hl-call: #2357a8; --hl-punct: #6f6a62; --c-keyword: var(--hl-keyword); --c-type: var(--hl-type); --c-attr: var(--hl-attr); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']):not([data-highlighting='quiet']):not([data-highlighting='none']) { --hl-keyword: #ee8fb8; --hl-type: #6cc8c1; --hl-attr: #dcbf86; --hl-call: #a3c6f4; --hl-punct: #a39d93; --c-keyword: var(--hl-keyword); --c-type: var(--hl-type); --c-attr: var(--hl-attr); }
-}
-:root[data-theme='dark']:not([data-highlighting='quiet']):not([data-highlighting='none']) { --hl-keyword: #ee8fb8; --hl-type: #6cc8c1; --hl-attr: #dcbf86; --hl-call: #a3c6f4; --hl-punct: #a39d93; --c-keyword: var(--hl-keyword); --c-type: var(--hl-type); --c-attr: var(--hl-attr); }
 
 * { box-sizing: border-box; }
-/* Every scrollbar as the reader's own: thin, in the rules' grey, on nothing (Nathan, 30 October), wherever a page or a pane scrolls; ones the reader hides stay hidden. */
+/* Every scrollbar thin, in the rules' grey, on nothing (Nathan, 30 October), wherever a page or a pane scrolls. */
 * { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -201,30 +94,13 @@ button { font: inherit; color: inherit; }
 :where(select):focus { outline: none; }
 :where(select):focus-visible { outline: 2px solid var(--key-edge-2); outline-offset: 0; }
 
-.page { padding: 0 24px 120px; }
-.col { max-width: 640px; margin: 96px auto 0; }
-
-/* Text, for the pages around the reader and the blocks of an entry. */
+/* Text. */
 .p { margin: 0 0 18px; color: var(--text); text-wrap: pretty; }
 .p.quiet, .soft { color: var(--soft); }
 .small { font-size: 13px; line-height: 20px; color: var(--quiet); }
 .mono { font-family: var(--mono); font-size: 0.88em; }
-.key { color: var(--ink); font-weight: 500; }
 .h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.022em; color: var(--ink); text-wrap: balance; }
-.h2 { margin: 48px 0 14px; font-size: 19px; line-height: 28px; font-weight: 600; color: var(--ink); text-wrap: balance; }
-.ref { font-size: 11px; line-height: 0; vertical-align: super; color: var(--quiet); margin-left: 1px; font-variant-numeric: tabular-nums; }
-.list { margin: 0 0 22px; padding-left: 20px; color: var(--text); }
-.list li { margin: 0 0 8px; padding-left: 4px; }
-.lead { margin: 48px 0 12px; font-size: 14px; line-height: 21px; color: var(--quiet); }
 .warn { margin: 10px 0 0; font-size: 14px; line-height: 21px; color: var(--ink); }
-/* A word to tap: plain, never a box. */
-.word { background: none; border: 0; padding: 0; margin: 0; font: inherit; cursor: pointer; color: var(--quiet); }
-.word:hover { color: var(--ink); }
-.link { background: none; border: 0; padding: 0; margin: 0; font: inherit; cursor: pointer; color: var(--ink); text-decoration: underline; text-decoration-color: var(--mute); text-underline-offset: 4px; }
-.link:hover { text-decoration-color: var(--ink); }
-/* A term in an entry: the way on. */
-.l { color: var(--ink); text-decoration: underline; text-decoration-color: var(--under); text-underline-offset: 5px; text-decoration-thickness: 1px; }
-.l:hover { text-decoration-color: var(--ink); }
 .page { padding: 0 0 80px; }
 .col { max-width: 640px; margin: 96px auto 0; padding: 0 16px; }
 
@@ -237,35 +113,6 @@ button { font: inherit; color: inherit; }
 /* Where it sits while a whole screen loads; it appears only after a moment, so quick loads don't flash it. */
 .loading { display: flex; justify-content: center; padding: 180px 0; animation: appear 0.4s ease 0.3s backwards; }
 @keyframes appear { from { opacity: 0; } }
-/* What comes in starts visible and only settles, so it shows even when a page's frames don't run. */
-@keyframes soft-in { from { opacity: 0.5; } }
-
-.notes { padding-top: 4px; }
-.note { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px; font-size: 13px; line-height: 20px; color: var(--soft); margin: 0 0 16px; text-wrap: pretty; }
-.note b { font-weight: 400; color: var(--faint); }
-.note a { color: var(--text); text-decoration: none; background-image: linear-gradient(var(--under), var(--under)); background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 100%; }
-.note a:hover { background-image: linear-gradient(var(--red), var(--red)); }
-.note small { display: block; margin-top: 2px; font: 400 11.5px/18px var(--mono); color: var(--fainter); }
-.from { margin: 26px 0 0; font-size: 13px; line-height: 20px; color: var(--faint); }
-
-/* Blocks. */
-.code { margin: 6px 0 26px; font: 400 14px/25px var(--mono); color: var(--code); white-space: pre-wrap; overflow-wrap: anywhere; }
-.code .file { font-family: var(--sans); font-size: 13px; line-height: 20px; color: var(--faint); margin: 0 0 8px; white-space: normal; }
-.code .n { color: var(--placeholder); text-align: right; padding-right: 14px; }
-.code .dim { color: var(--dim); }
-/* Prose kelve quotes: what you asked, what your agent said. */
-.code.prose { font: 400 15px/25px var(--sans); color: var(--ink-2); white-space: pre-wrap; border-left: 2px solid var(--hair-2); padding-left: 16px; }
-.squares { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px 6px; margin: 0 0 22px; }
-.squares i { width: 9px; height: 9px; border-radius: 2px; margin-top: 10px; }
-.table { display: grid; gap: 0 28px; margin: 4px 0 26px; font-size: 15px; line-height: 24px; color: var(--text); }
-.table .th { padding: 0 0 8px; border-bottom: 1px solid var(--hair); color: var(--faint); font-size: 13px; line-height: 20px; }
-.table .td { padding: 12px 0 0; text-wrap: pretty; }
-.table .td.red { color: var(--red); }
-.asked { margin: 8px 0 18px; color: var(--text); text-wrap: pretty; }
-
-.sub { list-style: none; margin: 8px 0 4px; padding: 0 0 0 22px; }
-.sub li { position: relative; padding-left: 18px; margin: 0 0 6px; font-size: 15px; line-height: 24px; color: var(--soft); }
-.sub li::before { content: ''; position: absolute; left: 2px; top: 10px; width: 5px; height: 5px; border-radius: 1px; background: var(--mute); }
 
 @media (prefers-reduced-motion: reduce) {
   .ld-sq { animation: appear 0s 150ms backwards; }

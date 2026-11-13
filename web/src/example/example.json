@@ -17,17 +17,6 @@
       ],
       "found": []
     },
-    "/api/settings": {
-      "agent": "claudeCode",
-      "codeSize": "medium",
-      "textSize": "medium",
-      "highlighting": "full",
-      "hints": [
-        "met"
-      ],
-      "hook": false,
-      "hooksElsewhere": []
-    },
     "/api/problems": []
   }
 }

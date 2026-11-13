@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from 'react'
 import { answerFromExample, type Fixture } from '../api/client'
-import type { Settings, UpdateView } from '../api/types'
+import type { UpdateView } from '../api/types'
 import { Loading } from '../Loader'
 import { hrefOf, routeOf } from '../routes'
 import { Kit } from './Kit'
@@ -45,14 +45,11 @@ export function Example() {
     if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
     void import('../example/example.json').then((m) => {
       const fixture = structuredClone(m.default) as unknown as Fixture
-      // Code drawn as the example's settings say, as the app draws it from yours.
-      const drawn = fixture.answers['/api/settings'] as Settings | undefined
-      if (drawn) Object.assign(document.documentElement.dataset, { code: drawn.codeSize, text: drawn.textSize, highlighting: drawn.highlighting })
       const as = new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')
       // kelve is up to date; with `as=update`, a newer one is out.
       const update: UpdateView = as === 'update'
-        ? { version: '0.2.1', newer: { version: '0.3.0', line: 'Your agent can update kelve for you, once you say yes.' } }
-        : { version: '0.2.1', newer: null }
+        ? { version: '0.2.0', newer: { version: '0.3.0', line: 'Lines your agent is given as it works.' } }
+        : { version: '0.2.0', newer: null }
       fixture.answers['/api/update'] = update
       answerFromExample(fixture)
       setF(fixture)

@@ -4,7 +4,7 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output};
 
 struct Place {
@@ -34,14 +34,13 @@ impl Place {
             .args(args)
             .env("KELVE_DATA", self.dir.join("data"))
             .env("KELVE_SECRET_FILE", self.dir.join("secret"))
-            // Never the person's own Claude Code, agents' settings or skills:
+            // Never the person's own Claude Code or agents' settings:
             // kelve brings its hook up to date as it starts.
             .env("KELVE_CLAUDE_DIR", self.dir.join("claude"))
             .env("KELVE_AGENTS_HOME", self.dir.join("home"))
-            .env("KELVE_SKILLS", self.dir.join("skills"))
             .env("KELVE_BIND", format!("127.0.0.1:{}", self.port))
             .env_remove("KELVE_URL")
-            .env("KELVE_NO_BROWSER", "1")
+            .env("KELVE_BROWSER", "false")
             .env("NO_COLOR", "1")
             .stdin(std::process::Stdio::null())
             .stdout(std::fs::File::create(&out).unwrap())
@@ -72,18 +71,9 @@ fn said(out: &Output) -> String {
     )
 }
 
-fn folder(at: &Path) -> PathBuf {
-    let folder = at.join("project");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("README.md"), "# A project\n").unwrap();
-    folder
-}
-
 #[test]
 fn kelve_open_starts_kelve_by_itself_and_kelve_stop_stops_it() {
     let place = Place::new();
-    let project = folder(&place.dir);
-    let project = project.to_str().unwrap();
 
     let status = place.kelve(&["status"]);
     assert!(said(&status).contains("isn't running"), "{}", said(&status));
@@ -100,17 +90,6 @@ fn kelve_open_starts_kelve_by_itself_and_kelve_stop_stops_it() {
     // Running already, it's used, not started again.
     let again = place.kelve(&["open"]);
     assert!(again.status.success(), "{}", said(&again));
-    // A folder, a file or a change isn't opened: it says what to do instead.
-    for asked in [&["open", project][..], &["diff"][..], &["diff", "main"][..]] {
-        let refused = place.kelve(asked);
-        assert!(!refused.status.success(), "{}", said(&refused));
-        assert!(
-            said(&refused).contains("Run `kelve open` for kelve itself."),
-            "{}",
-            said(&refused)
-        );
-    }
-
     let stopped = place.kelve(&["stop"]);
     assert!(
         said(&stopped).contains("kelve stopped"),

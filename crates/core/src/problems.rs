@@ -22,7 +22,7 @@ static PATH: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-/// A file of kelve's own source, from wherever it was built: `crates/server/src/reader.rs`.
+/// A file of kelve's own source, from wherever it was built: `crates/server/src/moment.rs`.
 static KELVES: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?:^|[/\\])(crates[/\\][a-z-]+[/\\](?:src|tests|examples|benches)[/\\][\w/\\.-]+\.rs)$")
 });
@@ -103,8 +103,8 @@ mod tests {
     #[test]
     fn kelves_own_places_stay() {
         assert_eq!(
-            tidy("/Users/sam/build/kelve/crates/server/src/reader.rs:120:9"),
-            "crates/server/src/reader.rs:120:9"
+            tidy("/Users/sam/build/kelve/crates/server/src/moment.rs:120:9"),
+            "crates/server/src/moment.rs:120:9"
         );
         // As Rust gives kelve's own: relative, and left as it is.
         assert_eq!(
@@ -124,13 +124,13 @@ mod tests {
         let trace = "   0: std::backtrace_rs::backtrace::libunwind::trace
              at /rustc/abc/library/std/src/../../backtrace/src/backtrace/libunwind.rs:117:9
    1: std::panicking::begin_panic_handler
-   2: kelve_server::reader::open::{{closure}}
-             at /Users/sam/kelve/crates/server/src/reader.rs:40:5
+   2: kelve_server::moment::moment::{{closure}}
+             at /Users/sam/kelve/crates/server/src/moment.rs:40:5
    3: tokio::runtime::task::harness::poll_future";
         assert_eq!(
             frames(trace),
             vec![
-                "kelve_server::reader::open::{{closure}}",
+                "kelve_server::moment::moment::{{closure}}",
                 "tokio::runtime::task::harness::poll_future",
             ]
         );

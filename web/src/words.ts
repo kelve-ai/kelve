@@ -1,19 +1,7 @@
-// Numbers and times as people say them: "two", "about three minutes",
-// "this morning". Rough times only, never clock times.
+// Times as people say them: "just now", "this morning", "on Friday".
+// Rough times only, never clock times.
 
 import type { Timestamp } from './api/types'
-
-const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
-
-/** A small number in words, and a bigger one in figures. */
-export const say = (n: number) => COUNT[n] ?? String(n)
-
-/** A list as a sentence says it: "Codex, Cursor and Antigravity CLI". */
-export function and(items: string[]): string {
-  if (items.length <= 1) return items.join('')
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
-}
-
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -39,7 +27,7 @@ export function roughly(at: Timestamp, now = new Date()): string {
 }
 
 /** "3 October". */
-export function dayMonth(at: Timestamp): string {
+function dayMonth(at: Timestamp): string {
   return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 }
 

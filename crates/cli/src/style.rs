@@ -23,7 +23,6 @@ const RED: Style = Style::new().fg_color(Some(Color::Ansi(AnsiColor::Red)));
 /// Paths, counts, what comes next: the terminal's own dim.
 const QUIET: Style = Style::new().effects(Effects::DIMMED);
 const BOLD: Style = Style::new().bold();
-const LINK: Style = Style::new().underline();
 
 /// The widest a line is written, however wide the terminal: longer lines
 /// are harder to read.
@@ -174,11 +173,6 @@ pub fn quiet(text: &str) {
     hang("  ", 2, text, Some(QUIET));
 }
 
-/// An address on its own line, never broken, so it can be clicked.
-pub fn link(address: &str) {
-    anstream::eprintln!("  {}", paint(LINK, address));
-}
-
 /// Something that went wrong, in a sentence that says what to do.
 pub fn problem(text: &str) {
     anstream::eprintln!();
@@ -252,12 +246,10 @@ mod tests {
 
     #[test]
     fn a_command_in_backticks_is_never_split() {
-        let text = "✓ Skills: one hook in Claude Code’s settings. `kelve hook remove claude` takes it out.";
+        let text = "✓ One hook in Claude Code’s settings: it keeps a log of each session. `kelve setup --undo` takes it out.";
         let lines = wrap(text, 64);
         assert!(
-            lines
-                .iter()
-                .any(|l| l.contains("`kelve hook remove claude`")),
+            lines.iter().any(|l| l.contains("`kelve setup --undo`")),
             "{lines:?}"
         );
         assert_eq!(lines.join(" "), text);

@@ -36,31 +36,7 @@ pub struct App {
     hand_off: OnceLock<HandOff>,
     /// How many of kelve's jobs are running: stopping lets them finish.
     working: std::sync::atomic::AtomicUsize,
-    /// When a tab last said it's open, and what's handed over for one to show.
-    tabs: std::sync::Mutex<Tabs>,
-    /// The check runs kelve has going (`check_runner`).
-    pub runner: crate::check_runner::Runner,
-    /// The environment those runs start with: the person's own, as their
-    /// login shell has it, read the first time it's needed (`run_env`).
-    pub run_env: crate::run_env::Kept,
-    /// kelve's own model: what wakes its worker, and what last stopped it.
-    pub model: crate::model::Kept,
 }
-
-/// The tabs kelve has open in the person's browser, as far as it can tell. A
-/// tab out of sight closes its stream, as browsers allow so few of them, so
-/// each says it's there now and then, and shows what's waiting when it's back.
-#[derive(Debug, Default)]
-struct Tabs {
-    seen: Option<std::time::Instant>,
-    /// What's handed over and not yet shown, and when, in ms since 1970.
-    waiting: Option<(i64, i64)>,
-}
-
-/// How long after a tab last said it's there it's taken to be open: browsers
-/// slow a hidden tab's timers to about once a minute, and it says so every 30
-/// seconds, so this allows for a slow one.
-const TAB_GONE: std::time::Duration = std::time::Duration::from_secs(150);
 
 /// A job running, until it's dropped.
 #[derive(Debug)]
@@ -114,10 +90,6 @@ impl App {
             stopping: watch::Sender::new(false),
             hand_off: OnceLock::new(),
             working: std::sync::atomic::AtomicUsize::new(0),
-            tabs: std::sync::Mutex::default(),
-            runner: crate::check_runner::Runner::default(),
-            run_env: crate::run_env::Kept::default(),
-            model: crate::model::Kept::default(),
         }))
     }
 
@@ -177,52 +149,6 @@ impl App {
     pub fn publish(&self, event: ServerEvent) {
         // Nobody listening is fine.
         let _ = self.events.send(event);
-    }
-
-    fn tabs(&self) -> std::sync::MutexGuard<'_, Tabs> {
-        self.tabs
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
-    /// A tab says it's open.
-    pub fn tab_here(&self) {
-        self.tabs().seen = Some(std::time::Instant::now());
-    }
-
-    /// A tab closes: another may still say it's here.
-    pub fn tab_gone(&self) {
-        self.tabs().seen = None;
-    }
-
-    /// Shows what was opened in a tab the person has, if one's open: at once
-    /// where one's in sight, and otherwise when they come back to it. Whether
-    /// one was.
-    pub fn show_in_tab(&self, opened: i64) -> bool {
-        {
-            let mut tabs = self.tabs();
-            if !tabs.seen.is_some_and(|at| at.elapsed() < TAB_GONE) {
-                return false;
-            }
-            let at = chrono::Utc::now().timestamp_millis();
-            tabs.waiting = Some((opened, at));
-            drop(tabs);
-            self.publish(ServerEvent::Show { opened, at });
-        }
-        true
-    }
-
-    /// What's handed over and waiting for a tab to show it.
-    pub fn tab_waiting(&self) -> Option<(i64, i64)> {
-        self.tabs().waiting
-    }
-
-    /// A tab has shown it, or left it alone as the person was typing there.
-    pub fn tab_showed(&self, opened: i64) {
-        let mut tabs = self.tabs();
-        if tabs.waiting.is_some_and(|(waiting, _)| waiting == opened) {
-            tabs.waiting = None;
-        }
     }
 
     /// Starts stopping: live streams end, so tabs left open don't hold

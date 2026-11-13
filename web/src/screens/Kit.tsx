@@ -4,12 +4,11 @@
 
 import { useState } from 'react'
 import { Header } from '../Header'
-import { Btn, CopyLine, Segmented, Toast, Toggle } from '../ui/kit'
+import { Btn, CopyLine, Segmented, Toast } from '../ui/kit'
 
 export function Kit() {
   const as = new URLSearchParams(location.hash.split('?')[1] ?? '').get('as')
   const [provider, setProvider] = useState<'anthropic' | 'openai'>('anthropic')
-  const [runs, setRuns] = useState(true)
   return (
     <div className="app">
       <Header example />
@@ -35,10 +34,6 @@ export function Kit() {
           <h2 id="kit-choices">Choices</h2>
           <div className="kit-row">
             <Segmented label="Whose model" value={provider} onChange={setProvider} options={[{ value: 'anthropic', label: 'Anthropic' }, { value: 'openai', label: 'OpenAI' }]} />
-          </div>
-          <div className="kit-row">
-            <Toggle on={runs} onChange={setRuns} label="Let kelve start your agent for comparisons" />
-            <span>Let kelve start your agent for comparisons</span>
           </div>
           <div className="kit-field">
             <CopyLine text="kelve setup" />

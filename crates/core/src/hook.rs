@@ -1,11 +1,11 @@
-//! The hook that tells the person's coding agent what kelve has for it, at the
-//! moment it helps: what they said, as they send a message; their skills, as their session starts and as it reads or edits a
-//! kind of file; and work it hasn't handed over, to hand over in kelve: once
-//! for each piece of work as a turn ends, if it's finished, and as it commits,
-//! pushes or opens a pull request. One command, `kelve moment`, naming the agent and the event, on each
-//! agent's own events: installed and taken out together, only with the person's
-//! yes. kelve adds only its own entries, and takes out only those, leaving
-//! everything else in the file as it was.
+//! The hook that keeps a log of each of the person's agent's sessions, and
+//! tells the agent what kelve has for it at the moment it helps: the
+//! person's rules, as its session starts, as they send a message, and
+//! before or after a tool, as each applies. One command, `kelve moment`,
+//! naming the agent and the event, on each agent's own events: installed
+//! and taken out together, only with the person's yes. kelve adds only its
+//! own entries, and takes out only those, leaving everything else in the
+//! file as it was.
 //!
 //! Each agent writes its hooks, and its events, its own way. Here, for each:
 //! where its hooks go, kelve's entries, how its event reads as one of kelve's
@@ -17,54 +17,6 @@ use serde_json::{Map, Value, json};
 
 /// The command every entry runs, before its agent and event.
 pub const COMMAND: &str = "kelve moment";
-
-/// What makes a session kelve's jobs session, in any agent: `/kelve-jobs`
-/// where it has commands (`Agent::slash_command`), and what kelve's MCP
-/// instructions say "Do kelve's jobs as they come" means. `agent` is how
-/// the agent names itself to `kelve wait`. It loops on `kelve wait`, which
-/// ends within a few minutes, does each job as it says, hands it in, says a
-/// line for each, and does nothing else.
-pub fn jobs_procedure(agent: &str) -> String {
-    format!(
-        "This session is kelve's jobs session: it does kelve's jobs as they come, and nothing else, until the person closes it.
-
-1. Run `kelve wait --agent {agent} --model <the model you run on>` in your shell. It ends within 8 minutes: give it that long, or run it in the background where you can, and wait for it to end.
-2. When it says a job is waiting, take it with kelve's next_job, giving asTheyCome: true, in a subagent where you have them. Do it as the job says, and hand it in with hand_in, giving more: false. Set aside a job you can't do properly with set_aside, saying why.
-3. Tell the person, in one line, what was done, starting \"Did kelve's job:\".
-4. Run kelve wait again. When it says nothing's waiting yet, run it again at once, saying nothing.
-
-Do no other work here, and change nothing in the project."
-    )
-}
-
-/// What a `/kelve-jobs` command says, for an agent's command files: what
-/// it's for, then the procedure.
-const JOBS_DESCRIPTION: &str =
-    "Make this session kelve's jobs session: it does kelve's jobs as they come, until you close it";
-
-/// What `/kelve-jobs` said in Claude Code before, kelve's own words: an
-/// older kelve's file still saying them is brought up to date.
-pub const JOBS_COMMAND_BEFORE: &str = "---
-description: Do kelve's jobs as they come, in this session, until you close it
----
-
-Do kelve's jobs as they come: run `kelve wait` in the background, and each time it ends, do what it says. Keep this session for that, and say in a line what you did each time.
-";
-
-/// Text as a TOML basic string, quoted and escaped.
-fn toml_string(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
 
 /// What the hook ran before `kelve moment`, taken out as kelve's own.
 const BEFORE: &str = "kelve notes --waiting";
@@ -190,60 +142,6 @@ impl Agent {
         }
     }
 
-    /// A command the agent's person can type, added with the hook and taken
-    /// out with it: `/kelve-jobs`, which makes the session it's typed in
-    /// kelve's jobs session (`jobs_procedure`). Its path, from the agent's
-    /// own folder for Claude Code, which may be elsewhere, else from the
-    /// home folder; and what it says. Only where the agent's own docs say
-    /// where its commands go and how they're written (9 November 2026):
-    /// Cursor's no longer say, and Copilot CLI and Kiro have none to match.
-    pub fn slash_command(self) -> Option<(&'static str, String)> {
-        let procedure = jobs_procedure(self.jobs_name());
-        let markdown = format!("---\ndescription: {JOBS_DESCRIPTION}\n---\n\n{procedure}\n");
-        Some(match self {
-            Agent::Claude => ("commands/kelve-jobs.md", markdown),
-            // A custom prompt: `/prompts:kelve-jobs`.
-            Agent::Codex => (".codex/prompts/kelve-jobs.md", markdown),
-            Agent::Gemini => (
-                ".gemini/commands/kelve-jobs.toml",
-                format!(
-                    "description = {}\nprompt = {}\n",
-                    toml_string(JOBS_DESCRIPTION),
-                    toml_string(&procedure)
-                ),
-            ),
-            Agent::Qwen => (".qwen/commands/kelve-jobs.md", markdown),
-            Agent::Droid => (".factory/commands/kelve-jobs.md", markdown),
-            Agent::Augment => (".augment/commands/kelve-jobs.md", markdown),
-            Agent::Qoder => (".qoder/commands/kelve-jobs.md", markdown),
-            // A global workflow, `/kelve-jobs`.
-            Agent::Antigravity => (
-                ".gemini/config/workflows/kelve-jobs.md",
-                format!(
-                    "---\nname: kelve-jobs\ndescription: {JOBS_DESCRIPTION}\n---\n\n{procedure}\n"
-                ),
-            ),
-            Agent::Cursor | Agent::Copilot | Agent::Kiro => return None,
-        })
-    }
-
-    /// How the person types `/kelve-jobs` in this agent, where it has it.
-    pub fn jobs_command(self) -> Option<&'static str> {
-        match self {
-            Agent::Codex => Some("/prompts:kelve-jobs"),
-            _ => self.slash_command().map(|_| "/kelve-jobs"),
-        }
-    }
-
-    /// How the agent names itself to `kelve wait`, as it does to kelve's
-    /// tools where it can: Claude Code as `claude-code`.
-    fn jobs_name(self) -> &'static str {
-        match self {
-            Agent::Claude => "claude-code",
-            other => other.name(),
-        }
-    }
-
     /// What the person does once it's in, if anything: a sentence.
     pub fn then(self) -> Option<&'static str> {
         match self {
@@ -274,15 +172,6 @@ impl Agent {
             Agent::Copilot | Agent::Kiro => Layout::Owned,
             Agent::Antigravity => Layout::Named,
         }
-    }
-
-    /// Whether its hook tells kelve when a turn ends (`end`): then a session
-    /// is working from the person's prompt until it hands back, and kelve
-    /// needn't guess from how lately it was heard from.
-    pub fn says_when_turns_end(self) -> bool {
-        // Codex's Stop is only logged (`logged_events`): kelve says nothing
-        // there yet.
-        self.own_events().iter().any(|(event, _)| *event == "Stop")
     }
 
     /// The most kelve says at one moment, in characters: what the agent's
@@ -446,17 +335,12 @@ impl Agent {
         match self {
             Agent::Claude | Agent::Qoder => vec![
                 ("UserPromptSubmit", None),
-                // And kelve's own hand_over: the work the session handed
-                // over; and open, which an older session hands work over with.
                 (
                     "PostToolUse",
-                    Some(
-                        "Read|Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__kelve__hand_over|mcp__kelve__open",
-                    ),
+                    Some("Read|Edit|Write|MultiEdit|NotebookEdit|Bash"),
                 ),
                 ("PostToolUseFailure", None),
-                // A turn ends: the jobs waiting for the agent, and work to
-                // hand over, if it's finished.
+                // A turn ends: logged, with the agent's last message.
                 ("Stop", None),
             ],
             Agent::Qwen => vec![
@@ -767,54 +651,11 @@ pub fn remove(agent: Agent, text: &str) -> Result<Option<String>, String> {
     Ok(Some(write(&without(agent, settings)?)))
 }
 
-/// Whether a permission rule is the one kelve once added at setup, so
-/// Claude Code could start kelve's check runs: the script at the top of a
-/// kelve's folder for runs, and a run's name. kelve starts its runs itself
-/// now, so setup takes the rule out.
-fn is_runs_rule(rule: &str) -> bool {
-    rule.starts_with("Bash(") && rule.contains("/kelve-runs-") && rule.ends_with("/run.sh *)")
-}
-
-/// Whether Claude Code's settings hold that rule.
-pub fn allows_runs(text: &str) -> bool {
-    parse(Agent::Claude, text).is_ok_and(|s| {
-        s.get("permissions")
-            .and_then(|p| p.get("allow"))
-            .and_then(Value::as_array)
-            .is_some_and(|a| a.iter().filter_map(Value::as_str).any(is_runs_rule))
-    })
-}
-
-/// Claude Code's settings without the rule kelve once added for its check
-/// runs, and nothing else changed.
-pub fn disallow_runs(text: &str) -> Result<String, String> {
-    if !allows_runs(text) {
-        return Ok(text.to_string());
-    }
-    let mut settings = parse(Agent::Claude, text)?;
-    let Some(permissions) = settings
-        .get_mut("permissions")
-        .and_then(Value::as_object_mut)
-    else {
-        return Ok(text.to_string());
-    };
-    if let Some(allow) = permissions.get_mut("allow").and_then(Value::as_array_mut) {
-        allow.retain(|r| !r.as_str().is_some_and(is_runs_rule));
-        if allow.is_empty() {
-            permissions.remove("allow");
-        }
-    }
-    if permissions.is_empty() {
-        settings.remove("permissions");
-    }
-    Ok(write(&settings))
-}
-
 /// Claude Code's setting that has it keep summaries of its reasoning, which
 /// the API otherwise leaves out: `showThinkingSummaries`, a boolean, off by
 /// default, in any of its settings files (code.claude.com/docs/en/
 /// settings-reference, 11 November 2026). kelve sets it in the person's
-/// user settings with their yes at setup, so a hand-over's trace has the
+/// user settings with their yes at setup, so the session log has the
 /// agent's reasons where it gave none in words. Codex keeps reasoning
 /// summaries by default (`model_reasoning_summary`, `auto`), and Gemini CLI
 /// its thoughts, so neither has a setting kelve changes.
@@ -862,10 +703,9 @@ pub fn stop_asking_for_summaries(text: &str) -> Result<String, String> {
 pub struct Moment {
     /// `prompt`, `read`, `edit`, `ran`, `failed`, `next`: the agent is
     /// about to call its model, and can be given what was kept for it;
-    /// `opened`: it handed work over in kelve; `compacted`: its
-    /// conversation was compacted; `start`: its session starts; `before`:
-    /// it's about to use a tool, and takes text there; or `end`: its turn
-    /// ends.
+    /// `compacted`: its conversation was compacted; `start`: its session
+    /// starts; `before`: it's about to use a tool, and takes text there; or
+    /// `logged`: an event kelve only keeps in the session log.
     pub what: String,
     pub agent: String,
     pub session: String,
@@ -884,13 +724,6 @@ pub struct Moment {
     pub tool: Option<String>,
     /// The agent can't be given text now: keep it for its next `next`.
     pub hold: bool,
-    /// Work the command handed over, read from the whole command, not its
-    /// key: the folder, absolute but for a `~` kelve knows, and the branch.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub handover: Option<Handover>,
-    /// What it handed over in kelve, by its number.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub opened: Option<i64>,
     /// For `prompt`: what the person sent, when the agent's event says,
     /// short and with secrets stripped (`PROMPT`). Kept on the person's
     /// computer, to catch what they corrected.
@@ -901,16 +734,9 @@ pub struct Moment {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<Step>,
     /// Where the agent keeps its own transcript of the session, when its
-    /// event says: read at hand-over (`engine::transcript`).
+    /// event says (`engine::transcript`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcript: Option<String>,
-    /// Before a tool, or just after it, where it edits or runs something:
-    /// what it writes or runs, secrets stripped, for kelve to test the
-    /// checks of the person's rules against (`persona::Writes`). Used for
-    /// that and never kept: the session log keeps only its own clip of a
-    /// tool's input (`step`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub writes: Option<crate::persona::Writes>,
     /// The tool call's id, as the agent names it, before it or after.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call: Option<String>,
@@ -925,7 +751,7 @@ pub struct Moment {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
-    /// `prompt`, `tool`, `turn_end` or `compacted` (`trace::Kind`).
+    /// `prompt`, `tool`, `turn_end` or `compacted` (`session::Kind`).
     pub kind: String,
     /// The tool call's id, as the agent names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -970,12 +796,12 @@ fn is_after_tool(on: &str) -> bool {
 pub fn step(on: &str, event: &Value) -> Option<Step> {
     let lower = on.to_lowercase();
     let subagent = first_str(event, &["agent_id"]);
-    let kind = |k: crate::trace::Kind| Step {
+    let kind = |k: crate::session::Kind| Step {
         kind: k.name().into(),
         subagent: subagent.clone(),
         ..Step::default()
     };
-    use crate::trace::Kind;
+    use crate::session::Kind;
     if [
         "userpromptsubmit",
         "beforeagent",
@@ -1023,7 +849,7 @@ pub fn step(on: &str, event: &Value) -> Option<Step> {
             })
         })
         .flatten()
-        .map(|e| crate::trace::error_lines(&e))
+        .map(|e| crate::session::error_lines(&e))
         .filter(|e| !e.is_empty());
     let input = (!input.is_null()).then(|| {
         let text = serde_json::to_string(&crate::redact::redact_value(&input)).unwrap_or_default();
@@ -1073,92 +899,6 @@ pub fn transcript_of(event: &Value) -> Option<String> {
 fn call_id(event: &Value) -> Option<String> {
     first_str(event, &["tool_use_id", "toolUseId", "tool_call_id"])
         .or_else(|| event.get("toolCall").and_then(|c| first_str(c, &["id"])))
-}
-
-/// Where each agent's edit tools put the new text, and what it replaces,
-/// in their input, alone or in a list of edits.
-const NEW_TEXT: [&str; 9] = [
-    "new_string",
-    "content",
-    "new_source",
-    "newText",
-    "new_str",
-    "file_text",
-    "CodeContent",
-    "ReplacementContent",
-    "newString",
-];
-const OLD_TEXT: [&str; 5] = [
-    "old_string",
-    "oldText",
-    "old_str",
-    "TargetContent",
-    "oldString",
-];
-const EDIT_LISTS: [&str; 3] = ["edits", "ReplacementChunks", "replacements"];
-
-/// What a tool call writes or runs, for the checks of the person's rules:
-/// a shell's whole command, or the new text of an edit, with what it
-/// replaces, from its input or its patch's added and taken lines. Secrets
-/// stripped, clipped (`persona::MOST_WRITES`). None for any other tool.
-fn writes_of(tool: &str, input: &Value, ran: Option<&str>) -> Option<crate::persona::Writes> {
-    use crate::persona::{Looks, MOST_WRITES, Writes};
-    let clip = |t: &str| crate::redact::redact(&crate::text::clip(t, MOST_WRITES));
-    if let Some(c) = ran.filter(|_| SHELLS.contains(&tool)) {
-        return Some(Writes {
-            looks: Looks::Command,
-            text: clip(c),
-            replaces: String::new(),
-        });
-    }
-    let (mut new, mut old): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-    let mut take = |v: &Value| {
-        new.extend(
-            NEW_TEXT
-                .iter()
-                .filter_map(|k| v.get(*k).and_then(Value::as_str))
-                .map(str::to_string),
-        );
-        old.extend(
-            OLD_TEXT
-                .iter()
-                .filter_map(|k| v.get(*k).and_then(Value::as_str))
-                .map(str::to_string),
-        );
-    };
-    take(input);
-    for list in EDIT_LISTS {
-        for e in input
-            .get(list)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            take(e);
-        }
-    }
-    for patch in ["command", "patch", "input"]
-        .iter()
-        .filter_map(|k| input.get(*k).and_then(Value::as_str))
-        .chain(input.as_str())
-        .filter(|t| t.contains("*** Begin Patch"))
-    {
-        for l in patch.lines() {
-            if let Some(added) = l.strip_prefix('+').filter(|_| !l.starts_with("+++")) {
-                new.push(added.to_string());
-            } else if let Some(taken) = l.strip_prefix('-').filter(|_| !l.starts_with("---")) {
-                old.push(taken.to_string());
-            }
-        }
-    }
-    if new.is_empty() || !(EDITS.contains(&tool) || SHELLS.contains(&tool)) {
-        return None;
-    }
-    Some(Writes {
-        looks: Looks::Edit,
-        text: clip(&new.join("\n")),
-        replaces: clip(&old.join("\n")),
-    })
 }
 
 /// A tool call's name, what it was given and what came back, from each
@@ -1540,79 +1280,6 @@ pub fn moved_to(command: &str) -> Option<String> {
     }
 }
 
-/// Work a command hands over for review: the folder it runs in, when it
-/// moves there first (`cd x && …`, `git -C x …`), and the branch, when it
-/// names one that isn't the one checked out (`gh pr create --head x`).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Handover {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dir: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub branch: Option<String>,
-}
-
-/// Whether a command hands work over: `git commit`, `git push` or `gh pr
-/// create`. Not a commit or push only tried out (`--dry-run`), and not what
-/// only looks at work, like `git status` or `gh pr view`.
-pub fn handing_over(command: &str) -> Option<Handover> {
-    let mut dir: Option<String> = None;
-    for c in commands(command) {
-        let words = words(c);
-        let words: Vec<&str> = words.iter().map(String::as_str).collect();
-        match words.as_slice() {
-            ["cd", to, ..] => {
-                dir = Some(match &dir {
-                    Some(d) => absolute(d, to),
-                    None => (*to).to_string(),
-                });
-            }
-            ["git", rest @ ..] => {
-                let mut i = 0;
-                let mut at = dir.clone();
-                // Git's own options, before what it's asked to do.
-                while let Some(w) = rest.get(i) {
-                    match *w {
-                        "-C" => {
-                            at = rest.get(i + 1).map(|d| match &at {
-                                Some(from) => absolute(from, d),
-                                None => (*d).to_string(),
-                            });
-                            i += 2;
-                        }
-                        "-c" => i += 2,
-                        w if w.starts_with('-') => i += 1,
-                        _ => break,
-                    }
-                }
-                let what = rest.get(i).copied();
-                let args = rest.get(i + 1..).unwrap_or_default();
-                // Only tried out: `--dry-run`, and for a push, `-n` too.
-                let tried =
-                    args.contains(&"--dry-run") || (what == Some("push") && args.contains(&"-n"));
-                if matches!(what, Some("commit" | "push")) && !tried {
-                    return Some(Handover {
-                        dir: at,
-                        branch: None,
-                    });
-                }
-            }
-            ["gh", "pr", "create", args @ ..] => {
-                let branch = args.iter().enumerate().find_map(|(i, a)| match *a {
-                    "--head" | "-H" => args.get(i + 1).map(|b| (*b).to_string()),
-                    a => a.strip_prefix("--head=").map(str::to_string),
-                });
-                return Some(Handover {
-                    dir: dir.clone(),
-                    branch,
-                });
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 /// An agent's event, as one of kelve's moments: None for one kelve has
 /// nothing for. `on` is the event, as the installed command names it. Each
 /// carries what the session log keeps of it (`step`) and where the
@@ -1700,18 +1367,6 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         m.what = "start".into();
         return Some(m);
     }
-    // A turn ends; but one kelve already held up goes on, never asked twice.
-    // Only where kelve says something as a turn ends: elsewhere it's logged.
-    if lower == "stop" {
-        if !agent.says_when_turns_end() {
-            return None;
-        }
-        if event.get("stop_hook_active").and_then(Value::as_bool) == Some(true) {
-            return None;
-        }
-        m.what = "end".into();
-        return Some(m);
-    }
     // Before a tool: only where the agent takes text there. A hook from an
     // older kelve sent it before every command, for another reason: that's
     // nothing now.
@@ -1754,28 +1409,13 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
             .find_map(|t| patched(t).into_iter().next())
     });
     // kelve's own tools: what goes wrong there is kelve's to say, not a
-    // problem in the work. What its hand_over handed over is the session's,
-    // as is what an older session handed over with open.
+    // problem in the work.
     if tool.to_lowercase().starts_with("mcp__kelve") {
-        if tool == HAND_OVER || tool == OPEN {
-            m.what = "opened".into();
-            m.opened = Some(opened_in(&response)?);
-            return Some(m);
-        }
         return None;
     }
     let ran = first_str(&input, &["command", "CommandLine", "command_line", "cmd"])
         .filter(|c| !c.contains("*** Begin Patch"))
         .map(|c| c.trim().to_string());
-    // Work handed over, from the whole command: its key may be another of
-    // the commands run with it.
-    let handover = ran.as_deref().and_then(handing_over).map(|h| Handover {
-        dir: Some(
-            h.dir
-                .map_or_else(|| m.cwd.clone(), |d| absolute(&m.cwd, &d)),
-        ),
-        ..h
-    });
     // A command that moves first (`cd x && …`) works there, as in another
     // worktree: that's the folder its moment is about.
     if let Some(dir) = ran.as_deref().and_then(moved_to) {
@@ -1785,13 +1425,10 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     let command = ran
         .as_deref()
         .map(|c| crate::redact::redact(&command_key(c)));
-    // What it writes or runs, for the checks of the person's rules.
-    let writes = writes_of(&t, &input, ran.as_deref());
     m.call = call_id(event);
-    // About to use it: the file or the command, and what it writes or runs.
+    // About to use it: the file or the command.
     if before {
         m.what = "before".into();
-        m.writes = writes;
         if SHELLS.contains(&t.as_str()) && command.is_some() {
             m.file = command
                 .as_deref()
@@ -1822,11 +1459,7 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
             }
             None => m.what = "ran".into(),
         }
-        if m.what == "ran" {
-            m.writes = writes;
-        }
         m.command = Some(command);
-        m.handover = handover;
         return Some(m);
     }
     let what = if READS.contains(&t.as_str()) {
@@ -1837,34 +1470,9 @@ fn kelves_moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         return None;
     };
     m.what = what.into();
-    if what == "edit" {
-        m.writes = writes;
-    }
     m.file = Some(absolute(&m.cwd, &file?));
     m.command = Some(format!("{tool} {}", m.file.as_deref().unwrap_or_default()));
     Some(m)
-}
-
-/// kelve's hand_over tool, as Claude Code names it to its hooks.
-const HAND_OVER: &str = "mcp__kelve__hand_over";
-
-/// kelve's open tool: an older session's hands work over with it still.
-const OPEN: &str = "mcp__kelve__open";
-
-/// The number of the work kelve's hand_over tool handed over, from its
-/// answer: it says "giving for: 12". None for one that failed, or for
-/// opening kelve itself, which say no number.
-pub fn opened_in(response: &Value) -> Option<i64> {
-    match response {
-        Value::String(text) => text.split("giving for: ").skip(1).find_map(|after| {
-            let n: String = after.chars().take_while(char::is_ascii_digit).collect();
-            n.parse().ok()
-        }),
-        Value::Array(items) => items.iter().find_map(opened_in),
-        Value::Object(o) if o.get("isError").and_then(Value::as_bool) == Some(true) => None,
-        Value::Object(o) => o.values().find_map(opened_in),
-        _ => None,
-    }
 }
 
 /// A path, made absolute against the folder the agent works in. One from
@@ -1899,11 +1507,6 @@ pub fn reply(agent: Agent, on: &str, text: &str) -> Option<String> {
     }
     let lower = on.to_lowercase();
     let prompt = lower == "userpromptsubmit";
-    // As a turn ends, they take kelve's word only as why to go on: the
-    // stop is held up once, and the agent answers before it hands back.
-    if lower == "stop" && matches!(agent, Agent::Claude | Agent::Qoder) {
-        return Some(json!({ "decision": "block", "reason": text }).to_string());
-    }
     Some(match agent {
         Agent::Kiro => text,
         Agent::Cursor => json!({ "additional_context": text }).to_string(),
@@ -1939,29 +1542,6 @@ mod tests {
         })
     }
 
-    #[test]
-    fn the_rule_kelve_once_added_for_its_runs_comes_out_alone() {
-        let rule = "Bash(/var/folders/x/T/kelve-runs-0a1b2c3d4e/run.sh *)";
-        let with = format!(
-            "{{\n  \"permissions\": {{\n    \"allow\": [\"Bash(npm test *)\", \"{rule}\"]\n  }},\n  \"model\": \"opus\"\n}}\n"
-        );
-        assert!(allows_runs(&with));
-        let without = disallow_runs(&with).unwrap();
-        assert!(!allows_runs(&without));
-        let v: Value = serde_json::from_str(&without).unwrap();
-        assert_eq!(v["permissions"]["allow"], json!(["Bash(npm test *)"]));
-        assert_eq!(v["model"], "opus");
-        // Only kelve's: a rule of theirs that looks like it stays.
-        for theirs in ["Bash(/tmp/run.sh *)", "Bash(claude *)", "Bash"] {
-            let text = format!("{{\"permissions\":{{\"allow\":[\"{theirs}\"]}}}}");
-            assert!(!allows_runs(&text), "{theirs}");
-            assert_eq!(disallow_runs(&text).unwrap(), text);
-        }
-        // Its only rule out leaves nothing of kelve's.
-        let alone = format!("{{\"permissions\":{{\"allow\":[\"{rule}\"]}}}}");
-        assert_eq!(disallow_runs(&alone).unwrap(), "{}\n");
-    }
-
     const THEIRS: &str = r#"{
   "model": "opus",
   "hooks": {
@@ -1971,112 +1551,6 @@ mod tests {
 }"#;
 
     const HOME: &str = "/Users/sam";
-
-    #[test]
-    fn work_handed_over_is_seen_and_nothing_else_is() {
-        let at = |dir: Option<&str>| {
-            Some(Handover {
-                dir: dir.map(str::to_string),
-                branch: None,
-            })
-        };
-        assert_eq!(
-            handing_over("git commit -qam 'Wait between tries'"),
-            at(None)
-        );
-        assert_eq!(handing_over("git push -u origin fix"), at(None));
-        assert_eq!(
-            handing_over("gh pr create --title Retries --body x"),
-            at(None)
-        );
-        assert_eq!(
-            handing_over("cd ~/projects/ledger && git add -A && git commit -m Retries"),
-            at(Some("~/projects/ledger"))
-        );
-        assert_eq!(handing_over("git -C ../ledger push"), at(Some("../ledger")));
-        // Words in quotes are one word, as the shell has them.
-        assert_eq!(
-            handing_over(
-                "git -c user.name='Ada Lovelace' -c user.email=ada@example.com commit -m \"Retries; and backoff\""
-            ),
-            at(None)
-        );
-        assert_eq!(
-            handing_over("cd \"/w/my ledger\" && git commit -m x"),
-            at(Some("/w/my ledger"))
-        );
-        assert_eq!(
-            handing_over("cd ~/w && git -C ledger push"),
-            at(Some("~/w/ledger"))
-        );
-        // A pull request for a branch named: that branch's work.
-        for named in [
-            "gh pr create --head fix --fill",
-            "gh pr create -R ada/ledger -H fix --fill",
-            "gh pr create --head=fix",
-        ] {
-            assert_eq!(
-                handing_over(named),
-                Some(Handover {
-                    dir: None,
-                    branch: Some("fix".into())
-                }),
-                "{named}"
-            );
-        }
-        // Tried out, only looked at, or not git at all.
-        for none in [
-            "git commit --dry-run",
-            "git push --dry-run",
-            "git push -n",
-            "git status",
-            "git log --oneline",
-            "gh pr view 3",
-            "gh pr merge --squash",
-            "cargo test",
-            "echo git commit",
-            "echo \"git commit\"",
-        ] {
-            assert_eq!(handing_over(none), None, "{none}");
-        }
-        // The hook reads it from the whole command, whatever its key: a
-        // commit with others run after it, a push whose output is filtered.
-        let handed = |cwd: &str, command: &str| {
-            let event = json!({ "session_id": "s", "cwd": cwd, "tool_name": "Bash", "tool_input": { "command": command }, "tool_response": { "stdout": "", "stderr": "" } });
-            moment(Agent::Claude, "PostToolUse", &event).unwrap()
-        };
-        let m = handed(
-            "/w",
-            "cd ~/ledger && cargo fmt --check && git add -A && git -c user.name='Ada Lovelace' commit -m 'Retries' && git log -1 --format='%h %s'",
-        );
-        assert_eq!(m.cwd, "~/ledger", "kelve puts home right");
-        assert_eq!(m.handover, at(Some("~/ledger")));
-        let m = handed(
-            "/w",
-            "git -C ledger push -u origin fix 2>&1 | grep -v '^remote:' ; echo pushed",
-        );
-        assert_eq!(m.command.as_deref(), Some("echo pushed"));
-        assert_eq!(m.handover, at(Some("/w/ledger")));
-        assert_eq!(
-            handed("/w/ledger", "git push").handover,
-            at(Some("/w/ledger"))
-        );
-        assert_eq!(handed("/w/ledger", "cargo test").handover, None);
-        // Before a command: never work handed over, only what it's about
-        // to run, for the persona; and nothing where the agent takes no
-        // text before a tool.
-        let event = json!({ "session_id": "s", "cwd": "/w/ledger", "tool_name": "Bash", "tool_input": { "command": "git push" } });
-        let before = moment(Agent::Claude, "PreToolUse", &event).unwrap();
-        assert_eq!(
-            (
-                before.what.as_str(),
-                before.command.as_deref(),
-                before.handover
-            ),
-            ("before", Some("git push"), None)
-        );
-        assert_eq!(moment(Agent::Droid, "PreToolUse", &event), None);
-    }
 
     #[test]
     fn a_hook_from_an_older_kelve_is_kelves_but_not_up_to_date() {
@@ -2162,13 +1636,10 @@ mod tests {
         );
         // What's said then is added as each agent takes it.
         assert_eq!(
-            reply(Agent::Codex, "SessionStart", "skills").unwrap(),
-            json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": "skills" } }).to_string()
+            reply(Agent::Codex, "SessionStart", "rules").unwrap(),
+            json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": "rules" } }).to_string()
         );
-        assert_eq!(
-            reply(Agent::Kiro, "PostCompact", "skills").unwrap(),
-            "skills"
-        );
+        assert_eq!(reply(Agent::Kiro, "PostCompact", "rules").unwrap(), "rules");
     }
 
     #[test]
@@ -2205,124 +1676,6 @@ mod tests {
         for agent in [Agent::Kiro, Agent::Augment, Agent::Antigravity] {
             assert_eq!(agent.on_start(), None);
         }
-    }
-
-    #[test]
-    fn what_a_tool_call_writes_or_runs_is_read_for_the_checks_before_and_after() {
-        let at = |agent, on: &str, tool: &str, input: Value| {
-            moment(
-                agent,
-                on,
-                &json!({ "session_id": "s", "cwd": "/w", "tool_name": tool, "tool_use_id": "t1", "tool_input": input }),
-            )
-            .unwrap()
-        };
-        // Claude Code's edits, before and after; its list of edits; a write.
-        let m = at(
-            Agent::Claude,
-            "PreToolUse",
-            "Edit",
-            json!({ "file_path": "src/lib.rs", "old_string": "a?", "new_string": "a.unwrap()" }),
-        );
-        let w = m.writes.unwrap();
-        assert_eq!(
-            (
-                m.what.as_str(),
-                w.looks,
-                w.text.as_str(),
-                w.replaces.as_str()
-            ),
-            ("before", crate::persona::Looks::Edit, "a.unwrap()", "a?")
-        );
-        assert_eq!(m.call.as_deref(), Some("t1"));
-        let m = at(
-            Agent::Claude,
-            "PreToolUse",
-            "MultiEdit",
-            json!({ "file_path": "src/lib.rs", "edits": [{ "old_string": "x", "new_string": "y.unwrap()" }, { "old_string": "p", "new_string": "q" }] }),
-        );
-        assert_eq!(m.writes.unwrap().text, "y.unwrap()\nq");
-        let m = at(
-            Agent::Claude,
-            "PostToolUse",
-            "Write",
-            json!({ "file_path": "/w/src/a.rs", "content": "fn a() {}" }),
-        );
-        assert_eq!(
-            (m.what.as_str(), m.writes.unwrap().text.as_str()),
-            ("edit", "fn a() {}")
-        );
-        // A command, whole, secrets stripped; and Codex's patch.
-        let m = at(
-            Agent::Codex,
-            "PreToolUse",
-            "Bash",
-            json!({ "command": "cd web && npm install left-pad 2>&1 | tail" }),
-        );
-        let w = m.writes.unwrap();
-        assert_eq!(
-            (w.looks, w.text.as_str()),
-            (
-                crate::persona::Looks::Command,
-                "cd web && npm install left-pad 2>&1 | tail"
-            )
-        );
-        let m = at(
-            Agent::Codex,
-            "PreToolUse",
-            "Bash",
-            json!({ "command": "TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 curl x" }),
-        );
-        assert!(!m.writes.unwrap().text.contains("ghp_abc"));
-        let patch = "*** Begin Patch\n*** Update File: src/lib.rs\n@@\n-let n = s.parse()?;\n+let n = s.parse().unwrap();\n*** End Patch";
-        let m = at(
-            Agent::Codex,
-            "PreToolUse",
-            "apply_patch",
-            json!({ "command": patch }),
-        );
-        let w = m.writes.unwrap();
-        assert_eq!(
-            (m.file.as_deref(), w.text.as_str(), w.replaces.as_str()),
-            (
-                Some("/w/src/lib.rs"),
-                "let n = s.parse().unwrap();",
-                "let n = s.parse()?;"
-            )
-        );
-        // Gemini CLI, after: its write and its command.
-        let m = at(
-            Agent::Gemini,
-            "AfterTool",
-            "write_file",
-            json!({ "file_path": "/w/a.rs", "content": "x.unwrap()" }),
-        );
-        assert_eq!(m.writes.unwrap().text, "x.unwrap()");
-        // A read writes nothing, and a failed call is nothing to check.
-        let m = at(
-            Agent::Claude,
-            "PostToolUse",
-            "Read",
-            json!({ "file_path": "/w/a.rs" }),
-        );
-        assert!(m.writes.is_none());
-        let m = at(
-            Agent::Claude,
-            "PostToolUseFailure",
-            "Bash",
-            json!({ "command": "npm install" }),
-        );
-        assert!(m.writes.is_none());
-        // What's written is shown nowhere: not in the step the log keeps
-        // before the call, nor as the moment is printed.
-        let m = at(
-            Agent::Claude,
-            "PreToolUse",
-            "Edit",
-            json!({ "file_path": "a.rs", "new_string": "hidden.unwrap()" }),
-        );
-        assert!(m.step.is_none());
-        assert!(!format!("{m:?}").contains("hidden"), "{m:?}");
     }
 
     #[test]
@@ -2495,29 +1848,6 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_ending_is_a_moment_once_and_its_question_holds_up_the_stop() {
-        let stop = json!({ "session_id": "s", "cwd": "/w", "stop_hook_active": false });
-        let m = moment(Agent::Claude, "Stop", &stop).unwrap();
-        assert_eq!(m.what, "end");
-        // Held up once already: it goes on, never asked twice.
-        let again = json!({ "session_id": "s", "cwd": "/w", "stop_hook_active": true });
-        assert!(moment(Agent::Claude, "Stop", &again).is_none());
-        let said = reply(Agent::Claude, "Stop", "kelve: the debrief is due.").unwrap();
-        let said: Value = serde_json::from_str(&said).unwrap();
-        assert_eq!(said["decision"], "block");
-        assert_eq!(said["reason"], "kelve: the debrief is due.");
-        assert!(
-            reply(Agent::Claude, "Stop", "").is_none(),
-            "nothing to ask: it stops"
-        );
-        assert!(
-            install(Agent::Claude, "{}", HOME)
-                .unwrap()
-                .contains("--on Stop")
-        );
-    }
-
-    #[test]
     fn each_agents_events_read_as_kelves_moments() {
         let claude = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Read", "tool_input": { "file_path": "/w/src/a.rs" } });
         let m = moment(Agent::Claude, "PostToolUse", &claude).unwrap();
@@ -2567,19 +1897,14 @@ mod tests {
             moment(Agent::Claude, "PostToolUse", &search).unwrap().what,
             "ran"
         );
-        // An edit says the file, and what it wrote and replaced only for
-        // the checks of the person's rules (`writes`), never anywhere else.
+        // An edit says the file, and never what it wrote or replaced.
         let edit = json!({ "session_id": "s", "cwd": "/w", "tool_name": "Edit", "tool_input": { "file_path": "/w/a.rs", "old_string": "sleep(30)", "new_string": "advance(30)" } });
         let mut m = moment(Agent::Claude, "PostToolUse", &edit).unwrap();
         assert_eq!(
             (m.what.as_str(), m.file.as_deref()),
             ("edit", Some("/w/a.rs"))
         );
-        let w = m.writes.take().unwrap();
-        assert_eq!(
-            (w.text.as_str(), w.replaces.as_str()),
-            ("advance(30)", "sleep(30)")
-        );
+        m.step = None;
         let sent = serde_json::to_string(&m).unwrap();
         assert!(
             !sent.contains("sleep(30)") && !sent.contains("advance(30)"),
@@ -2593,7 +1918,7 @@ mod tests {
         assert!(!sent.contains("is bad"), "{sent}");
         assert!(m.command.unwrap().contains("gh pr list"));
         // kelve's own tools say for themselves what went wrong.
-        let own = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__hand_in", "tool_input": { "job": 3 }, "error": "Not taken: say it in fewer words." });
+        let own = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__ask_kelve", "tool_input": {}, "error": "kelve isn't running." });
         assert!(moment(Agent::Claude, "PostToolUseFailure", &own).is_none());
         // Codex: an edit is a patch; a read is a shell command; a failure an exit code.
         let patch = json!({ "session_id": "c", "cwd": "/w", "tool_name": "apply_patch", "tool_input": { "command": "*** Begin Patch\n*** Update File: src/b.rs\n@@\n-a\n+b\n*** End Patch" } });
@@ -2668,102 +1993,32 @@ mod tests {
     }
 
     #[test]
-    fn what_the_agent_hands_over_in_kelve_is_its_sessions() {
-        let said = "You've handed Retries over. Take kelve's work for it with next_job, giving for: 12, and hand in each answer with hand_in, until there's none.";
-        let handed = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__hand_over", "tool_input": { "base": "main" }, "tool_response": [{ "type": "text", "text": said }] });
-        let m = moment(Agent::Claude, "PostToolUse", &handed).unwrap();
-        assert_eq!(
-            (m.what.as_str(), m.session.as_str(), m.opened),
-            ("opened", "s", Some(12))
-        );
-        // An older session hands work over with open still: the same.
-        let opened = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__open", "tool_input": { "what": "worktree", "base": "main" }, "tool_response": [{ "type": "text", "text": said }] });
-        let m = moment(Agent::Claude, "PostToolUse", &opened).unwrap();
-        assert_eq!(m.opened, Some(12));
-        // Opening kelve itself hands nothing over.
-        let home = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__open", "tool_input": {}, "tool_response": [{ "type": "text", "text": "kelve is open in the person's browser, at home." }] });
-        assert!(moment(Agent::Claude, "PostToolUse", &home).is_none());
-        // However the agent gives the answer back.
-        assert_eq!(
-            opened_in(&json!({ "content": [{ "text": said }] })),
-            Some(12)
-        );
-        assert_eq!(opened_in(&json!(said)), Some(12));
-        // An open that failed opened nothing; nor did kelve's other tools.
-        let failed =
-            json!({ "content": [{ "text": "Say where, from the root." }], "isError": true });
-        assert_eq!(opened_in(&failed), None);
-        let failed = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__open", "tool_input": {}, "error": "Say where, from the root." });
-        assert!(moment(Agent::Claude, "PostToolUseFailure", &failed).is_none());
-        let next = json!({ "session_id": "s", "cwd": "/w", "tool_name": "mcp__kelve__next_job", "tool_input": { "for": 12 }, "tool_response": [{ "type": "text", "text": said }] });
-        assert!(moment(Agent::Claude, "PostToolUse", &next).is_none());
-        // A hook from before it saw kelve's hand_over is brought up to date.
-        let older = r#"{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"kelve moment --agent claude --on UserPromptSubmit"}]}],"PostToolUse":[{"matcher":"Read|Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[{"type":"command","command":"kelve moment --agent claude --on PostToolUse"}]}],"PostToolUseFailure":[{"hooks":[{"type":"command","command":"kelve moment --agent claude --on PostToolUseFailure"}]}],"Stop":[{"hooks":[{"type":"command","command":"kelve moment --agent claude --on Stop"}]}]}}"#;
-        assert!(partly(Agent::Claude, older) && !installed(Agent::Claude, older));
-        let now: Value =
-            serde_json::from_str(&install(Agent::Claude, older, HOME).unwrap()).unwrap();
-        assert_eq!(now["hooks"]["PostToolUse"].as_array().unwrap().len(), 1);
-        // On every tool now, for the session log: one on some tools only,
-        // as a kelve before it, is brought up to date.
-        assert!(now["hooks"]["PostToolUse"][0].get("matcher").is_none());
-        let from_open = older.replace(
-            "|NotebookEdit|Bash",
-            "|NotebookEdit|Bash|mcp__kelve__hand_over|mcp__kelve__open",
-        );
-        assert!(!installed(Agent::Claude, &from_open));
-    }
-
-    #[test]
-    fn kelve_jobs_makes_a_session_kelves_jobs_session_in_each_agents_own_words() {
-        let (path, gemini) = Agent::Gemini.slash_command().unwrap();
-        assert_eq!(path, ".gemini/commands/kelve-jobs.toml");
-        // One TOML string a line each, quotes and line breaks escaped.
-        assert!(gemini.starts_with("description = \"Make this session kelve's jobs session"));
-        let prompt = gemini.lines().nth(1).unwrap();
-        assert!(prompt.starts_with("prompt = \"This session is kelve's jobs session"));
-        assert!(prompt.contains("\\n\\n1. Run `kelve wait --agent gemini"));
-        assert!(prompt.contains("starting \\\"Did kelve's job:\\\""));
-        assert_eq!(gemini.lines().count(), 2);
-        let (_, claude) = Agent::Claude.slash_command().unwrap();
-        assert!(claude.starts_with("---\ndescription: Make this session kelve's jobs session"));
-        assert!(claude.contains("kelve wait --agent claude-code"));
-        assert!(claude.contains("Do no other work here"));
-        let (_, workflow) = Agent::Antigravity.slash_command().unwrap();
-        assert!(workflow.starts_with("---\nname: kelve-jobs\n"));
-        assert_eq!(Agent::Codex.jobs_command(), Some("/prompts:kelve-jobs"));
-        assert_eq!(Agent::Qwen.jobs_command(), Some("/kelve-jobs"));
-        assert_eq!(Agent::Cursor.jobs_command(), None);
-        assert_ne!(claude, JOBS_COMMAND_BEFORE);
-    }
-
-    #[test]
     fn each_agent_is_answered_its_own_way() {
         assert_eq!(
             reply(Agent::Claude, "UserPromptSubmit", "a note").unwrap(),
             "a note"
         );
         let v: Value =
-            serde_json::from_str(&reply(Agent::Claude, "PostToolUse", "a skill").unwrap()).unwrap();
-        assert_eq!(v["hookSpecificOutput"]["additionalContext"], "a skill");
+            serde_json::from_str(&reply(Agent::Claude, "PostToolUse", "a rule").unwrap()).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["additionalContext"], "a rule");
         let v: Value =
-            serde_json::from_str(&reply(Agent::Cursor, "postToolUse", "a skill").unwrap()).unwrap();
-        assert_eq!(v["additional_context"], "a skill");
+            serde_json::from_str(&reply(Agent::Cursor, "postToolUse", "a rule").unwrap()).unwrap();
+        assert_eq!(v["additional_context"], "a rule");
         let v: Value =
-            serde_json::from_str(&reply(Agent::Copilot, "postToolUse", "a skill").unwrap())
-                .unwrap();
-        assert_eq!(v["additionalContext"], "a skill");
+            serde_json::from_str(&reply(Agent::Copilot, "postToolUse", "a rule").unwrap()).unwrap();
+        assert_eq!(v["additionalContext"], "a rule");
         assert_eq!(
-            reply(Agent::Antigravity, "PostToolUse", "a skill"),
+            reply(Agent::Antigravity, "PostToolUse", "a rule"),
             None,
             "held for later"
         );
         let v: Value =
-            serde_json::from_str(&reply(Agent::Antigravity, "PreInvocation", "a skill").unwrap())
+            serde_json::from_str(&reply(Agent::Antigravity, "PreInvocation", "a rule").unwrap())
                 .unwrap();
-        assert_eq!(v["injectSteps"][0]["ephemeralMessage"], "a skill");
+        assert_eq!(v["injectSteps"][0]["ephemeralMessage"], "a rule");
         assert_eq!(
-            reply(Agent::Kiro, "PostToolUse", "a skill").unwrap(),
-            "a skill"
+            reply(Agent::Kiro, "PostToolUse", "a rule").unwrap(),
+            "a rule"
         );
         assert_eq!(reply(Agent::Claude, "PostToolUse", "  "), None);
     }
@@ -2903,7 +2158,7 @@ mod tests {
         assert_eq!(m.what, "read");
         assert_eq!(m.step.unwrap().size, Some(10));
         // Codex: its MCP tools are only logged; its shell is acted on.
-        let mcp = json!({ "session_id": "c", "cwd": "/w", "tool_name": "mcp__kelve__hand_over", "tool_input": {} });
+        let mcp = json!({ "session_id": "c", "cwd": "/w", "tool_name": "mcp__kelve__open", "tool_input": {} });
         assert_eq!(
             super::moment(Agent::Codex, "PostToolUse", &mcp)
                 .unwrap()
@@ -2973,7 +2228,7 @@ mod tests {
                 Agent::Claude,
                 "Stop",
                 json!({ "session_id": "s", "cwd": "/w", "last_assistant_message": format!("Done. {key}") }),
-                "end",
+                "logged",
             ),
             (
                 Agent::Codex,
@@ -3077,9 +2332,7 @@ mod tests {
         assert!(on(Agent::Gemini).contains(&("AfterAgent", None)));
         assert!(on(Agent::Cursor).contains(&("afterAgentResponse", None)));
         assert!(on(Agent::Cursor).contains(&("beforeSubmitPrompt", None)));
-        // Only Claude Code and Qoder are told anything as a turn ends.
-        assert!(Agent::Claude.says_when_turns_end() && Agent::Qoder.says_when_turns_end());
-        assert!(!Agent::Codex.says_when_turns_end());
+        assert!(on(Agent::Claude).contains(&("Stop", None)));
         for agent in Agent::ALL {
             let text = install(agent, "", HOME).unwrap();
             assert!(installed(agent, &text), "{agent:?}");

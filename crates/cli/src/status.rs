@@ -1,8 +1,10 @@
-//! `kelve status`: whether kelve is running, and whether the secret it
-//! shares with this command line is there and private.
+//! `kelve status`: whether kelve is running, whether the secret it shares
+//! with this command line is there and private, and, once, where an older
+//! kelve's data was moved aside to.
 
-use kelve_server::config::{read_secret, secret_path};
+use kelve_server::config::{data_dir, read_secret, secret_path, store_path};
 
+use std::path::Path;
 use std::time::Duration;
 
 use crate::{client, config, style};
@@ -39,5 +41,43 @@ pub async fn status() -> anyhow::Result<()> {
         Ok(None) => style::line(&format!("There's no secret yet. {}", config::NO_SECRET)),
         Err(e) => style::line(&e.to_string()),
     }
+    if let Some(said) = moved_aside(&store_path(&data_dir())) {
+        style::line(&said);
+    }
     Ok(())
+}
+
+/// Where an older kelve's data was moved aside to, said once: beside the
+/// store, a file of the same name ending `.told` keeps that it was said.
+fn moved_aside(store: &Path) -> Option<String> {
+    let aside = store.with_file_name(kelve_store::OLDER);
+    let mut told = aside.clone().into_os_string();
+    told.push(".told");
+    let told = std::path::PathBuf::from(told);
+    if !aside.exists() || told.exists() {
+        return None;
+    }
+    let _ = std::fs::write(&told, b"");
+    Some(format!(
+        "kelve 0.2.0 started afresh. What an older kelve kept is in {}, as it was. Delete it, and the files beside it whose names start with its own, when you no longer need it.",
+        kelve_server::hooks::shown(&aside)
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_kelves_data_moved_aside_is_said_once() {
+        let dir = std::env::temp_dir().join(format!("kelve-status-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = dir.join("kelve.db");
+        assert_eq!(moved_aside(&store), None, "nothing moved");
+        std::fs::write(dir.join("kelve.0.1.db"), b"").unwrap();
+        let said = moved_aside(&store).unwrap();
+        assert!(said.contains("kelve.0.1.db, as it was"), "{said}");
+        assert_eq!(moved_aside(&store), None, "once");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

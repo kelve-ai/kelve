@@ -1,5 +1,4 @@
-//! What kelve last heard of its newest release, and which version the
-//! person's agent was last told of.
+//! What kelve last heard of its newest release.
 
 use crate::{Conn, Result, now};
 
@@ -52,18 +51,6 @@ pub async fn newest(conn: &mut Conn, version: &str, line: &str) -> Result<()> {
     Ok(())
 }
 
-/// Whether the agent is to be told of `version` now: true once for each
-/// version, and never again after, even across restarts.
-pub async fn tell(conn: &mut Conn, version: &str) -> Result<bool> {
-    let changed = sqlx::query(
-        "update updates set told = ?1 where id = 1 and newest = ?1 and coalesce(told, '') != ?1",
-    )
-    .bind(version)
-    .execute(&mut *conn)
-    .await?;
-    Ok(changed.rows_affected() == 1)
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used)]
@@ -71,14 +58,10 @@ mod tests {
     use crate::memory;
 
     #[tokio::test]
-    async fn each_version_is_told_once() {
+    async fn the_newest_release_is_kept() {
         let pool = memory().await.expect("a store");
         let mut conn = pool.acquire().await.expect("a connection");
         assert_eq!(heard(&mut conn).await.expect("read"), Heard::default());
-        assert!(
-            !tell(&mut conn, "0.3.0").await.expect("asked"),
-            "nothing heard, nothing told"
-        );
         asked(&mut conn).await.expect("asked");
         newest(&mut conn, "0.3.0", "Updates through your agent.")
             .await
@@ -89,16 +72,10 @@ mod tests {
             h.newest,
             Some(("0.3.0".into(), "Updates through your agent.".into()))
         );
-        assert!(
-            !tell(&mut conn, "0.2.9").await.expect("asked"),
-            "only what's newest"
-        );
-        assert!(tell(&mut conn, "0.3.0").await.expect("asked"));
-        assert!(!tell(&mut conn, "0.3.0").await.expect("asked"), "once");
         newest(&mut conn, "0.4.0", "").await.expect("kept");
-        assert!(
-            tell(&mut conn, "0.4.0").await.expect("asked"),
-            "then the next"
+        assert_eq!(
+            heard(&mut conn).await.expect("read").newest,
+            Some(("0.4.0".into(), String::new()))
         );
     }
 }

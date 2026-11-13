@@ -42,7 +42,6 @@ test('a key for kelve’s model is kept, checked and removed, and never shown ag
   expect(view).not.toContain('e2e-key')
   await page.reload()
   await expect(model.getByText('sk-ant-api03-••••••••')).toBeVisible()
-  await expect(model).toContainText('Today, ')
 
   // Removed, it's gone, and the page asks for one again.
   await model.getByRole('button', { name: 'Remove it' }).click()

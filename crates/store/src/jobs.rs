@@ -102,26 +102,6 @@ pub async fn add_once(
 }
 
 /// Claims the next job that's due, if any.
-/// Claims one job by its key, if it's due and no one has it: the work an
-/// agent's answer was for, run as the answer comes in.
-pub async fn claim_key(conn: &mut Conn, key: &str) -> Result<Option<Job>> {
-    let t = now();
-    let row = sqlx::query_as::<_, Row>(
-        "update jobs set locked_at = ?1, attempts = attempts + 1
-         where key = ?4 and run_at <= ?1
-           and (locked_at is null or locked_at < ?1 - ?2)
-           and attempts < ?3
-         returning id, kind, key, payload, attempts",
-    )
-    .bind(t)
-    .bind(LEASE_MS)
-    .bind(MAX_ATTEMPTS)
-    .bind(key)
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(row.map(Job::from))
-}
-
 pub async fn claim(conn: &mut Conn) -> Result<Option<Job>> {
     let t = now();
     let row = sqlx::query_as::<_, Row>(
@@ -214,39 +194,6 @@ pub async fn next_due(conn: &mut Conn) -> Result<Option<DateTime<Utc>>> {
     Ok(t.map(crate::at))
 }
 
-/// Lets go of every job a kelve that stopped was running, to run again now:
-/// one kelve keeps a store, so at its start, nothing is running.
-/// Whether any job is running now, or due and not yet taken: work that may
-/// ask the agent for something in a moment.
-pub async fn busy(conn: &mut Conn) -> Result<bool> {
-    Ok(sqlx::query_scalar::<_, i64>(
-        "select count(*) from jobs where locked_at is not null or run_at <= ?",
-    )
-    .bind(crate::now())
-    .fetch_one(&mut *conn)
-    .await?
-        > 0)
-}
-
-/// Whether any of the work for something opened, by its number, is running
-/// now, or due and not yet taken: what may ask the agent for its next part
-/// in a moment. Not what waits for later, nor what a kelve that stopped
-/// was running, past its lease.
-pub async fn busy_for(conn: &mut Conn, opened: i64) -> Result<bool> {
-    let t = now();
-    Ok(sqlx::query_scalar(
-        "select exists(select 1 from jobs
-          where json_extract(payload, '$.opened') = ?1 and attempts < ?2
-            and (locked_at > ?3 - ?4 or (locked_at is null and run_at <= ?3)))",
-    )
-    .bind(opened)
-    .bind(MAX_ATTEMPTS)
-    .bind(t)
-    .bind(LEASE_MS)
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
 pub async fn release_all(conn: &mut Conn) -> Result<()> {
     sqlx::query(
         "update jobs set locked_at = null, run_at = min(run_at, ?), again_at = null,
@@ -257,30 +204,6 @@ pub async fn release_all(conn: &mut Conn) -> Result<()> {
     .execute(&mut *conn)
     .await?;
     Ok(())
-}
-
-/// When the job under a key runs next: now or before for one that's due or
-/// running, `None` when there's none or it gave up.
-pub async fn due(conn: &mut Conn, key: &str) -> Result<Option<DateTime<Utc>>> {
-    let t: Option<i64> = sqlx::query_scalar(
-        "select case when locked_at is not null then min(run_at, ?2) else run_at end
-         from jobs where key = ?1 and attempts < ?3",
-    )
-    .bind(key)
-    .bind(now())
-    .bind(MAX_ATTEMPTS)
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(t.map(crate::at))
-}
-
-/// The payload of the job under a key, if there is one.
-pub async fn payload(conn: &mut Conn, key: &str) -> Result<Option<serde_json::Value>> {
-    let text: Option<String> = sqlx::query_scalar("select payload from jobs where key = ?")
-        .bind(key)
-        .fetch_optional(&mut *conn)
-        .await?;
-    Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
 }
 
 /// Jobs that gave up: kept for a day for anyone looking, then swept.
@@ -396,25 +319,6 @@ mod tests {
         release_all(&mut conn).await.expect("released");
         let again = claim(&mut conn).await.expect("claimed").expect("due again");
         assert_eq!(again.attempts, 1, "not counted as a try");
-    }
-
-    #[tokio::test]
-    async fn when_a_job_runs_next() {
-        let pool = memory().await.expect("a store");
-        let mut conn = pool.acquire().await.expect("a connection");
-        assert_eq!(due(&mut conn, "k").await.expect("read"), None);
-        let then = Utc::now() + chrono::Duration::hours(1);
-        add(&mut conn, "test", Some("k"), &serde_json::json!({}), then)
-            .await
-            .expect("added");
-        let at = due(&mut conn, "k").await.expect("read").expect("waiting");
-        assert!(at > Utc::now(), "waiting for later");
-        sqlx::query("update jobs set run_at = 0, locked_at = 1")
-            .execute(&mut *conn)
-            .await
-            .expect("running");
-        let at = due(&mut conn, "k").await.expect("read").expect("running");
-        assert!(at <= Utc::now(), "running now");
     }
 
     #[tokio::test]

@@ -1,19 +1,43 @@
-//! Setting kelve up, as the installer does once kelve is in place: connecting
-//! the person's agent, adding kelve's hook so it keeps a log of each session
-//! and gives the agent the person's rules as it works, and letting kelve
-//! start it for comparisons' runs, each inside its own sandbox. What an
-//! older kelve put in for skills, links in agents' skills folders and the
-//! `/kelve-jobs` command, comes out. Run by their agent, which they asked to
-//! install kelve, it does each. Run by the person in a terminal, it asks.
+//! Setting kelve up, as the installer does once kelve is in place:
+//! connecting the person's agent to kelve's MCP server, and adding kelve's
+//! hook so it keeps a log of each session and gives the agent the person's
+//! rules as it works. Run by their agent, which they asked to install
+//! kelve, it does each. Run by the person in a terminal, it asks. `kelve
+//! setup --undo` takes out everything setup put in (`undo`).
 
 use std::io::{BufRead, IsTerminal, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, bail};
 use kelve_core::hook::Agent;
 
+use crate::client::Kelve;
 use crate::style;
+
+/// The home folder, and Claude Code's own folder, which may be elsewhere.
+fn homes() -> anyhow::Result<(PathBuf, PathBuf)> {
+    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    // The home folder as the system has it: `HOME`, or on Windows the
+    // user's profile.
+    let home = var("KELVE_AGENTS_HOME")
+        .map(PathBuf::from)
+        .or_else(std::env::home_dir)
+        .context("kelve can't find your home folder, so it can't find your agent's settings.")?;
+    let claude = var("KELVE_CLAUDE_DIR")
+        .or_else(|| var("CLAUDE_CONFIG_DIR"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".claude"));
+    Ok((home, claude))
+}
+
+/// Tells a running kelve its hook changed, so a page that's open says so;
+/// nothing when kelve isn't running.
+async fn hook_changed() {
+    if let Ok(kelve) = Kelve::new(std::time::Duration::from_secs(2)) {
+        let _ = kelve.send(kelve.post("/api/agent/hook")).await;
+    }
+}
 
 /// An agent kelve can connect itself to, and how it's named to people.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,7 +346,7 @@ fn connect(c: Connectable, me: &Path, home: &Path) -> Result<String, String> {
 pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     let person = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     let var = |n: &str| std::env::var(n).ok();
-    let (home, claude) = crate::hook::homes()?;
+    let (home, claude) = homes()?;
     let me = std::env::current_exe().context("kelve can't tell where it's installed.")?;
     style::head("setup");
 
@@ -377,18 +401,12 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     };
 
-    // What an older kelve put in for skills: its links in each agent's
-    // skills folder, and `/kelve-jobs`. kelve's own only; the skills stay.
-    for line in crate::skills_setup::take_out_older(&home, &claude) {
-        style::line(&format!("✓ {line}"));
-    }
-
     // Run by their agent, or with the installer piped in, there's no one to
     // ask: asking to install kelve was the yes, and it says so, and exactly
     // what it did.
     if !person {
         style::line(
-            "No terminal to ask in, so kelve takes installing it as yes to its hook and to starting your agent for comparisons, and says what it did.",
+            "No terminal to ask in, so kelve takes installing it as yes to its hook, and says what it did.",
         );
     }
     // The hook: asked of the person; added for the agent they asked to
@@ -405,11 +423,10 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     if hook {
         match kelve_server::hooks::set(chosen.agent, true, &home, &claude) {
             Ok(_) => {
-                crate::hook::hook_changed().await;
+                hook_changed().await;
                 style::line(&format!(
-                    "✓ One hook in {}’s settings: it keeps a log of each session, and gives your rules. `kelve hook remove {}` takes it out.",
-                    chosen.shown,
-                    chosen.agent.name()
+                    "✓ One hook in {}’s settings: it keeps a log of each session, and gives your rules. `kelve setup --undo` takes it out.",
+                    chosen.shown
                 ));
             }
             Err(e) => style::line(&e),
@@ -430,74 +447,146 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         if yes {
             match kelve_server::hooks::ask_for_summaries(&claude, &data) {
                 Ok(said) => style::line(&format!(
-                    "✓ {said} `kelve setup --remove` takes out what kelve set."
+                    "✓ {said} `kelve setup --undo` takes out what kelve set."
                 )),
                 Err(e) => style::line(&e),
             }
         }
     }
 
-    // Starting their agent for comparisons: kelve starts
-    // each run itself, inside the agent's own sandbox, on their plan. Asked
-    // of the person; for the agent they asked to install kelve, their yes.
-    let checks = !person
-        || ask(
-            &format!(
-                "Let kelve start {} to compare runs with and without your rules? Each run starts inside {}’s own sandbox, on your plan.",
-                chosen.shown, chosen.shown
-            ),
-            &["Yes", "No"],
-            0,
-        )? == 0;
-    let said = kelve_server::check_runner::allow(&data, checks.then_some(chosen.agent));
-    match (said, checks) {
-        (Ok(()), true) => {
-            let runnable = kelve_core::skills::runs::recipe(chosen.agent).map(|r| {
-                kelve_core::skills::runs::runnable(&r, kelve_core::skills::runs::Os::this())
-            });
-            match runnable {
-                Some(Err(why)) => style::line(&why),
-                _ => style::line(&format!(
-                    "✓ Comparisons: kelve starts {} for each one’s runs, inside its own sandbox. Turn it off in Settings, or with `kelve setup --remove`.",
-                    chosen.shown
-                )),
-            }
-        }
-        (Ok(()), false) => style::line(
-            "Comparisons don’t run until you let kelve start your agent for them, in Settings, under Agents.",
-        ),
-        (Err(e), _) => style::line(&format!(
-            "kelve couldn't keep whether it starts your agent for comparisons: {e}. Run `kelve setup` again."
-        )),
-    }
-    // The rule an older kelve added so Claude Code could start its check
-    // runs: kelve starts them itself now, so it comes out.
-    match kelve_server::hooks::take_out_runs_rule(&claude) {
-        Ok(Some(said)) => style::line(&format!("✓ {said}")),
-        Ok(None) => {}
-        Err(e) => style::line(&e),
-    }
-
     // kelve's settings say so too.
-    crate::hook::hook_changed().await;
+    hook_changed().await;
 
-    // kelve opens at home, which asks for a key for its model until it has
-    // one.
+    // kelve opens at home.
     let opened = open_now().await;
     let shown = if opened {
         "It’s open in your browser"
     } else {
         "Run `kelve open` to see it"
     };
-    style::line(&format!(
-        "kelve is set up. {shown}. Give it a key for its model in Settings; then, when {} next hands work over, what it decided shows on home.",
-        chosen.shown
-    ));
+    style::line(&format!("kelve is set up. {shown}."));
     if fresh {
         style::line(&format!(
             "Start {} again, so it has kelve’s tools.",
             chosen.shown
         ));
+    }
+    Ok(())
+}
+
+/// Takes kelve's MCP server out of an agent, as `connect` put it in, with
+/// the agent's own command: what was done, in a sentence, when there was
+/// anything to do; or the line to run instead.
+fn disconnect(c: Connectable, home: &Path) -> Result<Option<String>, String> {
+    let quietly = |cmd: &mut Command| cmd.output().ok().filter(|o| o.status.success()).is_some();
+    let out = |done: bool, line: &str| {
+        if done {
+            Ok(Some(format!("Took kelve's MCP server out of {}.", c.shown)))
+        } else {
+            Err(line.to_string())
+        }
+    };
+    match c.agent {
+        Agent::Cursor => {
+            let path = home.join(".cursor/mcp.json");
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                return Ok(None);
+            };
+            let line = "take kelve out of mcpServers in ~/.cursor/mcp.json";
+            let mut json: serde_json::Value =
+                serde_json::from_str(&text).map_err(|_| line.to_string())?;
+            let Some(servers) = json["mcpServers"].as_object_mut() else {
+                return Ok(None);
+            };
+            if servers.remove("kelve").is_none() {
+                return Ok(None);
+            }
+            let written = std::fs::write(
+                &path,
+                serde_json::to_string_pretty(&json).unwrap_or_default(),
+            );
+            out(written.is_ok(), line)
+        }
+        _ if !on_path(c.command) => Ok(None),
+        Agent::Claude => {
+            if !quietly(Command::new("claude").args(["mcp", "get", "kelve"])) {
+                return Ok(None);
+            }
+            out(
+                quietly(Command::new("claude").args(["mcp", "remove", "kelve", "-s", "user"])),
+                "claude mcp remove kelve -s user",
+            )
+        }
+        Agent::Codex => {
+            if !quietly(Command::new("codex").args(["mcp", "get", "kelve"])) {
+                return Ok(None);
+            }
+            out(
+                quietly(Command::new("codex").args(["mcp", "remove", "kelve"])),
+                "codex mcp remove kelve",
+            )
+        }
+        Agent::Gemini => {
+            let listed = Command::new("gemini").args(["mcp", "list"]).output().ok();
+            if !listed.is_some_and(|o| String::from_utf8_lossy(&o.stdout).contains("kelve")) {
+                return Ok(None);
+            }
+            out(
+                quietly(Command::new("gemini").args(["mcp", "remove", "--scope", "user", "kelve"])),
+                "gemini mcp remove --scope user kelve",
+            )
+        }
+        _ => Ok(None),
+    }
+}
+
+/// `kelve setup --undo`: takes out everything setup put in, leaving the
+/// rest as it was: kelve's MCP server from each agent it connects, kelve's
+/// hook from every agent's settings, and the reasoning summaries kelve
+/// turned on in Claude Code.
+pub async fn undo() -> anyhow::Result<()> {
+    let (home, claude) = homes()?;
+    style::head("setup --undo");
+    let mut did = false;
+    for c in CONNECTABLE {
+        match disconnect(c, &home) {
+            Ok(Some(said)) => {
+                style::line(&format!("✓ {said}"));
+                did = true;
+            }
+            Ok(None) => {}
+            Err(line) => style::line(&format!(
+                "kelve couldn't take its MCP server out of {} itself. Run this where you use it: {line}",
+                c.shown
+            )),
+        }
+    }
+    for agent in Agent::ALL {
+        if kelve_server::hooks::installed(agent, &home, &claude) {
+            match kelve_server::hooks::set(agent, false, &home, &claude) {
+                Ok(said) => {
+                    style::line(&format!("✓ {said}"));
+                    did = true;
+                }
+                Err(e) => style::line(&e),
+            }
+        }
+    }
+    // Claude Code's reasoning summaries, when kelve set them: a value the
+    // person had stays.
+    let data = kelve_server::config::data_dir();
+    match kelve_server::hooks::stop_asking_for_summaries(&claude, &data) {
+        Ok(Some(said)) => {
+            style::line(&format!("✓ {said}"));
+            did = true;
+        }
+        Ok(None) => {}
+        Err(e) => style::line(&e),
+    }
+    if did {
+        hook_changed().await;
+    } else {
+        style::line("kelve wasn't in any agent's settings.");
     }
     Ok(())
 }

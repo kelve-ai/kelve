@@ -1,6 +1,5 @@
-// kelve's own model, as the example shows it with no server: a key kept and
-// a week's use; no key, with jobs waiting for one; and today's limit
-// reached. Chosen by `?as=` in the example's address.
+// kelve's own model, as the example shows it with no server: a key kept, or
+// none. Chosen by `?as=` in the example's address.
 
 import type { ModelView } from '../api/types'
 
@@ -32,26 +31,7 @@ export function exampleModel(as: string | null): ModelView {
     model: 'claude-opus-5-5',
     models: ANTHROPIC,
     key: 'sk-ant-api03-••••••••',
-    ready: true,
-    today: { tokensIn: 184_200, tokensOut: 12_400 },
-    week: { tokensIn: 920_500, tokensOut: 61_300 },
-    dailyLimit: 2_000_000,
-    dailyLimits: [500_000, 2_000_000, 10_000_000],
-    overLimit: false,
-    waiting: 0,
-    said: null,
   }
-  if (as === 'no-key') {
-    return { ...base, key: null, ready: false, today: { tokensIn: 0, tokensOut: 0 }, week: { tokensIn: 0, tokensOut: 0 }, waiting: 2, said: '2 of kelve’s jobs are waiting for a key. Add one, and kelve’s model does them.' }
-  }
-  if (as === 'over') {
-    return {
-      ...base,
-      today: { tokensIn: 1_910_000, tokensOut: 96_400 },
-      overLimit: true,
-      waiting: 3,
-      said: 'Today’s limit for kelve’s model is reached, so its jobs wait until tomorrow. Raise the daily limit to carry on now.',
-    }
-  }
+  if (as === 'no-key') return { ...base, key: null }
   return base
 }

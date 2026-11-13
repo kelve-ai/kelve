@@ -3,7 +3,7 @@
 // fails, so a change that puts something heavy, an editor or a grammar, say,
 // in front of every page is caught in CI (`bun run size`, after `bun run build`).
 // What a page uses is fetched as it's used, with `lazy()` and `import()`
-// (comparing, the example).
+// (the example, the states gallery).
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,9 +1,8 @@
-//! Taking secrets and other people's details out of text, and deciding
-//! whether a search query may leave the computer.
+//! Taking secrets and other people's details out of text.
 //!
 //! `redact` runs at every door: in the command line before a hook sends
-//! anything, on the server before anything is stored, and again before
-//! anything goes to a model. Each secret becomes `[secret]`, and nothing of
+//! anything, on the server before anything is stored, and as an agent's
+//! transcript is read. Each secret becomes `[secret]`, and nothing of
 //! it is kept, not even a hash. The rules lean towards catching a secret
 //! over keeping a line intact, but ordinary code and prose come through
 //! unchanged: `let token = parse(input);` and `max_tokens: 4096` are not
@@ -242,66 +241,6 @@ pub fn redact(text: &str) -> String {
     out
 }
 
-/// Text with every secret it holds masked by `*`, one for each character,
-/// so every line keeps its number and everything else its place: what a
-/// file's marks are worked out on. What `redact` would keep of a find (the
-/// name before an `=`, the `@` after a password) stays; line breaks inside
-/// a secret stay too.
-pub fn mask(text: &str) -> String {
-    let (set, regexes) = &*COMPILED;
-    let hits = set.matches(text);
-    if !hits.matched_any() {
-        return text.to_string();
-    }
-    let mut out = text.to_string();
-    for i in hits.iter() {
-        let (rule, regex) = (&RULES[i], &regexes[i]);
-        let keeps_first = rule.replace.contains("${1}");
-        let tail = rule.replace.split(SECRET).nth(1).filter(|t| !t.is_empty());
-        let mut hidden: Vec<(usize, usize)> = Vec::new();
-        for caps in regex.captures_iter(&out) {
-            let Some(whole) = caps.get(0) else { continue };
-            if let Some(test) = rule.test {
-                let value = caps.name("value").map_or(whole.as_str(), |m| m.as_str());
-                let after = out.get(whole.end()..).and_then(|rest| rest.chars().next());
-                if !test(value, after) {
-                    continue;
-                }
-            }
-            let mut start = whole.start();
-            let mut end = whole.end();
-            if keeps_first && let Some(first) = caps.get(1) {
-                start = start.max(first.end());
-            }
-            if let Some(tail) = tail
-                && whole.as_str().ends_with(tail)
-            {
-                end -= tail.len();
-            }
-            if start < end {
-                hidden.push((start, end));
-            }
-        }
-        if hidden.is_empty() {
-            continue;
-        }
-        let mut next = String::with_capacity(out.len());
-        let mut at = 0;
-        for (start, end) in hidden {
-            next.push_str(&out[at..start]);
-            next.extend(
-                out[start..end]
-                    .chars()
-                    .map(|c| if matches!(c, '\n' | '\r') { c } else { '*' }),
-            );
-            at = end;
-        }
-        next.push_str(&out[at..]);
-        out = next;
-    }
-    out
-}
-
 /// A JSON value with its secrets taken out: every string redacted, and
 /// whatever sits under a name that sounds secret (`password`, `apiKey`,
 /// `Authorization`, `credentials`) replaced whole. Counts such as
@@ -480,41 +419,6 @@ mod tests {
 
     fn kept(text: &str) {
         assert_eq!(redact(text), text);
-    }
-
-    /// Masked text has the same characters, lines and places, and none of
-    /// what `redact` takes out.
-    fn masked(text: &str, secret: &str) -> String {
-        let out = mask(text);
-        assert_eq!(out.chars().count(), text.chars().count(), "{out:?}");
-        assert_eq!(out.lines().count(), text.lines().count(), "{out:?}");
-        assert!(!out.contains(secret), "kept {secret:?} in {out:?}");
-        out
-    }
-
-    #[test]
-    fn masking_keeps_every_place() {
-        let out = masked(
-            "let a = 1;\nconst KEY = \"sk-ant-api03-AbCdEf0123456789_AbCdEf0123456789-xyz\";\nlet b = 2;",
-            "sk-ant-api03-AbCdEf0123456789",
-        );
-        assert!(out.starts_with("let a = 1;\n"), "{out:?}");
-        assert!(out.ends_with("\nlet b = 2;"), "{out:?}");
-        // What redact keeps of a find stays: the name, and the @ after a password.
-        let out = masked("password = hunter2-Secret!", "hunter2");
-        assert!(out.starts_with("password = "), "{out:?}");
-        let out = masked("postgres://kelve:s3cret-pass@localhost/db", "s3cret");
-        assert!(out.contains("@localhost/db"), "{out:?}");
-        // A private key keeps its lines, each masked.
-        let key = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\nAAAAMwAAAAtzc2gtZW\n-----END OPENSSH PRIVATE KEY-----";
-        let out = masked(
-            &format!("a\n{key}\nb"),
-            "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ",
-        );
-        assert_eq!(out.lines().count(), 6);
-        // Ordinary code passes through untouched.
-        let code = "let token = parse(input);\nmax_tokens: 4096";
-        assert_eq!(mask(code), code);
     }
 
     #[test]
@@ -734,7 +638,7 @@ mod tests {
             ),
             ("Cookie: session=0123456789abcdef", "0123456789abcdef"),
         ] {
-            assert!(!mask(text).contains(gone), "{text} → {}", mask(text));
+            assert!(!redact(text).contains(gone), "{text} → {}", redact(text));
         }
     }
 

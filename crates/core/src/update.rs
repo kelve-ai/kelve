@@ -164,20 +164,6 @@ pub fn download(os: &str, arch: &str) -> Option<&'static str> {
     })
 }
 
-/// The line the person's agent is told, once for each version, when a
-/// newer kelve is out.
-pub fn agent_line(newest: &str, have: &str, line: &str) -> String {
-    let line = line.trim().trim_end_matches('.');
-    let said = if line.is_empty() {
-        String::new()
-    } else {
-        format!(": {line}")
-    };
-    format!(
-        "kelve {newest} is out (you have {have}){said}. Ask the person whether to update kelve; if they say yes, call kelve's update tool."
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,17 +261,5 @@ mod tests {
             Some("kelve-windows-x86_64.zip")
         );
         assert_eq!(download("freebsd", "x86_64"), None);
-    }
-
-    #[test]
-    fn the_agent_is_told_what_is_out_and_to_ask_first() {
-        assert_eq!(
-            agent_line("0.3.0", "0.2.1", "Updates come through your agent."),
-            "kelve 0.3.0 is out (you have 0.2.1): Updates come through your agent. Ask the person whether to update kelve; if they say yes, call kelve's update tool."
-        );
-        assert!(
-            agent_line("0.3.0", "0.2.1", "")
-                .starts_with("kelve 0.3.0 is out (you have 0.2.1). Ask")
-        );
     }
 }

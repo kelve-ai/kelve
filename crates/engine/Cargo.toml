@@ -1,6 +1,6 @@
 [package]
 name = "kelve-engine"
-description = "kelve's engine: reading changes from git's own files, and files with their secrets masked, without running anything."
+description = "kelve's engine: reading the person's agent's own transcript of a session, with its secrets stripped, without running anything."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,17 +9,7 @@ repository.workspace = true
 
 [dependencies]
 kelve-core = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
-thiserror = { workspace = true }
-similar = { workspace = true }
-# Walking a folder as git would: .gitignore and the like.
-ignore = "0.4.33"
-# Reading git itself, never running it: pure Rust, read-only use.
-gix = { version = "0.90", default-features = false, features = ["revision", "sha1"] }
-# Copy-on-write clones for a check's runs (APFS clonefile, reflinks on Linux):
-# the system calls need unsafe code, which kelve forbids in its own.
-reflink-copy = "0.1.32"
 
 [dev-dependencies]
 uuid = { workspace = true }

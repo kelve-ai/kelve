@@ -2,18 +2,6 @@
 import type { ConnectedAgent } from "./ConnectedAgent";
 
 /**
- * Settings for the agents connected, and for comparing.
+ * Settings for the agents connected.
  */
-export type AgentSettings = { connected: Array<ConnectedAgent>, 
-/**
- * The agent kelve starts for a comparison's runs, each inside its own
- * sandbox, as people name it ("Claude Code"): the person said yes at
- * setup, or turned it on here. None when they haven't, or turned it
- * off: then comparisons don't run.
- */
-checkRuns: string | null, 
-/**
- * Why kelve can't start that agent's runs where it runs, when it
- * can't: its sandbox doesn't run on this system.
- */
-checkRunsCant: string | null, };
+export type AgentSettings = { connected: Array<ConnectedAgent>, };

@@ -3,16 +3,14 @@
 //! and keeps its version and the first line of its notes. The request is a
 //! plain GET, with nothing about the person or their work: whoever serves
 //! it sees only an address and kelve's version. `KELVE_UPDATES=off` stops
-//! it. Settings show what it found, `kelve update` installs it, and the
-//! person's agent is told of it once for each version, to ask them.
+//! it. Settings show what it found, and `kelve update` installs it.
 
 use std::time::Duration;
 
 use axum::Json;
 use axum::extract::State;
-use kelve_core::update::{agent_line, is_newer, notes_line};
+use kelve_core::update::{is_newer, notes_line};
 use kelve_core::views::{NewerKelve, ServerEvent, UpdateView};
-use serde::Serialize;
 use serde_json::Value;
 
 use crate::auth::{Agent, Me};
@@ -221,18 +219,6 @@ pub async fn view(app: &Shared) -> ApiResult<UpdateView> {
     })
 }
 
-/// The line the agent is told of a newer kelve: once for each version, and
-/// never again after, even once kelve restarts.
-pub async fn tell(app: &Shared) -> ApiResult<Option<String>> {
-    let Some(newer) = view(app).await?.newer else {
-        return Ok(None);
-    };
-    let mut conn = app.db.acquire().await?;
-    Ok(kelve_store::updates::tell(&mut conn, &newer.version)
-        .await?
-        .then(|| agent_line(&newer.version, VERSION, &newer.line)))
-}
-
 /// What settings show.
 pub async fn for_me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<UpdateView>> {
     Ok(Json(view(&app).await?))
@@ -241,20 +227,6 @@ pub async fn for_me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Update
 /// What `kelve update` and `kelve status` ask of the kelve running.
 pub async fn for_agent(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<UpdateView>> {
     Ok(Json(view(&app).await?))
-}
-
-#[derive(Debug, Serialize)]
-pub struct Told {
-    /// The line for the agent, the first time it's asked for a version.
-    pub line: Option<String>,
-}
-
-/// The line for the agent, once: what kelve's hook and its tools add to
-/// what they say.
-pub async fn tell_agent(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Told>> {
-    Ok(Json(Told {
-        line: tell(&app).await?,
-    }))
 }
 
 #[cfg(test)]

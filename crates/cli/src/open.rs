@@ -1,11 +1,11 @@
 //! `kelve open` asks kelve to open itself, starting it in the background
 //! first when it isn't running, and kelve opens the browser on it, signed
-//! in, with a one-time link. `kelve serve` runs kelve
-//! in this terminal instead; `kelve stop` stops it, wherever it runs.
-//! There's no account: the person at this computer signs in. The secret
-//! lets the command line ask for a link, never have one.
+//! in, with a one-time link. `kelve serve` runs kelve in this terminal
+//! instead; `kelve stop` stops it, wherever it runs. There's no account:
+//! the person at this computer signs in, in their browser. The secret lets
+//! the command line ask for a link, never have one, and the link is never
+//! shown in a terminal.
 
-use std::io::IsTerminal;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -17,13 +17,12 @@ use crate::style;
 /// How long kelve has to start before `kelve open` gives up on it.
 const STARTING: Duration = Duration::from_secs(30);
 
-/// Opens a link in the browser. Whether it could. `KELVE_NO_BROWSER`
-/// stops it, for a machine with no browser to open, and for tests.
+/// Opens a link in the browser. Whether it could. `KELVE_BROWSER` names a
+/// command to open it with instead, for the tests and the sandbox.
 pub fn open_browser(url: &str) -> bool {
-    if std::env::var_os("KELVE_NO_BROWSER").is_some() {
-        return false;
-    }
-    let opened = if cfg!(target_os = "macos") {
+    let opened = if let Some(browser) = std::env::var_os("KELVE_BROWSER") {
+        std::process::Command::new(browser).arg(url).status()
+    } else if cfg!(target_os = "macos") {
         std::process::Command::new("open").arg(url).status()
     } else if cfg!(windows) {
         std::process::Command::new("cmd")
@@ -35,34 +34,32 @@ pub fn open_browser(url: &str) -> bool {
     opened.is_ok_and(|s| s.success())
 }
 
-/// Runs kelve. From a terminal, it opens itself in the browser. Started in
-/// the background by `kelve open`, it opens each link it's asked for, but
-/// not its first: the `kelve open` that started it asks for its own. Every
-/// link goes to the person at this computer, never to whoever asked.
+/// Runs kelve, and opens each sign-in link it makes in the person's
+/// browser: but, started in the background by `kelve open`, not its first,
+/// since the `kelve open` that started it asks for its own. Every link goes
+/// to the person at this computer, in their browser, never to whoever
+/// asked.
 pub async fn serve(background: bool) -> anyhow::Result<()> {
     style::head("serve");
     let config = kelve_server::Config::from_env()?;
     let url = config.url.clone();
-    let terminal = std::io::stdin().is_terminal();
     let first = AtomicBool::new(true);
     kelve_server::serve(config, move |link: &str| {
         let is_first = first.swap(false, Ordering::SeqCst);
-        let opened = (terminal || (background && !is_first)) && open_browser(link);
+        let asked = !(background && is_first);
+        let opened = asked && open_browser(link);
         anstream::eprintln!();
         if is_first {
             style::note(&format!("kelve is running at {url}."), "");
         } else {
-            style::note("`kelve open` asked for a new link.", "");
+            style::note("`kelve open` asked for kelve.", "");
         }
         if opened {
-            style::quiet(
-                "Opened it in your browser. If it didn't open, this link works once, within a minute:",
-            );
-        } else {
-            style::quiet("This link opens it, once, within a minute:");
+            style::quiet("Opened it in your browser, signed in.");
+        } else if asked {
+            style::quiet("kelve couldn't open your browser. Open one, then run `kelve open`.");
         }
-        style::link(link);
-        style::quiet("For a new link, run `kelve open`. Stop kelve with Ctrl+C, or `kelve stop`.");
+        style::quiet("Stop kelve with Ctrl+C, or `kelve stop`.");
         anstream::eprintln!();
         opened
     })
@@ -159,20 +156,9 @@ pub async fn open() -> anyhow::Result<()> {
     if opened {
         style::line("kelve opened in your browser, signed in.");
     } else {
-        style::line(
-            "kelve couldn't open a browser. Run `kelve serve` in a terminal instead: it shows a link there.",
-        );
+        style::line("kelve couldn't open your browser. Open one, then run `kelve open` again.");
     }
     Ok(())
-}
-
-/// `kelve open <path>` and `kelve diff`, which opened a folder, a file or
-/// a change before kelve showed only work handed over: refused, with what
-/// to do instead.
-pub fn only_handed_over() -> anyhow::Result<()> {
-    anyhow::bail!(
-        "kelve doesn't open folders, files or changes any more: it shows the work your agent hands over, for its debrief. Run `kelve open` for kelve itself."
-    )
 }
 
 /// `kelve stop`: stops kelve, wherever it was started.
@@ -200,15 +186,6 @@ pub async fn stop() -> anyhow::Result<()> {
     )
 }
 
-/// What handing work over came to, for the agent: "You've handed Retries
-/// over in kelve."
-pub(crate) fn opened_line(o: &serde_json::Value) -> String {
-    format!(
-        "You've handed {} over in kelve.",
-        o["title"].as_str().unwrap_or("your work")
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,17 +209,5 @@ mod tests {
         // Nowhere: none.
         assert_eq!(installed(&me, std::iter::empty()), None);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn the_agent_is_told_what_it_handed_over() {
-        assert_eq!(
-            opened_line(&serde_json::json!({ "title": "Retries" })),
-            "You've handed Retries over in kelve."
-        );
-        assert_eq!(
-            opened_line(&serde_json::json!({})),
-            "You've handed your work over in kelve."
-        );
     }
 }

@@ -1,7 +1,7 @@
 //! Reading the person's agent's own transcript of a session, loosely: the
 //! person's messages, the agent's words between tool calls, its reasoning
 //! summaries where a thinking block has text, and each tool call with how
-//! it ended (`core::trace::Event`). Claude Code's JSONL, then Codex's
+//! it ended (`core::session::Event`). Claude Code's JSONL, then Codex's
 //! rollout files. Each agent calls its format internal, so a line in a
 //! shape kelve doesn't know is skipped, never an error; a file that can't
 //! be read is nothing. Secrets are stripped as each text is read, and long
@@ -13,8 +13,8 @@ use std::path::Path;
 
 use kelve_core::hook::Agent;
 use kelve_core::redact::{redact, redact_value};
+use kelve_core::session::{Ended, Event, Kind, Subagent, error_lines, said};
 use kelve_core::text::clip;
-use kelve_core::trace::{Ended, Event, Kind, Subagent, error_lines, said};
 use serde_json::Value;
 
 /// The most of any one text read, in characters: more than a reduced

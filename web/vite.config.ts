@@ -9,7 +9,7 @@ import { defineConfig, type Plugin } from 'vite'
 // all come here.
 // `bun dev/kelve.ts up` starts both, and says where; its kelve is on 4698.
 const server = process.env.KELVE_SERVER ?? 'http://127.0.0.1:4698'
-const toServer = ['/api', '/mcp', '/signin', '/healthz']
+const toServer = ['/api', '/signin', '/healthz']
 
 /** kelve's license, and the licenses of the code it includes, go wherever the app goes. */
 function licenses(): Plugin {
@@ -28,8 +28,6 @@ function licenses(): Plugin {
 export default defineConfig({
   plugins: [react(), licenses()],
   server: {
-    // The characters' parts are core's own file, read where it is.
-    fs: { allow: [import.meta.dirname, resolve(import.meta.dirname, '../crates/core/src/character')] },
     port: Number(process.env.KELVE_WEB_PORT ?? 4699),
     strictPort: true,
     proxy: Object.fromEntries(toServer.map(path => [path, { target: server }])),

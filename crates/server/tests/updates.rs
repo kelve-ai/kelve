@@ -43,7 +43,7 @@ fn newer() -> String {
 }
 
 #[tokio::test]
-async fn a_newer_kelve_is_heard_of_kept_shown_and_told_once() {
+async fn a_newer_kelve_is_heard_of_kept_and_shown() {
     let version = newer();
     let (url, asked) = releases(json!({
         "tag_name": format!("v{version}"),
@@ -53,11 +53,6 @@ async fn a_newer_kelve_is_heard_of_kept_shown_and_told_once() {
     .await;
     let app = common::kelve().await;
     assert!(updates::view(&app).await.unwrap().newer.is_none());
-    assert_eq!(
-        updates::tell(&app).await.unwrap(),
-        None,
-        "nothing heard yet"
-    );
 
     // The background check is off in tests; this asks as it would.
     let mut config = app.config.clone();
@@ -74,20 +69,18 @@ async fn a_newer_kelve_is_heard_of_kept_shown_and_told_once() {
     assert_eq!(newer.version, version);
     assert_eq!(newer.line, "Updates come through your agent.");
 
-    let line = updates::tell(&app).await.unwrap().expect("told once");
-    assert_eq!(
-        line,
-        format!(
-            "kelve {version} is out (you have {VERSION}): Updates come through your agent. Ask the person whether to update kelve; if they say yes, call kelve's update tool."
-        )
-    );
-    assert_eq!(updates::tell(&app).await.unwrap(), None, "and only once");
-
-    // Restarted, on the same store: still not told again.
+    // Restarted, on the same store: still known.
     let again = kelve_server::state::App::new(app.config.clone(), app.db.clone())
         .await
         .unwrap();
-    assert_eq!(updates::tell(&again).await.unwrap(), None);
+    assert_eq!(
+        updates::view(&again)
+            .await
+            .unwrap()
+            .newer
+            .map(|n| n.version),
+        Some(version)
+    );
 }
 
 #[tokio::test]
@@ -101,7 +94,6 @@ async fn a_release_no_newer_shows_nothing() {
         .unwrap();
     updates::check(&app).await;
     assert!(updates::view(&app).await.unwrap().newer.is_none());
-    assert_eq!(updates::tell(&app).await.unwrap(), None);
 }
 
 #[tokio::test]

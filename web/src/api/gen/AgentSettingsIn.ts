@@ -5,10 +5,6 @@
  */
 export type AgentSettingsIn = { 
 /**
- * Let kelve start the person's agent for comparisons' runs, or stop it.
- */
-checkRuns?: boolean, 
-/**
  * Take kelve's hook out of this agent's settings, by kelve's name for it.
  */
 disconnect?: string, };

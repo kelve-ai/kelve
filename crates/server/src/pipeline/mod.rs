@@ -1,9 +1,7 @@
 //! kelve's background work, as jobs in the local store (`store::jobs`):
-//! the agent loop's debriefs, research, explanations and learning, skill
-//! checks, and keeping the store tidy (docs/architecture.md).
-//! Where the work needs a model, it asks the person's agent (`agent`) and
-//! stops; the agent's answer runs it again. Two workers share the jobs; a
-//! job that fails is tried again later, with a growing wait.
+//! keeping the store tidy, hourly (docs/architecture.md). Two workers
+//! share the jobs; a job that fails is tried again later, with a growing
+//! wait.
 
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
@@ -11,12 +9,12 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use futures::FutureExt;
 use kelve_store::jobs;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::state::Shared;
 
-/// The hourly tidy: old sign-in links, jobs that gave up, and the agent's
-/// answers once they're taken up.
+/// The hourly tidy: old sign-in links, jobs that gave up, what was kept for
+/// an agent, and the session log past a month.
 pub const SWEEP: &str = "sweep";
 
 const WORKERS: usize = 2;
@@ -71,23 +69,8 @@ async fn schedule(app: &Shared) {
     if let Err(e) = jobs::release_all(&mut conn).await {
         tracing::warn!(error = %e, "couldn't let go of the jobs kelve was running when it stopped");
     }
-    for (kind, at) in [(SWEEP, now)] {
-        if let Err(e) = jobs::add_once(&mut conn, kind, kind, &json!({}), at).await {
-            tracing::warn!(error = %e, job = kind, "couldn't schedule a job");
-        }
-    }
-    // What checks hold back from the agent, looked at again now and then.
-    let held = format!("{}:held", crate::v2jobs::CHECK);
-    if let Err(e) = jobs::add_once(
-        &mut conn,
-        crate::v2jobs::CHECK,
-        &held,
-        &json!({ "held": true }),
-        now,
-    )
-    .await
-    {
-        tracing::warn!(error = %e, job = %held, "couldn't schedule a job");
+    if let Err(e) = jobs::add_once(&mut conn, SWEEP, SWEEP, &json!({}), now).await {
+        tracing::warn!(error = %e, job = SWEEP, "couldn't schedule a job");
     }
 }
 
@@ -113,16 +96,6 @@ pub async fn run_once(app: &Shared) -> Result<Option<String>> {
     let job = {
         let mut conn = app.db.acquire().await?;
         jobs::claim(&mut conn).await?
-    };
-    run_claimed(app, job).await
-}
-
-/// Runs the job with this key, if it's due and no one has it: the work an
-/// agent's answer was for, and nothing else that's due.
-pub async fn run_key(app: &Shared, key: &str) -> Result<Option<String>> {
-    let job = {
-        let mut conn = app.db.acquire().await?;
-        jobs::claim_key(&mut conn, key).await?
     };
     run_claimed(app, job).await
 }
@@ -194,20 +167,6 @@ async fn run(app: &Shared, job: jobs::Job) {
 async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
     match job.kind.as_str() {
         SWEEP => sweep(app).await,
-        crate::v2jobs::DEBRIEF => crate::work::job(app, &job.payload).await,
-        // Work an older kelve kept for skills, their checks, research,
-        // explanations and your agent's look: kelve does none of it now,
-        // and lets it go.
-        crate::v2jobs::RESEARCH
-        | crate::v2jobs::EXPLAIN
-        | crate::v2jobs::LEARN
-        | crate::v2jobs::CHECK
-        | crate::v2jobs::DRAW
-        | crate::v2jobs::QUESTION => Ok(Then::Done),
-        crate::v2jobs::DECISIONS => crate::decisions::job(app, &job.payload).await,
-        crate::v2jobs::EXPAND => crate::expand::job(app, &job.payload).await,
-        crate::v2jobs::ANSWERS => crate::answers::job(app).await,
-        crate::v2jobs::COMPARE => crate::compare::job(app, &job.payload).await,
         other => {
             tracing::warn!(job = other, "a job of a kind kelve doesn't know; dropped");
             Ok(Then::Done)
@@ -215,39 +174,11 @@ async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
     }
 }
 
-/// Adds a job and wakes a worker.
-pub async fn add(
-    app: &Shared,
-    kind: &str,
-    key: Option<&str>,
-    payload: Value,
-    at: DateTime<Utc>,
-) -> Result<()> {
-    let mut conn = app.db.acquire().await?;
-    jobs::add(&mut conn, kind, key, &payload, at).await?;
-    app.wake.notify_one();
-    Ok(())
-}
-
 async fn sweep(app: &Shared) -> Result<Then> {
     let mut conn = app.db.acquire().await?;
     kelve_store::auth::sweep(&mut conn).await?;
     kelve_store::jobs::sweep(&mut conn).await?;
-    kelve_store::asks::sweep(&mut conn).await?;
     kelve_store::moments::sweep(&mut conn).await?;
     kelve_store::session_log::sweep(&mut conn).await?;
-    // What the person said to their agent is kept a week; what the agent
-    // handed over a month, unless a log or a past task is of it, and then
-    // only the handover's row and its files' names.
-    const DAY: i64 = 24 * 60 * 60 * 1000;
-    kelve_store::handovers::sweep_messages(&mut conn, kelve_store::now() - 7 * DAY).await?;
-    kelve_store::handovers::sweep(&mut conn, kelve_store::now() - 30 * DAY).await?;
-    kelve_store::handovers::sweep_texts(&mut conn, kelve_store::now() - 30 * DAY).await?;
-    drop(conn);
-    // The person's answers on decision logs, passed on to be written down
-    // as rules: any left when kelve stopped, or kept with no key.
-    if let Err(e) = crate::answers::expand_waiting(app).await {
-        tracing::warn!(error = ?e, "passing the person's answers on");
-    }
     Ok(Then::Again(Utc::now() + chrono::Duration::hours(1)))
 }

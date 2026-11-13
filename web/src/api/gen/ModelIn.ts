@@ -5,4 +5,4 @@ import type { ModelProvider } from "./ModelProvider";
  * A change to kelve's model: only what's given changes. A key of `""`
  * forgets the one kept for the provider.
  */
-export type ModelIn = { provider?: ModelProvider, model?: string, key?: string, dailyLimit?: number, };
+export type ModelIn = { provider?: ModelProvider, model?: string, key?: string, };

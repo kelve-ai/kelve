@@ -1,16 +1,16 @@
-// Settings' sections (board Settings): kelve's model; the agents connected,
-// and kelve starting yours for comparisons; reading; privacy; and about. A
-// row for each choice, its line under it, the choice on the right.
+// Settings' sections (board Settings): kelve's model; the agents
+// connected; appearance; privacy; and about. A row for each choice, its
+// line under it, the choice on the right.
 
 import { type ReactNode, useEffect, useState } from 'react'
 import { changed, del, post } from '../../api/client'
-import type { AgentSettings, AgentSettingsIn, Highlighting, ModelChecked, ModelIn, ModelProvider, ModelView, Problem, Settings, SettingsIn, Size, UpdateView } from '../../api/types'
+import type { AgentSettings, AgentSettingsIn, ModelChecked, ModelIn, ModelProvider, ModelView, Problem, UpdateView } from '../../api/types'
 import { exampleSettings } from '../../example/agent'
 import { exampleModel, MODELS } from '../../example/model'
 import { KeyField } from '../../ui/KeyField'
 import type { Section } from '../../routes'
 import { getTheme, onTheme, setTheme, type Theme } from '../../theme'
-import { Btn, CopyLine, Segmented, Toggle, useToast } from '../../ui/kit'
+import { Btn, CopyLine, Segmented, useToast } from '../../ui/kit'
 import { useLoad } from '../../useLoad'
 import { roughly } from '../../words'
 import type { ServerEvent } from '../../api/types'
@@ -49,17 +49,7 @@ function useAgentSettings(example?: boolean) {
     setSaid(undefined)
     if (example) {
       // The example answers itself: choices show, and go nowhere.
-      const { checkRuns, ...rest } = change
-      setS((now) =>
-        now
-          ? {
-              ...now,
-              ...Object.fromEntries(Object.entries(rest).filter(([k]) => k !== 'disconnect')),
-              ...(checkRuns === undefined ? {} : { checkRuns: checkRuns ? 'Claude Code' : null }),
-              connected: now.connected.filter((a) => a.agent !== change.disconnect),
-            }
-          : now,
-      )
+      setS((now) => (now ? { connected: now.connected.filter((a) => a.agent !== change.disconnect) } : now))
       return true
     }
     try {
@@ -72,13 +62,6 @@ function useAgentSettings(example?: boolean) {
     }
   }
   return { s, set, said, error: loaded.error }
-}
-
-/** What kelve starting the person's agent for comparisons means, as it stands. */
-function startsWhat(s: AgentSettings): string {
-  if (!s.checkRuns) return 'Off, so comparisons don’t run. kelve never starts your agent for anything else.'
-  if (s.checkRunsCant) return s.checkRunsCant
-  return `kelve starts ${s.checkRuns} for each run of a comparison, inside its own sandbox, on your plan. Never for anything else.`
 }
 
 function AgentSection({ example }: { example?: boolean }) {
@@ -103,25 +86,13 @@ function AgentSection({ example }: { example?: boolean }) {
       <Opt stack title="Connect another agent" what="Run this in your terminal.">
         <CopyLine text="kelve setup" />
       </Opt>
-      <Opt title="Let kelve start your agent for comparisons" what={startsWhat(s)}>
-        <Toggle label="Let kelve start your agent for comparisons" on={!!s.checkRuns} onChange={(checkRuns) => void set({ checkRuns })} />
-      </Opt>
       {said && <p className="warn" role="alert">{said}</p>}
       {toast}
     </>
   )
 }
 
-/** Tokens, as people read them: "184,200", "2 million". */
-function tokens(n: number): string {
-  if (n >= 1_000_000 && n % 1_000_000 === 0) return `${n / 1_000_000} million`
-  return n.toLocaleString('en-GB')
-}
-
-/** A while's use, in a sentence's words. */
-const use = (u: { tokensIn: number; tokensOut: number }) => (u.tokensIn + u.tokensOut === 0 ? 'nothing' : `${tokens(u.tokensIn)} tokens in and ${tokens(u.tokensOut)} out`)
-
-/** kelve's own model: whose, which, the key, and what it costs. The key is written in the page, never shown again once kept. */
+/** kelve's own model: whose, which, and the key. The key is written in the page, never shown again once kept. */
 function ModelSection({ example }: { example?: boolean }) {
   const as = example ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('as') : null
   const loaded = useAgentLoad<ModelView>('/api/settings/model', example ? exampleModel(as) : undefined, ['settings'])
@@ -145,7 +116,7 @@ function ModelSection({ example }: { example?: boolean }) {
         const models = MODELS[provider]
         const switched = provider !== now.provider
         const kept = change.key === undefined ? (switched ? null : now.key) : change.key ? 'sk-ant-api03-••••••••' : null
-        return { ...now, provider, models, model: change.model ?? (switched ? models[0].value : now.model), key: kept, ready: !!kept, dailyLimit: change.dailyLimit ?? now.dailyLimit, said: kept ? null : now.said }
+        return { ...now, provider, models, model: change.model ?? (switched ? models[0].value : now.model), key: kept }
       })
       return true
     }
@@ -170,8 +141,7 @@ function ModelSection({ example }: { example?: boolean }) {
   const chosen = m.models.find((o) => o.value === m.model) ?? m.models[0]
   return (
     <>
-      <p className="lede">kelve reads what your agent did, finds what it decided, and writes your answers down as rules, with a model of its own, on your key. It’s given only what each job needs, with secrets taken out.</p>
-      {m.said && <p className="warn" role="alert">{m.said}</p>}
+      <p className="lede">kelve has a model of its own, on your key. It’s given only what each job needs, with secrets taken out.</p>
       <Opt stack title="Whose model">
         <Segmented<ModelProvider> label="Whose model" options={m.providers.map((p) => ({ value: p.value as ModelProvider, label: p.label }))} value={m.provider} onChange={(provider) => void set({ provider })} />
       </Opt>
@@ -201,87 +171,23 @@ function ModelSection({ example }: { example?: boolean }) {
           </form>
         </Opt>
       )}
-      <Opt title="What it’s used" what={`Today, ${use(m.today)}. This week, ${use(m.week)}.`} />
-      <Opt stack title="A day’s use, at most" what="Past it, kelve’s model waits until the next day.">
-        <Segmented label="A day’s use, at most" options={m.dailyLimits.map((n) => ({ value: String(n), label: tokens(n) }))} value={String(m.dailyLimit)} onChange={(n) => void set({ dailyLimit: Number(n) })} />
-      </Opt>
       {said && <p className="warn" role="alert">{said}</p>}
     </>
   )
 }
 
-/** The person's settings as kelve keeps them, and a way to change them. */
-function useSettings(example?: boolean) {
-  const loaded = useLoad<Settings>(example ? null : '/api/settings', ['settings'])
-  const [s, setS] = useState<Partial<Settings>>(example ? { textSize: 'medium', codeSize: 'medium', highlighting: 'quiet' } : {})
-  const [said, setSaid] = useState<string>()
-  useEffect(() => {
-    if (loaded.data) setS(loaded.data)
-  }, [loaded.data])
-  const set = async (change: SettingsIn) => {
-    setSaid(undefined)
-    if (example) {
-      setS((now) => ({ ...now, ...change }))
-      return
-    }
-    try {
-      setS(await post<Settings>('/api/settings', change))
-      changed('settings')
-    } catch (e) {
-      setSaid((e as Error).message)
-    }
-  }
-  return { s, set, said }
-}
-
-const SIZES: Array<{ value: Size; label: string }> = [
-  { value: 'small', label: 'Small' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
-]
-
-/** A few lines of code and a sentence, drawn as the choices below draw them. */
-function Preview() {
-  return (
-    <div className="spv" aria-label="How it looks">
-      <pre className="spv-code">
-        <code>
-          <span className="c-com">{'// Wait longer after each failed try.'}</span>{'\n'}
-          <span className="c-kw">fn</span> <span className="c-def">backoff</span>(attempt: <span className="c-ty">u32</span>) -&gt; <span className="c-ty">Duration</span> {'{'}{'\n'}
-          {'    '}<span className="c-kw">let</span> ms = <span className="c-num">250</span> * <span className="c-num">2u64</span>.<span className="c-call">pow</span>(attempt);{'\n'}
-          {'    '}log::<span className="c-call">debug!</span>(<span className="c-str">"waiting {'{ms}'} ms"</span>);{'\n'}
-          {'    '}<span className="c-ty">Duration</span>::<span className="c-call">from_millis</span>(ms.<span className="c-call">min</span>(<span className="c-num">8_000</span>)){'\n'}
-          {'}'}
-        </code>
-      </pre>
-      <p>It waits longer after each failed try, so a busy server has room to recover.</p>
-    </div>
-  )
-}
-
-function ReadingSection({ example }: { example?: boolean }) {
-  const { s, set, said } = useSettings(example)
+/** How kelve looks in this browser: light, dark, or as the system has it. */
+function AppearanceSection() {
   const [theme, setShown] = useState<Theme>(getTheme)
   useEffect(() => onTheme(() => setShown(getTheme())), [])
   return (
-    <>
-      <Preview />
-      <Opt title="Theme">
-        <Segmented label="Theme" value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Your system’s' }]} />
-      </Opt>
-      <Opt title="Text size">
-        <Segmented label="Text size" value={s.textSize ?? 'medium'} onChange={(size) => void set({ textSize: size, codeSize: size })} options={SIZES} />
-      </Opt>
-      <Opt title="Code colours">
-        <Segmented<Highlighting> label="Code colours" value={s.highlighting ?? 'quiet'} onChange={(highlighting) => void set({ highlighting })} options={[{ value: 'full', label: 'Full' }, { value: 'quiet', label: 'Quiet' }, { value: 'none', label: 'None' }]} />
-      </Opt>
-      {said && <p className="warn" role="alert">{said}</p>}
-    </>
+    <Opt title="Theme">
+      <Segmented label="Theme" value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Your system’s' }]} />
+    </Opt>
   )
 }
 
 function PrivacySection({ example }: { example?: boolean }) {
-  const { said } = useSettings(example)
   const problems = useLoad<Problem[]>(example ? null : '/api/problems', ['settings'])
   const [report, setReport] = useState(false)
   const [sure, setSure] = useState(false)
@@ -299,7 +205,7 @@ function PrivacySection({ example }: { example?: boolean }) {
     <>
       <ul className="swho">
         <li><b>Your agent</b> gets your rules as it works.</li>
-        <li><b>Your model’s provider</b>, Anthropic or OpenAI, gets what each of kelve’s jobs needs from your agent’s work, with secrets taken out, on your key.</li>
+        <li><b>Your model’s provider</b>, Anthropic or OpenAI, gets what each of kelve’s jobs needs, with secrets taken out, on your key.</li>
         <li><b>No one else</b> gets anything. Your rules are never shared.</li>
       </ul>
       <p className="slinks">
@@ -323,7 +229,7 @@ function PrivacySection({ example }: { example?: boolean }) {
           </div>
         </Opt>
       )}
-      <Opt title="Delete everything" what={sure ? 'It can’t be undone.' : 'Everything kelve keeps: the work handed over, its logs and your rules.'}>
+      <Opt title="Delete everything" what={sure ? 'It can’t be undone.' : 'Everything kelve keeps: your rules, the log of your agent’s sessions and your key.'}>
         {sure ? (
           <div className="row">
             <Btn size="small" onClick={example ? () => setSure(false) : everything}><span className="danger">Delete everything</span></Btn>
@@ -333,14 +239,14 @@ function PrivacySection({ example }: { example?: boolean }) {
           <Btn size="small" onClick={() => setSure(true)}>Delete</Btn>
         )}
       </Opt>
-      {(said || failed) && <p className="warn" role="alert">{said ?? failed}</p>}
+      {failed && <p className="warn" role="alert">{failed}</p>}
     </>
   )
 }
 
-function AboutSection({ example }: { example?: boolean }) {
-  const update = useLoad<UpdateView>(example ? null : '/api/update', ['settings'])
-  const u = example ? { version: '0.2.1', newer: null } : update.data
+function AboutSection() {
+  // The example answers it too, as `as=update` says.
+  const u = useLoad<UpdateView>('/api/update', ['settings']).data
   return (
     <>
       <p className="lede">kelve is open source, under the Apache License 2.0.</p>
@@ -365,11 +271,11 @@ export function SettingsSection({ section, example }: { section: Section; exampl
       return <AgentSection example={example} />
     case 'model':
       return <ModelSection example={example} />
-    case 'reading':
-      return <ReadingSection example={example} />
+    case 'appearance':
+      return <AppearanceSection />
     case 'privacy':
       return <PrivacySection example={example} />
     case 'about':
-      return <AboutSection example={example} />
+      return <AboutSection />
   }
 }
