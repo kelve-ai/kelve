@@ -129,6 +129,8 @@ jobs:
         run: |
           gh run download ${{ github.run_id }} --name binaries --dir target/debug
           chmod +x target/debug/kelve
+      # The tools that prove the loop, on stand-ins: docs/proving.md.
+      - run: bun test ./dev/eval/test
       - run: bunx playwright install --with-deps chromium webkit
         working-directory: web
       - run: bun run e2e
