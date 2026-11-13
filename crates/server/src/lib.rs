@@ -95,7 +95,7 @@ async fn start(config: Config) -> Result<Shared, ServeError> {
     problems::watch(&app.config.data);
     pipeline::start(&app);
     updates::start(&app);
-    hooks::up_to_date(&app.config.agents_home, &app.config.claude_dir);
+    hooks::up_to_date(&hooks::Places::of(&app.config));
     Ok(app)
 }
 

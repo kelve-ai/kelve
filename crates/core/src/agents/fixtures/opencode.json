@@ -1,0 +1,39 @@
+{
+  "start": {
+    "session_id": "ses_5c1a",
+    "cwd": "/work/ledger"
+  },
+  "prompt": {
+    "session_id": "ses_5c1a",
+    "cwd": "/work/ledger",
+    "prompt": "Add a --json flag"
+  },
+  "execute.before": {
+    "session_id": "ses_5c1a",
+    "cwd": "/work/ledger",
+    "tool_name": "shell",
+    "tool_input": {
+      "command": "bun test"
+    }
+  },
+  "execute.after": {
+    "session_id": "ses_5c1a",
+    "cwd": "/work/ledger",
+    "tool_name": "edit",
+    "tool_input": {
+      "filePath": "/work/ledger/src/cli.ts"
+    },
+    "tool_response": {
+      "output": "Edited."
+    },
+    "error": null
+  },
+  "context": {
+    "session_id": "ses_5c1a",
+    "cwd": "/work/ledger"
+  },
+  "compaction": {
+    "session_id": "ses_5c1a",
+    "cwd": "/work/ledger"
+  }
+}

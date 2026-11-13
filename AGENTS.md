@@ -46,11 +46,14 @@ What's here today:
 
 ```
 crates/core     Everything pure: the flow language (flow/), tasks and their world (task.rs,
-                world.rs); the line, its check and its three forms (line.rs); the partings
+                world.rs); the sandbox as the app shows it: a task's page, what the editor
+                offers at the caret, a flow beside Standard's (sandbox.rs, sandbox/); the line, its check and its three forms (line.rs); the partings
                 between a person's run and Standard's (learn.rs); the character, its look and
                 its voice (character.rs); choosing and staging lines and the character at a
-                moment (persona.rs); the hook for each agent, with its events read as kelve's
-                moments and what the session log keeps of each (hook.rs); a session's events
+                moment (persona.rs); every coding agent, one adapter each (agents/): its
+                hook and MCP server in its settings, its events as kelve's moments, where
+                text lands and how it's wrapped, its tools as verbs, its session files; what
+                the hook reads and the session log keeps of each event (hook.rs); a session's events
                 (session.rs); kelve's model's providers, models and requests (model.rs), and
                 what it's told for each job, by version, with each answer's shape
                 (instructions.rs); secret stripping, fencing material, text, times, reports of
@@ -59,20 +62,21 @@ crates/store    The local store: SQLite, its one schema (migrations/0001_kelve.s
                 query: the persona, its lines (lines.rs), flows, runs and voices (flows.rs),
                 and what waits for a key (jobs.rs). A store an older kelve made is moved aside
                 as kelve.0.1.db.
-crates/engine   The agent's own transcript of a session, read loosely (transcript.rs): nothing
-                calls it yet.
+crates/engine   The agent's own transcript of a session, read loosely, a reader for each form
+                an agent writes (transcript/): nothing calls it yet.
 crates/server   The local service: the hook's router and the session log (moment.rs), the
-                persona's stage and view (persona.rs), kelve's hook in each agent's settings
+                persona's stage and view (persona.rs), connecting each agent, hook and MCP server
                 (hooks.rs) and the agents connected (agents.rs), kelve's own model on the
                 person's key (model/) and its jobs (jobs.rs), the content built in
                 (content.rs), the work it does in the background and what waits for a key
                 (pipeline/), reports of problems, newer releases, signing a browser in, the API
-                (api/), and the web app, on one port.
+                (api/, the sandbox's tasks in api/tasks.rs), and the web app, on one port.
 crates/cli      The `kelve` command: open, serve, status, stop, update; setup and setup --undo,
                 to put kelve in and take it out; and for the person's agent, mcp (kelve over
                 MCP, with no tools yet) and moment (what the hook runs).
-web/            Settings, and a home that says kelve 0.2.0 is being built. web/e2e tests it in a
-                browser.
+web/            The ship, settings, and the sandbox: its areas, a task's file in its editor
+                (src/editor/: the editor and the flow's colours), and beside Standard's
+                (src/screens/sandbox/). web/e2e tests it in a browser.
 dev/            One command for developing kelve (bun dev/kelve.ts), and the example project its
                 sandbox uses.
 docs/           How kelve is built, developed, with its settings, and released.

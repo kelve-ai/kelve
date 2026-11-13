@@ -14,7 +14,7 @@ import { Log } from './screens/Log'
 import { Outside } from './screens/Outside'
 import { Quarters } from './screens/Quarters'
 import { Session } from './screens/Session'
-import { RoomPage } from './ship/RoomPage'
+import { SandboxAreas, SandboxBeside, SandboxTask } from './screens/sandbox/Sandbox'
 
 /** What a room's page is given: its room, the parts of its address it names, and whether it's in the example. */
 export type PageProps = { room: AppRoom; params: Record<string, string>; example?: boolean }
@@ -34,7 +34,9 @@ export interface Page {
 /** Every room's pages, one line each: the first whose address matches is shown. */
 export const PAGES: Page[] = [
   { room: 'quarters', at: '', Page: Quarters },
-  { room: 'sim', at: '', Page: RoomPage },
+  { room: 'sim', at: '', Page: SandboxAreas },
+  { room: 'sim', at: ':task', Page: SandboxTask, bare: true },
+  { room: 'sim', at: ':task/beside', Page: SandboxBeside, bare: true },
   { room: 'port', at: '', Page: Outside },
   { room: 'port', at: ':episode', Page: Episode, bare: true },
   { room: 'log', at: '', Page: Log },

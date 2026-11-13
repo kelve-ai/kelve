@@ -10,7 +10,8 @@ use std::path::Path;
 
 use axum::Json;
 use axum::extract::State;
-use kelve_core::hook::{Agent, moment};
+use kelve_core::agents::Agent;
+use kelve_core::hook::moment;
 use kelve_core::line::{Line, Parts, Triggers};
 use kelve_server::auth::Agent as AgentCaller;
 use kelve_server::moment::MomentIn;
@@ -201,7 +202,7 @@ async fn the_stage_gives_lines_at_each_moment_in_claude_codes_and_codexs_terms()
             "{before}"
         );
         // Placed as each agent takes it before a tool.
-        let shown = kelve_core::hook::reply(agent, "PreToolUse", &before).unwrap();
+        let shown = agent.answer("PreToolUse", &before).out.unwrap();
         let v: Value = serde_json::from_str(&shown).unwrap();
         assert_eq!(v["hookSpecificOutput"]["hookEventName"], "PreToolUse");
     }

@@ -1,3 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="118.8571 118.8571 274.2857 274.2857" width="64" height="64" role="img" aria-label="kelve">
-  <rect id="mark" x="136" y="136" width="240" height="240" rx="48" fill="#c8361f"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="kelve">
+  <style>@media (prefers-color-scheme: dark) { .k { fill: #e0553a; } }</style>
+  <rect class="k" width="32" height="32" rx="6.4" fill="#c8361f"/><g fill="#221f1c"><rect x="8" y="10" width="4" height="8" rx=".6"/><rect x="20" y="10" width="4" height="8" rx=".6"/></g>
 </svg>

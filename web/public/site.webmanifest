@@ -3,8 +3,8 @@
   "short_name": "kelve",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FCFBF8",
-  "theme_color": "#FCFBF8",
+  "background_color": "#fbfaf7",
+  "theme_color": "#fbfaf7",
   "icons": [
     {
       "src": "/icon-192.png",

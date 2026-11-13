@@ -15,6 +15,7 @@ pub mod problems;
 pub mod sessions;
 pub mod settings;
 pub mod stream;
+pub mod tasks;
 
 use axum::Router;
 use axum::routing::{delete, get, post, put};
@@ -57,6 +58,13 @@ pub fn router() -> Router<Shared> {
         .route("/tasks/{id}/learn", post(persona::learn))
         .route("/problems", get(problems::list).post(problems::from_page))
         .route("/problems/{id}", delete(problems::forget))
+        .route("/areas", get(tasks::areas))
+        .route("/tasks/{id}", get(tasks::task))
+        .route("/tasks/{id}/flow", put(tasks::keep))
+        .route("/tasks/{id}/offer", post(tasks::offer))
+        .route("/tasks/{id}/run", post(tasks::run))
+        .route("/tasks/{id}/beside", get(tasks::beside))
+        .route("/tasks/{id}/alone", post(tasks::alone))
         // An address under /api that isn't one of these is an error, never
         // the web app's page.
         .fallback(no_such)

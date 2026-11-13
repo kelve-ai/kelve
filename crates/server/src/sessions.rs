@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use kelve_core::Timestamp;
-use kelve_core::hook::Agent;
+use kelve_core::agents::Agent;
 use kelve_core::line::{Form, Origin, render};
 use kelve_core::persona::CHARACTER;
 use kelve_core::session::{FlowLine, Kind, as_flow, said};
@@ -129,24 +129,14 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
     drop(conn);
 
     // Filled out from the agent's own file, where kelve can read it.
-    let from_file = match file {
-        Some((path, agent)) => {
-            let agent = Agent::parse(if agent.is_empty() {
-                &summary.agent
-            } else {
-                &agent
-            });
-            match agent {
-                Some(agent) => {
-                    let path = PathBuf::from(path);
-                    tokio::task::spawn_blocking(move || {
-                        kelve_engine::transcript::read(agent, &path, 0)
-                    })
-                    .await
-                    .unwrap_or_default()
-                }
-                None => Vec::new(),
-            }
+    let agent = Agent::parse(&summary.agent);
+    let reader = file.and_then(|(path, kept)| Agent::parse(&kept).or(agent).map(|a| (a, path)));
+    let from_file = match reader {
+        Some((reads, path)) => {
+            let path = PathBuf::from(path);
+            tokio::task::spawn_blocking(move || kelve_engine::transcript::read(reads, &path, 0))
+                .await
+                .unwrap_or_default()
         }
         None => Vec::new(),
     };
@@ -155,7 +145,7 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
     let cwd = events.iter().find_map(|e| e.cwd.clone());
     let read: Vec<(FlowLine, Option<&kelve_core::session::Event>)> = events
         .iter()
-        .filter_map(|e| as_flow(e, cwd.as_deref()).map(|l| (l, Some(e))))
+        .filter_map(|e| as_flow(e, agent, cwd.as_deref()).map(|l| (l, Some(e))))
         .collect();
 
     // What was given, a reminder at each moment.

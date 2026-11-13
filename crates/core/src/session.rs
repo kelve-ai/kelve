@@ -10,6 +10,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::agents::Agent;
+use crate::flow::Verb;
+
 use crate::redact::redact;
 use crate::text::clip;
 
@@ -25,6 +28,8 @@ pub enum Kind {
     Words,
     /// A summary of the agent's reasoning, where its transcript has one.
     Reasoning,
+    /// A subagent started, with its brief or its kind.
+    Subagent,
     /// The agent's turn ended, with its last message when the hook gave it.
     TurnEnd,
     /// The agent compacted its conversation.
@@ -32,15 +37,15 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// As the session log keeps it: `prompt`, `tool`, `turn_end`,
-    /// `compacted`; and `words` and `reasoning`, which only transcripts
-    /// have.
+    /// As the session log keeps it: `prompt`, `tool`, `words`,
+    /// `reasoning`, `subagent`, `turn_end`, `compacted`.
     pub fn name(self) -> &'static str {
         match self {
             Kind::Prompt => "prompt",
             Kind::Tool => "tool",
             Kind::Words => "words",
             Kind::Reasoning => "reasoning",
+            Kind::Subagent => "subagent",
             Kind::TurnEnd => "turn_end",
             Kind::Compacted => "compacted",
         }
@@ -52,6 +57,7 @@ impl Kind {
             "tool" => Kind::Tool,
             "words" => Kind::Words,
             "reasoning" => Kind::Reasoning,
+            "subagent" => Kind::Subagent,
             "turn_end" => Kind::TurnEnd,
             "compacted" => Kind::Compacted,
             _ => return None,
@@ -171,7 +177,7 @@ fn clean(text: &str, max: usize) -> String {
 
 /// Wrappers the agent's own app puts around what it adds to a message, by
 /// tag: dropped whole, with what's inside.
-const DROPPED: [&str; 14] = [
+const DROPPED: [&str; 17] = [
     "system-reminder",
     "local-command-stdout",
     "local-command-stderr",
@@ -186,10 +192,13 @@ const DROPPED: [&str; 14] = [
     "environment_context",
     "user_instructions",
     "persisted-output",
+    "timestamp",
+    "attached_files",
+    "uploaded_documents",
 ];
 
 /// Wrappers around the person's own words: the tags go, the words stay.
-const UNWRAPPED: [&str; 3] = ["command-name", "command-args", "bash-input"];
+const UNWRAPPED: [&str; 4] = ["command-name", "command-args", "bash-input", "user_query"];
 
 /// The person's message as they said it: the agent's harness markup taken
 /// out (reminders, command and hook wrappers and their output), the
@@ -289,61 +298,12 @@ const LINE: usize = 240;
 /// The most of what came back that's kept under a line.
 const BACK: usize = 2_000;
 
-/// The verbs a tool's name reads as, by the names agents give their tools.
-/// Any other tool runs: `run <its name>`.
-const READS: [&str; 6] = [
-    "read",
-    "read_file",
-    "view",
-    "notebookread",
-    "cat",
-    "open_file",
-];
-const SEARCHES: [&str; 12] = [
-    "grep",
-    "glob",
-    "grep_search",
-    "file_search",
-    "codebase_search",
-    "search",
-    "websearch",
-    "webfetch",
-    "web_search",
-    "web_fetch",
-    "ls",
-    "list_dir",
-];
-const EDITS: [&str; 10] = [
-    "edit",
-    "write",
-    "multiedit",
-    "notebookedit",
-    "apply_patch",
-    "edit_file",
-    "write_file",
-    "replace",
-    "create_file",
-    "str_replace_based_edit_tool",
-];
-const RUNS: [&str; 8] = [
-    "bash",
-    "shell",
-    "exec_command",
-    "run_shell_command",
-    "local_shell",
-    "run_terminal_cmd",
-    "bashoutput",
-    "killshell",
-];
-const HANDS: [&str; 3] = ["task", "agent", "spawn_agent"];
-const ASKS: [&str; 2] = ["askuserquestion", "ask_user"];
-const PLANS: [&str; 4] = ["todowrite", "exitplanmode", "update_plan", "write_todos"];
-
-/// A session's event as a line of a flow, in the folder `cwd` the session
+/// A session's event as a line of a flow, its tools read as the agent's
+/// adapter says (`agents::Agent::verb`), in the folder `cwd` the session
 /// worked in (files under it are shown from it): None for what isn't a
 /// line, such as a compaction, or the person's message with nothing left
 /// once the harness's markup is out.
-pub fn as_flow(e: &Event, cwd: Option<&str>) -> Option<FlowLine> {
+pub fn as_flow(e: &Event, agent: Option<Agent>, cwd: Option<&str>) -> Option<FlowLine> {
     let line = |kind: &'static str, text: String, back: Option<String>| FlowLine {
         kind,
         text,
@@ -367,6 +327,17 @@ pub fn as_flow(e: &Event, cwd: Option<&str>) -> Option<FlowLine> {
             (!w.is_empty()).then(|| line("think", format!("think: {}", one_line(&w)), more(&w)))
         }
         Kind::Compacted => None,
+        Kind::Subagent => {
+            let w = words();
+            Some(line(
+                "hand",
+                format!(
+                    "hand a helper: {}",
+                    one_line(if w.is_empty() { "the work" } else { &w })
+                ),
+                more(&w),
+            ))
+        }
         Kind::Tool => {
             let tool = e.tool.as_deref().unwrap_or_default();
             let input: Value = e
@@ -374,7 +345,8 @@ pub fn as_flow(e: &Event, cwd: Option<&str>) -> Option<FlowLine> {
                 .as_deref()
                 .and_then(|i| serde_json::from_str(i).ok())
                 .unwrap_or_else(|| Value::String(e.input.clone().unwrap_or_default()));
-            let (kind, text, mut back) = tool_line(tool, &input, cwd);
+            let verb = agent.and_then(|a| a.verb(tool));
+            let (kind, text, mut back) = tool_line(tool, verb, &input, cwd);
             if e.ended == Some(Ended::Failed)
                 && let Some(error) = e.error.as_deref().filter(|t| !t.trim().is_empty())
             {
@@ -432,6 +404,7 @@ fn from_cwd(path: &str, cwd: Option<&str>) -> String {
 /// worth folding under it (a command, or what an edit changed).
 fn tool_line(
     tool: &str,
+    verb: Option<Verb>,
     input: &Value,
     cwd: Option<&str>,
 ) -> (&'static str, String, Option<String>) {
@@ -454,7 +427,7 @@ fn tool_line(
             .unwrap_or_else(|| rest.replace('_', " "));
         return ("ask", format!("ask kelve: {}", text(&asked)), None);
     }
-    if READS.contains(&name.as_str()) {
+    if verb == Some(Verb::Read) && file.is_some() {
         return (
             "read",
             format!("read {}", file.unwrap_or_default())
@@ -463,15 +436,19 @@ fn tool_line(
             None,
         );
     }
-    if SEARCHES.contains(&name.as_str()) {
+    if let Some(v @ (Verb::Read | Verb::Search)) = verb {
         let what = field(input, &["pattern", "query", "url", "regex", "path"]).unwrap_or_default();
         return (
-            "search",
-            format!("search {}", text(&what)).trim().to_string(),
+            v.name(),
+            format!("{} {}", v.name(), text(&what)).trim().to_string(),
             None,
         );
     }
-    if EDITS.contains(&name.as_str()) {
+    if verb == Some(Verb::Say) {
+        let said = field(input, &["message", "content", "text", "summary"]).unwrap_or_default();
+        return ("say", format!("say: {}", text(&said)), more(&said));
+    }
+    if verb == Some(Verb::Edit) {
         let patch = input
             .as_str()
             .map(str::to_string)
@@ -502,7 +479,7 @@ fn tool_line(
             back,
         );
     }
-    if RUNS.contains(&name.as_str()) {
+    if verb == Some(Verb::Run) {
         let command = field(input, &["command", "cmd"]).unwrap_or_default();
         return (
             "run",
@@ -510,14 +487,14 @@ fn tool_line(
             Some(format!("$ {command}")),
         );
     }
-    if HANDS.contains(&name.as_str()) {
+    if verb == Some(Verb::Hand) {
         let who =
             field(input, &["subagent_type", "agent_type"]).unwrap_or_else(|| "a helper".into());
         let what = field(input, &["description", "prompt", "message"]).unwrap_or_default();
         let back = field(input, &["prompt", "message"]).filter(|p| one_line(p) != p.trim());
         return ("hand", format!("hand {who}: {}", text(&what)), back);
     }
-    if ASKS.contains(&name.as_str()) {
+    if verb == Some(Verb::Ask) {
         let q = input
             .get("questions")
             .and_then(|q| q.get(0))
@@ -526,7 +503,7 @@ fn tool_line(
             .unwrap_or_default();
         return ("ask", format!("ask you: {}", text(&q)), None);
     }
-    if PLANS.contains(&name.as_str()) {
+    if verb == Some(Verb::Plan) {
         let plan = field(input, &["plan", "explanation"]).or_else(|| {
             input
                 .get("todos")
@@ -568,6 +545,7 @@ mod tests {
             Kind::Tool,
             Kind::Words,
             Kind::Reasoning,
+            Kind::Subagent,
             Kind::TurnEnd,
             Kind::Compacted,
         ] {
@@ -626,7 +604,8 @@ mod tests {
             ..Event::default()
         };
         let cwd = Some("/w/ledger");
-        let line = |e: &Event| as_flow(e, cwd).map(|l| (l.kind, l.text));
+        let claude = Some(Agent::Claude);
+        let line = |e: &Event| as_flow(e, claude, cwd).map(|l| (l.kind, l.text));
         assert_eq!(
             line(&tool("Read", r#"{"file_path":"/w/ledger/src/a.rs"}"#)),
             Some(("read", "read src/a.rs".into()))
@@ -636,8 +615,13 @@ mod tests {
             Some(("search", "search total".into()))
         );
         assert_eq!(
-            line(&tool("shell", r#"{"command":["bash","-lc","cargo test"]}"#)),
-            Some(("run", "run cargo test".into()))
+            as_flow(
+                &tool("shell", r#"{"command":["bash","-lc","cargo test"]}"#),
+                Some(Agent::Codex),
+                cwd
+            )
+            .map(|l| l.text),
+            Some("run cargo test".into())
         );
         assert_eq!(
             line(&tool(
@@ -673,6 +657,7 @@ mod tests {
                 "Edit",
                 r#"{"file_path":"src/a.rs","old_string":"a","new_string":"b"}"#,
             ),
+            claude,
             cwd,
         )
         .unwrap();
@@ -682,6 +667,7 @@ mod tests {
         );
         let words = as_flow(
             &Event::said(Kind::Words, Some(5), "Done.\n\nAll green."),
+            claude,
             cwd,
         )
         .unwrap();
@@ -703,12 +689,16 @@ mod tests {
             None
         );
         assert_eq!(line(&Event::said(Kind::Compacted, None, "")), None);
+        assert_eq!(
+            line(&Event::said(Kind::Subagent, None, "Explore the export")),
+            Some(("hand", "hand a helper: Explore the export".into()))
+        );
         let failed = Event {
             ended: Some(Ended::Failed),
             error: Some("1 failed".into()),
             ..tool("Bash", r#"{"command":"cargo test"}"#)
         };
-        let run = as_flow(&failed, cwd).unwrap();
+        let run = as_flow(&failed, claude, cwd).unwrap();
         assert!(run.failed);
         assert_eq!(run.back.as_deref(), Some("$ cargo test\n1 failed"));
     }

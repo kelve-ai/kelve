@@ -1,11 +1,12 @@
 //! Everything in kelve that's pure: the flow language, tasks and the world
-//! a flow runs in; the hook for each agent and what the
-//! session log keeps of each event, a session's events as kelve reads them,
-//! the person's persona and choosing its records at a moment, what kelve's
+//! a flow runs in; every coding agent kelve works with, what its hook
+//! reads and the session log keeps of each event, a session's events as
+//! kelve reads them, the person's persona and choosing its records at a moment, what kelve's
 //! model is sent and how its answers are read, secret stripping and
 //! fencing, versions and checksums for updating, and the shapes the API
 //! sends. No IO, and nothing panics on bad input.
 
+pub mod agents;
 pub mod character;
 pub mod fence;
 pub mod flow;
@@ -18,6 +19,7 @@ pub mod outside;
 pub mod persona;
 pub mod problems;
 pub mod redact;
+pub mod sandbox;
 pub mod session;
 pub mod task;
 pub mod text;

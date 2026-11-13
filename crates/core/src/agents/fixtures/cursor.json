@@ -1,0 +1,193 @@
+{
+  "sessionStart": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "sessionStart",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "session_id": "c0ffee00",
+    "is_background_agent": false,
+    "composer_mode": "agent"
+  },
+  "beforeSubmitPrompt": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "beforeSubmitPrompt",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "prompt": "Add a --json flag",
+    "attachments": []
+  },
+  "preToolUse": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "preToolUse",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "tool_name": "Shell",
+    "tool_input": {
+      "command": "npm test"
+    },
+    "tool_use_id": "t1",
+    "cwd": "/work/ledger",
+    "agent_message": "Running the tests"
+  },
+  "postToolUse": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "postToolUse",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "/work/ledger/src/cli.ts"
+    },
+    "tool_output": "{\"content\":\"export {}\"}",
+    "tool_use_id": "t2",
+    "cwd": "/work/ledger",
+    "duration": 8
+  },
+  "postToolUseFailure": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "postToolUseFailure",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "tool_name": "Shell",
+    "tool_input": {
+      "command": "npm test"
+    },
+    "tool_use_id": "t3",
+    "cwd": "/work/ledger",
+    "error_message": "Tests failed",
+    "failure_type": "error",
+    "is_interrupt": false
+  },
+  "subagentStart": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "subagentStart",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "subagent_id": "s1",
+    "subagent_type": "explore",
+    "task": "Find the routes",
+    "parent_conversation_id": "c0ffee00",
+    "tool_call_id": "t4",
+    "subagent_model": "composer",
+    "is_parallel_worker": false
+  },
+  "subagentStop": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "subagentStop",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "subagent_type": "explore",
+    "status": "completed",
+    "task": "Find the routes",
+    "description": "Find the routes",
+    "summary": "They are in src/routes.ts.",
+    "duration_ms": 4000,
+    "message_count": 6,
+    "tool_call_count": 4,
+    "loop_count": 0,
+    "modified_files": [],
+    "agent_transcript_path": null
+  },
+  "afterAgentResponse": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "afterAgentResponse",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "text": "I'll read the command first."
+  },
+  "afterAgentThought": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "afterAgentThought",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "text": "The flag belongs in cli.ts.",
+    "duration_ms": 900
+  },
+  "preCompact": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "preCompact",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "trigger": "auto",
+    "context_usage_percent": 91,
+    "context_tokens": 180000,
+    "context_window_size": 200000,
+    "message_count": 80,
+    "messages_to_compact": 60,
+    "is_first_compaction": true
+  },
+  "stop": {
+    "conversation_id": "c0ffee00-1111-2222-3333-444455556666",
+    "generation_id": "g1",
+    "model": "composer",
+    "hook_event_name": "stop",
+    "cursor_version": "3.2.0",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_email": "sam@example.com",
+    "transcript_path": "/home/sam/.cursor/projects/work-ledger/agent-transcripts/c0ffee00/c0ffee00.jsonl",
+    "status": "completed",
+    "loop_count": 0
+  }
+}

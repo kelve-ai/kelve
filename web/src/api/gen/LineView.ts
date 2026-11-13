@@ -8,6 +8,10 @@ import type { Timestamp } from "./Timestamp";
  */
 export type LineView = { id: number, trait: string, sentence: string, 
 /**
+ * When the agent hears it: its cue, without "When".
+ */
+cue: string, 
+/**
  * Their reason, as they gave it: empty when they gave none.
  */
 reason: string, 

@@ -1,9 +1,9 @@
-//! `kelve setup` connects the person's agent and adds kelve's hook to it,
-//! with their yes, and says so; and `kelve setup --undo` takes both out
-//! again, leaving the rest of the agent's settings as they were: the `kelve` command as built,
-//! on a folder, a port and agents' homes of its own, with a stand-in
-//! `claude` on the PATH, so the person's own Claude Code is never touched
-//! or started.
+//! `kelve setup` finds the person's agents and connects each, with their
+//! yes, and says so; and `kelve setup --undo` takes everything out again,
+//! leaving the rest of each agent's settings as they were: the `kelve`
+//! command as built, on a folder, a port and agents' homes of its own,
+//! with a stand-in `claude` on the PATH, so the person's own agents are
+//! never touched or started.
 
 #![cfg(unix)]
 #![allow(clippy::expect_used, clippy::unwrap_used)]
@@ -51,6 +51,11 @@ impl Place {
             .env("CLAUDE_CONFIG_DIR", self.dir.join("claude"))
             .env("KELVE_AGENTS_HOME", self.dir.join("home"))
             .env("HOME", self.dir.join("home"))
+            // Nor where any other agent was moved to.
+            .env_remove("CODEX_HOME")
+            .env_remove("COPILOT_HOME")
+            .env_remove("QWEN_HOME")
+            .env_remove("QODER_CONFIG_DIR")
             .env(
                 "PATH",
                 format!("{}:/usr/bin:/bin", self.dir.join("bin").display()),
@@ -114,11 +119,11 @@ fn setup_adds_kelves_hook_and_undo_takes_everything_out_leaving_the_rest() {
     // Run by the agent, with no one to ask: installing kelve is the yes,
     // said plainly, with how to take it back.
     assert!(
-        text.contains("so kelve takes installing it as yes to its hook, and says what it did"),
+        text.contains("so kelve takes installing it as yes, and says what it did"),
         "{text}"
     );
     assert!(
-        text.contains("`kelve setup --undo` takes it out."),
+        text.contains("`kelve setup --undo` takes it all out."),
         "{text}"
     );
     for gone in ["comparison", "skills", "kelve-jobs", "hands work over"] {
@@ -136,10 +141,10 @@ fn setup_adds_kelves_hook_and_undo_takes_everything_out_leaving_the_rest() {
     let text = said(&out);
     assert!(out.status.success(), "{text}");
     assert!(
-        text.contains("Took kelve's MCP server out of Claude Code."),
+        text.contains("Took kelve out of Claude Code: its hook from")
+            && text.contains("and its MCP server."),
         "{text}"
     );
-    assert!(text.contains("kelve's hook is out of"), "{text}");
     assert_eq!(
         place.settings(),
         serde_json::json!({ "permissions": { "allow": ["Bash(npm test *)"] }, "model": "opus" })
@@ -151,4 +156,71 @@ fn setup_adds_kelves_hook_and_undo_takes_everything_out_leaving_the_rest() {
         again.contains("kelve wasn't in any agent's settings."),
         "{again}"
     );
+}
+
+#[test]
+fn setup_finds_every_agent_connects_each_once_and_undo_leaves_theirs() {
+    let place = Place::new("every");
+    let home = place.dir.join("home");
+    // Cursor, with servers of the person's own; Gemini CLI; Amp; Zed, whose
+    // settings have comments kelve can't keep.
+    std::fs::create_dir_all(home.join(".cursor")).unwrap();
+    let cursor = r#"{"mcpServers":{"other":{"command":"x"}}}"#;
+    std::fs::write(home.join(".cursor/mcp.json"), cursor).unwrap();
+    std::fs::create_dir_all(home.join(".gemini/tmp")).unwrap();
+    std::fs::create_dir_all(home.join(".config/amp")).unwrap();
+    std::fs::create_dir_all(home.join(".config/zed")).unwrap();
+    let zed = "// mine\n{}\n";
+    std::fs::write(home.join(".config/zed/settings.json"), zed).unwrap();
+
+    let out = place.kelve(&["setup"]);
+    let text = said(&out);
+    assert!(out.status.success(), "{text}");
+    // Claude Code, by its stand-in command.
+    assert!(
+        text.contains("Found Claude Code, Cursor, Gemini CLI, Zed and Amp."),
+        "{text}"
+    );
+    assert!(text.contains("✓ Cursor: its hook in"), "{text}");
+    assert!(
+        text.contains("Restart Gemini CLI, so it reads kelve's hooks."),
+        "{text}"
+    );
+    assert!(
+        text.contains("settings.json isn't JSON kelve can read, so it's left as it is. Add kelve to it yourself: {\"context_servers\"")
+            && !text.contains("Zed was connected already"),
+        "says what to add to Zed: {text}"
+    );
+    assert!(text.contains("Any other agent with MCP"), "{text}");
+    let read = |p: &str| std::fs::read_to_string(home.join(p)).unwrap_or_default();
+    assert!(read(".cursor/hooks.json").contains("kelve moment --agent cursor"));
+    assert!(
+        read(".cursor/mcp.json").contains("other")
+            && read(".cursor/mcp.json").contains("\"kelve\"")
+    );
+    assert!(read(".gemini/settings.json").contains("kelve moment --agent gemini"));
+    assert!(read(".config/amp/settings.json").contains("amp.mcpServers"));
+    assert_eq!(read(".config/zed/settings.json"), zed);
+
+    // Again: nothing changes.
+    let again = said(&place.kelve(&["setup"]));
+    assert!(again.contains("✓ Cursor was connected already."), "{again}");
+    assert!(
+        again.contains("✓ Gemini CLI was connected already."),
+        "{again}"
+    );
+
+    let out = place.kelve(&["setup", "--undo"]);
+    let text = said(&out);
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("Took kelve out of Cursor"), "{text}");
+    assert!(
+        !home.join(".cursor/hooks.json").exists() || !read(".cursor/hooks.json").contains("kelve")
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&read(".cursor/mcp.json")).unwrap(),
+        serde_json::from_str::<Value>(cursor).unwrap()
+    );
+    assert!(!read(".gemini/settings.json").contains("kelve"));
+    assert!(!read(".config/amp/settings.json").contains("kelve"));
 }
