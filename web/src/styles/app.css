@@ -30,9 +30,8 @@
   --serif: 'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   /* The edge of a key on a button, and of the tour's squares. */
   --mk: #bdb6a8;
-  /* kelve's red, as the canvas has it (STYLE.css): the logo's square; the one
-     main action, a soft tint with a key-cap edge, never solid; and what's on. */
-  --logo: #cf4a2f;
+  /* kelve's red: the one main action, a soft tint with a key-cap edge, never
+     solid; and what's on. The mark has its own (.mark, below). */
   --accent: #c8452c;
   --accent-ink: #a8361f; --accent-ink-2: #8a2c18; --accent-rgb: 168, 54, 31;
   --accent-tint: #fdf0ec; --accent-tint-2: #fbe6df; --accent-press: #f9dfd7; --accent-key: #f6dcd3;
@@ -48,7 +47,7 @@
   --page: #1b1a18; --well: #26241f; --well-2: #26241f; --white: #2c2a26;
   --ink: #ece8e0; --ink-2: #c2bbb0; --text: #c2bbb0; --soft: #b0a99e; --quiet: #a39d93; --mute: #4a4640; --rule: #2c2a26;
   --red: #e27862; --better: #6cc28f; --shadow: 0, 0, 0; --selection: rgba(141, 180, 236, 0.22);
-  --logo: #e2694c; --accent: #e27862; --accent-ink: #ef8f7a; --accent-ink-2: #f4a593; --accent-rgb: 239, 143, 122;
+  --accent: #e27862; --accent-ink: #ef8f7a; --accent-ink-2: #f4a593; --accent-rgb: 239, 143, 122;
   --accent-tint: #35221d; --accent-tint-2: #3d241e; --accent-press: #452820; --accent-key: #4a2a22; --accent-edge: #6b3a2e; --accent-edge-2: #7a4234;
   --key-hover: #312e2a; --key-press: #2c2a26; --key-edge: #3f3b35; --key-edge-2: #4a4640; --key-under: #24221f;
   --ev-done: #a39d93; --mk: #5d584f;
@@ -59,7 +58,7 @@
     --page: #1b1a18; --well: #26241f; --well-2: #26241f; --white: #2c2a26;
     --ink: #ece8e0; --ink-2: #c2bbb0; --text: #c2bbb0; --soft: #b0a99e; --quiet: #a39d93; --mute: #4a4640; --rule: #2c2a26;
     --red: #e27862; --better: #6cc28f; --shadow: 0, 0, 0; --selection: rgba(141, 180, 236, 0.22);
-    --logo: #e2694c; --accent: #e27862; --accent-ink: #ef8f7a; --accent-ink-2: #f4a593; --accent-rgb: 239, 143, 122;
+    --accent: #e27862; --accent-ink: #ef8f7a; --accent-ink-2: #f4a593; --accent-rgb: 239, 143, 122;
     --accent-tint: #35221d; --accent-tint-2: #3d241e; --accent-press: #452820; --accent-key: #4a2a22; --accent-edge: #6b3a2e; --accent-edge-2: #7a4234;
     --key-hover: #312e2a; --key-press: #2c2a26; --key-edge: #3f3b35; --key-edge-2: #4a4640; --key-under: #24221f;
     --ev-done: #a39d93; --mk: #5d584f;
