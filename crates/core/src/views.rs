@@ -17,6 +17,9 @@ pub struct Me {
     /// The tour was played or skipped: kelve opens at home, not arriving.
     pub toured: bool,
     pub account: Account,
+    /// kelve's model has a key: what needs it is asked for. With none, the
+    /// app asks for a key there instead, without asking kelve.
+    pub has_key: bool,
 }
 
 /// The person's kelve account: signed in, or signing in while their
@@ -368,6 +371,9 @@ pub struct EpisodeRow {
     pub title: String,
     /// Only named: not out yet.
     pub coming: bool,
+    /// In its own voice already, for the character as it is now: playing it
+    /// needs nothing of kelve's model.
+    pub voiced: bool,
 }
 
 /// Outside: the episodes, and whether the agent has a character yet.

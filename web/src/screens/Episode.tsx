@@ -3,17 +3,18 @@
 // after as long as it takes to read, or on return. Where a line came from
 // the person (one of their lines, or "Who is Dot?") it says so, quietly,
 // under it. With a character it's in Dot's own voice, which needs the key
-// the first time (asked for here); with none, it's flat, and the last line
-// says so, with the way to give it one. Watched only: nothing to choose.
+// the first time (asked for here, before kelve is); with none, it's flat,
+// and the last line says so, with the way to give it one. Watched only:
+// nothing to choose.
 
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, get } from '../api/client'
-import type { EpisodeView, FilmLineView, PersonaView } from '../api/types'
+import type { EpisodesView, EpisodeView, FilmLineView, PersonaView } from '../api/types'
 import { cardState, castOf, Clock, Film, FLOOR, Stage, type CastMember, type Person, type SetId } from '../art'
 import { hrefOf, type PageProps } from '../routes'
 import { Key } from '../ui/Key'
 import { useScreenKeys } from '../ui/keys'
-import { NeedsKey } from '../ui/NeedsKey'
+import { NeedsKey, useHasKey } from '../ui/NeedsKey'
 import { dotLook } from '../ui/Sprite'
 import { useLoad } from '../useLoad'
 import '../styles/rooms.css'
@@ -34,11 +35,17 @@ function castFor(cast: EpisodeView['cast']): Record<string, CastMember> {
 export function Episode({ params, example }: PageProps) {
   const id = params.episode
   const persona = useLoad<PersonaView>('/api/persona', ['persona']).data
+  const outside = useLoad<EpisodesView>('/api/episodes', ['persona']).data
+  const hasKey = useHasKey()
   const [e, setE] = useState<EpisodeView>()
   const [needsKey, setNeedsKey] = useState(false)
   const [said, setSaid] = useState<string>()
   const [tries, setTries] = useState(0)
+  // Its own voice, not written yet, with no key to write it: asked for here.
+  const known = hasKey !== undefined && !!outside
+  const ask = known && !hasKey && outside.character && !outside.episodes.find((x) => x.id === id)?.voiced
   useEffect(() => {
+    if (!known || ask) return
     let live = true
     get<EpisodeView>(`/api/episodes/${encodeURIComponent(id)}`).then(
       (v) => live && setE(v),
@@ -51,8 +58,8 @@ export function Episode({ params, example }: PageProps) {
     return () => {
       live = false
     }
-  }, [id, tries])
-  if (needsKey)
+  }, [id, tries, known, ask])
+  if (needsKey || ask)
     return (
       <section className="room-page ep-ask" aria-label="An episode">
         <NeedsKey

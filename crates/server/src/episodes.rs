@@ -13,25 +13,37 @@ use serde_json::{Value, json};
 use crate::error::{ApiError, ApiResult};
 use crate::state::Shared;
 
-/// The episodes, made or only named, in order, and whether the agent has a
-/// character yet.
+/// The episodes, made or only named, in order, each saying whether it's in
+/// its own voice already, and whether the agent has a character yet.
 pub async fn list(app: &Shared) -> ApiResult<EpisodesView> {
     let mut conn = app.db.acquire().await?;
     let p = store::get(&mut conn).await?;
-    drop(conn);
     let content = crate::content::get();
+    let mut episodes = Vec::new();
+    for e in &content.listed_episodes {
+        episodes.push(EpisodeRow {
+            id: e.id.clone(),
+            title: e.title.clone(),
+            coming: e.coming || content.episode(&e.id).is_none(),
+            voiced: kept_voice(&mut conn, &e.id, &p).await?.is_some(),
+        });
+    }
     Ok(EpisodesView {
         name: p.name,
-        episodes: content
-            .listed_episodes
-            .iter()
-            .map(|e| EpisodeRow {
-                id: e.id.clone(),
-                title: e.title.clone(),
-                coming: e.coming || content.episode(&e.id).is_none(),
-            })
-            .collect(),
+        episodes,
         character: !answers(&p.character).is_empty(),
+    })
+}
+
+/// An episode's lines in its own voice, kept for the character as it is now.
+async fn kept_voice(
+    conn: &mut kelve_store::Conn,
+    id: &str,
+    p: &store::Persona,
+) -> ApiResult<Option<Voiced>> {
+    Ok(match flows::voice(conn, id).await? {
+        Some((lines, at)) if at == p.character_at => serde_json::from_value(lines).ok(),
+        _ => None,
     })
 }
 
@@ -43,18 +55,14 @@ pub async fn one(app: &Shared, id: &str) -> ApiResult<EpisodeView> {
     let mut conn = app.db.acquire().await?;
     let p = store::get(&mut conn).await?;
     let live = lines::live(&mut conn).await?;
-    let kept = flows::voice(&mut conn, id).await?;
+    let kept = kept_voice(&mut conn, id, &p).await?;
     drop(conn);
     let answered = answers(&p.character);
     // Its voice, kept for the character as it is now, or written now.
     let voiced: Option<Voiced> = if answered.is_empty() {
         None
     } else {
-        let cached = match kept {
-            Some((lines, at)) if at == p.character_at => serde_json::from_value(lines).ok(),
-            _ => None,
-        };
-        Some(match cached {
+        Some(match kept {
             Some(v) => v,
             None => crate::jobs::voice(app, id).await?,
         })

@@ -661,7 +661,7 @@ async fn an_episode_is_flat_with_no_character_and_in_its_own_voice_with_one() {
     assert_eq!(list["character"], false);
     assert_eq!(
         list["episodes"][0],
-        json!({ "id": "the-same-table", "title": "The same table", "coming": false })
+        json!({ "id": "the-same-table", "title": "The same table", "coming": false, "voiced": false })
     );
     assert_eq!(list["episodes"][1]["coming"], true);
     let (status, _) = ask(
@@ -718,6 +718,8 @@ async fn an_episode_is_flat_with_no_character_and_in_its_own_voice_with_one() {
         .await
         .unwrap();
     }
+    let (_, list) = ask(&router, &cookie, "GET", "/api/episodes", None).await;
+    assert_eq!(list["episodes"][0]["voiced"], false);
     let (status, said) = ask(
         &router,
         &cookie,
@@ -773,4 +775,7 @@ async fn an_episode_is_flat_with_no_character_and_in_its_own_voice_with_one() {
             .count(),
         1
     );
+    // Outside says it's voiced, so the app needs no key to play it.
+    let (_, list) = ask(&router, &cookie, "GET", "/api/episodes", None).await;
+    assert_eq!(list["episodes"][0]["voiced"], true);
 }

@@ -2,7 +2,8 @@
 //! person. Its name, where it's on and taking a line out are kept at once
 //! (its character is the sandbox's "Who is Dot?", `api::tasks`);
 //! learning and drawing need the key for kelve's model, and with none,
-//! kelve says so (`needsKey`), and does it once one is given.
+//! kelve says so (`needsKey`): learning waits for one, and the app asks for
+//! one, then asks again.
 
 use axum::Json;
 use axum::extract::{Path, State};

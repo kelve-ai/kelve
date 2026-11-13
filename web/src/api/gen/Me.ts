@@ -8,4 +8,9 @@ export type Me = {
 /**
  * The tour was played or skipped: kelve opens at home, not arriving.
  */
-toured: boolean, account: Account, };
+toured: boolean, account: Account, 
+/**
+ * kelve's model has a key: what needs it is asked for. With none, the
+ * app asks for a key there instead, without asking kelve.
+ */
+hasKey: boolean, };

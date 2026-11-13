@@ -230,6 +230,46 @@ async fn with_no_key_it_says_so_and_learns_once_one_is_given() {
     );
 }
 
+/// Whether kelve says its model has a key, as the app asks.
+async fn has_key(router: &axum::Router, cookie: &str) -> bool {
+    let (status, body, _) = common::call(router, "GET", "/api/me", Some(cookie), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    serde_json::from_str::<Value>(&body).unwrap()["hasKey"]
+        .as_bool()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn with_no_key_the_app_knows_a_finished_run_waits_and_nothing_is_asked_twice() {
+    let (app, model) = kelve().await;
+    let (router, cookie) = common::signed_in(&app).await;
+    assert!(!has_key(&router, &cookie).await);
+    // A run that ends leaves learning from it waiting for a key, without
+    // the app asking: one, however many runs.
+    run(&app, &golden("careful")).await;
+    run(&app, &golden("careful")).await;
+    // What a page asks for, it asks for again once there's a key: none of it waits.
+    let r = jobs::look(&app, "a small blue robot with round eyes").await;
+    assert!(matches!(r, Err(JobError::NeedsKey)), "{r:?}");
+    let r = jobs::alone(&app, "a-discount-code").await;
+    assert!(matches!(r, Err(JobError::NeedsKey)), "{r:?}");
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        assert_eq!(
+            kelve_store::jobs::waiting_for_key(&mut conn).await.unwrap(),
+            1
+        );
+    }
+    key(&app).await;
+    assert!(has_key(&router, &cookie).await);
+    common::jobs(&app).await;
+    assert_eq!(live(&app).await.len(), 3);
+    // The page asking as well, once the key's given, asks the model nothing more.
+    let learnt = jobs::learn_from_run(&app, "a-late-fee").await.unwrap();
+    assert!(learnt.lines.is_empty());
+    assert_eq!(model.jobs(), ["learn", "situations"]);
+}
+
 #[tokio::test]
 async fn a_provider_that_fails_is_tried_again_from_the_queue() {
     let (app, model) = kelve().await;

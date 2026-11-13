@@ -17,7 +17,7 @@ import type { InsteadOffer, LineView, PersonaView, SessionLine, SessionRow, Sess
 import { Clock, mountWorkshop, player, workshopSpeed, type Player, type Step, type VerbName } from '../art'
 import { hrefOf, type PageProps } from '../routes'
 import { useScreenKeys } from '../ui/keys'
-import { NeedsKey } from '../ui/NeedsKey'
+import { NeedsKey, useHasKey } from '../ui/NeedsKey'
 import { dotLook } from '../ui/Sprite'
 import { useLoad } from '../useLoad'
 import { lineHTML } from '../editor/editor'
@@ -325,7 +325,6 @@ function Frame({ s, sessions, persona, example }: { s: SessionView; sessions: Se
                         example={example}
                         done={() => fold(j, false)}
                         kept={(x) => setKept((k) => new Map(k).set(l.n, [...(k.get(l.n) ?? []), x]))}
-                        instead={insteadOf(l)}
                       />
                     )}
                     {!open.has(j) &&
@@ -427,7 +426,7 @@ function Line({ l, names, at, open, time, onPlay, onFold }: { l: SessionLine; na
 }
 
 /** What came back, folded under a line; under the agent's own, what it should have done instead. */
-function Back({ l, sessionId, name, names, example, done, kept, instead }: { l: SessionLine; sessionId: string; name: string; names: Names; example?: boolean; done: () => void; kept: (x: LineView) => void; instead: LineView[] }) {
+function Back({ l, sessionId, name, names, example, done, kept }: { l: SessionLine; sessionId: string; name: string; names: Names; example?: boolean; done: () => void; kept: (x: LineView) => void }) {
   const r = l.reminder
   return (
     <div className="raw">
@@ -470,7 +469,7 @@ function Back({ l, sessionId, name, names, example, done, kept, instead }: { l: 
         </>
       )}
       {l.back && <BackText l={l} />}
-      {ITS_OWN.includes(l.kind) && <InsteadField l={l} sessionId={sessionId} names={names} done={done} kept={kept} instead={instead} />}
+      {ITS_OWN.includes(l.kind) && <InsteadField l={l} sessionId={sessionId} names={names} done={done} kept={kept} />}
     </div>
   )
 }
@@ -515,29 +514,19 @@ function Instead({ x, names, onOpen }: { x: LineView; names: Names; onOpen: () =
  * kelve asks for one here, and what was written waits for it: once it's
  * given, kelve keeps it, and the session shows it.
  */
-function InsteadField({ l, sessionId, names, done, kept, instead }: { l: SessionLine; sessionId: string; names: Names; done: () => void; kept: (x: LineView) => void; instead: LineView[] }) {
+function InsteadField({ l, sessionId, names, done, kept }: { l: SessionLine; sessionId: string; names: Names; done: () => void; kept: (x: LineView) => void }) {
+  const hasKey = useHasKey()
   const [v, setV] = useState('')
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
-  /** What was written while there was no key, waiting for kelve to keep it now there is one. */
-  const [waiting, setWaiting] = useState<string | null>(null)
   const [said, setSaid] = useState<string>()
-  // The session is asked for again until it shows what waited, kept; or for half a minute.
-  useEffect(() => {
-    if (waiting === null) return
-    if (instead.some((x) => x.said.includes(waiting))) return done()
-    let tries = 0
-    const again = window.setInterval(() => {
-      if (++tries > 30) {
-        window.clearInterval(again)
-        done()
-      } else changed('persona')
-    }, 1000)
-    return () => window.clearInterval(again)
-  }, [waiting, instead])
-  const keep = async (text = v) => {
+  const keep = (text = v) => {
+    if (!text.trim() || busy) return
+    if (hasKey === false) setAsked(true)
+    else void send(text)
+  }
+  const send = async (text: string) => {
     const wrote = text.trim()
-    if (!wrote || busy) return
     setBusy(true)
     setSaid(undefined)
     try {
@@ -562,11 +551,11 @@ function InsteadField({ l, sessionId, names, done, kept, instead }: { l: Session
           rows={1}
           names={names}
           change={setV}
-          enter={(text) => void keep(text)}
+          enter={keep}
           suggest={async (_text, _n, before) => (await post<InsteadOffer>(`/api/sessions/${encodeURIComponent(sessionId)}/offer`, { before })).offer}
         />
       </div>
-      {(busy || waiting !== null) && (
+      {busy && (
         <p className="rm" aria-live="polite">
           <i className="lit" />
           Keeping it
@@ -582,7 +571,7 @@ function InsteadField({ l, sessionId, names, done, kept, instead }: { l: Session
           what="Keeping what it should have done"
           kept={() => {
             setAsked(false)
-            setWaiting(v.trim())
+            void send(v)
           }}
         />
       )}

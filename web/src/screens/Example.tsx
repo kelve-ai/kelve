@@ -62,6 +62,7 @@ export function Example() {
       }
       const me = fixture.answers['/api/me'] as Me
       me.account = { signedIn: as === 'signed-in', opening: as === 'opening' }
+      me.hasKey = as !== 'no-key'
       answerFromExample(fixture)
       setF(fixture)
     })

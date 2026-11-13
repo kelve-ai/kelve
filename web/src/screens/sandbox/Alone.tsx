@@ -13,7 +13,7 @@ import { useScreenKeys } from '../../ui/keys'
 import { alone, beside, keep, keptFor, needsKey, save } from './data'
 import { Diff } from './Beside'
 import { Frame } from './Frame'
-import { NeedsKey } from '../../ui/NeedsKey'
+import { NeedsKey, useHasKey } from '../../ui/NeedsKey'
 
 export function Alone({ t, areas, example, mine: made }: { t: TaskView; areas: AreaView[]; example?: boolean; mine: () => void }) {
   const [flow, setFlow] = useState<string | null>(t.dot)
@@ -22,8 +22,14 @@ export function Alone({ t, areas, example, mine: made }: { t: TaskView; areas: A
   const [said, setSaid] = useState<string>()
   /** Each time Dot writes it: the same flow again is still shown again. */
   const [round, setRound] = useState(0)
+  const hasKey = useHasKey()
+  /** Dot writes it; with no key, kelve's asked for one here first. */
   const start = () => {
     if (state === 'writing') return
+    if (hasKey === false) return setState('key')
+    write()
+  }
+  const write = () => {
     setState('writing')
     setSaid(undefined)
     alone(t.id, example).then(
@@ -120,7 +126,7 @@ export function Alone({ t, areas, example, mine: made }: { t: TaskView; areas: A
                   </button>
                 )}
               </div>
-              {state === 'key' && <NeedsKey what="Writing it" kept={start} />}
+              {state === 'key' && <NeedsKey what="Writing it" kept={write} />}
               {said && <p className="said" role="status">{said}</p>}
             </div>
           )}
