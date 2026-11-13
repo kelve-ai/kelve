@@ -21,12 +21,26 @@ export function price(model: string): Price {
   return p
 }
 
-export type Usage = { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number }
+export type Usage = {
+  input_tokens?: number
+  output_tokens?: number
+  cache_creation_input_tokens?: number
+  cache_read_input_tokens?: number
+  /** The cache written, by how long it's kept: an hour's costs twice the input price. */
+  cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number }
+}
+
+/** Haiku 5.5's prompts past this many tokens cost five times as much. */
+const HAIKU_LONG = 100_000
 
 /** What a request cost, from the usage the API gave back. */
 export function cost(model: string, u: Usage): number {
-  const p = price(model)
-  return ((u.input_tokens ?? 0) * p.input + (u.cache_creation_input_tokens ?? 0) * p.input * 1.25 + (u.cache_read_input_tokens ?? 0) * p.read + (u.output_tokens ?? 0) * p.output) / 1e6
+  let p = price(model)
+  const prompt = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
+  if (model === 'claude-haiku-5-5' && prompt > HAIKU_LONG) p = { input: p.input * 5, output: p.output * 5, read: p.read * 5 }
+  const hour = u.cache_creation?.ephemeral_1h_input_tokens ?? 0
+  const written = (u.cache_creation_input_tokens ?? 0) - hour
+  return ((u.input_tokens ?? 0) * p.input + written * p.input * 1.25 + hour * p.input * 2 + (u.cache_read_input_tokens ?? 0) * p.read + (u.output_tokens ?? 0) * p.output) / 1e6
 }
 
 /** Requests on one shared prefix: the first writes the cache, the rest read it. */

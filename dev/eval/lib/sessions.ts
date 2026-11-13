@@ -42,10 +42,12 @@ export function sessionFiles(where: string, since?: number): string[] {
   if (statSync(where).isFile()) return [where]
   const found: string[] = []
   const walk = (dir: string, depth: number) => {
-    for (const f of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, f.name)
-      if (f.isDirectory() && depth < 1 && f.name !== 'subagents') walk(p, depth + 1)
-      else if (f.isFile() && f.name.endsWith('.jsonl') && !f.name.startsWith('agent-')) found.push(p)
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name)
+      // Followed through links, so a folder of links to chosen sessions reads as theirs.
+      const f = statSync(p)
+      if (f.isDirectory() && depth < 1 && name !== 'subagents') walk(p, depth + 1)
+      else if (f.isFile() && name.endsWith('.jsonl') && !name.startsWith('agent-')) found.push(p)
     }
   }
   walk(where, 0)
@@ -72,7 +74,8 @@ export function prompt(r: Rec): string {
   if (r.type !== 'user' || r.isMeta || r.isSidechain || r.isCompactSummary) return ''
   const c = r.message?.content
   const t = typeof c === 'string' ? c : blocks(r).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n')
-  if (!t.trim() || t.startsWith('[Request interrupted') || /^<(local-command|command-|bash-|system-reminder)/.test(t.trim())) return ''
+  // Not the person: an interruption, a command's echo, or what Claude Code puts in their turn itself (a background task's or a monitor's notice).
+  if (!t.trim() || t.startsWith('[Request interrupted') || /^<(local-command|command-|bash-|system-reminder|task-notification|ci-monitor-event)/.test(t.trim())) return ''
   return t.trim()
 }
 

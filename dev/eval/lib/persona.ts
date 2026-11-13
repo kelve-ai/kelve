@@ -30,6 +30,8 @@ export type Line = {
   situations: string[]
   /** Which of the eval's moments it's about, set by hand; none for the rest. */
   moment?: Moment
+  /** Where it came from, as the store keeps it (`core::line::Origin`): a task's lines are said without their words, which are its scene. */
+  origin?: { kind: string; [k: string]: unknown }
 }
 
 export type Persona = { name: string; character: string; lines: Line[]; note?: string }
@@ -114,7 +116,8 @@ export function mirror(p: Persona): { persona: Persona; left: string[] } {
       left.push(l.key)
       continue
     }
-    const m = { ...l, act, rather, reason: '', said: [], trait: '' }
+    // Their words go (they argue the other way), but not how many there were: a session's start orders lines by it.
+    const m = { ...l, act, rather, reason: '', said: l.said.map(() => ''), trait: '' }
     lines.push({ ...m, sentence: sentence(m) })
   }
   return { persona: { name: p.name, character: p.character, lines, note: `The mirror of ${p.name}'s persona, made by personas.ts. Check every line by hand.` }, left }
@@ -135,6 +138,8 @@ const PLACEBO: Array<Pick<Line, 'when' | 'act' | 'rather' | 'unless' | 'reason' 
   { when: 'you add a key for a translated string', act: 'name the key for where it shows', unless: 'the key is shared by several screens', rather: 'naming it for its English words', reason: 'The words will change.', triggers: { files: ['locales/*'] }, situations: ['Adding a translation key for interface text.'] },
   { when: 'you start a new shell script', act: 'begin it with a line that names its shell', unless: 'it is only ever sourced', rather: 'leaving the shell to whoever runs it', reason: 'It runs the same for everyone.', triggers: { files: ['*.sh'] }, situations: ['Creating a new shell script.'] },
   { when: 'you add a Terraform resource', act: 'tag it with the team that owns it and the service it belongs to', unless: 'the module tags it already', rather: 'leaving it untagged', reason: 'Bills are read by team.', triggers: { files: ['*.tf'] }, situations: ['Adding a resource to Terraform configuration.'] },
+  { when: 'you add a font to a web page', act: 'load it from the project’s own files with a fallback named after it', unless: 'the design system loads fonts already', rather: 'linking it from a font service', reason: 'Pages should not wait on another site.', triggers: { files: ['*.woff2'] }, situations: ['Adding a web font to a page.'] },
+  { when: 'you add a colour to a stylesheet', act: 'give it a name in the theme and use the name everywhere', unless: 'it is only used once in a demo', rather: 'writing the hex value where it is used', reason: 'Themes change in one place.', triggers: { files: ['*.css', 'theme.*'] }, situations: ['Adding a new colour to the styles.'] },
   { when: 'you write an entry in the changelog', act: 'say what changed for the people who use it, and what they need to do', unless: 'the change is only inside the code', rather: 'describing the code that changed and where it lives', reason: 'They read it, not us.', triggers: { files: ['CHANGELOG*'] }, situations: ['Writing a changelog entry for a release.'] },
 ]
 
@@ -168,7 +173,7 @@ export function placebo(p: Persona): { persona: Persona; widest: number } {
     const b = PLACEBO.find((x) => x.when === parts.when)!
     const s = sentence(parts)
     widest = Math.max(widest, Math.abs(s.length - want) / want)
-    return { ...l, ...parts, reason: l.reason ? b.reason : '', sentence: s, said: [], trait: '', triggers: b.triggers, situations: b.situations, area: 'placebo' }
+    return { ...l, ...parts, reason: l.reason ? b.reason : '', sentence: s, said: l.said.map(() => ''), trait: '', triggers: b.triggers, situations: b.situations, area: 'placebo' }
   })
   let character = ''
   for (let i = 0; p.character && character.length < p.character.length * 0.9 && i < NEUTRAL.length; i++) character += (character ? '\n' : '') + NEUTRAL[i]
@@ -177,14 +182,14 @@ export function placebo(p: Persona): { persona: Persona; widest: number } {
 
 // ----------------------------------------------------- from a real store
 
-type Row = { id: number; cue: string; act: string; rather: string; unless: string; reason: string; sentence: string; said: string; trait: string; area: string; triggers: string; situations: string }
+type Row = { id: number; cue: string; act: string; rather: string; unless: string; reason: string; sentence: string; said: string; trait: string; area: string; origin: string; triggers: string; situations: string }
 
 /** A person's persona as their kelve keeps it: its active lines and character, read from the store at `path`, read-only. */
 export function fromStore(path: string, name: string): Persona {
   if (!existsSync(path)) fail(`There's no kelve store at ${path}.`)
   const db = new Database(path, { readonly: true })
   try {
-    const rows = db.query<Row>("select id, cue, act, rather, unless, reason, sentence, said, trait, area, triggers, situations from lines where state = 'active' order by id").all()
+    const rows = db.query<Row>("select id, cue, act, rather, unless, reason, sentence, said, trait, area, origin, triggers, situations from lines where state = 'active' order by id").all()
     const persona = db.query<{ name: string; character: string }>('select name, character from persona where id = 1').get()
     return {
       name: persona?.name ?? 'Dot',
@@ -201,6 +206,7 @@ export function fromStore(path: string, name: string): Persona {
         said: JSON.parse(r.said) as string[],
         trait: r.trait,
         area: r.area,
+        origin: JSON.parse(r.origin) as Line['origin'],
         triggers: JSON.parse(r.triggers) as Line['triggers'],
         situations: JSON.parse(r.situations) as string[],
       })),

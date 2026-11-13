@@ -9,7 +9,7 @@
 //   bun dev/eval/run.ts plan  --study <name> --tasks <folder> --persona <name>
 //                             [--arms none,placebo,persona,mirror] [--runs 8]
 //                             [--model …] [--effort …] [--cap-usd 0.80] [--seed 1]
-//   bun dev/eval/run.ts go    --study <name> [--yes-spend]
+//   bun dev/eval/run.ts go    --study <name> [--shard 1/4] [--yes-spend]
 //   bun dev/eval/run.ts pilot --tasks <folder> [--model …] [--effort …] [--cap-usd 0.80] [--yes-spend]
 //
 // `plan` writes the study and its pass marks before anything runs; read and
@@ -28,7 +28,7 @@ import { claudeSettings, gifts, kelve, load, mcpConfig } from './lib/kelve'
 import { type Persona, readPersona } from './lib/persona'
 import { dollars, gate } from './lib/spend'
 import { random, shuffle } from './lib/stats'
-import { answer, type Outcome, readTask, readTasks, reading, type Task } from './lib/task'
+import { answer, globs, type Outcome, readTask, readTasks, reading, type Task } from './lib/task'
 
 /** The pass marks, set before anything runs (proving-the-loop.md, "Pass marks"). */
 export const MARKS = {
@@ -153,6 +153,13 @@ export function runOnce(o: { task: Task; arm: string; persona: Persona | null; n
     git(work, 'add', '-A')
     writeFileSync(join(dir, 'diff.patch'), git(work, 'diff', '--cached', base))
     const changed = git(work, 'diff', '--cached', '--name-only', base).split('\n').filter(Boolean)
+    const tests = globs(o.task.tests)
+    const added = changed
+      .filter((f) => !tests.test(f))
+      .flatMap((f) => git(work, 'diff', '--cached', '-U0', base, '--', f).split('\n'))
+      .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
+      .map((l) => l.slice(1))
+      .join('\n')
     const commits = Number(git(work, 'rev-list', '--count', `${base}..HEAD`)) || 0
     let hidden: Outcome['hidden']
     if (o.task.hidden && existsSync(join(o.task.dir, 'hidden'))) {
@@ -171,7 +178,7 @@ export function runOnce(o: { task: Task; arm: string; persona: Persona | null; n
       arm: o.arm,
       n: o.n,
       session,
-      outcome: { trajectory: trajectory(events, reading(o.task)), changed, commits, hidden, asked: existsSync(person) ? jsonl(person).length : 0 },
+      outcome: { trajectory: trajectory(events, reading(o.task)), changed, added, commits, hidden, asked: existsSync(person) ? jsonl(person).length : 0 },
       cost: results.reduce((s, r) => s + (r.total_cost_usd ?? 0), 0),
       turns: results.reduce((s, r) => s + (r.num_turns ?? 0), 0),
       ms: results.reduce((s, r) => s + (r.duration_ms ?? 0), 0),
@@ -257,7 +264,10 @@ if (import.meta.main)
       const order = shuffle(tasks.flatMap((task) => study.arms.flatMap((arm) => Array.from({ length: study.runs }, (_, i) => ({ task, arm, i })))), random(study.seed))
       const runs = folder(dir, 'runs')
       const done = new Set(readdirSync(runs).filter((d) => existsSync(join(runs, d, 'run.json'))))
-      const left = order.map((x, n) => ({ ...x, n })).filter((x) => !done.has(`${String(x.n).padStart(3, '0')}-${x.task.name}-${x.arm}-${x.i}`))
+      // --shard k/n takes every n-th run from the k-th, so n of these can go at once without meeting.
+      const [k, of] = text(a, 'shard', '1/1').split('/').map(Number)
+      if (!(k >= 1 && of >= k)) fail('--shard is k/n, such as 1/4.')
+      const left = order.map((x, n) => ({ ...x, n })).filter((x) => x.n % of === k - 1 && !done.has(`${String(x.n).padStart(3, '0')}-${x.task.name}-${x.arm}-${x.i}`))
       if (!left.length) return say(`Every run of ${study.name} is done. Grade it with: bun dev/eval/grade.ts --study ${study.name}`)
       const each = perRun()
       gate(yes(a, 'yes-spend'), { what: `${left.length} runs, from ${each.from}`, low: left.length * each.low, high: left.length * each.high, most: left.length * study.capUsd, plan: true })

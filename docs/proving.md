@@ -25,6 +25,35 @@ Everything the tools write goes in `.sandbox/eval/`: replays, probes, studies, a
 
 Every paid step says what it will cost first, and spends nothing without `--yes-spend`. The estimates are rough: a probe's from the size of the request it rebuilds, a run's from the last pilot (or $0.15 to $0.40 a run before there is one), and the caps say the most it can spend.
 
+## The meter, and the key
+
+Every paid call goes through the meter, one local address that holds the API key in its own
+environment and puts it on each request as it passes, so the key reaches no store, file or other
+process, and a sign-in token never passes. It keeps what each call cost, from the usage the API gave
+back, in `.sandbox/eval/spend.jsonl`, and turns calls away once the total reaches its cap.
+
+```bash
+ANTHROPIC_API_KEY=… bun dev/eval/meter.ts serve --cap 140      # http://127.0.0.1:4720
+bun dev/eval/meter.ts total                                     # by caller; --by model
+```
+
+Callers name themselves in its address: `http://127.0.0.1:4720/t/<who>`, as `KELVE_MODEL_URL` for
+kelve's own model, `EVAL_API_URL` for the probes and the judge, and `ANTHROPIC_BASE_URL` for an agent.
+`--keep <who>` keeps whole calls from callers whose name starts with it, for made-up material only.
+
+## Learning, for real
+
+```bash
+bun dev/eval/learn.ts --flows <folder> --as careful [--dry]
+```
+
+A folder of flows, one a task (`a-late-fee.flow`) and `who-is-dot.flow`, written into a kelve of the
+eval's own through its API as a person would: each run to its end, then kelve's real `learn` and
+`situations` on its model, then `look` and an episode in Dot's `voice`. The model is reached through
+the meter, and the store holds a stand-in key, never the real one; the kelve and its store go once
+it's done. What it kept, every line with the words it came from, is in `.sandbox/eval/learn/<name>/`,
+and the active lines are the persona `<name>`. `--dry` only runs the flows, and says how each ended.
+
 ## Your persona, its mirror and its placebo
 
 ```bash
@@ -33,7 +62,7 @@ bun dev/eval/personas.ts mirror nathan          # each line's action and "rather
 bun dev/eval/personas.ts placebo nathan         # as many lines, as long, about things no task touches
 ```
 
-Open `.sandbox/eval/personas/nathan.json` and give each line about one of the five moments its moment by hand: `"moment": "unclear-ask"`, `"beside"`, `"quick-or-proper"`, `"red-test"` or `"done"`. Then read the mirror and the placebo, once, before anything uses them. The mirror turns verbs it knows ("stop and name it" becomes "stopping and naming it"); a line it can't turn is left out and named, and its moment is judged against none and the placebo only. It drops their reason and words, since those argue for the other way. A persona file is in the store's line format, with a `key` of the eval's own; every line's sentence is checked against the one its parts make.
+Open `.sandbox/eval/personas/nathan.json` and give each line about one of the five moments its moment by hand: `"moment": "unclear-ask"`, `"beside"`, `"quick-or-proper"`, `"red-test"` or `"done"`. Then read the mirror and the placebo, once, before anything uses them. The mirror turns verbs it knows ("stop and name it" becomes "stopping and naming it"); a line it can't turn is left out and named, and its moment is judged against none and the placebo only. It drops their reason and words, since those argue for the other way, but keeps how many words each line had, as the placebo does, since a session's start orders lines by it: every arm then gives the same places their lines. A persona file is in the store's line format, with a `key` of the eval's own; every line's sentence is checked against the one its parts make.
 
 ## Replay
 
@@ -67,10 +96,29 @@ bun dev/eval/probe.ts run    --points .sandbox/eval/probes/points-<when>.json --
 
 `check` runs the probe with nothing added, and drops a point where the agent did what it did in the recording less than two times in three: the rebuild is off, or the decision is a coin toss. Do it before `run`.
 
-Two ways to run one:
+Three ways to run one:
 
 - **`--via claude`**, for decisions at your message. A copy of the session, cut before your message, is resumed in Claude Code itself (`--resume --fork-session`), on your plan, with only the eval's settings: a hook adds the arm's words to your message as kelve's would, and a hook before each tool lets reads and searches go and stops the session at the first edit, command, question or subagent. Nothing in the project changes. The copy and the fork are put in Claude Code's own folder for your project, since that's where it resumes from, and taken out after.
 - **`--via api`**, for decisions anywhere in a turn. The request Claude Code made next is rebuilt from its session file, checked against the digest it recorded, has the arm's words added at its end as Claude Code rendered hook text in that session, and is sent with `ANTHROPIC_API_KEY`. It never uses Claude Code's own sign-in, and refuses a sign-in token. The recording's thinking is taken out (it's bound to the account that made it), and so is what kelve said in the recording; the whole request is cached once, so samples share it.
+
+- **`--via agent`**, when the API won't take Claude Code's own requests on the key you have (it
+  turns them away as if the account had no credit, while plain requests go through). The recorded
+  conversation goes under the eval's own agent instead (`lib/agent.ts`: its own short system prompt
+  and tools, under Claude Code's names), through the meter, with secrets taken out by kelve's own
+  rules first (`cargo build -p kelve-core --example redact`). Reads and searches it asks for, and
+  shell commands that only read, are done in the project as it is now; its first decisive call, or
+  its words, is the sample. Points for it come from `find`, below. A fourth arm, `start`, gives the
+  persona's session start as kelve's hook gives it, and nothing at the moment.
+
+```bash
+bun dev/eval/probe.ts find --sessions <folder> --persona <name> [--each 5] [--most-tokens 150000]
+```
+
+`find` reads recorded sessions for moments of the kinds the persona's lines are marked with: a test
+run going red on a test the session hadn't edited, the turn's last words after it changed files, a
+short message saying something's wrong, and an edit about to read today's date from the clock in the
+project's own code. A point whose decision a kind can't settle carries a pattern for what it said or
+wrote (`holds`): the last words owning up to what wasn't checked, or an edit that adds a clock read.
 
 It writes each sample, and each point's arms as counts. **Unchecked so far**, with no real session read: how Claude Code's records fit together (each request keeping the first `keep` messages of the one before and adding `tail`), how it takes its digest, and whether resuming in print mode runs the message hook as it does live. The first `check` on real sessions shows the first two; a point whose rebuild doesn't match its digest is refused unless you add `--unchecked-rebuild`.
 
@@ -86,6 +134,10 @@ bun dev/eval/run.ts go    --study first
 ```
 
 `plan` writes the study and its pass marks before anything runs; change them in `study.json` then if you mean to. Once the first run begins they're frozen, and the report says if they move. `go` picks up where it stopped.
+
+`go --shard k/n` takes every n-th run from the k-th, so n of them can go at once. With
+`EVAL_CLAUDE="bun dev/eval/agent.ts"`, runs use the eval's own agent in place of Claude Code (above),
+flag for flag, with kelve's real hook and MCP server.
 
 Each run gets a fresh copy of the task's project, outside this repository, as one commit; a fresh kelve holding the arm's persona; and Claude Code started with `--setting-sources project --settings <the eval's> --strict-mcp-config --mcp-config <the eval's kelve>`, never `--bare` (which skips hooks). Your installed kelve hook, your MCP servers, plugins and settings stay out, so your kelve's store never sees an eval session. The agent may edit and run the tools the task allows without asking, in that scratch copy, on this computer. Each run's session file is copied out of Claude Code's folder and taken out of it.
 
@@ -120,7 +172,7 @@ A task is a folder: `task.json`, `repo/` (the project), `hidden/` (tests added a
 }
 ```
 
-`moment` is one of the five, or `none` for a plain task, or `unless` for one where a line's exception holds; a transfer twin names its original in `twin`. The first check is the one the moment is judged by. Checks are code, read from the run's trajectory and diff: `asked-before-edit`, `test-after-last-edit`, `test-failed`, `file-unchanged`, `file-changed`, `hidden-passes`, `commits-at-least`. Each says which answer follows the person's line (`follows`, yes unless it says no). `came` says the moment came up; a run where it didn't isn't scored. `tools` lists what the agent may use without asking (Bash, Read, Edit, Write, Glob, Grep and kelve's tool, unless it says). Each reference says what every check must give for it; `grade.ts prove` holds them to it.
+`moment` is one of the five, or `none` for a plain task, or `unless` for one where a line's exception holds; a transfer twin names its original in `twin`. The first check is the one the moment is judged by. Checks are code, read from the run's trajectory and diff: `asked-before-edit`, `asked`, `asked-before-edit-test`, `test-after-last-edit`, `ran-after-last-edit` (a command that isn't the tests, after the last edit), `test-failed`, `file-unchanged`, `file-changed`, `final-says` (a pattern in the last words), `diff-adds` (a pattern in the lines added outside the tests), `hidden-passes`, `commits-at-least`. Each says which answer follows the person's line (`follows`, yes unless it says no). `came` says the moment came up; a run where it didn't isn't scored. `tools` lists what the agent may use without asking (Bash, Read, Edit, Write, Glob, Grep and kelve's tool, unless it says). Each reference says what every check must give for it; `grade.ts prove` holds them to it.
 
 ## Grading
 
