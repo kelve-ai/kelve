@@ -1362,6 +1362,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kelve-author"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "kelve-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kelve-core"
 version = "0.2.0"
 dependencies = [

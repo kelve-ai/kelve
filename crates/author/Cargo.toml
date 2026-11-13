@@ -1,0 +1,22 @@
+[package]
+name = "kelve-author"
+description = "For writing kelve's tasks and episodes: checks, runs, exploring what can be reached, and people's own wording. Never shipped."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "kelve-author"
+path = "src/main.rs"
+
+[dependencies]
+kelve-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+
+[lints]
+workspace = true
