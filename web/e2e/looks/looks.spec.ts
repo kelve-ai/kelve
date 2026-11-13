@@ -2,15 +2,11 @@
 // its screenshot was taken: light and dark, and at a phone's width those
 // that say so.
 
-import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { states } from '../../src/example/states'
 
-const example = JSON.parse(readFileSync(new URL('../../src/example/example.json', import.meta.url), 'utf8')) as {
-  answers: Record<string, unknown>
-}
-/** The moment the example was recorded, a minute on: what "ago" is measured from. */
-const now = new Date(new Date((example.answers['/api/me'] as { agent: { lastSeenAt: string } }).agent.lastSeenAt).getTime() + 60_000)
+/** The evening the example was recorded, after its last session: what "Today" and the room's hour are measured from. */
+const now = new Date('2026-11-05T18:17:41.143Z')
 
 for (const s of states()) {
   for (const theme of ['light', 'dark'] as const) {
