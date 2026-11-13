@@ -1,0 +1,63 @@
+{
+  "SessionStart": {
+    "session_id": "8e2f4a6c",
+    "transcript_path": "/home/sam/.gemini/tmp/4f1c/chats/session-2026-11-13T10-00-8e2f4a6c.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "SessionStart",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "source": "startup"
+  },
+  "BeforeAgent": {
+    "session_id": "8e2f4a6c",
+    "transcript_path": "/home/sam/.gemini/tmp/4f1c/chats/session-2026-11-13T10-00-8e2f4a6c.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "BeforeAgent",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "prompt": "Add a --json flag"
+  },
+  "BeforeTool": {
+    "session_id": "8e2f4a6c",
+    "transcript_path": "/home/sam/.gemini/tmp/4f1c/chats/session-2026-11-13T10-00-8e2f4a6c.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "BeforeTool",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "tool_name": "run_shell_command",
+    "tool_input": {
+      "command": "npm test"
+    }
+  },
+  "AfterTool": {
+    "session_id": "8e2f4a6c",
+    "transcript_path": "/home/sam/.gemini/tmp/4f1c/chats/session-2026-11-13T10-00-8e2f4a6c.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "AfterTool",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "tool_name": "read_file",
+    "tool_input": {
+      "absolute_path": "/work/ledger/src/cli.ts",
+      "file_path": "/work/ledger/src/cli.ts"
+    },
+    "tool_response": {
+      "llmContent": "export {}",
+      "returnDisplay": ""
+    }
+  },
+  "PreCompress": {
+    "session_id": "8e2f4a6c",
+    "transcript_path": "/home/sam/.gemini/tmp/4f1c/chats/session-2026-11-13T10-00-8e2f4a6c.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "PreCompress",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "trigger": "auto"
+  },
+  "AfterAgent": {
+    "session_id": "8e2f4a6c",
+    "transcript_path": "/home/sam/.gemini/tmp/4f1c/chats/session-2026-11-13T10-00-8e2f4a6c.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "AfterAgent",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "prompt": "Add a --json flag",
+    "prompt_response": "Added the flag.",
+    "stop_hook_active": false
+  }
+}

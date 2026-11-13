@@ -23,6 +23,8 @@ pub enum Kind {
     Words,
     /// A summary of the agent's reasoning, where its transcript has one.
     Reasoning,
+    /// A subagent started, with its brief or its kind.
+    Subagent,
     /// The agent's turn ended, with its last message when the hook gave it.
     TurnEnd,
     /// The agent compacted its conversation.
@@ -30,15 +32,15 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// As the session log keeps it: `prompt`, `tool`, `turn_end`,
-    /// `compacted`; and `words` and `reasoning`, which only transcripts
-    /// have.
+    /// As the session log keeps it: `prompt`, `tool`, `words`,
+    /// `reasoning`, `subagent`, `turn_end`, `compacted`.
     pub fn name(self) -> &'static str {
         match self {
             Kind::Prompt => "prompt",
             Kind::Tool => "tool",
             Kind::Words => "words",
             Kind::Reasoning => "reasoning",
+            Kind::Subagent => "subagent",
             Kind::TurnEnd => "turn_end",
             Kind::Compacted => "compacted",
         }
@@ -50,6 +52,7 @@ impl Kind {
             "tool" => Kind::Tool,
             "words" => Kind::Words,
             "reasoning" => Kind::Reasoning,
+            "subagent" => Kind::Subagent,
             "turn_end" => Kind::TurnEnd,
             "compacted" => Kind::Compacted,
             _ => return None,
@@ -169,7 +172,7 @@ fn clean(text: &str, max: usize) -> String {
 
 /// Wrappers the agent's own app puts around what it adds to a message, by
 /// tag: dropped whole, with what's inside.
-const DROPPED: [&str; 14] = [
+const DROPPED: [&str; 17] = [
     "system-reminder",
     "local-command-stdout",
     "local-command-stderr",
@@ -184,10 +187,13 @@ const DROPPED: [&str; 14] = [
     "environment_context",
     "user_instructions",
     "persisted-output",
+    "timestamp",
+    "attached_files",
+    "uploaded_documents",
 ];
 
 /// Wrappers around the person's own words: the tags go, the words stay.
-const UNWRAPPED: [&str; 3] = ["command-name", "command-args", "bash-input"];
+const UNWRAPPED: [&str; 4] = ["command-name", "command-args", "bash-input", "user_query"];
 
 /// The person's message as they said it: the agent's harness markup taken
 /// out (reminders, command and hook wrappers and their output), the
@@ -273,6 +279,7 @@ mod tests {
             Kind::Tool,
             Kind::Words,
             Kind::Reasoning,
+            Kind::Subagent,
             Kind::TurnEnd,
             Kind::Compacted,
         ] {

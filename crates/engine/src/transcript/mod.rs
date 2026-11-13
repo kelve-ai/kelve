@@ -1,17 +1,18 @@
 //! Reading the person's agent's own transcript of a session, loosely: the
 //! person's messages, the agent's words between tool calls, its reasoning
-//! summaries where a thinking block has text, and each tool call with how
-//! it ended (`core::session::Event`). Claude Code's JSONL, then Codex's
-//! rollout files. Each agent calls its format internal, so a line in a
-//! shape kelve doesn't know is skipped, never an error; a file that can't
-//! be read is nothing. Secrets are stripped as each text is read, and long
-//! text clipped.
+//! summaries where it kept them, and each tool call with how it ended
+//! (`core::session::Event`). One reader for each form an agent writes
+//! (`core::agents::Format`): Claude Code's, Codex's, Gemini CLI's, Copilot
+//! CLI's, Qwen Code's and Cursor's. Each agent calls its form internal, so
+//! a line in a shape kelve doesn't know is skipped, never an error; a file
+//! that can't be read is nothing. Secrets are stripped as each text is
+//! read, and long text clipped.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use kelve_core::hook::Agent;
+use kelve_core::agents::{Agent, Format};
 use kelve_core::redact::{redact, redact_value};
 use kelve_core::session::{Ended, Event, Kind, Subagent, error_lines, said};
 use kelve_core::text::clip;
@@ -23,9 +24,16 @@ pub const TEXT: usize = 8_000;
 /// The most of a tool's input read, in characters.
 pub const INPUT: usize = kelve_core::hook::STEP_INPUT;
 
+mod claude;
+mod codex;
+mod copilot;
+mod cursor;
+mod gemini;
+mod qwen;
+
 /// A session's events from a time on (milliseconds; 0 for all), as its
-/// agent's transcript at `path` has them. Only Claude Code's and Codex's
-/// are read; any other agent's is nothing.
+/// agent's transcript at `path` has them; nothing for an agent whose
+/// sessions kelve doesn't read.
 pub fn read(agent: Agent, path: &Path, from: i64) -> Vec<Event> {
     match whole(agent, path, false) {
         Some(reader) => since(reader.out, from),
@@ -47,19 +55,33 @@ fn since(events: Vec<Event>, from: i64) -> Vec<Event> {
 /// no reader. A subagent's own file is read with its lines, which are all
 /// marked as a subagent's.
 fn whole(agent: Agent, path: &Path, subagent: bool) -> Option<Reader> {
+    let format = agent.adapter().sessions?.format;
     let file = std::fs::File::open(path).ok()?;
-    let lines = BufReader::new(file)
-        .lines()
-        .map_while(Result::ok)
-        .filter_map(|l| serde_json::from_str::<Value>(&l).ok());
     let mut reader = Reader {
         subagent,
         ..Reader::default()
     };
-    match agent {
-        Agent::Claude => lines.for_each(|v| reader.claude(&v)),
-        Agent::Codex => lines.for_each(|v| reader.codex(&v)),
-        _ => return None,
+    // Gemini CLI's sessions before JSONL were one JSON document.
+    if format == Format::Gemini && path.extension().is_some_and(|e| e == "json") {
+        let whole: Value = serde_json::from_reader(BufReader::new(file)).ok()?;
+        whole["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .for_each(|m| reader.gemini(m));
+        return Some(reader);
+    }
+    let lines = BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|l| serde_json::from_str::<Value>(&l).ok());
+    match format {
+        Format::Claude => lines.for_each(|v| reader.claude(&v)),
+        Format::Codex => lines.for_each(|v| reader.codex(&v)),
+        Format::Gemini => lines.for_each(|v| reader.gemini(&v)),
+        Format::Copilot => lines.for_each(|v| reader.copilot(&v)),
+        Format::Qwen => lines.for_each(|v| reader.qwen(&v)),
+        Format::Cursor => lines.for_each(|v| reader.cursor(&v)),
     }
     Some(reader)
 }
@@ -82,8 +104,9 @@ const STARTS_SUBAGENT: [&str; 2] = ["Agent", "Task"];
 /// saying what it was asked (`description`), its type (`agentType`) and
 /// the call that started it (`toolUseId`); without the meta file, the
 /// session's own transcript ties the call to the subagent's id in the
-/// call's result (`toolUseResult.agentId`). Codex's subagents aren't read:
-/// its docs don't say how they're kept.
+/// call's result (`toolUseResult.agentId`). Other agents' subagents
+/// aren't read: Codex keeps each as a thread of its own, and the rest say
+/// nothing of it.
 pub fn read_with_subagents(agent: Agent, path: &Path, from: i64) -> Read {
     let Some(reader) = whole(agent, path, false) else {
         return Read::default();
@@ -91,7 +114,7 @@ pub fn read_with_subagents(agent: Agent, path: &Path, from: i64) -> Read {
     let links = reader.links.clone();
     let briefs = reader.briefs.clone();
     let events = since(reader.out, from);
-    if agent != Agent::Claude {
+    if agent.adapter().sessions.map(|s| s.format) != Some(Format::Claude) {
         return Read {
             events,
             subagents: Vec::new(),
@@ -156,7 +179,7 @@ pub fn read_with_subagents(agent: Agent, path: &Path, from: i64) -> Read {
                 continue;
             }
             let file = folder.join(format!("agent-{}.jsonl", sub.id));
-            let theirs: Vec<Event> = whole(Agent::Claude, &file, true)
+            let theirs: Vec<Event> = whole(agent, &file, true)
                 .map(|r| r.out)
                 .unwrap_or_default()
                 .into_iter()
@@ -197,6 +220,9 @@ struct Reader {
     subagent: bool,
     briefs: HashMap<String, (String, Option<String>)>,
     links: HashMap<String, String>,
+    /// Where each message began among the events, by its id, for a
+    /// transcript that can rewind to one (Gemini CLI's).
+    begun: HashMap<String, usize>,
 }
 
 /// When a line was written, from its `timestamp`.
@@ -298,113 +324,6 @@ impl Reader {
         e.error = failed.then(|| error_lines(&said)).filter(|e| !e.is_empty());
     }
 
-    /// A line of Claude Code's transcript: `user` and `assistant` lines,
-    /// their `message.content` a string or blocks (`text`, `thinking`,
-    /// `tool_use`, `tool_result`). Subagents' lines, kelve's own reminders
-    /// (`isMeta`) and the rest are skipped; a compaction's summary is a
-    /// compaction.
-    fn claude(&mut self, v: &Value) {
-        let at = at_of(v);
-        let flag = |k: &str| v.get(k).and_then(Value::as_bool) == Some(true);
-        if (flag("isSidechain") && !self.subagent) || flag("isMeta") {
-            return;
-        }
-        if let Some(cwd) = v.get("cwd").and_then(Value::as_str) {
-            self.cwd = Some(cwd.to_string());
-        }
-        // The result of a call that started a subagent names it.
-        if let Some(agent) = v
-            .get("toolUseResult")
-            .and_then(|r| r.get("agentId"))
-            .and_then(Value::as_str)
-            && let Some(call) = v
-                .get("message")
-                .and_then(|m| m.get("content"))
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .find_map(|b| b.get("tool_use_id").and_then(Value::as_str))
-        {
-            self.links.insert(agent.to_string(), call.to_string());
-        }
-        if flag("isCompactSummary") {
-            self.push(Event {
-                kind: Some(Kind::Compacted),
-                at,
-                ..Event::default()
-            });
-            return;
-        }
-        let Some(content) = v.get("message").and_then(|m| m.get("content")) else {
-            return;
-        };
-        match v.get("type").and_then(Value::as_str) {
-            Some("user") => match content {
-                Value::String(s) => self.prompt(at, s),
-                Value::Array(blocks) => {
-                    let mut said = Vec::new();
-                    for b in blocks {
-                        match b.get("type").and_then(Value::as_str) {
-                            Some("text") => {
-                                said.extend(b.get("text").and_then(Value::as_str));
-                            }
-                            Some("tool_result") => self.result(
-                                b.get("tool_use_id").and_then(Value::as_str),
-                                b.get("is_error").and_then(Value::as_bool) == Some(true),
-                                b.get("content").unwrap_or(&Value::Null),
-                            ),
-                            _ => {}
-                        }
-                    }
-                    if !said.is_empty() {
-                        self.prompt(at, &said.join("\n"));
-                    }
-                }
-                _ => {}
-            },
-            Some("assistant") => {
-                for b in content.as_array().into_iter().flatten() {
-                    match b.get("type").and_then(Value::as_str) {
-                        Some("text") => {
-                            if let Some(t) = b.get("text").and_then(Value::as_str) {
-                                self.said(Kind::Words, at, t);
-                            }
-                        }
-                        Some("thinking") => {
-                            if let Some(t) = b.get("thinking").and_then(Value::as_str) {
-                                self.said(Kind::Reasoning, at, t);
-                            }
-                        }
-                        Some("tool_use") => {
-                            let (id, name) = (
-                                b.get("id").and_then(Value::as_str),
-                                b.get("name").and_then(Value::as_str),
-                            );
-                            let given = b.get("input").unwrap_or(&Value::Null);
-                            if let (Some(id), Some(name)) = (id, name)
-                                && STARTS_SUBAGENT.contains(&name)
-                            {
-                                let field = |k: &str| {
-                                    given.get(k).and_then(Value::as_str).map(str::to_string)
-                                };
-                                self.briefs.insert(
-                                    id.to_string(),
-                                    (
-                                        field("description").unwrap_or_default(),
-                                        field("subagent_type"),
-                                    ),
-                                );
-                            }
-                            self.call(at, id, name, given);
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// The person's message, but not what the agent's own app puts in
     /// their place: a command's output, a reminder, an interruption.
     fn prompt(&mut self, at: Option<i64>, t: &str) {
@@ -414,120 +333,6 @@ impl Reader {
         }
         self.said(Kind::Prompt, at, &t);
     }
-
-    /// A line of a Codex rollout: `{timestamp, type, payload}`. The
-    /// person's messages from `event_msg` `user_message`, which has only
-    /// what they typed; the agent's words, reasoning summaries and tool
-    /// calls and their output from `response_item`; `compacted`.
-    fn codex(&mut self, v: &Value) {
-        let at = at_of(v);
-        let Some(p) = v.get("payload") else {
-            return;
-        };
-        let str_of = |k: &str| p.get(k).and_then(Value::as_str);
-        match (v.get("type").and_then(Value::as_str), str_of("type")) {
-            (Some("turn_context"), _) => {
-                if let Some(cwd) = str_of("cwd") {
-                    self.cwd = Some(cwd.to_string());
-                }
-            }
-            (Some("compacted"), _) => self.push(Event {
-                kind: Some(Kind::Compacted),
-                at,
-                ..Event::default()
-            }),
-            (Some("event_msg"), Some("user_message")) => {
-                if let Some(t) = str_of("message") {
-                    self.prompt(at, t);
-                }
-            }
-            (Some("response_item"), Some("message")) if str_of("role") == Some("assistant") => {
-                let said: Vec<&str> = p
-                    .get("content")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|c| c.get("text").and_then(Value::as_str))
-                    .collect();
-                self.said(Kind::Words, at, &said.join("\n"));
-            }
-            (Some("response_item"), Some("reasoning")) => {
-                let said: Vec<&str> = p
-                    .get("summary")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|c| c.get("text").and_then(Value::as_str))
-                    .collect();
-                self.said(Kind::Reasoning, at, &said.join("\n"));
-            }
-            (Some("response_item"), Some("function_call")) => self.call(
-                at,
-                str_of("call_id"),
-                str_of("name"),
-                p.get("arguments").unwrap_or(&Value::Null),
-            ),
-            (Some("response_item"), Some("custom_tool_call")) => self.call(
-                at,
-                str_of("call_id"),
-                str_of("name"),
-                p.get("input").unwrap_or(&Value::Null),
-            ),
-            (Some("response_item"), Some("local_shell_call")) => self.call(
-                at,
-                str_of("call_id"),
-                Some("shell"),
-                p.get("action").unwrap_or(&Value::Null),
-            ),
-            (Some("response_item"), Some("function_call_output" | "custom_tool_call_output")) => {
-                let output = p.get("output").unwrap_or(&Value::Null);
-                self.result(
-                    str_of("call_id"),
-                    codex_failed(output),
-                    &codex_output(output),
-                );
-            }
-            _ => {}
-        }
-    }
-}
-
-/// What a Codex tool's output says, as text: its `content`, or the
-/// `output` in a shell's JSON, or itself.
-fn codex_output(output: &Value) -> Value {
-    match output {
-        Value::Object(o) => o.get("content").cloned().unwrap_or(Value::Null),
-        Value::String(s) => match serde_json::from_str::<Value>(s) {
-            Ok(Value::Object(o)) => o.get("output").cloned().unwrap_or_else(|| output.clone()),
-            _ => output.clone(),
-        },
-        other => other.clone(),
-    }
-}
-
-/// Whether a Codex tool's output says it failed: `success: false`, a
-/// shell's non-zero `exit_code`, or "Exit code: N" with N not 0.
-fn codex_failed(output: &Value) -> bool {
-    let parsed = match output {
-        Value::String(s) => serde_json::from_str::<Value>(s).unwrap_or(Value::Null),
-        other => other.clone(),
-    };
-    if parsed.get("success").and_then(Value::as_bool) == Some(false) {
-        return true;
-    }
-    if let Some(code) = parsed
-        .get("metadata")
-        .and_then(|m| m.get("exit_code"))
-        .and_then(Value::as_i64)
-    {
-        return code != 0;
-    }
-    let (_, said) = result_text(&codex_output(output));
-    said.lines()
-        .take(3)
-        .find_map(|l| l.trim().strip_prefix("Exit code:"))
-        .and_then(|n| n.trim().parse::<i64>().ok())
-        .is_some_and(|n| n != 0)
 }
 
 #[cfg(test)]
@@ -536,42 +341,10 @@ mod tests {
     use super::*;
 
     /// A transcript written by hand, in Claude Code's shape.
-    const CLAUDE: &str = r#"{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-10T09:59:59.000Z","sessionId":"s"}
-{"type":"user","timestamp":"2026-11-10T10:00:00.000Z","message":{"role":"user","content":"Add a --json flag to the list command"}}
-{"type":"user","isMeta":true,"timestamp":"2026-11-10T10:00:00.100Z","message":{"role":"user","content":"Caveat: a reminder"}}
-{"type":"assistant","timestamp":"2026-11-10T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"abc"}]}}
-{"type":"assistant","timestamp":"2026-11-10T10:00:02.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The flag belongs in cli.rs.","signature":"abc"}]}}
-{"type":"assistant","timestamp":"2026-11-10T10:00:03.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Reading the command first."},{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"/w/src/cli.rs"}}]}}
-{"type":"user","timestamp":"2026-11-10T10:00:04.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"fn main() {}"}]},"toolUseResult":{"type":"text"}}
-{"type":"assistant","timestamp":"2026-11-10T10:00:05.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_2","name":"Bash","input":{"command":"export API_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 && cargo test"}}]}}
-{"type":"user","timestamp":"2026-11-10T10:00:06.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_2","is_error":true,"content":[{"type":"text","text":"error[E0308]: mismatched types\n --> src/cli.rs:3"}]}]}}
-{"type":"assistant","isSidechain":true,"timestamp":"2026-11-10T10:00:06.500Z","message":{"role":"assistant","content":[{"type":"text","text":"A subagent's words"}]}}
-{"type":"assistant","timestamp":"2026-11-10T10:00:07.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_3","name":"Edit","input":{"file_path":"/w/src/cli.rs"}}]}}
-{"type":"something-new","timestamp":"2026-11-10T10:00:07.500Z","whatever":[1,2,3]}
-not json at all
-{"type":"user","timestamp":"2026-11-10T10:00:08.000Z","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}
-{"type":"user","timestamp":"2026-11-10T10:00:09.000Z","message":{"role":"user","content":[{"type":"text","text":"<local-command-stdout>ok</local-command-stdout>"}]}}
-{"type":"user","isCompactSummary":true,"timestamp":"2026-11-10T10:00:10.000Z","message":{"role":"user","content":"This session is being continued"}}
-{"type":"user","timestamp":"2026-11-10T10:00:11.000Z","message":{"role":"user","content":[{"type":"text","text":"Now document it"}]}}
-{"type":"assistant","timestamp":"2026-11-10T10:00:12.000Z","message":{"role":"assistant","content":"not blocks"}}
-"#;
+    const CLAUDE: &str = include_str!("../../fixtures/claude.jsonl");
 
     /// A rollout written by hand, in Codex's shape.
-    const CODEX: &str = r#"{"timestamp":"2026-11-10T10:00:00.000Z","type":"session_meta","payload":{"id":"x","cwd":"/w"}}
-{"timestamp":"2026-11-10T10:00:00.100Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>…</environment_context>"}]}}
-{"timestamp":"2026-11-10T10:00:00.200Z","type":"event_msg","payload":{"type":"user_message","message":"Add a --json flag"}}
-{"timestamp":"2026-11-10T10:00:01.000Z","type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Looking at the CLI first."}],"encrypted_content":"zzz"}}
-{"timestamp":"2026-11-10T10:00:01.500Z","type":"response_item","payload":{"type":"reasoning","summary":[],"encrypted_content":"zzz"}}
-{"timestamp":"2026-11-10T10:00:02.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"cargo test\"]}","call_id":"call_1"}}
-{"timestamp":"2026-11-10T10:00:03.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_1","output":"{\"output\":\"error: could not compile\\n\",\"metadata\":{\"exit_code\":101,\"duration_seconds\":1.2}}"}}
-{"timestamp":"2026-11-10T10:00:04.000Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch\n*** Update File: src/cli.rs\n*** End Patch","call_id":"call_2","status":"completed"}}
-{"timestamp":"2026-11-10T10:00:05.000Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_2","output":"Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess."}}
-{"timestamp":"2026-11-10T10:00:05.500Z","type":"event_msg","payload":{"type":"agent_message","message":"Added the flag."}}
-{"timestamp":"2026-11-10T10:00:06.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Added the flag."}]}}
-{"timestamp":"2026-11-10T10:00:07.000Z","type":"compacted","payload":{"message":"summary"}}
-{"timestamp":"2026-11-10T10:00:08.000Z","type":"turn_context","payload":{"cwd":"/w","model":"m"}}
-{"timestamp":"2026-11-10T10:00:09.000Z","type":"response_item","payload":{"type":"web_search_call","status":"completed"}}
-"#;
+    const CODEX: &str = include_str!("../../fixtures/codex.jsonl");
 
     fn file(name: &str, text: &str) -> std::path::PathBuf {
         crate::tests::folder(&[(name, text)]).join(name)
@@ -707,7 +480,105 @@ not json at all
         assert!(read(Agent::Claude, &junk, 0).is_empty());
         assert!(read(Agent::Codex, &junk, 0).is_empty());
         let path = file("s.jsonl", CLAUDE);
-        assert!(read(Agent::Gemini, &path, 0).is_empty(), "no reader yet");
+        assert!(read(Agent::Augment, &path, 0).is_empty(), "no reader");
+    }
+
+    #[test]
+    fn gemini_clis_sessions_read_as_events_rewinds_and_all() {
+        let path = file("session.jsonl", include_str!("../../fixtures/gemini.jsonl"));
+        let events = read(Agent::Gemini, &path, 0);
+        assert_eq!(
+            kinds(&events),
+            vec![
+                Kind::Prompt,
+                Kind::Reasoning,
+                Kind::Words,
+                Kind::Tool,
+                Kind::Tool,
+                Kind::Prompt,
+            ]
+        );
+        assert_eq!(
+            events[1].text.as_deref(),
+            Some("Finding the command: It is in cli.ts.")
+        );
+        assert_eq!(
+            (events[3].tool.as_deref(), events[3].ended),
+            (Some("read_file"), Some(Ended::Ok))
+        );
+        assert_eq!(events[4].ended, Some(Ended::Failed));
+        assert_eq!(events[4].error.as_deref(), Some("Error: 1 test failed"));
+        assert_eq!(
+            events[5].text.as_deref(),
+            Some("Now document it"),
+            "rewound past"
+        );
+        // Its older sessions, one document each.
+        let old = file("session.json", include_str!("../../fixtures/gemini.json"));
+        assert_eq!(read(Agent::Gemini, &old, 0).len(), 5);
+    }
+
+    #[test]
+    fn qwen_codes_sessions_read_as_events() {
+        let path = file("q.jsonl", include_str!("../../fixtures/qwen.jsonl"));
+        let events = read(Agent::Qwen, &path, 0);
+        assert_eq!(
+            kinds(&events),
+            vec![
+                Kind::Prompt,
+                Kind::Reasoning,
+                Kind::Words,
+                Kind::Tool,
+                Kind::Tool,
+                Kind::Compacted,
+            ]
+        );
+        assert_eq!(events[3].ended, Some(Ended::Ok));
+        assert_eq!(
+            (events[4].ended, events[4].error.as_deref()),
+            (Some(Ended::Failed), Some("Command exited with code 1"))
+        );
+        assert_eq!(events[0].cwd.as_deref(), Some("/work/ledger"));
+    }
+
+    #[test]
+    fn copilot_clis_events_read_as_events_with_its_subagents_marked() {
+        let path = file("events.jsonl", include_str!("../../fixtures/copilot.jsonl"));
+        let events = read(Agent::Copilot, &path, 0);
+        assert_eq!(
+            kinds(&events),
+            vec![
+                Kind::Prompt,
+                Kind::Reasoning,
+                Kind::Words,
+                Kind::Tool,
+                Kind::Tool
+            ]
+        );
+        assert_eq!(events[3].ended, Some(Ended::Ok));
+        assert_eq!(events[3].size, Some(9));
+        let theirs = &events[4];
+        assert_eq!(
+            (theirs.by.as_deref(), theirs.ended, theirs.error.as_deref()),
+            (Some("sa1"), Some(Ended::Failed), Some("1 test failed"))
+        );
+    }
+
+    #[test]
+    fn cursors_transcripts_read_as_words_and_calls() {
+        let path = file("c.jsonl", include_str!("../../fixtures/cursor.jsonl"));
+        let events = read(Agent::Cursor, &path, 0);
+        assert_eq!(
+            kinds(&events),
+            vec![Kind::Prompt, Kind::Words, Kind::Tool, Kind::Tool]
+        );
+        assert_eq!(events[0].text.as_deref(), Some("Add a --json flag"));
+        assert_eq!(
+            (events[3].tool.as_deref(), events[3].ended),
+            (Some("StrReplace"), None)
+        );
+        // No times: read whole, or not at all.
+        assert!(read(Agent::Cursor, &path, 1).is_empty());
     }
 
     #[test]

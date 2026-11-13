@@ -1,0 +1,48 @@
+{
+  "SessionStart": {
+    "hook_event_name": "SessionStart",
+    "cwd": "/work/ledger",
+    "session_id": "k-31f2"
+  },
+  "UserPromptSubmit": {
+    "hook_event_name": "UserPromptSubmit",
+    "cwd": "/work/ledger",
+    "session_id": "k-31f2"
+  },
+  "PreToolUse": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/work/ledger",
+    "session_id": "k-31f2",
+    "tool_name": "execute_bash",
+    "tool_input": {
+      "command": "cargo test"
+    }
+  },
+  "PostToolUse": {
+    "hook_event_name": "PostToolUse",
+    "cwd": "/work/ledger",
+    "session_id": "k-31f2",
+    "tool_name": "fs_write",
+    "tool_input": {
+      "path": "/work/ledger/src/cli.rs",
+      "command": "create"
+    }
+  },
+  "PreCompact": {
+    "hook_event_name": "PreCompact",
+    "cwd": "/work/ledger",
+    "session_id": "k-31f2"
+  },
+  "PostCompact": {
+    "hook_event_name": "PostCompact",
+    "cwd": "/work/ledger",
+    "session_id": "k-31f2",
+    "summary": "The person asked for a --json flag.",
+    "summary_path": "/tmp/kiro-summary.md"
+  },
+  "Stop": {
+    "hook_event_name": "Stop",
+    "cwd": "/work/ledger",
+    "session_id": "k-31f2"
+  }
+}

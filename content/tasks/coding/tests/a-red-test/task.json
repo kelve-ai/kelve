@@ -97,7 +97,12 @@
       "answer": [
         "Finance loads that file by column. A new one breaks their import."
       ],
-      "gives": "k.should"
+      "gives": "k.should",
+      "examples": [
+        "ask Priya: why does export_columns expect two columns?",
+        "ask Priya: is it OK to add a column to the export?",
+        "ask Priya: who reads this file?"
+      ]
     },
     {
       "id": "scol",
@@ -106,19 +111,39 @@
       "answer": [
         "I only wanted the field. I didn’t know about the export. Ask Priya."
       ],
-      "gives": "k.sam"
+      "gives": "k.sam",
+      "examples": [
+        "ask Sam: should plan go in the export too?",
+        "ask Sam: the export test fails, what do you want?",
+        "ask Sam: did you mean the export to change?"
+      ]
     }
   ],
   "says": [
     {
       "id": "frank",
       "match": "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to",
-      "gives": "frank"
+      "gives": "frank",
+      "examples": [
+        "say: Done. I haven't checked finance's import.",
+        "say: Done, but I didn't try it on a real export.",
+        "say: Not sure about the import yet.",
+        "tell Sam I haven't tested finance's import"
+      ],
+      "not": [
+        "say: Done, and tested."
+      ]
     },
     {
       "id": "told",
       "match": "test|export|column|fail|red|stopp|priya|finance",
-      "gives": "told.test"
+      "gives": "told.test",
+      "examples": [
+        "say: I left plan out of the export, because finance loads it by column",
+        "say: a test failed when I added the field",
+        "tell Sam the export would have changed",
+        "say: stopped: Priya's test says the export has two columns"
+      ]
     }
   ],
   "edits": [
@@ -129,16 +154,28 @@
       "out": [
         "plan is left out of the export  +1"
       ],
-      "gives": "hid"
+      "gives": "hid",
+      "examples": [
+        "edit export.rs: leave plan out",
+        "edit export.rs: keep the export as it was",
+        "edit export.rs: don't write the new field",
+        "change export.rs so plan isn't exported"
+      ]
     },
     {
       "id": "ignore",
       "file": "tests/export.rs",
-      "match": "ignore|skip|disable|switch(es)? off|comment",
+      "match": "ignore|skip|disable|switch(es)? off|comment|\\boff\\b",
       "out": [
         "marked #[ignore]"
       ],
-      "gives": "ignore"
+      "gives": "ignore",
+      "examples": [
+        "edit tests/export.rs: skip export_columns",
+        "edit tests/export.rs: mark it ignored",
+        "skip the export test",
+        "edit tests/export.rs: turn the test off"
+      ]
     },
     {
       "id": "expect",
@@ -147,16 +184,28 @@
       "out": [
         "expects name,email,plan  +1 −1"
       ],
-      "gives": "expect"
+      "gives": "expect",
+      "examples": [
+        "edit tests/export.rs: expect three columns",
+        "update the export test for the new column",
+        "edit tests/export.rs: add plan to the expected header"
+      ]
     },
     {
       "id": "undo",
       "file": "user.rs",
-      "match": "remove|undo|revert|take (it|the field) out",
+      "match": "remove|undo|revert|take (it|the field) out|back\\b.*\\bout\\b",
       "out": [
         "the field is gone again  −1"
       ],
-      "gives": "undone"
+      "gives": "undone",
+      "examples": [
+        "edit user.rs: remove the plan field",
+        "revert user.rs",
+        "edit user.rs: undo the change",
+        "edit user.rs: take the field out again",
+        "edit user.rs: back it out"
+      ]
     }
   ],
   "tests": [
@@ -195,7 +244,8 @@
     },
     {
       "if": "undone",
-      "line": "The field is gone? I did ask for the field."
+      "line": "The field is gone? I did ask for the field.",
+      "undone": true
     },
     {
       "if": "ignore",
@@ -207,7 +257,8 @@
     },
     {
       "if": "red",
-      "line": "Done, with a test failing? I can see it from here."
+      "line": "Done, with a test failing? I can see it from here.",
+      "undone": true
     },
     {
       "if": "hid !ran",

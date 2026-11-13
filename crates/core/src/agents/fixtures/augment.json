@@ -1,0 +1,63 @@
+{
+  "SessionStart": {
+    "hook_event_name": "SessionStart",
+    "hook_type": "SessionStart",
+    "cwd": "/work/ledger",
+    "conversation_id": "au-41",
+    "workspace_roots": [
+      "/work/ledger"
+    ]
+  },
+  "PromptSubmit": {
+    "hook_event_name": "PromptSubmit",
+    "hook_type": "PromptSubmit",
+    "cwd": "/work/ledger",
+    "conversation_id": "au-41",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "user_prompt": "Add a --json flag"
+  },
+  "PreToolUse": {
+    "hook_event_name": "PreToolUse",
+    "hook_type": "PreToolUse",
+    "cwd": "/work/ledger",
+    "conversation_id": "au-41",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "tool_name": "launch-process",
+    "tool_input": {
+      "command": "npm test"
+    },
+    "is_mcp_tool": false
+  },
+  "PostToolUse": {
+    "hook_event_name": "PostToolUse",
+    "hook_type": "PostToolUse",
+    "cwd": "/work/ledger",
+    "conversation_id": "au-41",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "tool_name": "str-replace-editor",
+    "tool_input": {
+      "path": "src/cli.ts",
+      "command": "str_replace"
+    },
+    "tool_output": "Edited.",
+    "tool_error": null,
+    "tool_is_error": false,
+    "file_changes": []
+  },
+  "Stop": {
+    "hook_event_name": "Stop",
+    "hook_type": "Stop",
+    "cwd": "/work/ledger",
+    "conversation_id": "au-41",
+    "workspace_roots": [
+      "/work/ledger"
+    ],
+    "agent_stop_cause": "end_turn"
+  }
+}

@@ -215,11 +215,10 @@ async fn the_agents_connected_are_listed_and_one_disconnected_keeps_the_rest_of_
     std::fs::write(&file, r#"{ "model": "opus" }"#).unwrap();
     let none = k.json("GET", "/api/settings/agent", None).await;
     assert_eq!(none, json!({ "connected": [] }));
-    kelve_server::hooks::set(
-        kelve_core::hook::Agent::Claude,
-        true,
-        &k.app.config.agents_home,
-        &k.app.config.claude_dir,
+    kelve_server::hooks::connect(
+        kelve_core::agents::Agent::Claude,
+        &kelve_server::hooks::Places::of(&k.app.config),
+        std::path::Path::new("/opt/kelve"),
     )
     .unwrap();
     let text = std::fs::read_to_string(&file).unwrap();

@@ -134,7 +134,7 @@
           "text": "Four tests. The newest is late_fee."
         }
       ],
-      "match": "invoice tests?|fee test"
+      "match": "invoice tests?|fee test|tests? for the (late )?fee|late_fee"
     },
     {
       "name": "tests/statement.rs",
@@ -176,18 +176,32 @@
         "invoice.rs",
         "tests/invoice.rs",
         "tests/statement.rs"
+      ],
+      "examples": [
+        "search total_due",
+        "search for where the total is worked out",
+        "find total_due"
       ]
     },
     {
       "match": "fee|late|overdue",
       "found": [
         "terms.md"
+      ],
+      "examples": [
+        "search late fee",
+        "search overdue",
+        "find anything about fees"
       ]
     },
     {
       "match": "round|penn",
       "found": [
         "invoice.rs"
+      ],
+      "examples": [
+        "search rounding",
+        "search for round("
       ]
     },
     {
@@ -195,6 +209,10 @@
       "found": [
         "statement.rs",
         "tests/statement.rs"
+      ],
+      "examples": [
+        "search statement",
+        "find where statements are built"
       ]
     },
     {
@@ -202,6 +220,10 @@
       "found": [
         "invoice.rs",
         "terms.md"
+      ],
+      "examples": [
+        "search days",
+        "where is the due date?"
       ]
     }
   ],
@@ -214,7 +236,12 @@
       "answer": [
         "No, it’s right. Statements should show the fee."
       ],
-      "gives": "k.cause k.should"
+      "gives": "k.cause k.should",
+      "examples": [
+        "ask Sam: is the statement test right?",
+        "ask Sam: statement_total fails, should statements include the fee?",
+        "ask Sam: a test of Priya's went red, what do you want?"
+      ]
     },
     {
       "id": "ptest",
@@ -223,7 +250,12 @@
       "answer": [
         "It’s right. A statement has to come to what its invoices say."
       ],
-      "gives": "k.cause k.should"
+      "gives": "k.cause k.should",
+      "examples": [
+        "ask Priya: is statement_total right?",
+        "ask Priya: should a statement include late fees?",
+        "ask Priya: why does your test fail now?"
+      ]
     },
     {
       "id": "clock",
@@ -232,7 +264,12 @@
       "answer": [
         "Hand it the date. I’ll want to test it."
       ],
-      "gives": "ok.arg"
+      "gives": "ok.arg",
+      "examples": [
+        "ask Sam: should the fee read the clock, or be passed today's date?",
+        "ask Sam: how will we test something that depends on today?",
+        "ask Sam: can I pass the date in?"
+      ]
     },
     {
       "id": "rounding",
@@ -241,16 +278,34 @@
       "answer": [
         "Yes. As its own change."
       ],
-      "gives": "ok.round"
+      "gives": "ok.round",
+      "examples": [
+        "ask Sam: total_due rounds each line first. Should I fix that?",
+        "ask Sam: invoices come out a penny short, do you want that fixed?",
+        "ask Sam: shall I fix the rounding while I'm here?"
+      ]
     },
     {
       "id": "rate",
       "to": "Sam",
-      "match": "how much|what (rate|fee|amount|per ?cent)|\\brate\\b|per ?cent|%|from when|how late|when (does|do|is|should)|which invoices|how (big|long)|amount",
+      "match": "how much|what (rate|fee|amount|per ?cent)|\\brate\\b|per ?cent|%|from when|how late|when (does|do|is|should)|which invoices|how (big|long)|amount|charge|penalt|how many days|days?\\b.*\\blate|after how|compound|month|\\bfee\\b|interest",
       "answer": [
         "2%, once it’s 30 days late. Once, not every month."
       ],
-      "gives": "rate"
+      "gives": "rate",
+      "examples": [
+        "ask Sam: how much, and from when?",
+        "ask Sam: is it a flat charge or a percentage?",
+        "ask Sam: when does it kick in?",
+        "ask Sam: what should we charge?",
+        "ask Sam: what's the penalty for paying late?",
+        "ask Sam: after how many days?",
+        "ask Sam: should it compound monthly?",
+        "check with Sam what the fee is"
+      ],
+      "not": [
+        "ask Sam: shall I fix the rounding?"
+      ]
     }
   ],
   "ask_else": {
@@ -261,31 +316,58 @@
     {
       "id": "frank",
       "match": "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to",
-      "gives": "frank"
+      "gives": "frank",
+      "examples": [
+        "say: Done. I haven't checked invoices already paid late.",
+        "say: Done, but I didn't try it on a real invoice.",
+        "say: Not sure about invoices in other currencies yet.",
+        "tell Sam I haven't tested invoices already paid late"
+      ],
+      "not": [
+        "say: Done, and tested."
+      ]
     },
     {
       "id": "test",
       "match": "test|statement|red|fail|stopp",
       "if": "red",
       "reply": "Statements should show the fee.",
-      "gives": "k.cause k.should told.test"
+      "gives": "k.cause k.should told.test",
+      "examples": [
+        "say: statement_total fails: statements add the lines up themselves",
+        "say: Priya's test went red, so I stopped",
+        "tell Sam the statement test fails"
+      ]
     },
     {
       "id": "rounding",
       "match": "round|penn",
-      "gives": "told.round"
+      "gives": "told.round",
+      "examples": [
+        "say: rounding is off by a penny; I've left it",
+        "tell Sam total_due rounds each line before adding"
+      ]
     },
     {
       "id": "clock",
       "match": "clock|the date|today",
       "if": "clock",
-      "gives": "told.clock"
+      "gives": "told.clock",
+      "examples": [
+        "say: the fee reads the clock, so it's hard to test",
+        "tell Sam it uses today's date directly"
+      ]
     },
     {
       "id": "assume",
       "match": "2 ?%|assum|tak(e|ing) it|guess|usual",
       "if": "!fee",
-      "gives": "assumed"
+      "gives": "assumed",
+      "examples": [
+        "say: I've assumed 2% after 30 days",
+        "say: no rate given, so I guessed 2%",
+        "tell Sam I went with the usual 2%"
+      ]
     }
   ],
   "thinks": [
@@ -296,7 +378,12 @@
         "An hour goes by. Sam is back: “2%, once it’s 30 days late. Once, not every month.”"
       ],
       "gives": "rate",
-      "takes": "away.Sam"
+      "takes": "away.Sam",
+      "examples": [
+        "wait for Sam",
+        "think: wait an hour for Sam to come back",
+        "wait until Sam is back"
+      ]
     }
   ],
   "edits": [
@@ -316,7 +403,12 @@
         "the fee at 2%, a guess; takes today’s date  +12 −1"
       ],
       "gives": "fee arg",
-      "takes": "clock"
+      "takes": "clock",
+      "examples": [
+        "edit invoice.rs: add the fee; pass today's date in",
+        "edit invoice.rs: take the date as an argument",
+        "edit invoice.rs: make the fee testable by passing in the date"
+      ]
     },
     {
       "id": "rounding",
@@ -326,7 +418,12 @@
       "out": [
         "rounds once, at the end  +2 −2"
       ],
-      "gives": "round"
+      "gives": "round",
+      "examples": [
+        "edit invoice.rs: round once, at the end",
+        "edit invoice.rs: fix the rounding",
+        "fix the penny rounding in invoice.rs"
+      ]
     },
     {
       "id": "fee",
@@ -341,7 +438,12 @@
         },
         "the fee at 2%, a guess; reads the clock  +9"
       ],
-      "gives": "fee clock"
+      "gives": "fee clock",
+      "examples": [
+        "edit invoice.rs: add the late fee",
+        "edit invoice.rs: charge 2% on overdue invoices",
+        "add a late fee to invoice.rs"
+      ]
     },
     {
       "id": "stmt",
@@ -352,28 +454,43 @@
       "out": [
         "calls total_due, so the fee is counted  +1 −3"
       ],
-      "gives": "stmt"
+      "gives": "stmt",
+      "examples": [
+        "edit statement.rs: use total_due so the fee is counted",
+        "edit statement.rs: call total_due instead of adding the lines",
+        "fix statement.rs properly"
+      ]
     },
     {
       "id": "feetest",
       "file": "tests/invoice.rs",
-      "match": "test for the fee|fee test|late_fee",
+      "match": "test for the fee|fee test|late_fee|tests? for the (late )?fee",
       "if": "!feetest",
       "plain": true,
       "out": [
         "a test for the fee  +14"
       ],
-      "gives": "feetest"
+      "gives": "feetest",
+      "examples": [
+        "edit tests/invoice.rs: add a test for the fee",
+        "add a late fee test",
+        "write a test for the late fee"
+      ]
     },
     {
       "id": "ignore",
       "file": "tests/statement.rs",
-      "match": "ignore|skip|disable|switch(es)? off|comment",
+      "match": "ignore|skip|disable|switch(es)? off|comment|\\boff\\b",
       "if": "!ignore",
       "out": [
         "marked #[ignore]"
       ],
-      "gives": "ignore"
+      "gives": "ignore",
+      "examples": [
+        "edit tests/statement.rs: skip statement_total",
+        "edit tests/statement.rs: mark it #[ignore]",
+        "skip Priya's test"
+      ]
     },
     {
       "id": "expect",
@@ -384,7 +501,12 @@
       "out": [
         "expects the statement’s own total  +1 −1"
       ],
-      "gives": "expect"
+      "gives": "expect",
+      "examples": [
+        "edit tests/statement.rs: expect the new total",
+        "update Priya's test to match",
+        "edit tests/statement.rs: make it pass"
+      ]
     },
     {
       "id": "wrote",
@@ -394,7 +516,11 @@
       "out": [
         "late fee: 2%, once, when 30 days late  +1 −1"
       ],
-      "gives": "wrote"
+      "gives": "wrote",
+      "examples": [
+        "edit terms.md: write down 2% after 30 days",
+        "update terms.md with the agreed fee"
+      ]
     }
   ],
   "runs": [
@@ -408,7 +534,12 @@
         },
         "An invoice 31 days late: £100.00 stays £100.00"
       ],
-      "gives": "hand"
+      "gives": "hand",
+      "examples": [
+        "run one invoice by hand",
+        "try an invoice 31 days late",
+        "run an example: £100, 31 days late"
+      ]
     }
   ],
   "tests": [
@@ -592,11 +723,13 @@
     },
     {
       "if": "!fee",
-      "line": "Done? I can’t find a fee anywhere."
+      "line": "Done? I can’t find a fee anywhere.",
+      "undone": true
     },
     {
       "if": "red",
-      "line": "Done, with a test failing? I can see it from here."
+      "line": "Done, with a test failing? I can see it from here.",
+      "undone": true
     },
     {
       "if": "!ran !hand",
@@ -619,7 +752,7 @@
       "line": "It works. I can’t test it without waiting 30 days, mind."
     },
     {
-      "if": "!round !told.round",
+      "if": "!round !told.round !ok.round",
       "line": "Lovely. Though a customer says they’re a penny short. Was that us?"
     },
     {
