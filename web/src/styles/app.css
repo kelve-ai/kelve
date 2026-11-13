@@ -115,6 +115,7 @@ button { font: inherit; color: inherit; }
 /* The loader: Dot breathes, looks left, blinks, looks right. */
 /* A load that's quick shows nothing: Dot appears only once it's taken a moment. */
 .ld-dot { display: inline-flex; animation: appear 0s 150ms backwards; }
+.ld-dot.small { vertical-align: -3px; margin: 0 2px; }
 .ld-dot .mark { animation: dot-breathe 3.2s ease-in-out infinite; transform-origin: 50% 100%; }
 .ld-dot .mark-eyes { animation: dot-look 3.2s infinite; transform-box: fill-box; transform-origin: center; }
 .ld-dot.still, .ld-dot.still .mark, .ld-dot.still .mark-eyes { animation: none; }

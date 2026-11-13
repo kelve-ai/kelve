@@ -1,14 +1,16 @@
-// kelve's loader: Dot, wherever a whole screen is on its way. It breathes,
-// looks left, blinks and looks right (styles in app.css); under reduced
-// motion it stays still. `still` is Dot at rest, for a page that's waiting
-// rather than loading.
+// kelve's loader: Dot, wherever something is on its way. It breathes, looks
+// left, blinks and looks right (styles in app.css); under reduced motion it
+// stays still. `still` is Dot at rest, for a page that's waiting rather than
+// loading.
+//   medium: a whole screen loading
+//   small:  beside a line of words
 
 import { Mark } from './ui/Mark'
 
-export function Loader({ label = 'Loading', still = false }: { label?: string; still?: boolean }) {
+export function Loader({ size = 'medium', label = 'Loading', still = false }: { size?: 'medium' | 'small'; label?: string; still?: boolean }) {
   return (
-    <span className={`ld-dot${still ? ' still' : ''}`} role={still ? 'img' : 'status'} aria-label={label}>
-      <Mark size={48} />
+    <span className={`ld-dot ${size}${still ? ' still' : ''}`} role={still ? 'img' : 'status'} aria-label={label}>
+      <Mark size={size === 'small' ? 16 : 48} />
     </span>
   )
 }
