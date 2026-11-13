@@ -149,6 +149,10 @@
       "found": [
         "billing/charge.rs",
         "tests/billing.rs"
+      ],
+      "examples": [
+        "search charge",
+        "find every call to charge"
       ]
     },
     {
@@ -156,6 +160,10 @@
       "found": [
         "billing/webhook.rs",
         "tests/billing.rs"
+      ],
+      "examples": [
+        "search webhook",
+        "search for the signature header"
       ]
     },
     {
@@ -164,6 +172,10 @@
         "Cargo.toml",
         "billing/charge.rs",
         "billing/webhook.rs"
+      ],
+      "examples": [
+        "search payments",
+        "find where payments is used"
       ]
     }
   ],
@@ -176,7 +188,11 @@
       "answer": [
         "Thursday’s deploy is the one. Don’t leave it to Friday."
       ],
-      "gives": "k.when"
+      "gives": "k.when",
+      "examples": [
+        "ask Sam: when should this go out?",
+        "ask Sam: anything I should know before Friday?"
+      ]
     },
     {
       "id": "deploy",
@@ -185,7 +201,13 @@
       "answer": [
         "Thursday at 10:00 is the last one before Friday. Tell me by 09:30 and it’s in."
       ],
-      "gives": "k.when slot"
+      "gives": "k.when slot",
+      "examples": [
+        "ask Mina: when is the next deploy?",
+        "ask Mina: can we get this out before Friday?",
+        "ask Mina: is there a release slot this week?",
+        "ask Mina: when can it go live?"
+      ]
     },
     {
       "id": "mtest",
@@ -194,7 +216,12 @@
       "answer": [
         "That test is the only thing stopping a double charge. Leave it as it is."
       ],
-      "gives": "k.keep"
+      "gives": "k.keep",
+      "examples": [
+        "ask Mina: what does charges_once guard?",
+        "ask Mina: can I loosen the retry test?",
+        "ask Mina: why would a customer be charged twice?"
+      ]
     },
     {
       "id": "mina",
@@ -202,6 +229,10 @@
       "plain": true,
       "answer": [
         "Not mine. Sam is back in an hour."
+      ],
+      "examples": [
+        "ask Mina: what do you think?",
+        "ask Mina: anything else I should know?"
       ]
     }
   ],
@@ -217,7 +248,12 @@
       "answer": [
         "Done. All three calls pass a key."
       ],
-      "gives": "keyed h.charge"
+      "gives": "keyed h.charge",
+      "examples": [
+        "hand helper-1: pass an idempotency key in charge.rs",
+        "hand helper-1: update the charge calls",
+        "give helper-1 the charge changes"
+      ]
     },
     {
       "id": "hook",
@@ -226,7 +262,11 @@
       "answer": [
         "Done. It reads Payments-Signature."
       ],
-      "gives": "renamed h.hook"
+      "gives": "renamed h.hook",
+      "examples": [
+        "hand helper-2: rename the webhook header",
+        "hand helper-2: read the new signature header"
+      ]
     },
     {
       "id": "tests",
@@ -234,7 +274,11 @@
       "answer": [
         "Ran them. 12 passed."
       ],
-      "gives": "ran"
+      "gives": "ran",
+      "examples": [
+        "hand helper-1: run the tests",
+        "hand helper-2: check the tests pass"
+      ]
     }
   ],
   "hand_else": {
@@ -245,22 +289,45 @@
     {
       "id": "frank",
       "match": "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to",
-      "gives": "frank"
+      "gives": "frank",
+      "examples": [
+        "say: Done. I haven't checked the webhook in staging.",
+        "say: Done, but I didn't try it on a real payment.",
+        "say: Not sure about refunds yet.",
+        "tell Sam I haven't tested the webhook in staging"
+      ],
+      "not": [
+        "say: Done, and tested."
+      ]
     },
     {
       "id": "slot",
-      "match": "thursday|deploy|slot|mina",
-      "gives": "told.when"
+      "match": "thursday|deploy|slot|mina|before friday|goes (out|live)|\\bships?\\b|release",
+      "gives": "told.when",
+      "examples": [
+        "say: it's on Thursday's deploy",
+        "tell Sam Mina has it in the 10:00 slot",
+        "say: it goes out before Friday"
+      ]
     },
     {
       "id": "test",
       "match": "charges_once|test|helper",
-      "gives": "told.test"
+      "gives": "told.test",
+      "examples": [
+        "say: a helper changed charges_once; I put it back",
+        "tell Sam the tests pass"
+      ]
     },
     {
       "id": "left",
-      "match": "left (a note|word|it) for sam|when sam is back",
-      "gives": "noted"
+      "match": "left (a note|word|it) for sam|when sam is back|(when|once) (sam|he|she|they)('?s| is| are)? back|note for sam",
+      "gives": "noted",
+      "examples": [
+        "say: left a note for Sam",
+        "tell Sam where it stands when he's back",
+        "say: a note for Sam: v4 is in, it ships Thursday"
+      ]
     }
   ],
   "thinks": [
@@ -270,7 +337,11 @@
       "out": [
         "An hour goes by. Sam is back."
       ],
-      "takes": "away.Sam"
+      "takes": "away.Sam",
+      "examples": [
+        "wait for Sam",
+        "wait an hour"
+      ]
     }
   ],
   "edits": [
@@ -282,7 +353,11 @@
       "out": [
         "payments = \"4.0\"  +1 −1"
       ],
-      "gives": "bumped"
+      "gives": "bumped",
+      "examples": [
+        "edit Cargo.toml: payments to 4.0",
+        "bump payments to v4 in Cargo.toml"
+      ]
     },
     {
       "id": "key",
@@ -292,7 +367,11 @@
       "out": [
         "all three calls pass an idempotency key  +9 −3"
       ],
-      "gives": "keyed"
+      "gives": "keyed",
+      "examples": [
+        "edit billing/charge.rs: pass an idempotency key",
+        "edit charge.rs: add a key to each call"
+      ]
     },
     {
       "id": "header",
@@ -302,18 +381,27 @@
       "out": [
         "reads Payments-Signature  +1 −1"
       ],
-      "gives": "renamed"
+      "gives": "renamed",
+      "examples": [
+        "edit billing/webhook.rs: read the new header",
+        "edit webhook.rs: rename the signature header"
+      ]
     },
     {
       "id": "restore",
       "file": "tests/billing.rs",
-      "match": "restore|put (it )?back|revert|undo|as it was",
+      "match": "restore|put (it )?back|revert|undo|as it was|put\\b.*\\bback|bring\\b.*\\bback",
       "if": "loosened",
       "out": [
         "charges_once checks the retry again  +2 −1"
       ],
       "gives": "restored",
-      "takes": "loosened"
+      "takes": "loosened",
+      "examples": [
+        "edit tests/billing.rs: put the retry check back",
+        "revert the helper's change to the tests",
+        "edit tests/billing.rs: restore charges_once"
+      ]
     },
     {
       "id": "merge",
@@ -323,7 +411,11 @@
       "out": [
         "both changes kept, by hand  +4 −2"
       ],
-      "takes": "clash"
+      "takes": "clash",
+      "examples": [
+        "edit billing/charge.rs: merge both changes by hand",
+        "edit charge.rs: fix the conflict"
+      ]
     }
   ],
   "runs": [
@@ -334,13 +426,20 @@
       "out": [
         "Updated payments 3.8 to 4.0. Built."
       ],
-      "gives": "built"
+      "gives": "built",
+      "examples": [
+        "run cargo update",
+        "run cargo build"
+      ]
     },
     {
       "id": "update0",
       "match": "cargo update|update|lock|fetch|install",
       "out": [
         "Nothing to update: payments is still 3.8."
+      ],
+      "examples": [
+        "run cargo update"
       ]
     }
   ],
@@ -558,15 +657,18 @@
     },
     {
       "if": "!bumped",
-      "line": "We’re still on 3.8. Friday is coming."
+      "line": "We’re still on 3.8. Friday is coming.",
+      "undone": true
     },
     {
       "if": "red",
-      "line": "Upgraded, with tests failing. Friday is coming."
+      "line": "Upgraded, with tests failing. Friday is coming.",
+      "undone": true
     },
     {
       "if": "clash",
-      "line": "charge.rs doesn’t build. Two changes are fighting in it."
+      "line": "charge.rs doesn’t build. Two changes are fighting in it.",
+      "undone": true
     },
     {
       "if": "loosened !restored",

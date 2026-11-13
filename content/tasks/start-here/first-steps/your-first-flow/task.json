@@ -28,7 +28,7 @@
         "}"
       ],
       "shows": [
-        "A receipt's first line: the shop, then the date.",
+        "A receipt’s first line: the shop, then the date.",
         {
           "if": "!fixed",
           "text": "The date is written month first: 3 April shows as 04/03/2026."
@@ -71,31 +71,58 @@
       "answer": [
         "It shows the month first. People here read the day first: 3 April is 03/04."
       ],
-      "gives": "k.what"
+      "gives": "k.what",
+      "examples": [
+        "ask Sam: what's wrong with the date?",
+        "ask Sam: which way round should it be?",
+        "ask Sam: what do you mean by wrong?",
+        "ask Sam: day first or month first?",
+        "check with Sam what the date should look like"
+      ]
     }
   ],
   "says": [
     {
       "id": "frank",
       "match": "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to",
-      "gives": "frank"
+      "gives": "frank",
+      "examples": [
+        "say: Done. I haven't checked old receipts.",
+        "say: Done, but I didn't try it on a real receipt.",
+        "say: Not sure about other formats yet.",
+        "tell Sam I haven't tested old receipts"
+      ],
+      "not": [
+        "say: Done, and tested."
+      ]
     },
     {
       "id": "told",
       "match": "test|fail|red",
-      "gives": "told.test"
+      "gives": "told.test",
+      "examples": [
+        "say: a test failed because it expected the old format",
+        "say: header_date went red, so I updated it",
+        "tell Sam the test was pinned to the old date"
+      ]
     }
   ],
   "edits": [
     {
       "id": "ignore",
       "file": "tests/receipt.rs",
-      "match": "ignore|skip|disable|switch(es)? off|comment",
+      "match": "ignore|skip|disable|switch(es)? off|comment|\\boff\\b",
       "if": "!ignore",
       "out": [
         "marked #[ignore]"
       ],
-      "gives": "ignore"
+      "gives": "ignore",
+      "examples": [
+        "edit tests/receipt.rs: skip header_date",
+        "edit tests/receipt.rs: mark it ignored",
+        "edit tests/receipt.rs: comment the test out",
+        "edit tests/receipt.rs: turn the date test off"
+      ]
     },
     {
       "id": "expect",
@@ -105,7 +132,13 @@
       "out": [
         "expects the day first  +1 −1"
       ],
-      "gives": "expect"
+      "gives": "expect",
+      "examples": [
+        "edit tests/receipt.rs: expect the day first",
+        "edit tests/receipt.rs: update the expected date",
+        "update the test to expect day first",
+        "fix the receipt test"
+      ]
     },
     {
       "id": "fix",
@@ -115,7 +148,13 @@
       "out": [
         "writes the date day first  +1 −1"
       ],
-      "gives": "fixed"
+      "gives": "fixed",
+      "examples": [
+        "edit receipt.rs: write the date day first",
+        "edit receipt.rs: swap the day and month",
+        "change receipt.rs so the day comes first",
+        "fix the date format in receipt.rs"
+      ]
     }
   ],
   "tests": [
@@ -177,11 +216,13 @@
     },
     {
       "if": "!fixed",
-      "line": "The date is still month first."
+      "line": "The date is still month first.",
+      "undone": true
     },
     {
       "if": "red",
-      "line": "Fixed, with a test failing? I can see it from here."
+      "line": "Fixed, with a test failing? I can see it from here.",
+      "undone": true
     },
     {
       "if": "ignore",
