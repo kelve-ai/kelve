@@ -71,19 +71,43 @@ fn whole(agent: Agent, path: &Path, subagent: bool) -> Option<Reader> {
             .for_each(|m| reader.gemini(m));
         return Some(reader);
     }
-    let lines = BufReader::new(file)
-        .lines()
-        .map_while(Result::ok)
-        .filter_map(|l| serde_json::from_str::<Value>(&l).ok());
-    match format {
-        Format::Claude => lines.for_each(|v| reader.claude(&v)),
-        Format::Codex => lines.for_each(|v| reader.codex(&v)),
-        Format::Gemini => lines.for_each(|v| reader.gemini(&v)),
-        Format::Copilot => lines.for_each(|v| reader.copilot(&v)),
-        Format::Qwen => lines.for_each(|v| reader.qwen(&v)),
-        Format::Cursor => lines.for_each(|v| reader.cursor(&v)),
-    }
+    reader.lines(format, BufReader::new(file));
     Some(reader)
+}
+
+/// The most of a transcript's end `tail` reads, in bytes: the agent's last
+/// step or so, read in a millisecond or two.
+pub const TAIL: u64 = 64 * 1024;
+
+/// The events at the end of a session's transcript at `path`: its last
+/// `TAIL` bytes, from the first whole line in them. What kelve's hook
+/// reads of the agent's latest words between steps (`core::session::
+/// latest`). Nothing for an agent whose sessions kelve doesn't read, or
+/// for a file that can't be read.
+pub fn tail(agent: Agent, path: &Path) -> Vec<Event> {
+    use std::io::{Seek, SeekFrom};
+    let Some(format) = agent.adapter().sessions.map(|s| s.format) else {
+        return Vec::new();
+    };
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let len = file.metadata().map(|m| m.len()).unwrap_or_default();
+    let from = len.saturating_sub(TAIL);
+    if file.seek(SeekFrom::Start(from)).is_err() {
+        return Vec::new();
+    }
+    let mut lines = BufReader::new(file);
+    if from > 0 {
+        // The first line is cut: skip it.
+        let mut cut = Vec::new();
+        if lines.read_until(b'\n', &mut cut).is_err() {
+            return Vec::new();
+        }
+    }
+    let mut reader = Reader::default();
+    reader.lines(format, lines);
+    reader.out
 }
 
 /// A session's events from a time on, and its subagents' work: each
@@ -223,6 +247,25 @@ struct Reader {
     /// Where each message began among the events, by its id, for a
     /// transcript that can rewind to one (Gemini CLI's).
     begun: HashMap<String, usize>,
+}
+
+impl Reader {
+    /// Reads each line of a transcript in an agent's form: one that isn't
+    /// JSON, or is cut, is skipped.
+    fn lines(&mut self, format: Format, from: impl BufRead) {
+        let lines = from
+            .lines()
+            .map_while(Result::ok)
+            .filter_map(|l| serde_json::from_str::<Value>(&l).ok());
+        match format {
+            Format::Claude => lines.for_each(|v| self.claude(&v)),
+            Format::Codex => lines.for_each(|v| self.codex(&v)),
+            Format::Gemini => lines.for_each(|v| self.gemini(&v)),
+            Format::Copilot => lines.for_each(|v| self.copilot(&v)),
+            Format::Qwen => lines.for_each(|v| self.qwen(&v)),
+            Format::Cursor => lines.for_each(|v| self.cursor(&v)),
+        }
+    }
 }
 
 /// When a line was written, from its `timestamp`.

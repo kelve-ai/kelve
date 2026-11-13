@@ -6,7 +6,6 @@
 //! connection, so callers decide what runs in one transaction. Times are
 //! milliseconds since 1970, UTC (`ms`).
 
-pub mod agents;
 pub mod auth;
 pub mod flows;
 pub mod jobs;
@@ -65,7 +64,14 @@ pub fn now() -> i64 {
     ms(Utc::now())
 }
 
-fn options(url: &str) -> Result<SqliteConnectOptions> {
+/// How long a write waits for another to finish, in kelve's own service.
+const WAIT: Duration = Duration::from_secs(10);
+
+/// How long a write waits for another in kelve's hook, which the person's
+/// agent waits on: kelve's own writes take milliseconds.
+pub const HOOK_WAIT: Duration = Duration::from_millis(250);
+
+fn options(url: &str, wait: Duration) -> Result<SqliteConnectOptions> {
     Ok(SqliteConnectOptions::from_str(url)?
         .create_if_missing(true)
         // Readers never wait for the writer, and a crash loses nothing
@@ -73,19 +79,23 @@ fn options(url: &str) -> Result<SqliteConnectOptions> {
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Normal)
         .foreign_keys(true)
-        .busy_timeout(Duration::from_secs(10)))
+        .busy_timeout(wait))
 }
 
 /// Opens the store at `path`, making it if it isn't there. Only its owner
 /// can read the folder it's in.
 pub async fn open(path: &Path) -> Result<Pool> {
+    open_with(path, 8, WAIT).await
+}
+
+async fn open_with(path: &Path, connections: u32, wait: Duration) -> Result<Pool> {
     if let Some(dir) = path.parent() {
         private_dir(dir).map_err(|e| Error::Sql(sqlx::Error::Io(e)))?;
     }
-    let options = options("sqlite://")?.filename(path);
+    let options = options("sqlite://", wait)?.filename(path);
     let pool = SqlitePoolOptions::new()
-        .max_connections(8)
-        .acquire_timeout(Duration::from_secs(10))
+        .max_connections(connections)
+        .acquire_timeout(wait.max(Duration::from_secs(1)))
         .connect_with(options)
         .await?;
     Ok(pool)
@@ -96,7 +106,7 @@ pub async fn open(path: &Path) -> Result<Pool> {
 pub async fn memory() -> Result<Pool> {
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
-        .connect_with(options("sqlite::memory:")?)
+        .connect_with(options("sqlite::memory:", WAIT)?)
         .await?;
     migrate(&pool).await?;
     Ok(pool)
@@ -152,7 +162,19 @@ pub const OLDER: &str = "kelve.0.1.db";
 /// 0.2.0 is moved aside first, untouched, as [`OLDER`] beside it, and a
 /// fresh one made in its place.
 pub async fn open_current(path: &Path) -> Result<(Pool, Option<PathBuf>)> {
-    let pool = open(path).await?;
+    current(path, 8, WAIT).await
+}
+
+/// The store for kelve's hook and its MCP server, as `open_current` opens
+/// it, while kelve's service runs or not: one connection, whose writes wait
+/// for another's only `HOOK_WAIT`. SQLite's write-ahead log lets them read
+/// while the service writes.
+pub async fn open_for_agent(path: &Path) -> Result<Pool> {
+    Ok(current(path, 1, HOOK_WAIT).await?.0)
+}
+
+async fn current(path: &Path, connections: u32, wait: Duration) -> Result<(Pool, Option<PathBuf>)> {
+    let pool = open_with(path, connections, wait).await?;
     if !older(&pool).await? {
         migrate_file(&pool, path).await?;
         return Ok((pool, None));
@@ -160,7 +182,7 @@ pub async fn open_current(path: &Path) -> Result<(Pool, Option<PathBuf>)> {
     pool.close().await;
     let aside = move_aside(path)?;
     tracing::info!(aside = %aside.display(), "moved an older kelve's data aside, and started afresh");
-    let pool = open(path).await?;
+    let pool = open_with(path, connections, wait).await?;
     migrate(&pool).await?;
     Ok((pool, Some(aside)))
 }
@@ -283,8 +305,8 @@ const EVERYTHING: [&str; 13] = [
     "session_transcripts",
     "jobs",
     "secrets",
-    "agents",
     "held_for_agent",
+    "briefs",
     "sign_in_links",
 ];
 

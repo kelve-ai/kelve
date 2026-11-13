@@ -51,16 +51,6 @@ create table jobs (
 ) strict;
 create index jobs_ready on jobs (run_at) where locked_at is null and for_key = 0;
 
--- The agents that have called kelve, with the model and plan each said it
--- runs on.
-create table agents (
-    name text primary key,
-    model text,
-    plan text,
-    first_seen_at integer not null,
-    last_seen_at integer not null
-) strict;
-
 -- What an agent that can't be given text at the moment gets at its next
 -- call. Kept a day.
 create table held_for_agent (
@@ -70,6 +60,18 @@ create table held_for_agent (
     at integer not null
 ) strict;
 create index held_for_agent_session on held_for_agent (session);
+
+-- What a subagent was asked, kept from the call that hands it the work
+-- until it starts, when the lines matched to it are given. Kept a day.
+create table briefs (
+    id integer primary key,
+    session text not null,
+    -- Its kind, as the agent names it: "Explore".
+    kind text not null default '',
+    brief text not null,
+    at integer not null
+) strict;
+create index briefs_session on briefs (session);
 
 -- The session log, kept a month: each session's events in order, as
 -- kelve's hook saw them.
@@ -196,11 +198,14 @@ create trigger lines_text_changed after update of sentence, situations, reason o
     values (new.id, new.sentence, new.situations, new.reason);
 end;
 
--- What each session was given, when, how, in which repository and after
--- how many of its tool calls; and, as rows with no line, when kelve first
--- saw it, when it compacted, and when it was given the character.
+-- What each session was given, by its agent or each of its subagents,
+-- when, how, in which repository and after how many of that agent's tool
+-- calls; and, as rows with no line, when kelve first saw it, when one of
+-- its agents compacted, and when it was given the character.
 create table given (
     session text not null,
+    -- The subagent, by the agent's id for it; '' for the agent itself.
+    subagent text not null default '',
     line integer references lines (id) on delete cascade,
     moment text not null,
     at integer not null,
@@ -208,7 +213,7 @@ create table given (
     calls integer not null default 0,
     call text
 ) strict;
-create index given_session on given (session, at);
+create index given_session on given (session, subagent, at);
 
 -- The person's flow for each task, as last typed, and the agent's own for
 -- a task it wrote alone.

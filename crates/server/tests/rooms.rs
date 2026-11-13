@@ -502,6 +502,124 @@ async fn a_session_is_read_as_a_flow_with_each_reminder_in_its_place_and_instead
 }
 
 #[tokio::test]
+async fn the_log_says_when_each_reminder_was_given_and_to_whom() {
+    let (app, _model, router, cookie) = kelve().await;
+    let t0 = kelve_store::now() - 60 * 60 * 1000;
+    let ms = |s: i64| t0 + s * 1000;
+    {
+        let mut conn = app.db.acquire().await.unwrap();
+        let id = kelve_store::lines::keep(
+            &mut conn,
+            &line("a test you didn't write fails", "read the test first"),
+        )
+        .await
+        .unwrap();
+        for (at, e) in [
+            (
+                10,
+                NewEvent {
+                    kind: "prompt",
+                    text: Some("Fix the export."),
+                    ..NewEvent::default()
+                },
+            ),
+            (
+                20,
+                NewEvent {
+                    kind: "tool",
+                    call: Some("toolu_1"),
+                    tool: Some("Bash"),
+                    input: Some(r#"{"command":"cargo test"}"#),
+                    ended: Some("failed"),
+                    ..NewEvent::default()
+                },
+            ),
+            (
+                30,
+                NewEvent {
+                    kind: "tool",
+                    call: Some("toolu_2"),
+                    tool: Some("Bash"),
+                    input: Some(r#"{"command":"cargo test"}"#),
+                    ended: Some("failed"),
+                    ..NewEvent::default()
+                },
+            ),
+            (
+                50,
+                NewEvent {
+                    kind: "turn_end",
+                    text: Some("Done."),
+                    ..NewEvent::default()
+                },
+            ),
+        ] {
+            session_log::log_at(&mut conn, "t", "claude", &e, ms(at))
+                .await
+                .unwrap();
+        }
+        // What kelve's hook gave: a helper as it started, whole; the agent
+        // when it was stuck; a helper at its own tool call; the agent as it
+        // was about to say it was done.
+        for (moment, subagent, at, call) in [
+            ("brief", "h1", 15, None),
+            ("stuck", "", 31, None),
+            ("tool", "h1", 40, Some("toolu_h")),
+            ("end", "", 51, None),
+        ] {
+            sqlx::query("insert into given (session, subagent, line, moment, at, calls, call) values ('t', ?, ?, ?, ?, 0, ?)")
+                .bind(subagent)
+                .bind(id)
+                .bind(moment)
+                .bind(ms(at))
+                .bind(call)
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+        }
+    }
+    let (_, list) = ask(&router, &cookie, "GET", "/api/sessions", None).await;
+    assert_eq!(list[0]["reminders"], 4);
+    let (status, s) = ask(&router, &cookie, "GET", "/api/sessions/t", None).await;
+    assert_eq!(status, StatusCode::OK, "{s}");
+    let shown: Vec<(String, String)> = s["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["kind"].as_str().unwrap().to_string(),
+                l["reminder"]["when"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+            )
+        })
+        .collect();
+    let at = |kind: &str, when: &str| (kind.to_string(), when.to_string());
+    assert_eq!(
+        shown,
+        [
+            at("you", ""),
+            at("kelve", "As a helper started"),
+            at("run", ""),
+            at("run", ""),
+            at("kelve", "When the same command failed again"),
+            at("kelve", "To a helper, as it used a tool"),
+            at("say", ""),
+            at("kelve", "Before it said it was done"),
+        ]
+    );
+    // Each as it was said: whole, with their words.
+    assert!(
+        s["lines"][1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Their words")
+    );
+}
+
+#[tokio::test]
 async fn an_episode_is_flat_with_no_character_and_in_its_own_voice_with_one() {
     let (app, model, router, cookie) = kelve().await;
     let (status, list) = ask(&router, &cookie, "GET", "/api/episodes", None).await;

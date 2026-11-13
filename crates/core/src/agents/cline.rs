@@ -23,6 +23,7 @@ pub const ADAPTER: Adapter = Adapter {
     },
     tools: &[],
     plans: &[],
+    readers: &[],
     foreign: &[],
     prompt_var: None,
     sessions: None,

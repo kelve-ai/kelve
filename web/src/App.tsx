@@ -46,7 +46,7 @@ export function App() {
 
 function Kelve() {
   const out = useSignedOut()
-  const me = useLoad<Me>('/api/me', ['settings', 'agent'])
+  const me = useLoad<Me>('/api/me', ['settings'])
   // Changes on the server, as they happen, once kelve knows who you are.
   const known = !!me.data
   useEffect(() => (known ? listen() : undefined), [known])

@@ -107,6 +107,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("TodoWrite", Verb::Plan),
     ],
     plans: &[],
+    readers: &[],
     foreign: &[],
     prompt_var: None,
     sessions: None,

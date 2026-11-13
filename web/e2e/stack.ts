@@ -2,8 +2,8 @@
 // stand-in for kelve's own model (model.ts), and kelve itself (built from this checkout,
 // serving this checkout's web app), with a fresh store of its own in a
 // temporary folder, so the tests never touch anyone's kelve. The person's
-// agent is the tests' own stand-in (agent.ts), calling kelve as `kelve mcp`
-// does, and the person's browser is a script that keeps each sign-in link
+// agent is the tests' own stand-in (agent.ts), running kelve's hook as each
+// agent does, and the person's browser is a script that keeps each sign-in link
 // kelve opens it with, for the tests to sign in with (world.ts).
 //
 // Set E2E_PORT for kelve's port, E2E_MODEL_PORT for the model's (4623

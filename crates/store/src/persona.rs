@@ -96,43 +96,46 @@ pub async fn is_on(conn: &mut Conn) -> Result<bool> {
     .await?)
 }
 
-/// Keeps that a session was given a line, or the character (line 0), at a
-/// moment, in the repository at `root` when it was in one, after `calls`
-/// tool calls and at the call named; and counts a line as given.
-pub async fn give(
-    conn: &mut Conn,
-    session: &str,
-    line: i64,
-    moment: &str,
-    root: Option<&str>,
-    calls: i64,
-    call: Option<&str>,
-) -> Result<()> {
+/// That an agent of a session, or one of its subagents, was given a line,
+/// or the character (line 0), and how: in the repository at `root` when it
+/// was in one, after `calls` of that agent's tool calls, and at the call
+/// named.
+#[derive(Clone, Copy, Debug)]
+pub struct Gift<'a> {
+    pub session: &'a str,
+    /// The subagent, by the agent's id for it; empty for the agent itself.
+    pub subagent: &'a str,
+    pub line: i64,
+    pub way: Way,
+    pub root: Option<&'a str>,
+    pub calls: i64,
+    pub call: Option<&'a str>,
+}
+
+/// Keeps a gift, and counts a line as given.
+pub async fn give(conn: &mut Conn, g: &Gift<'_>) -> Result<()> {
     let at = now();
-    let (line, moment) = if line == CHARACTER {
+    let (line, moment) = if g.line == CHARACTER {
         (None, "character")
     } else {
-        (Some(line), moment)
+        (Some(g.line), g.way.name())
     };
     sqlx::query(
-        "insert into given (session, line, moment, at, root, calls, call)
-         values (?, ?, ?, ?, ?, ?, ?)",
+        "insert into given (session, subagent, line, moment, at, root, calls, call)
+         values (?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(session)
+    .bind(g.session)
+    .bind(g.subagent)
     .bind(line)
     .bind(moment)
     .bind(at)
-    .bind(root.filter(|r| !r.is_empty()))
-    .bind(calls)
-    .bind(call)
+    .bind(g.root.filter(|r| !r.is_empty()))
+    .bind(g.calls)
+    .bind(g.call)
     .execute(&mut *conn)
     .await?;
     if let Some(line) = line {
-        sqlx::query("update lines set given = given + 1, last_given = ? where id = ?")
-            .bind(at)
-            .bind(line)
-            .execute(&mut *conn)
-            .await?;
+        crate::lines::counted(conn, &[line]).await?;
     }
     Ok(())
 }
@@ -148,19 +151,32 @@ pub async fn began(conn: &mut Conn, session: &str) -> Result<()> {
     Ok(())
 }
 
-/// What a session has had of the persona, as the stage reads it: each line
-/// it was given, and the character, how, at which tool call, and whether
-/// since its last compaction; how many tool calls its log has; and when
-/// kelve first saw it, from its log or what it was given.
-pub async fn past(conn: &mut Conn, session: &str) -> Result<Past> {
-    let rows: Vec<(Option<i64>, String, i64, Option<String>)> = sqlx::query_as(
-        "select line, moment, calls, call from given where session = ? order by at, rowid",
+/// What an agent of a session (`subagent` empty), or one of its subagents,
+/// has had of the persona, as the stage reads it: each line it was given,
+/// and the character, how, at which tool call, and whether since its last
+/// compaction; how many tool calls the session log has of it, all told and
+/// in the turn that began at `turn`; what it was given between steps in
+/// that turn, and whether its end was held; the lines the session's plans
+/// and questions were refused with; and when kelve first saw the session.
+pub async fn past(
+    conn: &mut Conn,
+    session: &str,
+    subagent: &str,
+    turn: crate::session_log::Turn,
+) -> Result<Past> {
+    /// A row of what was given: the line, how, after how many calls, at
+    /// which, and when.
+    type Row = (Option<i64>, String, i64, Option<String>, i64);
+    let rows: Vec<Row> = sqlx::query_as(
+        "select line, moment, calls, call, at from given
+          where session = ? and subagent = ? order by at, rowid",
     )
     .bind(session)
+    .bind(subagent)
     .fetch_all(&mut *conn)
     .await?;
     let mut past = Past::default();
-    for (line, moment, calls, call) in rows {
+    for (line, moment, calls, call, at) in rows {
         let had = |line, way| Had {
             line,
             way,
@@ -168,20 +184,29 @@ pub async fn past(conn: &mut Conn, session: &str) -> Result<Past> {
             call: call.clone(),
             fresh: true,
         };
+        let way = Way::parse(&moment);
+        if at >= turn.at {
+            match way {
+                Some(Way::Step) => past.turn.steps += 1,
+                Some(Way::End) => past.turn.held = true,
+                _ => {}
+            }
+        }
         match line {
-            Some(line) => past
-                .had
-                .push(had(line, Way::parse(&moment).unwrap_or(Way::Start))),
+            Some(line) => past.had.push(had(line, way.unwrap_or(Way::Start))),
             None if moment == "character" => past.had.push(had(CHARACTER, Way::Start)),
             None if moment == "compacted" => past.compacted(),
             None => {}
         }
     }
-    past.calls = sqlx::query_scalar(
-        "select count(*) from session_events where session = ? and kind = 'tool'",
+    let by = (!subagent.is_empty()).then_some(subagent);
+    past.calls = crate::session_log::calls(conn, session, by, 0).await?;
+    past.turn.calls = crate::session_log::calls(conn, session, by, turn.seq).await?;
+    past.refused = sqlx::query_scalar(
+        "select distinct line from given where session = ? and moment = 'refused' and line is not null",
     )
     .bind(session)
-    .fetch_one(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
     past.since = sqlx::query_scalar(
         "select min(at) from (select at from session_events where session = ?1
@@ -194,12 +219,14 @@ pub async fn past(conn: &mut Conn, session: &str) -> Result<Past> {
 }
 
 /// What a session was given, as the log shows it: each line, or the
-/// character (`CHARACTER`), at which moment, when, after how many of its
-/// tool calls and at which call, in order.
+/// character (`CHARACTER`), at which moment, to the agent or which of its
+/// subagents (empty for the agent), when, after how many of its tool calls
+/// and at which call, in order.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
 pub struct Gave {
     pub line: i64,
     pub moment: String,
+    pub subagent: String,
     pub at: i64,
     pub calls: i64,
     pub call: Option<String>,
@@ -207,7 +234,7 @@ pub struct Gave {
 
 pub async fn given_to(conn: &mut Conn, session: &str) -> Result<Vec<Gave>> {
     Ok(sqlx::query_as(
-        "select coalesce(line, 0) as line, moment, at, calls, call from given
+        "select coalesce(line, 0) as line, moment, subagent, at, calls, call from given
           where session = ? and (line is not null or moment = 'character')
           order by at, rowid",
     )
@@ -216,14 +243,18 @@ pub async fn given_to(conn: &mut Conn, session: &str) -> Result<Vec<Gave>> {
     .await?)
 }
 
-/// Keeps that a session's agent compacted its conversation: what it was
-/// given before is forgotten.
-pub async fn compacted(conn: &mut Conn, session: &str) -> Result<()> {
-    sqlx::query("insert into given (session, line, moment, at) values (?, null, 'compacted', ?)")
-        .bind(session)
-        .bind(now())
-        .execute(&mut *conn)
-        .await?;
+/// Keeps that an agent of a session (`subagent` empty), or one of its
+/// subagents, compacted its conversation: what it was given before is
+/// forgotten, and only by it.
+pub async fn compacted(conn: &mut Conn, session: &str, subagent: &str) -> Result<()> {
+    sqlx::query(
+        "insert into given (session, subagent, line, moment, at) values (?, ?, null, 'compacted', ?)",
+    )
+    .bind(session)
+    .bind(subagent)
+    .bind(now())
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
@@ -267,7 +298,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn what_a_session_was_given_is_counted_and_forgotten_after_compaction() {
+    async fn what_each_agent_was_given_is_counted_and_forgotten_after_its_compaction() {
         let pool = crate::memory().await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         let a = crate::lines::keep(
@@ -281,30 +312,50 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(past(&mut conn, "s").await.unwrap(), Past::default());
+        let turn = crate::session_log::Turn::default();
+        assert_eq!(
+            past(&mut conn, "s", "", turn).await.unwrap(),
+            Past::default()
+        );
         began(&mut conn, "s").await.unwrap();
-        give(&mut conn, "s", CHARACTER, "start", Some("/w"), 0, None)
-            .await
-            .unwrap();
-        give(&mut conn, "s", a, "start", Some("/w/ledger"), 0, None)
-            .await
-            .unwrap();
-        give(&mut conn, "s", a, "prompt", None, 4, Some("t4"))
-            .await
-            .unwrap();
+        let gift = |subagent, line, way, calls, call| Gift {
+            session: "s",
+            subagent,
+            line,
+            way,
+            root: Some("/w"),
+            calls,
+            call,
+        };
+        for g in [
+            gift("", CHARACTER, Way::Start, 0, None),
+            gift("", a, Way::Start, 0, None),
+            gift("", a, Way::Prompt, 4, Some("t4")),
+            gift("sub", a, Way::Subagent, 0, None),
+            gift("", a, Way::Refused, 5, None),
+        ] {
+            give(&mut conn, &g).await.unwrap();
+        }
+        let p = past(&mut conn, "s", "", turn).await.unwrap();
         let gave = given_to(&mut conn, "s").await.unwrap();
         assert_eq!(
             gave.iter()
-                .map(|g| (g.line, g.moment.as_str(), g.call.as_deref()))
+                .map(|g| (
+                    g.line,
+                    g.moment.as_str(),
+                    g.subagent.as_str(),
+                    g.call.as_deref()
+                ))
                 .collect::<Vec<_>>(),
             [
-                (CHARACTER, "character", None),
-                (a, "start", None),
-                (a, "prompt", Some("t4"))
+                (CHARACTER, "character", "", None),
+                (a, "start", "", None),
+                (a, "prompt", "", Some("t4")),
+                (a, "subagent", "sub", None),
+                (a, "refused", "", None),
             ],
             "what it was given, without when kelve first saw it"
         );
-        let p = past(&mut conn, "s").await.unwrap();
         assert!(p.since.is_some());
         assert_eq!(
             p.had
@@ -314,18 +365,42 @@ mod tests {
             [
                 (CHARACTER, Way::Start, 0, None),
                 (a, Way::Start, 0, None),
-                (a, Way::Prompt, 4, Some("t4"))
+                (a, Way::Prompt, 4, Some("t4")),
+                (a, Way::Refused, 5, None),
             ]
         );
+        assert_eq!(p.refused, [a]);
         assert!(p.given().contains(&Given {
             line: a,
             whole: true
         }));
         let l = crate::lines::one(&mut conn, a).await.unwrap().unwrap();
-        assert_eq!(l.used.given, 2);
+        assert_eq!(l.used.given, 4);
         assert!(l.used.last.is_some());
+        // A subagent's compaction forgets only what it was given.
         tokio::time::sleep(std::time::Duration::from_millis(3)).await;
-        compacted(&mut conn, "s").await.unwrap();
-        assert!(past(&mut conn, "s").await.unwrap().given().is_empty());
+        compacted(&mut conn, "s", "sub").await.unwrap();
+        assert!(
+            past(&mut conn, "s", "sub", turn)
+                .await
+                .unwrap()
+                .given()
+                .is_empty()
+        );
+        assert!(
+            !past(&mut conn, "s", "", turn)
+                .await
+                .unwrap()
+                .given()
+                .is_empty()
+        );
+        compacted(&mut conn, "s", "").await.unwrap();
+        assert!(
+            past(&mut conn, "s", "", turn)
+                .await
+                .unwrap()
+                .given()
+                .is_empty()
+        );
     }
 }

@@ -44,8 +44,8 @@ export const VAT: Said[] = [
   { say: 'The VAT column is in. One test expects the old two columns: shall I change it, or keep the export as it was for that caller?' },
 ]
 
-/** Plays a session through kelve's hook as Claude Code's would, the hook's moments in order; with `file`, writes Claude Code's own file of it too, and says where. */
-export async function play(me: Agent, session: string, steps: Said[], o: { file?: boolean } = {}): Promise<void> {
+/** Plays a session through kelve's hook as Claude Code's would, its hook's events in order, each through `kelve moment`; with `file`, writes Claude Code's own file of it too, and says where. */
+export function play(me: Agent, session: string, steps: Said[], o: { file?: boolean } = {}): void {
   const lines: unknown[] = []
   const at = (n: number) => new Date(Date.now() + n * 1000).toISOString()
   let n = 0
@@ -54,13 +54,17 @@ export async function play(me: Agent, session: string, steps: Said[], o: { file?
     transcript = join(mkdtempSync(join(tmpdir(), 'kelve-session-')), `${session}.jsonl`)
     writeFileSync(transcript, '')
   }
-  await me.moment({ what: 'start', session, cwd: CWD, transcript })
+  const hook = (on: string, event: Record<string, unknown>) => {
+    const said = me.moment(on, { session_id: session, cwd: CWD, hook_event_name: on, ...(transcript ? { transcript_path: transcript } : {}), ...event })
+    if (said.code !== 0 && said.code !== 2) throw new Error(`kelve's hook failed at ${on}: ${said.err}`)
+  }
+  hook('SessionStart', { source: 'startup' })
   let call = 0
   for (const s of steps) {
     n++
     if ('you' in s) {
       lines.push({ type: 'user', timestamp: at(n), cwd: CWD, message: { content: s.you } })
-      await me.moment({ what: 'prompt', session, prompt: s.you, step: { kind: 'prompt', text: s.you } })
+      hook('UserPromptSubmit', { prompt: s.you })
       continue
     }
     if ('think' in s) {
@@ -69,25 +73,20 @@ export async function play(me: Agent, session: string, steps: Said[], o: { file?
     }
     if ('say' in s) {
       lines.push({ type: 'assistant', timestamp: at(n), message: { content: [{ type: 'text', text: s.say }] } })
-      await me.moment({ what: 'logged', session, step: { kind: 'turn_end', text: s.say } })
+      hook('Stop', { last_assistant_message: s.say, stop_hook_active: false })
       continue
     }
     const id = `toolu_${session}_${++call}`
-    const [tool, input, file, command] =
-      'read' in s ? ['Read', { file_path: `${CWD}/${s.read}` }, `${CWD}/${s.read}`, undefined]
-      : 'edit' in s ? ['Edit', { file_path: `${CWD}/${s.edit}`, old_string: s.old, new_string: s.new }, `${CWD}/${s.edit}`, undefined]
-      : ['Bash', { command: s.run }, undefined, s.run]
+    const [tool, input] =
+      'read' in s ? ['Read', { file_path: `${CWD}/${s.read}` }]
+      : 'edit' in s ? ['Edit', { file_path: `${CWD}/${s.edit}`, old_string: s.old, new_string: s.new }]
+      : ['Bash', { command: s.run }]
     const failed = 'run' in s && s.failed ? s.failed : undefined
     lines.push({ type: 'assistant', timestamp: at(n), message: { content: [{ type: 'tool_use', id, name: tool, input }] } })
     lines.push({ type: 'user', timestamp: at(n), message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: !!failed, content: failed ?? 'ok' }] } })
-    await me.moment({ what: 'before', session, tool, file, command, call: id })
-    await me.moment({
-      what: 'logged',
-      session,
-      tool,
-      call: id,
-      step: { kind: 'tool', call: id, tool, input: JSON.stringify(input), ended: failed ? 'failed' : 'ok', ...(failed ? { error: failed } : {}) },
-    })
+    hook('PreToolUse', { tool_name: tool, tool_input: input, tool_use_id: id })
+    if (failed) hook('PostToolUseFailure', { tool_name: tool, tool_input: input, tool_use_id: id, error: failed })
+    else hook('PostToolUse', { tool_name: tool, tool_input: input, tool_use_id: id, tool_response: { stdout: 'ok' } })
   }
   if (transcript) writeFileSync(transcript, lines.map((l) => JSON.stringify(l)).join('\n'))
 }

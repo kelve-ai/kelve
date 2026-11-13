@@ -514,20 +514,6 @@ async fn instead_now(app: &Shared, session: &str, seq: i64, wrote: &str) -> JobR
 
 // ---------------------------------------------------------------- the character
 
-/// The character's paragraph, as a session starts: its name, as written,
-/// and how they word things in their flows.
-pub async fn paragraph(app: &Shared) -> Result<String, ApiError> {
-    let mut conn = app.db.acquire().await?;
-    let p = store::get(&mut conn).await?;
-    let theirs = flows::theirs(&mut conn).await?;
-    let texts: Vec<&str> = theirs.iter().map(String::as_str).collect();
-    Ok(character::paragraph(
-        &p.name,
-        &p.character,
-        &character::voice(&texts),
-    ))
-}
-
 /// Draws the agent from the person's description, and keeps the look.
 pub async fn look(app: &Shared, description: &str) -> JobResult<Look> {
     let result = drawing(app, description).await;
@@ -642,8 +628,8 @@ async fn writing_alone(app: &Shared, task_id: &str) -> JobResult<String> {
         .into_iter()
         .map(|l| l.sentence)
         .collect();
+    let paragraph = crate::persona::paragraph(&mut conn).await?;
     drop(conn);
-    let paragraph = paragraph(app).await?;
     let value = model::ask(
         app,
         Job {

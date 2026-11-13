@@ -121,6 +121,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("update_todo", Verb::Plan),
     ],
     plans: &[],
+    readers: &["explore"],
     foreign: &[],
     prompt_var: None,
     sessions: Some(Sessions {

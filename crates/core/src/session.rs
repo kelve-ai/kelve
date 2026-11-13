@@ -151,6 +151,23 @@ pub struct Subagent {
     pub call: Option<String>,
 }
 
+/// The agent's latest words and reasoning summaries, oldest first: those
+/// just before the tool calls that ended its last step, or at the end, in
+/// a session's events in order. What a line between steps is matched
+/// against.
+pub fn latest(events: &[Event]) -> Option<String> {
+    let mut said: Vec<&str> = events
+        .iter()
+        .rev()
+        .skip_while(|e| e.kind == Some(Kind::Tool))
+        .take_while(|e| matches!(e.kind, Some(Kind::Words | Kind::Reasoning)))
+        .filter_map(|e| e.text.as_deref())
+        .collect();
+    said.reverse();
+    let said = said.join("\n");
+    (!said.trim().is_empty()).then_some(said)
+}
+
 /// The most of a failed call's error that's kept, in characters.
 pub const ERROR: usize = 300;
 

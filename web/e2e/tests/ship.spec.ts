@@ -77,7 +77,7 @@ test('skipped on arriving, the tour still ends on the sandbox; from settings, sk
 })
 
 test('home: the walk and the move to each room, escape back, and the room on the card too', async ({ page }) => {
-  await me().hello()
+  await me().starts()
   await signInHome(page)
   const rooms = page.getByRole('navigation', { name: 'The rooms' })
   await expect(rooms.getByRole('link')).toHaveText(['Quarters', 'Sandbox', 'Outside', 'Log'])
@@ -120,7 +120,7 @@ test('signed out, home offers signing in in one faint line, gone once signed in'
 })
 
 test('kelve log opens the log’s newest session, signed in', async ({ page }) => {
-  await me().hello()
+  await me().starts()
   await signInHome(page)
   await page.goto(await link(world(), 'log'))
   await expect(page).toHaveURL(/#\/log(\/[^/]+)?$/)

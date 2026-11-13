@@ -7,7 +7,7 @@ const sideways = (page: import('@playwright/test').Page) => page.evaluate(() => 
 
 for (const path of ['/#/', '/#/arrive', '/#/quarters', '/#/sim', '/#/settings/account', '/#/settings/model', '/#/settings/agents']) {
   test(`${path} fits a phone`, async ({ page }) => {
-    await me().hello()
+    await me().starts()
     await signInHome(page)
     await page.goto(path)
     await expect(page.locator('main .ship-places, main .say, main h1').filter({ visible: true }).first()).toBeVisible()

@@ -7,7 +7,7 @@ import { agent, type Agent } from './agent'
 
 export interface World {
   base: string
-  /** The secret kelve shares with its command line, and `kelve mcp`. */
+  /** The secret kelve shares with its command line. */
   secretFile: string
   kelve: string
   /** Where kelve writes what it says, as its person sees it where `kelve serve` runs. */
@@ -33,8 +33,8 @@ export function secret(w: Pick<World, 'secretFile'> = world()): string {
 }
 
 /** The person's agent, standing in, for the tests' kelve, or another. */
-export function me(w: Pick<World, 'base' | 'secretFile'> = world()): Agent {
-  return agent(w.base, secret(w))
+export function me(w: Pick<World, 'kelve' | 'dataDir' | 'secretFile'> = world()): Agent {
+  return agent(w)
 }
 
 /** Every sign-in link kelve has opened the browser with, oldest first. */

@@ -1,9 +1,10 @@
 //! The web app's API, under `/api` (docs/architecture.md). Every route
 //! checks who's asking first: the person, signed in on this browser (`Me`),
-//! or kelve's own command line on this computer (`Agent`), which `kelve
-//! mcp` speaks for the person's coding agent. It can say hello, pass on
-//! what kelve's hook sees, say it changed kelve's hook, and learn whether a
-//! newer kelve is out. It never reads what kelve keeps: not the persona.
+//! or kelve's own command line on this computer (`Agent`). It can ask for a
+//! sign-in link, say it changed kelve's hook, learn whether a newer kelve
+//! is out, and ask kelve to stop. It never reads what kelve keeps: not the
+//! persona. kelve's hook and MCP server need none of this: they read and
+//! write the store themselves (`persona`).
 
 pub mod account;
 pub mod agent;
@@ -42,9 +43,7 @@ pub fn router() -> Router<Shared> {
         .route("/stream", get(stream::stream))
         .route("/signout", post(crate::auth::sign_out))
         .route("/signin-link", post(crate::auth::link))
-        .route("/agent/hello", post(agent::hello))
         .route("/agent/hook", post(agent::hook_changed))
-        .route("/agent/moment", post(crate::moment::moment))
         .route("/persona", get(persona::get))
         .route("/persona/look", post(persona::look).put(persona::put_back))
         .route("/persona/name", put(persona::name))

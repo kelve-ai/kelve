@@ -139,10 +139,19 @@ fn what_each_agent_can_be_told_is_declared_where_it_can_be() {
     assert!(Agent::Zed.ways(Moment::Start).is_empty());
 }
 
+/// What the hook prints at an event in the first way it has there, or
+/// what the agent needs to hear when there's none.
+fn answer(agent: Agent, on: &str, text: &str) -> Reply {
+    match agent.hook(on).and_then(|h| h.ways.first()) {
+        Some(way) => agent.answer_with(on, *way, text),
+        None => agent.quiet(on),
+    }
+}
+
 #[test]
 fn each_agent_is_answered_its_own_way() {
     let out = |agent: Agent, on: &str| {
-        let r = agent.answer(on, "a line");
+        let r = answer(agent, on, "a line");
         serde_json::from_str::<Value>(r.out.as_deref().unwrap_or("null")).unwrap_or(Value::Null)
     };
     assert_eq!(
@@ -169,11 +178,11 @@ fn each_agent_is_answered_its_own_way() {
         "a line"
     );
     assert_eq!(
-        Agent::Kiro.answer("PostToolUse", "a line").out.as_deref(),
+        answer(Agent::Kiro, "PostToolUse", "a line").out.as_deref(),
         Some("a line")
     );
     assert_eq!(
-        Agent::OpenCode.answer("context", "a line").out.as_deref(),
+        answer(Agent::OpenCode, "context", "a line").out.as_deref(),
         Some("a line")
     );
     // Refusing, in each agent's shape.
@@ -203,27 +212,26 @@ fn each_agent_is_answered_its_own_way() {
         (Some("not yet"), 2, None)
     );
     // Nothing to say: nothing, or what the agent needs to hear then.
-    assert_eq!(Agent::Claude.answer("PostToolUse", "  "), Reply::default());
+    assert_eq!(answer(Agent::Claude, "PostToolUse", "  "), Reply::default());
     assert_eq!(
-        Agent::Cursor.answer("preToolUse", "").out.as_deref(),
+        answer(Agent::Cursor, "preToolUse", "").out.as_deref(),
         Some("{}")
     );
     assert_eq!(
-        Agent::Cursor
-            .answer("subagentStart", "a line")
+        answer(Agent::Cursor, "subagentStart", "a line")
             .out
             .as_deref(),
         Some("{}")
     );
     assert_eq!(
-        Agent::Antigravity.answer("Stop", "").out.as_deref(),
+        answer(Agent::Antigravity, "Stop", "").out.as_deref(),
         Some(r#"{"decision":"stop"}"#)
     );
-    assert_eq!(Agent::Augment.answer("Stop", "a line"), Reply::default());
+    assert_eq!(answer(Agent::Augment, "Stop", "a line"), Reply::default());
     // Up to what each agent's docs allow.
     let long = "x".repeat(20_000);
     let said = |agent: Agent, on: &str| -> usize {
-        let v: Value = serde_json::from_str(&agent.answer(on, &long).out.unwrap()).unwrap();
+        let v: Value = serde_json::from_str(&answer(agent, on, &long).out.unwrap()).unwrap();
         v["hookSpecificOutput"]["additionalContext"]
             .as_str()
             .unwrap()

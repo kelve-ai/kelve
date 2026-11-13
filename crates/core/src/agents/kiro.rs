@@ -115,6 +115,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("invoke_sub_agent", Verb::Hand),
     ],
     plans: &[],
+    readers: &[],
     foreign: &[],
     prompt_var: Some("USER_PROMPT"),
     sessions: None,

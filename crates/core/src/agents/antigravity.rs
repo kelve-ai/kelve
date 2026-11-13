@@ -85,6 +85,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("send_message", Verb::Say),
     ],
     plans: &[],
+    readers: &[],
     foreign: &[],
     prompt_var: None,
     // `brain/<conversation>/.system_generated/logs/transcript.jsonl`, in a

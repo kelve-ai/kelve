@@ -2,8 +2,8 @@
 
 kelve gives your agent one kind of thing about how to work: a line. This page says what a line is,
 how kelve makes one from a flow you wrote in the sandbox or from what you said your agent should
-have done instead, and the three forms it's said in. The moments your agent is given lines at, on
-each agent, come with the next step of 0.2.0.
+have done instead, the three forms it's said in, and the moments your agent is given lines at, on
+each agent.
 
 ## The line
 
@@ -108,5 +108,82 @@ the server's tests).
 
 ## The moments
 
-Which moments your agent is given lines at, through which channel on each agent, and against
-nagging: written with the next step.
+kelve gives your lines to your agent through two things in the agent's own settings: its hook, one
+command, `kelve moment --agent <agent> --on <event>`, on the agent's events; and its MCP server,
+`kelve mcp`. Both read and write kelve's store themselves (`server::persona`,
+`store::open_for_agent`), so they work the same whether kelve's app is open or closed; SQLite's
+write-ahead log lets them read while the app writes. The hook never fails your agent's turn: if
+anything goes wrong, or it takes more than a second, it says nothing and exits as the agent needs.
+Each agent's adapter says which of its events are which of kelve's moments, and where text lands
+at each (`core::agents`, [agents.md](agents.md)); the hook uses the best way the agent has there.
+
+| Moment | What's given | How much |
+|---|---|---|
+| Your agent connects (MCP `instructions`) | what kelve's lines are and whose; the moments to ask at, and when there's no need; that `kelve` opens kelve and `kelve log` shows the session in it | fixed, under 4,096 characters, the first paragraph standing alone |
+| A session starts, and after it compacts | the character's paragraph; every active line in its short form, the most troubled first (those you said most often, and those from a real session first); the sentence about asking kelve | the lines in about 1,500 characters |
+| A subagent starts | up to two lines matched to what it was handed, whole, then the rest one line each; for a subagent that only reads (`Explore` and `Plan` in Claude Code, `explorer` in Codex, `explore` in Copilot), none about writing, changing or running | about 800 characters |
+| Your message | lines made since the session started, one line each; up to three lines whose situations match what you asked, whole | |
+| Before a tool | up to two lines whose triggers fire on its file, tool or command, whole; a "don't" again once it's thirty calls on, twice a session at most. Where the agent takes nothing before a tool, the same just after it | three whole at most |
+| A plan for you, a question for you | a line the plan goes against (it doesn't already do what the line says), or a line that answers the question, as the reason the call is refused: once for each line in a session | one line |
+| Stuck: the same command fails twice in a turn | a line about being stuck, by its cue | one line |
+| Between steps | a line whose situations match what the agent just said or thought, read from the end of its transcript (or a subagent's own) as the step ends | one a step, each once, and none past one step in ten in a turn |
+| About to say it's done (its turn ends, a subagent hands back, a task is marked done) | "before you say it's done" lines, or lines that match what the session shows, with what it shows: the files changed since the tests or a build last ran, or that it said the tests pass when none ran | two lines and a sentence; once a turn, never when the turn already went on for a hook, and only when the turn changed something and left it unchecked |
+| On demand (`ask_kelve`) | up to three lines whole for what the agent says it faces, or one sentence saying you've taught it nothing about that | |
+
+**Finding a line's moment**, cheapest first, with no model: the event itself (a session starting,
+a plan, the turn ending); triggers on the file, tool and command; the session log in code (the same
+command failing again, files changed since the last test or build); and the words of what you asked,
+what a subagent was handed, the plan or question, or the agent's latest words, against each line's
+situations, sentence and reason, by SQLite's text search and then a floor: two words shared, and at
+least a third of the situation's.
+
+**Given is kept for each agent and subagent** of a session (`given`, by `subagent`), so a line said
+to the agent is still said to each subagent, and a subagent's own compaction (it starts again)
+forgets only what it was given. A line is said once to each, whole or as one line, until it
+compacts. What a subagent is handed is kept from the call that hands it over until it starts
+(`briefs`), since its start doesn't say. Two of an agent's calls at once never both give the same
+line: what's read and written of what it was given is one transaction that takes the write lock
+first.
+
+**Against nagging**: three whole lines at one moment at most; one line between steps, and past one
+step in ten in a turn, nothing between steps until your next message; one hold at the end of a
+turn; one refusal for each line a session; nothing when nothing matches. kelve never holds a turn
+that changed nothing, nor one whose changes were checked after.
+
+### Each agent
+
+What each agent gets in practice, from what its hooks offer. ✓ is text the agent's model reads;
+"after" means the line comes just after the tool, where nothing can be said before one; "held" means
+kept and given before the agent's next request to its model.
+
+| Agent | Start | After compacting | Subagent start | Message | Before a tool | Plan, question | Stuck | Between steps | About to finish |
+|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | ✓ | ✓ | ✓ | ✓ | ✓ | both, refused | ✓ | ✓ (`PostToolBatch`, from the transcript) | ✓ `Stop` as feedback, `SubagentStop`, `TaskCompleted` |
+| Codex | ✓ | ✓ | ✓ | ✓ | ✓ | question, refused | ✓ | no | ✓ `Stop`, `SubagentStop` |
+| Cursor | ✓ | no | no | no | after | no | ✓ | no | ✓ `stop`, `subagentStop`, as a follow-up message |
+| GitHub Copilot | ✓ | no | ✓ | no | after, in the result | question, refused | ✓ | no | ✓ `agentStop`, `subagentStop` |
+| Gemini CLI | ✓ | no | no | ✓ | after, in the result | both, refused | ✓ | no | ✓ `AfterAgent`, as a new prompt |
+| Antigravity | ✓ | no | no | no | held | no | held | what was held | ✓ `Stop` |
+| Kiro | ✓ | ✓ | no | ✓ | ✓ | no | ✓ | no | ✓ |
+| Factory Droid | ✓ | ✓ | no | ✓ | after | no | ✓ | no | ✓ `Stop`, `SubagentStop` |
+| Qwen Code | ✓ | ✓ | ✓ | ✓ | ✓, in the result | both, refused | ✓ | ✓ (`PostToolBatch`, in the result) | ✓ `Stop`, `SubagentStop` |
+| Qoder | ✓ | ✓ | ✓ | ✓ | ✓ | no | ✓ | no | ✓ (standard error) |
+| Augment | with its first tool | no | no | no | after, in the result | no | ✓ | no | no: its turn's end runs in the background |
+| OpenCode | ✓ | ✓ | no | ✓ | ✓ | no | ✓ | no | no: its plugin has no turn's end |
+| Windsurf, Devin, Cline, Zed, Amp | MCP only: the instructions and `ask_kelve` | | | | | | | | |
+
+Every agent above has `ask_kelve` too; Claude Code loads it up front (`anthropic/alwaysLoad`), so
+it's never behind a tool search.
+
+### What isn't built, and why
+
+- **Words between steps** need a step's end the agent's hook sees, and its transcript in a form
+  kelve reads: Claude Code and Qwen Code have both. Cursor's hooks carry its words and thoughts
+  (`afterAgentResponse`, `afterAgentThought`) but give nothing to say then; Gemini CLI's
+  `BeforeModel` could, and kelve isn't on it yet.
+- **Subagents in Cursor and Gemini CLI** get nothing as they start: neither agent gives a way to.
+  Their own tool calls get lines as the agent's do, where the agent's events say whose they are.
+- **A line broken by a subagent, told to the agent** when it reads the subagent's report: kelve
+  counts only what it gave, and has no way to tell a line was broken without a model.
+- **A model deciding** at the end of a turn or on a plan: it would spend the person's usage and
+  send the agent's words; a setting, later.

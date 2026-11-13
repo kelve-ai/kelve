@@ -60,7 +60,7 @@ test('the log: a session with its reminders in place, and instead kept once ther
   await fresh(page)
   await api(page, 'PUT', '/api/persona/character', { text: 'voice: dry, few words' })
   const totals = `totals-${browserName}-${Date.now()}`
-  await play(me(), totals, TOTALS)
+  play(me(), totals, TOTALS)
   await page.goto('/#/log')
   const row = page.getByRole('link', { name: /The CSV export’s totals are off by a penny/ }).first()
   await expect(row).toContainText('1 reminder')
@@ -97,7 +97,7 @@ test('the log: a session with its reminders in place, and instead kept once ther
 
   // The next session, with that line: given before the test run, in its place; filled out from the agent's own file.
   const vat = `vat-${browserName}-${Date.now()}`
-  await play(me(), vat, VAT, { file: true })
+  play(me(), vat, VAT, { file: true })
   await page.goto('/#/log')
   await page.getByRole('link', { name: /Add a column for VAT/ }).first().click()
   const second = page.getByRole('article', { name: /Add a column for VAT/ })

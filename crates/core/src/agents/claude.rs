@@ -163,6 +163,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("SubagentHandback", Verb::Say),
     ],
     plans: &["ExitPlanMode"],
+    readers: &["Explore", "Plan"],
     // Cursor runs Claude Code's user hooks as its own, by default.
     foreign: &["cursor_version"],
     prompt_var: None,

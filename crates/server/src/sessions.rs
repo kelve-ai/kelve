@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use kelve_core::Timestamp;
 use kelve_core::agents::Agent;
 use kelve_core::line::{Form, Origin, render};
-use kelve_core::persona::CHARACTER;
+use kelve_core::persona::{CHARACTER, Way};
 use kelve_core::session::{FlowLine, Kind, as_flow, said};
 use kelve_core::text::clip;
 use kelve_core::views::{LineView, Reminder, SessionLine, SessionRow, SessionView};
@@ -93,24 +93,37 @@ impl Given<'_> {
 }
 
 /// How what was given is grouped into reminders, as the log's list counts
-/// them (`store::session_log::sessions`).
-fn class(g: &Gave) -> (&str, i64, Option<&str>) {
+/// them (`store::session_log::sessions`): by moment, to the agent or one of
+/// its subagents, at one tool call.
+fn class(g: &Gave) -> (&str, &str, i64, Option<&str>) {
     let moment = match g.moment.as_str() {
         "start" | "character" | "compacted" => "start",
+        "subagent" | "brief" => "subagent",
         other => other,
     };
-    (moment, g.calls, g.call.as_deref())
+    (moment, g.subagent.as_str(), g.calls, g.call.as_deref())
 }
 
-/// When a reminder was given, in words.
-fn moment_named(moment: &str) -> &'static str {
-    match moment {
+/// When a reminder was given, in words, and to whom: the agent, or one of
+/// its helpers (its subagents).
+fn moment_named(g: &Gave) -> String {
+    let when = match g.moment.as_str() {
         "start" | "character" => "As the session started",
         "compacted" => "After it compacted",
+        "subagent" | "brief" => return "As a helper started".to_string(),
         "prompt" => "At your message",
         "again" => "As it came up again",
         "new" => "New since the session started",
+        "refused" => "Before its plan or question reached you",
+        "stuck" => "When the same command failed again",
+        "step" => "Between its steps",
+        "end" => "Before it said it was done",
         _ => "As it used a tool",
+    };
+    if g.subagent.is_empty() {
+        when.to_string()
+    } else {
+        format!("To a helper, {}{}", when[..1].to_lowercase(), &when[1..])
     }
 }
 
@@ -180,13 +193,14 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
         for (g, _) in given.iter().zip(&places).filter(|(_, p)| **p == i) {
             let mut shown: Vec<LineView> = Vec::new();
             let mut said_: Vec<String> = Vec::new();
-            let start = class(g.first()).0 == "start";
             for x in &g.gave {
                 if x.line == CHARACTER {
                     continue;
                 }
+                // As it was said: one line, or whole.
+                let whole = Way::parse(&x.moment).is_some_and(Way::whole);
                 if let Some(l) = lines::one(&mut conn, x.line).await? {
-                    said_.push(render(&l, if start { Form::Start } else { Form::Moment }));
+                    said_.push(render(&l, if whole { Form::Moment } else { Form::Start }));
                     shown.push(line_view(&l));
                 }
             }
@@ -206,7 +220,7 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
                 back: None,
                 failed: false,
                 reminder: Some(Reminder {
-                    when: moment_named(&g.first().moment).to_string(),
+                    when: moment_named(g.first()),
                     character,
                     lines: shown,
                 }),
