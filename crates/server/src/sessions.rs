@@ -1,0 +1,301 @@
+//! The log: the person's agent's sessions, from the session log kelve's
+//! hook keeps on every agent, filled out from the agent's own session file
+//! where kelve can read one (`engine::transcript`). A session is read as a
+//! flow (`core::session::as_flow`), a line each, with each reminder kelve
+//! gave it in its place, and under any of the agent's own lines, the lines
+//! kept from what the person said it should have done instead. Private:
+//! shown only to the person, and sent only for `instead`, redacted.
+
+use std::path::PathBuf;
+
+use kelve_core::Timestamp;
+use kelve_core::agents::Agent;
+use kelve_core::line::{Form, Origin, render};
+use kelve_core::persona::CHARACTER;
+use kelve_core::session::{FlowLine, Kind, as_flow, said};
+use kelve_core::text::clip;
+use kelve_core::views::{LineView, Reminder, SessionLine, SessionRow, SessionView};
+use kelve_store::persona::Gave;
+use kelve_store::session_log::{self, Summary};
+use kelve_store::{lines, persona as store};
+
+use crate::error::{ApiError, ApiResult};
+use crate::persona::line_view;
+use crate::state::Shared;
+
+/// The kinds of line that are the agent's own: what it should have done
+/// instead can be said under each.
+pub const ITS_OWN: [&str; 9] = [
+    "read", "search", "edit", "run", "hand", "ask", "plan", "think", "say",
+];
+
+/// The sessions in the log, the latest first.
+pub async fn list(app: &Shared) -> ApiResult<Vec<SessionRow>> {
+    let mut conn = app.db.acquire().await?;
+    let all = session_log::sessions(&mut conn).await?;
+    Ok(all.iter().map(row).collect())
+}
+
+fn when(ms: i64) -> Timestamp {
+    Timestamp(chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default())
+}
+
+/// The agent as people call it.
+fn agent_named(agent: &str) -> String {
+    match Agent::parse(agent) {
+        Some(a) => a.shown().to_string(),
+        None if agent.trim().is_empty() => "Your agent".to_string(),
+        None => agent.trim().to_string(),
+    }
+}
+
+fn row(s: &Summary) -> SessionRow {
+    let asked = s.asked.as_deref().map(said).unwrap_or_default();
+    let first = asked
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim();
+    SessionRow {
+        id: s.session.clone(),
+        title: if first.is_empty() {
+            "A session".to_string()
+        } else {
+            clip(first, 90)
+        },
+        agent: agent_named(&s.agent),
+        started: when(s.first),
+        minutes: ((s.last - s.first) / 60_000).max(1),
+        reminders: s.reminders,
+    }
+}
+
+/// A session, read as a flow.
+pub async fn one(app: &Shared, id: &str) -> ApiResult<SessionView> {
+    Ok(read(app, id).await?.view)
+}
+
+/// A session as the page shows it, and each line as kelve's model reads it.
+struct Read {
+    view: SessionView,
+    plain: Vec<String>,
+}
+
+/// What a session was given at one moment: one reminder.
+struct Given<'a> {
+    gave: Vec<&'a Gave>,
+}
+
+impl Given<'_> {
+    fn first(&self) -> &Gave {
+        self.gave[0]
+    }
+}
+
+/// How what was given is grouped into reminders, as the log's list counts
+/// them (`store::session_log::sessions`).
+fn class(g: &Gave) -> (&str, i64, Option<&str>) {
+    let moment = match g.moment.as_str() {
+        "start" | "character" | "compacted" => "start",
+        other => other,
+    };
+    (moment, g.calls, g.call.as_deref())
+}
+
+/// When a reminder was given, in words.
+fn moment_named(moment: &str) -> &'static str {
+    match moment {
+        "start" | "character" => "As the session started",
+        "compacted" => "After it compacted",
+        "prompt" => "At your message",
+        "again" => "As it came up again",
+        "new" => "New since the session started",
+        _ => "As it used a tool",
+    }
+}
+
+async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
+    let mut conn = app.db.acquire().await?;
+    let summary = session_log::sessions(&mut conn)
+        .await?
+        .into_iter()
+        .find(|s| s.session == id)
+        .ok_or_else(|| ApiError::not_found("That session isn't in the log any more."))?;
+    let logged = session_log::events(&mut conn, id).await?;
+    let file = session_log::transcript(&mut conn, id).await?;
+    let gave = store::given_to(&mut conn, id).await?;
+    let name = store::get(&mut conn).await?.name;
+    let live = lines::live(&mut conn).await?;
+    drop(conn);
+
+    // Filled out from the agent's own file, where kelve can read it.
+    let agent = Agent::parse(&summary.agent);
+    let reader = file.and_then(|(path, kept)| Agent::parse(&kept).or(agent).map(|a| (a, path)));
+    let from_file = match reader {
+        Some((reads, path)) => {
+            let path = PathBuf::from(path);
+            tokio::task::spawn_blocking(move || kelve_engine::transcript::read(reads, &path, 0))
+                .await
+                .unwrap_or_default()
+        }
+        None => Vec::new(),
+    };
+    let whole = !from_file.is_empty();
+    let events = if whole { from_file } else { logged };
+    let cwd = events.iter().find_map(|e| e.cwd.clone());
+    let read: Vec<(FlowLine, Option<&kelve_core::session::Event>)> = events
+        .iter()
+        .filter_map(|e| as_flow(e, agent, cwd.as_deref()).map(|l| (l, Some(e))))
+        .collect();
+
+    // What was given, a reminder at each moment.
+    let mut given: Vec<Given> = Vec::new();
+    for g in &gave {
+        match given.last_mut() {
+            Some(last) if class(last.first()) == class(g) => last.gave.push(g),
+            _ => given.push(Given { gave: vec![g] }),
+        }
+    }
+    // Each in its place: before the tool call it was given at, or after
+    // the last line before it was given.
+    let place = |g: &Given| -> usize {
+        let first = g.first();
+        if let Some(call) = first.call.as_deref()
+            && let Some(i) = read
+                .iter()
+                .position(|(l, _)| l.call.as_deref() == Some(call))
+        {
+            return i;
+        }
+        read.iter()
+            .rposition(|(l, _)| l.at.is_some_and(|at| at <= first.at))
+            .map_or(0, |i| i + 1)
+    };
+    let places: Vec<usize> = given.iter().map(place).collect();
+
+    let mut conn = app.db.acquire().await?;
+    let mut out: Vec<SessionLine> = Vec::new();
+    let mut plain: Vec<String> = Vec::new();
+    for i in 0..=read.len() {
+        for (g, _) in given.iter().zip(&places).filter(|(_, p)| **p == i) {
+            let mut shown: Vec<LineView> = Vec::new();
+            let mut said_: Vec<String> = Vec::new();
+            let start = class(g.first()).0 == "start";
+            for x in &g.gave {
+                if x.line == CHARACTER {
+                    continue;
+                }
+                if let Some(l) = lines::one(&mut conn, x.line).await? {
+                    said_.push(render(&l, if start { Form::Start } else { Form::Moment }));
+                    shown.push(line_view(&l));
+                }
+            }
+            let character = g.gave.iter().any(|x| x.line == CHARACTER);
+            let text = if said_.is_empty() {
+                format!("who {name} is, in your words.")
+            } else {
+                said_.join(" ")
+            };
+            let n = out.len() as u32 + 1;
+            plain.push(format!("[{n}] kelve reminded it: {text}"));
+            out.push(SessionLine {
+                n,
+                kind: "kelve".to_string(),
+                text,
+                at: Some(when(g.first().at)),
+                back: None,
+                failed: false,
+                reminder: Some(Reminder {
+                    when: moment_named(&g.first().moment).to_string(),
+                    character,
+                    lines: shown,
+                }),
+                instead: Vec::new(),
+            });
+        }
+        let Some((l, e)) = read.get(i) else {
+            continue;
+        };
+        let n = out.len() as u32 + 1;
+        plain.push(plain_of(n, l, *e));
+        let instead: Vec<LineView> = live
+            .iter()
+            .filter(|x| matches!(&x.origin, Origin::Session { session, seq } if session == id && *seq == i64::from(n)))
+            .map(line_view)
+            .collect();
+        out.push(SessionLine {
+            n,
+            kind: l.kind.to_string(),
+            text: l.text.clone(),
+            at: l.at.map(when),
+            back: l.back.clone(),
+            failed: l.failed,
+            reminder: None,
+            instead,
+        });
+    }
+    let base = row(&summary);
+    let asked = summary.asked.as_deref().map(said).unwrap_or_default();
+    Ok(Read {
+        view: SessionView {
+            id: base.id,
+            title: base.title,
+            agent: base.agent,
+            started: base.started,
+            minutes: base.minutes,
+            reminders: base.reminders,
+            asked,
+            whole,
+            lines: out,
+        },
+        plain,
+    })
+}
+
+/// A line as kelve's model reads it: its number, the line, the tool and
+/// what it was given, and what came back, clipped and stripped of secrets.
+fn plain_of(n: u32, l: &FlowLine, e: Option<&kelve_core::session::Event>) -> String {
+    let mut out = format!("[{n}] {}", l.text);
+    if let Some(e) = e.filter(|e| e.kind == Some(Kind::Tool)) {
+        out.push_str(&format!(
+            " ({} {})",
+            e.tool.as_deref().unwrap_or("tool"),
+            clip(e.input.as_deref().unwrap_or_default().trim(), 600)
+        ));
+    }
+    if l.failed {
+        out.push_str(" (failed)");
+    }
+    if let Some(back) = &l.back {
+        out.push_str(&format!("\n{}", clip(back.trim(), 600)));
+    }
+    kelve_core::redact::redact(&out)
+}
+
+/// A line of a session and a few either side, as kelve's model reads them,
+/// for `instead`: None when the line isn't one of the agent's own.
+pub async fn around(
+    app: &Shared,
+    session: &str,
+    n: i64,
+    either_side: i64,
+) -> ApiResult<Option<(String, Vec<String>)>> {
+    let read = read(app, session).await?;
+    let Some(line) = read.view.lines.iter().find(|l| i64::from(l.n) == n) else {
+        return Ok(None);
+    };
+    if !ITS_OWN.contains(&line.kind.as_str()) {
+        return Ok(None);
+    }
+    let at = |l: &SessionLine| (i64::from(l.n) - n).abs() <= either_side && i64::from(l.n) != n;
+    let around = read
+        .view
+        .lines
+        .iter()
+        .zip(&read.plain)
+        .filter(|(l, _)| at(l))
+        .map(|(_, p)| p.clone())
+        .collect();
+    let moment = read.plain[usize::try_from(n - 1).unwrap_or_default()].clone();
+    Ok(Some((moment, around)))
+}

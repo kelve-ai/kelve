@@ -84,6 +84,16 @@ export function look(k: LookKey): Look {
   return makeLook(sh.r, sh.ey, sh.ex, COLOURS[k.c % COLOURS.length], k.e)
 }
 
+/** A look kelve's model drew (core's `Look`): its grid, its three colours and where its eyes sit. */
+export function drawnLook(d: { rows: readonly string[]; colours: readonly string[]; eyeRow: number; eyeColumns: readonly number[] }): Look {
+  return makeLook(d.rows, d.eyeRow, [d.eyeColumns[0] ?? 3, d.eyeColumns[1] ?? 7], [d.colours[0], d.colours[1], d.colours[2]], 0)
+}
+
+/** A look, from its key or as it is. */
+export function lookFrom(k: LookKey | Look): Look {
+  return 'rows' in k ? k : look(k)
+}
+
 /** Dot as it is when kelve first draws it. */
 export const DOT: LookKey = { s: 3, c: 0, e: 0 }
 

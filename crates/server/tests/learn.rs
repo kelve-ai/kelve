@@ -318,6 +318,7 @@ async fn instead_the_look_the_voice_and_the_agents_own_flow() {
             kind,
             tool,
             input,
+            text: (kind == "prompt").then_some("Fix the export."),
             ..Default::default()
         };
         kelve_store::session_log::log(&mut conn, "s1", "claude", &log("prompt", None, None))

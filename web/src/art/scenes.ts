@@ -3,7 +3,7 @@
 // Each mounts on a canvas it's given and hands back what it made, to be told
 // what to show and disposed of when the screen goes.
 
-import { GREY_LOOK, look as lookOf, SHAPES, type Actor, type Look, type LookKey, type Person } from './agent'
+import { GREY_LOOK, lookFrom as lookOf, SHAPES, type Actor, type Look, type LookKey, type Person } from './agent'
 import { floorOf, freshCard, ox, type AppRoom, type CardState } from './card'
 import { theClock, type Clock } from './clock'
 import { greyRoom, periodOf, pickHappening, type Happening } from './day'
@@ -19,7 +19,7 @@ import type { WsState } from './workshop/clip'
 /** What the card shows of the person's kelve. */
 export interface CardShow {
   /** Dot's look. */
-  look: LookKey
+  look: LookKey | Look
   /** The room it is in. */
   at: AppRoom
   /** The hour on the person's computer, and its minutes. */
@@ -83,7 +83,7 @@ export function tourRoom(card: Stage): 'gym' | 'cafe' {
 }
 
 /** A room drawn large: the quarters, Outside's room, or the log, with Dot in it. */
-export function mountRoom(canvas: HTMLCanvasElement, place: 'quarters' | 'port' | 'log', o: { env: CardState; look: LookKey; off?: boolean; carry?: string | null; clock?: Clock }): Stage {
+export function mountRoom(canvas: HTMLCanvasElement, place: 'quarters' | 'port' | 'log', o: { env: CardState; look: LookKey | Look; off?: boolean; carry?: string | null; clock?: Clock }): Stage {
   const st = new Stage(canvas, 'set', { clock: o.clock, env: o.env })
   st.size(122, 72, 0)
   st.scene({ set: place, calm: true, p: {}, actors: [{ id: 'you', look: lookOf(o.look), x: BIG[place], z: 3, ...rest({ look: o.look, at: 'quarters', hour: 10, off: o.off, carry: o.carry }) }] })
@@ -108,7 +108,7 @@ export function walkIn(st: Stage, place: 'quarters' | 'port' | 'log'): void {
 }
 
 /** The sandbox, or a session's real place: the workshop, with a standard one in it or not. */
-export function mountWorkshop(canvas: HTMLCanvasElement, o: { skin?: SkinId; look?: LookKey; init?: WsState; vw?: number; late?: boolean; clock?: Clock } = {}): Workshop {
+export function mountWorkshop(canvas: HTMLCanvasElement, o: { skin?: SkinId; look?: LookKey | Look; init?: WsState; vw?: number; late?: boolean; clock?: Clock } = {}): Workshop {
   const ws = new Workshop(canvas, { clock: o.clock, skin: o.skin, vw: o.vw, look: o.look ? lookOf(o.look) : undefined, init: { 'you.x': 143, cam: 139, ...o.init } })
   ws.late = !!o.late
   return ws

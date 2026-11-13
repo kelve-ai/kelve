@@ -10,8 +10,9 @@
 
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import type { Me } from '../api/types'
-import { DOT, type AppRoom } from '../art'
+import type { Me, PersonaView } from '../api/types'
+import { DOT, drawnLook, look, type AppRoom } from '../art'
+import { useLoad } from '../useLoad'
 import { Header, type Way } from '../Header'
 import { hrefOf, pathOf, ROOM_NAMES, ROOMS, roomRoute, type Route } from '../routes'
 import { Settings } from '../screens/Settings'
@@ -71,7 +72,7 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
 
   useLayoutEffect(() => {
     const e = Object.fromEntries(Object.entries(els).map(([k, r]) => [k, r.current])) as unknown as ConstructorParameters<typeof ShipArt>[0]
-    const s = new ShipArt(e, { look: DOT, signed: signedIn, onSee: setSee })
+    const s = new ShipArt(e, { look: look(DOT), signed: signedIn, onSee: setSee })
     setShip(s)
     // The example's tests reach the ship, to know when it's still.
     if (example) window.__ship = s
@@ -81,6 +82,12 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
     }
     // The ship is made once; what changes is told to it.
   }, [])
+
+  // Dot as the persona has it: its look, and its name.
+  const persona = useLoad<PersonaView>('/api/persona', ['persona']).data
+  const drawn = persona?.look
+  useEffect(() => ship?.setLook(drawn ? drawnLook(drawn) : look(DOT)), [ship, drawn])
+  const name = persona?.name ?? 'Dot'
 
   // Signed in or out: the card's lead comes or goes.
   useEffect(() => ship?.signed(signedIn), [ship, signedIn])
@@ -196,7 +203,7 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
         <div className="ship-page" ref={els.page}>
           {shown.screen === 'home' && <Home me={me} see={see} example={example} />}
           {(shown.screen === 'arrive' || shown.screen === 'tour') && ship && (
-            <Arriving key={shown.screen} ship={ship} again={shown.screen === 'tour'} toured={me.toured} example={example} done={(skipped) => (skipped && shown.screen === 'tour' ? go({ screen: 'home' }) : travel('sim'))} />
+            <Arriving key={shown.screen} ship={ship} name={name} again={shown.screen === 'tour'} toured={me.toured} example={example} done={(skipped) => (skipped && shown.screen === 'tour' ? go({ screen: 'home' }) : travel('sim'))} />
           )}
           {shown.screen === 'room' && <shown.page.Page room={shown.room} params={shown.params} example={example} />}
           {shown.screen === 'settings' && <Settings section={shown.section} me={me} example={example} />}
