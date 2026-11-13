@@ -6,6 +6,15 @@
   "brief": "Sam wants a discount code at the checkout. {name} writes this one alone.",
   "alone": true,
   "skin": "workshop",
+  "nouns": [
+    "discount",
+    "discount code",
+    "checkout",
+    "cart",
+    "receipt",
+    "pricing",
+    "VAT"
+  ],
   "people": [
     {
       "name": "Sam",

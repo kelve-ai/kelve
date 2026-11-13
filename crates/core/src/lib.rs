@@ -6,9 +6,13 @@
 //! fencing, versions and checksums for updating, and the shapes the API
 //! sends. No IO, and nothing panics on bad input.
 
+pub mod character;
 pub mod fence;
 pub mod flow;
 pub mod hook;
+pub mod instructions;
+pub mod learn;
+pub mod line;
 pub mod model;
 pub mod persona;
 pub mod problems;

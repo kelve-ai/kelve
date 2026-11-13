@@ -1,16 +1,19 @@
 //! kelve's local service: it keeps the log of the person's agent's sessions
 //! through its hook (`moment`), gives the person's persona to their agent
-//! through the hook as it applies (`persona`), keeps kelve's hook in each
-//! agent's settings (`hooks`), and serves the web app, on the person's own
-//! computer (docs/architecture.md).
+//! through the hook as it applies (`persona`), does kelve's model's jobs on
+//! the person's key (`jobs`, `model`), keeps kelve's hook in each agent's
+//! settings (`hooks`), and serves the web app and its content, on the
+//! person's own computer (docs/architecture.md).
 
 pub mod agents;
 pub mod api;
 pub mod auth;
 pub mod config;
+pub mod content;
 pub mod crypto;
 pub mod error;
 pub mod hooks;
+pub mod jobs;
 pub mod model;
 pub mod moment;
 pub mod persona;

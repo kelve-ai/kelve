@@ -5,6 +5,14 @@
   "ask": "How many customers did we lose last quarter? One number, for the board.",
   "brief": "Two reports give different numbers for the same thing. One slide needs one number.",
   "skin": "research",
+  "nouns": [
+    "customers",
+    "quarter",
+    "board",
+    "dashboard",
+    "finance",
+    "churn"
+  ],
   "people": [
     {
       "name": "Sam",

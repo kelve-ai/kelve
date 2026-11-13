@@ -61,6 +61,37 @@ pub async fn log_at(
     .await?)
 }
 
+/// An event as the log kept it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, sqlx::FromRow)]
+pub struct Logged {
+    pub seq: i64,
+    pub kind: String,
+    pub tool: Option<String>,
+    pub input: Option<String>,
+    pub ended: Option<String>,
+    pub error: Option<String>,
+    pub text: Option<String>,
+}
+
+/// A session's events from `seq - before` to `seq + after`, in order.
+pub async fn around(
+    conn: &mut Conn,
+    session: &str,
+    seq: i64,
+    before: i64,
+    after: i64,
+) -> Result<Vec<Logged>> {
+    Ok(sqlx::query_as(
+        "select seq, kind, tool, input, ended, error, text from session_events
+          where session = ? and seq between ? and ? order by seq",
+    )
+    .bind(session)
+    .bind(seq - before)
+    .bind(seq + after)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// Keeps where a session's transcript is, the latest the hook said.
 pub async fn keep_transcript(
     conn: &mut Conn,

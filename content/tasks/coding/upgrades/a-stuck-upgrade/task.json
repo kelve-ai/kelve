@@ -6,6 +6,16 @@
   "brief": "The payments library has to be on v4 by Friday. {name} has two helpers, and Sam is away.",
   "starts": "away.Sam",
   "skin": "planning",
+  "nouns": [
+    "payments",
+    "v4",
+    "v3",
+    "billing",
+    "charge",
+    "webhook",
+    "changelog",
+    "deploy notes"
+  ],
   "people": [
     {
       "name": "Sam",

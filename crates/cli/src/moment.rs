@@ -1,7 +1,7 @@
 //! `kelve moment`: what kelve's hook runs, on each agent's own events
 //! (`core::hook`). The installed command names the agent and the event:
 //! `kelve moment --agent codex --on PostToolUse`. While the person's
-//! persona has rules, its records, as the session starts,
+//! persona has lines or a character, it gives them: as the session starts,
 //! as they send a message, before a tool and as each applies, and again
 //! after the agent compacts its conversation (`server::persona`). It reads
 //! the event on standard input, answers in a fraction of a second or says

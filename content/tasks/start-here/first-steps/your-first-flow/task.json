@@ -5,6 +5,11 @@
   "ask": "The date on receipts is wrong. Fix it.",
   "brief": "The date on receipts is wrong, and Sam wants it fixed.",
   "skin": "workshop",
+  "nouns": [
+    "receipt",
+    "receipts",
+    "date on receipts"
+  ],
   "people": [
     {
       "name": "Sam",

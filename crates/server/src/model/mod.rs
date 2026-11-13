@@ -2,7 +2,12 @@
 //! and a model in Settings, and gives kelve an API key, which it seals with
 //! the install's key before keeping it, never sends back to the browser and
 //! never logs. Checking the key asks the provider about the model, which
-//! costs nothing.
+//! costs nothing. Its jobs (`core::instructions`) are asked of it here
+//! (`ask`), directly, while the person waits.
+//!
+//! A provider gets only a job's instructions and its material: fenced, and
+//! with secrets stripped again before it leaves. Nothing kelve sends or gets
+//! back is logged, only the kind of job, a status and the tokens it took.
 
 use std::time::Duration;
 
@@ -62,6 +67,19 @@ impl std::fmt::Debug for Model {
     }
 }
 
+/// The client kelve's model's calls go through: an answer can take minutes.
+fn http() -> &'static reqwest::Client {
+    static HTTP: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    HTTP.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(5 * 60))
+            .connect_timeout(Duration::from_secs(10))
+            .user_agent(concat!("kelve/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .unwrap_or_default()
+    })
+}
+
 /// How many times a call is made when the provider is busy, and the
 /// longest kelve waits between.
 const TRIES: u32 = 3;
@@ -82,7 +100,7 @@ impl Model {
                 .model
                 .clone()
                 .unwrap_or_else(|| provider.base().to_string()),
-            http: app.http.clone(),
+            http: http().clone(),
         }))
     }
 
@@ -90,10 +108,48 @@ impl Model {
         let url = format!("{}{path}", self.base.trim_end_matches('/'));
         let r = self.http.request(method, url);
         match self.provider {
-            ModelProvider::Anthropic => r
-                .header("x-api-key", &self.key)
-                .header("anthropic-version", core::ANTHROPIC_VERSION),
+            ModelProvider::Anthropic => {
+                let r = r
+                    .header("x-api-key", &self.key)
+                    .header("anthropic-version", core::ANTHROPIC_VERSION);
+                match core::anthropic_beta(self.model) {
+                    Some(beta) => r.header("anthropic-beta", beta),
+                    None => r,
+                }
+            }
             ModelProvider::OpenAi => r.bearer_auth(&self.key),
+        }
+    }
+
+    /// One answer to a job's message: the model's reply.
+    async fn call(
+        &self,
+        kind: &str,
+        system: &str,
+        user: &str,
+        schema: &Value,
+    ) -> Result<core::Reply, String> {
+        match self.provider {
+            ModelProvider::Anthropic => {
+                let body = core::anthropic_body(self.model, system, user, schema);
+                let got = self
+                    .send(kind, || {
+                        self.request(reqwest::Method::POST, "/v1/messages")
+                            .json(&body)
+                    })
+                    .await?;
+                Ok(core::anthropic_reply(&got, self.model))
+            }
+            ModelProvider::OpenAi => {
+                let body = core::openai_body(self.model, kind, system, user, schema);
+                let got = self
+                    .send(kind, || {
+                        self.request(reqwest::Method::POST, "/v1/responses")
+                            .json(&body)
+                    })
+                    .await?;
+                Ok(core::openai_reply(&got, self.model))
+            }
         }
     }
 
@@ -191,6 +247,127 @@ impl Model {
     }
 }
 
+/// A job for kelve's model: which of its jobs (`core::instructions`), its
+/// material, and kelve's own check of its answer.
+pub struct Job {
+    pub name: &'static str,
+    pub material: Value,
+    pub check: Check,
+}
+
+/// kelve's own check of an answer: why it doesn't fit, in a sentence.
+pub type Check = Box<dyn Fn(&Value) -> Result<(), String> + Send + Sync>;
+
+// What a job holds is never printed: its name only.
+impl std::fmt::Debug for Job {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Job")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why kelve's model gave no answer.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Error {
+    /// No key is kept for the provider chosen.
+    NoKey,
+    /// The answer didn't fit, twice: why, and the last answer, for what of
+    /// it can still be kept.
+    Shape { why: String, value: Value },
+    /// Anything else, in a full sentence that says what to do.
+    Stopped(String),
+}
+
+/// What the person is told when something needs a key.
+pub const NEEDS_KEY: &str =
+    "This needs a key for kelve’s model. Paste one, and kelve carries on from here.";
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::NoKey => f.write_str(NEEDS_KEY),
+            Error::Shape { why, .. } => write!(
+                f,
+                "kelve’s model answered twice in a shape kelve couldn’t take: {why}"
+            ),
+            Error::Stopped(said) => f.write_str(said),
+        }
+    }
+}
+
+impl From<ApiError> for Error {
+    fn from(e: ApiError) -> Self {
+        tracing::warn!(error = %e.message, "kelve's model couldn't reach the store");
+        Error::Stopped("Something went wrong inside kelve. Try again in a moment.".into())
+    }
+}
+
+/// Asks kelve's model to do a job. Its material is stripped of secrets
+/// again and fenced; its instructions go first, so the provider caches
+/// them. An answer that doesn't fit is asked for once more, saying why; a
+/// second that doesn't is `Error::Shape`, with it.
+pub async fn ask(app: &Shared, job: Job) -> Result<Value, Error> {
+    let model = Model::of(app).await?.ok_or(Error::NoKey)?;
+    let Some(instructions) = kelve_core::instructions::get(job.name) else {
+        return Err(Error::Stopped(
+            "kelve doesn’t know that job. Update kelve, then try again.".into(),
+        ));
+    };
+    let kind = instructions.id();
+    let schema = kelve_core::instructions::schema(job.name);
+    let system = core::system(&instructions.text);
+    let material = kelve_core::redact::redact_value(&job.material);
+    let mut retry: Option<String> = None;
+    loop {
+        let user = core::user(&kind, &material, retry.as_deref());
+        let reply = model
+            .call(&kind, &system, &user, &schema)
+            .await
+            .map_err(Error::Stopped)?;
+        tracing::info!(
+            kind = %kind,
+            provider = model.provider.name(),
+            tokens_in = reply.tokens_in,
+            tokens_out = reply.tokens_out,
+            cached_in = reply.cached_in,
+            "kelve's model answered"
+        );
+        let Some(text) = reply.text else {
+            return Err(Error::Stopped(reply.stopped.unwrap_or_else(|| {
+                "The model gave no answer. Try again in a moment.".into()
+            })));
+        };
+        let (why, value) = match serde_json::from_str::<Value>(text.trim()) {
+            Ok(value) if value.is_object() => {
+                let value = match model.provider {
+                    ModelProvider::OpenAi => core::without_nulls(&schema, &value),
+                    ModelProvider::Anthropic => value,
+                };
+                match (job.check)(&value) {
+                    Ok(()) => return Ok(value),
+                    Err(why) => (why, value),
+                }
+            }
+            _ => (
+                "The answer must be one JSON object, in the shape the job gives.".to_string(),
+                Value::Null,
+            ),
+        };
+        tracing::info!(kind = %kind, again = retry.is_none(), "kelve's model's answer didn't fit");
+        if retry.is_some() {
+            return Err(Error::Shape { why, value });
+        }
+        retry = Some(why);
+    }
+}
+
+/// Whether a key is kept for the provider the person chose.
+pub async fn ready(app: &Shared) -> bool {
+    let provider = app.settings().model_provider;
+    matches!(key(app, provider).await, Ok(Some(_)))
+}
+
 /// Waits before calling again: as long as the provider asked, up to a
 /// limit, else a little longer each time.
 async fn wait(attempt: u32, asked: Option<f64>) {
@@ -265,6 +442,10 @@ pub async fn change(app: &Shared, change: ModelIn) -> ApiResult<ModelView> {
     })
     .await?;
     app.publish(ServerEvent::Settings);
+    // What waited for a key is done now.
+    if change.key.as_deref().is_some_and(|k| !k.trim().is_empty()) {
+        crate::pipeline::key_given(app).await?;
+    }
     view(app).await
 }
 

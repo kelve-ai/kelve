@@ -11,16 +11,13 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
-use axum::body::Body;
 use axum::extract::State;
-use axum::http::{Request, StatusCode, Uri, header};
+use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use http_body_util::BodyExt;
 use kelve_core::model::{ModelIn, ModelProvider};
 use kelve_server::model;
 use kelve_server::state::Shared;
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 const ANTHROPIC_KEY: &str = "sk-ant-api03-StandInKeyAbcdefghijklmnop0123";
 
@@ -217,91 +214,29 @@ async fn the_key_is_sealed_never_sent_back_and_checked_with_a_call_that_costs_no
     assert!(gone.key.is_none());
 }
 
-/// Signs a browser in, as `kelve open` does, and says its cookie.
-async fn signed_in(app: &Shared) -> (Router, String) {
-    let links: Arc<Mutex<Vec<String>>> = Arc::default();
-    let keep = links.clone();
-    app.set_hand_off(Arc::new(move |link: &str| {
-        keep.lock().unwrap().push(link.to_string());
-        false
-    }));
-    let router = kelve_server::router(app.clone());
-    let (status, _, _) = call(
-        &router,
-        "POST",
-        "/api/signin-link",
-        None,
-        Some(&format!("Bearer {}", app.secret)),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let link = links.lock().unwrap().last().cloned().unwrap();
-    let path = link.trim_start_matches("http://localhost:4600").to_string();
-    let (_, _, cookie) = call(&router, "GET", &path, None, None, None).await;
-    (router, cookie.expect("a session cookie"))
-}
-
-async fn call(
-    router: &Router,
-    method: &str,
-    path: &str,
-    cookie: Option<&str>,
-    auth: Option<&str>,
-    body: Option<Value>,
-) -> (StatusCode, String, Option<String>) {
-    let mut r = Request::builder()
-        .method(method)
-        .uri(path)
-        .header(header::HOST, "localhost:4600")
-        .header("sec-fetch-site", "same-origin");
-    if let Some(c) = cookie {
-        r = r.header(header::COOKIE, c);
-    }
-    if let Some(a) = auth {
-        r = r.header(header::AUTHORIZATION, a);
-    }
-    let r = match body {
-        Some(b) => r
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(b.to_string())),
-        None => r.body(Body::empty()),
-    }
-    .unwrap();
-    let res = router.clone().oneshot(r).await.unwrap();
-    let status = res.status();
-    let cookie = res
-        .headers()
-        .get(header::SET_COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(';').next())
-        .map(str::to_string);
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    (status, String::from_utf8_lossy(&bytes).into_owned(), cookie)
-}
-
 #[tokio::test]
 async fn only_the_person_reaches_the_model_settings_and_the_key_never_comes_back() {
     let (app, _stand) = kelve().await;
-    let (router, cookie) = signed_in(&app).await;
+    let (router, cookie) = common::signed_in(&app).await;
     let agent = format!("Bearer {}", app.secret);
     for (method, path) in [
         ("GET", "/api/settings/model"),
         ("POST", "/api/settings/model"),
         ("POST", "/api/settings/model/check"),
     ] {
-        let (status, _, _) = call(&router, method, path, None, Some(&agent), Some(json!({}))).await;
+        let (status, _, _) =
+            common::call(&router, method, path, None, Some(&agent), Some(json!({}))).await;
         assert!(
             status.is_client_error(),
             "the command line can't: {method} {path} {status}"
         );
-        let (status, _, _) = call(&router, method, path, None, None, Some(json!({}))).await;
+        let (status, _, _) = common::call(&router, method, path, None, None, Some(json!({}))).await;
         assert!(
             status.is_client_error(),
             "no one signed out can: {method} {path}"
         );
     }
-    let (status, body, _) = call(
+    let (status, body, _) = common::call(
         &router,
         "POST",
         "/api/settings/model",
@@ -312,7 +247,7 @@ async fn only_the_person_reaches_the_model_settings_and_the_key_never_comes_back
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(!body.contains("StandInKey"), "{body}");
-    let (_, body, _) = call(
+    let (_, body, _) = common::call(
         &router,
         "GET",
         "/api/settings/model",
@@ -323,7 +258,7 @@ async fn only_the_person_reaches_the_model_settings_and_the_key_never_comes_back
     .await;
     let view: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(view["key"], "sk-ant-api03-••••••••");
-    let (_, body, _) = call(
+    let (_, body, _) = common::call(
         &router,
         "POST",
         "/api/settings/model/check",
@@ -337,7 +272,7 @@ async fn only_the_person_reaches_the_model_settings_and_the_key_never_comes_back
         true,
         "{body}"
     );
-    let (_, body, _) = call(
+    let (_, body, _) = common::call(
         &router,
         "POST",
         "/api/settings/model",

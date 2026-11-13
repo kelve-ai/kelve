@@ -3,11 +3,12 @@
 //! or kelve's own command line on this computer (`Agent`), which `kelve
 //! mcp` speaks for the person's coding agent. It can say hello, pass on
 //! what kelve's hook sees, say it changed kelve's hook, and learn whether a
-//! newer kelve is out. It never reads what kelve keeps.
+//! newer kelve is out. It never reads what kelve keeps: not the persona.
 
 pub mod agent;
 pub mod me;
 pub mod model;
+pub mod persona;
 pub mod problems;
 pub mod settings;
 pub mod stream;
@@ -36,6 +37,9 @@ pub fn router() -> Router<Shared> {
         .route("/agent/hello", post(agent::hello))
         .route("/agent/hook", post(agent::hook_changed))
         .route("/agent/moment", post(crate::moment::moment))
+        .route("/persona", get(persona::get))
+        .route("/persona/look", post(persona::look))
+        .route("/tasks/{id}/learn", post(persona::learn))
         .route("/problems", get(problems::list).post(problems::from_page))
         .route("/problems/{id}", delete(problems::forget))
         // An address under /api that isn't one of these is an error, never

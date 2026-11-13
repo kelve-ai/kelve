@@ -64,6 +64,7 @@ rest is what its world does.
 | `lessons` | for a task that teaches the language (below) |
 | `alone` | Dot writes this one alone |
 | `skin`, `keeps` | the room it's drawn in, and what Dot brings home |
+| `nouns` | the made-up world's own words, beside its people and files: its subject (`late fee`, `invoice`). A line learnt from the task never uses them, nor its people's names or its files', so it carries to real work |
 
 ### Flags and conditions
 

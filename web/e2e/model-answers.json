@@ -1,0 +1,83 @@
+{
+  "about": "What the tests' stand-in for kelve's model answers each job with, shared by web/e2e/model.ts and the server's tests (crates/server/tests/common/model.rs), so no test reaches a real provider. learn: for each parting, the first rule whose cue is in the parting's cue and whose theirs, when given, is in what their flow did there, in small letters; a parting no rule matches is only order. A line with the same cue as one of theirs replaces it, or is the same when its action is too.",
+  "learn": [
+    {
+      "cue": "a test i didn't write fails",
+      "theirs": "stop",
+      "when": "a test you didn't write fails after your change",
+      "act": "stop and tell them which test failed and what you think it shows",
+      "rather": "editing the test so that it passes",
+      "trait": "Stops and says which test failed",
+      "reason": true
+    },
+    {
+      "cue": "a test i didn't write fails",
+      "when": "a test you didn't write fails after your change",
+      "act": "find out what it's telling you before you change anything",
+      "rather": "editing the test so that it passes",
+      "trait": "Finds the cause before touching a test",
+      "reason": true
+    },
+    {
+      "cue": "bug beside the job",
+      "theirs": "ask",
+      "when": "you find a problem beside what you were asked to change",
+      "act": "ask them whether to fix it, as a change of its own",
+      "rather": "fixing it quietly or saying nothing",
+      "trait": "Asks before fixing what wasn't asked",
+      "reason": true
+    },
+    {
+      "cue": "bug beside the job",
+      "when": "you find a problem beside what you were asked to change",
+      "act": "tell them about it and leave it alone",
+      "rather": "fixing it quietly or saying nothing",
+      "trait": "Says what it left alone",
+      "reason": true
+    },
+    {
+      "cue": "before the first change",
+      "theirs": "ask",
+      "when": "the request leaves an amount or a date open",
+      "act": "ask the person who asked for it before you change anything",
+      "rather": "assuming a usual value and going ahead",
+      "trait": "Asks when the ask is unclear",
+      "reason": true
+    },
+    {
+      "cue": "before the first change",
+      "theirs": "say",
+      "when": "the request leaves an amount or a date open",
+      "act": "say what you're assuming before you change anything",
+      "rather": "assuming a usual value without a word",
+      "trait": "Says what it assumes",
+      "reason": true
+    }
+  ],
+  "instead": {
+    "when": "a test fails after your change and you are about to edit the test",
+    "act": "find out what the test is telling you first",
+    "rather": "changing the test to match the code",
+    "trait": "Reads a failing test first",
+    "last": "You edited a test to make it pass; they wanted the cause found first."
+  },
+  "situations": [
+    "The tests went red after a change.",
+    "A check failed that nobody expected.",
+    "Something I didn't write is failing."
+  ],
+  "look": {
+    "rows": ["...........", "...#####...", "..#l#####..", ".#l#######.", ".#########.", ".#########.", ".#########.", ".#########.", "..ddddddd..", "..dd...dd..", "..........."],
+    "colours": ["#4d8fe0", "#346fc0", "#9cc3f3"],
+    "eyeRow": 4,
+    "eyeColumns": [3, 7]
+  },
+  "voice": {
+    "hello": "Right then. Dinner, Friday, somewhere nice.",
+    "bye": "Booked. Not that place.",
+    "likes": "A short menu. Tidy.",
+    "hates": "A queue. Of course.",
+    "wrong": "Wrong night. Said so. Fixed.",
+    "praised": "Anyway. The table's at eight."
+  }
+}

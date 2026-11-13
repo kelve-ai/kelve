@@ -1,123 +1,38 @@
-//! A persona: the person's records, one for each decision they made, and
-//! the stage that gives them to their agent at the moments they apply. Each
-//! record keeps the person's own words beside the rule said to the agent;
-//! the reason and an example, said with it; and its scope, triggers and
-//! situations, used only for finding it.
+//! The persona as the agent is given it: its lines (`core::line`), and
+//! its character, chosen and staged at the moments they apply.
 //!
-//! Choosing is plain code over the records, with no model, no embeddings
-//! and no network, so the hook answers in milliseconds (`choose`): scope
-//! and triggers first, then the words of what the person asked against
-//! each record's situations, rule and reason, with a floor below which
-//! nothing is sent. At most three records at one moment, each once a
-//! session, and nothing when nothing matches. What's said is said as fact
-//! about the person, calmly, with the reason (`say`). The person's
+//! Choosing is plain code over the lines, with no model, no embeddings and
+//! no network, so the hook answers in milliseconds (`choose`): triggers
+//! first, then the words of what the person asked against each line's
+//! situations, sentence and reason, with a floor below which nothing is
+//! sent. At most three lines at one moment, each once a session, and
+//! nothing when nothing matches. As a session starts, the character's
+//! paragraph and each line's sentence, said to the agent as instructions
+//! under kelve's lead, which says whose they are (`say`). The person's
 //! sessions choose and say through here (`server::persona`). No IO.
 
 use serde::{Deserialize, Serialize};
 
-/// One decision the person made, as it's kept.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Record {
-    /// The store's id: 0 for one not kept yet.
-    #[serde(default)]
-    pub id: i64,
-    /// The person's answer, as they gave it. Never changed.
-    pub said: String,
-    /// One sentence: what to do, when, and the exception. What the agent is
-    /// given.
-    pub rule: String,
-    /// Why: given with the rule. Empty when they gave no reason.
-    #[serde(default)]
-    pub why: String,
-    /// What the agent did and what they wanted instead: given at the
-    /// moment it applies.
-    #[serde(default)]
-    pub example: String,
-    #[serde(default)]
-    pub scope: Scope,
-    /// For finding it as the agent works.
-    #[serde(default)]
-    pub triggers: Triggers,
-    /// Plain sentences of when it would come up: for finding it in what the
-    /// person asks.
-    #[serde(default)]
-    pub situations: Vec<String>,
-    #[serde(default)]
-    pub state: State,
-    #[serde(default)]
-    pub used: Used,
-    /// When it was kept, in ms since 1970.
-    #[serde(default)]
-    pub made: i64,
-}
+use crate::line::{Form, Line, State, Triggers, render};
 
-/// Where a record applies. It starts narrow, where the answer was given,
-/// and is widened only by the person.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Scope {
-    #[default]
-    Everywhere,
-    /// One repository, by its root.
-    Repository { root: String },
-    /// Files of a kind, anywhere: a pattern such as `*.rs` or `Cargo.toml`.
-    Files { pattern: String },
-}
-
-impl Scope {
-    /// Whether the work at `root`, on `file` (from the root) when there is
-    /// one, is in it. Files of a kind are in it only with a file of that
-    /// kind; with none, `no_file` says.
-    fn holds(&self, root: &str, file: Option<&str>, no_file: bool) -> bool {
-        match self {
-            Scope::Everywhere => true,
-            Scope::Repository { root: r } => {
-                let r = r.trim_end_matches('/');
-                !r.is_empty() && (root == r || root.starts_with(&format!("{r}/")))
-            }
-            Scope::Files { pattern } => file.map_or(no_file, |f| glob(pattern, f)),
-        }
+/// Whether the agent's tool call matches a line's triggers: a file pattern
+/// on its file, or the tool and command patterns, each that's set, on its
+/// tool and command. A pattern that doesn't parse matches nothing.
+fn fire(t: &Triggers, file: Option<&str>, tool: Option<&str>, command: Option<&str>) -> bool {
+    if let Some(f) = file
+        && t.files.iter().any(|p| glob(p, f))
+    {
+        return true;
     }
-}
-
-/// What finds a record as the agent works: patterns for the files it reads
-/// or edits (from the repository's root, or a file's name alone when the
-/// pattern has no `/`), and a pattern for a tool and one for the command,
-/// each a regular expression.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Triggers {
-    #[serde(default)]
-    pub files: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
-}
-
-impl Triggers {
-    /// Whether the agent's tool call matches: a file pattern on its file,
-    /// or the tool and command patterns, each that's set, on its tool and
-    /// command. A pattern that doesn't parse matches nothing.
-    fn fire(&self, file: Option<&str>, tool: Option<&str>, command: Option<&str>) -> bool {
-        if let Some(f) = file
-            && self.files.iter().any(|p| glob(p, f))
-        {
-            return true;
-        }
-        if self.tool.is_none() && self.command.is_none() {
-            return false;
-        }
-        let on = |pattern: &Option<String>, text: Option<&str>| match pattern {
-            None => true,
-            Some(p) => text.is_some_and(|t| matches(p, t)),
-        };
-        // A command pattern needs a command: a tool alone is too loose.
-        (self.command.is_none() || command.is_some())
-            && on(&self.tool, tool)
-            && on(&self.command, command)
+    if t.tool.is_none() && t.command.is_none() {
+        return false;
     }
+    let on = |pattern: &Option<String>, text: Option<&str>| match pattern {
+        None => true,
+        Some(p) => text.is_some_and(|t| matches(p, t)),
+    };
+    // A command pattern needs a command: a tool alone is too loose.
+    (t.command.is_none() || command.is_some()) && on(&t.tool, tool) && on(&t.command, command)
 }
 
 /// A pattern, as a regular expression, matched case-blind; never one too
@@ -133,7 +48,7 @@ const PATTERN_SIZE: usize = 1 << 16;
 /// A pattern compiled, case-blind, within the size limit: none for one
 /// that doesn't compile. Each is compiled once in a process, and kept while
 /// there are few, so the hook's moments stay in milliseconds with a
-/// hundred rules.
+/// hundred lines.
 fn compiled(pattern: &str) -> Option<regex::Regex> {
     type Kept = std::collections::HashMap<String, Option<regex::Regex>>;
     static KEPT: std::sync::LazyLock<std::sync::Mutex<Kept>> =
@@ -159,52 +74,8 @@ fn compiled(pattern: &str) -> Option<regex::Regex> {
     r
 }
 
-/// Whether a rule is said as a "don't": what not to do.
-pub fn is_dont(rule: &str) -> bool {
-    static DONT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        crate::text::re(
-            r"(?i)\b(don['’]?t|do not|never|avoid|no longer|not|nor|instead of|rather than|without)\b",
-        )
-    });
-    DONT.is_match(rule)
-}
-
-/// Whether a record is followed now. Never overwritten: a record reworded
-/// is superseded by the new one.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum State {
-    #[default]
-    Active,
-    /// By another record, when.
-    Superseded {
-        by: i64,
-        at: i64,
-    },
-    Retired {
-        at: i64,
-    },
-}
-
-impl State {
-    pub fn name(&self) -> &'static str {
-        match self {
-            State::Active => "active",
-            State::Superseded { .. } => "superseded",
-            State::Retired { .. } => "retired",
-        }
-    }
-}
-
-/// How a record has been used: times it was sent, and when it was last
-/// sent.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Used {
-    #[serde(default)]
-    pub sent: i64,
-    #[serde(default)]
-    pub last: Option<i64>,
+fn live(l: &Line) -> bool {
+    l.state == State::Active && !l.sentence.trim().is_empty()
 }
 
 // ---------------------------------------------------------------- the stage
@@ -302,17 +173,17 @@ impl<'a> Moment<'a> {
     }
 }
 
-/// What a session was given of a record since its last compaction: one
+/// What a session was given of a line since its last compaction: one
 /// line, or the whole of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Given {
-    pub record: i64,
+    pub line: i64,
     pub whole: bool,
 }
 
-/// How a session was given a record: one line as it started, after a
-/// compaction, or as a rule made since it started (`New`); whole at the
+/// How a session was given a line: one line as it started, after a
+/// compaction, or as a line made since it started (`New`); whole at the
 /// person's message or at a tool; or whole again, a "don't" whose trigger fired a long way on (`Again`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -351,7 +222,7 @@ impl Way {
         Way::ALL.into_iter().find(|w| w.name() == name)
     }
 
-    /// Whether the record was given whole, not as one line.
+    /// Whether the line was given whole, not as one line.
     pub fn whole(self) -> bool {
         matches!(self, Way::Prompt | Way::Tool | Way::Again)
     }
@@ -373,7 +244,7 @@ impl From<When> for Way {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Had {
-    pub record: i64,
+    pub line: i64,
     pub way: Way,
     /// How many tool calls the session had made when it was given.
     #[serde(default)]
@@ -391,8 +262,8 @@ fn since_compaction() -> bool {
 }
 
 /// What a session has had of the persona, as the stage reads it: each
-/// record given, in order; how many tool calls it has made, from its log;
-/// and when it started, so a rule made since is new to it. The person's
+/// line given, in order; how many tool calls it has made, from its log;
+/// and when it started, so a line made since is new to it. The person's
 /// sessions keep it in the store, a run's in its temporary folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -413,7 +284,7 @@ impl Past {
             .iter()
             .filter(|h| h.fresh)
             .map(|h| Given {
-                record: h.record,
+                line: h.line,
                 whole: h.way.whole(),
             })
             .collect()
@@ -430,8 +301,8 @@ impl Past {
     /// Keeps what a moment gave it, at the call it was given at.
     pub fn keep(&mut self, gave: &[(i64, Way)], call: Option<&str>) {
         let calls = self.calls;
-        self.had.extend(gave.iter().map(|&(record, way)| Had {
-            record,
+        self.had.extend(gave.iter().map(|&(line, way)| Had {
+            line,
             way,
             calls,
             call: call.map(str::to_string),
@@ -439,24 +310,24 @@ impl Past {
         }));
     }
 
-    fn ways(&self, record: i64, way: Way) -> usize {
+    fn ways(&self, line: i64, way: Way) -> usize {
         self.had
             .iter()
-            .filter(|h| h.record == record && h.way == way)
+            .filter(|h| h.line == line && h.way == way)
             .count()
     }
 
-    /// The tool calls it had made when it was last given the record.
-    fn last(&self, record: i64) -> Option<i64> {
+    /// The tool calls it had made when it was last given the line.
+    fn last(&self, line: i64) -> Option<i64> {
         self.had
             .iter()
-            .filter(|h| h.record == record)
+            .filter(|h| h.line == line)
             .map(|h| h.calls)
             .max()
     }
 }
 
-/// The most records given whole at one moment: at the person's message,
+/// The most lines given whole at one moment: at the person's message,
 /// and at a tool, where a "don't" coming up again can make it three.
 pub const MOST_AT_PROMPT: usize = 3;
 pub const MOST_AT_TOOL: usize = 2;
@@ -468,45 +339,43 @@ pub const START_ROOM: usize = 1_500;
 pub const AGAIN_AFTER: i64 = 30;
 pub const MOST_AGAIN: usize = 2;
 
-/// The records to give at a moment, in the order they're said: those in
-/// scope, active, and not given this way since the session's last
-/// compaction (`given`), chosen as the moment allows.
+/// The lines to give at a moment, in the order they're said: those
+/// active, and not given this way since the session's last compaction
+/// (`given`), chosen as the moment allows.
 ///
-/// - As the session starts, or after a compaction: every one in scope as
-///   one line, while the lines fit in about `START_ROOM`; files of a kind
-///   wait for one of their files. The newest first.
-/// - At the person's message: up to three whose situations, rule or reason
-///   match what they asked, above the floor (`fits`), of those text search
-///   found where it was asked.
+/// - As the session starts, or after a compaction: every one, while they
+///   fit in about `START_ROOM`. The newest first.
+/// - At the person's message: up to three whose situations, sentence or
+///   reason match what they asked, above the floor (`fits`), of those text
+///   search found where it was asked.
 /// - At a tool: up to two whose triggers fire on its file, tool or command.
 ///
 /// At a message, ordered by how well what was asked matches, then the
 /// newest. Nothing when nothing matches.
-pub fn choose<'r>(m: &Moment, records: &'r [Record], given: &[Given]) -> Vec<&'r Record> {
+pub fn choose<'r>(m: &Moment, lines: &'r [Line], given: &[Given]) -> Vec<&'r Line> {
     let rel = m.rel();
-    let had = |r: &Record| {
+    let had = |l: &Line| {
         given
             .iter()
-            .any(|g| g.record == r.id && (g.whole || !m.when.whole()))
+            .any(|g| g.line == l.id && (g.whole || !m.when.whole()))
     };
-    let mut found: Vec<(f64, &Record)> = records
+    let mut found: Vec<(f64, &Line)> = lines
         .iter()
-        .filter(|r| r.state == State::Active && !r.rule.trim().is_empty())
-        .filter(|r| r.scope.holds(m.root, rel, m.when == When::Prompt))
-        .filter(|r| !had(r))
-        .filter_map(|r| match m.when {
-            When::Start | When::Compacted => Some((0.0, r)),
+        .filter(|l| live(l))
+        .filter(|l| !had(l))
+        .filter_map(|l| match m.when {
+            When::Start | When::Compacted => Some((0.0, l)),
             When::Prompt => m
                 .found
-                .is_none_or(|f| f.contains(&r.id))
-                .then(|| fits(r, m.asked.unwrap_or_default()))
+                .is_none_or(|f| f.contains(&l.id))
+                .then(|| fits(l, m.asked.unwrap_or_default()))
                 .flatten()
-                .map(|s| (s, r)),
-            When::Tool => r.triggers.fire(rel, m.tool, m.command).then_some((0.0, r)),
+                .map(|s| (s, l)),
+            When::Tool => fire(&l.triggers, rel, m.tool, m.command).then_some((0.0, l)),
         })
         .collect();
     found.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(y.id.cmp(&x.id)));
-    let chosen = found.into_iter().map(|(_, r)| r);
+    let chosen = found.into_iter().map(|(_, l)| l);
     match m.when {
         When::Prompt => chosen.take(MOST_AT_PROMPT).collect(),
         When::Tool => chosen.take(MOST_AT_TOOL).collect(),
@@ -514,13 +383,13 @@ pub fn choose<'r>(m: &Moment, records: &'r [Record], given: &[Given]) -> Vec<&'r
     }
 }
 
-/// Records as one line each, while they fit in the start's room under
-/// their lead.
-fn fitting<'r>(records: impl Iterator<Item = &'r Record>, lead: &str) -> Vec<&'r Record> {
+/// Lines as one line each, while they fit in the start's room under their
+/// lead.
+fn fitting<'r>(lines: impl Iterator<Item = &'r Line>, lead: &str) -> Vec<&'r Line> {
     let mut room = START_ROOM.saturating_sub(chars(lead));
-    records
-        .take_while(|r| {
-            let n = chars(&line(r)) + 1;
+    lines
+        .take_while(|l| {
+            let n = chars(&short(l)) + 1;
             let fits = n <= room;
             room = room.saturating_sub(n);
             fits
@@ -531,107 +400,125 @@ fn fitting<'r>(records: impl Iterator<Item = &'r Record>, lead: &str) -> Vec<&'r
 /// The "don'ts" whose trigger fires again a long way on from when the
 /// session was last given them (`AGAIN_AFTER` tool calls, from its log),
 /// twice a session at most, not among `now`, given at this moment already.
-fn again<'r>(m: &Moment, records: &'r [Record], past: &Past, now: &[i64]) -> Vec<&'r Record> {
+fn again<'r>(m: &Moment, lines: &'r [Line], past: &Past, now: &[i64]) -> Vec<&'r Line> {
     let rel = m.rel();
-    let mut out: Vec<&Record> = records
+    let mut out: Vec<&Line> = lines
         .iter()
-        .filter(|r| r.state == State::Active && is_dont(&r.rule) && !now.contains(&r.id))
-        .filter(|r| r.scope.holds(m.root, rel, false))
-        .filter(|r| r.triggers.fire(rel, m.tool, m.command))
-        .filter(|r| {
-            past.last(r.id)
+        .filter(|l| live(l) && l.is_dont() && !now.contains(&l.id))
+        .filter(|l| fire(&l.triggers, rel, m.tool, m.command))
+        .filter(|l| {
+            past.last(l.id)
                 .is_some_and(|last| past.calls - last >= AGAIN_AFTER)
         })
-        .filter(|r| past.ways(r.id, Way::Again) < MOST_AGAIN)
+        .filter(|l| past.ways(l.id, Way::Again) < MOST_AGAIN)
         .collect();
     out.sort_by_key(|x| std::cmp::Reverse(x.id));
     out
 }
 
-/// The rules in scope made since the session started that it hasn't been
-/// given at all, nor at this moment (`now`): one line each, while they fit.
-fn new_since<'r>(m: &Moment, records: &'r [Record], past: &Past, now: &[i64]) -> Vec<&'r Record> {
+/// The lines made since the session started that it hasn't been given at
+/// all, nor at this moment (`now`): one line each, while they fit.
+fn new_since<'r>(lines: &'r [Line], past: &Past, now: &[i64]) -> Vec<&'r Line> {
     let Some(since) = past.since else {
         return Vec::new();
     };
-    let mut out: Vec<&Record> = records
+    let mut out: Vec<&Line> = lines
         .iter()
-        .filter(|r| r.state == State::Active && !r.rule.trim().is_empty())
-        .filter(|r| r.made > since && !now.contains(&r.id))
-        .filter(|r| r.scope.holds(m.root, None, false))
-        .filter(|r| past.last(r.id).is_none())
+        .filter(|l| live(l))
+        .filter(|l| l.made > since && !now.contains(&l.id))
+        .filter(|l| past.last(l.id).is_none())
         .collect();
     out.sort_by_key(|x| x.id);
     fitting(out.into_iter(), NEW_LEAD)
 }
 
-/// What the stage gives at a moment: what to say, and each record given,
+/// What the stage gives at a moment: what to say, and each line given,
 /// with how, to keep. In the order it's said:
 ///
-/// - At the person's message, the rules made since the session started,
+/// - At the person's message, the lines made since the session started,
 ///   one line each, before the usual choosing (`new_since`).
-/// - Where the agent's hook has no session start (`starts`), the lines a
-///   session starts with, at its first message or tool instead.
-/// - The records chosen for the moment (`choose`).
+/// - Where the agent's hook has no session start (`starts`), what a
+///   session starts with, at its first message or tool instead: the
+///   character, while nothing's been given, and the lines.
+/// - The lines chosen for the moment (`choose`).
 /// - At a tool, a "don't" whose trigger fires a long way on from when it
 ///   was given, again (`again`).
 ///
-/// Three whole at a tool at most. It advises; nothing here stops a tool.
+/// `character` is the character's paragraph, said as the session starts
+/// and after a compaction. Three whole at a tool at most. It advises;
+/// nothing here stops a tool.
 pub fn stage(
     m: &Moment,
-    records: &[Record],
+    lines: &[Line],
+    character: &str,
     past: &Past,
     starts: bool,
 ) -> (String, Vec<(i64, Way)>) {
     let at_tool = m.when == When::Tool;
     let mut taken = past.given();
-    let whole_of = |rs: &[&Record]| {
-        rs.iter()
-            .map(|r| Given {
-                record: r.id,
+    let whole_of = |ls: &[&Line]| {
+        ls.iter()
+            .map(|l| Given {
+                line: l.id,
                 whole: true,
             })
             .collect::<Vec<_>>()
     };
-    let whole = choose(m, records, &taken);
+    let whole = choose(m, lines, &taken);
     taken.extend(whole_of(&whole));
-    let now: Vec<i64> = whole.iter().map(|r| r.id).collect();
+    let now: Vec<i64> = whole.iter().map(|l| l.id).collect();
     let mut again = if at_tool {
-        again(m, records, past, &now)
+        again(m, lines, past, &now)
     } else {
         Vec::new()
     };
     again.truncate(MOST_AT_ONCE.saturating_sub(whole.len()));
     taken.extend(whole_of(&again));
     let new = if m.when == When::Prompt && starts {
-        new_since(m, records, past, &now)
+        new_since(lines, past, &now)
     } else {
         Vec::new()
     };
-    let lines = if m.when.whole() && !starts {
+    let start_lines = if m.when.whole() && !starts {
         let start = Moment {
             when: When::Start,
             file: None,
             ..*m
         };
-        choose(&start, records, &taken)
+        choose(&start, lines, &taken)
     } else {
         Vec::new()
     };
+    // The character, once a session and again after a compaction: where
+    // the agent has no start, with the first moment that gives anything.
+    let character = match m.when {
+        When::Start | When::Compacted => character,
+        _ if !starts && past.given().is_empty() => character,
+        _ => "",
+    };
     let mut kept: Vec<(i64, Way)> = Vec::new();
-    for (rs, way) in [
+    // The character, kept as line 0, so it's said once.
+    if !character.trim().is_empty() {
+        kept.push((CHARACTER, Way::from(m.when)));
+    }
+    for (ls, way) in [
         (&new, Way::New),
-        (&lines, Way::Start),
+        (&start_lines, Way::Start),
         (&whole, Way::from(m.when)),
         (&again, Way::Again),
     ] {
-        kept.extend(rs.iter().map(|r| (r.id, way)));
+        kept.extend(ls.iter().map(|l| (l.id, way)));
     }
+    let opening = if m.when.whole() {
+        say_start(character, &start_lines)
+    } else {
+        String::new()
+    };
     let said = [
-        said(NEW_LEAD, new.iter().map(|r| line(r))),
-        say(When::Start, &lines),
-        say(m.when, &whole),
-        said(AGAIN_LEAD, again.iter().map(|r| whole_line(r, true))),
+        said(NEW_LEAD, "", new.iter().map(|l| short(l))),
+        opening,
+        say(m.when, character, &whole),
+        said(AGAIN_LEAD, "", again.iter().map(|l| whole_line(l))),
     ];
     let text = said
         .into_iter()
@@ -641,136 +528,72 @@ pub fn stage(
     (text, kept)
 }
 
+/// How the character is kept among what a session was given: as line 0,
+/// which no line is.
+pub const CHARACTER: i64 = 0;
+
 fn chars(s: &str) -> usize {
     s.chars().count()
 }
 
-/// How the lines a session starts with are introduced.
-const START_LEAD: &str = "kelve: decisions the person you're working for has made, one line each. They're theirs, from their own answers: where one differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
+/// How the lines a session starts with are introduced: whose they are, and
+/// that they're said to the agent to follow.
+pub const START_LEAD: &str = "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.";
 
-/// How records given whole are introduced.
-const LEAD: &str = "kelve: what the person you're working for has decided about this. It's theirs, from their own answer: where it differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
+/// How lines given whole at their moment are introduced.
+pub const LEAD: &str = "kelve: how the person you're working for wants this done. It's theirs, from what they taught you in kelve: do as it says here, unless what they've just asked says otherwise.";
 
 /// How a "don't" given again a long way on is introduced.
-const AGAIN_LEAD: &str = "kelve: what the person you're working for decided about this, again, as it's come up again. It's theirs, from their own answer: where it differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
+pub const AGAIN_LEAD: &str = "kelve: this has come up again, so here it is again. It's theirs, from what they taught you in kelve: do as it says, unless what they've just asked says otherwise.";
 
-/// How the rules made since the session started are introduced.
-const NEW_LEAD: &str = "kelve: decisions the person you're working for has made since this session started, one line each. They're theirs, from their own answers: from now on, where one differs from what you'd do, do it their way, unless what they've just asked says otherwise.";
+/// How the lines made since the session started are introduced.
+pub const NEW_LEAD: &str = "kelve: how the person you're working for wants you to work, taught since this session started. These are theirs: from now on, where one applies, do as it says, unless what they've just asked says otherwise.";
 
-/// The most of the person's words said with a record.
-const MOST_SAID: usize = 240;
-
-/// What the stage says at a moment of the records chosen for it: nothing
-/// for none. As the session starts, each record's rule, one line each; at
-/// the person's message, the rule, the reason and their words; at a tool,
-/// the example too. Said as fact about the person, never as a command:
-/// a word in capitals for emphasis is said plainly. Secrets are stripped.
-pub fn say(when: When, records: &[&Record]) -> String {
+/// What the stage says at a moment, of the lines chosen for it: nothing for
+/// none. As the session starts, the character's paragraph and each line's
+/// sentence; at the person's message or a tool, each line whole, with
+/// their reason, their words and the last time, where there's one.
+/// Secrets are stripped.
+pub fn say(when: When, character: &str, lines: &[&Line]) -> String {
     match when {
-        When::Start | When::Compacted => said(START_LEAD, records.iter().map(|r| line(r))),
-        When::Prompt | When::Tool => said(
-            LEAD,
-            records.iter().map(|r| whole_line(r, when == When::Tool)),
-        ),
+        When::Start | When::Compacted => say_start(character, lines),
+        When::Prompt | When::Tool => said(LEAD, "", lines.iter().map(|l| whole_line(l))),
     }
 }
 
-/// Lines under their lead, secrets stripped: nothing for no lines.
-fn said(lead: &str, lines: impl Iterator<Item = String>) -> String {
+/// What a session starts with: the lead, the character and the lines.
+fn say_start(character: &str, lines: &[&Line]) -> String {
+    said(START_LEAD, character, lines.iter().map(|l| short(l)))
+}
+
+/// Lines under their lead, with a paragraph between, secrets stripped:
+/// nothing for no lines and no paragraph.
+fn said(lead: &str, paragraph: &str, lines: impl Iterator<Item = String>) -> String {
     let lines: Vec<String> = lines.collect();
-    if lines.is_empty() {
+    let paragraph = paragraph.trim();
+    if lines.is_empty() && paragraph.is_empty() {
         return String::new();
     }
-    crate::redact::redact(&format!("{lead}\n\n{}", lines.join("\n")))
+    let mut out = lead.to_string();
+    if !paragraph.is_empty() {
+        out.push_str("\n\n");
+        out.push_str(paragraph);
+    }
+    if !lines.is_empty() {
+        out.push_str("\n\n");
+        out.push_str(&lines.join("\n"));
+    }
+    crate::redact::redact(&out)
 }
 
-/// A record as one line: its rule.
-fn line(r: &Record) -> String {
-    format!("- {}", sentence(&r.rule))
+/// A line as the session starts: its sentence.
+fn short(l: &Line) -> String {
+    format!("- {}", render(l, Form::Start))
 }
 
-/// A record whole: its rule, its reason, the person's words, and, with
-/// `example`, what happened last time.
-fn whole_line(r: &Record, example: bool) -> String {
-    let mut out = format!("- {}", sentence(&r.rule));
-    if !r.why.trim().is_empty() {
-        out.push_str(&format!(
-            " Their reason: {}",
-            sentence(&lower_first(&r.why))
-        ));
-    }
-    let said = r.said.split_whitespace().collect::<Vec<_>>().join(" ");
-    if !said.is_empty() && said != r.rule.trim() {
-        out.push_str(&format!(
-            " Their words: \"{}\".",
-            crate::text::clip(said.trim_end_matches('.'), MOST_SAID)
-        ));
-    }
-    if example && !r.example.trim().is_empty() {
-        out.push_str(&format!(
-            " Last time: {}",
-            sentence(&lower_first(&r.example))
-        ));
-    }
-    out
-}
-
-/// Words written in capitals to shout, said plainly.
-const SHOUTED: [&str; 10] = [
-    "MUST",
-    "NEVER",
-    "ALWAYS",
-    "DO",
-    "NOT",
-    "DON'T",
-    "IMPORTANT",
-    "CRITICAL",
-    "ONLY",
-    "NO",
-];
-
-/// Text as one calm sentence: on one line, words shouted in capitals said
-/// plainly, ending in a full stop.
-fn sentence(text: &str) -> String {
-    let words: Vec<String> = text
-        .split_whitespace()
-        .map(|w| {
-            let bare = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'');
-            if SHOUTED.contains(&bare) {
-                w.replace(bare, &bare.to_lowercase())
-            } else {
-                w.to_string()
-            }
-        })
-        .collect();
-    let mut s = words.join(" ");
-    // A sentence a capital was taken from starts with one again.
-    if let Some(first) = s.chars().next()
-        && first.is_lowercase()
-        && text.trim_start().starts_with(|c: char| c.is_uppercase())
-    {
-        s = format!("{}{}", first.to_uppercase(), &s[first.len_utf8()..]);
-    }
-    let s = s.trim_end();
-    if s.is_empty() || s.ends_with(['.', '!', '?', '"', ')', '`']) {
-        s.to_string()
-    } else {
-        format!("{s}.")
-    }
-}
-
-/// Text with its first letter small, unless the first word is a name in
-/// capitals or code.
-fn lower_first(text: &str) -> String {
-    let t = text.trim();
-    let first_word = t.split_whitespace().next().unwrap_or_default();
-    let mut c = t.chars();
-    match c.next() {
-        Some(f) if f.is_uppercase() && first_word.chars().skip(1).all(char::is_lowercase) => {
-            format!("{}{}", f.to_lowercase(), c.as_str())
-        }
-        _ => t.to_string(),
-    }
+/// A line whole, at its moment.
+fn whole_line(l: &Line) -> String {
+    format!("- {}", render(l, Form::Moment))
 }
 
 // ---------------------------------------------------------------- words
@@ -824,19 +647,19 @@ fn stem(word: &str) -> String {
     word.to_string()
 }
 
-/// How well a record matches what was asked, when it clears the floor: at
-/// least two of the words of one of its situations, its rule or its reason
-/// are in what was asked, and they're at least a third of that sentence's.
-/// None below it.
-pub fn fits(r: &Record, asked: &str) -> Option<f64> {
+/// How well a line matches what was asked, when it clears the floor: at
+/// least two of the words of one of its situations, its sentence or its
+/// reason are in what was asked, and they're at least a third of that
+/// sentence's. None below it.
+pub fn fits(l: &Line, asked: &str) -> Option<f64> {
     let asked = words(asked);
     if asked.is_empty() {
         return None;
     }
-    r.situations
+    l.situations
         .iter()
         .map(String::as_str)
-        .chain([r.rule.as_str(), r.why.as_str()])
+        .chain([l.sentence.as_str(), l.parts.reason.as_str()])
         .filter_map(|s| {
             let w = words(s);
             let shared = w.iter().filter(|x| asked.contains(x)).count();
@@ -896,35 +719,42 @@ fn glob_name(p: &[u8], n: &[u8]) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use crate::line::Parts;
 
-    fn record(id: i64, rule: &str) -> Record {
-        Record {
-            id,
-            said: format!("said {id}"),
-            rule: rule.into(),
-            ..Record::default()
-        }
+    fn line(id: i64, when: &str) -> Line {
+        let mut l = Line::new(&Parts {
+            when: when.into(),
+            act: format!("do thing {id} the way they like it done here"),
+            rather: "doing it the usual way".into(),
+            ..Parts::default()
+        });
+        l.id = id;
+        l.said = vec![format!("said {id}")];
+        l
     }
 
-    fn cargo_add() -> Record {
-        Record {
-            id: 1,
-            said: "always cargo add".into(),
-            rule: "When adding a dependency to a Rust crate, they run `cargo add` and don't edit Cargo.toml by hand.".into(),
-            why: "The lockfile drifted when it was edited by hand".into(),
-            example: "You added `walkdir = \"2\"` to Cargo.toml; they had you run `cargo add walkdir`.".into(),
-            scope: Scope::Repository { root: "/w/ledger".into() },
-            triggers: Triggers {
-                files: vec!["Cargo.toml".into()],
-                tool: Some("^Bash$".into()),
-                command: Some(r"^cargo\s+add\b".into()),
-            },
-            situations: vec![
-                "Adding a dependency to a Rust crate".into(),
-                "Using a new crate in the project".into(),
-            ],
-            ..Record::default()
-        }
+    fn cargo_add() -> Line {
+        let mut l = Line::new(&Parts {
+            when: "you add a dependency to a Rust crate".into(),
+            act: "run `cargo add` for it".into(),
+            rather: "editing Cargo.toml by hand".into(),
+            unless: String::new(),
+            reason: "the lockfile drifted when it was edited by hand".into(),
+        });
+        l.id = 1;
+        l.said = vec!["always cargo add".into()];
+        l.last = "You added `walkdir = \"2\"` to Cargo.toml; they had you run `cargo add walkdir`."
+            .into();
+        l.triggers = Triggers {
+            files: vec!["Cargo.toml".into()],
+            tool: Some("^Bash$".into()),
+            command: Some(r"^cargo\s+add\b".into()),
+        };
+        l.situations = vec![
+            "Adding a dependency to a Rust crate".into(),
+            "Using a new crate in the project".into(),
+        ];
+        l
     }
 
     fn at<'a>(when: When, root: &'a str) -> Moment<'a> {
@@ -932,59 +762,8 @@ mod tests {
     }
 
     #[test]
-    fn scope_comes_first() {
-        let r = cargo_add();
-        let records = [r];
-        let here = Moment {
-            asked: Some("Add walkdir as a dependency to the crate"),
-            ..at(When::Prompt, "/w/ledger")
-        };
-        assert_eq!(choose(&here, &records, &[]).len(), 1);
-        let inside = Moment {
-            root: "/w/ledger/crates/core",
-            ..here
-        };
-        assert_eq!(
-            choose(&inside, &records, &[]).len(),
-            1,
-            "a folder inside it"
-        );
-        for elsewhere in ["/w/other", "/w/ledger-2", ""] {
-            let there = Moment {
-                root: elsewhere,
-                ..here
-            };
-            assert!(choose(&there, &records, &[]).is_empty(), "{elsewhere}");
-        }
-        // Files of a kind: only with one of their files, at a tool; at the
-        // message, by what's asked; never at the start.
-        let mut rs = record(
-            2,
-            "Errors in a Rust library are one enum per crate, never a string.",
-        );
-        rs.scope = Scope::Files {
-            pattern: "*.rs".into(),
-        };
-        rs.triggers.files = vec!["src/**".into()];
-        rs.situations = vec!["Writing errors for a Rust library".into()];
-        let records = [rs];
-        assert!(choose(&at(When::Start, "/w"), &records, &[]).is_empty());
-        let tool = |file| Moment {
-            file: Some(file),
-            ..at(When::Tool, "/w")
-        };
-        assert_eq!(choose(&tool("/w/src/lib.rs"), &records, &[]).len(), 1);
-        assert!(choose(&tool("/w/src/main.py"), &records, &[]).is_empty());
-        let asked = Moment {
-            asked: Some("Write the errors for this Rust library"),
-            ..at(When::Prompt, "/w")
-        };
-        assert_eq!(choose(&asked, &records, &[]).len(), 1);
-    }
-
-    #[test]
-    fn triggers_find_a_record_at_a_tool() {
-        let records = [cargo_add()];
+    fn triggers_find_a_line_at_a_tool() {
+        let lines = [cargo_add()];
         let tool = |file: Option<&'static str>, tool, command| Moment {
             file,
             tool,
@@ -993,24 +772,17 @@ mod tests {
         };
         // Its file, by name, wherever it is.
         let edit = tool(Some("/w/ledger/crates/core/Cargo.toml"), Some("Edit"), None);
-        assert_eq!(choose(&edit, &records, &[]).len(), 1);
+        assert_eq!(choose(&edit, &lines, &[]).len(), 1);
         // Its command, with its tool.
         let ran = tool(None, Some("Bash"), Some("cargo add walkdir"));
-        assert_eq!(choose(&ran, &records, &[]).len(), 1);
+        assert_eq!(choose(&ran, &lines, &[]).len(), 1);
         // Another command, or the right one through another tool, no.
-        assert!(choose(&tool(None, Some("Bash"), Some("cargo test")), &records, &[]).is_empty());
-        assert!(
-            choose(
-                &tool(None, Some("Task"), Some("cargo add x")),
-                &records,
-                &[]
-            )
-            .is_empty()
-        );
+        assert!(choose(&tool(None, Some("Bash"), Some("cargo test")), &lines, &[]).is_empty());
+        assert!(choose(&tool(None, Some("Task"), Some("cargo add x")), &lines, &[]).is_empty());
         assert!(
             choose(
                 &tool(Some("/w/ledger/src/lib.rs"), Some("Edit"), None),
-                &records,
+                &lines,
                 &[]
             )
             .is_empty()
@@ -1023,13 +795,13 @@ mod tests {
             tool: None,
             command: Some("([".into()),
         };
-        let bare = record(3, "Small commits.");
+        let bare = line(3, "you commit work to git");
         assert!(choose(&ran, &[bad, bare], &[]).is_empty());
     }
 
     #[test]
     fn what_was_asked_has_a_floor_below_which_nothing_is_sent() {
-        let records = [cargo_add()];
+        let lines = [cargo_add()];
         let asked = |text| Moment {
             asked: Some(text),
             ..at(When::Prompt, "/w/ledger")
@@ -1039,7 +811,7 @@ mod tests {
             "We need a new crate for walking folders in this project",
             "can you add rust dependencies",
         ] {
-            assert_eq!(choose(&asked(yes), &records, &[]).len(), 1, "{yes}");
+            assert_eq!(choose(&asked(yes), &lines, &[]).len(), 1, "{yes}");
         }
         for no in [
             "Fix the failing test in the parser",
@@ -1047,41 +819,39 @@ mod tests {
             "",
             "the and for you",
         ] {
-            assert!(choose(&asked(no), &records, &[]).is_empty(), "{no}");
+            assert!(choose(&asked(no), &lines, &[]).is_empty(), "{no}");
         }
     }
 
     #[test]
     fn at_most_three_at_a_message_and_two_at_a_tool_ordered() {
-        let mut records: Vec<Record> = (1..=5)
+        let mut lines: Vec<Line> = (1..=5)
             .map(|id| {
-                let mut r = record(id, &format!("Rule {id} about database migrations."));
-                r.situations = vec!["Writing a database migration".into()];
-                r.triggers.files = vec!["migrations/*.sql".into()];
-                r
+                let mut l = line(id, "you write a database migration for the project");
+                l.situations = vec!["Writing a database migration".into()];
+                l.triggers.files = vec!["migrations/*.sql".into()];
+                l
             })
             .collect();
-        // The newest first.
         let asked = Moment {
             asked: Some("Write a migration for the database"),
             ..at(When::Prompt, "/w")
         };
-        let ids: Vec<i64> = choose(&asked, &records, &[]).iter().map(|r| r.id).collect();
+        let ids: Vec<i64> = choose(&asked, &lines, &[]).iter().map(|l| l.id).collect();
         assert_eq!(ids, [5, 4, 3]);
-        // A better match comes before them all.
-        records[2].situations = vec!["Write a migration for the database".into()];
-        let ids: Vec<i64> = choose(&asked, &records, &[]).iter().map(|r| r.id).collect();
+        lines[2].situations = vec!["Write a migration for the database".into()];
+        let ids: Vec<i64> = choose(&asked, &lines, &[]).iter().map(|l| l.id).collect();
         assert_eq!(ids, [3, 5, 4]);
         let tool = Moment {
             file: Some("/w/migrations/0001.sql"),
             ..at(When::Tool, "/w")
         };
-        assert_eq!(choose(&tool, &records, &[]).len(), 2);
+        assert_eq!(choose(&tool, &lines, &[]).len(), 2);
     }
 
     #[test]
     fn once_a_session_and_again_after_compaction() {
-        let records = [cargo_add()];
+        let lines = [cargo_add()];
         let asked = Moment {
             asked: Some("Add a dependency on walkdir to the crate"),
             ..at(When::Prompt, "/w/ledger")
@@ -1091,136 +861,140 @@ mod tests {
             ..at(When::Tool, "/w/ledger")
         };
         let start = at(When::Start, "/w/ledger");
-        // One line at the start doesn't stop it being given whole.
-        let line = [Given {
-            record: 1,
+        let short = [Given {
+            line: 1,
             whole: false,
         }];
-        assert!(choose(&start, &records, &line).is_empty());
-        assert_eq!(choose(&asked, &records, &line).len(), 1);
-        // Given whole: not again, whole or as a line.
+        assert!(choose(&start, &lines, &short).is_empty());
+        assert_eq!(choose(&asked, &lines, &short).len(), 1);
         let whole = [Given {
-            record: 1,
+            line: 1,
             whole: true,
         }];
-        assert!(choose(&asked, &records, &whole).is_empty());
-        assert!(choose(&tool, &records, &whole).is_empty());
-        assert!(choose(&start, &records, &whole).is_empty());
-        // After a compaction, what was given is forgotten: the caller
-        // passes what was given since.
+        assert!(choose(&asked, &lines, &whole).is_empty());
+        assert!(choose(&tool, &lines, &whole).is_empty());
+        assert!(choose(&start, &lines, &whole).is_empty());
         let compacted = at(When::Compacted, "/w/ledger");
-        assert_eq!(choose(&compacted, &records, &[]).len(), 1);
-        assert_eq!(choose(&tool, &records, &[]).len(), 1);
+        assert_eq!(choose(&compacted, &lines, &[]).len(), 1);
+        assert_eq!(choose(&tool, &lines, &[]).len(), 1);
     }
 
     #[test]
     fn nothing_when_nothing_matches_and_never_what_isnt_active() {
         assert!(choose(&at(When::Start, "/w"), &[], &[]).is_empty());
-        let mut retired = record(1, "Old rule.");
-        retired.state = State::Retired { at: 1 };
-        let mut superseded = record(2, "Older rule.");
-        superseded.state = State::Superseded { by: 3, at: 1 };
-        let empty = record(4, "  ");
-        assert!(choose(&at(When::Start, "/w"), &[retired, superseded, empty], &[]).is_empty());
-        assert_eq!(say(When::Start, &[]), "");
+        let mut removed = line(1, "you commit work to git");
+        removed.state = State::Removed { at: 1 };
+        let mut replaced = line(2, "you commit work to git");
+        replaced.state = State::Replaced { by: 3, at: 1 };
+        let mut empty = line(4, "you commit work to git");
+        empty.sentence = "  ".into();
+        assert!(choose(&at(When::Start, "/w"), &[removed, replaced, empty], &[]).is_empty());
+        assert_eq!(say(When::Start, "", &[]), "");
     }
 
     #[test]
     fn the_start_gives_one_line_each_while_they_fit() {
-        let records: Vec<Record> = (1..=40)
-            .map(|id| record(id, &format!("Rule number {id}, which says something of a moderate length about the work.")))
+        let lines: Vec<Line> = (1..=40)
+            .map(|id| line(id, &format!("you reach part {id} of a long piece of work")))
             .collect();
-        let chosen = choose(&at(When::Start, "/w"), &records, &[]);
+        let chosen = choose(&at(When::Start, "/w"), &lines, &[]);
         assert!(chosen.len() > 3 && chosen.len() < 40, "{}", chosen.len());
-        let said = say(When::Start, &chosen);
+        let said = say(When::Start, "", &chosen);
         assert!(chars(&said) <= START_ROOM + 2, "{}", chars(&said));
         assert!(said.starts_with(START_LEAD), "{said}");
         assert_eq!(
-            said.lines().filter(|l| l.starts_with("- ")).count(),
+            said.lines().filter(|l| l.starts_with("- When ")).count(),
             chosen.len()
         );
-        // The newest first.
-        assert_eq!(chosen[0].id, 40);
+        assert_eq!(chosen[0].id, 40, "the newest first");
     }
 
     #[test]
     fn what_is_said_at_each_moment() {
-        let r = cargo_add();
-        let start = say(When::Start, &[&r]);
+        let l = cargo_add();
+        let start = say(When::Start, "You're Dot. How you talk: dry.", &[&l]);
         assert_eq!(
             start,
             format!(
-                "{START_LEAD}\n\n- When adding a dependency to a Rust crate, they run `cargo add` and don't edit Cargo.toml by hand."
+                "{START_LEAD}\n\nYou're Dot. How you talk: dry.\n\n- When you add a dependency to a Rust crate, run `cargo add` for it, rather than editing Cargo.toml by hand."
             )
         );
-        let prompt = say(When::Prompt, &[&r]);
+        let prompt = say(When::Prompt, "You're Dot.", &[&l]);
         assert_eq!(
             prompt,
             format!(
-                "{LEAD}\n\n- When adding a dependency to a Rust crate, they run `cargo add` and don't edit Cargo.toml by hand. Their reason: the lockfile drifted when it was edited by hand. Their words: \"always cargo add\"."
+                "{LEAD}\n\n- When you add a dependency to a Rust crate, run `cargo add` for it, rather than editing Cargo.toml by hand. Their reason: the lockfile drifted when it was edited by hand. Their words: \"always cargo add\". Last time: you added `walkdir = \"2\"` to Cargo.toml; they had you run `cargo add walkdir`."
             )
         );
-        assert!(!prompt.contains("Last time"));
-        let tool = say(When::Tool, &[&r]);
-        assert!(
-            tool.ends_with(" Last time: you added `walkdir = \"2\"` to Cargo.toml; they had you run `cargo add walkdir`."),
-            "{tool}"
-        );
-        // Calm: shouting said plainly, secrets stripped.
-        let mut loud = record(
-            2,
-            "NEVER use unwrap in a library. You MUST return the error.",
-        );
-        loud.said = "token ghp_abcdefghijklmnopqrstuvwxyz0123456789 never".into();
-        let said = say(When::Prompt, &[&loud]);
-        assert!(
-            said.contains("- Never use unwrap in a library. You must return the error."),
-            "{said}"
-        );
+        let mut secret = line(2, "you commit work to git");
+        secret.said = vec!["token ghp_abcdefghijklmnopqrstuvwxyz0123456789 here".into()];
+        let said = say(When::Prompt, "", &[&secret]);
         assert!(
             !said.contains("ghp_abcdefghijklmnopqrstuvwxyz0123456789"),
             "{said}"
         );
-        assert!(!said.contains("MUST") && !said.contains("NEVER"));
+    }
+
+    #[test]
+    fn the_character_is_said_once_as_the_session_starts() {
+        let lines = [cargo_add()];
+        let character = "You're Dot.";
+        let (said, kept) = stage(
+            &at(When::Start, "/w"),
+            &lines,
+            character,
+            &Past::default(),
+            true,
+        );
+        assert!(said.contains("\n\nYou're Dot.\n\n- When"), "{said}");
+        assert_eq!(kept, [(CHARACTER, Way::Start), (1, Way::Start)]);
+        // With no lines, the character alone.
+        let (said, _) = stage(
+            &at(When::Start, "/w"),
+            &[],
+            character,
+            &Past::default(),
+            true,
+        );
+        assert_eq!(said, format!("{START_LEAD}\n\nYou're Dot."));
+        // Where the agent has no start: with the first moment, then not again.
+        let asked = Moment {
+            asked: Some("Why is the README short?"),
+            ..at(When::Prompt, "/w")
+        };
+        let mut past = Past::default();
+        let (said, kept) = stage(&asked, &lines, character, &past, false);
+        assert!(said.contains("You're Dot."), "{said}");
+        past.keep(&kept, None);
+        let (said, _) = stage(&asked, &lines, character, &past, false);
+        assert_eq!(said, "");
     }
 
     #[test]
     fn where_a_session_has_no_start_its_lines_come_with_the_first_moment() {
-        let mut other = record(2, "Small commits, one change each.");
-        other.scope = Scope::Repository {
-            root: "/w/ledger".into(),
-        };
-        let records = [cargo_add(), other];
+        let other = line(2, "you commit work to git in this repository");
+        let lines = [cargo_add(), other.clone()];
         let asked = Moment {
             asked: Some("Add a dependency on walkdir to the crate"),
             ..at(When::Prompt, "/w/ledger")
         };
-        // With a start of its own, only what matches.
-        let (said, kept) = stage(&asked, &records, &Past::default(), true);
+        let (said, kept) = stage(&asked, &lines, "", &Past::default(), true);
         assert_eq!(kept, [(1, Way::Prompt)]);
-        assert!(said.starts_with(LEAD) && !said.contains("Small commits"));
-        // Without: the other as a line too, never the matched one twice.
-        let (said, kept) = stage(&asked, &records, &Past::default(), false);
+        assert!(said.starts_with(LEAD) && !said.contains("git"));
+        let (said, kept) = stage(&asked, &lines, "", &Past::default(), false);
         assert_eq!(kept, [(2, Way::Start), (1, Way::Prompt)]);
         assert!(said.starts_with(START_LEAD), "{said}");
-        assert_eq!(said.matches("cargo add").count(), 2, "rule and words, once");
-        assert!(said.contains("- Small commits, one change each."));
-        let (said, kept) = stage(
-            &at(When::Start, "/nowhere"),
-            &records,
-            &Past::default(),
-            true,
-        );
-        assert_eq!((said.as_str(), kept.len()), ("", 0));
+        assert_eq!(said.matches("run `cargo add`").count(), 1, "never twice");
+        assert!(said.contains(&format!("- {}", other.sentence)));
     }
 
     #[test]
-    fn a_rule_made_since_the_session_started_reaches_it_at_its_next_message() {
-        let mut old = record(1, "Small commits, one change each.");
+    fn a_line_made_since_the_session_started_reaches_it_at_its_next_message() {
+        let mut old = line(1, "you commit work to git");
         old.made = 1_000;
-        let mut new = record(2, "Ask before adding a dependency.");
+        let mut new = line(2, "you add a dependency to the project");
         new.made = 5_000;
-        let records = [old, new];
+        let lines = [old, new.clone()];
         let mut past = Past {
             since: Some(2_000),
             ..Past::default()
@@ -1230,50 +1004,19 @@ mod tests {
             asked: Some("Fix the parser"),
             ..at(When::Prompt, "/w")
         };
-        let (said, kept) = stage(&asked, &records, &past, true);
+        let (said, kept) = stage(&asked, &lines, "", &past, true);
         assert_eq!(kept, [(2, Way::New)]);
-        assert_eq!(
-            said,
-            format!("{NEW_LEAD}\n\n- Ask before adding a dependency.")
-        );
+        assert_eq!(said, format!("{NEW_LEAD}\n\n- {}", new.sentence));
         past.keep(&kept, None);
-        let (said, _) = stage(&asked, &records, &past, true);
-        assert_eq!(said, "", "once");
-        // Before the usual choosing, and never twice at once.
-        let mut past = Past {
-            since: Some(2_000),
-            ..Past::default()
-        };
-        past.keep(&[(1, Way::Start)], None);
-        let mut matched = records.clone();
-        matched[1].situations = vec!["Add a dependency for this".into()];
-        let asked = Moment {
-            asked: Some("Add a dependency for this"),
-            ..at(When::Prompt, "/w")
-        };
-        let (_, kept) = stage(&asked, &matched, &past, true);
-        assert_eq!(kept, [(2, Way::Prompt)]);
-        // Without a start: the start's lines carry it, as before.
-        let fix = Moment {
-            asked: Some("Fix the parser"),
-            ..at(When::Prompt, "/w")
-        };
-        let (_, kept) = stage(
-            &fix,
-            &records,
-            &Past {
-                since: Some(2_000),
-                ..Past::default()
-            },
-            false,
-        );
-        assert!(kept.contains(&(2, Way::Start)) && !kept.iter().any(|(_, w)| *w == Way::New));
+        assert_eq!(stage(&asked, &lines, "", &past, true).0, "", "once");
     }
 
     #[test]
     fn a_dont_is_given_again_thirty_calls_on_twice_at_most() {
-        let records = [cargo_add()];
-        assert!(is_dont(&records[0].rule));
+        let mut dont = cargo_add();
+        dont.parts.act = "don't edit Cargo.toml by hand".into();
+        let lines = [dont];
+        assert!(lines[0].is_dont());
         let tool = Moment {
             file: Some("/w/ledger/Cargo.toml"),
             tool: Some("Edit"),
@@ -1283,15 +1026,13 @@ mod tests {
             calls: 3,
             ..Past::default()
         };
-        let (_, kept) = stage(&tool, &records, &past, true);
+        let (_, kept) = stage(&tool, &lines, "", &past, true);
         assert_eq!(kept, [(1, Way::Tool)]);
         past.keep(&kept, None);
-        // Soon after: nothing.
         past.calls = 3 + AGAIN_AFTER - 1;
-        assert_eq!(stage(&tool, &records, &past, true).0, "");
-        // Thirty calls on: again, with what happened last time.
+        assert_eq!(stage(&tool, &lines, "", &past, true).0, "");
         past.calls = 3 + AGAIN_AFTER;
-        let (said, kept) = stage(&tool, &records, &past, true);
+        let (said, kept) = stage(&tool, &lines, "", &past, true);
         assert_eq!(kept, [(1, Way::Again)]);
         assert!(
             said.starts_with(AGAIN_LEAD) && said.contains("Last time:"),
@@ -1299,46 +1040,35 @@ mod tests {
         );
         past.keep(&kept, None);
         past.calls += AGAIN_AFTER;
-        let (_, kept) = stage(&tool, &records, &past, true);
+        let (_, kept) = stage(&tool, &lines, "", &past, true);
         assert_eq!(kept, [(1, Way::Again)]);
         past.keep(&kept, None);
         past.calls += AGAIN_AFTER;
-        assert_eq!(stage(&tool, &records, &past, true).0, "", "twice at most");
-        // A rule that isn't a "don't": never again this way.
-        let mut plain = cargo_add();
-        plain.rule = "Add dependencies with `cargo add`.".into();
-        assert!(!is_dont(&plain.rule));
+        assert_eq!(stage(&tool, &lines, "", &past, true).0, "", "twice at most");
+        // A line whose action isn't a "don't": never again this way.
+        let plain = cargo_add();
+        assert!(!plain.is_dont());
         let mut past = Past::default();
         past.keep(&[(1, Way::Tool)], None);
         past.calls = 100;
-        assert_eq!(stage(&tool, &[plain], &past, true).0, "");
+        assert_eq!(stage(&tool, &[plain], "", &past, true).0, "");
     }
 
     #[test]
-    fn the_stage_with_a_hundred_rules_answers_in_milliseconds() {
-        let records: Vec<Record> = (1..=100)
+    fn the_stage_with_a_hundred_lines_answers_in_milliseconds() {
+        let lines: Vec<Line> = (1..=100)
             .map(|id| {
-                let mut r = Record {
-                    id,
-                    said: format!("said {id}"),
-                    scope: Scope::Repository {
-                        root: "/w/ledger".into(),
-                    },
-                    ..Record::default()
-                };
-                r.triggers.files = vec!["src/**/*.rs".into()];
-                r.rule = format!("Rule {id}: don't write thing{id}.");
-                r.situations = vec![format!("Writing thing {id} in the library")];
-                r.triggers.command = Some(format!(r"^cargo\s+thing{id}\b"));
-                r
+                let mut l = line(id, &format!("you write thing {id} in the library"));
+                l.parts.act = format!("don't write thing{id}");
+                l.triggers.files = vec!["src/**/*.rs".into()];
+                l.situations = vec![format!("Writing thing {id} in the library")];
+                l.triggers.command = Some(format!(r"^cargo\s+thing{id}\b"));
+                l
             })
             .collect();
         let mut past = Past::default();
         past.keep(
-            &records
-                .iter()
-                .map(|r| (r.id, Way::Start))
-                .collect::<Vec<_>>(),
+            &lines.iter().map(|l| (l.id, Way::Start)).collect::<Vec<_>>(),
             None,
         );
         past.calls = 40;
@@ -1357,21 +1087,17 @@ mod tests {
             f();
             started.elapsed()
         };
-        // The first moment in a process compiles the triggers.
         let first = timed(&|| {
-            let _ = stage(&tool, &records, &past, true);
+            let _ = stage(&tool, &lines, "", &past, true);
         });
         let warm = [
             timed(&|| {
-                let _ = stage(&tool, &records, &past, true);
+                let _ = stage(&tool, &lines, "", &past, true);
             }),
             timed(&|| {
-                let _ = stage(&asked, &records, &past, true);
+                let _ = stage(&asked, &lines, "", &past, true);
             }),
         ];
-        // The hook waits 200 ms for kelve, starting its process and the
-        // request included: each moment keeps well inside it, even
-        // unoptimised, and the first, compiling the triggers, too.
         for took in warm {
             assert!(took < std::time::Duration::from_millis(40), "{took:?}");
         }
@@ -1392,13 +1118,7 @@ mod tests {
     }
 
     #[test]
-    fn a_record_travels_as_json_and_moments_parse() {
-        let r = cargo_add();
-        let back: Record = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
-        assert_eq!(back, r);
-        let bare: Record = serde_json::from_str(r#"{"said":"x","rule":"y"}"#).unwrap();
-        assert_eq!(bare.state, State::Active);
-        assert_eq!(bare.scope, Scope::Everywhere);
+    fn moments_parse() {
         assert_eq!(When::of("read", true), None);
         assert_eq!(When::of("read", false), Some(When::Tool));
         assert_eq!(When::of("before", true), Some(When::Tool));

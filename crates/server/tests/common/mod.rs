@@ -3,10 +3,19 @@
 
 #![allow(dead_code, clippy::expect_used, clippy::unwrap_used)]
 
-use std::path::PathBuf;
+pub mod model;
 
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
 use kelve_server::config::test_config;
 use kelve_server::state::{App, Shared};
+use serde_json::Value;
+use tower::ServiceExt;
 
 /// A kelve with a store of its own.
 pub async fn kelve() -> Shared {
@@ -61,4 +70,67 @@ pub async fn jobs(app: &Shared) {
             return;
         }
     }
+}
+
+/// Signs a browser in, as `kelve open` does, and says its cookie.
+pub async fn signed_in(app: &Shared) -> (Router, String) {
+    let links: Arc<Mutex<Vec<String>>> = Arc::default();
+    let keep = links.clone();
+    app.set_hand_off(Arc::new(move |link: &str| {
+        keep.lock().unwrap().push(link.to_string());
+        false
+    }));
+    let router = kelve_server::router(app.clone());
+    let (status, _, _) = call(
+        &router,
+        "POST",
+        "/api/signin-link",
+        None,
+        Some(&format!("Bearer {}", app.secret)),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let link = links.lock().unwrap().last().cloned().unwrap();
+    let path = link.trim_start_matches("http://localhost:4600").to_string();
+    let (_, _, cookie) = call(&router, "GET", &path, None, None, None).await;
+    (router, cookie.expect("a session cookie"))
+}
+
+pub async fn call(
+    router: &Router,
+    method: &str,
+    path: &str,
+    cookie: Option<&str>,
+    auth: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, String, Option<String>) {
+    let mut r = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::HOST, "localhost:4600")
+        .header("sec-fetch-site", "same-origin");
+    if let Some(c) = cookie {
+        r = r.header(header::COOKIE, c);
+    }
+    if let Some(a) = auth {
+        r = r.header(header::AUTHORIZATION, a);
+    }
+    let r = match body {
+        Some(b) => r
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => r.body(Body::empty()),
+    }
+    .unwrap();
+    let res = router.clone().oneshot(r).await.unwrap();
+    let status = res.status();
+    let cookie = res
+        .headers()
+        .get(header::SET_COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::to_string);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned(), cookie)
 }

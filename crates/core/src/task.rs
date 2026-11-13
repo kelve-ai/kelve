@@ -325,6 +325,11 @@ pub struct Task {
     pub skin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keeps: Option<String>,
+    /// The made-up world's own words, beside its people and files: its
+    /// subject ("late fee", "invoice"). They mean nothing in real work, so
+    /// a line learnt from the task never uses them (`core::line::check`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nouns: Vec<String>,
     #[serde(default)]
     pub people: Vec<Person>,
     /// The verbs it gives.

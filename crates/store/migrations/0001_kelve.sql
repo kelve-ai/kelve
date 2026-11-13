@@ -32,7 +32,8 @@ create table browser_sessions (
 ) strict;
 
 -- Work done in the background, debounced by key, retried with a growing
--- wait.
+-- wait: the hourly tidy, and kelve's model's jobs that must outlive the
+-- moment, those waiting for a key and those tried again after a failure.
 create table jobs (
     id integer primary key autoincrement,
     kind text not null,
@@ -44,9 +45,11 @@ create table jobs (
     -- Asked for again while it ran: it runs again then, instead of going.
     again_at integer,
     last_error text,
+    -- Waits for a key for kelve's model: it runs once one is given.
+    for_key integer not null default 0,
     created_at integer not null default (cast(unixepoch('subsec') * 1000 as integer))
 ) strict;
-create index jobs_ready on jobs (run_at) where locked_at is null;
+create index jobs_ready on jobs (run_at) where locked_at is null and for_key = 0;
 
 -- The agents that have called kelve, with the model and plan each said it
 -- runs on.
@@ -118,69 +121,125 @@ create table updates (
     line text
 ) strict;
 
--- The person's persona: their records, each given through kelve's hook at
--- the moments it applies.
-create table persona_records (
+-- The person's persona: its name, its character as they wrote it in "Who
+-- is Dot?", and its look, as kelve's model drew it from their description.
+create table persona (
+    id integer primary key check (id = 1),
+    name text not null default 'Dot',
+    character text not null default '',
+    character_at integer,
+    -- Their description, and the look as JSON (`core::character::Look`).
+    look_described text not null default '',
+    look text,
+    look_at integer
+) strict;
+
+-- The persona's lines (`core::line::Line`), each given through kelve's
+-- hook at the moments it applies. A line is never overwritten: one another
+-- replaces is kept, marked so.
+create table lines (
     id integer primary key,
-    -- The person's own words, as they gave them. Never changed.
-    said text not null,
-    -- One sentence: what to do, when, and the exception.
-    rule text not null,
-    why text not null default '',
-    example text not null default '',
-    -- Where it applies, as JSON (`core::persona::Scope`).
-    scope text not null default '{"kind":"everywhere"}',
+    -- Its parts: the cue, the action, what it replaces, the exception and
+    -- their reason.
+    cue text not null,
+    act text not null,
+    rather text not null,
+    unless text not null default '',
+    reason text not null default '',
+    -- The sentence written from them: the same words everywhere.
+    sentence text not null,
+    -- The person's own words it came from, as a JSON list. Never changed;
+    -- a line found to say the same again gains the new words.
+    said text not null default '[]',
+    trait text not null default '',
+    area text not null default '',
+    -- Where it came from, as JSON (`core::line::Origin`).
+    origin text not null default '{"kind":"unknown"}',
+    -- What the agent did the last time, from real work only.
+    last text not null default '',
     -- For finding it as the agent works, as JSON: file patterns, a tool and
-    -- a command pattern.
+    -- a command pattern; and plain sentences of when it comes up.
     triggers text not null default '{}',
-    -- Plain sentences of when it comes up, as a JSON list.
     situations text not null default '[]',
-    -- `active`, `superseded` or `retired`. A record is never overwritten.
     state text not null default 'active'
-        check (state in ('active', 'superseded', 'retired')),
-    superseded_by integer references persona_records (id),
+        check (state in ('active', 'replaced', 'removed')),
+    replaced_by integer references lines (id),
     state_at integer,
-    -- Times it was sent, and when it was last sent.
-    sent integer not null default 0,
-    last_sent integer,
+    -- Times it was given, and when it last was.
+    given integer not null default 0,
+    last_given integer,
     made integer not null
 ) strict;
-create index persona_records_state on persona_records (state);
+create index lines_state on lines (state);
 
--- Finding records by the words of what the person asks.
-create virtual table persona_text using fts5 (
-    rule, situations, why,
-    content = 'persona_records', content_rowid = 'id',
+-- Finding lines by the words of what the person asks.
+create virtual table lines_text using fts5 (
+    sentence, situations, reason,
+    content = 'lines', content_rowid = 'id',
     tokenize = 'porter unicode61'
 );
 
-create trigger persona_text_in after insert on persona_records begin
-    insert into persona_text (rowid, rule, situations, why)
-    values (new.id, new.rule, new.situations, new.why);
+create trigger lines_text_in after insert on lines begin
+    insert into lines_text (rowid, sentence, situations, reason)
+    values (new.id, new.sentence, new.situations, new.reason);
 end;
 
-create trigger persona_text_out after delete on persona_records begin
-    insert into persona_text (persona_text, rowid, rule, situations, why)
-    values ('delete', old.id, old.rule, old.situations, old.why);
+create trigger lines_text_out after delete on lines begin
+    insert into lines_text (lines_text, rowid, sentence, situations, reason)
+    values ('delete', old.id, old.sentence, old.situations, old.reason);
 end;
 
-create trigger persona_text_changed after update of rule, situations, why on persona_records begin
-    insert into persona_text (persona_text, rowid, rule, situations, why)
-    values ('delete', old.id, old.rule, old.situations, old.why);
-    insert into persona_text (rowid, rule, situations, why)
-    values (new.id, new.rule, new.situations, new.why);
+create trigger lines_text_changed after update of sentence, situations, reason on lines begin
+    insert into lines_text (lines_text, rowid, sentence, situations, reason)
+    values ('delete', old.id, old.sentence, old.situations, old.reason);
+    insert into lines_text (rowid, sentence, situations, reason)
+    values (new.id, new.sentence, new.situations, new.reason);
 end;
 
 -- What each session was given, when, how, in which repository and after
--- how many of its tool calls; and when kelve first saw it, and when it
--- compacted, as rows with no record.
-create table persona_given (
+-- how many of its tool calls; and, as rows with no line, when kelve first
+-- saw it, when it compacted, and when it was given the character.
+create table given (
     session text not null,
-    record integer references persona_records (id) on delete cascade,
+    line integer references lines (id) on delete cascade,
     moment text not null,
     at integer not null,
     root text,
     calls integer not null default 0,
     call text
 ) strict;
-create index persona_given_session on persona_given (session, at);
+create index given_session on given (session, at);
+
+-- The person's flow for each task, as last typed, and the agent's own for
+-- a task it wrote alone.
+create table flows (
+    task text not null,
+    whose text not null check (whose in ('you', 'dot')),
+    text text not null,
+    at integer not null,
+    primary key (task, whose)
+) strict;
+
+-- Each run of a task that reached its end: the flow it ran, its course and
+-- the run, as JSON (`core::world`); and once kelve's model learnt from it,
+-- when, and the partings it has still to learn from, by number.
+create table runs (
+    id integer primary key,
+    task text not null,
+    flow text not null,
+    course text not null default '{}',
+    run text not null,
+    at integer not null,
+    learnt_at integer,
+    unlearnt text not null default '[]'
+) strict;
+create index runs_task on runs (task, id);
+
+-- What the agent says in each episode, in its voice, as kelve's model
+-- wrote it (`core::character::Voiced`), for the character as it was then.
+create table voices (
+    episode text primary key,
+    lines text not null,
+    character_at integer,
+    at integer not null
+) strict;
