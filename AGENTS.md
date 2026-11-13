@@ -1,14 +1,15 @@
 # Working on kelve with agents
 
-kelve makes the person's AI agent work the way they do. In a sandbox of small tasks, they write how their agent works through each one as a flow; where their flow differs from Standard's on the same task, kelve keeps a line, and those lines, with their character, are their agent's persona; and the pipeline gives the lines to their real agent, whichever coding agent it is, at the moments they apply. kelve 0.2.0 is being built in steps; today kelve keeps a log of each of the agent's sessions, learns lines from a finished run of a task on the person's key, gives the persona's lines and character through its hook, and has settings. This repo is the open-source app that runs on the person's computer. This repo is built with agents. This file is for those agents, and for the people directing them.
+kelve makes the person's coding agent work the way they do. In a sandbox of small tasks, they write how their agent works through each one as a flow; where their flow differs from Standard's on the same task, kelve keeps a line, and those lines, with their character from "Who is Dot?", are their agent's persona; kelve's hook gives the lines to their real agent, whichever coding agent it is, at the moments they apply; and the log shows its sessions with each reminder in place. This repo is the open-source app that runs on the person's computer. This repo is built with agents. This file is for those agents, and for the people directing them.
 
 ## How to work here
 
 1. Read before you write. Find the code your change touches, the tests around it, and the docs in `docs/`. Match what's there: its names, its layout, its comments.
 2. Make the smallest change that does the whole job. No drive-by refactors, no speculative abstractions, no new dependencies unless the change can't be made well without one (say why in the commit).
 3. Decide nothing the person hasn't. If the task leaves a real choice open, ask, or say what you chose and why in one line.
-4. Test what you change, then run every check CI runs (below). Report what you ran and what it said. If something couldn't run, say why. To try a change as people use kelve, be its agent yourself in the sandbox (`bun dev/kelve.ts`, docs/developing.md): send its hook your events, and look at what it gives back and what the app shows.
-5. Commit as the person you're working for (below), only when they ask.
+4. Test what you change, then run every check CI runs (below). Report what you ran and what it said. If something couldn't run, say why. To try a change as people use kelve, use it in the sandbox (`bun dev/kelve.ts up`, docs/developing.md): write and run a task's flow, and be its agent yourself, sending its hook your events, then look at what it gives back and what the app shows.
+5. Show the person your work in their own kelve when you've finished it, committed or not, without being asked: run `kelve log`, once. It opens the session you worked in, in their log, with each reminder their kelve gave you in its place, and starts kelve if it isn't running. Show it again only when the work has changed since. Never start or open kelve another way as well (`kelve serve`, a link of your own).
+6. Commit as the person you're working for (below), only when they ask.
 
 ## Checks
 
@@ -20,7 +21,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all --all-features
 cd web && bun install && bun run typecheck && bun run build
 cargo build -p kelve
-cd web && bun run e2e                             # kelve in a browser, as people use it
+cd web && bun run e2e                             # kelve in a browser, as people use it, the whole loop among it
 cd web && bun run looks                           # how every screen looks, in Playwright's Linux image (Docker)
 cd web && bun run timing                          # move A's frames, timed by themselves, after a change to a move
 ```
@@ -42,66 +43,51 @@ Never push, open pull requests, or touch anything outside this repo unless the p
 
 ## The code
 
-What's here today:
-
 ```
-crates/core     Everything pure: the flow language (flow/), tasks and their world (task.rs,
-                world.rs); the sandbox as the app shows it: a task's page, what the editor
-                offers at the caret, a flow beside Standard's (sandbox.rs, sandbox/); the line, its check and its three forms (line.rs); the partings
-                between a person's run and Standard's (learn.rs); the character, its look and
-                its voice (character.rs); an episode played for the persona (outside.rs);
-                choosing and staging lines and the character at a
-                moment (persona.rs); every coding agent, one adapter each (agents/): its
-                hook and MCP server in its settings, its events as kelve's moments, where
-                text lands and how it's wrapped, its tools as verbs, its session files; what
-                the hook reads and the session log keeps of each event (hook.rs); a session's events,
-                and each read as a line of a flow (session.rs); what's said at each of the
-                pipeline's moments, and what the session log shows as the agent is about to
-                say it's done (persona.rs); kelve's model's providers, models and requests (model.rs), and
-                what it's told for each job, by version, with each answer's shape
-                (instructions.rs); secret stripping, fencing material, text, times, reports of
-                problems, updating, and the API's shapes (views.rs). No IO.
+crates/core     Everything pure: the flow language (flow/); tasks, areas and episodes as data, and a
+                task's world, where a flow runs (task.rs, task/, world.rs); the sandbox as the app
+                shows it: a task's page, what the editor offers at the caret, a flow beside
+                Standard's (sandbox.rs, sandbox/); the partings between a person's run and
+                Standard's (learn.rs); the line, its check and its three forms (line.rs); the
+                character, its look and its voice (character.rs); an episode played for the
+                persona (outside.rs); every coding agent, one adapter each (agents/): its hook and
+                MCP server in its settings, its events as kelve's moments, where text lands and
+                how it's wrapped, its tools as verbs, its session files; what the hook reads of an
+                event (hook.rs); a session's events read as a flow (session.rs); choosing and
+                staging what's said at each moment (persona.rs); kelve's model's providers and
+                requests (model.rs), and what it's told for each job, by version, with each
+                answer's shape (instructions.rs); secret stripping, fencing material, text, times,
+                reports of problems, updating, and the API's shapes (views.rs). No IO.
 crates/store    The local store: SQLite, its one schema (migrations/0001_kelve.sql), and every
                 query: the persona and what each agent and subagent of a session was given
-                (persona.rs), its lines (lines.rs), the session log (session_log.rs), what the
-                hook keeps from one moment to the next (moments.rs), flows, runs and voices
-                (flows.rs), and what waits for a key (jobs.rs). A store an older kelve made is moved aside
-                as kelve.0.1.db.
-crates/engine   The agent's own transcript of a session, read loosely, a reader for each form
-                an agent writes (transcript/): the hook reads its end for the agent's words.
+                (persona.rs), its lines and what was said instead (lines.rs), the session log
+                (session_log.rs), what the hook keeps from one moment to the next (moments.rs),
+                flows, runs and voices (flows.rs), and what waits for a key (jobs.rs). A store an
+                older kelve made is moved aside as kelve.0.1.db.
+crates/engine   The agent's own file of a session, read loosely, a reader for each form an agent
+                writes (transcript/).
 crates/server   The local service: the persona as the hook and MCP server give it, reading and
-                writing the store themselves, and as the app shows it (persona.rs), connecting each agent, hook and MCP server
-                (hooks.rs) and the agents connected (agents.rs), kelve's own model on the
-                person's key (model/) and its jobs (jobs.rs), the content built in
-                (content.rs), the work it does in the background and what waits for a key
-                (pipeline/), the log's sessions read as flows (sessions.rs), Outside's episodes
-                (episodes.rs), reports of problems, newer releases, signing a browser in, the API
-                (api/, the sandbox's tasks in api/tasks.rs), and the web app, on one port.
-crates/cli      The `kelve` command: open, serve, status, stop, update; setup and setup --undo,
-                to put kelve in and take it out; and for the person's agent, mcp (kelve over
-                MCP: its instructions and ask_kelve) and moment (what the hook runs). Neither
-                needs kelve's service running.
-web/            The ship, settings, and the sandbox: its areas, a task's file in its editor
-                (src/editor/: the editor and the flow's colours), and beside Standard's
-                (src/screens/sandbox/); the quarters, the log and its sessions, and Outside
-                and its episodes (src/screens/). web/e2e tests it in a browser.
+                writing the store themselves, and as the app shows it (persona.rs); connecting each
+                agent (hooks.rs) and the agents connected, with the persona on or off in each
+                (agents.rs); kelve's own model on the person's key (model/) and its jobs
+                (jobs.rs); the content built in (content.rs); what waits for a key (pipeline/);
+                the log's sessions read as flows, and noticing what the hook wrote while a tab is
+                open (sessions.rs); Outside's episodes (episodes.rs); reports of problems, newer
+                releases, signing a browser in, the API (api/), and the web app, on one port.
+crates/cli      The `kelve` command: kelve (and kelve open) and kelve log, serve, status, stop,
+                update; setup and setup --undo, to put kelve in and take it out; and for the
+                person's agent, mcp (kelve over MCP: its instructions and ask_kelve) and moment
+                (what the hook runs). Neither needs kelve's service running.
+crates/author   kelve-author, for writing tasks and episodes with agents. Never shipped.
+content/        The sandbox's areas, tasks and episodes, as data (docs/tasks.md), and the golden
+                files the Rust and TypeScript lexers both read.
+web/            The ship and its four rooms: the sandbox and its editor (src/editor/,
+                src/screens/sandbox/), the quarters, the log and Outside (src/screens/), and
+                settings; the art, on canvas (src/art/). web/e2e tests it in a browser.
 dev/            One command for developing kelve (bun dev/kelve.ts), and the example project its
                 sandbox uses.
-docs/           How kelve is built, developed, with its settings, and released.
-```
-
-Where 0.2.0 puts each new part, as the build goes on:
-
-```
-crates/core     agents/ (one adapter per coding agent: its hook, events, where text lands, tool
-                names and session files), session.rs (a session's events read as flow lines)
-crates/store    instead, first-run state
-crates/engine   session files, a reader for each agent's
-crates/server   the rest of the web app's API
-crates/cli      setup, moment, mcp, serve, open, status, stop, update
-web/            the app (React), its art on canvas, its editor
-dev/            the sandbox and its example project
-docs/           how kelve is built, run, developed and released; the flow language; the pipeline
+docs/           How kelve is built, developed and released; flows, tasks, the pipeline, and
+                every coding agent.
 ```
 
 Rules that keep it sound:

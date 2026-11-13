@@ -116,6 +116,8 @@ write-ahead log lets them read while the app writes. The hook never fails your a
 anything goes wrong, or it takes more than a second, it says nothing and exits as the agent needs.
 Each agent's adapter says which of its events are which of kelve's moments, and where text lands
 at each (`core::agents`, [agents.md](agents.md)); the hook uses the best way the agent has there.
+In the quarters, Dot can be turned off in any one agent: the hook still keeps its sessions in the
+log there, and says nothing to it.
 
 | Moment | What's given | How much |
 |---|---|---|
