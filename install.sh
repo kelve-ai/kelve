@@ -13,7 +13,7 @@
 # It downloads the build for this computer from GitHub Releases, checks it
 # against the release's checksums, and puts it in ~/.local/bin, or in
 # KELVE_INSTALL_DIR. Then it sets kelve up: connects your agent, and adds its
-# hook for your skills.
+# hook.
 set -eu
 
 repo=kelve-ai/kelve

@@ -8,17 +8,11 @@ From the repo root:
 bun dev/kelve.ts up
 ```
 
-Open the link it prints at the end. Then, in another terminal:
-
-```bash
-bun dev/kelve.ts story
-```
-
-That's all of kelve on your computer: the app, with an example project, a stand-in for kelve's own model, and an agent walking the loop while you watch: it works on the example, hands the work over and writes its account, kelve's model finds what it decided, you correct a decision, and it becomes a rule in your persona. None of it is yours or real, none of it needs a key, and nothing costs anything. Change the web app and the page reloads; start `up` with `--watch` and kelve rebuilds when its Rust changes. Before you say you're done, run the checks in [AGENTS.md](../AGENTS.md).
+That's all of kelve on your computer: the app, with an example project, and a stand-in for kelve's own model, on ports of their own, with a store of their own. It opens your browser on it, signed in. None of it is yours or real, none of it needs a key, and nothing costs anything. Change the web app and the page reloads; start `up` with `--watch` and kelve rebuilds when its Rust changes. Before you say you're done, run the checks in [AGENTS.md](../AGENTS.md).
 
 ## Why it's this way
 
-kelve does nothing on its own. It needs work handed over, the person's coding agent to write its account, and a model of its own on a key. The sandbox gives it each: a small payments service whose change is handed over (`dev/example`), the stand-in model the end-to-end tests use (`web/e2e/model.ts`), given a key as you would in Settings, and an agent that writes its account from what it was given. So you never touch the kelve you use, or a model you pay for, and it runs the same on any computer. The same example is in the states gallery and the tests, so what you see in the sandbox is what the tests check.
+So you never touch the kelve you use, or a model you pay for, and it runs the same on any computer. The sandbox gives kelve a small payments service for an agent to work in (`dev/example`), and the stand-in model the end-to-end tests use (`web/e2e/model.ts`).
 
 ## What you need
 
@@ -27,7 +21,7 @@ kelve does nothing on its own. It needs work handed over, the person's coding ag
 
 ## The sandbox
 
-`up` builds kelve if anything changed, starts the stand-in model, kelve and the web app, gives kelve's model the stand-in's key, and prints one link that signs your browser in. Ctrl C, or `bun dev/kelve.ts down` from another terminal, stops it all. `--keep` keeps the store from last time.
+`up` builds kelve if anything changed, starts the stand-in model, kelve and the web app, and opens your browser on it. Ctrl C, or `bun dev/kelve.ts down` from another terminal, stops it all. `--keep` keeps the store from last time.
 
 | Port | What |
 |---|---|
@@ -35,33 +29,13 @@ kelve does nothing on its own. It needs work handed over, the person's coding ag
 | 4698 | kelve itself, with a fresh store in `.sandbox/` |
 | 4699 | the web app, with hot reload, in front of kelve |
 
-`KELVE_DEV_PORT` moves them all: kelve on it, the model on the port below, the web app on the port above. The example project is `.sandbox/ledger`: a small payments service, as a git repository, whose last commit is the change "Calls to the bank that are safe to retry". Logs are in `.sandbox/`.
-
-`bun dev/kelve.ts agent` is the shorter story: the example's agent hands its change over, as it was committed, and writes its account; what it decided is on home once kelve's model has read it.
+`KELVE_DEV_PORT` moves them all: kelve on it, the model on the port below, the web app on the port above. The example project is `.sandbox/ledger`: a small payments service, as a git repository. Logs are in `.sandbox/`. `bun dev/kelve.ts link` opens your browser on the sandbox again, signed in.
 
 ## Being the agent
 
-The best way to try a change to anything an agent touches is to be the agent yourself: hand work over, write your account, and watch the app. One MCP call at a time, exactly as an agent makes them:
+The best way to try a change to anything an agent touches is to be the agent yourself.
 
-```bash
-bun dev/kelve.ts call hand_over '{"base":"main","path":"'$PWD'/.sandbox/ledger"}'
-```
-
-`hand_over` says the number of what it handed over; take your account with it as `for`:
-
-```bash
-bun dev/kelve.ts call next_job '{"for":1}'
-```
-
-Write it as its instructions say, in the shape it gives, and hand it in, where `answer.json` is `{"job": 1, "for": 1, "answer": {…}}`:
-
-```bash
-bun dev/kelve.ts call hand_in @answer.json
-```
-
-The account is the agent's one job: kelve's model, the stand-in, does the rest. `bun dev/kelve.ts tools` lists the tools as an agent sees them. Or give your own coding agent the sandbox's tools: `bun dev/kelve.ts mcp` prints the line that adds them, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
-
-- **The hook.** Be the agent's hook, one of Claude Code's events at a time: a message, a file read, a turn's end.
+- **The hook.** Be the agent's hook, one of Claude Code's events at a time, in the example project: a message, a file read, a turn's end.
 
   ```bash
   bun dev/kelve.ts moment '{"hook_event_name":"UserPromptSubmit","prompt":"No, exit 1 on a bad argument"}'
@@ -69,20 +43,13 @@ The account is the agent's one job: kelve's model, the stand-in, does the rest. 
   bun dev/kelve.ts moment '{"hook_event_name":"Stop"}'
   ```
 
-  They're all one session of the agent's; `SANDBOX_SESSION` names another. Each goes in the session's log, and while a persona is on, its rules come as they apply; with none on, nothing does.
-- **Turning on the hook.** The sandbox has a Claude Code folder of its own (`.sandbox/claude`) and a home of its own for other agents' settings (`.sandbox/home`), so turning on kelve's hook never touches yours.
-- `bun dev/kelve.ts link` signs a browser in again.
+  They're all one session of the agent's; `SANDBOX_SESSION` names another. Each goes in the session's log, and while the persona has rules, they come as they apply; with none, nothing does.
+- **Your own agent.** `bun dev/kelve.ts mcp` prints the line that gives your own coding agent the sandbox's kelve, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
+- **Its settings.** The sandbox has a Claude Code folder of its own (`.sandbox/claude`) and a home of its own for other agents' settings (`.sandbox/home`), so kelve's hook there never touches yours.
 
 ## The example
 
-`dev/example/` is one small project, used everywhere: by the sandbox, the end-to-end tests and the app's own example.
-
-- `base/` and `change/`: the ledger as it was, and the files its change touched. `change.json` says the change's commit message, and the title and line its agent gives.
-- `agent.ts`: the example's agent, writing its account of the change.
-- `bin/claude`: the example's stand-in for Claude Code, which kelve starts for a comparison's runs in the sandbox and the end-to-end tests (`KELVE_RUN_PATH` puts it first on a run's PATH, and both give kelve the yes setup would), so a comparison never starts your own agent or spends your plan. Asked whether it's signed in (`claude auth status`), it says yes, unless there's a file `signed-out` in the folder its login shell names (`KELVE_STAND_IN_DIR`); and started with what marks an agent's session, it says it isn't logged in, as a real one would, so the end-to-end tests, which start kelve as an agent's session does, fail if any of that reaches a run.
-- `bin/login-shell`: the example's stand-in for your login shell, which kelve asks for the environment a run starts with (`shell.ts`). So neither the sandbox nor the tests ever run your own profile.
-- `make.ts`: makes the ledger as a git repository, for the sandbox and the tests.
-- `web/src/example/example.json` and `persona.ts`: the app's own example, what it shows with no server.
+`dev/example/` is one small project: `base/` is the ledger, and `make.ts` makes it a git repository for the sandbox. The app's own example, what it shows with no server, is `web/src/example/`.
 
 ## Every state, and how it looks
 
@@ -95,6 +62,27 @@ cd web && bun run build && bun run looks
 ```
 
 After a change meant to show, take them again with `bun run looks --update-snapshots`, look at what changed, and commit them.
+
+## Settings
+
+kelve reads these from the environment as it starts. Everything else is set in the app.
+
+| Variable | What it does |
+|---|---|
+| `KELVE_URL` | Where you open kelve. Links are made from it, and kelve answers at its host. Default `http://kelve.localhost:4600`, or `kelve.localhost` on the port in `KELVE_BIND`. Browsers send any name under `.localhost` to the computer they run on. kelve also answers at `localhost` on its port. |
+| `KELVE_BIND` | The address kelve listens on. Default `127.0.0.1:4600`. |
+| `KELVE_DATA` | Where kelve keeps its files: its store, its sealing key, its log and reports of what went wrong. Default the folder the secret is in: `~/.config/kelve`, or `kelve` under `XDG_CONFIG_HOME`, or under `%APPDATA%` on Windows. |
+| `KELVE_STORE` | The store's file. Default `kelve.db` in the data folder. |
+| `KELVE_SECRET_KEY` | 64 hex characters (`openssl rand -hex 32`). Seals the key for kelve's model before it's kept. When it isn't set, kelve makes one the first time, in `KELVE_DATA/secret.key`. |
+| `KELVE_SECRET_FILE` | Where the secret the command line and your agent's `kelve mcp` use lives. Default `~/.config/kelve/secret`, or under `XDG_CONFIG_HOME`, or `%APPDATA%` on Windows. |
+| `KELVE_CLAUDE_DIR` | Claude Code's folder, whose `settings.json` gets kelve's hook. Default Claude Code's own `CLAUDE_CONFIG_DIR`, or `~/.claude`. |
+| `KELVE_AGENTS_HOME` | The home folder other agents' settings are in, for kelve's hook in them. Default your home folder. |
+| `KELVE_MODEL_URL` | Where kelve's own model is reached, for both providers, instead of Anthropic's and OpenAI's own addresses: a stand-in, for tests and developing kelve. |
+| `KELVE_UPDATES` | Where kelve asks, once a day, whether a newer version is out. Default GitHub's newest release of kelve, as the installer uses; a kelve built from a checkout doesn't ask. `off` stops it, and `kelve update` still works when you run it. An address asks there instead, in the shape of GitHub's API: for a mirror, or for tests. |
+| `KELVE_BROWSER` | A command kelve opens each sign-in link with, in place of your system's browser: for the tests. |
+| `RUST_LOG` | How much kelve logs, like `info` or `kelve_server=debug`. |
+
+kelve's data folder, its secret and its sealing key can be read only by you: kelve makes them that way, and won't use a secret others can read. On Windows, your profile folders are private by default; kelve doesn't set an access list of its own yet.
 
 ## Using kelve from source
 

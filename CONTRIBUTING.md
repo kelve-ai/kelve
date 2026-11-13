@@ -9,7 +9,7 @@ Thanks for wanting to help. kelve is small on purpose: every change should make 
 
 ## Running it
 
-You need Rust (stable) and [Bun](https://bun.sh); for the browser tests, Playwright's Chromium and WebKit, and for the screenshot tests, Docker. [Developing kelve](docs/developing.md) says how to run it from source beside a kelve you use, with a stand-in model and a stand-in agent that cost nothing.
+You need Rust (stable) and [Bun](https://bun.sh); for the browser tests, Playwright's Chromium and WebKit, and for the screenshot tests, Docker. [Developing kelve](docs/developing.md) says how to run it from source beside a kelve you use, with a stand-in model that costs nothing.
 
 ## Checks
 
