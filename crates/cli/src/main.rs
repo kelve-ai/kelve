@@ -55,29 +55,33 @@ enum Command {
     /// and prints your rules as they apply, or nothing.
     Moment {
         /// The agent whose hook this is: claude, codex, cursor, copilot,
-        /// gemini, antigravity, kiro, droid, qwen, qoder or augment.
+        /// gemini, antigravity, kiro, droid, qwen, qoder, augment or
+        /// opencode.
         #[arg(long)]
         agent: Option<String>,
         /// The event, as the agent names it.
         #[arg(long)]
         on: Option<String>,
     },
-    /// Set kelve up: connect your agent, and add its hook
+    /// Set kelve up: connect your agents to it
     ///
-    /// The installer runs this. It connects the agent running it, or the one
-    /// installed, to kelve, and adds kelve's hook so it keeps a log of each
-    /// session and gives your rules as it works.
+    /// The installer runs this. It finds the coding agents installed here,
+    /// and, with your yes, adds kelve's hook and MCP server to each one's
+    /// own settings, so kelve keeps a log of each session and gives your
+    /// lines as it works.
     ///
     ///   kelve setup
     ///   kelve setup --agent codex
     ///   kelve setup --undo
     #[command(verbatim_doc_comment)]
     Setup {
-        /// The agent to connect: claude, codex, cursor or gemini.
+        /// Connect only this agent: claude, codex, cursor, copilot, gemini,
+        /// antigravity, kiro, droid, qwen, qoder, augment, opencode,
+        /// windsurf, devin, cline, zed or amp.
         #[arg(long)]
         agent: Option<String>,
-        /// Take out everything setup put in: kelve's MCP server, kelve's
-        /// hook, and the reasoning summaries it turned on in Claude Code.
+        /// Take out everything setup put in: kelve's hook and MCP server
+        /// from every agent, and the reasoning summaries it turned on.
         #[arg(long)]
         undo: bool,
     },

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use kelve_core::hook::Agent;
+use kelve_core::agents::{Agent, Moment as At};
 use kelve_core::persona::{self, Moment, When};
 use kelve_core::views::{AreaLines, LineView, PersonaView};
 use kelve_store::{lines, persona as store};
@@ -37,11 +37,11 @@ pub async fn at_moment(
     m: &MomentIn,
     agent: Option<Agent>,
 ) -> ApiResult<String> {
-    let before = agent.is_some_and(|a| a.before_tool().is_some());
+    let before = agent.is_some_and(|a| a.speaks_at(At::BeforeTool));
     let Some(when) = When::of(&m.what, before) else {
         return Ok(String::new());
     };
-    let starts = agent.is_some_and(|a| a.on_start().is_some());
+    let starts = agent.is_some_and(|a| a.speaks_at(At::Start));
     let root = repo_of(&m.cwd).await;
     let mut conn = app.db.acquire().await?;
     if when == When::Compacted {

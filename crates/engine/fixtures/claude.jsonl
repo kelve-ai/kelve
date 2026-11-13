@@ -1,0 +1,18 @@
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-10T09:59:59.000Z","sessionId":"s"}
+{"type":"user","timestamp":"2026-11-10T10:00:00.000Z","message":{"role":"user","content":"Add a --json flag to the list command"}}
+{"type":"user","isMeta":true,"timestamp":"2026-11-10T10:00:00.100Z","message":{"role":"user","content":"Caveat: a reminder"}}
+{"type":"assistant","timestamp":"2026-11-10T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"abc"}]}}
+{"type":"assistant","timestamp":"2026-11-10T10:00:02.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The flag belongs in cli.rs.","signature":"abc"}]}}
+{"type":"assistant","timestamp":"2026-11-10T10:00:03.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Reading the command first."},{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"/w/src/cli.rs"}}]}}
+{"type":"user","timestamp":"2026-11-10T10:00:04.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"fn main() {}"}]},"toolUseResult":{"type":"text"}}
+{"type":"assistant","timestamp":"2026-11-10T10:00:05.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_2","name":"Bash","input":{"command":"export API_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 && cargo test"}}]}}
+{"type":"user","timestamp":"2026-11-10T10:00:06.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_2","is_error":true,"content":[{"type":"text","text":"error[E0308]: mismatched types\n --> src/cli.rs:3"}]}]}}
+{"type":"assistant","isSidechain":true,"timestamp":"2026-11-10T10:00:06.500Z","message":{"role":"assistant","content":[{"type":"text","text":"A subagent's words"}]}}
+{"type":"assistant","timestamp":"2026-11-10T10:00:07.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_3","name":"Edit","input":{"file_path":"/w/src/cli.rs"}}]}}
+{"type":"something-new","timestamp":"2026-11-10T10:00:07.500Z","whatever":[1,2,3]}
+not json at all
+{"type":"user","timestamp":"2026-11-10T10:00:08.000Z","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}
+{"type":"user","timestamp":"2026-11-10T10:00:09.000Z","message":{"role":"user","content":[{"type":"text","text":"<local-command-stdout>ok</local-command-stdout>"}]}}
+{"type":"user","isCompactSummary":true,"timestamp":"2026-11-10T10:00:10.000Z","message":{"role":"user","content":"This session is being continued"}}
+{"type":"user","timestamp":"2026-11-10T10:00:11.000Z","message":{"role":"user","content":[{"type":"text","text":"Now document it"}]}}
+{"type":"assistant","timestamp":"2026-11-10T10:00:12.000Z","message":{"role":"assistant","content":"not blocks"}}

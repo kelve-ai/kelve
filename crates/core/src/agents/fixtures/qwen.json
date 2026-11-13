@@ -1,0 +1,110 @@
+{
+  "SessionStart": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "SessionStart",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "source": "startup",
+    "model": "qwen3-coder"
+  },
+  "UserPromptSubmit": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "UserPromptSubmit",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "prompt": "Add a --json flag"
+  },
+  "PreToolUse": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "PreToolUse",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "tool_name": "exit_plan_mode",
+    "tool_input": {
+      "plan": "1. Add the flag."
+    },
+    "tool_use_id": "tc1"
+  },
+  "PostToolUse": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "PostToolUse",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "tool_name": "read_file",
+    "tool_input": {
+      "absolute_path": "/work/ledger/src/cli.ts",
+      "path": "/work/ledger/src/cli.ts"
+    },
+    "tool_response": {
+      "llmContent": "export {}"
+    },
+    "tool_use_id": "tc2",
+    "duration_ms": 5
+  },
+  "PostToolUseFailure": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "PostToolUseFailure",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "tool_name": "run_shell_command",
+    "tool_input": {
+      "command": "npm test"
+    },
+    "tool_use_id": "tc3",
+    "error": "Exit code 1",
+    "is_interrupt": false,
+    "duration_ms": 800
+  },
+  "PostToolBatch": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "PostToolBatch",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "tool_calls": []
+  },
+  "SubagentStart": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "SubagentStart",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "agent_id": "sa1",
+    "agent_type": "general-purpose"
+  },
+  "SubagentStop": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "SubagentStop",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "agent_id": "sa1",
+    "agent_type": "general-purpose",
+    "agent_transcript_path": null,
+    "last_assistant_message": "Done.",
+    "stop_hook_active": false
+  },
+  "Stop": {
+    "session_id": "q-5e0a",
+    "transcript_path": "/home/sam/.qwen/projects/-work-ledger/chats/q-5e0a.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "Stop",
+    "timestamp": "2026-11-13T10:00:00.000Z",
+    "permission_mode": "default",
+    "stop_hook_active": false,
+    "last_assistant_message": "Added the flag."
+  }
+}

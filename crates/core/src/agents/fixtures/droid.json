@@ -1,0 +1,76 @@
+{
+  "SessionStart": {
+    "session_id": "d-71c0",
+    "transcript_path": "/home/sam/.factory/projects/work-ledger/d-71c0.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "auto-low",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+  },
+  "UserPromptSubmit": {
+    "session_id": "d-71c0",
+    "transcript_path": "/home/sam/.factory/projects/work-ledger/d-71c0.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "auto-low",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "Add a --json flag",
+    "has_images": false
+  },
+  "PreToolUse": {
+    "session_id": "d-71c0",
+    "transcript_path": "/home/sam/.factory/projects/work-ledger/d-71c0.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "auto-low",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Execute",
+    "tool_input": {
+      "command": "cargo test"
+    }
+  },
+  "PostToolUse": {
+    "session_id": "d-71c0",
+    "transcript_path": "/home/sam/.factory/projects/work-ledger/d-71c0.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "auto-low",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "/work/ledger/src/cli.rs"
+    },
+    "tool_response": {
+      "success": true
+    }
+  },
+  "SubagentStop": {
+    "session_id": "d-71c0",
+    "transcript_path": "/home/sam/.factory/projects/work-ledger/d-71c0.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "auto-low",
+    "hook_event_name": "SubagentStop",
+    "task_name": "explore",
+    "task_result": "Found the routes.",
+    "task_error": null,
+    "stop_hook_active": false
+  },
+  "PreCompact": {
+    "session_id": "d-71c0",
+    "transcript_path": "/home/sam/.factory/projects/work-ledger/d-71c0.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "auto-low",
+    "hook_event_name": "PreCompact",
+    "trigger": "auto",
+    "custom_instructions": "",
+    "message_count": 80,
+    "estimated_tokens": 180000
+  },
+  "Stop": {
+    "session_id": "d-71c0",
+    "transcript_path": "/home/sam/.factory/projects/work-ledger/d-71c0.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "auto-low",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false,
+    "tool_execution_count": 6,
+    "elapsed_time": 42
+  }
+}

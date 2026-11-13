@@ -79,7 +79,7 @@ pub async fn moment(
         return Ok(Json(MomentOut::default()));
     }
     let agent = m.agent.as_deref().unwrap_or_default().trim();
-    let hooked = kelve_core::hook::Agent::parse(agent);
+    let hooked = kelve_core::agents::Agent::parse(agent);
     // The session log, in order; an event kelve only logs is nothing more.
     keep(&app, session, agent, &m).await;
     if m.what == "logged" {

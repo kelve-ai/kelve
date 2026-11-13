@@ -1,0 +1,8 @@
+{"sessionId": "8e2f4a6c", "projectHash": "4f1c", "startTime": "2026-11-13T10:00:00.000Z", "lastUpdated": "2026-11-13T10:00:09.000Z", "kind": "main"}
+{"id": "m1", "timestamp": "2026-11-13T10:00:00.000Z", "type": "user", "content": [{"text": "Add a --json flag"}]}
+{"id": "m2", "timestamp": "2026-11-13T10:00:02.000Z", "type": "gemini", "content": [{"text": "Reading the command first."}], "thoughts": [{"subject": "Finding the command", "description": "It is in cli.ts.", "timestamp": "2026-11-13T10:00:01.000Z"}], "toolCalls": [{"id": "read_file-1", "name": "read_file", "args": {"absolute_path": "/work/ledger/src/cli.ts"}, "result": [{"functionResponse": {"id": "read_file-1", "name": "read_file", "response": {"output": "export {}"}}}], "status": "success", "timestamp": "2026-11-13T10:00:02.500Z", "resultDisplay": ""}, {"id": "run-2", "name": "run_shell_command", "args": {"command": "npm test"}, "status": "error", "timestamp": "2026-11-13T10:00:03.000Z", "resultDisplay": "Error: 1 test failed"}], "tokens": {"input": 900, "output": 40, "cached": 0, "thoughts": 20, "total": 960}, "model": "gemini"}
+{"id": "m3", "timestamp": "2026-11-13T10:00:05.000Z", "type": "info", "content": "Request cancelled."}
+{"id": "m4", "timestamp": "2026-11-13T10:00:06.000Z", "type": "user", "content": "Try again"}
+{"$rewindTo": "m4"}
+{"id": "m5", "timestamp": "2026-11-13T10:00:08.000Z", "type": "user", "content": [{"text": "Now document it"}]}
+{"$set": {"lastUpdated": "2026-11-13T10:00:09.000Z"}}
