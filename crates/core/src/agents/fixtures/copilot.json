@@ -1,0 +1,77 @@
+{
+  "sessionStart": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "source": "new",
+    "initialPrompt": "Add a --json flag"
+  },
+  "userPromptSubmitted": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "prompt": "Add a --json flag"
+  },
+  "preToolUse": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "toolName": "bash",
+    "toolArgs": "{\"command\":\"npm test\"}"
+  },
+  "postToolUse": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "toolName": "view",
+    "toolArgs": "{\"path\":\"src/cli.ts\"}",
+    "toolResult": {
+      "resultType": "success",
+      "textResultForLlm": "export {}"
+    }
+  },
+  "postToolUseFailure": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "toolName": "bash",
+    "toolArgs": "{\"command\":\"npm test\"}",
+    "error": "Tests failed"
+  },
+  "subagentStart": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "agentId": "sa1",
+    "agentType": "custom",
+    "parentAgentId": "main",
+    "transcriptPath": "/home/sam/.copilot/session-state/5f1d/events.jsonl",
+    "agentName": "reviewer",
+    "agentDisplayName": "Reviewer",
+    "agentDescription": "Reviews a change"
+  },
+  "subagentStop": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "agentId": "sa1",
+    "agentName": "reviewer",
+    "response": "Looks right.",
+    "stopReason": "end_turn"
+  },
+  "preCompact": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "transcriptPath": "/home/sam/.copilot/session-state/5f1d/events.jsonl",
+    "trigger": "auto",
+    "customInstructions": ""
+  },
+  "agentStop": {
+    "sessionId": "5f1d3c2a-9b8e-4d7c-a6b5-0e1f2a3b4c5d",
+    "timestamp": 1794057600000,
+    "cwd": "/work/ledger",
+    "transcriptPath": "/home/sam/.copilot/session-state/5f1d/events.jsonl",
+    "stopReason": "end_turn"
+  }
+}

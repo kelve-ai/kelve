@@ -1,0 +1,133 @@
+{
+  "SessionStart": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "SessionStart",
+    "source": "compact",
+    "model": "claude-opus"
+  },
+  "UserPromptSubmit": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "Add a --json flag to the list command"
+  },
+  "PreToolUse": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cargo test",
+      "description": "Run the tests"
+    },
+    "tool_use_id": "toolu_01"
+  },
+  "PostToolUse": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "/work/ledger/src/cli.rs",
+      "old_string": "a",
+      "new_string": "b"
+    },
+    "tool_response": {
+      "filePath": "/work/ledger/src/cli.rs",
+      "structuredPatch": []
+    },
+    "tool_use_id": "toolu_02",
+    "duration_ms": 12
+  },
+  "PostToolUseFailure": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUseFailure",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cargo test"
+    },
+    "tool_use_id": "toolu_03",
+    "error": "Exit code 101\nerror[E0308]: mismatched types",
+    "is_interrupt": false,
+    "duration_ms": 900
+  },
+  "PostToolBatch": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolBatch",
+    "tool_calls": [
+      {
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/work/ledger/src/cli.rs"
+        },
+        "tool_use_id": "toolu_04",
+        "tool_response": "fn main() {}"
+      }
+    ]
+  },
+  "SubagentStart": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "SubagentStart",
+    "agent_id": "a1b2c3",
+    "agent_type": "Explore"
+  },
+  "SubagentStop": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "SubagentStop",
+    "agent_id": "a1b2c3",
+    "agent_type": "Explore",
+    "agent_transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a/subagents/agent-a1b2c3.jsonl",
+    "last_assistant_message": "The routes are in src/routes.rs.",
+    "stop_hook_active": false
+  },
+  "TaskCompleted": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "TaskCompleted",
+    "task_id": "3",
+    "task_subject": "Add the flag"
+  },
+  "PreCompact": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "PreCompact",
+    "trigger": "auto",
+    "custom_instructions": ""
+  },
+  "Stop": {
+    "session_id": "0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90",
+    "transcript_path": "/home/sam/.claude/projects/-work-ledger/0b6c1e7a-5f4e-4c1e-9a7e-3f0c2d1b8a90.jsonl",
+    "cwd": "/work/ledger",
+    "permission_mode": "default",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false,
+    "last_assistant_message": "Added the flag, and its test passes.",
+    "background_tasks": [],
+    "session_crons": []
+  }
+}

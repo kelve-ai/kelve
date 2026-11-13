@@ -1,0 +1,90 @@
+{
+  "SessionStart": {
+    "session_id": "o-2b9d",
+    "transcript_path": "/home/sam/.qoder/projects/work-ledger/o-2b9d.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "SessionStart",
+    "permission_mode": "default",
+    "source": "compact",
+    "model": "auto"
+  },
+  "UserPromptSubmit": {
+    "session_id": "o-2b9d",
+    "transcript_path": "/home/sam/.qoder/projects/work-ledger/o-2b9d.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "UserPromptSubmit",
+    "permission_mode": "default",
+    "prompt": "Add a --json flag"
+  },
+  "PreToolUse": {
+    "session_id": "o-2b9d",
+    "transcript_path": "/home/sam/.qoder/projects/work-ledger/o-2b9d.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "PreToolUse",
+    "permission_mode": "default",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "npm test"
+    },
+    "tool_use_id": "t1"
+  },
+  "PostToolUse": {
+    "session_id": "o-2b9d",
+    "transcript_path": "/home/sam/.qoder/projects/work-ledger/o-2b9d.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "PostToolUse",
+    "permission_mode": "default",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/work/ledger/src/cli.ts"
+    },
+    "tool_response": {
+      "ok": true
+    },
+    "tool_use_id": "t2"
+  },
+  "PostToolUseFailure": {
+    "session_id": "o-2b9d",
+    "transcript_path": "/home/sam/.qoder/projects/work-ledger/o-2b9d.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "PostToolUseFailure",
+    "permission_mode": "default",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "npm test"
+    },
+    "tool_use_id": "t3",
+    "error": "Exit code 1",
+    "error_type": "exit",
+    "is_interrupt": false
+  },
+  "SubagentStart": {
+    "session_id": "o-2b9d",
+    "transcript_path": "/home/sam/.qoder/projects/work-ledger/o-2b9d.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "SubagentStart",
+    "permission_mode": "default",
+    "agent_id": "sa1",
+    "agent_type": "Explore"
+  },
+  "SubagentStop": {
+    "session_id": "o-2b9d",
+    "transcript_path": "/home/sam/.qoder/projects/work-ledger/o-2b9d.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "SubagentStop",
+    "permission_mode": "default",
+    "agent_id": "sa1",
+    "agent_type": "Explore",
+    "agent_transcript_path": null,
+    "last_assistant_message": "Done."
+  },
+  "Stop": {
+    "session_id": "o-2b9d",
+    "transcript_path": "/home/sam/.qoder/projects/work-ledger/o-2b9d.jsonl",
+    "cwd": "/work/ledger",
+    "hook_event_name": "Stop",
+    "permission_mode": "default",
+    "stop_hook_active": false,
+    "last_assistant_message": "Added the flag."
+  }
+}
