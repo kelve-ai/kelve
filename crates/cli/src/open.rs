@@ -55,7 +55,7 @@ pub fn open_browser(url: &str) -> bool {
 /// to the person at this computer, in their browser, never to whoever
 /// asked.
 pub async fn serve(background: bool) -> anyhow::Result<()> {
-    style::head("serve");
+    style::start("serve");
     let mut config = kelve_server::Config::from_env()?;
     if background {
         config.idle = Some(IDLE);

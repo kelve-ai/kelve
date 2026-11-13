@@ -121,11 +121,11 @@ async fn main() -> std::process::ExitCode {
     let logs = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr);
-    // In a terminal, kelve's log takes its look; anywhere else, as it was.
+    // In a terminal, kelve's log takes its look; anywhere else, it's plain.
     if style::styled() {
         logs.event_format(style::Log).init();
     } else {
-        logs.init();
+        logs.with_ansi(false).init();
     }
     // What updating on Windows left behind, once it's no longer running.
     update::tidy();
