@@ -118,6 +118,15 @@ pub async fn keep_run(
     .await?)
 }
 
+/// The tasks with a run that reached its end.
+pub async fn done_tasks(conn: &mut Conn) -> Result<Vec<String>> {
+    Ok(
+        sqlx::query_scalar("select distinct task from runs order by task")
+            .fetch_all(&mut *conn)
+            .await?,
+    )
+}
+
 /// A task's latest run that reached its end.
 pub async fn latest_run(conn: &mut Conn, task: &str) -> Result<Option<Finished>> {
     let row: Option<Row> = sqlx::query_as(

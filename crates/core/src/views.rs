@@ -173,6 +173,8 @@ pub struct LineView {
     #[ts(rename = "trait")]
     pub trait_: String,
     pub sentence: String,
+    /// When the agent hears it: its cue, without "When".
+    pub cue: String,
     /// Their reason, as they gave it: empty when they gave none.
     pub reason: String,
     /// Their own words it came from, as they wrote them.
@@ -193,6 +195,7 @@ impl LineView {
             id: l.id,
             trait_: crate::line::render(l, crate::line::Form::Quarters),
             sentence: l.sentence.clone(),
+            cue: l.parts.when.clone(),
             reason: l.parts.reason.clone(),
             said: l.said.clone(),
             area: l.area.clone(),

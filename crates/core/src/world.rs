@@ -21,6 +21,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
+use ts_rs::TS;
 
 /// The most a run writes: a flow can't run for ever.
 const BUDGET: usize = 240;
@@ -55,7 +56,8 @@ impl Course {
 
 /// Whose step it was: the person's flow's, or Standard's agent's, doing
 /// what it does about something the flow left to it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, rename = "RunBy")]
 #[serde(rename_all = "lowercase")]
 pub enum By {
     You,
@@ -63,7 +65,8 @@ pub enum By {
 }
 
 /// How a happening was met.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, rename = "RunHow")]
 #[serde(rename_all = "lowercase")]
 pub enum How {
     /// The flow's own block ran.
@@ -76,7 +79,8 @@ pub enum How {
 
 /// One thing a run did, as the log writes it: tied to the line of the flow
 /// it came from, and how deep in blocks it was.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[ts(export, rename = "RunEvent")]
 pub struct Event {
     /// The line of the flow, from 1: a step's own line, the block that ran,
     /// or none (Standard's steps, and the reply).
@@ -86,7 +90,8 @@ pub struct Event {
     pub what: What,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[ts(export, rename = "RunWhat")]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum What {
     /// A step, and what came back.
@@ -137,7 +142,8 @@ pub enum What {
 }
 
 /// Where a run stopped, and the block it offers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "RunStop")]
 pub struct Stop {
     /// The happening it stopped on.
     pub happening: String,
@@ -154,7 +160,8 @@ pub struct Stop {
 }
 
 /// How a happening was handled in a run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "RunHandled")]
 #[serde(rename_all = "lowercase")]
 pub enum Handled {
     /// By the flow's block on this line.
@@ -164,7 +171,8 @@ pub enum Handled {
 }
 
 /// How a run ended: which of the task's endings, and its line.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "RunEnded")]
 pub struct Ended {
     pub index: usize,
     pub who: String,
@@ -172,7 +180,8 @@ pub struct Ended {
 }
 
 /// A run: what it did, where it stopped, and how it ended.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[ts(export)]
 pub struct Run {
     pub events: Vec<Event>,
     /// The lines that ran.
@@ -192,7 +201,8 @@ pub struct Run {
 }
 
 /// How a what-if goes for a flow.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
 pub struct WhatIfRun {
     pub id: String,
     pub title: String,
@@ -267,13 +277,13 @@ const CONDS: [(&str, &str, Option<Verb>); 5] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Trigger {
+pub(crate) enum Trigger {
     Say,
     Start,
     Verb(Verb),
 }
 
-fn trigger_of(condition: &str) -> Option<Trigger> {
+pub(crate) fn trigger_of(condition: &str) -> Option<Trigger> {
     let c = norm(condition).to_lowercase();
     TRIGGERS
         .iter()
@@ -504,6 +514,13 @@ pub fn whatifs(task: &Task, text: &str) -> Vec<WhatIfRun> {
 /// How far into a task's lessons a flow has got: how many are done, in
 /// order, by the flow and its last run.
 pub fn lessons_done(task: &Task, flow: &Flow, last: Option<&Run>) -> usize {
+    let ended = last.is_some_and(|r| r.done && r.ending.is_some() && r.stop.is_none());
+    lessons_shown(task, flow, last.map_or(&[], |r| r.met.as_slice()), ended)
+}
+
+/// How far into a task's lessons a flow has got, by the flow and what its
+/// last run showed: the happenings it met, and whether it reached its end.
+pub fn lessons_shown(task: &Task, flow: &Flow, met: &[String], ended: bool) -> usize {
     task.lessons
         .iter()
         .take_while(|l| {
@@ -523,12 +540,8 @@ pub fn lessons_done(task: &Task, flow: &Flow, last: Option<&Run>) -> usize {
                     !x.reason.is_empty()
                         || (!x.note.is_empty() && x.kind != crate::flow::LineKind::Note)
                 });
-            let met = d
-                .met
-                .as_ref()
-                .is_none_or(|m| last.is_some_and(|r| r.met.contains(m)));
-            let end =
-                !d.end || last.is_some_and(|r| r.done && r.ending.is_some() && r.stop.is_none());
+            let met = d.met.as_ref().is_none_or(|m| met.contains(m));
+            let end = !d.end || ended;
             step && block && reason && met && end
         })
         .count()
