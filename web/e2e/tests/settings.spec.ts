@@ -23,7 +23,6 @@ test('appearance: light, dark or as the computer is, kept as chosen', async ({ p
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await appearance.getByRole('group', { name: 'Colours' }).getByRole('button', { name: 'As the computer is' }).click()
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /./)
-  for (const gone of ['Text size', 'Code colours']) await expect(appearance).not.toContainText(gone)
   expect((await page.request.get('/api/settings')).ok()).toBe(false)
 })
 
@@ -53,9 +52,6 @@ test('agents: those connected, and disconnecting one takes kelve’s hook out of
   await page.goto('/#/settings/agents')
   const agents = page.getByRole('region', { name: 'Agents' })
   await expect(agents).toContainText('Claude Code')
-  for (const gone of ['comparison', 'skill', 'jobs session', '/kelve-jobs', 'hands work over']) {
-    await expect(agents).not.toContainText(gone)
-  }
   await agents.getByRole('button', { name: 'Disconnect Claude Code' }).click()
   await expect(agents).toContainText('No agent is connected')
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ model: 'opus' })

@@ -3,7 +3,7 @@
 // model (model.ts). Outside flat, with no character; the log, a session
 // from the session log with its reminders in place, and instead kept once
 // a key is given there; another filled out from the agent's own file; the
-// quarters, its name, "Who is Dot?", a look tried on, put back and kept, and
+// quarters, its name, "Who is Dot?" as it's written in the sandbox, a look tried on, put back and kept, and
 // a line taken out; Outside again, in Dot's own voice.
 
 import { expect, type Page, test } from '@playwright/test'
@@ -22,14 +22,14 @@ async function api(page: Page, method: string, path: string, body?: unknown) {
     [method, path, body] as const,
   )
   expect(status, `${method} ${path}: ${text}`).toBeLessThan(300)
-  return JSON.parse(text)
+  return text ? JSON.parse(text) : undefined
 }
 
 /** Every browser shares one kelve: each test starts with no key, no character and no lines. */
 async function fresh(page: Page) {
   await signInHome(page)
   await api(page, 'POST', '/api/settings/model', { provider: 'anthropic', key: '' })
-  await api(page, 'PUT', '/api/persona/character', { text: '' })
+  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: '' })
   await api(page, 'PUT', '/api/persona/name', { name: 'Dot' })
   await api(page, 'PUT', '/api/persona/look', { look: null, described: '' })
   const p = await api(page, 'GET', '/api/persona')
@@ -52,13 +52,14 @@ test('Outside, with no character: flat, and it says so', async ({ page }) => {
   await page.getByRole('button', { name: 'Skip' }).click()
   await expect(page.locator('.sub1')).toContainText('That is how a standard agent books.')
   await expect(page.locator('.echo.flat')).toContainText('Flat, isn’t it.')
+  // Who Dot is, written in the sandbox: it opens on its areas.
   await page.locator('.echo.flat').getByRole('link', { name: 'Who is Dot?' }).click()
-  await expect(page.getByRole('textbox', { name: 'Who is Dot?' })).toBeVisible()
+  await expect(page).toHaveURL(/#\/sim$/)
 })
 
 test('the log: a session with its reminders in place, and instead kept once there is a key', async ({ page, browserName }) => {
   await fresh(page)
-  await api(page, 'PUT', '/api/persona/character', { text: 'voice: dry, few words' })
+  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: 'voice: dry, few words' })
   const totals = `totals-${browserName}-${Date.now()}`
   play(me(), totals, TOTALS)
   await page.goto('/#/log')
@@ -122,7 +123,7 @@ test('the log: a session with its reminders in place, and instead kept once ther
 test('the quarters: its name, who it is, a look tried on and kept, and a line taken out', async ({ page }) => {
   await signInHome(page)
   await api(page, 'POST', '/api/settings/model', { key: '' })
-  await api(page, 'PUT', '/api/persona/character', { text: '' })
+  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: '' })
   await page.goto('/#/quarters')
   const room = page.getByRole('region', { name: 'Quarters' })
   // Its name, written in place.
@@ -132,12 +133,10 @@ test('the quarters: its name, who it is, a look tried on and kept, and a line ta
   await expect(room.getByRole('button', { name: 'Change how Pip looks' })).toBeVisible()
   expect((await api(page, 'GET', '/api/persona')).name).toBe('Pip')
 
-  // Who is Pip? A prompt a line, in the sandbox's editor, kept as it's written; and the words a session starts with carry it.
-  await room.getByRole('button', { name: 'Who is Pip?' }).click()
-  const file = room.getByRole('textbox', { name: 'Who is Pip?' })
-  await expect(file).toHaveValue(/^# Who is Pip\? Answer any, skip any\.\nvoice: \nhumour: /)
-  await file.fill('voice: dry, few words\nhumour: deadpan')
-  await expect.poll(async () => (await api(page, 'GET', '/api/persona')).character).toContain('humour: deadpan')
+  // Who is Pip? Written in the sandbox's file of it: its voice shows here, and the words a session starts with carry it.
+  await expect(room.getByRole('link', { name: 'Who is Pip?' })).toHaveAttribute('href', '#/sim')
+  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: '# Who is Pip? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan' })
+  await expect(room.locator('.whois')).toContainText('dry, few words; deadpan')
   await room.getByRole('button', { name: 'The words kelve gives your agent' }).click()
   await expect(room.locator('.told pre')).toContainText('humour: deadpan')
 
@@ -178,7 +177,7 @@ test('the quarters: its name, who it is, a look tried on and kept, and a line ta
 test('Outside, with a character: in its own voice, once there is a key', async ({ page }) => {
   await signInHome(page)
   await api(page, 'POST', '/api/settings/model', { key: '' })
-  await api(page, 'PUT', '/api/persona/character', { text: 'voice: dry, few words\na thing it always says: Right then.' })
+  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: 'voice: dry, few words\na thing it always says: Right then.' })
   await page.goto('/#/port/the-same-table')
   await expect(page.getByText('Dot in its own voice needs your Anthropic key.')).toBeVisible()
   await page.getByRole('textbox', { name: 'Your Anthropic API key' }).fill(KEY)
@@ -192,5 +191,5 @@ test('Outside, with a character: in its own voice, once there is a key', async (
   await page.getByRole('link', { name: /Outside/ }).last().click()
   await expect(page).toHaveURL(/#\/port$/)
   await api(page, 'POST', '/api/settings/model', { key: '' })
-  await api(page, 'PUT', '/api/persona/character', { text: '' })
+  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: '' })
 })
