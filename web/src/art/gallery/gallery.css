@@ -1,0 +1,37 @@
+/* The art's gallery: a quiet page, each scene standing on it with its name and a line. */
+.ag { max-width: 1440px; margin: 0 auto; padding: 32px 24px 96px; color: var(--ink); background: var(--page); min-height: 100vh; box-sizing: border-box; }
+.ag-head h1 { font-size: 28px; line-height: 36px; font-weight: 500; margin: 0 0 8px; }
+.ag-head p { margin: 0 0 8px; color: var(--quiet); }
+.ag-ways a, .ag-toc a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; margin-right: 14px; }
+.ag-toc { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 12px 0 8px; }
+.ag-scene { margin: 40px 0 0; }
+.ag-scene h2 { font-size: 19px; line-height: 28px; font-weight: 500; margin: 0; }
+.ag-scene > p { margin: 2px 0 16px; color: var(--quiet); max-width: 760px; }
+.ag-stage { position: relative; }
+.ag-card { position: relative; display: inline-block; margin: 0 16px 24px 0; }
+.ag-card::before { content: ''; position: absolute; left: 14%; right: 6%; bottom: -5%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, var(--art-ground), transparent); z-index: 0; }
+.ag-card canvas { position: relative; }
+.ag-grid2 { display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 16px; }
+.ag-hold { display: inline-block; }
+.ag-verbs { display: grid; grid-template-columns: 72px repeat(4, max-content); gap: 10px 16px; align-items: center; }
+.ag-verbs b { font-weight: 500; font-size: 15px; color: var(--quiet); }
+
+/* the stand-in for kelve's screens, for move A */
+.ag-shell { position: relative; max-width: 1440px; margin: 0 auto; overflow-x: clip; min-height: 640px; }
+/* a file's frame is as wide as the window: wider than the list's page, as n-ship's is */
+.ag-shell[data-mode='file'] { max-width: none; margin: 0 -24px; }
+.ag-box { margin: 6px 0 0; }
+.ag-places { position: absolute; z-index: 3; left: 0; right: 0; display: flex; justify-content: center; gap: 0 64px; padding-top: 18px; will-change: opacity; }
+.ag-places a { font-weight: 500; font-size: 17px; color: var(--ink); text-decoration: none; }
+.ag-shell:not([data-mode='home']) .ag-places { pointer-events: none; }
+.ag-shell[data-mode='home'] .art-pic { pointer-events: none; }
+.ag-shell[data-mode='list'] .art-room { cursor: zoom-out; }
+.ag-page { padding-left: var(--side, 0px); padding-top: 12px; min-height: 320px; will-change: opacity; }
+.ag-page h1 { font-size: 24px; font-weight: 500; margin: 0 0 8px; }
+.ag-page button { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.ag-shell[data-mode='file'] .ag-page { padding-left: 0; }
+.ag-frame { display: grid; grid-template-columns: 1fr 560px; min-height: 420px; border-top: 1px solid var(--rule, #e7e2d9); }
+.ag-file { padding: 16px 24px; font-family: var(--mono, monospace); font-size: 14px; line-height: 24px; color: var(--quiet); }
+.ag-file p { margin: 0; }
+.ag-side { border-left: 1px solid var(--rule, #e7e2d9); padding: 0 12px; }
+.ag-side > p { color: var(--quiet); margin: 0; }

@@ -1,6 +1,7 @@
 // The app: the top of every page, and the screen for the address.
 //   #/, and the rest   kelve's screens (routes.ts); any other address goes home
 //   #/example          the app's own example, answered with no server
+//   #/example/art      the art's gallery: every scene, moving and stopped
 //   #/states           every state of every screen, in development only
 
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -13,6 +14,7 @@ import { useLoad } from './useLoad'
 import { Loading } from './Loader'
 
 const Example = lazy(() => import('./screens/Example').then((m) => ({ default: m.Example })))
+const ArtGallery = lazy(() => import('./art/gallery/Gallery').then((m) => ({ default: m.ArtGallery })))
 const States = lazy(() => import('./screens/States').then((m) => ({ default: m.States })))
 
 function useRoute() {
@@ -34,6 +36,7 @@ function useSignedOut() {
 
 export function App() {
   // The example answers itself: it needs no kelve, and no signing in.
+  if (location.hash.startsWith('#/example/art')) return <Suspense fallback={<Loading />}><ArtGallery /></Suspense>
   if (location.hash.startsWith('#/example')) return <Suspense fallback={<Loading />}><Example /></Suspense>
   if (import.meta.env.DEV && location.hash.startsWith('#/states')) return <Suspense fallback={<Loading />}><States /></Suspense>
   return <Kelve />
