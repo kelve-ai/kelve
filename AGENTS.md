@@ -20,6 +20,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all --all-features
 cd web && bun install && bun run typecheck && bun run build
 cargo build -p kelve
+bun test ./dev/eval/test                          # the tools that prove the loop, on stand-ins (docs/proving.md)
 cd web && bun run e2e                             # kelve in a browser, as people use it
 cd web && bun run looks                           # how every screen looks, in Playwright's Linux image (Docker)
 cd web && bun run timing                          # move A's frames, timed by themselves, after a change to a move
