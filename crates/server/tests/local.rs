@@ -149,9 +149,7 @@ async fn a_browser_signs_in_once_and_the_secret_only_asks_for_links() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     k.sign_in().await;
     let me = k.json("GET", "/api/me", None).await;
-    assert_eq!(me["agent"], json!(null));
-    assert_eq!(me["agents"], json!([]));
-    assert!(me["found"].is_array(), "the agents installed here");
+    assert_eq!(me["toured"], json!(false));
     k.app.stop();
 }
 
@@ -187,22 +185,13 @@ async fn answers_are_gzipped_for_a_browser_that_takes_them() {
 async fn deleting_everything_empties_the_store_and_keeps_the_browser_in() {
     let mut k = Kelve::new().await;
     k.sign_in().await;
-    let (status, _, _) = k
-        .call(
-            "POST",
-            "/api/agent/hello",
-            Some(json!({ "agent": "codex", "model": "gpt-6" })),
-            true,
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        k.json("GET", "/api/me", None).await["agent"]["name"],
-        "codex"
-    );
+    let (status, _, _) = k.call("POST", "/api/toured", None, false).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(k.json("GET", "/api/me", None).await["toured"], json!(true));
     let (status, _, _) = k.call("DELETE", "/api/everything", None, false).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    assert_eq!(k.json("GET", "/api/me", None).await["agent"], json!(null));
+    // Still signed in on this browser, with nothing kept: the tour again.
+    assert_eq!(k.json("GET", "/api/me", None).await["toured"], json!(false));
     k.app.stop();
 }
 

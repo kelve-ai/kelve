@@ -10,24 +10,8 @@ use crate::auth::{Me, Who};
 use crate::error::ApiResult;
 use crate::state::Shared;
 
-/// How long ago an agent may have last asked kelve for something to be
-/// among those settings show.
-const LATELY_MS: i64 = 30 * 24 * 60 * 60 * 1000;
-
 pub async fn me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<MeView>> {
-    let mut conn = app.db.acquire().await?;
-    let seen = |a: kelve_store::agents::Agent| kelve_core::views::AgentSeen {
-        name: a.name,
-        model: a.model,
-        plan: a.plan,
-        last_seen_at: kelve_core::Timestamp(kelve_store::at(a.last_seen_at)),
-    };
-    let agent = kelve_store::agents::latest(&mut conn).await?;
-    let agents = kelve_store::agents::since(&mut conn, kelve_store::now() - LATELY_MS).await?;
     Ok(Json(MeView {
-        agent: agent.map(seen),
-        agents: agents.into_iter().map(seen).collect(),
-        found: found_agents(),
         toured: app.settings().toured,
         account: crate::api::account::now(&app),
     }))
@@ -49,34 +33,6 @@ pub async fn toured(State(app): State<Shared>, _me: Me) -> ApiResult<StatusCode>
 pub async fn here(State(app): State<Shared>, _me: Me) -> StatusCode {
     app.here();
     StatusCode::NO_CONTENT
-}
-
-/// The coding agents installed here: each command kelve knows, found on
-/// the PATH. Nothing is run.
-fn found_agents() -> Vec<kelve_core::views::AgentKind> {
-    use kelve_core::views::AgentKind;
-    let Some(path) = std::env::var_os("PATH") else {
-        return Vec::new();
-    };
-    let dirs: Vec<std::path::PathBuf> = std::env::split_paths(&path).collect();
-    let on_path = |name: &str| {
-        dirs.iter().any(|d| {
-            let f = d.join(name);
-            f.is_file()
-                || d.join(format!("{name}.exe")).is_file()
-                || d.join(format!("{name}.cmd")).is_file()
-        })
-    };
-    [
-        (AgentKind::ClaudeCode, "claude"),
-        (AgentKind::Codex, "codex"),
-        (AgentKind::Cursor, "cursor-agent"),
-        (AgentKind::Gemini, "gemini"),
-    ]
-    .into_iter()
-    .filter(|(_, command)| on_path(command))
-    .map(|(kind, _)| kind)
-    .collect()
 }
 
 /// Stops kelve, as `kelve stop` asks: requests in flight finish first.

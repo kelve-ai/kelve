@@ -1,7 +1,5 @@
 // The shapes the server sends and takes, generated from its Rust types.
 
-export type { AgentKind } from './gen/AgentKind'
-export type { AgentSeen } from './gen/AgentSeen'
 export type { AgentSettings } from './gen/AgentSettings'
 export type { AgentSettingsIn } from './gen/AgentSettingsIn'
 export type { Account } from './gen/Account'

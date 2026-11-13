@@ -14,14 +14,6 @@ use ts_rs::TS;
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Me {
-    /// The agent that last did kelve's work, if one has: kelve shows
-    /// getting started until one connects.
-    pub agent: Option<AgentSeen>,
-    /// Every agent that asked kelve for something in the last 30 days, the
-    /// latest first.
-    pub agents: Vec<AgentSeen>,
-    /// The coding agents installed here, found by their commands.
-    pub found: Vec<AgentKind>,
     /// The tour was played or skipped: kelve opens at home, not arriving.
     pub toured: bool,
     pub account: Account,
@@ -60,20 +52,6 @@ pub struct NewerKelve {
     pub line: String,
 }
 
-/// A coding agent the person uses with kelve.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub enum AgentKind {
-    #[default]
-    ClaudeCode,
-    Codex,
-    Cursor,
-    Gemini,
-    /// Any other agent that speaks MCP.
-    Other,
-}
-
 // ---------------------------------------------------------------- events
 
 /// Something changed: fetch it again.
@@ -91,18 +69,6 @@ pub enum ServerEvent {
     },
     /// The persona changed: lines learnt, its look, its character.
     Persona,
-}
-
-/// The agent that last did kelve's work, as settings show it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct AgentSeen {
-    /// As it names itself: `claude-code`.
-    pub name: String,
-    pub model: Option<String>,
-    pub plan: Option<String>,
-    pub last_seen_at: crate::Timestamp,
 }
 
 /// A report of something that went wrong, kept for the person and sent
