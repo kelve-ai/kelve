@@ -10,11 +10,13 @@
     "size": "bun size.ts",
     "e2e": "playwright test",
     "notices": "bun notices.ts",
-    "looks": "docker run --rm --ipc=host -v \"$PWD/..\":/work -w /work/web -e CI mcr.microsoft.com/playwright:v1.64.1-noble node node_modules/@playwright/test/cli.js test -c playwright.looks.config.ts"
+    "looks": "docker run --rm --ipc=host -v \"$PWD/..\":/work -w /work/web -e CI mcr.microsoft.com/playwright:v1.64.1-noble node node_modules/@playwright/test/cli.js test -c playwright.looks.config.ts",
+    "timing": "playwright test -c playwright.timing.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",
+    "@fontsource-variable/newsreader": "5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

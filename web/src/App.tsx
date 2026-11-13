@@ -1,15 +1,16 @@
-// The app: the top of every page, and the screen for the address.
-//   #/, and the rest   kelve's screens (routes.ts); any other address goes home
+// The app: kelve's screens on the ship, for the address.
+//   #/, and the rest   kelve's screens (routes.ts); any other address goes home,
+//                      or to arriving until the tour has been played or skipped
 //   #/example          the app's own example, answered with no server
 //   #/example/art      the art's gallery: every scene, moving and stopped
 //   #/states           every state of every screen, in development only
 
+import { landing, routeOf } from './routes'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Me } from './api/types'
 import { isSignedOut, listen, onSignedOut } from './api/client'
 import { SignedOut } from './screens/SignedOut'
-import { Screen } from './screens/Screen'
-import { routeOf } from './routes'
+import { Ship } from './ship/Ship'
 import { useLoad } from './useLoad'
 import { Loading } from './Loader'
 
@@ -50,16 +51,19 @@ function Kelve() {
   const known = !!me.data
   useEffect(() => (known ? listen() : undefined), [known])
   if (out) return <SignedOut />
-  return <Shell />
+  if (!me.data) return <Loading error={me.error} />
+  return <Shell me={me.data} />
 }
 
-function Shell() {
+function Shell({ me }: { me: Me }) {
   const parts = useRoute()
   const route = routeOf(parts)
+  const to = landing(route, me)
   // An address kelve doesn't have, an older kelve's among them, goes home.
+  const moved = !route || to !== route
   useEffect(() => {
-    if (!route) location.replace('#/')
-  }, [route])
-  if (route) return <Screen route={route} />
-  return <Loading />
+    if (moved) location.replace(to.screen === 'arrive' ? '#/arrive' : '#/')
+  }, [moved, to.screen])
+  if (moved) return <Loading />
+  return <Ship route={to} me={me} />
 }

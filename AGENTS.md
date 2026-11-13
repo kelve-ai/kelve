@@ -22,6 +22,7 @@ cd web && bun install && bun run typecheck && bun run build
 cargo build -p kelve
 cd web && bun run e2e                             # kelve in a browser, as people use it
 cd web && bun run looks                           # how every screen looks, in Playwright's Linux image (Docker)
+cd web && bun run timing                          # move A's frames, timed by themselves, after a change to a move
 ```
 
 - Warnings fail CI. Fix them; don't `allow` them unless the code is right and the lint is wrong, with a comment saying why.

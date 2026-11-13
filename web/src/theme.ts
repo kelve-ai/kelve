@@ -15,13 +15,6 @@ export function getTheme(): Theme {
   }
 }
 
-/** What the page shows now: your choice, or your system's. */
-export function shownTheme(): 'light' | 'dark' {
-  const t = getTheme()
-  if (t !== 'system') return t
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
 export function setTheme(t: Theme) {
   try {
     if (t === 'system') localStorage.removeItem(KEY)

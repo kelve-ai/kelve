@@ -3,7 +3,7 @@
 
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
-import { me, signIn } from '../world'
+import { me, signIn, signInHome } from '../world'
 
 async function scan(page: Page) {
   const found = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
@@ -13,12 +13,12 @@ async function scan(page: Page) {
 
 test('kelve’s screens, and every control they’re built from', async ({ page }) => {
   await me().hello()
-  await signIn(page)
+  await signInHome(page)
   // Still, so nothing is read half way through coming in.
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const path of ['', 'settings/model', 'settings/agent', 'settings/appearance', 'settings/privacy', 'settings/about']) {
+  for (const path of ['', 'arrive', 'tour', 'quarters', 'settings/account', 'settings/model', 'settings/agents', 'settings/appearance', 'settings/about']) {
     await page.goto(`/#/${path}`)
-    await expect(page.locator('main h1, main h2').first()).toBeVisible()
+    await expect(page.locator('main h1, main .ship-places, main .say, main .tl.on').filter({ visible: true }).first()).toBeVisible()
     await scan(page)
   }
   for (const theme of ['light', 'dark']) {
@@ -35,9 +35,9 @@ test('home and settings in the example, light and dark', async ({ page }) => {
   await signIn(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const theme of ['light', 'dark']) {
-    for (const path of ['home', 'settings/model?as=no-key', 'settings/about?as=update']) {
+    for (const path of ['home', 'home?as=opening', 'arrive', 'quarters', 'settings/account?as=signed-in', 'settings/model?as=no-key', 'settings/about?as=update']) {
       await page.goto(`/?${theme}#/example/${path}${path.includes('?') ? '&' : '?'}theme=${theme}`)
-      await expect(page.locator('main h1, main h2, main p').first()).toBeVisible()
+      await expect(page.locator('main h1, main .ship-places, main p').filter({ visible: true }).first()).toBeVisible()
       await scan(page)
     }
   }

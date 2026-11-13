@@ -1,24 +1,40 @@
-// What the top of every page has (Header.tsx): light or dark, and a line
-// while kelve isn't answering.
+// What the top of every page has (Header.tsx) under it: a line while kelve
+// isn't answering, and one once it has stopped, with `kelve` to copy.
 
 import { useEffect, useState } from 'react'
-import { onTheme, setTheme, shownTheme } from './theme'
+import { isStopped, onStopped } from './api/client'
 import { useUnanswered } from './useLoad'
 
-/** One line under the top of the page while kelve isn't answering, over what the page already shows. */
-export function Unanswered() {
-  const line = useUnanswered()
-  return line ? <p className="unanswered" role="status">{line}</p> : null
-}
-
-/** Light or dark, one click away at the top of every page: a quiet word, the theme it switches to. */
-export function ThemeSwitch() {
-  const [shown, setShown] = useState(shownTheme)
-  useEffect(() => onTheme(() => setShown(shownTheme())), [])
-  const next = shown === 'dark' ? 'light' : 'dark'
+/** `kelve`, to copy: it says Copied for a moment. */
+function CopyKelve() {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = window.setTimeout(() => setCopied(false), 1600)
+    return () => window.clearTimeout(t)
+  }, [copied])
   return (
-    <button type="button" className="theme-switch" onClick={() => setTheme(next)} aria-label={`Switch to the ${next} theme`} title={`Switch to the ${next} theme`}>
-      {next === 'dark' ? 'Dark' : 'Light'}
+    <button type="button" className="copyw" title="Copy" onClick={() => void navigator.clipboard?.writeText('kelve').then(() => setCopied(true), () => {})}>
+      {copied ? 'Copied' : 'kelve'}
     </button>
   )
+}
+
+/**
+ * One line under the top of the page, over what the page already shows:
+ * once kelve has stopped, how to open it again; while it isn't answering,
+ * that it isn't. None while everything answers.
+ */
+export function Unanswered() {
+  const line = useUnanswered()
+  const [stopped, setStopped] = useState(isStopped)
+  useEffect(() => onStopped(() => setStopped(isStopped())), [])
+  if (stopped) {
+    return (
+      <p className="unanswered" role="status">
+        kelve has stopped. Run <CopyKelve /> to open it again.
+      </p>
+    )
+  }
+  return line ? <p className="unanswered" role="status">{line}</p> : null
 }

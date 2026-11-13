@@ -1,4 +1,5 @@
-//! Whether kelve can do anything yet, stopping it, and deleting everything.
+//! Whether kelve can do anything yet, the tour, a tab saying it's there,
+//! stopping kelve, and deleting everything.
 
 use axum::Json;
 use axum::extract::State;
@@ -27,7 +28,27 @@ pub async fn me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<MeView>> {
         agent: agent.map(seen),
         agents: agents.into_iter().map(seen).collect(),
         found: found_agents(),
+        toured: app.settings().toured,
+        account: crate::api::account::now(&app),
     }))
+}
+
+/// The tour was played or skipped: kelve opens at home from now on.
+pub async fn toured(State(app): State<Shared>, _me: Me) -> ApiResult<StatusCode> {
+    app.update_settings(|s| {
+        s.toured = true;
+        Ok(())
+    })
+    .await?;
+    app.publish(ServerEvent::Settings);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A tab out of sight, which lets its stream go, saying it's still open,
+/// so kelve doesn't stop under it (`App::idle_for`).
+pub async fn here(State(app): State<Shared>, _me: Me) -> StatusCode {
+    app.here();
+    StatusCode::NO_CONTENT
 }
 
 /// The coding agents installed here: each command kelve knows, found on

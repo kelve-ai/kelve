@@ -21,6 +21,20 @@ pub struct Me {
     pub agents: Vec<AgentSeen>,
     /// The coding agents installed here, found by their commands.
     pub found: Vec<AgentKind>,
+    /// The tour was played or skipped: kelve opens at home, not arriving.
+    pub toured: bool,
+    pub account: Account,
+}
+
+/// The person's kelve account: signed in, or signing in while their
+/// browser has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Account {
+    pub signed_in: bool,
+    /// Signing in: their browser has it for a moment.
+    pub opening: bool,
 }
 
 /// Which kelve this is, and the newest out, when that's newer: what

@@ -457,12 +457,14 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
     // kelve's settings say so too.
     hook_changed().await;
 
-    // kelve opens at home.
-    let opened = open_now().await;
+    // kelve opens: on arriving, the first time.
+    let opened = crate::open::opened(crate::open::Opens::Home)
+        .await
+        .unwrap_or(false);
     let shown = if opened {
         "It’s open in your browser"
     } else {
-        "Run `kelve open` to see it"
+        "Run `kelve` to see it"
     };
     style::line(&format!("kelve is set up. {shown}."));
     if fresh {
@@ -589,18 +591,6 @@ pub async fn undo() -> anyhow::Result<()> {
         style::line("kelve wasn't in any agent's settings.");
     }
     Ok(())
-}
-
-/// Starts kelve and opens it in the browser. Whether it opened: setup is
-/// done either way.
-async fn open_now() -> bool {
-    let opened = async {
-        crate::open::started().await?;
-        let kelve = crate::client::Kelve::new(std::time::Duration::from_secs(30))?;
-        let answer = kelve.send(kelve.post("/api/signin-link")).await?;
-        anyhow::Ok(answer["opened"].as_bool().unwrap_or(false))
-    };
-    opened.await.unwrap_or(false)
 }
 
 #[cfg(test)]

@@ -22,6 +22,15 @@ pub struct NewEvent<'a> {
     pub subagent: Option<&'a str>,
 }
 
+/// The session the newest event was in, if any.
+pub async fn newest(conn: &mut Conn) -> Result<Option<String>> {
+    Ok(
+        sqlx::query_scalar("select session from session_events order by at desc, seq desc limit 1")
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
+}
+
 /// Logs an event in a session, now, after the ones before it: its place.
 pub async fn log(conn: &mut Conn, session: &str, agent: &str, e: &NewEvent<'_>) -> Result<i64> {
     log_at(conn, session, agent, e, now()).await

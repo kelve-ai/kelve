@@ -110,6 +110,9 @@ pub async fn serve(
         .await
         .map_err(|e| ServeError::Start(e.message))?;
     app.hand_off(&link);
+    if let Some(idle) = app.config.idle {
+        stop_when_idle(&app, idle);
+    }
     tracing::info!(url = %app.config.url, %bind, "kelve is running");
     let stopping = app.clone();
     let server = axum::serve(listener, router(app.clone()))
@@ -144,6 +147,29 @@ pub async fn serve(
         _ = tokio::signal::ctrl_c() => {},
     }
     Ok(())
+}
+
+/// Stops kelve once no tab has been open on it for `idle`: nothing needs
+/// it then, since the hook works without it (`App::idle_for`).
+pub fn stop_when_idle(app: &Shared, idle: Duration) {
+    let app = app.clone();
+    tokio::spawn(async move {
+        let every = (idle / 8).min(Duration::from_secs(30));
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(every) => {},
+                () = app.stopped() => return,
+            }
+            if app.idle_for().is_some_and(|for_| for_ >= idle) {
+                tracing::info!(
+                    minutes = idle.as_secs() / 60,
+                    "stopping: no tab has been open on kelve for a while"
+                );
+                app.stop();
+                return;
+            }
+        }
+    });
 }
 
 /// How long requests in flight get to finish once kelve is told to stop.
