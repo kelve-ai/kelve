@@ -1,0 +1,33 @@
+/* kelve's art on the page: the card and a room, standing on the page itself.
+
+   Two layers share a box, the card and whichever room is open. Going to a
+   room both are moved together on one clock, with transforms and opacity
+   only (move.ts): nothing is laid out again and no canvas is resized. The
+   room is one clipped rectangle (.art-room) scaled to the rectangle wanted,
+   with what is in it (.art-room-in) scaled back so the picture keeps its
+   shape. Canvases are drawn a canvas pixel to a pixel of the art and scaled
+   up here, crisply. */
+
+:root { --art-ground: rgba(40, 30, 60, 0.2); --art-frame: #6b6693; --art-frame2: #8a84b4; --art-print: #ffffff; --art-print2: #d9d3c6; }
+:root[data-theme='dark'] { --art-ground: rgba(0, 0, 0, 0.6); --art-print: #ece8df; --art-print2: #ece8df; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --art-ground: rgba(0, 0, 0, 0.6); --art-print: #ece8df; --art-print2: #ece8df; } }
+
+.art-box { position: relative; }
+.art-layer { position: absolute; left: 0; top: 0; will-change: transform, opacity; transform-origin: 0 0; }
+.art-layer canvas, canvas.art-px { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+.art-card canvas { width: 100%; height: 100%; }
+/* the card, grounded: a soft shadow under its contacts, quiet on cream and on black */
+.art-card::before { content: ''; position: absolute; left: 14%; right: 6%; bottom: -5%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, var(--art-ground), transparent); z-index: -1; }
+.art-pic { transform-origin: 50% 50%; opacity: 0; visibility: hidden; }
+/* a room: its own walls, floor and ceiling, cut as the card's are, and nothing round; a frame the colour of the card's plates, lighter along the top */
+.art-room { position: relative; width: 100%; height: 100%; overflow: hidden; background: #131127; --edge: var(--art-frame); will-change: transform; transform-origin: 50% 50%; box-shadow: 0 0 0 calc(var(--z, 5) * 1px) var(--art-frame), 0 calc(var(--z, 5) * -1px) 0 calc(var(--z, 5) * 1px) var(--art-frame2), 0 calc(var(--z, 5) * 3px) calc(var(--z, 5) * 5px) calc(var(--z, 5) * -1px) var(--art-ground); }
+.art-room-in { position: absolute; inset: 0; will-change: transform; transform-origin: 50% 50%; }
+.art-room canvas { position: absolute; left: 0; top: 0; }
+/* a place out in the real world is not a room of the ship: it has no plates round it, only a white edge, like a print */
+.art-room.real { background: #b7c9b3; --edge: var(--art-print); box-shadow: 0 0 0 calc(var(--z, 5) * 1px) var(--art-print), 0 0 0 calc(var(--z, 5) * 1px + 1px) var(--art-print2), 0 calc(var(--z, 5) * 3px) calc(var(--z, 5) * 5px) calc(var(--z, 5) * -1px) var(--art-ground); }
+/* an episode is the scene straight on the page */
+.art-room.film { box-shadow: none; background: #232b52; }
+/* when a room acts on what was just said, its edge says so, in the character's colour */
+.art-room.ans { animation: art-ans 0.9s ease-out; }
+@keyframes art-ans { 0% { box-shadow: 0 0 0 calc(var(--z, 5) * 1px) var(--me, #c8452c), 0 0 0 calc(var(--z, 5) * 2px) var(--me, #c8452c); } 100% { box-shadow: 0 0 0 calc(var(--z, 5) * 1px) var(--edge), 0 0 0 calc(var(--z, 5) * 1px) var(--edge); } }
+@media (prefers-reduced-motion: reduce) { .art-room.ans { animation: none; } }
