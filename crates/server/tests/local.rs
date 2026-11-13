@@ -219,7 +219,7 @@ async fn the_agents_connected_are_listed_and_one_disconnected_keeps_the_rest_of_
     let one = k.json("GET", "/api/settings/agent", None).await;
     assert_eq!(
         one,
-        json!({ "connected": [{ "agent": "claude", "name": "Claude Code" }] })
+        json!({ "connected": [{ "agent": "claude", "name": "Claude Code", "on": true }] })
     );
     // Disconnected: kelve's hook comes out, and nothing else.
     let after = k
@@ -319,6 +319,40 @@ async fn kelve_stops_once_no_tab_has_been_open_for_a_while_and_not_before() {
     assert!(!k.app.is_stopping(), "a tab out of sight said it's there");
     tokio::time::sleep(idle * 2).await;
     assert!(k.app.is_stopping(), "no tab for a while: it stopped");
+}
+
+#[tokio::test]
+async fn while_a_tab_is_open_what_the_hook_keeps_reaches_the_page() {
+    let mut k = Kelve::new().await;
+    k.sign_in().await;
+    kelve_server::sessions::watch(&k.app);
+    let _tab = open_stream(&k).await;
+    let mut heard = k.app.events.subscribe();
+    // It sees where the log is first.
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    // kelve's hook keeps an event on a connection of its own, as `kelve
+    // moment` does, with no server.
+    let hook = kelve_store::open_for_agent(&k.app.config.store)
+        .await
+        .unwrap();
+    let mut conn = hook.acquire().await.unwrap();
+    let event = kelve_store::session_log::NewEvent {
+        kind: "prompt",
+        ..Default::default()
+    };
+    kelve_store::session_log::log(&mut conn, "s1", "claude", &event)
+        .await
+        .unwrap();
+    let told = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if heard.recv().await.unwrap() == kelve_core::views::ServerEvent::Log {
+                return;
+            }
+        }
+    })
+    .await;
+    assert!(told.is_ok(), "the page heard the log changed");
+    k.app.stop();
 }
 
 #[tokio::test]

@@ -1,14 +1,13 @@
-// The sandbox's editor (editor/), outside a task: "Who is Dot?" in the
-// quarters, a prompt a line, and what the agent should have done instead,
-// in the log, one line of a flow. Coloured as a flow is, with the same
-// offers after a pause.
+// The sandbox's editor (editor/), outside a task: what the agent should
+// have done instead, under a line of a session in the log, one line of a
+// flow. Coloured as a flow is, with the same offers after a pause.
 
 import { useEffect, useRef } from 'react'
 import { Editor } from '../editor/editor'
 import { lex, type Names } from '../editor/lex'
 import '../editor/editor.css'
 
-export function FlowField({ value, label, rows, names, change, enter, suggest, focus }: {
+export function FlowField({ value, label, rows, names, change, enter, suggest }: {
   value: string
   label: string
   rows: number
@@ -17,7 +16,6 @@ export function FlowField({ value, label, rows, names, change, enter, suggest, f
   /** One line: return gives it. */
   enter?: (text: string) => void
   suggest?: (text: string, n: number, before: string) => Promise<string>
-  focus?: boolean
 }) {
   const host = useRef<HTMLDivElement>(null)
   const ed = useRef<Editor | null>(null)
@@ -35,7 +33,6 @@ export function FlowField({ value, label, rows, names, change, enter, suggest, f
       ...(enter ? { enter: () => latest.current.enter?.(e.value) } : {}),
     })
     ed.current = e
-    if (focus) e.focus('end')
     return () => {
       e.dispose()
       ed.current = null

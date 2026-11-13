@@ -176,6 +176,41 @@ pub async fn applies(
     Ok(())
 }
 
+/// Keeps that what the person said instead, under line `seq` of a
+/// session, made this line or was found to say the same as it.
+pub async fn instead(conn: &mut Conn, session: &str, seq: i64, id: i64) -> Result<()> {
+    sqlx::query(
+        "insert into instead (session, seq, line, at) values (?, ?, ?, ?)
+         on conflict do nothing",
+    )
+    .bind(session)
+    .bind(seq)
+    .bind(id)
+    .bind(now())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The active lines what the person said instead under a session's lines
+/// made, or said again, by the session's line, in the order they were said.
+pub async fn instead_in(conn: &mut Conn, session: &str) -> Result<Vec<(i64, Line)>> {
+    let rows: Vec<(i64, i64)> = sqlx::query_as(
+        "select i.seq, i.line from instead i join lines l on l.id = i.line
+          where i.session = ? and l.state = 'active' order by i.at, i.line",
+    )
+    .bind(session)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for (seq, id) in rows {
+        if let Some(l) = one(conn, id).await? {
+            out.push((seq, l));
+        }
+    }
+    Ok(out)
+}
+
 /// One line.
 pub async fn one(conn: &mut Conn, id: i64) -> Result<Option<Line>> {
     let row: Option<Row> =

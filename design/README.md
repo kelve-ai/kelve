@@ -12,10 +12,6 @@ light and dark, by the system or `data-theme` on `<html>`; type; buttons,
 wells, segmented controls and fields; the squares for better, the same and
 worse; the site's header and footer; and how characters move.
 
-The characters' moves are `kelve_core::character::CSS`, copied here as they
-are. kelve-core's tests check the copy, so change them there first, then
-here.
-
 It loads no fonts. Each page loads Geist, Geist Mono and Pixelify Sans its
 own way, and the system's fonts stand in until they come.
 

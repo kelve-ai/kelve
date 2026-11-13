@@ -7,27 +7,27 @@
 
 <h3 align="center">Make your coding agent work the way you do.</h3>
 
-<p align="center">kelve 0.2.0 is being built: small tasks where you show how you'd work, and your agent given the difference as it works.<br>It runs on your computer, with the agent you already use.</p>
+<p align="center">Show it how you'd work through small tasks. kelve gives your agent the difference, at the moments it applies,<br>whichever coding agent you use.</p>
 
 <p align="center">
-  <a href="https://kelve.ai">kelve.ai</a> ·
+  <a href="https://kelve.ai">kelve.ai</a> &nbsp;
   <a href="https://kelve.ai/docs/">Docs</a>
 </p>
 
-## What it will be
+## What it is
 
-- **The sandbox.** Small tasks, in areas. You write how your agent works through each one as a flow of plain steps, and see what happens.
-- **The persona.** Where your flow differs from Standard's on the same task, kelve keeps a line: when this happens, do that, rather than the other.
-- **The pipeline.** kelve gives those lines to your real agent, whichever coding agent it is, at the moments they apply, and shows you its sessions with each reminder in place.
+- **The sandbox.** Small tasks, in areas. For each, you write how your agent works through it as a flow of plain steps, `read`, `ask`, `edit`, `run`, `say`, with blocks for when things go wrong, and run it to see what happens. When something happens your flow has nothing for, kelve offers what a standard agent would do: keep it, or write your own. ([Flows](docs/flows.md).)
+- **Your persona.** Where your flow differs from Standard's on the same task, kelve keeps a line: when this happens, do that, rather than the other, with your reason. "Who is Dot?" gives your agent its character. Both are in the quarters.
+- **The pipeline.** kelve's hook gives your lines to your real agent as it works: as a session starts, when you ask for something one is about, before it touches a file or runs a command one is about, and once before it says it's done. ([The pipeline](docs/pipeline.md).)
+- **The log.** Your agent's sessions, read as flows, with each reminder where it was given. Under any line, write what it should have done instead, and kelve learns from that too.
 
-## What works today
+It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity, Kiro, Factory Droid, Qwen Code, Qoder, Augment and OpenCode through their hooks, and with any agent that speaks MCP. ([Every coding agent](docs/agents.md).)
 
-kelve's hook keeps a log of each of your agent's sessions, on your computer, and gives your agent your rules as they apply. Settings has kelve's model, on your key, and the agents connected. Everything else is being built.
+## What's yours stays yours
 
-## Yours, on your computer.
-
-- **Nothing of yours leaves,** but what each of kelve's own jobs needs, to the model provider you chose, on your key, with secrets taken out. Your rules never leave.
-- **Nothing to sign up for.**
+- **Your persona and your sessions never leave your computer.** They're in one file there, and nowhere else.
+- **kelve's own model is yours, on your key**: Anthropic or OpenAI, chosen in settings. It's sent made-up tasks and what you wrote about them; your real work only when you write what your agent should have done instead, and then one moment of it, with secrets taken out.
+- **Nothing runs** from your projects, and kelve never starts your agent.
 - **Open source.** Apache 2.0. Read every line of it.
 
 ## Start
@@ -38,7 +38,17 @@ Ask your agent:
 Install kelve from kelve.ai/install.sh
 ```
 
-Then run `kelve open`. `kelve setup --undo` takes out everything setup put in.
+The installer connects your agents with `kelve setup`, then opens kelve. After that:
+
+| | |
+|---|---|
+| `kelve` | opens kelve in your browser, signed in, starting it if it isn't running |
+| `kelve log` | opens your agent's newest session |
+| `kelve setup` | connects your agents again; `--undo` takes out everything it put in |
+| `kelve update` | updates kelve to its newest version |
+| `kelve status`, `kelve stop` | whether kelve is running; stops it |
+
+Or ask your agent to "open kelve". kelve stops by itself once no tab has been open on it for 15 minutes.
 
 <details>
 <summary>Install it yourself</summary>
@@ -68,13 +78,14 @@ cargo install --path crates/cli --locked
 kelve setup
 ```
 
-Then run `kelve open`.
+Then run `kelve`.
 
 </details>
 
 ## Docs
 
 - **[kelve’s docs](https://kelve.ai/docs/)**, on kelve.ai: installing kelve, using it with your agent, and what it does with your work. To start: [install](https://kelve.ai/docs/install/), [connect your agent](https://kelve.ai/docs/connect/) and [what goes where](https://kelve.ai/docs/what-leaves/).
+- [Flows](docs/flows.md), [the pipeline](docs/pipeline.md) and [every coding agent](docs/agents.md); [writing tasks](docs/tasks.md).
 - [How kelve is built](docs/architecture.md), [developing it](docs/developing.md), with its settings, and [releasing it](docs/releasing.md).
 - [Contributing](CONTRIBUTING.md), [working on kelve with agents](AGENTS.md) and [reporting a security problem](SECURITY.md).
 

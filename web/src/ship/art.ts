@@ -22,7 +22,7 @@
 
 import {
   BIG, clipFor, DOOR, floorOf, GREY_LOOK, mountCard, mountRoom, mountWorkshop, Move, ox, periodOf, pickHappening, RW, rng, ROAM, ROAM_BIG,
-  SHIP, SPOT, startMove, theClock, tourRoom, VIEW, type AppRoom, type Clock, type Look, type Places, type RoomId, type Stage, type Workshop,
+  SHIP, SKINS, SPOT, startMove, theClock, tourRoom, VIEW, type AppRoom, type Clock, type Look, type Places, type RoomId, type SkinId, type Stage, type Workshop,
 } from '../art'
 
 export type View = 'home' | 'arrive' | 'room' | 'bare'
@@ -165,6 +165,17 @@ export class ShipArt {
       }
       st.kick()
     }
+  }
+
+  /**
+   * The sandbox, dressed as an area's next task's room while that area is
+   * pointed at, putting itself together; given nothing, as itself again.
+   */
+  dress(skin: string | null): void {
+    const to: SkinId = skin && skin in SKINS ? (skin as SkinId) : 'workshop'
+    if (this.ws.skin === to) return
+    this.ws.dress(to)
+    this.ws.form(700)
   }
 
   /** Walking or moving: a click or a key ends it. */

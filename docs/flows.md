@@ -121,8 +121,9 @@ reads it first.
 ## Running a flow
 
 **Run** (⌘↵, or Ctrl+↵) plays the flow from the top in the task's world, and writes what happened
-beside it, a line for each step, with what came back folded under it: a file's lines, an answer,
-the tests passing or failing.
+beside it, a line for each step, with what came back under it: a file's lines, an answer, the
+tests passing or failing. What the last run showed too is folded, so what's new stands out; the
+arrow at a step's end opens it.
 
 When something happens:
 

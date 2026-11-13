@@ -4,7 +4,7 @@
 //! their flow beside Standard's, and the agent writing one alone.
 
 use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use kelve_core::sandbox::{
     self, AreaView, BesideView, OfferIn, OfferView, RunIn, RunView, TaskView,
 };
@@ -29,7 +29,22 @@ async fn name(app: &Shared) -> ApiResult<String> {
 pub async fn areas(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<AreaView>>> {
     let done = {
         let mut conn = app.db.acquire().await?;
-        flows::done_tasks(&mut conn).await?
+        let mut done = flows::done_tasks(&mut conn).await?;
+        // "Who is Dot?" is done once the agent has a character.
+        if !kelve_store::persona::get(&mut conn)
+            .await?
+            .character
+            .is_empty()
+        {
+            done.extend(
+                content::get()
+                    .tasks
+                    .iter()
+                    .filter(|t| t.mode == Mode::Keys)
+                    .map(|t| t.id.clone()),
+            );
+        }
+        done
     };
     Ok(Json(sandbox::areas(
         content::get(),
@@ -46,7 +61,12 @@ pub async fn task(
     let t = made(&id)?;
     let mut view = sandbox::task(content::get(), t, &name(&app).await?);
     let mut conn = app.db.acquire().await?;
-    view.flow = flows::get(&mut conn, &id, Whose::You).await?;
+    view.flow = if t.mode == Mode::Keys {
+        // "Who is Dot?" is the character itself.
+        Some(kelve_store::persona::get(&mut conn).await?.character).filter(|c| !c.is_empty())
+    } else {
+        flows::get(&mut conn, &id, Whose::You).await?
+    };
     view.dot = flows::get(&mut conn, &id, Whose::Dot).await?;
     Ok(Json(view))
 }
@@ -67,17 +87,35 @@ pub struct Typed {
     flow: String,
 }
 
-/// Keeps the person's flow as they typed it.
+/// The most "Who is Dot?" holds, in characters.
+pub const CHARACTER_LETTERS: usize = 4_000;
+
+/// Keeps the person's flow as they typed it. "Who is Dot?" is kept as the
+/// character, once anything in it is answered: with nothing answered, the
+/// agent has no character.
 pub async fn keep(
     State(app): State<Shared>,
     _me: Me,
     UrlPath(id): UrlPath<String>,
     Json(typed): Json<Typed>,
 ) -> ApiResult<()> {
-    made(&id)?;
+    let t = made(&id)?;
     readable(&typed.flow)?;
     let mut conn = app.db.acquire().await?;
-    flows::put(&mut conn, &id, Whose::You, &typed.flow).await?;
+    if t.mode != Mode::Keys {
+        flows::put(&mut conn, &id, Whose::You, &typed.flow).await?;
+        return Ok(());
+    }
+    if typed.flow.chars().count() > CHARACTER_LETTERS {
+        return Err(ApiError::bad_request(format!(
+            "Keep who it is to {CHARACTER_LETTERS} characters or fewer."
+        )));
+    }
+    let answered = !kelve_core::character::answers(&typed.flow).is_empty();
+    let text = if answered { typed.flow.trim_end() } else { "" };
+    kelve_store::persona::set_character(&mut conn, text).await?;
+    drop(conn);
+    app.publish(kelve_core::views::ServerEvent::Persona);
     Ok(())
 }
 
@@ -100,22 +138,17 @@ pub async fn run(
     Ok(Json(sandbox::run_view(t, &ask, run)))
 }
 
-/// A flow, given in the address.
-#[derive(Debug, Deserialize)]
-pub struct Flow {
-    #[serde(default)]
-    flow: String,
-}
-
+/// Their flow beside Standard's, lines matched. The flow comes in the
+/// request's body, never its address, which a log or history might keep.
 pub async fn beside(
     _me: Me,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<Flow>,
+    Json(typed): Json<Typed>,
 ) -> ApiResult<Json<BesideView>> {
     let t = runs(&id)?;
-    readable(&q.flow)?;
+    readable(&typed.flow)?;
     Ok(Json(BesideView {
-        rows: sandbox::beside(t, &q.flow),
+        rows: sandbox::beside(t, &typed.flow),
     }))
 }
 

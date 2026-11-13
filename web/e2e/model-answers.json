@@ -64,7 +64,8 @@
   "situations": [
     "The tests went red after a change.",
     "A check failed that nobody expected.",
-    "Something I didn't write is failing."
+    "Something I didn't write is failing.",
+    "About to say it's done, with the tests not run since the change."
   ],
   "look": {
     "rows": ["...........", "...#####...", "..#l#####..", ".#l#######.", ".#########.", ".#########.", ".#########.", ".#########.", "..ddddddd..", "..dd...dd..", "..........."],

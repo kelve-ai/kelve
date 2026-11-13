@@ -1,6 +1,7 @@
 //! The sandbox as the web app shows it: its areas and their tasks, a task's
 //! brief and legend and the file it opens with, what the editor offers at
-//! the caret ([`offer`]), and a flow beside Standard's ([`beside`]). The
+//! the caret ([`offer`], and under a session's line in the log,
+//! [`offer_instead`]), and a flow beside Standard's ([`beside`]). The
 //! shapes the sandbox's routes send are here, exported to TypeScript; a run
 //! itself is [`crate::world`]'s.
 
@@ -8,7 +9,7 @@ mod beside;
 mod offer;
 
 pub use beside::{BesideLine, BesideRow, beside};
-pub use offer::offer;
+pub use offer::{offer, offer_instead};
 
 use crate::flow::{Node, Verb, parse, uncommented};
 use crate::task::{Content, Mode, Size, Task};

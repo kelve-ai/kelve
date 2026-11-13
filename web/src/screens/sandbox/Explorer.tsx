@@ -1,69 +1,124 @@
-// The explorer: what a code editor has down its side. An area is a folder,
-// a theme in it is a folder, a task is a file. It holds a couple of hundred
-// files: only the folder the open file is in (and the one with the next
-// thing to do) starts open; one box at its head finds a file by typing,
-// across every folder; and a row is one line, the file's name.
+// The explorer: what a code editor has down its side. In the sandbox an
+// area is a folder, a theme in it is a folder, and a task is a file; in the
+// log a day is a folder and a session is a file. It holds a couple of
+// hundred files: only the folder the open file is in (and the one with the
+// next thing to do) starts open; one box at its head finds a file by
+// typing, across every folder; and a row is one line, the file's name.
 //
 //   the mark before a name   a filled square: done. A hollow one: there to do. A red arrow: the next
-//                            thing to do in its area. None, and the name faint: not made yet.
-//   the ticks after a name   its size: one, two or three.
+//                            thing to do in its area. A red square: a session kelve reminded. None,
+//                            and the name faint: not made yet.
+//   the ticks after a name   a task's size: one, two or three.
 //   "next", on an area       opens the next thing to do there, without reading the list.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { AreaView, TaskItem } from '../../api/types'
+import type { AreaView, SessionRow, Size } from '../../api/types'
 import { QUIET } from '../../editor/editor'
 import { hrefOf } from '../../routes'
+import { day } from '../rooms'
 import { frameNow, isDone, nextIn, opens, setFrame } from './data'
 
-type File = { t: TaskItem; area: AreaView; path: string; href: string | null; mark: string }
+/** A file in the explorer: a task, or a session. */
+export type XFile = { id: string; name: string; title: string; path: string; href: string | null; mark: string; size?: Size; words: string }
 
-/** How far the list was scrolled, kept as files open. */
-let scrolled = 0
+/** A folder of folders of files (an area and its themes), or of files (a day). */
+export type XGroup = {
+  key: string
+  title: string
+  /** The open file is in it. */
+  has: boolean
+  next?: { href: string; title: string }
+  subs: Array<{ key: string; title: string; open: boolean; files: XFile[] } | { key: null; files: XFile[] }>
+}
 
-const stem = (f: string) => f.replace(/\.(flow|txt)$/, '')
+/** The sandbox's areas, as folders. */
+export function taskTree(areas: AreaView[], current: string, example?: boolean): XGroup[] {
+  const stem = (f: string) => f.replace(/\.(flow|txt)$/, '')
+  return areas.map((a) => {
+    const nx = nextIn(a)
+    return {
+      key: a.id,
+      title: a.title,
+      has: a.themes.some((th) => th.tasks.some((t) => t.id === current)),
+      next: nx && nx.id !== current ? { href: hrefOf(`sim/${nx.id}`, example), title: nx.title } : undefined,
+      subs: a.themes.map((th) => ({
+        key: `${a.id}/${th.id}`,
+        title: th.title,
+        open: th.tasks.some((t) => t.id === current) || (!!nx && th.tasks.includes(nx)),
+        files: th.tasks.map((t) => {
+          const can = opens(t, a)
+          return {
+            id: t.id,
+            name: stem(t.file),
+            title: t.title,
+            path: `${a.title} / ${th.title}`,
+            href: can ? hrefOf(`sim/${t.id}`, example) : null,
+            mark: !can ? 'none' : isDone(t.id) ? 'done' : nx?.id === t.id ? 'next' : 'open',
+            size: t.size,
+            words: `${t.title} ${t.file} ${th.title} ${a.title} ${t.brief}`,
+          }
+        }),
+      })),
+    }
+  })
+}
 
-export function Explorer({ areas, current, example }: { areas: AreaView[]; current: string; example?: boolean }) {
+/** The log's sessions, a folder for each day, the latest first. */
+export function sessionTree(sessions: SessionRow[], current: string, example?: boolean): XGroup[] {
+  const days: XGroup[] = []
+  for (const s of sessions) {
+    const d = day(s.started)
+    let g = days.find((x) => x.title === d)
+    if (!g) days.push((g = { key: `log/${d}`, title: d, has: false, subs: [{ key: null, files: [] }] }))
+    g.has ||= s.id === current
+    g.subs[0].files.push({
+      id: s.id,
+      name: s.title,
+      title: s.title,
+      path: d,
+      href: hrefOf(`log/${encodeURIComponent(s.id)}`, example),
+      mark: s.reminders > 0 ? 'rem' : 'open',
+      words: `${s.title} ${d} ${s.agent}`,
+    })
+  }
+  return days
+}
+
+/** How far each explorer's list was scrolled, kept as files open. */
+const scrolled: Record<string, number> = {}
+
+export function Explorer({ tree, current, label, find: placeholder }: { tree: XGroup[]; current: string; label: 'Tasks' | 'Sessions'; find: string }) {
   const [q, setQ] = useState('')
   const [folds, setFolds] = useState(() => frameNow().folds)
   const list = useRef<HTMLDivElement>(null)
   const find = useRef<HTMLInputElement>(null)
-  const fileOf = (t: TaskItem, area: AreaView, theme: string, next: TaskItem | null): File => {
-    const can = opens(t, area)
-    return {
-      t,
-      area,
-      path: `${area.title} / ${theme}`,
-      href: can ? hrefOf(`sim/${t.id}`, example) : null,
-      mark: !can ? 'none' : isDone(t.id) ? 'done' : next?.id === t.id ? 'next' : 'open',
-    }
-  }
   useEffect(() => {
     const l = list.current
     if (!l) return
-    l.scrollTop = scrolled
+    l.scrollTop = scrolled[label] ?? 0
     const cur = l.querySelector<HTMLElement>('[aria-current="page"]')
     if (cur && (cur.offsetTop < l.scrollTop || cur.offsetTop > l.scrollTop + l.clientHeight - 30)) l.scrollTop = Math.max(0, cur.offsetTop - 80)
-  }, [])
+  }, [label])
   const fold = (key: string, open: boolean) => {
     const next = { ...folds, [key]: open }
     setFolds(next)
     setFrame({ folds: next })
   }
-  const row = (f: File, withPath = false) => {
+  const row = (f: XFile, withPath = false) => {
     const inner = (
       <>
         <i className={`xm ${f.mark}`} />
-        <span className="xn">{stem(f.t.file)}</span>
+        <span className="xn">{f.name}</span>
         {withPath && <span className="xp">{f.path}</span>}
-        <i className={`sz ${f.t.size}`} />
+        {f.size && <i className={`sz ${f.size}`} />}
       </>
     )
     return f.href ? (
-      <a key={f.t.id} className="xf" href={f.href} title={f.t.title} aria-current={f.t.id === current ? 'page' : undefined}>
+      <a key={f.id} className="xf" href={f.href} title={f.title} aria-current={f.id === current ? 'page' : undefined}>
         {inner}
       </a>
     ) : (
-      <span key={f.t.id} className="xf no" title={f.t.title}>
+      <span key={f.id} className="xf no" title={f.title}>
         {inner}
       </span>
     )
@@ -71,12 +126,9 @@ export function Explorer({ areas, current, example }: { areas: AreaView[]; curre
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   // Found by typing, across every folder: those that can be opened first.
   const hits = words.length
-    ? areas
-        .flatMap((a) => {
-          const nx = nextIn(a)
-          return a.themes.flatMap((th) => th.tasks.map((t) => fileOf(t, a, th.title, nx)))
-        })
-        .filter((f) => words.every((w) => `${f.t.title} ${f.t.file} ${f.path} ${f.t.brief}`.toLowerCase().includes(w)))
+    ? tree
+        .flatMap((g) => g.subs.flatMap((s) => s.files))
+        .filter((f) => words.every((w) => f.words.toLowerCase().includes(w)))
         .sort((a, b) => Number(!!b.href) - Number(!!a.href))
         .slice(0, 60)
     : null
@@ -111,42 +163,40 @@ export function Explorer({ areas, current, example }: { areas: AreaView[]; curre
     else if (e.key === 'ArrowUp') find.current?.focus()
   }
   return (
-    <aside className="exp" aria-label="Tasks">
+    <aside className="exp" aria-label={label}>
       <div className="xq">
-        <input ref={find} type="text" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={keys} placeholder="Find a task" aria-label="Find a task" {...QUIET} />
+        <input ref={find} type="text" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={keys} placeholder={placeholder} aria-label={placeholder} {...QUIET} />
       </div>
-      <div className="xb" ref={list} onScroll={(e) => (scrolled = e.currentTarget.scrollTop)} onKeyDown={move}>
+      <div className="xb" ref={list} onScroll={(e) => (scrolled[label] = e.currentTarget.scrollTop)} onKeyDown={move}>
         {hits ? (
           hits.length ? hits.map((f) => row(f, true)) : <p className="xnone">Nothing</p>
         ) : (
-          areas.map((a, ai) => {
-            const nx = nextIn(a)
-            const has = a.themes.some((th) => th.tasks.some((t) => t.id === current))
-            const open = folds[a.id] ?? (has || (!current && ai === 0))
+          tree.map((g, gi) => {
+            const open = folds[g.key] ?? (g.has || (!current && gi === 0))
             return (
-              <div key={a.id} className="xg">
+              <div key={g.key} className="xg">
                 <div className="xh">
-                  <button type="button" className="xt" aria-expanded={open} onClick={() => fold(a.id, !open)}>
+                  <button type="button" className="xt" aria-expanded={open} onClick={() => fold(g.key, !open)}>
                     <span className="chev">›</span>
-                    {a.title}
+                    {g.title}
                   </button>
-                  {nx && nx.id !== current && (
-                    <a className="xnext" href={hrefOf(`sim/${nx.id}`, example)} aria-label={`Next: ${nx.title}`}>
+                  {g.next && (
+                    <a className="xnext" href={g.next.href} aria-label={`Next: ${g.next.title}`}>
                       next
                     </a>
                   )}
                 </div>
                 {open &&
-                  a.themes.map((th) => {
-                    const key = `${a.id}/${th.id}`
-                    const o2 = folds[key] ?? (th.tasks.some((t) => t.id === current) || (!!nx && th.tasks.includes(nx)))
+                  g.subs.map((sub) => {
+                    if (sub.key === null) return sub.files.map((f) => row(f))
+                    const o2 = folds[sub.key] ?? sub.open
                     return (
-                      <div key={key} className="xs">
-                        <button type="button" className="xt t2" aria-expanded={o2} onClick={() => fold(key, !o2)}>
+                      <div key={sub.key} className="xs">
+                        <button type="button" className="xt t2" aria-expanded={o2} onClick={() => fold(sub.key, !o2)}>
                           <span className="chev">›</span>
-                          {th.title}
+                          {sub.title}
                         </button>
-                        {o2 && th.tasks.map((t) => row(fileOf(t, a, th.title, nx)))}
+                        {o2 && sub.files.map((f) => row(f))}
                       </div>
                     )
                   })}

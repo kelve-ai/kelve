@@ -31,6 +31,10 @@ So you never touch the kelve you use, or a model you pay for, and it runs the sa
 
 `KELVE_DEV_PORT` moves them all: kelve on it, the model on the port below, the web app on the port above. The example project is `.sandbox/ledger`: a small payments service, as a git repository. Logs are in `.sandbox/`. `bun dev/kelve.ts link` opens your browser on the sandbox again, signed in.
 
+## The loop, by hand
+
+Arriving and the tour play on the sandbox's first open. Write a task's flow and run it (⌘↵); when one reaches its end, kelve asks for a key to learn from it: any key will do, since its model is the stand-in, and only one with `wrong` in it is turned away. What it learnt is in the quarters, and given to the agent from then on. Then be the agent (below), and read its session in the log.
+
 ## Being the agent
 
 The best way to try a change to anything an agent touches is to be the agent yourself.
@@ -63,6 +67,8 @@ cd web && bun run build && bun run looks
 
 After a change meant to show, take them again with `bun run looks --update-snapshots`, look at what changed, and commit them.
 
+Move A, the room lifting off the card, is timed by itself, frame by frame, after a change to a move: `bun run timing`.
+
 ## Settings
 
 kelve reads these from the environment as it starts. Everything else is set in the app.
@@ -92,7 +98,7 @@ To use a kelve built from this checkout day to day, install it:
 cd web && bun install && bun run build && cd .. && cargo install --path crates/cli --locked
 ```
 
-then `kelve stop`, so the next `kelve open` starts the new one.
+then `kelve stop`, so the next `kelve` starts the new one.
 
 ## Checks
 

@@ -149,8 +149,8 @@ mod tests {
     fn kelve_is_quoted_when_it_says_no() {
         let status = reqwest::StatusCode::UNAUTHORIZED;
         assert_eq!(
-            said(status, r#"{"error":"Open kelve with `kelve open`."}"#),
-            "Open kelve with `kelve open`."
+            said(status, r#"{"error":"Open kelve with `kelve`."}"#),
+            "Open kelve with `kelve`."
         );
         assert_eq!(
             said(

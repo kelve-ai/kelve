@@ -3,4 +3,4 @@
 /**
  * Something changed: fetch it again.
  */
-export type ServerEvent = { "type": "settings" } | { "type": "page", build: string, } | { "type": "persona" };
+export type ServerEvent = { "type": "settings" } | { "type": "page", build: string, } | { "type": "persona" } | { "type": "log" };

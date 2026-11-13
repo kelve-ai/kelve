@@ -16,7 +16,7 @@
 
 import { Key } from '../../ui/Key'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { AreaView, RunView, TaskView } from '../../api/types'
+import type { AreaView, EpisodesView, RunView, TaskView } from '../../api/types'
 import { Editor, lineHTML, type Caret } from '../../editor/editor'
 import { lex, namesOf, readLine, type Names } from '../../editor/lex'
 import { Loading } from '../../Loader'
@@ -26,9 +26,11 @@ import { Beside } from './Beside'
 import { onChange } from '../../api/client'
 import type { LineView } from '../../api/types'
 import { Loader } from '../../Loader'
-import { exampleState, frameNow, keep, keptFor, learn, learntFrom, needsKey, nextAfter, offer as askOffer, run as askRun, save, setFrame, takeLine, task as loadTask, type Kept } from './data'
+import { exampleState, frameNow, isFailing, keep, keptFor, learn, learntFrom, needsKey, nextAfter, offer as askOffer, onFailing, run as askRun, save, setFrame, takeLine, task as loadTask, type Kept } from './data'
 import { NeedsKey } from '../../ui/NeedsKey'
 import { Frame } from './Frame'
+import { Mini } from './Mini'
+import { useLoad } from '../../useLoad'
 import { FirstMarks } from './Marks'
 import { itemsOf, Row, WhatIfs, type Item } from './Output'
 
@@ -79,8 +81,12 @@ export function TaskPage({ id, beside, areas, example }: { id: string; beside: b
   return <File t={t} areas={areas} area={area} example={example} runAtOnce={opening.ran} />
 }
 
-/** What the last run left in the output, and how far it's been written out. */
-type Out = { r: RunView; whatif: string | null; items: Item[]; shown: number; rested: boolean; shift: { after: number; added: number } | null }
+/**
+ * What the last run left in the output, and how far it's been written out;
+ * and which rows have what came back folded: those the run before showed
+ * too, until they're opened.
+ */
+type Out = { r: RunView; whatif: string | null; items: Item[]; shown: number; rested: boolean; shift: { after: number; added: number } | null; folded: Set<number> }
 
 function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: AreaView[]; area: AreaView; example?: boolean; runAtOnce: boolean }) {
   const names = useMemo(() => namesOf(t), [t])
@@ -99,6 +105,9 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   const [answered, setAnswered] = useState(() => answers(kept.current.flow, names))
   const [failed, setFailed] = useState<string | null>(null)
   const [learnt, setLearnt] = useState<Learning | null>(null)
+  // A flow that couldn't be kept says so, in one line, while it's tried again.
+  const [unsaved, setUnsaved] = useState(isFailing)
+  useEffect(() => onFailing(setUnsaved), [])
   // What the run in progress, the offered block and the lessons need between renders.
   const live = useRef({ running: false, token: 0, fast: false, timer: 0, pend: null as string | null, quiet: 0, last: { whatif: null as string | null, keys: [] as string[] }, lesson: null as number | null })
   const keys = t.keys
@@ -218,7 +227,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
     window.clearTimeout(live.current.timer)
     setGoing(true)
     setMarked(true)
-    setOut({ r, whatif, items, shown: same, rested: false, shift: null })
+    setOut({ r, whatif, items, shown: same, rested: false, shift: null, folded: new Set(Array.from({ length: same }, (_, i) => i)) })
     if (frameNow().fold.out) foldPane('out', false)
     const tick = (i: number) => {
       if (my !== live.current.token) return
@@ -445,7 +454,21 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
                       </p>
                     )}
                     {out.items.slice(0, out.shown).map((it, i) => (
-                      <Row key={i} item={it} names={names} go={(n) => ed.current?.line(n)} />
+                      <Row
+                        key={i}
+                        item={it}
+                        names={names}
+                        go={(n) => ed.current?.line(n)}
+                        open={!out.folded.has(i)}
+                        fold={() =>
+                          setOut((o) => {
+                            if (!o) return o
+                            const folded = new Set(o.folded)
+                            if (!folded.delete(i)) folded.add(i)
+                            return { ...o, folded }
+                          })
+                        }
+                      />
                     ))}
                     {endLine && ended.standard && (
                       <p className="oreply std">
@@ -499,6 +522,11 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
                 </button>
               </>
             )}
+            {unsaved && (
+              <span className="unsaved" role="status">
+                Not saved yet. Trying again.
+              </span>
+            )}
             <span className="gap" />
             {(keys ? answered : steps) && !going && (
               <button type="button" className="q" onClick={() => { live.current.quiet++; ed.current?.replace(t.start); keep(t.id, { left: [] }) }}>
@@ -507,10 +535,23 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
             )}
             {caret && <span className="pos">Ln {caret.n + 1}, Col {caret.col + 1}</span>}
           </div>
+          {keys && answered && <OutThere name={t.name} example={example} />}
         </section>
       </Frame>
       {!keys && !example && <FirstMarks root={root} name={t.name} />}
     </div>
+  )
+}
+
+/** Under "Who is Dot?", once something's written: where Dot talks like itself, Outside. */
+function OutThere({ name, example }: { name: string; example?: boolean }) {
+  const first = useLoad<EpisodesView>('/api/episodes', ['persona']).data?.episodes.find((e) => !e.coming)
+  if (!first) return null
+  return (
+    <p className="outthere">
+      <Mini name={name} size={22} />
+      <a href={hrefOf(`port/${first.id}`, example)}>Watch “{first.title}”</a>
+    </p>
   )
 }
 

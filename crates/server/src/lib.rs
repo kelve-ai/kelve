@@ -93,6 +93,7 @@ async fn start(config: Config) -> Result<Shared, ServeError> {
     let app = App::new(config, db).await?;
     problems::watch(&app.config.data);
     pipeline::start(&app);
+    sessions::watch(&app);
     updates::start(&app);
     hooks::up_to_date(&hooks::Places::of(&app.config));
     Ok(app)

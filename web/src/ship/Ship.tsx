@@ -20,6 +20,7 @@ import { useScreenKeys } from '../ui/keys'
 import { Arriving } from './Arriving'
 import { Home } from './Home'
 import { ShipArt, type View } from './art'
+import { ShipContext } from './context'
 import '../styles/ship.css'
 
 declare global {
@@ -205,7 +206,11 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
           {(shown.screen === 'arrive' || shown.screen === 'tour') && ship && (
             <Arriving key={shown.screen} ship={ship} name={name} again={shown.screen === 'tour'} toured={me.toured} example={example} done={(skipped) => (skipped && shown.screen === 'tour' ? go({ screen: 'home' }) : travel('sim'))} />
           )}
-          {shown.screen === 'room' && <shown.page.Page room={shown.room} params={shown.params} example={example} />}
+          {shown.screen === 'room' && (
+            <ShipContext.Provider value={ship}>
+              <shown.page.Page room={shown.room} params={shown.params} example={example} />
+            </ShipContext.Provider>
+          )}
           {shown.screen === 'settings' && <Settings section={shown.section} me={me} example={example} />}
         </div>
       </main>

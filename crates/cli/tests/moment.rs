@@ -902,6 +902,48 @@ async fn nothing_is_said_with_no_persona_and_the_log_is_kept_all_the_same() {
 }
 
 #[tokio::test]
+async fn off_in_an_agent_nothing_is_said_there_and_the_log_is_kept() {
+    let place = Place::new("off");
+    seed(&place).await;
+    {
+        let pool = place.store().await;
+        let mut conn = pool.acquire().await.unwrap();
+        kelve_store::settings::put(&mut conn, &json!({ "off": ["claude"] }))
+            .await
+            .unwrap();
+        drop(conn);
+        pool.close().await;
+    }
+    let a = Agent::Claude;
+    for (on, more) in [
+        ("SessionStart", json!({ "source": "startup" })),
+        ("UserPromptSubmit", json!({ "prompt": PROMPT })),
+    ] {
+        nothing(a, on, &place.hook(a, on, &claude("s", on, more)));
+    }
+    let pool = place.store().await;
+    let kinds: Vec<String> =
+        sqlx::query_scalar("select kind from session_events where session = 's' order by seq")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kinds, ["prompt"]);
+    // On again, it's given at the next session's start.
+    let mut conn = pool.acquire().await.unwrap();
+    kelve_store::settings::put(&mut conn, &json!({ "off": [] }))
+        .await
+        .unwrap();
+    drop(conn);
+    pool.close().await;
+    let start = place.hook(
+        a,
+        "SessionStart",
+        &claude("t", "SessionStart", json!({ "source": "startup" })),
+    );
+    assert!(said(a, "SessionStart", &start, false).contains(START_LEAD));
+}
+
+#[tokio::test]
 async fn whatever_goes_wrong_the_agents_turn_goes_on() {
     let place = Place::new("wrong");
     // A store kelve can't read: not SQLite at all.

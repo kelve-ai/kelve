@@ -33,8 +33,9 @@ pub struct Said {
 }
 
 /// What kelve does at a moment of the agent's work: keeps what the session
-/// log keeps of it; then, while the persona has lines or a character, says
-/// what applies, keeps that it did, and gives it back to say. For an agent
+/// log keeps of it; then, while the persona has lines or a character and
+/// is on in this agent, says what applies, keeps that it did, and gives it
+/// back to say. For an agent
 /// that can't be given text then (Antigravity), it's kept for its next
 /// call to its model instead.
 pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said> {
@@ -60,7 +61,12 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
     } else {
         Vec::new()
     };
-    let staged = if store::is_on(conn).await? {
+    let off = crate::settings::Settings::read(conn)
+        .await?
+        .off
+        .iter()
+        .any(|o| o == agent.name());
+    let staged = if !off && store::is_on(conn).await? {
         stage(conn, agent, m, session, by, &cwd).await?
     } else {
         String::new()

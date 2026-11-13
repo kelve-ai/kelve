@@ -8,8 +8,7 @@ use kelve_server::config::{read_secret, secret_path};
 pub const DEFAULT_URL: &str = "http://localhost:4600";
 
 /// What to do when there's no secret yet.
-pub const NO_SECRET: &str =
-    "Run `kelve open` once; starting kelve makes the secret this command uses.";
+pub const NO_SECRET: &str = "Run `kelve` once; starting kelve makes the secret this command uses.";
 
 /// The secret, or what to do to make one.
 pub fn secret() -> anyhow::Result<String> {

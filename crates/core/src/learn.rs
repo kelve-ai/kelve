@@ -129,7 +129,7 @@ pub fn partings(task: &Task, flow: &str, course: &Course) -> Option<Found> {
     let standard = world::run_parsed(task, &standard_flow, &std_course);
     let mut out: Vec<Parting> = Vec::new();
     at_happenings(task, &theirs_flow, &theirs, &standard, &mut out);
-    in_stretches(&theirs_flow, &theirs, &standard, &mut out);
+    in_stretches(task, &theirs_flow, &theirs, &standard, &mut out);
     for (i, p) in out.iter_mut().enumerate() {
         p.number = i + 1;
     }
@@ -216,13 +216,15 @@ fn text_of(e: &Event) -> String {
 
 /// Their reasons on a line, and on comments on lines of their own just
 /// above it.
-fn reasons(flow: &Flow, line: u32, out: &mut Vec<String>) {
+fn reasons(task: &Task, flow: &Flow, line: u32, out: &mut Vec<String>) {
     let mut above = Vec::new();
     let mut n = line.saturating_sub(1);
     while n >= 1 {
         match flow.line(n) {
             Some(l) if l.kind == LineKind::Note && !l.note.trim().is_empty() => {
-                above.push(l.note.trim().to_string());
+                if !kelves(task, &l.note) {
+                    above.push(l.note.trim().to_string());
+                }
             }
             _ => break,
         }
@@ -237,6 +239,20 @@ fn reasons(flow: &Flow, line: u32, out: &mut Vec<String>) {
             }
         }
     }
+}
+
+/// Whether a comment is kelve's own, not the person's: one the task's file
+/// opens with (its title and what was asked) or one of its lessons.
+fn kelves(task: &Task, note: &str) -> bool {
+    let bare = |c: &str| c.trim().trim_start_matches('#').trim().to_string();
+    let note = bare(note);
+    note == task.title
+        || note == format!("{}: \"{}\"", task.who, task.ask)
+        || task
+            .lessons
+            .iter()
+            .flat_map(|l| &l.comments)
+            .any(|c| bare(c) == note)
 }
 
 fn written(flow: &Flow, line: u32) -> String {
@@ -296,7 +312,7 @@ fn at_happenings(task: &Task, flow: &Flow, theirs: &Run, standard: &Run, out: &m
         lines.dedup();
         let mut reason = Vec::new();
         for l in &lines {
-            reasons(flow, *l, &mut reason);
+            reasons(task, flow, *l, &mut reason);
         }
         out.push(Parting {
             number: 0,
@@ -380,7 +396,7 @@ fn ends(run: &Run) -> Vec<(Stretch, Option<usize>)> {
 }
 
 /// In each stretch: the steps theirs has that Standard's hasn't there.
-fn in_stretches(flow: &Flow, theirs: &Run, standard: &Run, out: &mut Vec<Parting>) {
+fn in_stretches(task: &Task, flow: &Flow, theirs: &Run, standard: &Run, out: &mut Vec<Parting>) {
     let mut mine_ends = ends(theirs);
     let mut std_ends = ends(standard);
     // Only the stretches both runs have mark one off from the next.
@@ -473,7 +489,7 @@ fn in_stretches(flow: &Flow, theirs: &Run, standard: &Run, out: &mut Vec<Parting
         lines.dedup();
         let mut reason = Vec::new();
         for l in &lines {
-            reasons(flow, *l, &mut reason);
+            reasons(task, flow, *l, &mut reason);
         }
         out.push(Parting {
             number: 0,
@@ -925,6 +941,22 @@ mod tests {
         // Never reaches a say.
         assert!(partings(t, "read terms.md", &Course::main()).is_none());
         assert!(partings(t, "", &Course::main()).is_none());
+    }
+
+    #[test]
+    fn the_tutorials_own_comments_are_never_taken_for_a_reason() {
+        let c = content();
+        let t = c.task("your-first-flow").unwrap();
+        // The tutorial as written through its lessons: kelve's comments above
+        // each step, and one reason of their own.
+        let flow = "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n# Finish by telling Sam: say: …\nsay: Done. The day comes first now.";
+        let found = partings(t, flow, &Course::main()).unwrap();
+        let ask = found
+            .partings
+            .iter()
+            .find(|p| p.said.iter().any(|w| w.starts_with("ask Sam")))
+            .unwrap();
+        assert!(ask.reason.is_empty(), "{:?}", ask.reason);
     }
 
     #[test]

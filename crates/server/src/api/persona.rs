@@ -1,12 +1,13 @@
 //! The persona, learning from a run, and drawing a new look: only the
-//! person. Its name, its character and taking a line out are kept at once;
+//! person. Its name, where it's on and taking a line out are kept at once
+//! (its character is the sandbox's "Who is Dot?", `api::tasks`);
 //! learning and drawing need the key for kelve's model, and with none,
 //! kelve says so (`needsKey`), and does it once one is given.
 
 use axum::Json;
 use axum::extract::{Path, State};
 use kelve_core::character::Look;
-use kelve_core::views::{CharacterIn, Learnt, LookBack, NameIn, PersonaView, ServerEvent};
+use kelve_core::views::{AgentOnIn, Learnt, LookBack, NameIn, PersonaView, ServerEvent};
 use kelve_store::{lines, persona as store};
 use serde::Deserialize;
 
@@ -67,6 +68,16 @@ pub async fn put_back(
     changed(&app).await
 }
 
+/// Turns the persona on or off in one of the agents kelve is in.
+pub async fn on_in(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(o): Json<AgentOnIn>,
+) -> ApiResult<Json<PersonaView>> {
+    crate::agents::set_on(&app, &o.agent, o.on).await?;
+    Ok(Json(crate::persona::view(&app).await?))
+}
+
 /// The most letters a name has.
 pub const NAME_LETTERS: usize = 24;
 
@@ -85,26 +96,6 @@ pub async fn name(
     }
     let mut conn = app.db.acquire().await?;
     store::set_name(&mut conn, &name).await?;
-    drop(conn);
-    changed(&app).await
-}
-
-/// The most "Who is Dot?" holds, in characters.
-pub const CHARACTER_LETTERS: usize = 4_000;
-
-/// Keeps "Who is Dot?" as they wrote it.
-pub async fn character(
-    State(app): State<Shared>,
-    _me: Me,
-    Json(c): Json<CharacterIn>,
-) -> ApiResult<Json<PersonaView>> {
-    if c.text.chars().count() > CHARACTER_LETTERS {
-        return Err(ApiError::bad_request(format!(
-            "Keep who it is to {CHARACTER_LETTERS} characters or fewer."
-        )));
-    }
-    let mut conn = app.db.acquire().await?;
-    store::set_character(&mut conn, c.text.trim_end()).await?;
     drop(conn);
     changed(&app).await
 }

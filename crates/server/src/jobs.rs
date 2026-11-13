@@ -220,6 +220,7 @@ pub async fn learn_from_run(app: &Shared, task_id: &str) -> JobResult<Learnt> {
 
 async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
     let task = task(task_id)?;
+    let _one = app.learning.lock().await;
     let mut conn = app.db.acquire().await?;
     let Some(run) = flows::latest_run(&mut conn, task_id).await? else {
         return Err(JobError::Api(ApiError::conflict(
@@ -444,6 +445,7 @@ async fn instead_now(app: &Shared, session: &str, seq: i64, wrote: &str) -> JobR
             "Write what it should have done instead, then keep it.",
         )));
     }
+    let _one = app.learning.lock().await;
     let Some((moment, around)) = crate::sessions::around(app, session, seq, AROUND).await? else {
         return Err(JobError::Api(ApiError::not_found(
             "Say what it should have done under one of its own lines, in a session that's still in the log.",
@@ -499,6 +501,7 @@ async fn instead_now(app: &Shared, session: &str, seq: i64, wrote: &str) -> JobR
             }
         }
     };
+    lines::instead(&mut conn, session, seq, id).await?;
     let Some(line) = lines::one(&mut conn, id).await? else {
         return Err(JobError::Api(ApiError::internal(
             "a line kept wasn't there",

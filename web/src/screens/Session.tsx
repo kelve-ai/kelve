@@ -13,7 +13,7 @@
 
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { changed, post } from '../api/client'
-import type { LineView, PersonaView, SessionLine, SessionView } from '../api/types'
+import type { InsteadOffer, LineView, PersonaView, SessionLine, SessionRow, SessionView } from '../api/types'
 import { Clock, mountWorkshop, player, workshopSpeed, type Player, type Step, type VerbName } from '../art'
 import { hrefOf, type PageProps } from '../routes'
 import { useScreenKeys } from '../ui/keys'
@@ -23,6 +23,7 @@ import { useLoad } from '../useLoad'
 import { lineHTML } from '../editor/editor'
 import { readLine, type Names } from '../editor/lex'
 import { frameNow, setFrame } from './sandbox/data'
+import { Explorer, sessionTree } from './sandbox/Explorer'
 import { FlowField } from './FlowField'
 import './sandbox/sandbox.css'
 import '../editor/editor.css'
@@ -78,21 +79,30 @@ function lineAsked(): number | null {
 
 export function Session({ params, example }: PageProps) {
   const id = params.session
-  const loaded = useLoad<SessionView>(`/api/sessions/${encodeURIComponent(id)}`, ['persona'])
+  const loaded = useLoad<SessionView>(`/api/sessions/${encodeURIComponent(id)}`, ['persona', 'log'])
+  const sessions = useLoad<SessionRow[]>('/api/sessions', ['log']).data
   const persona = useLoad<PersonaView>('/api/persona', ['persona']).data
   const s = loaded.data
   // The log's page, as the room's own is: the session is in it.
   return (
     <section aria-label="Log">
-      {s ? <Frame s={s} persona={persona} example={example} /> : <article className="ide ses" aria-label="A session" aria-busy="true" />}
+      {s ? <Frame key={s.id} s={s} sessions={sessions ?? []} persona={persona} example={example} /> : <article className="ide ses" aria-label="A session" aria-busy="true" />}
     </section>
   )
 }
 
-function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView; example?: boolean }) {
+function Frame({ s, sessions, persona, example }: { s: SessionView; sessions: SessionRow[]; persona?: PersonaView; example?: boolean }) {
   const lines = s.lines
   const name = persona?.name ?? 'Dot'
   const [open, setOpen] = useState<Set<number>>(() => new Set(lineAsked() ? [lineAsked()! - 1] : []))
+  // The explorer of sessions by day, as the sandbox's of tasks: as it was left.
+  const [exp, setExp] = useState(() => frameNow().explorer)
+  // What was just kept instead, by line, shown at once: the session, fetched again, has it too.
+  const [kept, setKept] = useState<Map<number, LineView[]>>(() => new Map())
+  const insteadOf = (l: SessionLine): LineView[] => {
+    const more = (kept.get(l.n) ?? []).filter((x) => !l.instead.some((y) => y.id === x.id))
+    return [...l.instead, ...more]
+  }
   const [only, setOnly] = useState(false)
   const [at, setAt] = useState(() => (lineAsked() ?? 1) - 1)
   const [playing, setPlaying] = useState(false)
@@ -255,11 +265,21 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
   return (
     <article className="ide ses" aria-label={s.title} ref={frame}>
       <div className="ibar">
-        <a className="path" href={hrefOf('log', example)}>
+        <button
+          type="button"
+          className="path"
+          aria-expanded={exp}
+          aria-label={`Log, ${day(s.started)}: show the sessions`}
+          onClick={() => {
+            setExp(!exp)
+            setFrame({ explorer: !exp })
+          }}
+        >
+          <i className="xi" />
           <span>Log</span>
           <i className="sl">/</i>
           <span>{day(s.started)}</span>
-        </a>
+        </button>
         <span className="tabs">
           <span className="tab" aria-current="page">
             {s.title}
@@ -276,7 +296,8 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
           </button>
         )}
       </div>
-      <div className="ibody" ref={ibody} style={side ? ({ '--sidew': `${side}px` } as CSSProperties) : undefined}>
+      <div className={`ibody${exp ? ' x' : ''}`} ref={ibody} style={side ? ({ '--sidew': `${side}px` } as CSSProperties) : undefined}>
+        {exp && <Explorer tree={sessionTree(sessions, s.id, example)} current={s.id} label="Sessions" find="Find a session" />}
         <section className="fcol">
           <div className="edh">
             <div className={`fl${going ? ' playing' : ''}`} ref={file}>
@@ -295,9 +316,20 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
                       </div>
                     )}
                     <Line l={l} names={names} at={j === at} open={open.has(j)} time={time} onPlay={() => from(j)} onFold={() => fold(j, !open.has(j))} />
-                    {open.has(j) && <Back l={l} sessionId={s.id} name={name} names={names} example={example} done={() => fold(j, false)} />}
+                    {open.has(j) && (
+                      <Back
+                        l={l}
+                        sessionId={s.id}
+                        name={name}
+                        names={names}
+                        example={example}
+                        done={() => fold(j, false)}
+                        kept={(x) => setKept((k) => new Map(k).set(l.n, [...(k.get(l.n) ?? []), x]))}
+                        instead={insteadOf(l)}
+                      />
+                    )}
                     {!open.has(j) &&
-                      l.instead.map((x) => (
+                      insteadOf(l).map((x) => (
                         <Instead key={x.id} x={x} names={names} onOpen={() => fold(j, true)} />
                       ))}
                   </div>
@@ -395,7 +427,7 @@ function Line({ l, names, at, open, time, onPlay, onFold }: { l: SessionLine; na
 }
 
 /** What came back, folded under a line; under the agent's own, what it should have done instead. */
-function Back({ l, sessionId, name, names, example, done }: { l: SessionLine; sessionId: string; name: string; names: Names; example?: boolean; done: () => void }) {
+function Back({ l, sessionId, name, names, example, done, kept, instead }: { l: SessionLine; sessionId: string; name: string; names: Names; example?: boolean; done: () => void; kept: (x: LineView) => void; instead: LineView[] }) {
   const r = l.reminder
   return (
     <div className="raw">
@@ -438,7 +470,7 @@ function Back({ l, sessionId, name, names, example, done }: { l: SessionLine; se
         </>
       )}
       {l.back && <BackText l={l} />}
-      {ITS_OWN.includes(l.kind) && <InsteadField l={l} sessionId={sessionId} names={names} done={done} />}
+      {ITS_OWN.includes(l.kind) && <InsteadField l={l} sessionId={sessionId} names={names} done={done} kept={kept} instead={instead} />}
     </div>
   )
 }
@@ -478,33 +510,12 @@ function Instead({ x, names, onOpen }: { x: LineView; names: Names; onOpen: () =
   )
 }
 
-/** The verbs a line of a flow starts with. */
-const VERBS = ['read', 'search', 'edit', 'run', 'ask', 'think', 'plan', 'hand', 'say']
-
-/**
- * What to offer after the caret in a line of instead, as the sandbox's
- * editor offers in a task: the rest of a verb, of a file the session used
- * after `read` or `edit`, or of who's asked after `ask`.
- */
-function complete(before: string, names: Names): string {
-  const rest = (list: string[], typed: string) => {
-    const found = list.find((x) => x.toLowerCase().startsWith(typed.toLowerCase()) && x.length > typed.length)
-    return found ? found.slice(typed.length) : ''
-  }
-  const m = /^(\s*)(\S*)$/.exec(before)
-  if (m) return m[2] ? rest(VERBS, m[2]) : ''
-  const on = /^\s*(read|edit|ask) (\S*)$/i.exec(before)
-  if (!on || !on[2]) return ''
-  if (on[1].toLowerCase() === 'ask') return rest(names.people.map((p) => `${p}:`), on[2])
-  return rest(names.files, on[2])
-}
-
 /**
  * One line: what it should have done instead. Return keeps it. With no key,
  * kelve asks for one here, and what was written waits for it: once it's
  * given, kelve keeps it, and the session shows it.
  */
-function InsteadField({ l, sessionId, names, done }: { l: SessionLine; sessionId: string; names: Names; done: () => void }) {
+function InsteadField({ l, sessionId, names, done, kept, instead }: { l: SessionLine; sessionId: string; names: Names; done: () => void; kept: (x: LineView) => void; instead: LineView[] }) {
   const [v, setV] = useState('')
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -514,7 +525,7 @@ function InsteadField({ l, sessionId, names, done }: { l: SessionLine; sessionId
   // The session is asked for again until it shows what waited, kept; or for half a minute.
   useEffect(() => {
     if (waiting === null) return
-    if (l.instead.some((x) => x.said.includes(waiting))) return done()
+    if (instead.some((x) => x.said.includes(waiting))) return done()
     let tries = 0
     const again = window.setInterval(() => {
       if (++tries > 30) {
@@ -523,14 +534,14 @@ function InsteadField({ l, sessionId, names, done }: { l: SessionLine; sessionId
       } else changed('persona')
     }, 1000)
     return () => window.clearInterval(again)
-  }, [waiting, l])
+  }, [waiting, instead])
   const keep = async (text = v) => {
     const wrote = text.trim()
     if (!wrote || busy) return
     setBusy(true)
     setSaid(undefined)
     try {
-      await post<LineView>(`/api/sessions/${encodeURIComponent(sessionId)}/instead`, { line: l.n, wrote })
+      kept(await post<LineView>(`/api/sessions/${encodeURIComponent(sessionId)}/instead`, { line: l.n, wrote }))
       setV('')
       changed('persona')
       done()
@@ -552,7 +563,7 @@ function InsteadField({ l, sessionId, names, done }: { l: SessionLine; sessionId
           names={names}
           change={setV}
           enter={(text) => void keep(text)}
-          suggest={async (_text, _n, before) => complete(before, names)}
+          suggest={async (_text, _n, before) => (await post<InsteadOffer>(`/api/sessions/${encodeURIComponent(sessionId)}/offer`, { before })).offer}
         />
       </div>
       {(busy || waiting !== null) && (
