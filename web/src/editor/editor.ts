@@ -67,6 +67,8 @@ export type EditorOptions = {
   run?: () => void
   ghost?: (what: Ghost) => void
   where?: (c: Caret) => void
+  /** One line, with no gutter: return gives it, and never makes a new line (instead, in the log). */
+  enter?: () => void
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c)
@@ -165,7 +167,7 @@ export class Editor {
   constructor(host: HTMLElement, o: EditorOptions) {
     this.o = o
     this.el = document.createElement('div')
-    this.el.className = 'ed'
+    this.el.className = o.enter ? 'ed one' : 'ed'
     this.el.style.setProperty('--rows', String(o.rows))
     this.hl = document.createElement('div')
     this.hl.className = 'ed-hl'
@@ -507,6 +509,11 @@ export class Editor {
       this.ta.blur()
       return
     }
+    if (e.key === 'Enter' && this.o.enter) {
+      e.preventDefault()
+      this.o.enter()
+      return
+    }
     if (e.key === 'Tab') {
       e.preventDefault()
       if (e.shiftKey) {
@@ -553,6 +560,12 @@ export class Editor {
   private input() {
     this.rev++
     if (this.mine) return
+    // One line: what's pasted in on several is put on one.
+    if (this.o.enter && this.ta.value.includes('\n')) {
+      const at = this.ta.selectionStart
+      this.ta.value = this.ta.value.replace(/\s*\n\s*/g, ' ')
+      this.select(Math.min(at, this.ta.value.length))
+    }
     const G = this.G
     if (G) this.endGhost(this.ta.value.slice(G.start, G.bodyStart) === G.text.slice(0, G.bodyStart - G.start) ? 'typed' : 'gone')
     this.done()

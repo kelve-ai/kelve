@@ -4,27 +4,26 @@
 // traits by area, each opening to the sentence, where it came from, their
 // words and the date, and a way to take it out; the words kelve gives their
 // agent as a session starts, exactly; and "Who is Dot?", its character.
-//
-// "Who is Dot?" is a plain form of its seven prompts for now: the sandbox's
-// editor takes its place when the two are merged.
 
 import { useEffect, useRef, useState } from 'react'
 import { changed, post, put } from '../api/client'
 import type { LineView, Look, ModelView, PersonaView } from '../api/types'
 import { hrefOf, type PageProps } from '../routes'
 import { Key } from '../ui/Key'
+import type { Names } from '../editor/lex'
 import { NOT_A_LOGIN } from '../ui/kit'
 import { useScreenKeys } from '../ui/keys'
 import { NeedsKey } from '../ui/NeedsKey'
 import { useLoad } from '../useLoad'
+import { FlowField } from './FlowField'
 import { dayMonth, listed, originHref } from './rooms'
 import '../styles/rooms.css'
 
 /** The prompts of "Who is Dot?", in order. */
-export const PROMPTS = ['voice', 'humour', 'likes', "can't stand", 'when praised', "when it's wrong", 'a thing it always says'] as const
+const PROMPTS = ['voice', 'humour', 'likes', "can't stand", 'when praised', "when it's wrong", 'a thing it always says'] as const
 
 /** Their answers in a "Who is Dot?" file, by prompt. */
-export function answersOf(file: string): Record<string, string> {
+function answersOf(file: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const raw of file.split('\n')) {
     const line = raw.replace(/\s+#.*$/, '').trim()
@@ -38,11 +37,8 @@ export function answersOf(file: string): Record<string, string> {
   return out
 }
 
-/** A "Who is Dot?" file from its answers. */
-function fileOf(name: string, answers: Record<string, string>): string {
-  const lines = PROMPTS.filter((p) => answers[p]?.trim()).map((p) => `${p}: ${answers[p].trim()}`)
-  return lines.length ? [`# Who is ${name}? Answer any, skip any.`, ...lines].join('\n') : ''
-}
+/** How "Who is Dot?" is read for colouring: a prompt and its answer, a line each. */
+const KEYS: Names = { files: [], people: [], tools: null, keys: true }
 
 export function Quarters({ example }: PageProps) {
   const persona = useLoad<PersonaView>('/api/persona', ['persona'])
@@ -354,16 +350,18 @@ function Told({ start }: { start: string }) {
   )
 }
 
-/** "Who is Dot?": its character, a prompt a line, any answered, any skipped, kept as each is left. */
+/** "Who is Dot?": its character, in the sandbox's editor, a prompt a line, any answered, any skipped, kept as it's written. */
 function WhoIs({ name, character, keep }: { name: string; character: string; keep: (text: string) => Promise<boolean> }) {
   const kept = answersOf(character)
   // Opened from elsewhere, as "Who is Dot?" is from Outside: `#/quarters?who`.
   const [open, setOpen] = useState(() => /\?who\b/.test(location.hash))
-  const [answers, setAnswers] = useState(kept)
-  useEffect(() => setAnswers(answersOf(character)), [character])
-  const save = () => {
-    const file = fileOf(name, answers)
-    if (file !== fileOf(name, kept)) void keep(file)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const file = character || [`# Who is ${name}? Answer any, skip any.`, ...PROMPTS.map((p) => `${p}: `)].join('\n')
+  const changed = (text: string) => {
+    window.clearTimeout(timer.current)
+    // With nothing answered, it has no character.
+    timer.current = window.setTimeout(() => void keep(Object.keys(answersOf(text)).length ? text : ''), 600)
   }
   const shown = [kept.voice, kept.humour].filter(Boolean).join('; ')
   return (
@@ -375,24 +373,8 @@ function WhoIs({ name, character, keep }: { name: string; character: string; kee
         {!open && shown && <span className="w-was">{shown}</span>}
       </p>
       {open && (
-        <div className="w-keys" role="group" aria-label={`Who is ${name}?`}>
-          {PROMPTS.map((k) => (
-            <label key={k} className="w-row">
-              <span className="w-k">{k}:</span>
-              <input
-                {...NOT_A_LOGIN}
-                type="text"
-                className="w-v"
-                spellCheck={false}
-                value={answers[k] ?? ''}
-                onChange={(e) => setAnswers({ ...answers, [k]: e.target.value })}
-                onBlur={save}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') save()
-                }}
-              />
-            </label>
-          ))}
+        <div className="w-file">
+          <FlowField value={file} label={`Who is ${name}?`} rows={8} names={KEYS} change={changed} />
         </div>
       )}
     </div>

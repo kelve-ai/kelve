@@ -11,16 +11,21 @@
 // The sandbox's editor, with its offers after a pause, takes the place of
 // that one line when the two are merged.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { changed, post } from '../api/client'
 import type { LineView, PersonaView, SessionLine, SessionView } from '../api/types'
 import { Clock, mountWorkshop, player, workshopSpeed, type Player, type Step, type VerbName } from '../art'
 import { hrefOf, type PageProps } from '../routes'
-import { NOT_A_LOGIN } from '../ui/kit'
 import { useScreenKeys } from '../ui/keys'
 import { NeedsKey } from '../ui/NeedsKey'
 import { dotLook } from '../ui/Sprite'
 import { useLoad } from '../useLoad'
+import { lineHTML } from '../editor/editor'
+import { readLine, type Names } from '../editor/lex'
+import { frameNow, setFrame } from './sandbox/data'
+import { FlowField } from './FlowField'
+import './sandbox/sandbox.css'
+import '../editor/editor.css'
 import { clock, count, day, originHref } from './rooms'
 import '../styles/rooms.css'
 
@@ -96,12 +101,39 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
   const ended = useRef(false)
   const file = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLElement>(null)
+  const ibody = useRef<HTMLDivElement>(null)
+  // The column beside the file is as wide as the sandbox's, and dragged the same.
+  const [side, setSide] = useState(() => frameNow().side)
+  const dragSide = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    const h = ev.currentTarget
+    h.setPointerCapture(ev.pointerId)
+    h.classList.add('on')
+    const move = (m: PointerEvent) => {
+      const b = ibody.current?.getBoundingClientRect()
+      if (!b) return
+      const w = Math.round(Math.max(280, Math.min(b.width * 0.62, b.right - m.clientX)))
+      setSide(w)
+      setFrame({ side: w })
+    }
+    const up = () => {
+      h.classList.remove('on')
+      h.removeEventListener('pointermove', move)
+      h.removeEventListener('pointerup', up)
+    }
+    h.addEventListener('pointermove', move)
+    h.addEventListener('pointerup', up)
+  }
   const canvas = useRef<HTMLCanvasElement>(null)
   const play = useRef<{ p: Player; clock: Clock } | null>(null)
   const shown = useMemo(() => (only ? remindersOnly(lines) : lines.map((_, j) => j)), [only, lines])
   const shownRef = useRef(shown)
   shownRef.current = shown
   const reminders = lines.filter((l) => l.kind === 'kelve').length
+  // How the session's lines are read for colouring: the files it read and edited, and who it asked.
+  const names = useMemo<Names>(
+    () => ({ files: [...new Set(lines.filter((l) => l.kind === 'read' || l.kind === 'edit').map((l) => l.text.slice(5)))], people: ['you', 'kelve'], tools: null, keys: false }),
+    [lines],
+  )
   const look = dotLook(persona?.look)
   const lookKey = JSON.stringify(persona?.look ?? null)
 
@@ -223,15 +255,15 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
   return (
     <article className="ide ses" aria-label={s.title} ref={frame}>
       <div className="ibar">
-        <span className="crumb">
-          <a className="ar" href={hrefOf('log', example)}>
-            Log
-          </a>
+        <a className="path" href={hrefOf('log', example)}>
+          <span>Log</span>
           <i className="sl">/</i>
           <span>{day(s.started)}</span>
-        </span>
+        </a>
         <span className="tabs">
-          <span className="tab cur">{s.title}</span>
+          <span className="tab" aria-current="page">
+            {s.title}
+          </span>
           <span className="tab note">
             {clock(s.started)}, {count(s.minutes, 'minute')}
             {reminders ? `, ${count(reminders, 'reminder')}` : ''}
@@ -244,7 +276,7 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
           </button>
         )}
       </div>
-      <div className="ibody">
+      <div className="ibody" ref={ibody} style={side ? ({ '--sidew': `${side}px` } as CSSProperties) : undefined}>
         <section className="fcol">
           <div className="edh">
             <div className={`fl${going ? ' playing' : ''}`} ref={file}>
@@ -262,11 +294,11 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
                         ⋯
                       </div>
                     )}
-                    <Line l={l} at={j === at} open={open.has(j)} time={time} onPlay={() => from(j)} onFold={() => fold(j, !open.has(j))} />
-                    {open.has(j) && <Back l={l} sessionId={s.id} name={name} example={example} done={() => fold(j, false)} />}
+                    <Line l={l} names={names} at={j === at} open={open.has(j)} time={time} onPlay={() => from(j)} onFold={() => fold(j, !open.has(j))} />
+                    {open.has(j) && <Back l={l} sessionId={s.id} name={name} names={names} example={example} done={() => fold(j, false)} />}
                     {!open.has(j) &&
                       l.instead.map((x) => (
-                        <Instead key={x.id} x={x} onOpen={() => fold(j, true)} />
+                        <Instead key={x.id} x={x} names={names} onOpen={() => fold(j, true)} />
                       ))}
                   </div>
                 )
@@ -276,11 +308,12 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
           <div className="wfoot">
             <span>{s.whole ? '' : 'Only what kelve saw of it.'}</span>
             <span className="gap" />
-            <span>
+            <span className="pos">
               Ln {Math.min(at + 1, lines.length)} of {lines.length}
             </span>
           </div>
         </section>
+        <div className="vsplit" role="separator" aria-orientation="vertical" onPointerDown={dragSide} onDoubleClick={() => { setSide(null); setFrame({ side: null }) }} />
         <aside className="side">
           <div className={`pslot${going ? ' going' : ''}${tap ? ' tap' : ''}`}>
             <div className="art-room real ses-pic" onClick={onPic}>
@@ -299,14 +332,13 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
               </button>
             </div>
           </div>
-          <div className="brief">
-            <p className="lq">
-              <b>You</b>“{s.asked}”
-            </p>
-            <p className="b2">
-              {s.agent}
-              {reminders ? `, with ${name} on` : ''}
-            </p>
+          <div className="pane">
+            <h2 className="ph">{s.agent}{reminders ? `, with ${name} on` : ''}</h2>
+            <div className="pb brief">
+              <p className="lq">
+                <b>You</b>“{s.asked}”
+              </p>
+            </div>
           </div>
         </aside>
       </div>
@@ -314,44 +346,23 @@ function Frame({ s, persona, example }: { s: SessionView; persona?: PersonaView;
   )
 }
 
-/** A file's path, its folders quieter than its name. */
-function Path({ p }: { p: string }) {
-  const i = p.lastIndexOf('/')
-  return (
-    <span className="t-file">
-      {i >= 0 && <span className="dir">{p.slice(0, i + 1)}</span>}
-      {p.slice(i + 1)}
-    </span>
-  )
-}
-
-/** A line's words, coloured as a flow's are. */
-function Words({ l }: { l: SessionLine }) {
-  if (l.kind === 'you')
+/** A line's words, coloured as the editor colours a flow. */
+function Words({ l, names }: { l: SessionLine; names: Names }) {
+  if (l.kind === 'you' || l.kind === 'kelve')
     return (
       <>
-        <span className="t-you">you:</span> <span className="t-yous">{l.text}</span>
+        <span className={`t-${l.kind}`}>{l.kind}:</span> <span className={l.kind === 'you' ? 't-yous' : 't-said'}>{l.text}</span>
       </>
     )
-  if (l.kind === 'kelve')
-    return (
-      <>
-        <span className="t-kelve">kelve:</span> <span className="t-said">{l.text}</span>
-      </>
-    )
-  const sp = l.text.indexOf(' ')
-  const verb = sp < 0 ? l.text : l.text.slice(0, sp)
-  const rest = sp < 0 ? '' : l.text.slice(sp + 1)
   return (
     <>
-      <span className={`t-v t-v-${l.kind}`}>{verb}</span>{' '}
-      {l.kind === 'read' || l.kind === 'edit' ? <Path p={rest} /> : <span className={l.kind === 'think' ? 't-th' : 't-stage'}>{rest}</span>}
+      <span dangerouslySetInnerHTML={{ __html: lineHTML(l.text, readLine(l.text, names)) }} />
       {l.failed && <span className="t-bad">{'   '}failed</span>}
     </>
   )
 }
 
-function Line({ l, at, open, time, onPlay, onFold }: { l: SessionLine; at: boolean; open: boolean; time: string; onPlay: () => void; onFold: () => void }) {
+function Line({ l, names, at, open, time, onPlay, onFold }: { l: SessionLine; names: Names; at: boolean; open: boolean; time: string; onPlay: () => void; onFold: () => void }) {
   const opens = l.kind !== 'you' || !!l.back
   return (
     <div
@@ -369,7 +380,7 @@ function Line({ l, at, open, time, onPlay, onFold }: { l: SessionLine; at: boole
       <span className="no">{l.n}</span>
       <i className="mk" />
       <div className="c">
-        <Words l={l} />
+        <Words l={l} names={names} />
       </div>
       <span className="tm">{time}</span>
       {opens ? (
@@ -384,7 +395,7 @@ function Line({ l, at, open, time, onPlay, onFold }: { l: SessionLine; at: boole
 }
 
 /** What came back, folded under a line; under the agent's own, what it should have done instead. */
-function Back({ l, sessionId, name, example, done }: { l: SessionLine; sessionId: string; name: string; example?: boolean; done: () => void }) {
+function Back({ l, sessionId, name, names, example, done }: { l: SessionLine; sessionId: string; name: string; names: Names; example?: boolean; done: () => void }) {
   const r = l.reminder
   return (
     <div className="raw">
@@ -427,7 +438,7 @@ function Back({ l, sessionId, name, example, done }: { l: SessionLine; sessionId
         </>
       )}
       {l.back && <BackText l={l} />}
-      {ITS_OWN.includes(l.kind) && <InsteadField l={l} sessionId={sessionId} done={done} />}
+      {ITS_OWN.includes(l.kind) && <InsteadField l={l} sessionId={sessionId} names={names} done={done} />}
     </div>
   )
 }
@@ -451,14 +462,14 @@ function BackText({ l }: { l: SessionLine }) {
 }
 
 /** What the person wrote instead, kept under the agent's line, and the line kelve made of it. */
-function Instead({ x, onOpen }: { x: LineView; onOpen: () => void }) {
+function Instead({ x, names, onOpen }: { x: LineView; names: Names; onOpen: () => void }) {
   return (
     <button type="button" className="ln inst" onClick={onOpen}>
       <span className="no" />
       <i className="mk" />
       <span className="c">
         <span className="t-cm">instead: </span>
-        {x.said[0] ?? ''}
+        <span dangerouslySetInnerHTML={{ __html: lineHTML(x.said[0] ?? '', readLine(x.said[0] ?? '', names)) }} />
         <span className="i-line">{x.sentence}</span>
       </span>
       <span className="tm" />
@@ -467,12 +478,33 @@ function Instead({ x, onOpen }: { x: LineView; onOpen: () => void }) {
   )
 }
 
+/** The verbs a line of a flow starts with. */
+const VERBS = ['read', 'search', 'edit', 'run', 'ask', 'think', 'plan', 'hand', 'say']
+
+/**
+ * What to offer after the caret in a line of instead, as the sandbox's
+ * editor offers in a task: the rest of a verb, of a file the session used
+ * after `read` or `edit`, or of who's asked after `ask`.
+ */
+function complete(before: string, names: Names): string {
+  const rest = (list: string[], typed: string) => {
+    const found = list.find((x) => x.toLowerCase().startsWith(typed.toLowerCase()) && x.length > typed.length)
+    return found ? found.slice(typed.length) : ''
+  }
+  const m = /^(\s*)(\S*)$/.exec(before)
+  if (m) return m[2] ? rest(VERBS, m[2]) : ''
+  const on = /^\s*(read|edit|ask) (\S*)$/i.exec(before)
+  if (!on || !on[2]) return ''
+  if (on[1].toLowerCase() === 'ask') return rest(names.people.map((p) => `${p}:`), on[2])
+  return rest(names.files, on[2])
+}
+
 /**
  * One line: what it should have done instead. Return keeps it. With no key,
  * kelve asks for one here, and what was written waits for it: once it's
  * given, kelve keeps it, and the session shows it.
  */
-function InsteadField({ l, sessionId, done }: { l: SessionLine; sessionId: string; done: () => void }) {
+function InsteadField({ l, sessionId, names, done }: { l: SessionLine; sessionId: string; names: Names; done: () => void }) {
   const [v, setV] = useState('')
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -492,8 +524,8 @@ function InsteadField({ l, sessionId, done }: { l: SessionLine; sessionId: strin
     }, 1000)
     return () => window.clearInterval(again)
   }, [waiting, l])
-  const keep = async () => {
-    const wrote = v.trim()
+  const keep = async (text = v) => {
+    const wrote = text.trim()
     if (!wrote || busy) return
     setBusy(true)
     setSaid(undefined)
@@ -513,21 +545,14 @@ function InsteadField({ l, sessionId, done }: { l: SessionLine; sessionId: strin
     <>
       <div className="instw">
         <span className="lbl">instead</span>
-        <input
-          {...NOT_A_LOGIN}
-          type="text"
-          className="i-field"
-          aria-label="What it should have done instead"
-          placeholder="ask you: which account?"
-          spellCheck={false}
+        <FlowField
           value={v}
-          onChange={(e) => setV(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              void keep()
-            }
-          }}
+          label="What it should have done instead"
+          rows={1}
+          names={names}
+          change={setV}
+          enter={(text) => void keep(text)}
+          suggest={async (_text, _n, before) => complete(before, names)}
         />
       </div>
       {(busy || waiting !== null) && (

@@ -53,7 +53,7 @@ test('Outside, with no character: flat, and it says so', async ({ page }) => {
   await expect(page.locator('.sub1')).toContainText('That is how a standard agent books.')
   await expect(page.locator('.echo.flat')).toContainText('Flat, isn’t it.')
   await page.locator('.echo.flat').getByRole('link', { name: 'Who is Dot?' }).click()
-  await expect(page.getByRole('group', { name: 'Who is Dot?' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Who is Dot?' })).toBeVisible()
 })
 
 test('the log: a session with its reminders in place, and instead kept once there is a key', async ({ page, browserName }) => {
@@ -83,6 +83,9 @@ test('the log: a session with its reminders in place, and instead kept once ther
   const edit = lines.filter({ hasText: 'edit tests/export.rs' })
   await edit.locator('.fx').click()
   const field = frame.getByRole('textbox', { name: 'What it should have done instead' })
+  // The editor's offers, after a pause: the rest of a verb.
+  await field.fill('rea')
+  await expect(frame.locator('.instw .gs')).toContainText(/^d/)
   await field.fill('find out why the test fails before touching it')
   await field.press('Enter')
   await expect(frame.getByText('Keeping what it should have done needs your Anthropic key.')).toBeVisible()
@@ -119,6 +122,7 @@ test('the log: a session with its reminders in place, and instead kept once ther
 test('the quarters: its name, who it is, a look tried on and kept, and a line taken out', async ({ page }) => {
   await signInHome(page)
   await api(page, 'POST', '/api/settings/model', { key: '' })
+  await api(page, 'PUT', '/api/persona/character', { text: '' })
   await page.goto('/#/quarters')
   const room = page.getByRole('region', { name: 'Quarters' })
   // Its name, written in place.
@@ -128,11 +132,11 @@ test('the quarters: its name, who it is, a look tried on and kept, and a line ta
   await expect(room.getByRole('button', { name: 'Change how Pip looks' })).toBeVisible()
   expect((await api(page, 'GET', '/api/persona')).name).toBe('Pip')
 
-  // Who is Pip? A prompt a line, kept as it's left; and the words a session starts with carry it.
+  // Who is Pip? A prompt a line, in the sandbox's editor, kept as it's written; and the words a session starts with carry it.
   await room.getByRole('button', { name: 'Who is Pip?' }).click()
-  const humour = room.getByRole('group', { name: 'Who is Pip?' }).getByRole('textbox').nth(1)
-  await humour.fill('deadpan')
-  await humour.press('Tab')
+  const file = room.getByRole('textbox', { name: 'Who is Pip?' })
+  await expect(file).toHaveValue(/^# Who is Pip\? Answer any, skip any\.\nvoice: \nhumour: /)
+  await file.fill('voice: dry, few words\nhumour: deadpan')
   await expect.poll(async () => (await api(page, 'GET', '/api/persona')).character).toContain('humour: deadpan')
   await room.getByRole('button', { name: 'The words kelve gives your agent' }).click()
   await expect(room.locator('.told pre')).toContainText('humour: deadpan')

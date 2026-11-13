@@ -75,6 +75,11 @@
 .t-cm { color: var(--faint); font-style: italic; }
 .t-stage { color: var(--ink-2); }
 
+/* One line, with no gutter: instead, in the log. */
+.ed.one { --gw: 0px; --pr: 0px; min-height: var(--lh); }
+.ed.one .ed-hl, .ed.one .ed-ta { padding: 0; }
+.ed.one .el .no, .ed.one .el .mk { display: none; }
+
 @media (hover: none) { .kc { display: none; } }
 @media (max-width: 760px) {
   .ed { --gw: 40px; --pr: 12px; --lh: 23px; font-size: 14px; }
