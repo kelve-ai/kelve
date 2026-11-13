@@ -48,9 +48,9 @@ pub const NAMES: [&str; 6] = [LEARN, INSTEAD, SITUATIONS, LOOK, VOICE, ALONE];
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
     let (name, version, body) = match name {
-        LEARN => (LEARN, 1, learn()),
-        INSTEAD => (INSTEAD, 1, instead()),
-        SITUATIONS => (SITUATIONS, 1, situations()),
+        LEARN => (LEARN, 2, learn()),
+        INSTEAD => (INSTEAD, 2, instead()),
+        SITUATIONS => (SITUATIONS, 2, situations()),
         LOOK => (LOOK, 1, look()),
         VOICE => (VOICE, 1, voice()),
         ALONE => (ALONE, 1, alone()),
@@ -67,7 +67,7 @@ pub fn get(name: &str) -> Option<Instructions> {
 pub fn schema(name: &str) -> Value {
     match name {
         LEARN => crate::learn::schema(),
-        INSTEAD => crate::learn::item_schema(),
+        INSTEAD => crate::learn::item_schema(true),
         SITUATIONS => json!({
             "type": "object",
             "properties": { "lines": { "type": "array", "items": {
@@ -107,7 +107,7 @@ const FORM: &str = "A line is one sentence, 20 to 35 words, in this form:
 When <a cue>, <one action>, rather than <what the agent would otherwise do>[, unless <the exception>].
 
 Give its parts apart:
-- when: the cue, without the word \"When\": something the agent can see in any project, in the words it will appear in: a test it didn't write failing after its change, a request that leaves an amount or a date open, the moment it reports the work done. Never a mood (\"unsure\", \"when it matters\").
+- when: the cue, without the word \"When\": something the agent can see in any project, in the words it will appear in, said to the agent as you: a test you didn't write failing after your change, a request that leaves an amount or a date open, the moment you report the work done. Never a mood (\"unsure\", \"when it matters\").
 - act: one thing to do, said to the agent as an instruction (\"stop and tell them which test failed\"). One action: no \"then\", no list.
 - rather: what the agent would otherwise do, without the words \"rather than\".
 - unless: the exception, only when they gave one; else empty.
@@ -123,14 +123,16 @@ fn learn() -> String {
 
 You're given: the task (who asked, what they asked, the brief, its people and files); their flow, with its line numbers; Standard's flow; the partings kelve found in code by running both in the task's world, each numbered, with its cue (when it was), what came back just then, what their flow did there, what Standard's did, their reasons when they wrote any (a `#` comment, or \"because\", \"so that\", \"in case\"), and the lines of their flow it came from; and the lines they already have, each with its number.
 
+A parting with nothing came back may be a block of theirs for something that didn't happen in this run: its cue is the first line of their block, in their words, and Standard's has nothing there. It's still what they want when that comes: write its line the same way, with its cue in words the agent will see.
+
 Answer each parting once, in answers, with its number in parting and one of these in is:
 - line: the line it teaches. Most partings are one.
-- order: it's only the order of their steps, not a wish about how to work.
+- order: it's only the order of their steps, or their steps say what Standard's already does there, in other words: not a wish about how to work.
 - same: one of the lines they already have says it. Give that line's number in same.
 
 {FORM}
 
-Write what carries to their real work, not to this task: the line is given to their agent in every project. Never anything from the made-up task: no one's name, none of its files, and none of its subject (no fee, invoice or statement in the late fee's lines). Say \"the person who asked\", \"them\", \"the tests\" or \"the project's notes\" instead. No name, path, command or number that isn't in their flow or the task. Take the action from what their flow did, and rather from what Standard's did.
+Write what carries to their real work, not to this task: the line is given to their agent in every project. Never anything from the made-up task: no one's name, none of its files, and none of its subject (no fee, invoice or statement in the late fee's lines). Say \"the person who asked\", \"them\", \"the tests\" or \"the project's notes\" instead. No name, path, command or number that isn't in their flow or the task. Take the action from what their flow did that Standard's didn't, and rather from what Standard's did there instead. A step of Standard's that their flow only leaves out is never the action or the rather: leaving something out is never a wish.
 
 When a line says the opposite of one they already have, or changes it, give that line's number in replaces: kelve keeps the old one, marked replaced. Otherwise replaces is 0. Never write a line that says what one of theirs already says: answer same. Never two lines with the same cue: make them one, with an unless.
 
@@ -163,7 +165,7 @@ fn situations() -> String {
 
 You're given lines, each with its number. For each, answer once, with its number in line:
 - files: patterns for the files it's about, by kind, never one project's own file: `tests/**`, `**/*_test.go`, `*.test.ts`, `Cargo.toml`. Empty when it's about no kind of file.
-- tool: a regular expression for the agent's tool, only when it's about one kind of tool (`^(Bash|Shell|run_shell_command)$`); else empty.
+- tool: a regular expression for the tool that runs its command (`^(Bash|Shell|run_shell_command)$`), only beside a command pattern; else empty. A tool alone never finds a line's moment: every call of it would.
 - command: a regular expression for the commands it's about (`\\b(cargo|npm|pnpm|bun|yarn|go|pytest|jest|vitest) (test|run test)\\b`); else empty.
 - situations: three to five plain sentences of when it comes up, as the person might ask it or the agent might say or think it, in other words than the line's, and true of any project (\"The tests went red after my change.\").
 

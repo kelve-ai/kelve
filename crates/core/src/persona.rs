@@ -2,8 +2,9 @@
 //! its character, chosen and staged at each of the pipeline's moments
 //! (`stage`, `docs/pipeline.md`): as a session starts and after it
 //! compacts, as a subagent starts, at the person's message, before a tool,
-//! at a plan or a question, when the agent is stuck, between steps, as it's
-//! about to say it's done, and when it asks (`answer`).
+//! at a plan or a question, when a test run fails, when the agent is
+//! stuck, between steps, as it's about to say it's done, and when it asks
+//! (`answer`).
 //!
 //! Choosing is plain code over the lines, with no model, no embeddings and
 //! no network, so the hook answers in milliseconds: triggers on a tool's
@@ -21,23 +22,24 @@ use serde::{Deserialize, Serialize};
 use crate::line::{Form, Line, State, Triggers, render};
 
 /// Whether the agent's tool call matches a line's triggers: a file pattern
-/// on its file, or the tool and command patterns, each that's set, on its
-/// tool and command. A pattern that doesn't parse matches nothing.
+/// on its file, or the command pattern on its command (with the tool
+/// pattern on its tool, when one is set). A tool pattern alone never
+/// fires: it would give the line at every call of that tool, which in
+/// real sessions is nearly always the wrong moment. A pattern that
+/// doesn't parse matches nothing.
 fn fire(t: &Triggers, file: Option<&str>, tool: Option<&str>, command: Option<&str>) -> bool {
     if let Some(f) = file
         && t.files.iter().any(|p| glob(p, f))
     {
         return true;
     }
-    if t.tool.is_none() && t.command.is_none() {
+    let (Some(pattern), Some(command)) = (&t.command, command) else {
         return false;
-    }
-    let on = |pattern: &Option<String>, text: Option<&str>| match pattern {
-        None => true,
-        Some(p) => text.is_some_and(|t| matches(p, t)),
     };
-    // A command pattern needs a command: a tool alone is too loose.
-    (t.command.is_none() || command.is_some()) && on(&t.tool, tool) && on(&t.command, command)
+    matches(pattern, command)
+        && t.tool
+            .as_deref()
+            .is_none_or(|p| tool.is_some_and(|t| matches(p, t)))
 }
 
 /// A pattern, as a regular expression, matched case-blind; never one too
@@ -103,6 +105,8 @@ pub enum When {
     Plan,
     /// The agent asks the person a question.
     Question,
+    /// A test run failed: the tests went red.
+    Red,
     /// The same command failed twice.
     Stuck,
     /// A step is done, and the agent's latest words are in reach.
@@ -188,7 +192,8 @@ pub struct Given {
 /// it compacted, as a line made since the session started (`New`), or as
 /// a subagent started (`Subagent`); whole at the person's message, at a
 /// tool, matched to a subagent's brief (`Brief`), as the reason a plan or
-/// question was refused (`Refused`), when it was stuck, between steps, or
+/// question was refused (`Refused`), when a test run failed (`Red`), when
+/// it was stuck, between steps, or
 /// as it was about to say it was done (`End`); or whole again, a "don't"
 /// whose trigger fired a long way on (`Again`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -203,13 +208,14 @@ pub enum Way {
     Again,
     Brief,
     Refused,
+    Red,
     Stuck,
     Step,
     End,
 }
 
 impl Way {
-    const ALL: [Way; 12] = [
+    const ALL: [Way; 13] = [
         Way::Start,
         Way::Compacted,
         Way::New,
@@ -219,6 +225,7 @@ impl Way {
         Way::Again,
         Way::Brief,
         Way::Refused,
+        Way::Red,
         Way::Stuck,
         Way::Step,
         Way::End,
@@ -236,6 +243,7 @@ impl Way {
             Way::Again => "again",
             Way::Brief => "brief",
             Way::Refused => "refused",
+            Way::Red => "red",
             Way::Stuck => "stuck",
             Way::Step => "step",
             Way::End => "end",
@@ -379,6 +387,8 @@ pub const MOST_AT_ONCE: usize = 3;
 pub const MOST_AT_BRIEF: usize = 2;
 /// The most lines given as the agent is about to say it's done.
 pub const MOST_AT_END: usize = 2;
+/// Lines whole as a test run fails.
+pub const MOST_AT_RED: usize = 2;
 /// About how much the lines a session starts with may take, in characters.
 pub const START_ROOM: usize = 1_500;
 /// About how much a subagent starts with may take, in characters.
@@ -447,12 +457,28 @@ pub fn choose<'r>(m: &Moment, lines: &'r [Line], given: &[Given]) -> Vec<&'r Lin
 
 /// The lines whose situations, sentence or reason match the moment's text
 /// above the floor (`fits`), of those text search found: the best first,
-/// then the newest.
+/// then the newest. The person's message and a subagent's brief, long and
+/// about many things, are held to the higher floor (`Floor::Strict`); the
+/// agent's own words, its plan or question, a failing command and what it
+/// asks kelve are short and about one thing, and held to the lower.
 fn matched<'r>(m: &Moment, lines: impl Iterator<Item = &'r Line>) -> Vec<&'r Line> {
+    let floor = if matches!(m.when, When::Prompt | When::Subagent) {
+        Floor::Strict
+    } else {
+        Floor::Loose
+    };
+    matched_above(m, lines, floor)
+}
+
+fn matched_above<'r>(
+    m: &Moment,
+    lines: impl Iterator<Item = &'r Line>,
+    floor: Floor,
+) -> Vec<&'r Line> {
     let text = m.text.unwrap_or_default();
     let mut found: Vec<(f64, &Line)> = lines
         .filter(|l| m.found.is_none_or(|f| f.contains(&l.id)))
-        .filter_map(|l| fits(l, text).map(|s| (s, l)))
+        .filter_map(|l| fits(l, text, floor).map(|s| (s, l)))
         .collect();
     found.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(y.id.cmp(&x.id)));
     found.into_iter().map(|(_, l)| l).collect()
@@ -541,6 +567,7 @@ pub fn stage(
         When::Prompt | When::Tool => as_it_applies(m, lines, character, past, starts),
         When::Subagent => subagent(m, lines, past),
         When::Plan | When::Question => refusal(m, lines, past),
+        When::Red => one(m, lines, past, Way::Red, RED_LEAD, red_cue),
         When::Stuck => one(m, lines, past, Way::Stuck, STUCK_LEAD, stuck_cue),
         When::Step => {
             let allowed = (past.turn.calls + STEPS_PER_LINE - 1) / STEPS_PER_LINE;
@@ -698,12 +725,14 @@ fn subagent(m: &Moment, lines: &[Line], past: &Past) -> (String, Vec<(i64, Way)>
 /// At a plan or a question for the person: one line whose situations match
 /// it, never one it was refused with before in the session. A plan is
 /// refused only when it goes against the line: it doesn't already do what
-/// the line says.
+/// the line says. A question is never refused with a line whose action is
+/// to ask or tell the person: that is what the agent is doing.
 fn refusal(m: &Moment, lines: &[Line], past: &Past) -> (String, Vec<(i64, Way)>) {
     let text = m.text.unwrap_or_default();
     let fresh = lines
         .iter()
         .filter(|l| live(l) && !past.refused.contains(&l.id))
+        .filter(|l| m.when != When::Question || !asks(l))
         .filter(|l| m.when == When::Question || goes_against(l, text));
     let Some(line) = matched(m, fresh).into_iter().next() else {
         return (String::new(), Vec::new());
@@ -743,19 +772,25 @@ fn one(
         .filter(|l| live(l) && cue(l))
         .filter(|l| !given.iter().any(|g| g.line == l.id && g.whole))
         .collect();
-    let best = match way {
+    let most = if way == Way::Red { MOST_AT_RED } else { 1 };
+    let chosen: Vec<&Line> = match way {
         // Between steps only what the agent's words match.
-        Way::Step => matched(m, fresh.into_iter()).into_iter().next(),
-        _ => matched(&Moment { found: None, ..*m }, fresh.iter().copied())
-            .into_iter()
-            .next()
-            .or_else(|| troubled(fresh).into_iter().next()),
+        Way::Step => matched(m, fresh.into_iter()).into_iter().take(1).collect(),
+        _ => {
+            let mut best = matched(&Moment { found: None, ..*m }, fresh.iter().copied());
+            for l in troubled(fresh) {
+                if !best.iter().any(|b| b.id == l.id) {
+                    best.push(l);
+                }
+            }
+            best.into_iter().take(most).collect()
+        }
     };
-    let Some(line) = best else {
+    if chosen.is_empty() {
         return (String::new(), Vec::new());
-    };
-    let text = said(lead, "", std::iter::once(whole_line(line)));
-    (text, vec![(line.id, way)])
+    }
+    let text = said(lead, "", chosen.iter().map(|l| whole_line(l)));
+    (text, chosen.iter().map(|l| (l.id, way)).collect())
 }
 
 /// As the agent is about to say it's done, once a turn, and only where the
@@ -773,7 +808,7 @@ fn end(m: &Moment, lines: &[Line], past: &Past) -> (String, Vec<(i64, Way)>) {
         .iter()
         .filter(|l| live(l))
         .filter_map(|l| {
-            let fit = fits(l, UNCHECKED);
+            let fit = fits(l, UNCHECKED, Floor::Loose);
             let cue = finish_cue(l);
             // The "before you say it's done" kind first.
             (cue || fit.is_some()).then(|| (fit.unwrap_or(0.0) + if cue { 10.0 } else { 0.0 }, l))
@@ -820,6 +855,37 @@ static WRITES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
 /// Whether a line is of the "before you say it's done" kind, by its cue.
 fn finish_cue(l: &Line) -> bool {
     FINISH.is_match(&l.parts.when)
+}
+
+static RED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(
+        r"(?i)\btests?\b[^.]*\b(fail\w*|red|break\w*|broke\w*|didn['’]?t write|did not write|someone else wrote|else wrote)\b|\b(fail\w*|red|break\w*)\b[^.]*\btests?\b",
+    )
+});
+static TEST_RUN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(
+        r"(?i)\b(cargo (test|nextest)|(npm|yarn|pnpm|bun) (run )?test|bun test|pytest|python3? -m (unittest|pytest)|go test|jest|vitest|playwright test|rspec|mix test|dotnet test|make test|deno test|phpunit|mvn test|gradle\w* test)\b",
+    )
+});
+
+/// Whether a command runs a project's tests.
+pub fn runs_tests(command: &str) -> bool {
+    TEST_RUN.is_match(command)
+}
+
+/// Whether a line is about a test failing, by its cue: a test that fails
+/// or goes red, or a test someone else wrote.
+fn red_cue(l: &Line) -> bool {
+    RED.is_match(&l.parts.when)
+}
+
+static ASKS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(r"(?i)\b(ask\w*|check with|confirm with|tell\w*|say\w*|report\w*|mention\w*)\b")
+});
+
+/// Whether a line's action is to ask or tell the person something.
+fn asks(l: &Line) -> bool {
+    ASKS.is_match(&l.parts.act)
 }
 
 /// Whether a line is about being stuck, by its cue.
@@ -978,6 +1044,9 @@ pub const PLAN_LEAD: &str = "kelve: before this plan goes to them, it goes again
 /// reason it was refused.
 pub const QUESTION_LEAD: &str = "kelve: the person you're working for has decided this already, in what they taught you in kelve. Go on as it says rather than asking them, unless what they've just asked says otherwise.";
 
+/// How the lines about a failing test are introduced, as a test run fails.
+pub const RED_LEAD: &str = "kelve: a test just failed. Here's how the person you're working for wants that handled. It's theirs, from what they taught you in kelve: do as it says, unless what they've just asked says otherwise.";
+
 /// How a line about being stuck is introduced.
 pub const STUCK_LEAD: &str = "kelve: that's the same command failing again. Here's how the person you're working for wants this handled. It's theirs, from what they taught you in kelve: do as it says, unless what they've just asked says otherwise.";
 
@@ -1009,7 +1078,7 @@ pub fn answer(facing: &str, lines: &[Line], found: Option<&[i64]>) -> (String, V
         found,
         ..Moment::new(When::Prompt, "")
     };
-    let mut chosen = matched(&m, lines.iter().filter(|l| live(l)));
+    let mut chosen = matched_above(&m, lines.iter().filter(|l| live(l)), Floor::Loose);
     chosen.truncate(MOST_AT_PROMPT);
     if chosen.is_empty() {
         return (NONE.to_string(), Vec::new());
@@ -1115,11 +1184,24 @@ fn suffixed(word: &str) -> std::borrow::Cow<'_, str> {
     word.into()
 }
 
-/// How well a line matches what was asked, when it clears the floor: at
-/// least two of the words of one of its situations, its sentence or its
-/// reason are in what was asked, and they're at least a third of that
-/// sentence's. None below it.
-pub fn fits(l: &Line, asked: &str) -> Option<f64> {
+/// How high the floor is for matching words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Floor {
+    /// Two words of a sentence, and a third of them.
+    Loose,
+    /// Three words (or all of a two-word sentence), and half of them.
+    /// Replayed over real sessions, the loose floor gave a line on nearly
+    /// every long message and subagent brief, almost always at the wrong
+    /// moment; between steps, matched to the agent's own words, it found
+    /// the right moment often.
+    Strict,
+}
+
+/// How well a line matches what was asked, when it clears the floor: some
+/// of the words of one of its situations, its sentence or its reason are in
+/// what was asked, as many and as large a part of that sentence's as the
+/// floor needs. None below it.
+pub fn fits(l: &Line, asked: &str, floor: Floor) -> Option<f64> {
     let asked = words(asked);
     if asked.is_empty() {
         return None;
@@ -1134,13 +1216,23 @@ pub fn fits(l: &Line, asked: &str) -> Option<f64> {
             #[allow(clippy::cast_precision_loss)]
             let part = shared as f64 / w.len().max(1) as f64;
             #[allow(clippy::cast_precision_loss)]
-            (shared >= 2 && part >= FLOOR).then_some(shared as f64 + part)
+            let (fewest, least) = match floor {
+                Floor::Loose => (2, LOOSE),
+                // A short situation, all of whose words are there, is enough.
+                Floor::Strict => (FEWEST_SHARED.min(w.len()).max(2), STRICT),
+            };
+            (shared >= fewest && part >= least).then_some(shared as f64 + part)
         })
         .max_by(f64::total_cmp)
 }
 
-/// The least part of a sentence's words what was asked must share.
-const FLOOR: f64 = 0.3;
+/// The least part of a sentence's words what was asked must share, at
+/// each floor.
+const LOOSE: f64 = 0.3;
+const STRICT: f64 = 0.5;
+/// The fewest of a sentence's words what was asked must share, at the
+/// strict floor.
+const FEWEST_SHARED: usize = 3;
 
 /// Whether a path matches a pattern: `*` within a name, `**` across
 /// folders, `?` one letter. A pattern with no `/` matches a file's name,
@@ -1274,6 +1366,14 @@ mod tests {
         };
         let bare = line(3, "you commit work to git");
         assert!(choose(&ran, &[bad, bare], &[]).is_empty());
+        // A tool alone is every call of it: never a line's moment.
+        let mut hangs = line(4, "a command you run hangs with no output");
+        hangs.triggers = Triggers {
+            files: Vec::new(),
+            tool: Some("^(Bash|Shell)$".into()),
+            command: None,
+        };
+        assert!(choose(&ran, &[hangs], &[]).is_empty());
     }
 
     #[test]
@@ -1719,6 +1819,16 @@ mod tests {
         assert!(said.starts_with(QUESTION_LEAD), "{said}");
         assert_eq!(kept, [(1, Way::Refused)]);
         assert_eq!(stage(&question, &lines, "", &past, true).0, "");
+        // A line that has it ask never refuses its asking.
+        let ask = with(
+            parts(
+                "a change to the billing code is planned",
+                "ask the person who asked which way they want it",
+            ),
+            2,
+            &["Planning a change to the billing code"],
+        );
+        assert_eq!(stage(&question, &[ask], "", &Past::default(), true).0, "");
     }
 
     #[test]
@@ -1747,6 +1857,81 @@ mod tests {
         assert!(said.starts_with(STUCK_LEAD), "{said}");
         assert_eq!(kept, [(1, Way::Stuck)]);
         assert_eq!(stage(&failed, &[other], "", &Past::default(), true).0, "");
+    }
+
+    #[test]
+    fn a_failing_test_run_gives_up_to_two_lines_about_failing_tests_and_only_such() {
+        let read = with(
+            parts(
+                "a test you didn't write fails after your change",
+                "read what it expects first",
+            ),
+            1,
+            &[],
+        );
+        let ask = with(
+            parts(
+                "your change would mean editing a test someone else wrote",
+                "ask its author why it expects that",
+            ),
+            2,
+            &[],
+        );
+        let pinned = with(
+            parts(
+                "a test you didn't write pins an output your change alters",
+                "keep the output as it was",
+            ),
+            3,
+            &[],
+        );
+        let other = with(parts("you name a branch", "say what it's for"), 4, &[]);
+        assert!(runs_tests("python3 -m unittest discover -s tests"));
+        assert!(runs_tests("cd web && bun run test"));
+        assert!(!runs_tests("cargo build"));
+        let failed = Moment {
+            text: Some("FAIL: test_header AssertionError"),
+            command: Some("python3 -m unittest"),
+            ..at(When::Red, "/w")
+        };
+        let all = [read, ask, pinned, other.clone()];
+        let (said, kept) = stage(&failed, &all, "", &Past::default(), true);
+        assert!(said.starts_with(RED_LEAD), "{said}");
+        assert_eq!(kept.len(), MOST_AT_RED);
+        assert!(kept.iter().all(|(id, way)| *id != 4 && *way == Way::Red));
+        assert_eq!(stage(&failed, &[other], "", &Past::default(), true).0, "");
+    }
+
+    #[test]
+    fn a_long_message_sharing_two_words_with_a_situation_is_not_its_moment() {
+        let l = with(
+            parts("a request says something is wrong", "ask what exactly"),
+            1,
+            &["The request just says the output is wrong, and I'm not sure which part they mean."],
+        );
+        let long = Moment {
+            text: Some(
+                "Review the request logs and the output of the crawler for the last week, then write up which parts of the pipeline are slow and why, with numbers.",
+            ),
+            ..at(When::Prompt, "/w")
+        };
+        assert!(choose(&long, std::slice::from_ref(&l), &[]).is_empty());
+        let close = Moment {
+            text: Some("The output is wrong in the request summary, which part do you mean?"),
+            ..at(When::Prompt, "/w")
+        };
+        assert_eq!(choose(&close, std::slice::from_ref(&l), &[]).len(), 1);
+        // The agent's own words, short and about one thing, are held to the
+        // lower floor: two of a situation's words are its moment.
+        let thought = Moment {
+            text: Some("Wrong is vague here: I can't tell which part of the output they mean."),
+            ..at(When::Step, "/w")
+        };
+        let mut past = Past::default();
+        past.turn.calls = 1;
+        let (said, kept) = stage(&thought, &[l], "", &past, true);
+        assert!(said.starts_with(STEP_LEAD), "{said}");
+        assert_eq!(kept, [(1, Way::Step)]);
     }
 
     #[test]

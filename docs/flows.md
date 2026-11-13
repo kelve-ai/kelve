@@ -166,6 +166,9 @@ When a run reaches its end:
 3. kelve checks every line before it keeps it: one sentence, something your agent can see, one
    thing to do, what it would otherwise do, and your reason only if you gave one.
 
+A `when` block for something that didn't happen in your run, one the task never brought up or one
+you thought of yourself, is still learnt from: it says what you want when that comes.
+
 What's never kept: anything you left out (leaving something out isn't a wish), the same steps only
 in another order, and anything from a run that didn't reach its end. When a new line says the
 opposite of one you have, it replaces it; the old one is kept, marked replaced. More in

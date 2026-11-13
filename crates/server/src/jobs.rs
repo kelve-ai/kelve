@@ -354,14 +354,17 @@ async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
 }
 
 /// A line from the model's item, with the person's words and where it came
-/// from.
+/// from. Only a real session has a last time: a made-up task never stands
+/// in for one.
 fn line_of(item: &Item, said: Vec<String>, area: &str, origin: Origin) -> Line {
     let mut line = Line::new(&item.parts);
     line.said = said;
     line.trait_ = item.trait_.trim().to_string();
     line.area = area.to_string();
+    if matches!(origin, Origin::Session { .. }) {
+        line.last = item.last.trim().to_string();
+    }
     line.origin = origin;
-    line.last = item.last.trim().to_string();
     line
 }
 
