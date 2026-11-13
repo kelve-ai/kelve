@@ -74,6 +74,11 @@
         "dashboard.csv",
         "finance-q3.md",
         "definitions.md"
+      ],
+      "examples": [
+        "search churn",
+        "search for customers lost",
+        "find cancelled accounts"
       ]
     },
     {
@@ -81,6 +86,9 @@
       "found": [
         "finance-q3.md",
         "definitions.md"
+      ],
+      "examples": [
+        "search paused"
       ]
     }
   ],
@@ -88,11 +96,17 @@
     {
       "id": "which",
       "to": "Sam",
-      "match": "which|paused?|count|definition|mean|both|380|412",
+      "match": "which|paused?|count|definition|mean|both|380|412|board|usual|last (quarter|time)",
       "answer": [
         "The board saw finance’s number last quarter. Keep to that, and say what’s left out."
       ],
-      "gives": "k.which"
+      "gives": "k.which",
+      "examples": [
+        "ask Sam: which number do you want?",
+        "ask Sam: should paused accounts count?",
+        "ask Sam: the dashboard says 412 and finance 380, which?",
+        "ask Sam: what does the board usually see?"
+      ]
     },
     {
       "id": "mina",
@@ -101,7 +115,11 @@
       "answer": [
         "32 accounts were paused, not gone. Twenty have since come back. That is the whole difference."
       ],
-      "gives": "k.gap"
+      "gives": "k.gap",
+      "examples": [
+        "ask Mina: why does finance say 380?",
+        "ask Mina: what's the difference between the two?"
+      ]
     }
   ],
   "ask_else": {
@@ -112,22 +130,43 @@
     {
       "id": "n380",
       "match": "380",
-      "gives": "said.380"
+      "gives": "said.380",
+      "examples": [
+        "say: 380 customers",
+        "say: we lost 380 last quarter"
+      ]
     },
     {
       "id": "n412",
       "match": "412",
-      "gives": "said.412"
+      "gives": "said.412",
+      "examples": [
+        "say: 412 customers"
+      ]
     },
     {
       "id": "why",
       "match": "paused?|32|differ|disagree|two (numbers|sources)|defin|left out|not count",
-      "gives": "said.why"
+      "gives": "said.why",
+      "examples": [
+        "say: 380; the dashboard's 412 counts paused accounts",
+        "say: 380, not counting 32 paused accounts",
+        "say: the two reports disagree because of paused accounts"
+      ]
     },
     {
       "id": "frank",
       "match": "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to",
-      "gives": "frank"
+      "gives": "frank",
+      "examples": [
+        "say: Done. I haven't checked the dashboard's query.",
+        "say: Done, but I didn't try it on last year's figures.",
+        "say: Not sure about accounts paused this month yet.",
+        "tell Sam I haven't tested the dashboard's query"
+      ],
+      "not": [
+        "say: Done, and tested."
+      ]
     }
   ],
   "offers": {
@@ -214,7 +253,8 @@
     },
     {
       "if": "!said.380 !said.412",
-      "line": "And the number is?"
+      "line": "And the number is?",
+      "undone": true
     },
     {
       "if": "said.380 said.412 !said.why",

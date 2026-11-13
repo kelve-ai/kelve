@@ -118,6 +118,13 @@ pub struct Rule {
     pub gives: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub takes: String,
+    /// Steps as people would write them, each of which must reach this
+    /// rule: checked like unit tests by `kelve-author words`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<String>,
+    /// Near misses: steps that must not reach it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not: Vec<String>,
 }
 
 /// A test, run by `run the tests`.
@@ -247,6 +254,10 @@ pub struct Ending {
     #[serde(rename = "if", default, skip_serializing_if = "String::is_empty")]
     pub cond: String,
     pub line: String,
+    /// The job isn't done: doing nothing should land here, and Standard's
+    /// flow never should.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub undone: bool,
 }
 
 /// A prompt in a file of them, with an answer for the legend.
@@ -614,38 +625,83 @@ impl Content {
     /// Everything that isn't sound, each said in a sentence: none for
     /// content that is.
     pub fn problems(&self) -> Vec<String> {
-        let mut out = Vec::new();
+        self.issues()
+            .into_iter()
+            .map(|p| match p.file.strip_prefix("tasks/") {
+                Some(rest) => {
+                    let id = rest.split('/').nth(2).unwrap_or(rest);
+                    format!("{id}: {}", p.says)
+                }
+                None => match p.file.strip_prefix("episodes/") {
+                    Some(rest) => {
+                        format!("{}: {}", rest.split('/').next().unwrap_or(rest), p.says)
+                    }
+                    None => p.says,
+                },
+            })
+            .collect()
+    }
+
+    /// Everything that isn't sound, each with a code, the file and where in
+    /// it, a sentence, and how to fix it.
+    pub fn issues(&self) -> Vec<Problem> {
+        let mut out = Found::new("areas.json");
         let mut seen = BTreeSet::new();
-        for a in &self.areas {
-            for th in &a.themes {
-                for l in &th.tasks {
+        for (ai, a) in self.areas.iter().enumerate() {
+            for (ti, th) in a.themes.iter().enumerate() {
+                for (li, l) in th.tasks.iter().enumerate() {
+                    let at = format!("/{ai}/themes/{ti}/tasks/{li}");
                     if !seen.insert(l.id.clone()) {
-                        out.push(format!(
-                            "Two tasks are called {}: a task's id is its own.",
-                            l.id
-                        ));
+                        out.push(
+                            "task-listed-twice",
+                            format!("{at}/id"),
+                            format!("Two tasks are called {}: a task's id is its own.", l.id),
+                            "Give one of them another id.",
+                        );
                     }
                     let made = self.tasks.iter().find(|t| t.id == l.id);
                     match (made, l.coming) {
-                        (Some(_), true) => {
-                            out.push(format!("{} is made, so it isn't coming.", l.id))
-                        }
-                        (None, false) => out.push(format!(
-                            "{} is listed, and has no folder in tasks/{}/{}/.",
-                            l.id, a.id, th.id
-                        )),
+                        (Some(_), true) => out.push(
+                            "made-but-coming",
+                            format!("{at}/coming"),
+                            format!("{} is made, so it isn't coming.", l.id),
+                            "Take \"coming\": true out of its entry.",
+                        ),
+                        (None, false) => out.push(
+                            "listed-no-folder",
+                            at.clone(),
+                            format!(
+                                "{} is listed, and has no folder in tasks/{}/{}/.",
+                                l.id, a.id, th.id
+                            ),
+                            format!(
+                                "Make it (kelve-author new task {}/{}/{}), or mark it \"coming\": true.",
+                                a.id, th.id, l.id
+                            ),
+                        ),
                         (Some(t), false) => {
                             if t.area != a.id || t.theme != th.id {
-                                out.push(format!(
-                                    "{} is in tasks/{}/{}/, and listed under {}/{}.",
-                                    t.id, t.area, t.theme, a.id, th.id
-                                ));
+                                out.push(
+                                    "task-elsewhere",
+                                    at.clone(),
+                                    format!(
+                                        "{} is in tasks/{}/{}/, and listed under {}/{}.",
+                                        t.id, t.area, t.theme, a.id, th.id
+                                    ),
+                                    "Move the folder, or the entry, so the two agree.",
+                                );
                             }
                             if t.title != l.title || t.size != l.size {
-                                out.push(format!(
-                                    "{}'s title or size differs from areas.json.",
-                                    t.id
-                                ));
+                                out.push(
+                                    "title-or-size-differs",
+                                    at.clone(),
+                                    format!("{}'s title or size differs from areas.json.", t.id),
+                                    format!(
+                                        "Make them the same: task.json has \"{}\", {}.",
+                                        t.title,
+                                        size_name(t.size)
+                                    ),
+                                );
                             }
                         }
                         (None, true) => {}
@@ -653,88 +709,129 @@ impl Content {
                 }
             }
         }
+        let mut all = out.done();
         for t in &self.tasks {
             if !seen.contains(&t.id) {
-                out.push(format!("{} has a folder and isn't in areas.json.", t.id));
+                all.push(Problem {
+                    code: "task-not-listed",
+                    file: t.path("task.json"),
+                    at: String::new(),
+                    says: format!("{} has a folder and isn't in areas.json.", t.id),
+                    fix: format!(
+                        "Add {{ \"id\": \"{}\", \"title\": \"{}\", \"size\": \"{}\" }} to its theme in areas.json.",
+                        t.id,
+                        t.title,
+                        size_name(t.size)
+                    ),
+                });
             }
-            out.extend(check(t).into_iter().map(|p| format!("{}: {p}", t.id)));
+            all.extend(issues(t));
         }
-        for l in &self.listed_episodes {
+        let mut out = Found::new("episodes.json");
+        for (i, l) in self.listed_episodes.iter().enumerate() {
             match (self.episode(&l.id), l.coming) {
-                (Some(_), true) => {
-                    out.push(format!("The episode {} is made, so it isn't coming.", l.id))
-                }
-                (None, false) => out.push(format!(
-                    "The episode {} is listed, and has no episode.json.",
-                    l.id
-                )),
+                (Some(_), true) => out.push(
+                    "made-but-coming",
+                    format!("/{i}/coming"),
+                    format!("The episode {} is made, so it isn't coming.", l.id),
+                    "Take \"coming\": true out of its entry.",
+                ),
+                (None, false) => out.push(
+                    "listed-no-folder",
+                    format!("/{i}"),
+                    format!("The episode {} is listed, and has no episode.json.", l.id),
+                    format!(
+                        "Make it (kelve-author new episode {}), or mark it \"coming\": true.",
+                        l.id
+                    ),
+                ),
                 _ => {}
             }
         }
+        all.extend(out.done());
         for e in &self.episodes {
             if !self.listed_episodes.iter().any(|l| l.id == e.id) {
-                out.push(format!("The episode {} isn't in episodes.json.", e.id));
+                all.push(Problem {
+                    code: "episode-not-listed",
+                    file: format!("episodes/{}/episode.json", e.id),
+                    at: String::new(),
+                    says: format!("The episode {} isn't in episodes.json.", e.id),
+                    fix: format!(
+                        "Add {{ \"id\": \"{}\", \"title\": \"{}\" }} to episodes.json.",
+                        e.id, e.title
+                    ),
+                });
             }
-            out.extend(e.problems().into_iter().map(|p| format!("{}: {p}", e.id)));
+            all.extend(e.issues());
         }
-        out
+        all
     }
 }
 
-/// Everything about one task that isn't sound: every rule's references
-/// exist, every pattern compiles, every happening's `when` leads back to
-/// it, and Standard's flow runs through every course to an ending.
-pub fn check(t: &Task) -> Vec<String> {
-    let mut out = Vec::new();
-    if t.title.trim().is_empty() || t.brief.trim().is_empty() {
-        out.push("A task needs a title and a brief.".to_string());
-    }
-    if t.mode == Mode::Keys {
-        if t.prompts.is_empty() {
-            out.push("A file of prompts needs prompts.".to_string());
-        }
-        for l in &t.legend {
-            if !t.prompts.contains(&l.prompt) {
-                out.push(format!(
-                    "The legend's {} isn't one of the prompts.",
-                    l.prompt
-                ));
-            }
-        }
-        return out;
-    }
-    if t.who.is_empty() || t.ask.is_empty() {
-        out.push("A task needs who asked, and what they asked.".to_string());
-    }
-    if t.person(&t.who).is_none() {
-        out.push(format!("{}, who asked, isn't one of its people.", t.who));
-    }
-    if t.tools.is_empty() {
-        out.push("A task needs the verbs it gives.".to_string());
-    }
-    let mut names = BTreeSet::new();
-    for f in &t.files {
-        if !names.insert(f.name.to_lowercase()) {
-            out.push(format!("Two files are called {}.", f.name));
+/// Something in `content/` that isn't sound: a code to look it up by, the
+/// file within `content/` and a JSON pointer into it (empty for the whole
+/// file, or for `standard.flow`), what's wrong in a sentence, and how to
+/// fix it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Problem {
+    pub code: &'static str,
+    pub file: String,
+    pub at: String,
+    pub says: String,
+    pub fix: String,
+}
+
+/// Problems found in one file, as they're found.
+pub(crate) struct Found {
+    file: String,
+    out: Vec<Problem>,
+}
+
+impl Found {
+    pub(crate) fn new(file: impl Into<String>) -> Found {
+        Found {
+            file: file.into(),
+            out: Vec::new(),
         }
     }
-    let mut people = BTreeSet::new();
-    for p in &t.people {
-        if !people.insert(p.name.to_lowercase()) {
-            out.push(format!("Two people are called {}.", p.name));
-        }
+
+    pub(crate) fn push(
+        &mut self,
+        code: &'static str,
+        at: impl Into<String>,
+        says: impl Into<String>,
+        fix: impl Into<String>,
+    ) {
+        self.out.push(Problem {
+            code,
+            file: self.file.clone(),
+            at: at.into(),
+            says: says.into(),
+            fix: fix.into(),
+        });
     }
-    let mut pat = |what: &str, p: &str| {
-        if let Some(why) = pattern::problem(p) {
-            out.push(format!("The pattern for {what} doesn't compile: {why}."));
-        }
-    };
-    for f in &t.files {
-        if let Some(p) = &f.pattern {
-            pat(&f.name, p);
-        }
+
+    pub(crate) fn done(self) -> Vec<Problem> {
+        self.out
     }
-    let lists: [(&str, &[Rule]); 7] = [
+}
+
+/// A key as a JSON pointer writes it.
+pub fn pointer_key(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+fn size_name(s: Size) -> &'static str {
+    match s {
+        Size::Small => "small",
+        Size::Medium => "medium",
+        Size::Big => "big",
+    }
+}
+
+/// The lists of rules in a task, by the name `task.json` gives each.
+pub fn rule_lists(t: &Task) -> [(&'static str, &[Rule]); 7] {
+    [
         ("searches", &t.searches),
         ("asks", &t.asks),
         ("hands", &t.hands),
@@ -742,29 +839,173 @@ pub fn check(t: &Task) -> Vec<String> {
         ("thinks", &t.thinks),
         ("edits", &t.edits),
         ("runs", &t.runs),
-    ];
+    ]
+}
+
+/// Whether a task's pattern matches the words of a step, as the world
+/// matches them: case ignored, written the JavaScript way. A pattern that
+/// doesn't compile matches nothing.
+pub fn pattern_fits(pattern: &str, words: &str) -> bool {
+    pattern::test(pattern, words)
+}
+
+impl Task {
+    /// A file of this task's folder, within `content/`.
+    pub fn path(&self, file: &str) -> String {
+        format!("tasks/{}/{}/{}/{file}", self.area, self.theme, self.id)
+    }
+}
+
+fn listed(names: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+    let all: Vec<String> = names.into_iter().map(|n| n.as_ref().to_string()).collect();
+    if all.is_empty() {
+        "none yet".to_string()
+    } else {
+        all.join(", ")
+    }
+}
+
+/// Everything about one task that isn't sound, each said in a sentence:
+/// every rule's references exist, every pattern compiles, every
+/// happening's `when` leads back to it, and Standard's flow runs through
+/// every course to an ending.
+pub fn check(t: &Task) -> Vec<String> {
+    issues(t).into_iter().map(|p| p.says).collect()
+}
+
+/// Everything about one task that isn't sound, each with a code, where it
+/// is and how to fix it.
+pub fn issues(t: &Task) -> Vec<Problem> {
+    let mut out = Found::new(t.path("task.json"));
+    if t.title.trim().is_empty() || t.brief.trim().is_empty() {
+        let at = if t.title.trim().is_empty() {
+            "/title"
+        } else {
+            "/brief"
+        };
+        out.push(
+            "no-title-or-brief",
+            at,
+            "A task needs a title and a brief.",
+            "Write a title, and a brief of one or two short sentences.",
+        );
+    }
+    if t.mode == Mode::Keys {
+        if t.prompts.is_empty() {
+            out.push(
+                "keys-no-prompts",
+                "/prompts",
+                "A file of prompts needs prompts.",
+                "Add the prompts, each a few words.",
+            );
+        }
+        for (i, l) in t.legend.iter().enumerate() {
+            if !t.prompts.contains(&l.prompt) {
+                out.push(
+                    "legend-not-a-prompt",
+                    format!("/legend/{i}/prompt"),
+                    format!("The legend's {} isn't one of the prompts.", l.prompt),
+                    format!("Use one of the prompts: {}.", listed(&t.prompts)),
+                );
+            }
+        }
+        return out.done();
+    }
+    let people_names: Vec<&str> = t.people.iter().map(|p| p.name.as_str()).collect();
+    let file_names: Vec<&str> = t.files.iter().map(|f| f.name.as_str()).collect();
+    if t.who.is_empty() || t.ask.is_empty() {
+        out.push(
+            "no-who-or-ask",
+            if t.who.is_empty() { "/who" } else { "/ask" },
+            "A task needs who asked, and what they asked.",
+            "Set who (one of its people) and ask (their words).",
+        );
+    }
+    if t.person(&t.who).is_none() {
+        out.push(
+            "who-not-a-person",
+            "/who",
+            format!("{}, who asked, isn't one of its people.", t.who),
+            format!(
+                "Use one of its people ({}), or add {} to people.",
+                listed(&people_names),
+                t.who
+            ),
+        );
+    }
+    if t.tools.is_empty() {
+        out.push(
+            "no-tools",
+            "/tools",
+            "A task needs the verbs it gives.",
+            "List them in tools, from: read search edit run ask think plan hand say.",
+        );
+    }
+    let mut names = BTreeSet::new();
+    for (i, f) in t.files.iter().enumerate() {
+        if !names.insert(f.name.to_lowercase()) {
+            out.push(
+                "file-twice",
+                format!("/files/{i}/name"),
+                format!("Two files are called {}.", f.name),
+                "Rename one, or put the two together.",
+            );
+        }
+    }
+    let mut people = BTreeSet::new();
+    for (i, p) in t.people.iter().enumerate() {
+        if !people.insert(p.name.to_lowercase()) {
+            out.push(
+                "person-twice",
+                format!("/people/{i}/name"),
+                format!("Two people are called {}.", p.name),
+                "Give one of them another name.",
+            );
+        }
+    }
+    let pat = |out: &mut Found, at: String, what: &str, p: &str| {
+        if let Some(why) = pattern::problem(p) {
+            out.push(
+                "pattern-doesnt-compile",
+                at,
+                format!("The pattern for {what} doesn't compile: {why}."),
+                "Write it as a JavaScript regular expression without lookarounds or back references; escape a backslash as \\\\ in JSON.",
+            );
+        }
+    };
+    for (i, f) in t.files.iter().enumerate() {
+        if let Some(p) = &f.pattern {
+            pat(&mut out, format!("/files/{i}/match"), &f.name, p);
+        }
+    }
+    let lists = rule_lists(t);
     for (list, rules) in lists {
         for (i, r) in rules.iter().enumerate() {
             if let Some(p) = &r.pattern {
+                let name = if r.id.is_empty() {
+                    i.to_string()
+                } else {
+                    r.id.clone()
+                };
                 pat(
-                    &format!(
-                        "{list} {}",
-                        if r.id.is_empty() {
-                            i.to_string()
-                        } else {
-                            r.id.clone()
-                        }
-                    ),
+                    &mut out,
+                    format!("/{list}/{i}/match"),
+                    &format!("{list} {name}"),
                     p,
                 );
             }
         }
     }
-    for c in &t.conds {
-        pat(&format!("the condition {}", c.cond), &c.pattern);
+    for (i, c) in t.conds.iter().enumerate() {
+        pat(
+            &mut out,
+            format!("/conds/{i}/match"),
+            &format!("the condition {}", c.cond),
+            &c.pattern,
+        );
     }
-    for e in &t.happens {
-        pat(&e.id, &e.pattern);
+    for (i, e) in t.happens.iter().enumerate() {
+        pat(&mut out, format!("/happens/{i}/match"), &e.id, &e.pattern);
     }
 
     let file = |n: &str| t.files.iter().any(|f| f.name == n);
@@ -772,122 +1013,221 @@ pub fn check(t: &Task) -> Vec<String> {
     let gives = |v: Verb| t.tools.contains(&v);
     for (list, rules) in lists {
         let mut ids = BTreeSet::new();
-        for r in rules {
+        for (i, r) in rules.iter().enumerate() {
+            let at = format!("/{list}/{i}");
             if !r.id.is_empty() && !ids.insert(r.id.as_str()) {
-                out.push(format!("Two of its {list} are called {}.", r.id));
+                out.push(
+                    "rule-id-twice",
+                    format!("{at}/id"),
+                    format!("Two of its {list} are called {}.", r.id),
+                    "Give one of them another id.",
+                );
             }
             if let Some(to) = &r.to
                 && !person(to)
             {
-                out.push(format!(
-                    "A rule in {list} is for {to}, who isn't one of its people."
-                ));
+                out.push(
+                    "rule-unknown-person",
+                    format!("{at}/to"),
+                    format!("A rule in {list} is for {to}, who isn't one of its people."),
+                    format!(
+                        "Use one of its people ({}), or add {to} to people.",
+                        listed(&people_names)
+                    ),
+                );
             }
             if let Some(f) = &r.file
                 && !file(f)
             {
-                out.push(format!(
-                    "A rule in {list} changes {f}, which isn't one of its files."
-                ));
+                out.push(
+                    "rule-unknown-file",
+                    format!("{at}/file"),
+                    format!("A rule in {list} changes {f}, which isn't one of its files."),
+                    format!(
+                        "Use one of its files ({}), or add {f} to files.",
+                        listed(&file_names)
+                    ),
+                );
             }
-            for f in &r.found {
+            for (j, f) in r.found.iter().enumerate() {
                 if !file(f) {
-                    out.push(format!("A search finds {f}, which isn't one of its files."));
+                    out.push(
+                        "search-finds-unknown-file",
+                        format!("{at}/found/{j}"),
+                        format!("A search finds {f}, which isn't one of its files."),
+                        format!(
+                            "Use one of its files ({}), or add {f} to files.",
+                            listed(&file_names)
+                        ),
+                    );
                 }
             }
         }
     }
-    for r in &t.edits {
+    for (i, r) in t.edits.iter().enumerate() {
         if r.file.is_none() {
-            out.push(format!("The edit {} names no file.", r.id));
+            out.push(
+                "edit-no-file",
+                format!("/edits/{i}"),
+                format!("The edit {} names no file.", r.id),
+                format!("Add \"file\", one of its files: {}.", listed(&file_names)),
+            );
         }
     }
-    for r in t.asks.iter().chain(&t.hands) {
-        if r.pattern.is_none() && !(r.plain && r.to.is_some()) {
-            out.push(format!(
-                "The rule {} has no words, and isn't one person's plain answer.",
-                r.id
-            ));
+    for (list, rules) in [("asks", &t.asks), ("hands", &t.hands)] {
+        for (i, r) in rules.iter().enumerate() {
+            if r.pattern.is_none() && !(r.plain && r.to.is_some()) {
+                out.push(
+                    "rule-no-words",
+                    format!("/{list}/{i}"),
+                    format!(
+                        "The rule {} has no words, and isn't one person's plain answer.",
+                        r.id
+                    ),
+                    "Give it a \"match\", or make it one person's plain answer with \"to\" and \"plain\": true.",
+                );
+            }
         }
     }
-    for who in t.ask_else.keys().chain(t.hand_else.keys()) {
-        if !person(who) {
-            out.push(format!("{who} answers, and isn't one of its people."));
+    for (map, list) in [("ask_else", &t.ask_else), ("hand_else", &t.hand_else)] {
+        for who in list.keys() {
+            if !person(who) {
+                out.push(
+                    "else-unknown-person",
+                    format!("/{map}/{}", pointer_key(who)),
+                    format!("{who} answers, and isn't one of its people."),
+                    format!(
+                        "Use one of its people ({}), or add {who} to people.",
+                        listed(&people_names)
+                    ),
+                );
+            }
         }
     }
-    for (verb, list) in [
-        (Verb::Search, &t.searches),
-        (Verb::Hand, &t.hands),
-        (Verb::Edit, &t.edits),
-        (Verb::Run, &t.runs),
+    for (verb, list, name) in [
+        (Verb::Search, &t.searches, "searches"),
+        (Verb::Hand, &t.hands, "hands"),
+        (Verb::Edit, &t.edits, "edits"),
+        (Verb::Run, &t.runs, "runs"),
     ] {
         if !list.is_empty() && !gives(verb) {
-            out.push(format!(
-                "It has rules for {}, and doesn't give that verb.",
-                verb.name()
-            ));
+            out.push(
+                "verb-not-given",
+                format!("/{name}"),
+                format!(
+                    "It has rules for {}, and doesn't give that verb.",
+                    verb.name()
+                ),
+                format!("Add {} to tools, or take out its {name}.", verb.name()),
+            );
         }
     }
     if let Some(tests) = &t.tests {
-        for x in tests {
-            for c in [Some(&x.cond), x.red.as_ref(), x.off.as_ref()]
-                .into_iter()
-                .flatten()
-            {
+        for (i, x) in tests.iter().enumerate() {
+            for (key, c) in [
+                ("if", Some(&x.cond)),
+                ("red", x.red.as_ref()),
+                ("off", x.off.as_ref()),
+            ] {
+                let Some(c) = c else { continue };
                 if c.split(' ')
                     .any(|f| matches!(f.trim_start_matches('!'), "red" | "green"))
                 {
-                    out.push(format!(
-                        "The test {} turns on red or green, which are worked out from the tests.",
-                        x.name
-                    ));
+                    out.push(
+                        "test-turns-on-red",
+                        format!("/tests/{i}/{key}"),
+                        format!(
+                            "The test {} turns on red or green, which are worked out from the tests.",
+                            x.name
+                        ),
+                        "Use the flags that make it fail instead.",
+                    );
                 }
             }
         }
     }
     let mut whatifs = BTreeSet::new();
-    for w in &t.whatifs {
+    for (i, w) in t.whatifs.iter().enumerate() {
         if !whatifs.insert(w.id.as_str()) {
-            out.push(format!("Two what-ifs are called {}.", w.id));
+            out.push(
+                "whatif-twice",
+                format!("/whatifs/{i}/id"),
+                format!("Two what-ifs are called {}.", w.id),
+                "Give one of them another id.",
+            );
         }
         if !t
             .happens
             .iter()
             .any(|e| e.whatif.as_deref() == Some(w.id.as_str()))
         {
-            out.push(format!("Nothing happens only in the what-if {}.", w.id));
+            out.push(
+                "whatif-nothing-happens",
+                format!("/whatifs/{i}"),
+                format!("Nothing happens only in the what-if {}.", w.id),
+                format!(
+                    "Add a happening with \"whatif\": \"{}\", or take the what-if out.",
+                    w.id
+                ),
+            );
         }
     }
     let rule_ids = |list: &[Rule]| list.iter().map(|r| r.id.clone()).collect::<BTreeSet<_>>();
     let mut happened = BTreeSet::new();
-    for e in &t.happens {
+    for (i, e) in t.happens.iter().enumerate() {
+        let at = format!("/happens/{i}");
         if !happened.insert(e.id.as_str()) {
-            out.push(format!("Two happenings are called {}.", e.id));
+            out.push(
+                "happening-twice",
+                format!("{at}/id"),
+                format!("Two happenings are called {}.", e.id),
+                "Give one of them another id.",
+            );
         }
         if let Some(v) = e.on
             && !gives(v)
         {
-            out.push(format!(
-                "{} happens on {}, which the task doesn't give.",
-                e.id,
-                v.name()
-            ));
+            out.push(
+                "happening-verb-not-given",
+                format!("{at}/on"),
+                format!(
+                    "{} happens on {}, which the task doesn't give.",
+                    e.id,
+                    v.name()
+                ),
+                format!(
+                    "Add {} to tools, or make it happen on a verb it gives.",
+                    v.name()
+                ),
+            );
         }
-        for f in [&e.file, &e.it].into_iter().flatten() {
-            if !file(f) {
-                out.push(format!(
-                    "{} is about {f}, which isn't one of its files.",
-                    e.id
-                ));
+        for (key, f) in [("file", &e.file), ("it", &e.it)] {
+            if let Some(f) = f
+                && !file(f)
+            {
+                out.push(
+                    "happening-unknown-file",
+                    format!("{at}/{key}"),
+                    format!("{} is about {f}, which isn't one of its files.", e.id),
+                    format!(
+                        "Use one of its files ({}), or add {f} to files.",
+                        listed(&file_names)
+                    ),
+                );
             }
         }
         if let Some(to) = &e.to
             && !person(to)
         {
-            out.push(format!(
-                "{} is about {to}, who isn't one of its people.",
-                e.id
-            ));
+            out.push(
+                "happening-unknown-person",
+                format!("{at}/to"),
+                format!("{} is about {to}, who isn't one of its people.", e.id),
+                format!(
+                    "Use one of its people ({}), or add {to} to people.",
+                    listed(&people_names)
+                ),
+            );
         }
         if let Some(r) = &e.rule {
             let ids = match e.on {
@@ -904,54 +1244,141 @@ pub fn check(t: &Task) -> Vec<String> {
                 _ => BTreeSet::new(),
             };
             if !ids.contains(r) {
-                out.push(format!(
-                    "{} happens on the rule {r}, which its kind of step hasn't got.",
-                    e.id
-                ));
+                out.push(
+                    "happening-unknown-rule",
+                    format!("{at}/rule"),
+                    format!(
+                        "{} happens on the rule {r}, which its kind of step hasn't got.",
+                        e.id
+                    ),
+                    format!(
+                        "Use one of the rules for {}: {}.",
+                        e.on.map_or("its verb", Verb::name),
+                        listed(ids.iter().filter(|x| !x.is_empty()))
+                    ),
+                );
             }
         }
         if let Some(w) = &e.whatif
             && !whatifs.contains(w.as_str())
         {
-            out.push(format!(
-                "{} happens only in {w}, which isn't one of its what-ifs.",
-                e.id
-            ));
+            out.push(
+                "happening-unknown-whatif",
+                format!("{at}/whatif"),
+                format!(
+                    "{} happens only in {w}, which isn't one of its what-ifs.",
+                    e.id
+                ),
+                format!(
+                    "Use one of its what-ifs ({}), or add {w} to whatifs.",
+                    listed(&whatifs)
+                ),
+            );
         }
-        for (id, list) in [
-            (&e.inside.ask, &t.asks),
-            (&e.inside.edit, &t.edits),
-            (&e.inside.hand, &t.hands),
+        for (key, id, list) in [
+            ("ask", &e.inside.ask, &t.asks),
+            ("edit", &e.inside.edit, &t.edits),
+            ("hand", &e.inside.hand, &t.hands),
         ] {
             if let Some(id) = id
                 && !list.iter().any(|r| r.id == *id)
             {
-                out.push(format!(
-                    "Inside {}'s block, {id} isn't one of its rules.",
-                    e.id
-                ));
+                out.push(
+                    "inside-unknown-rule",
+                    format!("{at}/inside/{key}"),
+                    format!("Inside {}'s block, {id} isn't one of its rules.", e.id),
+                    format!(
+                        "Use the id of one of its {key} rules: {}.",
+                        listed(list.iter().map(|r| r.id.as_str()).filter(|x| !x.is_empty()))
+                    ),
+                );
             }
         }
-        if t.happening_for(&e.when).map(|x| x.id.as_str()) != Some(e.id.as_str()) {
-            out.push(format!(
-                "A block for {} (\"when {}:\") wouldn't lead back to it.",
-                e.id, e.when
-            ));
+        let leads = t.happening_for(&e.when).map(|x| x.id.as_str());
+        if leads != Some(e.id.as_str()) {
+            out.push(
+                "when-doesnt-lead-back",
+                format!("{at}/when"),
+                format!(
+                    "A block for {} (\"when {}:\") wouldn't lead back to it.",
+                    e.id, e.when
+                ),
+                match leads {
+                    Some(other) => format!(
+                        "It's taken by {other}, which comes first and whose match fits. Reword when, or narrow {other}'s match."
+                    ),
+                    None => "Widen its match so its own when fits it.".to_string(),
+                },
+            );
         }
         if e.standard.is_empty() {
-            out.push(format!("Standard's agent does nothing about {}.", e.id));
+            out.push(
+                "standard-does-nothing",
+                format!("{at}/standard"),
+                format!("Standard's agent does nothing about {}.", e.id),
+                "Write the steps a standard agent takes when it happens.",
+            );
         }
     }
     match t.endings.last() {
-        None => out.push("A task needs its endings.".to_string()),
-        Some(e) if !e.cond.is_empty() => out.push("The last ending must hold always.".to_string()),
+        None => out.push(
+            "no-endings",
+            "/endings",
+            "A task needs its endings.",
+            "Add endings, most particular first; the last with no \"if\".",
+        ),
+        Some(e) if !e.cond.is_empty() => out.push(
+            "last-ending-has-if",
+            format!("/endings/{}/if", t.endings.len() - 1),
+            "The last ending must hold always.",
+            "Take the last ending's \"if\" out, or add one after it with none.",
+        ),
         _ => {}
+    }
+    for (i, l) in t.lessons.iter().enumerate() {
+        if l.comments.is_empty() || l.comments.iter().any(|c| !c.starts_with('#')) {
+            out.push(
+                "lesson-comments",
+                format!("/lessons/{i}/comments"),
+                format!("Lesson {} needs comments, each starting with #.", i + 1),
+                "Start each comment with #.",
+            );
+        }
+        if l.done == Done::default() {
+            out.push(
+                "lesson-no-done",
+                format!("/lessons/{i}/done"),
+                format!("Lesson {} has nothing that moves it on.", i + 1),
+                "Give done a step, block, reason, met or end.",
+            );
+        }
+        if let Some(m) = &l.done.met
+            && !happened.contains(m.as_str())
+        {
+            out.push(
+                "lesson-waits-for-nothing",
+                format!("/lessons/{i}/done/met"),
+                format!("Lesson {} waits for {m}, which never happens.", i + 1),
+                format!(
+                    "Use one of its happenings: {}.",
+                    listed(t.happens.iter().map(|e| e.id.as_str()))
+                ),
+            );
+        }
     }
 
     // Standard's flow.
+    let mut problems = out.done();
+    let mut out = Found::new(t.path("standard.flow"));
     if t.standard.trim().is_empty() {
-        out.push("It has no standard.flow.".to_string());
-        return out;
+        out.push(
+            "no-standard-flow",
+            "",
+            "It has no standard.flow.",
+            "Write standard.flow beside task.json: Standard's steps, a block for each happening of the main course, and a last say.",
+        );
+        problems.extend(out.done());
+        return problems;
     }
     let names = t.names();
     let flow = parse(&t.standard, &names);
@@ -960,14 +1387,18 @@ pub fn check(t: &Task) -> Vec<String> {
         .iter()
         .map(|l| norm(crate::flow::uncommented(&l.raw)))
         .collect();
-    for o in &t.offers.next {
+    let mut offers = Found::new(t.path("task.json"));
+    for (i, o) in t.offers.next.iter().enumerate() {
         if !lines.contains(&norm(&o.step)) {
-            out.push(format!(
-                "The offer \"{}\" isn't a line of Standard's flow.",
-                o.step
-            ));
+            offers.push(
+                "offer-not-in-standard",
+                format!("/offers/next/{i}/step"),
+                format!("The offer \"{}\" isn't a line of Standard's flow.", o.step),
+                "Make it one of standard.flow's lines, word for word.",
+            );
         }
     }
+    problems.extend(offers.done());
     let mut courses = vec![None];
     courses.extend(t.whatifs.iter().map(|w| Some(w.id.clone())));
     for c in courses {
@@ -980,34 +1411,21 @@ pub fn check(t: &Task) -> Vec<String> {
             },
         );
         if !run.done || run.ending.is_none() {
-            out.push(format!(
-                "Standard's flow doesn't reach an ending in {}.",
-                c.map_or("the main course".to_string(), |c| format!(
-                    "the what-if {c}"
-                ))
-            ));
+            out.push(
+                "standard-no-ending",
+                "",
+                format!(
+                    "Standard's flow doesn't reach an ending in {}.",
+                    c.map_or("the main course".to_string(), |c| format!(
+                        "the what-if {c}"
+                    ))
+                ),
+                "End standard.flow with a say at the top, and give endings a last one with no \"if\".",
+            );
         }
     }
-    for (i, l) in t.lessons.iter().enumerate() {
-        if l.comments.is_empty() || l.comments.iter().any(|c| !c.starts_with('#')) {
-            out.push(format!(
-                "Lesson {} needs comments, each starting with #.",
-                i + 1
-            ));
-        }
-        if l.done == Done::default() {
-            out.push(format!("Lesson {} has nothing that moves it on.", i + 1));
-        }
-        if let Some(m) = &l.done.met
-            && !happened.contains(m.as_str())
-        {
-            out.push(format!(
-                "Lesson {} waits for {m}, which never happens.",
-                i + 1
-            ));
-        }
-    }
-    out
+    problems.extend(out.done());
+    problems
 }
 
 mod episode;
@@ -1052,6 +1470,27 @@ mod tests {
         assert!(p.contains("Kim"), "{p}");
         assert!(p.contains("must hold always"), "{p}");
         assert!(p.contains("reach an ending"), "{p}");
+        // Each with a code, the file, a pointer into it, and a fix.
+        let issues = c.issues();
+        let at = |code: &str| {
+            issues
+                .iter()
+                .find(|i| i.code == code)
+                .map(|i| (i.file.as_str(), i.at.as_str()))
+        };
+        let json = "tasks/a/t/one/task.json";
+        assert_eq!(at("pattern-doesnt-compile"), Some((json, "/asks/0/match")));
+        assert_eq!(at("rule-unknown-person"), Some((json, "/asks/0/to")));
+        assert_eq!(at("last-ending-has-if"), Some((json, "/endings/0/if")));
+        assert_eq!(
+            at("standard-no-ending"),
+            Some(("tasks/a/t/one/standard.flow", ""))
+        );
+        assert!(
+            issues
+                .iter()
+                .all(|i| !i.fix.is_empty() && i.says.ends_with('.'))
+        );
     }
 
     #[test]

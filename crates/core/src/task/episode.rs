@@ -3,6 +3,7 @@
 //! is, changes what happens; where it learnt nothing, it does what every
 //! standard agent does.
 
+use super::{Found, Problem};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -158,56 +159,109 @@ impl Episode {
         })
     }
 
-    /// Everything about it that isn't sound.
+    /// Everything about it that isn't sound, each said in a sentence.
     pub fn problems(&self) -> Vec<String> {
-        let mut out = Vec::new();
+        self.issues().into_iter().map(|p| p.says).collect()
+    }
+
+    /// Everything about it that isn't sound, each with a code, where it is
+    /// and how to fix it.
+    pub fn issues(&self) -> Vec<Problem> {
+        let mut out = Found::new(format!("episodes/{}/episode.json", self.id));
         for (i, b) in self.beats.iter().enumerate() {
+            let at = format!("/beats/{i}");
             let kinds = [b.say.is_some(), b.voice.is_some(), b.fork.is_some()];
             if kinds.iter().filter(|x| **x).count() != 1 {
-                out.push(format!(
-                    "Beat {} must be one of a line, a voice or a fork.",
-                    i + 1
-                ));
+                out.push(
+                    "beat-kind",
+                    at.clone(),
+                    format!("Beat {} must be one of a line, a voice or a fork.", i + 1),
+                    "Give it one of say, voice or fork.",
+                );
             }
             if let Some(v) = &b.voice
                 && !VOICES.contains(&v.as_str())
             {
-                out.push(format!("Beat {} is in a voice it hasn't got: {v}.", i + 1));
+                out.push(
+                    "beat-voice-unknown",
+                    format!("{at}/voice"),
+                    format!("Beat {} is in a voice it hasn't got: {v}.", i + 1),
+                    format!("Use one of: {}.", VOICES.join(", ")),
+                );
             }
             if b.fork.is_some() && (b.ways.is_empty() || b.standard.is_empty()) {
-                out.push(format!(
-                    "Beat {} is a fork, and needs its ways and Standard's.",
-                    i + 1
-                ));
+                out.push(
+                    "fork-needs-ways",
+                    at.clone(),
+                    format!(
+                        "Beat {} is a fork, and needs its ways and Standard's.",
+                        i + 1
+                    ),
+                    "Give it ways (a name for each, with its beats) and standard.",
+                );
             }
             let inner = b.ways.values().flatten().chain(&b.standard);
             if inner
                 .into_iter()
                 .any(|x| x.say.is_none() || x.fork.is_some() || x.voice.is_some())
             {
-                out.push(format!("Beat {}'s ways are lines told, each.", i + 1));
+                out.push(
+                    "fork-ways-are-lines",
+                    format!("{at}/ways"),
+                    format!("Beat {}'s ways are lines told, each.", i + 1),
+                    "Make every beat in its ways and standard a { say, show }.",
+                );
             }
         }
         let forks: Vec<&String> = self.forks().filter_map(|b| b.fork.as_ref()).collect();
-        for e in &self.ends {
+        for (i, e) in self.ends.iter().enumerate() {
             for (f, w) in &e.ways {
+                let at = format!("/ends/{i}/ways/{}", super::pointer_key(f));
                 let fork = self.forks().find(|b| b.fork.as_ref() == Some(f));
                 match fork {
-                    None => out.push(format!("An ending turns on {f}, which isn't a fork.")),
-                    Some(b) if w != "standard" && !b.ways.contains_key(w) => {
-                        out.push(format!("An ending turns on {f} going {w}, which it can't."));
-                    }
+                    None => out.push(
+                        "end-unknown-fork",
+                        at,
+                        format!("An ending turns on {f}, which isn't a fork."),
+                        format!(
+                            "Use one of its forks: {}.",
+                            forks
+                                .iter()
+                                .map(|f| f.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ),
+                    ),
+                    Some(b) if w != "standard" && !b.ways.contains_key(w) => out.push(
+                        "end-unknown-way",
+                        at,
+                        format!("An ending turns on {f} going {w}, which it can't."),
+                        format!(
+                            "Use standard or one of its ways: {}.",
+                            b.ways.keys().cloned().collect::<Vec<_>>().join(", ")
+                        ),
+                    ),
                     _ => {}
                 }
             }
             if e.standard.is_some_and(|n| n > forks.len()) {
-                out.push("An ending counts more forks than there are.".to_string());
+                out.push(
+                    "end-counts-too-many",
+                    format!("/ends/{i}/standard"),
+                    "An ending counts more forks than there are.",
+                    format!("It has {} forks.", forks.len()),
+                );
             }
         }
         match self.ends.last() {
             Some(e) if e.standard.is_none() && e.ways.is_empty() => {}
-            _ => out.push("The last ending must hold always.".to_string()),
+            _ => out.push(
+                "last-end-has-condition",
+                format!("/ends/{}", self.ends.len().saturating_sub(1)),
+                "The last ending must hold always.",
+                "Take standard and ways out of the last ending, or add one after it with neither.",
+            ),
         }
-        out
+        out.done()
     }
 }

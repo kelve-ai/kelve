@@ -5,6 +5,7 @@ members = [
     "crates/server",
     "crates/cli",
     "crates/engine",
+    "crates/author",
 ]
 resolver = "3"
 
