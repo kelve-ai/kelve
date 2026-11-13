@@ -86,9 +86,10 @@ web/            The ship and its four rooms: the sandbox and its editor (src/edi
                 src/screens/sandbox/), the quarters, the log and Outside (src/screens/), and
                 settings; the art, on canvas (src/art/). web/e2e tests it in a browser.
 dev/            One command for developing kelve (bun dev/kelve.ts), and the example project its
-                sandbox uses.
-docs/           How kelve is built, developed and released; flows, tasks, the pipeline, and
-                every coding agent.
+                sandbox uses; dev/eval/, the tools that prove the loop works (docs/proving.md).
+                Never shipped.
+docs/           How kelve is built, developed and released; flows, tasks, the pipeline, every
+                coding agent, and proving it works.
 ```
 
 Rules that keep it sound:
