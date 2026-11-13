@@ -46,15 +46,18 @@ What's here today:
 
 ```
 crates/core     Everything pure: the flow language (flow/), tasks and their world (task.rs,
-                world.rs); the line, its check and its three forms (line.rs); the partings
+                world.rs); the sandbox as the app shows it: a task's page, what the editor
+                offers at the caret, a flow beside Standard's (sandbox.rs, sandbox/); the line, its check and its three forms (line.rs); the partings
                 between a person's run and Standard's (learn.rs); the character, its look and
-                its voice (character.rs); choosing and staging lines and the character at a
+                its voice (character.rs); an episode played for the persona (outside.rs);
+                choosing and staging lines and the character at a
                 moment (persona.rs); every coding agent, one adapter each (agents/): its
                 hook and MCP server in its settings, its events as kelve's moments, where
                 text lands and how it's wrapped, its tools as verbs, its session files; what
-                the hook reads and the session log keeps of each event (hook.rs); a session's events
-                (session.rs); what's said at each of the pipeline's moments, and what the
-                session log shows as the agent is about to say it's done (persona.rs); kelve's model's providers, models and requests (model.rs), and
+                the hook reads and the session log keeps of each event (hook.rs); a session's events,
+                and each read as a line of a flow (session.rs); what's said at each of the
+                pipeline's moments, and what the session log shows as the agent is about to
+                say it's done (persona.rs); kelve's model's providers, models and requests (model.rs), and
                 what it's told for each job, by version, with each answer's shape
                 (instructions.rs); secret stripping, fencing material, text, times, reports of
                 problems, updating, and the API's shapes (views.rs). No IO.
@@ -71,14 +74,17 @@ crates/server   The local service: the persona as the hook and MCP server give i
                 (hooks.rs) and the agents connected (agents.rs), kelve's own model on the
                 person's key (model/) and its jobs (jobs.rs), the content built in
                 (content.rs), the work it does in the background and what waits for a key
-                (pipeline/), reports of problems, newer releases, signing a browser in, the API
-                (api/), and the web app, on one port.
+                (pipeline/), the log's sessions read as flows (sessions.rs), Outside's episodes
+                (episodes.rs), reports of problems, newer releases, signing a browser in, the API
+                (api/, the sandbox's tasks in api/tasks.rs), and the web app, on one port.
 crates/cli      The `kelve` command: open, serve, status, stop, update; setup and setup --undo,
                 to put kelve in and take it out; and for the person's agent, mcp (kelve over
                 MCP: its instructions and ask_kelve) and moment (what the hook runs). Neither
                 needs kelve's service running.
-web/            Settings, and a home that says kelve 0.2.0 is being built. web/e2e tests it in a
-                browser.
+web/            The ship, settings, and the sandbox: its areas, a task's file in its editor
+                (src/editor/: the editor and the flow's colours), and beside Standard's
+                (src/screens/sandbox/); the quarters, the log and its sessions, and Outside
+                and its episodes (src/screens/). web/e2e tests it in a browser.
 dev/            One command for developing kelve (bun dev/kelve.ts), and the example project its
                 sandbox uses.
 docs/           How kelve is built, developed, with its settings, and released.

@@ -25,12 +25,14 @@ const TOUR: Array<{ room: AppRoom | 'standard'; name: string; line: string[] }> 
   { room: 'standard', name: 'Standard agents', line: ['The grey ones are Standard’s. Same agent, same answers, for everyone.'] },
   { room: 'sim', name: ROOM_NAMES.sim, line: ['Small tasks, written as plain steps: read, ask, edit, run. Do each one your way.', 'kelve learns how you work, and your real agent starts working like that.'] },
   { room: 'log', name: ROOM_NAMES.log, line: ['Your agent’s real work, and each time kelve reminded it of your way.'] },
-  { room: 'quarters', name: ROOM_NAMES.quarters, line: ['Dot’s room: how it works, what it’s like, how it looks.'] },
-  { room: 'port', name: ROOM_NAMES.port, line: ['Let Dot loose on the world. See what happens.'] },
+  { room: 'quarters', name: ROOM_NAMES.quarters, line: ['{name}’s room: how it works, what it’s like, how it looks.'] },
+  { room: 'port', name: ROOM_NAMES.port, line: ['Let {name} loose on the world. See what happens.'] },
 ]
 
-export function Arriving({ ship, again, toured, example, done }: {
+export function Arriving({ ship, name, again, toured, example, done }: {
   ship: Ship
+  /** The agent's name, as the person gave it. */
+  name: string
   /** The tour again, from settings: no arriving first. */
   again: boolean
   /** The tour was played or skipped before. */
@@ -153,7 +155,7 @@ export function Arriving({ ship, again, toured, example, done }: {
       <div className="tls">
         {TOUR.map((s, i) => (
           <p key={s.name} className={`tl${i === step ? ' on' : ''}`} aria-hidden={i !== step} aria-live={i === step ? 'polite' : undefined}>
-            <b>{s.name}</b> {s.line[0]}
+            <b>{s.name}</b> {s.line[0].replace('{name}', name)}
             {s.line[1] && <span className="tl2">{s.line[1]}</span>}
           </p>
         ))}

@@ -120,13 +120,14 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 export const get = <T>(path: string) => call<T>(path)
 export const post = <T>(path: string, body: unknown = {}) => call<T>(path, json('POST', body))
+export const put = <T>(path: string, body: unknown = {}) => call<T>(path, json('PUT', body))
 export const del = <T>(path: string) => call<T>(path, { method: 'DELETE' })
 
 // ---------------------------------------------------------------- changes
 
 /** The screens the server says changed: each fetches again. */
 export type Screen = ServerEvent['type']
-const SCREENS: Screen[] = ['settings']
+const SCREENS: Screen[] = ['settings', 'persona']
 
 type Listener = (event?: ServerEvent) => void
 const listeners = new Map<Screen, Set<Listener>>()

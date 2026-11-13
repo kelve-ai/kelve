@@ -1,0 +1,507 @@
+//! The sandbox as the web app shows it: its areas and their tasks, a task's
+//! brief and legend and the file it opens with, what the editor offers at
+//! the caret ([`offer`]), and a flow beside Standard's ([`beside`]). The
+//! shapes the sandbox's routes send are here, exported to TypeScript; a run
+//! itself is [`crate::world`]'s.
+
+mod beside;
+mod offer;
+
+pub use beside::{BesideLine, BesideRow, beside};
+pub use offer::offer;
+
+use crate::flow::{Node, Verb, parse, uncommented};
+use crate::task::{Content, Mode, Size, Task};
+use crate::world::{self, Course, Ended, Run, WhatIfRun};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// An area, its themes, and their tasks, made or only named.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AreaView {
+    pub id: String,
+    pub title: String,
+    pub themes: Vec<ThemeView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ThemeView {
+    pub id: String,
+    pub title: String,
+    pub tasks: Vec<TaskItem>,
+}
+
+/// A task as the explorer lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TaskItem {
+    pub id: String,
+    pub title: String,
+    pub size: Size,
+    /// Its file's name: `a-late-fee.flow`.
+    pub file: String,
+    /// Only named: it can't be opened yet.
+    pub coming: bool,
+    /// Arrives when the person signs in.
+    pub new: bool,
+    /// Dot writes this one alone.
+    pub alone: bool,
+    /// A run of the person's reached its end.
+    pub done: bool,
+    /// The room the sandbox puts itself together as, for it.
+    pub skin: Option<String>,
+    /// What's going on in it, for finding it by its words: empty for one
+    /// only named.
+    pub brief: String,
+}
+
+/// A name and what it's called.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Named {
+    pub id: String,
+    pub title: String,
+}
+
+/// A task, as its page shows it: the brief and the legend, the file it
+/// opens with, its lessons and its other courses.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TaskView {
+    pub id: String,
+    /// The character's name.
+    pub name: String,
+    pub title: String,
+    pub size: Size,
+    pub file: String,
+    pub area: Named,
+    pub theme: Named,
+    /// A file of prompts and answers, which doesn't run ("Who is Dot?").
+    pub keys: bool,
+    /// Who asked, and what they said, word for word.
+    pub who: String,
+    pub ask: String,
+    pub brief: String,
+    pub people: Vec<PersonView>,
+    /// The verbs it gives, each with an example from this task.
+    pub tools: Vec<ToolView>,
+    pub files: Vec<FileView>,
+    /// The forms a block takes, each with an example.
+    pub forms: Vec<FormView>,
+    /// For a file of prompts: each prompt, and an answer for the legend.
+    pub prompts: Vec<PromptView>,
+    /// The file as it opens, new.
+    pub start: String,
+    /// The person's flow, as they left it: none until they've written one.
+    pub flow: Option<String>,
+    /// The agent's own flow, for a task it wrote alone.
+    pub dot: Option<String>,
+    /// For a task that teaches the language: each lesson's comments, in order.
+    pub lessons: Vec<Vec<String>>,
+    pub whatifs: Vec<Named>,
+    /// It has a flow of Standard's, to set one beside.
+    pub standard: bool,
+    pub alone: bool,
+    pub skin: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonView {
+    pub name: String,
+    pub about: String,
+    pub helper: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ToolView {
+    pub verb: Verb,
+    pub example: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FileView {
+    pub name: String,
+    /// The few lines an editor would show.
+    pub lines: Vec<String>,
+}
+
+/// A form a block takes: what a click puts in the file, and an example.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FormView {
+    pub put: String,
+    pub example: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PromptView {
+    pub prompt: String,
+    pub answer: String,
+}
+
+/// What the editor asks as the person pauses: the flow, where the caret is,
+/// and what the last run showed, for the lessons.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct OfferIn {
+    pub flow: String,
+    /// The caret's line, from 1.
+    pub line: u32,
+    /// The caret's line up to the caret.
+    pub before: String,
+    /// The happenings the last run met, and whether it reached its end.
+    pub met: Vec<String>,
+    pub ended: bool,
+}
+
+/// What's offered at the caret, and how many of the task's lessons are done.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OfferView {
+    /// The letters to add after the caret, or nothing.
+    pub offer: String,
+    pub lessons: u32,
+}
+
+/// A run asked for: the flow, the what-if it takes (none for the main
+/// course), and the happenings left to Standard's way.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct RunIn {
+    pub flow: String,
+    pub whatif: Option<String>,
+    pub left: Vec<String>,
+}
+
+/// A run, and what comes with it: how the other courses go, once it hasn't
+/// stopped; how many lessons are done; and how the person who asked
+/// answered Standard's flow on the same course.
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RunView {
+    pub run: Run,
+    pub whatifs: Vec<WhatIfRun>,
+    pub lessons: u32,
+    pub standard: Option<Ended>,
+}
+
+/// A flow and Standard's, lines matched.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BesideView {
+    pub rows: Vec<BesideRow>,
+}
+
+/// What's offered at the caret, and how far into its lessons the flow has
+/// got, by the flow and what the last run showed.
+pub fn offer_view(t: &Task, ask: &OfferIn) -> OfferView {
+    let flow = parse(&ask.flow, &t.names());
+    OfferView {
+        offer: offer(t, &ask.flow, ask.line, &ask.before),
+        lessons: count(world::lessons_shown(t, &flow, &ask.met, ask.ended)),
+    }
+}
+
+/// A run of a flow, stopping where it has nothing, as the sandbox shows it:
+/// with how the other courses go once it hasn't stopped, how many lessons
+/// are done, and how the person who asked answered Standard's flow on the
+/// same course once it's ended.
+pub fn run_view(t: &Task, ask: &RunIn, run: Run) -> RunView {
+    let flow = parse(&ask.flow, &t.names());
+    let lessons = match ask.whatif {
+        None => world::lessons_done(t, &flow, Some(&run)),
+        Some(_) => world::lessons_done(t, &flow, None),
+    };
+    let whatifs = match run.stop {
+        None => world::whatifs(t, &ask.flow),
+        Some(_) => Vec::new(),
+    };
+    let standard = (run.ending.is_some() && !t.standard.is_empty())
+        .then(|| world::run(t, &t.standard, &standard_course(ask)).ending)
+        .flatten();
+    RunView {
+        run,
+        whatifs,
+        lessons: count(lessons),
+        standard,
+    }
+}
+
+/// The course a run asked for takes: its what-if, stopping where the flow
+/// has nothing, but for what was left to Standard's way.
+pub fn course(ask: &RunIn) -> Course {
+    Course {
+        whatif: ask.whatif.clone(),
+        stop: true,
+        left: ask.left.clone(),
+    }
+}
+
+/// The same course for Standard's flow, which never stops.
+fn standard_course(ask: &RunIn) -> Course {
+    Course {
+        whatif: ask.whatif.clone(),
+        ..Course::default()
+    }
+}
+
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// `{name}` in a task's words is the character's name.
+fn fill(text: &str, name: &str) -> String {
+    text.replace("{name}", name)
+}
+
+/// Every area, its themes and their tasks, as the explorer lists them,
+/// with those done.
+pub fn areas(content: &Content, name: &str, done: &[String]) -> Vec<AreaView> {
+    content
+        .areas
+        .iter()
+        .map(|a| AreaView {
+            id: a.id.clone(),
+            title: a.title.clone(),
+            themes: a
+                .themes
+                .iter()
+                .map(|th| ThemeView {
+                    id: th.id.clone(),
+                    title: th.title.clone(),
+                    tasks: th
+                        .tasks
+                        .iter()
+                        .map(|l| {
+                            let t = (!l.coming).then(|| content.task(&l.id)).flatten();
+                            TaskItem {
+                                id: l.id.clone(),
+                                title: fill(&l.title, name),
+                                size: l.size,
+                                file: t.map_or_else(|| format!("{}.flow", l.id), file_of),
+                                coming: t.is_none(),
+                                new: l.new,
+                                alone: t.is_some_and(|t| t.alone),
+                                done: done.contains(&l.id),
+                                skin: t.and_then(|t| t.skin.clone()),
+                                brief: t.map(|t| fill(&t.brief, name)).unwrap_or_default(),
+                            }
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// A task's file: a flow, or a file of prompts.
+fn file_of(t: &Task) -> String {
+    match t.mode {
+        Mode::Flow => format!("{}.flow", t.id),
+        Mode::Keys => format!("{}.txt", t.id),
+    }
+}
+
+/// A task, as its page shows it.
+pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
+    let area = content.areas.iter().find(|a| a.id == t.area);
+    let theme = area.and_then(|a| a.themes.iter().find(|x| x.id == t.theme));
+    let named = |id: &str, title: Option<&str>| Named {
+        id: id.to_string(),
+        title: title.unwrap_or(id).to_string(),
+    };
+    let title = fill(&t.title, name);
+    let keys = t.mode == Mode::Keys;
+    TaskView {
+        id: t.id.clone(),
+        name: name.to_string(),
+        title: title.clone(),
+        size: t.size,
+        file: file_of(t),
+        area: named(&t.area, area.map(|a| a.title.as_str())),
+        theme: named(&t.theme, theme.map(|x| x.title.as_str())),
+        keys,
+        who: t.who.clone(),
+        ask: t.ask.clone(),
+        brief: fill(&t.brief, name),
+        people: t
+            .people
+            .iter()
+            .map(|p| PersonView {
+                name: p.name.clone(),
+                about: p.about.clone(),
+                helper: p.helper,
+            })
+            .collect(),
+        tools: t
+            .tools
+            .iter()
+            .map(|&verb| ToolView {
+                verb,
+                example: example(t, verb),
+            })
+            .collect(),
+        files: t
+            .files
+            .iter()
+            .map(|f| FileView {
+                name: f.name.clone(),
+                lines: f.lines.clone(),
+            })
+            .collect(),
+        forms: if keys { Vec::new() } else { forms(t) },
+        prompts: t
+            .legend
+            .iter()
+            .map(|p| PromptView {
+                prompt: p.prompt.clone(),
+                answer: p.answer.clone(),
+            })
+            .collect(),
+        start: start(t, &title),
+        flow: None,
+        dot: None,
+        lessons: t
+            .lessons
+            .iter()
+            .map(|l| l.comments.iter().map(|c| fill(c, name)).collect())
+            .collect(),
+        whatifs: t
+            .whatifs
+            .iter()
+            .map(|w| named(&w.id, Some(&w.title)))
+            .collect(),
+        standard: !t.standard.is_empty(),
+        alone: t.alone,
+        skin: t.skin.clone(),
+    }
+}
+
+/// The file a task opens with: its name and what was asked, as two short
+/// comments, and a line to write on, with the first lesson above it in a
+/// task that teaches; or, for a file of prompts, the prompts.
+fn start(t: &Task, title: &str) -> String {
+    if t.mode == Mode::Keys {
+        let mut lines = vec![format!("# {title} Answer any, skip any.")];
+        lines.extend(t.prompts.iter().map(|p| format!("{p}: ")));
+        return lines.join("\n");
+    }
+    let mut lines = vec![
+        format!("# {title}"),
+        format!("# {}: \"{}\"", t.who, t.ask),
+        String::new(),
+    ];
+    if let Some(first) = t.lessons.first() {
+        lines.extend(first.comments.iter().cloned());
+    }
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+/// One example of a verb, from this task: Standard's own step with it where
+/// there is one.
+fn example(t: &Task, verb: Verb) -> String {
+    let v = verb.name();
+    let flow = parse(&t.standard, &t.names());
+    let theirs = flow.tree.iter().find_map(|n| match n {
+        Node::Step(s) => flow
+            .line(s.line)
+            .map(|l| uncommented(l.raw.trim()).trim().to_string())
+            .filter(|raw| raw.starts_with(&format!("{v} ")) || raw.starts_with(&format!("{v}:"))),
+        Node::Block(_) => None,
+    });
+    if let Some(line) = theirs {
+        return line;
+    }
+    let file = t.files.first().map_or("main.rs", |f| f.name.as_str());
+    match verb {
+        Verb::Read => format!("read {file}"),
+        Verb::Search => {
+            let word: String = t
+                .searches
+                .first()
+                .and_then(|r| r.pattern.as_deref())
+                .and_then(|p| p.split('|').next())
+                .unwrap_or("")
+                .chars()
+                .filter(|c| c.is_ascii_alphabetic() || *c == '_' || *c == ' ')
+                .collect();
+            format!(
+                "search {}",
+                if word.trim().is_empty() {
+                    "total"
+                } else {
+                    word.trim()
+                }
+            )
+        }
+        Verb::Edit => {
+            let f = t
+                .edits
+                .first()
+                .and_then(|r| r.file.as_deref())
+                .unwrap_or(file);
+            format!("edit {f}: …")
+        }
+        Verb::Run => "run the tests".to_string(),
+        Verb::Ask => format!("ask {}: …?", t.who),
+        Verb::Think => "think: …".to_string(),
+        Verb::Plan => "plan: …".to_string(),
+        Verb::Hand => format!(
+            "hand {}: …",
+            t.helpers().next().map_or("helper-1", |p| p.name.as_str())
+        ),
+        Verb::Say => "say: Done.".to_string(),
+    }
+}
+
+/// The forms a block takes, each with an example from this task.
+fn forms(t: &Task) -> Vec<FormView> {
+    let form = |put: &str, example: String| FormView {
+        put: put.to_string(),
+        example,
+    };
+    vec![
+        form(
+            "when ",
+            format!(
+                "when {}:",
+                t.happens
+                    .first()
+                    .map_or("the tests fail", |e| e.when.as_str())
+            ),
+        ),
+        form("before saying done:", "before saying done:".to_string()),
+        form(
+            "if ",
+            if t.tests.is_some() {
+                "if the tests pass:".to_string()
+            } else {
+                format!("if {} is away:", t.who)
+            },
+        ),
+        form("otherwise:", "otherwise:".to_string()),
+        form("# ", "# why".to_string()),
+    ]
+}

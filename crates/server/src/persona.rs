@@ -6,13 +6,14 @@
 //! connection of their own (`store::open_for_agent`). What each agent and
 //! subagent of a session was given is kept, so each line is said to each
 //! once, and again after it compacts. And the persona as the app shows it
-//! (`view`). Private: a persona is never written to a file and never leaves
+//! (`view`, `line_view`). Private: a persona is never written to a file and never leaves
 //! the person's computer.
 
 use std::path::{Path, PathBuf};
 
 use kelve_core::agents::{Agent, Moment as At};
 use kelve_core::hook::Moment;
+use kelve_core::line::{Line, Origin};
 use kelve_core::persona::{self, When};
 use kelve_core::session::{Ended, Kind};
 use kelve_core::views::{AreaLines, LineView, PersonaView};
@@ -320,7 +321,7 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
         })
         .collect();
     for l in &live {
-        let view = LineView::of(l);
+        let view = line_view(l);
         match areas.iter_mut().find(|a| a.area == l.area) {
             Some(a) => a.lines.push(view),
             None => areas.push(AreaLines {
@@ -339,6 +340,26 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
         areas,
         start,
     })
+}
+
+/// A line as the app shows it, with where it came from in words: the
+/// task and the line of their flow, or the log.
+pub fn line_view(l: &Line) -> LineView {
+    let mut view = LineView::of(l);
+    view.place = match &l.origin {
+        Origin::Task { task, lines } => {
+            let title = crate::content::get()
+                .task(task)
+                .map_or_else(|| task.clone(), |t| t.title.clone());
+            match lines.first() {
+                Some(n) => format!("{title}, line {n}"),
+                None => title,
+            }
+        }
+        Origin::Session { .. } => "The log".to_string(),
+        Origin::Unknown => String::new(),
+    };
+    view
 }
 
 /// A folder as the hook gives it, with a `~` for the home folder put right.

@@ -8,6 +8,10 @@ import type { Timestamp } from "./Timestamp";
  */
 export type LineView = { id: number, trait: string, sentence: string, 
 /**
+ * When the agent hears it: its cue, without "When".
+ */
+cue: string, 
+/**
  * Their reason, as they gave it: empty when they gave none.
  */
 reason: string, 
@@ -15,6 +19,10 @@ reason: string,
  * Their own words it came from, as they wrote them.
  */
 said: Array<string>, area: string, origin: LineOrigin, 
+/**
+ * Where it came from, in words: "A late fee, line 15", or "The log".
+ */
+place: string, 
 /**
  * `active`, `replaced` or `removed`.
  */

@@ -1,6 +1,9 @@
 //! The session log: what kelve's hook saw in each of the person's agent's
 //! sessions, in order (`core::hook::step`), and where each session's agent
-//! keeps its own transcript. Kept a month.
+//! keeps its own transcript; read back as the log lists sessions and shows
+//! one. Kept a month.
+
+use kelve_core::session::{Ended, Event, Kind};
 
 use crate::{Conn, Result, now};
 
@@ -70,33 +73,83 @@ pub async fn log_at(
     .await?)
 }
 
-/// An event as the log kept it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, sqlx::FromRow)]
-pub struct Logged {
-    pub seq: i64,
-    pub kind: String,
-    pub tool: Option<String>,
-    pub input: Option<String>,
-    pub ended: Option<String>,
-    pub error: Option<String>,
-    pub text: Option<String>,
-}
-
-/// A session's events from `seq - before` to `seq + after`, in order.
-pub async fn around(
-    conn: &mut Conn,
-    session: &str,
-    seq: i64,
-    before: i64,
-    after: i64,
-) -> Result<Vec<Logged>> {
-    Ok(sqlx::query_as(
-        "select seq, kind, tool, input, ended, error, text from session_events
-          where session = ? and seq between ? and ? order by seq",
+/// A session's own events, in order, as the log kept them: not its
+/// subagents'.
+pub async fn events(conn: &mut Conn, session: &str) -> Result<Vec<Event>> {
+    type Row = (
+        i64,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "select at, kind, call, tool, input, ended, size, error, text, cwd from session_events
+          where session = ? and subagent is null order by seq",
     )
     .bind(session)
-    .bind(seq - before)
-    .bind(seq + after)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(at, kind, call, tool, input, ended, size, error, text, cwd)| Event {
+                kind: Kind::parse(&kind),
+                at: Some(at),
+                call,
+                tool,
+                input,
+                ended: ended.as_deref().and_then(Ended::parse),
+                size,
+                error,
+                text,
+                cwd,
+                by: None,
+            },
+        )
+        .collect())
+}
+
+/// A session as the log lists it: its agent, when it started and last did
+/// something, what the person first asked, and how many times kelve
+/// reminded it of their way.
+#[derive(Debug, Clone, Default, PartialEq, Eq, sqlx::FromRow)]
+pub struct Summary {
+    pub session: String,
+    pub agent: String,
+    pub first: i64,
+    pub last: i64,
+    pub asked: Option<String>,
+    pub reminders: i64,
+}
+
+/// The sessions in the log, the latest first. What was given at one
+/// moment, to the agent or one of its subagents, at one tool call, is one
+/// reminder; what a session starts with, and after it compacts, is one
+/// (`server::sessions` groups them so too).
+pub async fn sessions(conn: &mut Conn) -> Result<Vec<Summary>> {
+    Ok(sqlx::query_as(
+        "select e.session, max(e.agent) as agent, min(e.at) as first, max(e.at) as last,
+                (select text from session_events p
+                  where p.session = e.session and p.kind = 'prompt' and p.subagent is null
+                    and trim(coalesce(p.text, '')) != ''
+                  order by p.seq limit 1) as asked,
+                (select count(*) from (select distinct
+                   case when moment in ('start', 'character', 'compacted') then 'start'
+                        when moment in ('subagent', 'brief') then 'subagent'
+                        else moment end, subagent, calls, coalesce(call, '') from given g
+                  where g.session = e.session
+                    and (g.line is not null or g.moment = 'character'))) as reminders
+           from session_events e
+          group by e.session
+          order by first desc
+          limit 500",
+    )
     .fetch_all(&mut *conn)
     .await?)
 }
@@ -223,6 +276,16 @@ pub async fn starts(conn: &mut Conn, session: &str, subagent: &str) -> Result<i6
     .await?)
 }
 
+/// Where a session's transcript is, and whose it is, when the hook said.
+pub async fn transcript(conn: &mut Conn, session: &str) -> Result<Option<(String, String)>> {
+    Ok(
+        sqlx::query_as("select path, agent from session_transcripts where session = ?")
+            .bind(session)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
+}
+
 /// Keeps where a session's transcript is, the latest the hook said.
 pub async fn keep_transcript(
     conn: &mut Conn,
@@ -276,14 +339,6 @@ mod tests {
         .fetch_all(&mut *conn)
         .await
         .expect("read")
-    }
-
-    /// Where session `s`'s transcript is kept, and whose it is.
-    async fn transcript(conn: &mut Conn) -> Option<(String, String)> {
-        sqlx::query_as("select path, agent from session_transcripts where session = 's'")
-            .fetch_optional(&mut *conn)
-            .await
-            .expect("read")
     }
 
     #[tokio::test]
@@ -344,7 +399,7 @@ mod tests {
     async fn a_transcripts_path_is_kept_and_whose_it_is() {
         let pool = crate::memory().await.expect("opened");
         let mut conn = pool.acquire().await.expect("conn");
-        assert_eq!(transcript(&mut conn).await, None);
+        assert_eq!(transcript(&mut conn, "s").await.expect("read"), None);
         keep_transcript(&mut conn, "s", "claude", "/t/s.jsonl")
             .await
             .expect("kept");
@@ -352,10 +407,72 @@ mod tests {
             .await
             .expect("kept");
         assert_eq!(
-            transcript(&mut conn).await,
+            transcript(&mut conn, "s").await.expect("read"),
             Some(("/t/other.jsonl".to_string(), "claude".to_string())),
             "the latest path, and the agent it was"
         );
+    }
+
+    #[tokio::test]
+    async fn sessions_are_listed_the_latest_first_with_their_reminders() {
+        let pool = crate::memory().await.expect("opened");
+        let mut conn = pool.acquire().await.expect("conn");
+        let said = |kind, text| NewEvent {
+            kind,
+            text,
+            ..NewEvent::default()
+        };
+        log_at(&mut conn, "a", "claude", &said("prompt", Some("  ")), 100)
+            .await
+            .expect("logged");
+        log_at(
+            &mut conn,
+            "a",
+            "claude",
+            &said("prompt", Some("Fix the export")),
+            110,
+        )
+        .await
+        .expect("logged");
+        log_at(
+            &mut conn,
+            "a",
+            "claude",
+            &said("turn_end", Some("Done.")),
+            400,
+        )
+        .await
+        .expect("logged");
+        log_at(&mut conn, "b", "codex", &said("prompt", None), 500)
+            .await
+            .expect("logged");
+        // What the agent started with, and what a subagent did: two
+        // reminders, each kept apart.
+        for subagent in ["", "sub"] {
+            let gift = crate::persona::Gift {
+                session: "a",
+                subagent,
+                line: kelve_core::persona::CHARACTER,
+                way: kelve_core::persona::Way::Start,
+                root: None,
+                calls: 0,
+                call: None,
+            };
+            crate::persona::give(&mut conn, &gift).await.expect("given");
+        }
+        crate::persona::began(&mut conn, "a").await.expect("began");
+        let all = sessions(&mut conn).await.expect("listed");
+        assert_eq!(
+            all.iter().map(|s| s.session.as_str()).collect::<Vec<_>>(),
+            ["b", "a"]
+        );
+        assert_eq!(all[1].asked.as_deref(), Some("Fix the export"));
+        assert_eq!((all[1].first, all[1].last, all[1].reminders), (100, 400, 2));
+        assert_eq!(all[0].reminders, 0);
+        let read = events(&mut conn, "a").await.expect("read");
+        assert_eq!(read.len(), 3);
+        assert_eq!(read[2].kind, Some(Kind::TurnEnd));
+        assert_eq!(read[2].at, Some(400));
     }
 
     #[tokio::test]

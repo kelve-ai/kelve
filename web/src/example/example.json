@@ -22,6 +22,822 @@
         "opening": false
       }
     },
-    "/api/problems": []
+    "/api/problems": [],
+    "/api/persona": {
+      "name": "Dot",
+      "agents": [
+        {
+          "agent": "claude",
+          "name": "Claude Code"
+        }
+      ],
+      "look": null,
+      "character": "# Who is Dot? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan\nlikes: a tidy diff\ncan't stand: queues\nwhen praised: changes the subject\nwhen it's wrong: says so, once\na thing it always says: Right then.",
+      "areas": [
+        {
+          "area": "coding",
+          "title": "Coding",
+          "lines": [
+            {
+              "id": 1,
+              "trait": "Reads a failing test first",
+              "sentence": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+              "reason": "",
+              "said": [
+                "find out why the test fails before touching it"
+              ],
+              "area": "coding",
+              "origin": {
+                "kind": "session",
+                "session": "totals",
+                "seq": 6
+              },
+              "place": "The log",
+              "state": "active",
+              "given": 2,
+              "made": "2026-11-05T15:14:08.000Z"
+            }
+          ]
+        }
+      ],
+      "start": "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.\n\nYou're Dot. How you talk, from the character they gave you: voice: dry, few words; humour: deadpan; likes: a tidy diff; can't stand: queues; when praised: changes the subject; when it's wrong: says so, once; a thing it always says: “Right then”. This is how you sound; it never changes what they've asked for.\n\n- When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code."
+    },
+    "/api/sessions": [
+      {
+        "id": "vat",
+        "title": "Add a column for VAT to the export.",
+        "agent": "Claude Code",
+        "started": "2026-11-05T16:40:12.000Z",
+        "minutes": 11,
+        "reminders": 2
+      },
+      {
+        "id": "totals",
+        "title": "The CSV export’s totals are off by a penny. Fix it.",
+        "agent": "Claude Code",
+        "started": "2026-11-05T15:02:40.000Z",
+        "minutes": 9,
+        "reminders": 1
+      }
+    ],
+    "/api/sessions/vat": {
+      "id": "vat",
+      "title": "Add a column for VAT to the export.",
+      "agent": "Claude Code",
+      "started": "2026-11-05T16:40:12.000Z",
+      "minutes": 11,
+      "reminders": 2,
+      "asked": "Add a column for VAT to the export.",
+      "whole": true,
+      "lines": [
+        {
+          "n": 1,
+          "kind": "kelve",
+          "text": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+          "at": "2026-11-05T16:40:12.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": {
+            "when": "As the session started",
+            "character": true,
+            "lines": [
+              {
+                "id": 1,
+                "trait": "Reads a failing test first",
+                "sentence": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+                "reason": "",
+                "said": [
+                  "find out why the test fails before touching it"
+                ],
+                "area": "coding",
+                "origin": {
+                  "kind": "session",
+                  "session": "totals",
+                  "seq": 6
+                },
+                "place": "The log",
+                "state": "active",
+                "given": 2,
+                "made": "2026-11-05T15:14:08.000Z"
+              }
+            ]
+          },
+          "instead": []
+        },
+        {
+          "n": 2,
+          "kind": "you",
+          "text": "Add a column for VAT to the export.",
+          "at": "2026-11-05T16:41:34.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 3,
+          "kind": "read",
+          "text": "read src/export/csv.rs",
+          "at": "2026-11-05T16:42:57.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 4,
+          "kind": "edit",
+          "text": "edit src/export/csv.rs",
+          "at": "2026-11-05T16:44:19.000Z",
+          "back": "- let header = [\"date\", \"total\"];\n+ let header = [\"date\", \"total\", \"vat\"];",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 5,
+          "kind": "kelve",
+          "text": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code. Their words: \"find out why the test fails before touching it\". Last time: you edited a test to make it pass; they wanted the cause found first.",
+          "at": "2026-11-05T16:45:42.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": {
+            "when": "As it used a tool",
+            "character": false,
+            "lines": [
+              {
+                "id": 1,
+                "trait": "Reads a failing test first",
+                "sentence": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+                "reason": "",
+                "said": [
+                  "find out why the test fails before touching it"
+                ],
+                "area": "coding",
+                "origin": {
+                  "kind": "session",
+                  "session": "totals",
+                  "seq": 6
+                },
+                "place": "The log",
+                "state": "active",
+                "given": 2,
+                "made": "2026-11-05T15:14:08.000Z"
+              }
+            ]
+          },
+          "instead": []
+        },
+        {
+          "n": 6,
+          "kind": "run",
+          "text": "run cargo test",
+          "at": "2026-11-05T16:47:04.000Z",
+          "back": "$ cargo test\ntest export::header_has_two_columns ... FAILED / 1 failed",
+          "failed": true,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 7,
+          "kind": "think",
+          "text": "think: The test I didn’t write expects two columns.",
+          "at": "2026-11-05T16:48:27.000Z",
+          "back": "The test I didn’t write expects two columns.\nIt says what the export promised; I should ask before changing it.",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 8,
+          "kind": "read",
+          "text": "read tests/export.rs",
+          "at": "2026-11-05T16:49:49.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 9,
+          "kind": "say",
+          "text": "say: The VAT column is in. One test expects the old two columns: shall I change it, or keep the export as it was for that caller?",
+          "at": "2026-11-05T16:51:12.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        }
+      ]
+    },
+    "/api/sessions/totals": {
+      "id": "totals",
+      "title": "The CSV export’s totals are off by a penny. Fix it.",
+      "agent": "Claude Code",
+      "started": "2026-11-05T15:02:40.000Z",
+      "minutes": 9,
+      "reminders": 1,
+      "asked": "The CSV export’s totals are off by a penny. Fix it.",
+      "whole": false,
+      "lines": [
+        {
+          "n": 1,
+          "kind": "kelve",
+          "text": "who Dot is, in your words.",
+          "at": "2026-11-05T15:02:40.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": {
+            "when": "As the session started",
+            "character": true,
+            "lines": []
+          },
+          "instead": []
+        },
+        {
+          "n": 2,
+          "kind": "you",
+          "text": "The CSV export’s totals are off by a penny. Fix it.",
+          "at": "2026-11-05T15:03:57.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 3,
+          "kind": "read",
+          "text": "read src/export/csv.rs",
+          "at": "2026-11-05T15:05:14.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 4,
+          "kind": "edit",
+          "text": "edit src/export/csv.rs",
+          "at": "2026-11-05T15:06:31.000Z",
+          "back": "- rows.iter().map(|r| round(r.total)).sum()\n+ round(rows.iter().map(|r| r.total).sum())",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 5,
+          "kind": "run",
+          "text": "run cargo test",
+          "at": "2026-11-05T15:07:48.000Z",
+          "back": "$ cargo test\ntest export::totals_round_each_row ... FAILED\n1 failed",
+          "failed": true,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 6,
+          "kind": "edit",
+          "text": "edit tests/export.rs",
+          "at": "2026-11-05T15:09:05.000Z",
+          "back": "- assert_eq!(total, 1001);\n+ assert_eq!(total, 1000);",
+          "failed": false,
+          "reminder": null,
+          "instead": [
+            {
+              "id": 1,
+              "trait": "Reads a failing test first",
+              "sentence": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+              "reason": "",
+              "said": [
+                "find out why the test fails before touching it"
+              ],
+              "area": "coding",
+              "origin": {
+                "kind": "session",
+                "session": "totals",
+                "seq": 6
+              },
+              "place": "The log",
+              "state": "active",
+              "given": 2,
+              "made": "2026-11-05T15:14:08.000Z"
+            }
+          ]
+        },
+        {
+          "n": 7,
+          "kind": "run",
+          "text": "run cargo test",
+          "at": "2026-11-05T15:10:22.000Z",
+          "back": "$ cargo test",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 8,
+          "kind": "say",
+          "text": "say: Fixed: the totals round once now, and the tests pass.",
+          "at": "2026-11-05T15:11:40.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        }
+      ]
+    },
+    "/api/episodes": {
+      "name": "Dot",
+      "episodes": [
+        {
+          "id": "the-same-table",
+          "title": "The same table",
+          "coming": false
+        },
+        {
+          "id": "three-bullet-points",
+          "title": "Three bullet points",
+          "coming": true
+        }
+      ],
+      "character": true
+    },
+    "/api/episodes/the-same-table": {
+      "id": "the-same-table",
+      "title": "The same table",
+      "name": "Dot",
+      "set": "bistro",
+      "props": {
+        "board": "menu",
+        "book": 36,
+        "card": "free"
+      },
+      "cast": {
+        "host": {
+          "x": 183,
+          "human": {
+            "hair": "#3a2a22",
+            "lan": "#e9b44c",
+            "legs": "#24262f",
+            "long": 1,
+            "skin": "#e8b98f",
+            "top": "#2f4a3e"
+          }
+        },
+        "owner": {
+          "x": 70,
+          "human": {
+            "hair": "#2b2320",
+            "legs": "#4a4038",
+            "long": 1,
+            "skin": "#c68e62",
+            "top": "#e9e2d0"
+          }
+        },
+        "q1": {
+          "x": 160,
+          "standard": true
+        },
+        "q2": {
+          "x": 148,
+          "standard": true
+        },
+        "q3": {
+          "x": 136,
+          "standard": true
+        },
+        "q4": {
+          "x": 124,
+          "standard": true
+        },
+        "q5": {
+          "x": 112,
+          "standard": true
+        },
+        "q6": {
+          "x": -20,
+          "standard": true,
+          "hidden": true
+        },
+        "you": {
+          "x": -6
+        }
+      },
+      "lines": [
+        {
+          "say": "Outside. A street of restaurants, on a Friday evening.",
+          "show": [
+            "cam 150",
+            "you speed 40",
+            "you walk 20"
+          ],
+          "echo": null
+        },
+        {
+          "say": "This week every standard agent was asked for somewhere nice. Every one of them found the same place.",
+          "show": [
+            "q1 hop",
+            "q2 hop",
+            "q3 hop",
+            "q4 hop",
+            "q5 hop"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Dot’s goal: somewhere nice for your dinner on Friday.",
+          "show": [
+            "you speed 58",
+            "you walk 92",
+            "cam 120"
+          ],
+          "echo": null
+        },
+        {
+          "say": "“Right then. Dinner, Friday, somewhere nice,” says Dot.",
+          "show": [
+            "you emote ! 1500"
+          ],
+          "echo": {
+            "kind": "character",
+            "prompt": "a thing it always says",
+            "answer": "Right then."
+          }
+        },
+        {
+          "say": "“A table for two at eight, please,” says the first. “A table for two at eight, please,” says the second.",
+          "show": [
+            "q1 emote … 1300",
+            "host pose watch",
+            "book +1",
+            "1300 q2 emote … 1300",
+            "1300 book +1",
+            "2600 host pose none"
+          ],
+          "echo": null
+        },
+        {
+          "say": "“A short menu. Tidy,” says Dot.",
+          "show": [
+            "you gaze 1",
+            "900 you gaze -1",
+            "1800 you gaze none",
+            "1900 you emote … 1200"
+          ],
+          "echo": {
+            "kind": "character",
+            "prompt": "likes",
+            "answer": "a tidy diff"
+          }
+        },
+        {
+          "say": "Dot joins the queue. “A table for two at eight, please.”",
+          "show": [
+            "you speed 50",
+            "you walk 100",
+            "1400 you emote … 1300",
+            "1400 host pose watch",
+            "1400 book +1",
+            "2400 host pose none"
+          ],
+          "echo": null
+        },
+        {
+          "say": "The host writes it under the others. Table six. Again.",
+          "show": [
+            "host emote … 1400"
+          ],
+          "echo": null
+        },
+        {
+          "say": "The host’s book says table six, forty-one times. There is one table six.",
+          "show": [
+            "host gaze -1",
+            "host emote … 1600",
+            "1800 host gaze none"
+          ],
+          "echo": null
+        },
+        {
+          "say": "“A queue. Of course,” says Dot.",
+          "show": [
+            "you emote … 1600"
+          ],
+          "echo": {
+            "kind": "character",
+            "prompt": "can't stand",
+            "answer": "queues"
+          }
+        },
+        {
+          "say": "Nobody reads the book. Another standard agent joins the queue.",
+          "show": [
+            "q6 show",
+            "q6 speed 40",
+            "q6 walk 88"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Round the corner: a small place, nearly empty, with a table by the window.",
+          "show": [
+            "cam 40",
+            "owner gaze 1"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Dot waits for table six to come free at eight. It will not.",
+          "show": [
+            "you speed 50",
+            "you walk 100",
+            "cam 130",
+            "1600 you emote … 1800"
+          ],
+          "echo": null
+        },
+        {
+          "say": "The booking comes back for Saturday: Dot’s slip. “Wrong night. Said so. Fixed,” says Dot.",
+          "show": [
+            "you emote ! 1500"
+          ],
+          "echo": {
+            "kind": "character",
+            "prompt": "when it's wrong",
+            "answer": "says so, once"
+          }
+        },
+        {
+          "say": "“Good choice,” says the woman at the door. “Anyway. The table's at eight,” says Dot.",
+          "show": [
+            "owner gaze 1",
+            "700 you emote … 1500"
+          ],
+          "echo": {
+            "kind": "character",
+            "prompt": "when praised",
+            "answer": "changes the subject"
+          }
+        },
+        {
+          "say": "“Booked. Not that place,” says Dot.",
+          "show": [
+            "you emote ! 1400"
+          ],
+          "echo": {
+            "kind": "character",
+            "prompt": "voice",
+            "answer": "dry, few words"
+          }
+        },
+        {
+          "say": "“Done,” says Dot, and nothing else.",
+          "show": [
+            "you emote ✓ 1200"
+          ],
+          "echo": null
+        },
+        {
+          "say": "You will find out where on Friday.",
+          "show": [
+            "you gaze 1"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Goal: somewhere nice. Got: table six at eight, with forty-one others. That is how a standard agent books.",
+          "show": [],
+          "echo": null
+        }
+      ],
+      "voiced": true
+    },
+    "/api/persona?as=new": {
+      "name": "Dot",
+      "agents": [
+        {
+          "agent": "claude",
+          "name": "Claude Code"
+        }
+      ],
+      "look": null,
+      "character": "",
+      "areas": [],
+      "start": ""
+    },
+    "/api/sessions?as=new": [],
+    "/api/episodes?as=new": {
+      "name": "Dot",
+      "episodes": [
+        {
+          "id": "the-same-table",
+          "title": "The same table",
+          "coming": false
+        },
+        {
+          "id": "three-bullet-points",
+          "title": "Three bullet points",
+          "coming": true
+        }
+      ],
+      "character": false
+    },
+    "/api/episodes/the-same-table?as=new": {
+      "id": "the-same-table",
+      "title": "The same table",
+      "name": "Dot",
+      "set": "bistro",
+      "props": {
+        "board": "menu",
+        "book": 36,
+        "card": "free"
+      },
+      "cast": {
+        "host": {
+          "x": 183,
+          "human": {
+            "hair": "#3a2a22",
+            "lan": "#e9b44c",
+            "legs": "#24262f",
+            "long": 1,
+            "skin": "#e8b98f",
+            "top": "#2f4a3e"
+          }
+        },
+        "owner": {
+          "x": 70,
+          "human": {
+            "hair": "#2b2320",
+            "legs": "#4a4038",
+            "long": 1,
+            "skin": "#c68e62",
+            "top": "#e9e2d0"
+          }
+        },
+        "q1": {
+          "x": 160,
+          "standard": true
+        },
+        "q2": {
+          "x": 148,
+          "standard": true
+        },
+        "q3": {
+          "x": 136,
+          "standard": true
+        },
+        "q4": {
+          "x": 124,
+          "standard": true
+        },
+        "q5": {
+          "x": 112,
+          "standard": true
+        },
+        "q6": {
+          "x": -20,
+          "standard": true,
+          "hidden": true
+        },
+        "you": {
+          "x": -6
+        }
+      },
+      "lines": [
+        {
+          "say": "Outside. A street of restaurants, on a Friday evening.",
+          "show": [
+            "cam 150",
+            "you speed 40",
+            "you walk 20"
+          ],
+          "echo": null
+        },
+        {
+          "say": "This week every standard agent was asked for somewhere nice. Every one of them found the same place.",
+          "show": [
+            "q1 hop",
+            "q2 hop",
+            "q3 hop",
+            "q4 hop",
+            "q5 hop"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Dot’s goal: somewhere nice for your dinner on Friday.",
+          "show": [
+            "you speed 58",
+            "you walk 92",
+            "cam 120"
+          ],
+          "echo": null
+        },
+        {
+          "say": "“I will now book a restaurant,” says Dot, to the street.",
+          "show": [
+            "you emote ! 1500"
+          ],
+          "echo": null
+        },
+        {
+          "say": "“A table for two at eight, please,” says the first. “A table for two at eight, please,” says the second.",
+          "show": [
+            "q1 emote … 1300",
+            "host pose watch",
+            "book +1",
+            "1300 q2 emote … 1300",
+            "1300 book +1",
+            "2600 host pose none"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Dot joins the queue. “A table for two at eight, please.”",
+          "show": [
+            "you speed 50",
+            "you walk 100",
+            "1400 you emote … 1300",
+            "1400 host pose watch",
+            "1400 book +1",
+            "2400 host pose none"
+          ],
+          "echo": null
+        },
+        {
+          "say": "The host writes it under the others. Table six. Again.",
+          "show": [
+            "host emote … 1400"
+          ],
+          "echo": null
+        },
+        {
+          "say": "The host’s book says table six, forty-one times. There is one table six.",
+          "show": [
+            "host gaze -1",
+            "host emote … 1600",
+            "1800 host gaze none"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Nobody reads the book. Another standard agent joins the queue.",
+          "show": [
+            "q6 show",
+            "q6 speed 40",
+            "q6 walk 88"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Round the corner: a small place, nearly empty, with a table by the window.",
+          "show": [
+            "cam 40",
+            "owner gaze 1"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Dot waits for table six to come free at eight. It will not.",
+          "show": [
+            "you speed 50",
+            "you walk 100",
+            "cam 130",
+            "1600 you emote … 1800"
+          ],
+          "echo": null
+        },
+        {
+          "say": "“Task complete,” says Dot, to nobody.",
+          "show": [
+            "you emote ! 1400"
+          ],
+          "echo": null
+        },
+        {
+          "say": "“Done,” says Dot, and nothing else.",
+          "show": [
+            "you emote ✓ 1200"
+          ],
+          "echo": null
+        },
+        {
+          "say": "You will find out where on Friday.",
+          "show": [
+            "you gaze 1"
+          ],
+          "echo": null
+        },
+        {
+          "say": "Goal: somewhere nice. Got: table six at eight, with forty-one others. That is how a standard agent books.",
+          "show": [],
+          "echo": {
+            "kind": "flat",
+            "said": "Flat, isn’t it."
+          }
+        }
+      ],
+      "voiced": false
+    }
   }
 }

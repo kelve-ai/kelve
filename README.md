@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="brand/logo/lockup-dark.svg">
-    <img src="brand/logo/lockup.svg" width="148" alt="kelve">
+    <img src="brand/logo/lockup.svg" width="147" alt="kelve">
   </picture>
 </h1>
 

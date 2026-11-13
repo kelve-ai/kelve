@@ -1,0 +1,90 @@
+/* The editor (editor.ts): a see-through textarea over the same text,
+   coloured, a line to a row, with the numbers and the run's marks in a
+   gutter. The two layers have the same type, padding and wrapping, so every
+   line takes the same rows in both. */
+
+:root {
+  --code: #fffefb; --outbg: #f8f5ef; --mk: #bdb6a8; --sel: rgba(200, 69, 44, 0.17);
+  --w-look: #3a68ac; --w-run: #875c0c; --w-edit: #2a7350; --w-who: #7b4a8e;
+  --red-tint: rgba(200, 69, 44, 0.09); --faint: #77726a;
+}
+:root[data-theme='dark'] {
+  --code: #1e1d1a; --outbg: #191816; --mk: #5d584f; --sel: rgba(224, 85, 58, 0.26);
+  --w-look: #8fb6ec; --w-run: #dcae58; --w-edit: #7fc79a; --w-who: #c9a3dc;
+  --red-tint: rgba(224, 85, 58, 0.14); --faint: #8d877d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --code: #1e1d1a; --outbg: #191816; --mk: #5d584f; --sel: rgba(224, 85, 58, 0.26);
+    --w-look: #8fb6ec; --w-run: #dcae58; --w-edit: #7fc79a; --w-who: #c9a3dc;
+    --red-tint: rgba(224, 85, 58, 0.14); --faint: #8d877d;
+  }
+}
+
+.ed {
+  position: relative; overflow: hidden; --lh: 24px; --gw: 60px; --pr: 22px;
+  font-family: var(--mono); font-size: 14.5px; line-height: var(--lh); letter-spacing: 0;
+  font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0; tab-size: 4;
+  min-height: calc(var(--rows, 12) * var(--lh) + 28px); cursor: text;
+}
+.ed-hl { padding: 12px 0 16px; }
+.el { position: relative; padding: 0 var(--pr) 0 var(--gw); min-height: var(--lh); }
+.el .no { position: absolute; left: 0; top: 0; width: 34px; text-align: right; font-size: 12px; color: var(--faint); opacity: 0.75; user-select: none; }
+.el.cur .no { color: var(--ink); opacity: 1; }
+.el .mk { position: absolute; left: 44px; top: 9px; width: 6px; height: 6px; }
+.el.ran .mk { background: var(--mk); }
+.el.at .mk { left: 44px; top: 7px; width: 8px; height: 10px; background: var(--accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.el.stop .mk { left: 43px; top: 8px; width: 8px; height: 8px; background: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.el .tx { display: block; min-height: var(--lh); white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; color: var(--ink-2); }
+.ed-ta {
+  position: absolute; left: 0; top: 0; display: block; box-sizing: border-box; width: 100%; height: 100%;
+  margin: 0; border: 0; border-radius: 0; outline: 0; resize: none; overflow: hidden; background: transparent;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--accent);
+  font: inherit; letter-spacing: inherit; font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0; tab-size: 4;
+  padding: 12px var(--pr) 16px var(--gw); white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal;
+}
+.ed-ta::selection { background: var(--sel); color: transparent; -webkit-text-fill-color: transparent; }
+.ed.ghosting .ed-ta::selection { background: transparent; }
+
+/* What's offered: the rest of a word or a whole line after the caret, and a block put into the file. */
+.ga { position: relative; display: inline-block; width: 0; height: var(--lh); vertical-align: top; }
+.gs { position: absolute; left: 0; top: 0; white-space: pre; color: var(--faint); pointer-events: none; font-style: normal; font-weight: 400; text-decoration: none; animation: ed-come 0.2s ease both; }
+.gs.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.gs.tip { left: 3ch; animation: none; }
+.el.gh .tx, .el.gh .tx span { color: var(--faint); font-style: normal; font-weight: 400; text-decoration: none; }
+.el.gh .no { opacity: 0.4; }
+/* The key that takes an offer: all an offer says about itself. */
+.kc { display: inline-block; margin-left: 12px; padding: 0 5px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--mk); font: 500 10.5px/15px var(--sans); letter-spacing: 0.01em; color: var(--quiet); vertical-align: 2px; }
+@keyframes ed-come { from { opacity: 0; } }
+
+/* The colours of a flow. */
+.t-v { font-weight: 500; }
+.t-v-read, .t-v-search { color: var(--w-look); }
+.t-v-run { color: var(--w-run); }
+.t-v-edit { color: var(--w-edit); }
+.t-v-say, .t-v-ask, .t-v-plan, .t-v-hand { color: var(--ink); }
+.t-v-think { color: var(--quiet); font-style: italic; }
+.t-v.t-inf { font-weight: 400; }
+.t-kw, .t-key { color: var(--accent-ink); font-weight: 500; }
+.t-cond, .t-said, .t-str { color: var(--ink); }
+.t-punc { color: var(--faint); }
+.t-file { color: var(--ink); text-decoration: underline; text-decoration-color: var(--mk); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.t-nofile, .t-nowho { color: var(--quiet); text-decoration: underline dotted; text-decoration-color: var(--faint); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.t-who { color: var(--w-who); }
+.t-th, .t-why { color: var(--quiet); font-style: italic; }
+.t-cm { color: var(--faint); font-style: italic; }
+.t-stage { color: var(--ink-2); }
+
+/* One line, with no gutter: instead, in the log. */
+.ed.one { --gw: 0px; --pr: 0px; min-height: var(--lh); }
+.ed.one .ed-hl, .ed.one .ed-ta { padding: 0; }
+.ed.one .el .no, .ed.one .el .mk { display: none; }
+
+@media (hover: none) { .kc { display: none; } }
+@media (max-width: 760px) {
+  .ed { --gw: 40px; --pr: 12px; --lh: 23px; font-size: 14px; }
+  .el .no { width: 24px; font-size: 11px; }
+  .el .mk, .el.at .mk { left: 29px; }
+  .el.stop .mk { left: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { .gs { animation: none; } }

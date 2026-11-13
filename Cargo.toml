@@ -20,8 +20,8 @@ homepage = "https://kelve.ai"
 [workspace.dependencies]
 kelve-core = { path = "crates/core" }
 kelve-store = { path = "crates/store" }
-kelve-server = { path = "crates/server" }
 kelve-engine = { path = "crates/engine" }
+kelve-server = { path = "crates/server" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["full"] }

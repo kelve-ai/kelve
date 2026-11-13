@@ -418,30 +418,13 @@ async fn applying(app: &Shared, ids: &[i64]) -> JobResult<()> {
 
 // ---------------------------------------------------------------- instead
 
-/// How many events either side of the moment go with it.
+/// How many lines either side of the moment go with it.
 const AROUND: i64 = 3;
 
-/// One event of the session log, as the model reads it.
-fn plain(e: &kelve_store::session_log::Logged) -> String {
-    let mut out = format!("[{}] {}", e.seq, e.kind);
-    for part in [&e.tool, &e.input, &e.text] {
-        if let Some(t) = part.as_deref().filter(|t| !t.trim().is_empty()) {
-            out.push(' ');
-            out.push_str(&kelve_core::text::clip(t.trim(), 600));
-        }
-    }
-    if let Some(ended) = &e.ended {
-        out.push_str(&format!(" ({ended})"));
-    }
-    if let Some(error) = e.error.as_deref().filter(|t| !t.trim().is_empty()) {
-        out.push_str(&format!(": {}", kelve_core::text::clip(error.trim(), 300)));
-    }
-    kelve_core::redact::redact(&out)
-}
-
 /// A line from what the person wrote the agent should have done instead,
-/// at one event of a real session: it's kept, or merged with one of theirs
-/// that says the same. The one job that sends their real work, redacted.
+/// at one of its lines of a real session (`seq`, the line's number as the
+/// log shows it): it's kept, or merged with one of theirs that says the
+/// same. The one job that sends their real work, redacted.
 pub async fn instead(app: &Shared, session: &str, seq: i64, wrote: &str) -> JobResult<LineView> {
     let result = instead_now(app, session, seq, wrote).await;
     now_or_later(
@@ -461,14 +444,12 @@ async fn instead_now(app: &Shared, session: &str, seq: i64, wrote: &str) -> JobR
             "Write what it should have done instead, then keep it.",
         )));
     }
-    let mut conn = app.db.acquire().await?;
-    let events = kelve_store::session_log::around(&mut conn, session, seq, AROUND, AROUND).await?;
-    let Some(moment) = events.iter().find(|e| e.seq == seq).map(plain) else {
+    let Some((moment, around)) = crate::sessions::around(app, session, seq, AROUND).await? else {
         return Err(JobError::Api(ApiError::not_found(
-            "That moment isn't in the log any more.",
+            "Say what it should have done under one of its own lines, in a session that's still in the log.",
         )));
     };
-    let around: Vec<String> = events.iter().filter(|e| e.seq != seq).map(plain).collect();
+    let mut conn = app.db.acquire().await?;
     let have = lines::live(&mut conn).await?;
     drop(conn);
     let cx = kelve_core::line::Context {
@@ -569,7 +550,7 @@ async fn drawing(app: &Shared, description: &str) -> JobResult<Look> {
     let look: Look =
         serde_json::from_value(value).map_err(|e| JobError::Api(ApiError::internal(e)))?;
     let mut conn = app.db.acquire().await?;
-    store::set_look(&mut conn, description, &look).await?;
+    store::set_look(&mut conn, description, Some(&look)).await?;
     app.publish(ServerEvent::Persona);
     Ok(look)
 }

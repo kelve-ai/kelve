@@ -1,8 +1,9 @@
 //! kelve's local service: what the person's persona gives their agent, and
 //! what kelve's hook and MCP server read and write of it themselves
-//! (`persona`), does kelve's model's jobs on
-//! the person's key (`jobs`, `model`), keeps kelve's hook in each agent's
-//! settings (`hooks`), and serves the web app and its content, on the
+//! (`persona`); the log of the agent's sessions, as the hook keeps it, shown
+//! (`sessions`); kelve's model's jobs on the person's key (`jobs`,
+//! `model`); kelve's hook in each agent's settings (`hooks`); and the web
+//! app and its content, Outside's episodes among it (`episodes`), on the
 //! person's own computer (docs/architecture.md).
 
 pub mod agents;
@@ -11,6 +12,7 @@ pub mod auth;
 pub mod config;
 pub mod content;
 pub mod crypto;
+pub mod episodes;
 pub mod error;
 pub mod hooks;
 pub mod jobs;
@@ -18,6 +20,7 @@ pub mod model;
 pub mod persona;
 pub mod pipeline;
 pub mod problems;
+pub mod sessions;
 pub mod settings;
 pub mod state;
 pub mod updates;

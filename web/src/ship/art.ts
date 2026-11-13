@@ -21,8 +21,8 @@
 // (art/move.ts says why).
 
 import {
-  BIG, clipFor, DOOR, floorOf, GREY_LOOK, look as lookOf, mountCard, mountRoom, mountWorkshop, Move, ox, periodOf, pickHappening, RW, rng, ROAM, ROAM_BIG,
-  SHIP, SPOT, startMove, theClock, tourRoom, VIEW, type AppRoom, type Clock, type LookKey, type Places, type RoomId, type Stage, type Workshop,
+  BIG, clipFor, DOOR, floorOf, GREY_LOOK, mountCard, mountRoom, mountWorkshop, Move, ox, periodOf, pickHappening, RW, rng, ROAM, ROAM_BIG,
+  SHIP, SPOT, startMove, theClock, tourRoom, VIEW, type AppRoom, type Clock, type Look, type Places, type RoomId, type Stage, type Workshop,
 } from '../art'
 
 export type View = 'home' | 'arrive' | 'room' | 'bare'
@@ -44,7 +44,7 @@ export interface ShipEls {
 }
 
 export interface ShipOptions {
-  look: LookKey
+  look: Look
   signed: boolean
   clock?: Clock
   /** The time on the person's computer: the standard agents keep a routine by it. */
@@ -90,12 +90,15 @@ export class ShipArt {
   private hap: string | null = null
   private readonly rand = rng(11)
   private readonly offs: Array<() => void> = []
+  /** Dot's look, as the person's persona has it. */
+  private look: Look
 
   constructor(
     private readonly els: ShipEls,
     private readonly o: ShipOptions,
   ) {
     this.clock = o.clock ?? theClock()
+    this.look = o.look
     const { hour, minute } = this.time()
     this.card = mountCard(els.cv, { look: o.look, at: this.at, hour, minute, signed: o.signed }, this.clock)
     this.hap = this.card.card.hap?.id ?? null
@@ -126,6 +129,42 @@ export class ShipArt {
 
   view(): View {
     return this.v
+  }
+
+  /**
+   * Dot's look, as the persona has it now: on the card, in its room and in
+   * the sandbox, its blanket in its colours. A new one, once Dot is drawn,
+   * builds where it stands, glad, and hops.
+   */
+  setLook(look: Look): void {
+    const was = this.look
+    if (JSON.stringify([was.rows, was.col, was.ex, was.ey]) === JSON.stringify([look.rows, look.col, look.ex, look.ey])) return
+    this.look = look
+    this.card.card.col = look.col
+    this.ws.setLook(look)
+    for (const st of [this.card, this.room]) {
+      const a = st.actor('you')
+      if (!a || a.clone) continue
+      a.look = look
+      if (!this.clock.still) {
+        const from = st.now
+        let hopped = false
+        a.build = from
+        a.eyes = 'glad'
+        const off = this.clock.add(() => {
+          if (!hopped && st.now >= from + 900) {
+            hopped = true
+            a.build = null
+            startMove(a, 'hop', st.now)
+          }
+          if (st.now < from + 1800) return
+          off()
+          a.eyes = null
+        })
+        this.offs.push(off)
+      }
+      st.kick()
+    }
   }
 
   /** Walking or moving: a click or a key ends it. */
@@ -251,7 +290,7 @@ export class ShipArt {
 
   /** The card as home has it: Dot in its room, a standard one in the sandbox. */
   private cardScene(grey = false): void {
-    const look = grey ? GREY_LOOK : lookOf(this.o.look)
+    const look = grey ? GREY_LOOK : this.look
     this.card.scene({
       calm: true,
       p: {},
@@ -268,7 +307,7 @@ export class ShipArt {
       this.ws.set({ ...this.ws.state, 'you.x': atDoor ? DOOR.sim : 143, 'you.on': 1, 'std.on': 1, 'std.x': 96, cam: 139 })
       return
     }
-    this.room.scene({ set: r, calm: true, p: {}, actors: [{ id: 'you', look: lookOf(this.o.look), x: atDoor ? DOOR[r] : BIG[r], dir: DOOR[r] > BIG[r] ? -1 : 1, z: 3 }] })
+    this.room.scene({ set: r, calm: true, p: {}, actors: [{ id: 'you', look: this.look, x: atDoor ? DOOR[r] : BIG[r], dir: DOOR[r] > BIG[r] ? -1 : 1, z: 3 }] })
   }
 
   /** Dot wanders about its room now and then, at home and in a room's picture. */
@@ -507,7 +546,7 @@ export class ShipArt {
   colour(atOnce: boolean): void {
     const a = this.card.actor('you')
     if (!a || !a.clone) return
-    a.look = lookOf(this.o.look)
+    a.look = this.look
     a.clone = undefined
     this.card.kick()
     if (atOnce || this.clock.still) return

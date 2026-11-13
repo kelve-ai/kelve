@@ -8,15 +8,18 @@
 
 pub mod account;
 pub mod agent;
+pub mod episodes;
 pub mod me;
 pub mod model;
 pub mod persona;
 pub mod problems;
+pub mod sessions;
 pub mod settings;
 pub mod stream;
+pub mod tasks;
 
 use axum::Router;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 
 use crate::state::Shared;
 
@@ -42,10 +45,25 @@ pub fn router() -> Router<Shared> {
         .route("/signin-link", post(crate::auth::link))
         .route("/agent/hook", post(agent::hook_changed))
         .route("/persona", get(persona::get))
-        .route("/persona/look", post(persona::look))
+        .route("/persona/look", post(persona::look).put(persona::put_back))
+        .route("/persona/name", put(persona::name))
+        .route("/persona/character", put(persona::character))
+        .route("/persona/lines/{id}/remove", post(persona::remove))
+        .route("/sessions", get(sessions::list))
+        .route("/sessions/{id}", get(sessions::one))
+        .route("/sessions/{id}/instead", post(sessions::instead))
+        .route("/episodes", get(episodes::list))
+        .route("/episodes/{id}", get(episodes::one))
         .route("/tasks/{id}/learn", post(persona::learn))
         .route("/problems", get(problems::list).post(problems::from_page))
         .route("/problems/{id}", delete(problems::forget))
+        .route("/areas", get(tasks::areas))
+        .route("/tasks/{id}", get(tasks::task))
+        .route("/tasks/{id}/flow", put(tasks::keep))
+        .route("/tasks/{id}/offer", post(tasks::offer))
+        .route("/tasks/{id}/run", post(tasks::run))
+        .route("/tasks/{id}/beside", get(tasks::beside))
+        .route("/tasks/{id}/alone", post(tasks::alone))
         // An address under /api that isn't one of these is an error, never
         // the web app's page.
         .fallback(no_such)
