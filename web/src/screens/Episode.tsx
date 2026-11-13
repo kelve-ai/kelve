@@ -137,7 +137,7 @@ function Watch({ e, persona, example }: { e: EpisodeView; persona?: PersonaView;
           {echo?.kind === 'flat' && i === last && (
             <p className="echo flat">
               {echo.said}{' '}
-              <a href={hrefOf('quarters?who', example)} onClick={(ev) => ev.stopPropagation()}>
+              <a href={hrefOf('sim', example)} onClick={(ev) => ev.stopPropagation()}>
                 Who is {e.name}?
               </a>
             </p>

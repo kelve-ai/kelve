@@ -50,15 +50,57 @@ export async function run(id: string, ask: { flow: string; whatif: string | null
 
 export async function beside(id: string, flow: string, example?: boolean): Promise<BesideView> {
   if (example) return { rows: (await recorded()).beside(id, flow) }
-  return get<BesideView>(`/api/tasks/${encodeURIComponent(id)}/beside?flow=${encodeURIComponent(flow)}`)
+  return post<BesideView>(`/api/tasks/${encodeURIComponent(id)}/beside`, { flow })
+}
+
+/** Flows typed and not yet kept, by task. */
+const unsaved = new Map<string, string>()
+let saving = 0
+let failing = false
+const failingListeners = new Set<(failing: boolean) => void>()
+
+/** Whether a flow couldn't be kept, and is being tried again. */
+export const isFailing = () => failing
+
+/** Calls `fn` whenever keeping flows starts failing, or works again. */
+export function onFailing(fn: (failing: boolean) => void) {
+  failingListeners.add(fn)
+  return () => void failingListeners.delete(fn)
+}
+
+function setFailing(now: boolean) {
+  if (failing === now) return
+  failing = now
+  failingListeners.forEach((fn) => fn(now))
+}
+
+/** Keeps every flow typed and not yet kept; what can't be kept is tried again in a few seconds, until it is. */
+function saveNow() {
+  window.clearTimeout(saving)
+  const all = [...unsaved]
+  if (!all.length) return setFailing(false)
+  void Promise.all(
+    all.map(([id, flow]) =>
+      put(`/api/tasks/${encodeURIComponent(id)}/flow`, { flow }).then(() => {
+        // Typed again meanwhile: that's kept next.
+        if (unsaved.get(id) === flow) unsaved.delete(id)
+      }),
+    ),
+  ).then(
+    () => (unsaved.size ? saveNow() : setFailing(false)),
+    () => {
+      setFailing(true)
+      saving = window.setTimeout(saveNow, 3000)
+    },
+  )
 }
 
 /** The person's flow, kept as typed: a moment after they stop. */
-let saving = 0
 export function save(id: string, flow: string, example?: boolean) {
   if (example) return
+  unsaved.set(id, flow)
   window.clearTimeout(saving)
-  saving = window.setTimeout(() => void put(`/api/tasks/${encodeURIComponent(id)}/flow`, { flow }).catch(() => {}), 500)
+  saving = window.setTimeout(saveNow, failing ? 3000 : 500)
 }
 
 /** Dot writes a task it hasn't seen, on the person's key: its flow. */
@@ -129,9 +171,6 @@ export function keep(id: string, change: Partial<Kept>) {
   if (k.done) doneHere.add(id)
   if (k.done !== wasDone) listeners.forEach((fn) => fn())
 }
-
-/** A task's flow, if one has been written. */
-export const flowOf = (id: string): string | null => kept.get(id)?.flow ?? null
 
 /** Whether a task is done: run to its end, or for a file of prompts, answered. */
 export const isDone = (id: string) => kept.get(id)?.done ?? doneHere.has(id)

@@ -39,7 +39,16 @@
 .q-title { display: flex; }
 .q-name { all: unset; box-sizing: content-box; min-width: 2ch; max-width: 100%; font: inherit; color: var(--ink); caret-color: var(--red); cursor: text; field-sizing: content; }
 .q-on { margin: 6px 0 0; font-size: 15px; line-height: 24px; color: var(--quiet); }
+div.q-on { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .q-on .go { margin-left: 4px; }
+/* a switch: Dot on or off in one agent */
+.sw { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink-2); padding: 7px 14px 7px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rule); white-space: nowrap; transition: box-shadow 0.12s ease; }
+.sw:hover { box-shadow: inset 0 0 0 1.5px var(--quiet); }
+.sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sw i { flex: none; position: relative; width: 30px; height: 18px; border-radius: 9px; background: var(--mute); transition: background 0.15s ease; }
+.sw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--page); transition: transform 0.15s ease; }
+.sw[aria-checked='true'] i { background: var(--better); }
+.sw[aria-checked='true'] i::after { transform: translateX(12px); }
 .q-ctl { margin: 18px 0 0; }
 .q-btn { all: unset; box-sizing: border-box; cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink-2); padding: 7px 14px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rule); white-space: nowrap; transition: box-shadow 0.12s ease, color 0.12s ease; }
 .q-btn:hover, .q-btn[aria-expanded='true'] { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--quiet); }
@@ -80,11 +89,9 @@
 .tq .chev { margin-left: 8px; font-size: 15px; }
 .told.open .tq .chev { transform: rotate(90deg); }
 .told pre.said { margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--well); font: 13px/21px var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-/* Who is Dot?: a prompt a line, in the sandbox's editor */
-.whois { margin-top: 30px; font-size: 14.5px; line-height: 23px; color: var(--quiet); }
-.w-head { margin: 0; }
+/* Who is Dot?: the way to it, in the sandbox, and the voice it has */
+.whois { margin: 30px 0 0; font-size: 14.5px; line-height: 23px; color: var(--quiet); }
 .w-was { margin-left: 10px; }
-.w-file { margin-top: 12px; border-radius: 10px; background: var(--code); box-shadow: 0 0 0 1px var(--rule); overflow: hidden; }
 
 /* ---------------------------------------------------------------- a session, in the sandbox's frame */
 .ses .tab[aria-current='page'] { max-width: 420px; overflow: hidden; text-overflow: ellipsis; font-family: var(--sans); }
@@ -193,5 +200,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sub1, .echo, .fl.playing .ln.at .mk { animation: none; }
-  :is(.room-page, .ses) .chev, .th, .line .t, .ln, .pp { transition: none; }
+  :is(.room-page, .ses) .chev, .th, .line .t, .ln, .pp, .sw, .sw i, .sw i::after { transition: none; }
 }

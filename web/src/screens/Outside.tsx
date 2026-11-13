@@ -30,7 +30,7 @@ export function Outside({ example }: PageProps) {
           {!v.character && (
             <p className="sub yet">
               No character yet, so it’s flat out here.{' '}
-              <a className="go" href={hrefOf('quarters?who', example)}>
+              <a className="go" href={hrefOf('sim', example)}>
                 Who is {v.name}?
               </a>
             </p>

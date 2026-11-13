@@ -1,26 +1,22 @@
 // The quarters: Dot's room, beside its picture. Its name, written in place;
-// which agents it's on in; "Change how Dot looks", one line that draws it
+// the agents it's in, each with a switch to turn it on or off there; "Change how Dot looks", one line that draws it
 // with the person's key, tried on until it's kept; how it works, its lines'
 // traits by area, each opening to the sentence, where it came from, their
 // words and the date, and a way to take it out; the words kelve gives their
-// agent as a session starts, exactly; and "Who is Dot?", its character.
+// agent as a session starts, exactly; and "Who is Dot?", its character,
+// written in the sandbox.
 
 import { useEffect, useRef, useState } from 'react'
 import { changed, post, put } from '../api/client'
 import type { LineView, Look, ModelView, PersonaView } from '../api/types'
 import { hrefOf, type PageProps } from '../routes'
 import { Key } from '../ui/Key'
-import type { Names } from '../editor/lex'
 import { NOT_A_LOGIN } from '../ui/kit'
 import { useScreenKeys } from '../ui/keys'
 import { NeedsKey } from '../ui/NeedsKey'
 import { useLoad } from '../useLoad'
-import { FlowField } from './FlowField'
-import { dayMonth, listed, originHref } from './rooms'
+import { dayMonth, originHref } from './rooms'
 import '../styles/rooms.css'
-
-/** The prompts of "Who is Dot?", in order. */
-const PROMPTS = ['voice', 'humour', 'likes', "can't stand", 'when praised', "when it's wrong", 'a thing it always says'] as const
 
 /** Their answers in a "Who is Dot?" file, by prompt. */
 function answersOf(file: string): Record<string, string> {
@@ -36,9 +32,6 @@ function answersOf(file: string): Record<string, string> {
   }
   return out
 }
-
-/** How "Who is Dot?" is read for colouring: a prompt and its answer, a line each. */
-const KEYS: Names = { files: [], people: [], tools: null, keys: true }
 
 export function Quarters({ example }: PageProps) {
   const persona = useLoad<PersonaView>('/api/persona', ['persona'])
@@ -61,12 +54,23 @@ export function Quarters({ example }: PageProps) {
   return (
     <section className="room-page quarters" aria-label="Quarters">
       <Name name={p.name} keep={(name) => keep('/api/persona/name', { name })} />
-      <p className="q-on">
-        {p.agents.length ? `On in ${listed(p.agents.map((a) => a.name))}.` : 'Not on in any agent yet.'}{' '}
-        <a className="go" href={hrefOf('settings/agents', example)}>
-          Agents
-        </a>
-      </p>
+      {p.agents.length ? (
+        <div className="q-on" role="group" aria-label={`Where ${p.name} is on`}>
+          {p.agents.map((a) => (
+            <button key={a.agent} type="button" className="sw" role="switch" aria-checked={a.on} onClick={() => void keep('/api/persona/agents', { agent: a.agent, on: !a.on })}>
+              <i />
+              {a.name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="q-on">
+          Not on in any agent yet.{' '}
+          <a className="go" href={hrefOf('settings/agents', example)}>
+            Agents
+          </a>
+        </p>
+      )}
       <Drawing name={p.name} look={p.look} />
       {said && (
         <p className="q-said" role="alert">
@@ -92,7 +96,7 @@ export function Quarters({ example }: PageProps) {
           ))
         )}
         {p.start && <Told start={p.start} />}
-        <WhoIs name={p.name} character={p.character} keep={(text) => keep('/api/persona/character', { text })} />
+        <WhoIs name={p.name} character={p.character} example={example} />
       </div>
     </section>
   )
@@ -350,33 +354,16 @@ function Told({ start }: { start: string }) {
   )
 }
 
-/** "Who is Dot?": its character, in the sandbox's editor, a prompt a line, any answered, any skipped, kept as it's written. */
-function WhoIs({ name, character, keep }: { name: string; character: string; keep: (text: string) => Promise<boolean> }) {
+/** "Who is Dot?": a way to the sandbox, where its character is written, and the voice it has now. */
+function WhoIs({ name, character, example }: { name: string; character: string; example?: boolean }) {
   const kept = answersOf(character)
-  // Opened from elsewhere, as "Who is Dot?" is from Outside: `#/quarters?who`.
-  const [open, setOpen] = useState(() => /\?who\b/.test(location.hash))
-  const timer = useRef(0)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const file = character || [`# Who is ${name}? Answer any, skip any.`, ...PROMPTS.map((p) => `${p}: `)].join('\n')
-  const changed = (text: string) => {
-    window.clearTimeout(timer.current)
-    // With nothing answered, it has no character.
-    timer.current = window.setTimeout(() => void keep(Object.keys(answersOf(text)).length ? text : ''), 600)
-  }
   const shown = [kept.voice, kept.humour].filter(Boolean).join('; ')
   return (
-    <div className={`whois${open ? ' open' : ''}`}>
-      <p className="w-head">
-        <button type="button" className="go" aria-expanded={open} onClick={() => setOpen(!open)}>
-          Who is {name}?
-        </button>
-        {!open && shown && <span className="w-was">{shown}</span>}
-      </p>
-      {open && (
-        <div className="w-file">
-          <FlowField value={file} label={`Who is ${name}?`} rows={8} names={KEYS} change={changed} />
-        </div>
-      )}
-    </div>
+    <p className="whois">
+      <a className="go" href={hrefOf('sim', example)}>
+        Who is {name}?
+      </a>
+      {shown && <span className="w-was">{shown}</span>}
+    </p>
   )
 }

@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AreaView, TaskView } from '../../api/types'
 import { hrefOf } from '../../routes'
 import { frameNow, setFrame } from './data'
-import { Explorer } from './Explorer'
+import { Explorer, taskTree } from './Explorer'
 
 const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
@@ -83,7 +83,7 @@ export function Frame({ t, areas, tab, steps, run, side, legend, example, childr
         )}
       </div>
       <div className={`ibody${open ? ' x' : ''}${side ? '' : ' solo'}${legend?.open ? ' lgopen' : ''}`} style={side && side0 ? ({ '--sidew': `${side0}px` } as React.CSSProperties) : undefined}>
-        {open && <Explorer areas={areas} current={t.id} example={example} />}
+        {open && <Explorer tree={taskTree(areas, t.id, example)} current={t.id} label="Tasks" find="Find a task" />}
         {children}
         {side}
       </div>

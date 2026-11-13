@@ -56,8 +56,15 @@ export function FirstMarks({ root, name }: { root: RefObject<HTMLElement | null>
       const after = m.place === 'after' && fits
       const group = target?.closest('.lgs')?.getBoundingClientRect()
       let x = m.place === 'end' ? Math.min(group ? group.right - w : b.right + 12, vw - w - 8) : m.place === 'under' ? (b.right - w < 8 ? b.left : b.right - w) : after ? b.right + 14 : b.left
-      if (narrow() && m.place === 'end') x = b.right - w
-      const y = (m.place === 'end' && !narrow()) || after ? b.top + (b.height - el.offsetHeight) / 2 : b.bottom + (m.place === 'after' ? 4 : 8)
+      // On a phone, "Legend" is in the bar: beside what's on its row, or under it, never over the words below.
+      let beside = !narrow() || m.place !== 'end'
+      if (!beside) {
+        const row = Array.from(target?.parentElement?.children ?? [], (c) => c.getBoundingClientRect()).filter((c) => c.width && Math.abs(c.top - b.top) < 4)
+        const right = Math.max(b.right, ...row.map((c) => c.right))
+        beside = right + 10 + w < vw - 8
+        x = beside ? right + 10 : b.left
+      }
+      const y = (m.place === 'end' && beside) || after ? b.top + (b.height - el.offsetHeight) / 2 : b.bottom + (m.place === 'after' ? 4 : 8)
       el.style.left = `${Math.round(Math.max(8, x))}px`
       el.style.top = `${Math.round(y)}px`
       el.style.visibility = ''

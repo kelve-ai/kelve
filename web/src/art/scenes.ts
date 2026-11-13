@@ -3,7 +3,7 @@
 // Each mounts on a canvas it's given and hands back what it made, to be told
 // what to show and disposed of when the screen goes.
 
-import { GREY_LOOK, lookFrom as lookOf, SHAPES, type Actor, type Look, type LookKey, type Person } from './agent'
+import { GREY_LOOK, lookFrom as lookOf, type Actor, type Look, type LookKey, type Person } from './agent'
 import { floorOf, freshCard, ox, type AppRoom, type CardState } from './card'
 import { theClock, type Clock } from './clock'
 import { greyRoom, periodOf, pickHappening, type Happening } from './day'
@@ -207,6 +207,3 @@ export class Film {
     this.off()
   }
 }
-
-/** Every look a character can have, by shape, for a sheet of them. */
-export const LOOK_COUNT = SHAPES.length

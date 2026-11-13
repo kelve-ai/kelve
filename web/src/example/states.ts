@@ -20,7 +20,7 @@ export function states(): State[] {
     { name: 'home-opening', title: 'Home, signing in: continue in your browser', path: '#/example/home?as=opening' },
     { name: 'arriving', title: 'Arriving: two lines and Start', path: '#/example/arrive', phone: true },
     { name: 'tour', title: 'The tour again, its first step: the standard agents lit', path: '#/example/tour', phone: true },
-    { name: 'quarters', title: 'The quarters: Dot, the agents it’s on in, its look to change, a line learnt, and Who is Dot?', path: '#/example/quarters', phone: true },
+    { name: 'quarters', title: 'The quarters: Dot, a switch for each agent it’s in, its look to change, a line learnt, and the way to Who is Dot?', path: '#/example/quarters', phone: true },
     { name: 'quarters-new', title: 'The quarters before anything is learnt: nothing learnt yet, and no character', path: '#/example/quarters?as=new' },
     { name: 'room-sandbox', title: 'The sandbox: the room on the side, and the areas by name, Start here first', path: '#/example/sim', phone: true },
     { name: 'sandbox-task', title: 'A task as it opens: the file, its first step offered, and the brief and legend', path: '#/example/sim/a-late-fee?as=fresh', phone: true },

@@ -1,21 +1,6 @@
 {
   "answers": {
     "/api/me": {
-      "agent": {
-        "name": "claude-code",
-        "model": "example",
-        "plan": "pro",
-        "lastSeenAt": "2026-11-05T18:16:41.143Z"
-      },
-      "agents": [
-        {
-          "name": "claude-code",
-          "model": "example",
-          "plan": "pro",
-          "lastSeenAt": "2026-11-05T18:16:41.143Z"
-        }
-      ],
-      "found": [],
       "toured": true,
       "account": {
         "signedIn": false,
@@ -28,7 +13,8 @@
       "agents": [
         {
           "agent": "claude",
-          "name": "Claude Code"
+          "name": "Claude Code",
+          "on": true
         }
       ],
       "look": null,
@@ -617,7 +603,8 @@
       "agents": [
         {
           "agent": "claude",
-          "name": "Claude Code"
+          "name": "Claude Code",
+          "on": true
         }
       ],
       "look": null,

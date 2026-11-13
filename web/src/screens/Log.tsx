@@ -10,7 +10,7 @@ import { clock, count, day } from './rooms'
 import '../styles/rooms.css'
 
 export function Log({ example }: PageProps) {
-  const sessions = useLoad<SessionRow[]>('/api/sessions', ['persona'])
+  const sessions = useLoad<SessionRow[]>('/api/sessions', ['persona', 'log'])
   const persona = useLoad<PersonaView>('/api/persona', ['persona']).data
   const all = sessions.data
   const look = dotLook(persona?.look)

@@ -1,5 +1,5 @@
 // What the quarters, the log and Outside share: their words for times and
-// counts, the agents a list names, and where a line came from.
+// counts, and where a line came from.
 
 import type { LineView, Timestamp } from '../api/types'
 import { hrefOf } from '../routes'
@@ -29,12 +29,6 @@ export function day(at: Timestamp, now = new Date()): string {
   if (days === 1) return 'Yesterday'
   if (days < 7) return t.toLocaleDateString('en-GB', { weekday: 'long' })
   return dayMonth(at)
-}
-
-/** Names as a sentence lists them: "Claude Code", "Claude Code and Codex", "A, B and C". */
-export function listed(names: string[]): string {
-  if (names.length < 2) return names.join('')
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
 /** Where a line came from, to go to: the task in the sandbox, or the line of a session in the log. */

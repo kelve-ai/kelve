@@ -1,7 +1,8 @@
 // What a run did, written beside the file as a terminal would write it, in
 // the log's line: the file's line number, the verb, the rest, and what came
-// back under it. Lines the last run also did are simply there again; only
-// what's new is written out a line at a time. When something happens the
+// back under it. Lines the last run also did are simply there again, what
+// came back folded under each; only what's new is written out a line at a
+// time, what came back open. When something happens the
 // flow has a block for, it says which line handled it; when it has
 // nothing, the run stops there. A run that ends has the person who asked's
 // line, and what they said to Standard's.
@@ -48,7 +49,7 @@ const whoSays = (o: string): ReactNode => {
   )
 }
 
-export function Row({ item, names, go }: { item: Item; names: Names; go: (line: number) => void }) {
+export function Row({ item, names, go, open, fold }: { item: Item; names: Names; go: (line: number) => void; open: boolean; fold: () => void }) {
   const e = item.event
   const d = { '--d': e.depth } as React.CSSProperties
   if (e.kind === 'step') {
@@ -58,20 +59,39 @@ export function Row({ item, names, go }: { item: Item; names: Names; go: (line: 
         <span className="on">{n ?? ''}</span>
         <span className={`ov t-v t-v-${e.verb}${e.inferred ? ' t-inf' : ''}`}>{e.verb}</span>
         <span className="ot" dangerouslySetInnerHTML={{ __html: stepHTML(e.text, e.inferred, names) }} />
+        {e.out.length > 0 ? (
+          <button
+            type="button"
+            className="fx"
+            tabIndex={-1}
+            aria-expanded={open}
+            aria-label="What came back"
+            onClick={(ev) => {
+              ev.stopPropagation()
+              fold()
+            }}
+          >
+            <span className="chev">›</span>
+          </button>
+        ) : (
+          <span className="fx" />
+        )}
       </>
     )
     return (
       <>
-        {n !== null ? (
-          <button type="button" className={`or${e.by === 'standard' ? ' std' : ''}`} style={d} tabIndex={-1} onClick={() => go(n - 1)}>
-            {head}
-          </button>
-        ) : (
-          <div className={`or${e.by === 'standard' ? ' std' : ''}`} style={d}>
-            {head}
-          </div>
-        )}
-        {e.out.map((o, i) => {
+        <div
+          className={`or${e.by === 'standard' ? ' std' : ''}${n !== null ? ' can' : ''}`}
+          style={d}
+          onClick={(ev) => {
+            if ((ev.target as HTMLElement).closest('.fx')) return
+            if (n !== null) go(n - 1)
+            else if (e.out.length) fold()
+          }}
+        >
+          {head}
+        </div>
+        {open && e.out.map((o, i) => {
           const last = i === e.out.length - 1
           return (
             <div key={i} className={`ob${e.failed && last ? ' bad' : ''}`} style={d}>

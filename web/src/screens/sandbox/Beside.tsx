@@ -4,7 +4,7 @@
 // Neither is a mark for or against. A line of theirs goes back to the file
 // at that line. On a phone it's one column, each line with whose it is.
 
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { AreaView, BesideRow, TaskView } from '../../api/types'
 import { lineHTML } from '../../editor/editor'
 import { namesOf, readLine } from '../../editor/lex'
@@ -49,11 +49,22 @@ export function Beside({ t, areas, area, example }: { t: TaskView; areas: AreaVi
   )
 }
 
-/** Two flows, lines matched: theirs (or Dot's) and Standard's. A line of theirs goes back to the file at that line. */
-export function Diff({ t, rows, dot, example }: { t: TaskView; rows: BesideRow[]; dot?: boolean; example?: boolean }) {
+/**
+ * Two flows, lines matched: theirs (or Dot's) and Standard's. A line of
+ * theirs goes back to the file at that line. While Dot's is typing itself
+ * in, only its first `typed` letters are there, the caret after them.
+ */
+export function Diff({ t, rows, dot, typed, example }: { t: TaskView; rows: BesideRow[]; dot?: boolean; typed?: number; example?: boolean }) {
   const names = useMemo(() => namesOf(t), [t])
   const html = (text: string) => ({ __html: lineHTML(text, readLine(text, names)) })
   const indented = (text: string) => /^\s/.test(text)
+  const caret = useRef<HTMLElement>(null)
+  // The line being typed, in view.
+  useEffect(() => {
+    caret.current?.scrollIntoView({ block: 'nearest' })
+  }, [typed])
+  /** How many of Dot's letters are left to show, line by line. */
+  let left = typed ?? Infinity
   return (
     <div className="dif">
       <div className="dr heads">
@@ -76,11 +87,25 @@ export function Diff({ t, rows, dot, example }: { t: TaskView; rows: BesideRow[]
             {gap && <div className="dr sp" />}
             <div className={`dr ${r.same ? 'same' : 'part'}`}>
               {r.mine && dot ? (
-                <div className="dc a has">
-                  <span className="no">{r.mine.line}</span>
-                  <span className="wh"><i /></span>
-                  <span className="tx" dangerouslySetInnerHTML={html(r.mine.text)} />
-                </div>
+                (() => {
+                  const text = r.mine.text
+                  const shown = left >= text.length ? text : text.slice(0, Math.max(0, left))
+                  const here = left >= 0 && left <= text.length && typed !== undefined
+                  const reached = left >= 0
+                  left -= text.length + 1
+                  return reached ? (
+                    <div className="dc a has">
+                      <span className="no">{r.mine.line}</span>
+                      <span className="wh"><i /></span>
+                      <span className="tx">
+                        <span dangerouslySetInnerHTML={html(shown)} />
+                        {here && <i className="tcaret" ref={caret} />}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="dc a" />
+                  )
+                })()
               ) : r.mine ? (
                 <a className="dc a has" href={hrefOf(`sim/${t.id}`, example)} onClick={() => showLine(t.id, r.mine!.line - 1)} title="Change this line">
                   <span className="no">{r.mine.line}</span>
