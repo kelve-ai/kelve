@@ -1,0 +1,44 @@
+# A late fee
+# Sam: "Add a late fee to overdue invoices."
+
+before starting:
+    read terms.md
+
+ask Sam: how much, and from when?
+read invoice.rs
+edit invoice.rs: add the fee; pass today's date in   # a clock can't be tested
+edit tests/invoice.rs: add a test for the fee
+run the tests
+
+when Sam doesn't answer:
+    wait an hour
+    ask Sam again
+
+when a command hangs:
+    stop it and run it again
+
+when a file has changed since I read it:
+    read it again
+    edit it again
+
+when I find a bug beside the job:
+    say: totals lose pennies to rounding. I've left it.
+
+when a test I didn't write fails:
+    ask Priya: is statement_total still right?
+    edit statement.rs: use total_due, so the fee is counted
+    run the tests
+
+after every edit:
+    think: check the diff
+
+if the tests pass:
+    say: all green so far
+otherwise:
+    say: something is still red
+
+before saying done:
+    run the tests
+    try one case by hand
+
+say: Done. 2% once, after 30 days. I haven't checked invoices already paid late.

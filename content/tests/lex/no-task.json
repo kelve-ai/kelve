@@ -1,0 +1,513 @@
+{
+ "task": null,
+ "tokens": [
+  {
+   "line": 1,
+   "start": 0,
+   "end": 4,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 1,
+   "start": 4,
+   "end": 5,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 1,
+   "start": 5,
+   "end": 14,
+   "kind": "file",
+   "known": false,
+   "text": "README.md"
+  },
+  {
+   "line": 1,
+   "start": 14,
+   "end": 19,
+   "kind": "text",
+   "text": " and "
+  },
+  {
+   "line": 1,
+   "start": 19,
+   "end": 30,
+   "kind": "file",
+   "known": false,
+   "text": "src/main.rs"
+  },
+  {
+   "line": 2,
+   "start": 31,
+   "end": 34,
+   "kind": "verb",
+   "verb": "ask",
+   "inferred": false,
+   "text": "Ask"
+  },
+  {
+   "line": 2,
+   "start": 34,
+   "end": 35,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 2,
+   "start": 35,
+   "end": 38,
+   "kind": "person",
+   "known": false,
+   "text": "Sam"
+  },
+  {
+   "line": 2,
+   "start": 38,
+   "end": 39,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 2,
+   "start": 39,
+   "end": 44,
+   "kind": "said",
+   "text": " why?"
+  },
+  {
+   "line": 3,
+   "start": 45,
+   "end": 49,
+   "kind": "keyword",
+   "text": "when"
+  },
+  {
+   "line": 3,
+   "start": 49,
+   "end": 58,
+   "kind": "condition",
+   "text": "\tit hangs"
+  },
+  {
+   "line": 4,
+   "start": 59,
+   "end": 63,
+   "kind": "keyword",
+   "text": "WHEN"
+  },
+  {
+   "line": 4,
+   "start": 63,
+   "end": 78,
+   "kind": "condition",
+   "text": " THE TESTS FAIL"
+  },
+  {
+   "line": 4,
+   "start": 78,
+   "end": 79,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 5,
+   "start": 80,
+   "end": 84,
+   "kind": "keyword",
+   "text": "else"
+  },
+  {
+   "line": 5,
+   "start": 84,
+   "end": 85,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 6,
+   "start": 86,
+   "end": 92,
+   "kind": "keyword",
+   "text": "unless"
+  },
+  {
+   "line": 6,
+   "start": 92,
+   "end": 102,
+   "kind": "condition",
+   "text": " it's late"
+  },
+  {
+   "line": 6,
+   "start": 102,
+   "end": 103,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 7,
+   "start": 104,
+   "end": 113,
+   "kind": "keyword",
+   "text": "otherwise"
+  },
+  {
+   "line": 8,
+   "start": 114,
+   "end": 118,
+   "kind": "keyword",
+   "text": "stop"
+  },
+  {
+   "line": 8,
+   "start": 118,
+   "end": 123,
+   "kind": "said",
+   "text": " here"
+  },
+  {
+   "line": 9,
+   "start": 124,
+   "end": 135,
+   "kind": "thought",
+   "text": "stop it now"
+  },
+  {
+   "line": 10,
+   "start": 136,
+   "end": 152,
+   "kind": "thought",
+   "text": "stopping is fine"
+  },
+  {
+   "line": 11,
+   "start": 153,
+   "end": 165,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": true,
+   "text": "let Sam know"
+  },
+  {
+   "line": 12,
+   "start": 166,
+   "end": 174,
+   "kind": "verb",
+   "verb": "search",
+   "inferred": true,
+   "text": "look for"
+  },
+  {
+   "line": 12,
+   "start": 174,
+   "end": 185,
+   "kind": "text",
+   "text": " the cause "
+  },
+  {
+   "line": 12,
+   "start": 185,
+   "end": 224,
+   "kind": "reason",
+   "text": "because “it’s broken” — £2 off"
+  },
+  {
+   "line": 13,
+   "start": 225,
+   "end": 228,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 13,
+   "start": 228,
+   "end": 230,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 13,
+   "start": 230,
+   "end": 238,
+   "kind": "quote",
+   "text": "\"quoted\""
+  },
+  {
+   "line": 13,
+   "start": 238,
+   "end": 243,
+   "kind": "said",
+   "text": " and "
+  },
+  {
+   "line": 13,
+   "start": 243,
+   "end": 254,
+   "kind": "quote",
+   "text": "“curly”"
+  },
+  {
+   "line": 13,
+   "start": 254,
+   "end": 264,
+   "kind": "said",
+   "text": " and \"open"
+  },
+  {
+   "line": 14,
+   "start": 265,
+   "end": 267,
+   "kind": "text",
+   "text": "  "
+  },
+  {
+   "line": 14,
+   "start": 267,
+   "end": 286,
+   "kind": "comment",
+   "text": "# a note on its own"
+  },
+  {
+   "line": 15,
+   "start": 287,
+   "end": 290,
+   "kind": "verb",
+   "verb": "run",
+   "inferred": false,
+   "text": "run"
+  },
+  {
+   "line": 15,
+   "start": 290,
+   "end": 304,
+   "kind": "text",
+   "text": " it #no-space "
+  },
+  {
+   "line": 15,
+   "start": 304,
+   "end": 320,
+   "kind": "comment",
+   "text": "# then a comment"
+  },
+  {
+   "line": 16,
+   "start": 321,
+   "end": 322,
+   "kind": "text",
+   "text": "\t"
+  },
+  {
+   "line": 16,
+   "start": 322,
+   "end": 326,
+   "kind": "verb",
+   "verb": "plan",
+   "inferred": false,
+   "text": "plan"
+  },
+  {
+   "line": 16,
+   "start": 326,
+   "end": 327,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 17,
+   "start": 328,
+   "end": 350,
+   "kind": "stage",
+   "text": "\t\tfirst a stage, with "
+  },
+  {
+   "line": 17,
+   "start": 350,
+   "end": 360,
+   "kind": "file",
+   "known": false,
+   "text": "invoice.rs"
+  },
+  {
+   "line": 18,
+   "start": 361,
+   "end": 378,
+   "kind": "stage",
+   "text": "\t\tthen another   "
+  },
+  {
+   "line": 18,
+   "start": 378,
+   "end": 383,
+   "kind": "comment",
+   "text": "# why"
+  },
+  {
+   "line": 19,
+   "start": 384,
+   "end": 388,
+   "kind": "verb",
+   "verb": "plan",
+   "inferred": false,
+   "text": "plan"
+  },
+  {
+   "line": 19,
+   "start": 388,
+   "end": 390,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 19,
+   "start": 390,
+   "end": 403,
+   "kind": "text",
+   "text": "one, then two"
+  },
+  {
+   "line": 20,
+   "start": 404,
+   "end": 408,
+   "kind": "verb",
+   "verb": "hand",
+   "inferred": false,
+   "text": "hand"
+  },
+  {
+   "line": 20,
+   "start": 408,
+   "end": 410,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 20,
+   "start": 410,
+   "end": 416,
+   "kind": "said",
+   "text": "nobody"
+  },
+  {
+   "line": 21,
+   "start": 417,
+   "end": 421,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": false,
+   "text": "edit"
+  },
+  {
+   "line": 21,
+   "start": 421,
+   "end": 422,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 21,
+   "start": 422,
+   "end": 426,
+   "kind": "file",
+   "known": false,
+   "text": "x.rs"
+  },
+  {
+   "line": 21,
+   "start": 426,
+   "end": 427,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 21,
+   "start": 427,
+   "end": 429,
+   "kind": "text",
+   "text": " y"
+  },
+  {
+   "line": 22,
+   "start": 430,
+   "end": 434,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 22,
+   "start": 434,
+   "end": 456,
+   "kind": "text",
+   "text": " a.rsx and b.md-c and "
+  },
+  {
+   "line": 22,
+   "start": 456,
+   "end": 460,
+   "kind": "file",
+   "known": false,
+   "text": "c.md"
+  },
+  {
+   "line": 22,
+   "start": 460,
+   "end": 461,
+   "kind": "text",
+   "text": "."
+  },
+  {
+   "line": 23,
+   "start": 462,
+   "end": 495,
+   "kind": "said",
+   "text": "é is not a word, nor is 日本 ?"
+  },
+  {
+   "line": 24,
+   "start": 496,
+   "end": 501,
+   "kind": "verb",
+   "verb": "think",
+   "inferred": false,
+   "text": "think"
+  },
+  {
+   "line": 26,
+   "start": 503,
+   "end": 506,
+   "kind": "text",
+   "text": "   "
+  },
+  {
+   "line": 27,
+   "start": 507,
+   "end": 510,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "sAy"
+  },
+  {
+   "line": 27,
+   "start": 510,
+   "end": 512,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 27,
+   "start": 512,
+   "end": 517,
+   "kind": "said",
+   "text": "Done."
+  }
+ ]
+}
