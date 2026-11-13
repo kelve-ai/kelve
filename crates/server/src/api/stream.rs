@@ -1,5 +1,6 @@
 //! Server-sent events: something changed, so the web app fetches it again;
-//! and, first, the page's build, so a tab on an older one reloads.
+//! and, first, the page's build, so a tab on an older one reloads. A tab
+//! holds kelve up while its stream is open (`App::idle_for`).
 
 use std::convert::Infallible;
 use std::time::Duration;
@@ -20,6 +21,8 @@ pub async fn stream(
     _me: Me,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let stopping = app.clone();
+    // Held as long as the stream is: the tab is open.
+    let tab = app.tab();
     // First, the page's build, which a tab on another one reloads for.
     let first = futures::stream::iter([Ok(ServerEvent::Page {
         build: crate::web::build().to_string(),
@@ -33,6 +36,10 @@ pub async fn stream(
                 .map(|data| Ok(Event::default().data(data)))
         })
         // Ends when kelve stops, so open tabs don't hold it up.
-        .take_until(async move { stopping.stopped().await });
+        .take_until(async move { stopping.stopped().await })
+        .map(move |event| {
+            let _open = &tab;
+            event
+        });
     Sse::new(events).keep_alive(KeepAlive::new().interval(Duration::from_secs(20)))
 }

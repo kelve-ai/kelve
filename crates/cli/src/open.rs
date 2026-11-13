@@ -1,10 +1,12 @@
-//! `kelve open` asks kelve to open itself, starting it in the background
-//! first when it isn't running, and kelve opens the browser on it, signed
-//! in, with a one-time link. `kelve serve` runs kelve in this terminal
-//! instead; `kelve stop` stops it, wherever it runs. There's no account:
-//! the person at this computer signs in, in their browser. The secret lets
-//! the command line ask for a link, never have one, and the link is never
-//! shown in a terminal.
+//! `kelve` (or `kelve open`) asks kelve to open itself, starting it in the
+//! background first when it isn't running, and kelve opens the browser on
+//! it, signed in, with a one-time link; `kelve log` opens its newest
+//! session. Started so, kelve stops by itself once no tab has been open on
+//! it for 15 minutes. `kelve serve` runs kelve in this terminal instead,
+//! until it's stopped; `kelve stop` stops it, wherever it runs. The person
+//! at this computer signs in, in their browser. The secret lets the command
+//! line ask for a link, never have one, and the link is never shown in a
+//! terminal.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -14,8 +16,21 @@ use anyhow::Context;
 use crate::client::Kelve;
 use crate::style;
 
-/// How long kelve has to start before `kelve open` gives up on it.
+/// How long kelve has to start before `kelve` gives up on it.
 const STARTING: Duration = Duration::from_secs(30);
+
+/// How long kelve, started in the background, keeps running with no tab
+/// open on it.
+const IDLE: Duration = Duration::from_secs(15 * 60);
+
+/// Where `kelve` opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opens {
+    /// Home, or arriving the first time.
+    Home,
+    /// The log's newest session.
+    Log,
+}
 
 /// Opens a link in the browser. Whether it could. `KELVE_BROWSER` names a
 /// command to open it with instead, for the tests and the sandbox.
@@ -41,7 +56,10 @@ pub fn open_browser(url: &str) -> bool {
 /// asked.
 pub async fn serve(background: bool) -> anyhow::Result<()> {
     style::head("serve");
-    let config = kelve_server::Config::from_env()?;
+    let mut config = kelve_server::Config::from_env()?;
+    if background {
+        config.idle = Some(IDLE);
+    }
     let url = config.url.clone();
     let first = AtomicBool::new(true);
     kelve_server::serve(config, move |link: &str| {
@@ -52,12 +70,12 @@ pub async fn serve(background: bool) -> anyhow::Result<()> {
         if is_first {
             style::note(&format!("kelve is running at {url}."), "");
         } else {
-            style::note("`kelve open` asked for kelve.", "");
+            style::note("`kelve` asked for kelve.", "");
         }
         if opened {
             style::quiet("Opened it in your browser, signed in.");
         } else if asked {
-            style::quiet("kelve couldn't open your browser. Open one, then run `kelve open`.");
+            style::quiet("kelve couldn't open your browser. Open one, then run `kelve`.");
         }
         style::quiet("Stop kelve with Ctrl+C, or `kelve stop`.");
         anstream::eprintln!();
@@ -142,23 +160,42 @@ pub(crate) async fn started_from(me: &std::path::Path) -> anyhow::Result<()> {
     )
 }
 
-/// `kelve open`: asks kelve for a new link, starting it first if it isn't
-/// running. kelve gives it to the person itself, opening their browser; it
-/// never comes back here.
-pub async fn open() -> anyhow::Result<()> {
-    started().await?;
-    let kelve = Kelve::new(Duration::from_secs(10))?;
-    let answer = kelve.send(kelve.post("/api/signin-link")).await?;
-    let opened = answer["opened"]
-        .as_bool()
-        .context("kelve didn't say whether it opened. Check it's running with `kelve status`.")?;
-    style::head("open");
-    if opened {
-        style::line("kelve opened in your browser, signed in.");
+/// `kelve`: asks kelve for a new link that opens where `opens` says,
+/// starting it first if it isn't running, and says so in one line. kelve
+/// gives the link to the person itself, opening their browser; it never
+/// comes back here.
+pub async fn open(opens: Opens) -> anyhow::Result<()> {
+    if opened(opens).await? {
+        style::note("kelve is open in your browser.", "");
     } else {
-        style::line("kelve couldn't open your browser. Open one, then run `kelve open` again.");
+        style::note(
+            "kelve couldn't open your browser. Open one, then run `kelve` again.",
+            "",
+        );
     }
     Ok(())
+}
+
+/// Starts kelve if it isn't running, and has it open the person's browser
+/// where `opens` says, signed in. Whether a browser opened: what `kelve
+/// setup` does last, too.
+pub(crate) async fn opened(opens: Opens) -> anyhow::Result<bool> {
+    started().await?;
+    let kelve = Kelve::new(Duration::from_secs(30))?;
+    let to = match opens {
+        Opens::Home => "home",
+        Opens::Log => "log",
+    };
+    let answer = kelve
+        .send(
+            kelve
+                .post("/api/signin-link")
+                .json(&serde_json::json!({ "to": to })),
+        )
+        .await?;
+    answer["opened"]
+        .as_bool()
+        .context("kelve didn't say whether it opened. Check it's running with `kelve status`.")
 }
 
 /// `kelve stop`: stops kelve, wherever it was started.

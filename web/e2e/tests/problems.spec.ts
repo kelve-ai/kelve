@@ -1,5 +1,5 @@
 // When something goes wrong: an error on the page becomes a short report,
-// kept and shown in settings with nothing private in it, sent nowhere,
+// kept and shown in Settings, About, with nothing private in it, sent nowhere,
 // to post as an issue or forget.
 
 import { expect, test } from '@playwright/test'
@@ -8,8 +8,8 @@ import { me, signIn, world } from '../world'
 test('an error on the page is kept as a report you can read, post or forget', async ({ page }) => {
   await me().hello()
   await signIn(page)
-  await page.goto('/#/settings/privacy')
-  const privacy = page.getByRole('region', { name: 'Privacy' })
+  await page.goto('/#/settings/about')
+  const privacy = page.getByRole('region', { name: 'About' })
   await expect(privacy).toBeVisible()
   const sent: string[] = []
   page.on('request', (r) => {

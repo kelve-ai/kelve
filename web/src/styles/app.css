@@ -1,10 +1,11 @@
-/* kelve's look: warm paper, Geist for text and Geist Mono for commands,
-   and one mark, a small square. Red is for squares only. Dark is a warm grey, never black. Words come
+/* kelve's look: warm paper, Geist for text, Newsreader for titles and
+   what's told, and Geist Mono for commands, and one mark, a small square. Red is for squares only. Dark is a warm grey, never black. Words come
    in the same steps in both: --ink, then --ink-2, --soft and --quiet, each
    clearly softer than the one before, all readable as text. */
 
 @import '@fontsource-variable/geist/wght.css';
 @import '@fontsource-variable/geist-mono/wght.css';
+@import '@fontsource-variable/newsreader/opsz.css';
 
 :root {
   --page: #fcfbf8;
@@ -26,6 +27,9 @@
   color-scheme: light;
   --sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --serif: 'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  /* The edge of a key on a button, and of the tour's squares. */
+  --mk: #bdb6a8;
   /* kelve's red, as the canvas has it (STYLE.css): the logo's square; the one
      main action, a soft tint with a key-cap edge, never solid; and what's on. */
   --logo: #cf4a2f;
@@ -47,7 +51,7 @@
   --logo: #e2694c; --accent: #e27862; --accent-ink: #ef8f7a; --accent-ink-2: #f4a593; --accent-rgb: 239, 143, 122;
   --accent-tint: #35221d; --accent-tint-2: #3d241e; --accent-press: #452820; --accent-key: #4a2a22; --accent-edge: #6b3a2e; --accent-edge-2: #7a4234;
   --key-hover: #312e2a; --key-press: #2c2a26; --key-edge: #3f3b35; --key-edge-2: #4a4640; --key-under: #24221f;
-  --ev-done: #a39d93;
+  --ev-done: #a39d93; --mk: #5d584f;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -58,7 +62,7 @@
     --logo: #e2694c; --accent: #e27862; --accent-ink: #ef8f7a; --accent-ink-2: #f4a593; --accent-rgb: 239, 143, 122;
     --accent-tint: #35221d; --accent-tint-2: #3d241e; --accent-press: #452820; --accent-key: #4a2a22; --accent-edge: #6b3a2e; --accent-edge-2: #7a4234;
     --key-hover: #312e2a; --key-press: #2c2a26; --key-edge: #3f3b35; --key-edge-2: #4a4640; --key-under: #24221f;
-    --ev-done: #a39d93;
+    --ev-done: #a39d93; --mk: #5d584f;
     color-scheme: dark;
   }
 }

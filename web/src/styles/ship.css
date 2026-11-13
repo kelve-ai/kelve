@@ -1,0 +1,91 @@
+/* The ship on the page (ship/art.ts): the card standing on the page, the
+   room that lifts off it, the four rooms named under it, and the page.
+
+   Home's box keeps the card's height. A room's box has none on the side, so
+   its page starts at the top beside the picture, which stays as the page
+   scrolls; on a phone, or in a window under 900 wide, the room is a strip
+   on top that stays. The names sit over the page without taking room in
+   it, so nothing moves when they go. */
+
+.ship-main { max-width: 1440px; margin: 0 auto; padding: 0 24px 96px; overflow-x: clip; }
+.ship-box { margin: 6px 0 0; }
+.ship[data-view='room'] .ship-box { position: sticky; top: 0; z-index: 6; }
+.ship[data-view='room'][data-place='top'] .ship-box { background: var(--page); padding-bottom: 10px; box-sizing: content-box; }
+.ship[data-view='bare'] .art-card, .ship[data-view='bare'] .art-pic { display: none; }
+/* a room made ready before it's asked for is there, unseen, over its small self on the card: it mustn't take the click */
+.ship:not([data-view='room']) .art-pic { pointer-events: none; }
+.ship[data-view='room'] .art-room { cursor: zoom-out; }
+
+/* the four rooms, chosen on the card itself */
+.ship-hot a { position: absolute; z-index: 2; border-radius: 3px; cursor: pointer; }
+.ship:not([data-view='home']) .ship-hot { display: none; }
+/* and in words, under it: each room's name, alone */
+.ship-places { position: absolute; z-index: 3; left: 0; right: 0; display: flex; justify-content: center; gap: 0 64px; padding-top: 18px; will-change: opacity; }
+.ship:not([data-view='home']) .ship-places { pointer-events: none; }
+.ship:is([data-view='arrive'], [data-view='bare']) .ship-places { opacity: 0 !important; visibility: hidden; }
+.ship-places a { display: block; border-radius: 6px; }
+.ship-places a:hover { text-decoration: none; }
+.ship-places b { display: block; font-weight: 500; font-size: 17px; line-height: 26px; white-space: nowrap; color: var(--ink-2); transition: color 0.12s ease; }
+.ship-places a:hover b, .ship-places a:focus-visible b { color: var(--ink); }
+
+.ship-page { will-change: opacity; }
+.ship[data-view='room'][data-place='side'] .ship-page { padding-left: var(--side, 0px); padding-top: 12px; }
+.ship[data-view='room'][data-place='top'] .ship-page { padding-top: 16px; }
+
+/* ---------------------------------------------------------------- home */
+.hm { max-width: 640px; margin: 0 auto; padding-top: 76px; text-align: center; }
+/* what a room with no job is, only while it's pointed at */
+.see { margin: 0; min-height: 30px; font-family: var(--serif); font-size: 20px; line-height: 30px; color: var(--quiet); }
+/* signed out: one faint line under the names, on what signing in gives */
+.nudge { margin: 14px 0 0; font-size: 14.5px; line-height: 23px; color: var(--quiet); text-wrap: balance; transition: opacity 0.6s ease; }
+.nudge button { all: unset; cursor: pointer; color: var(--ink-2); font-weight: 500; border-radius: 5px; margin-left: 2px; }
+.nudge button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.nudge button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.nudge .continuing { font-size: inherit; line-height: inherit; }
+.nudge .lit { width: 7px; height: 7px; margin-right: 8px; }
+.nudge.gone { opacity: 0; }
+
+/* ---------------------------------------------------------------- arriving, and the tour */
+.arr { max-width: 1000px; margin: 0 auto; padding-top: 22px; text-align: center; }
+.say { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 29px; line-height: 37px; letter-spacing: -0.012em; color: var(--ink); text-wrap: balance; }
+.say + .say { margin-top: 10px; }
+.arr .acts { justify-content: center; margin-top: 30px; }
+.in { animation: come 0.5s ease both; animation-delay: calc(var(--i) * 0.42s + 0.2s); }
+.in.there { animation: none; }
+@keyframes come { from { opacity: 0; } to { opacity: 1; } }
+/* every step's line in one place, only the one at hand seen, so the card gives way once, to the tallest */
+.tls { display: grid; }
+.tl { grid-area: 1 / 1; margin: 0; visibility: hidden; font-family: var(--serif); font-size: 25px; line-height: 34px; letter-spacing: -0.008em; color: var(--ink-2); text-wrap: balance; }
+.tl.on { visibility: visible; animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.tl b { font-weight: 500; color: var(--ink); margin-right: 4px; }
+.tl2 { display: block; margin-top: 6px; }
+.arr.tour .acts { margin-top: 22px; }
+.tdots { display: flex; justify-content: center; gap: 7px; margin: 22px 0 0; }
+.tdots i { width: 5px; height: 5px; border-radius: 1px; box-shadow: inset 0 0 0 1px var(--mk); }
+.tdots i.was { background: var(--mk); box-shadow: none; }
+.tdots i.on { background: var(--red); box-shadow: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* ---------------------------------------------------------------- a room's page, until it's built */
+.room-page { max-width: 640px; }
+.ship[data-place='top'] .room-page { margin: 0 auto; }
+.room-h { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 40px; line-height: 47px; letter-spacing: -0.015em; color: var(--ink); }
+
+@media (max-height: 700px) {
+  .say { font-size: 22px; line-height: 29px; }
+  .say + .say { margin-top: 6px; }
+  .arr .acts { margin-top: 18px; }
+  .arr { padding-top: 12px; }
+}
+@media (max-width: 760px) {
+  .ship-main { padding: 0 16px 72px; }
+  .ship-places { gap: 0; justify-content: space-between; padding-top: 10px; }
+  .ship-places b { font-size: 16px; }
+  .hm { padding-top: 64px; }
+  .arr .say { font-size: 22px; line-height: 29px; }
+  .tl { font-size: 20px; line-height: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .in, .tl.on { animation: none; }
+  .nudge, .ship-places b { transition: none; }
+}

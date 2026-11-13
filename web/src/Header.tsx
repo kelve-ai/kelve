@@ -1,24 +1,21 @@
 // The top of every page: kelve's square and its name, which leads home,
-// then Settings and light or dark, each a quiet word, Settings with its
-// key, S. It sits at the top of the page and scrolls away with it.
+// and on the right one quiet way on: Settings, at home; the way back, with
+// its key, everywhere else; nothing while arriving. It scrolls away with
+// the page.
 
-import { hrefOf, type Place } from './routes'
-import { ThemeSwitch, Unanswered } from './Top'
-import { useScreenKeys } from './ui/keys'
+import type { MouseEvent, ReactNode } from 'react'
+import { hrefOf } from './routes'
+import { Unanswered } from './Top'
+import { Key } from './ui/Key'
 
-export function Header({ here, example }: {
-  /** The place the page is under, said as the current page. */
-  here?: Place | null
+/** The way on, at the right of the top: Settings, or back somewhere, which escape does too. */
+export type Way = { to: 'settings' } | { to: string; name: ReactNode; onClick?: (e: MouseEvent) => void } | null
+
+export function Header({ way, example }: {
+  way: Way
   /** In the example: every link stays in it. */
   example?: boolean
 }) {
-  const settings = hrefOf('settings/model', example)
-  // S opens Settings, from anywhere with the header, while nothing's being written.
-  useScreenKeys((k) => {
-    if (k.writing || k.key !== 's' || here === 'settings') return false
-    location.hash = settings
-    return true
-  })
   return (
     <header className="hd">
       <div className="hd-l">
@@ -27,10 +24,17 @@ export function Header({ here, example }: {
         </a>
       </div>
       <div className="hd-r">
-        <a className="hd-set" href={settings} aria-current={here === 'settings' ? 'page' : undefined} aria-keyshortcuts="S">
-          Settings<span className="s-k" aria-hidden="true" style={here === 'settings' ? { visibility: 'hidden' } : undefined}>S</span>
-        </a>
-        <ThemeSwitch />
+        {way && !('name' in way) && (
+          <a className="hd-way" href={hrefOf('settings/account', example)}>
+            Settings
+          </a>
+        )}
+        {way && 'name' in way && (
+          <a className="hd-way" href={hrefOf(way.to, example)} onClick={way.onClick} aria-keyshortcuts="Escape">
+            {way.name}
+            <Key k="esc" />
+          </a>
+        )}
       </div>
       <Unanswered />
     </header>

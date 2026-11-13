@@ -1,6 +1,7 @@
-//! Signing in, on the person's own computer. There's no account: `kelve serve`
-//! opens the browser with a one-time link, valid for a minute, which the
-//! browser swaps for a session cookie. `kelve open` asks for a new one. Agents
+//! Signing a browser in, on the person's own computer: `kelve serve` opens
+//! the browser with a one-time link, valid for a minute, which the browser
+//! swaps for a session cookie. `kelve` asks for a new one, and `kelve log`
+//! for one that opens the log's newest session. Agents
 //! report with the secret kelve shares with its command line, which lets them
 //! report and nothing else.
 //!
@@ -108,11 +109,11 @@ impl FromRequestParts<Shared> for Me {
 
     async fn from_request_parts(parts: &mut Parts, app: &Shared) -> ApiResult<Me> {
         let token = cookie(&parts.headers, COOKIE)
-            .ok_or_else(|| ApiError::unauthorized("Open kelve with `kelve open`."))?;
+            .ok_or_else(|| ApiError::unauthorized("Open kelve with `kelve`."))?;
         let mut conn = app.db.acquire().await?;
         if !kelve_store::auth::session(&mut conn, &crypto::hash(&token)).await? {
             return Err(ApiError::unauthorized(
-                "This browser was signed out. Open kelve again with `kelve open`.",
+                "This browser was signed out. Open kelve again with `kelve`.",
             ));
         }
         if !matches!(parts.method, Method::GET | Method::HEAD) && !same_origin(app, &parts.headers)
@@ -191,14 +192,25 @@ fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-/// Makes a one-time link that signs a browser in.
-pub async fn new_link(app: &Shared) -> ApiResult<String> {
-    link_to(app, None).await
+/// Where a sign-in link opens kelve.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Opens {
+    /// Home, or arriving the first time.
+    #[default]
+    Home,
+    /// The log's newest session.
+    Log,
 }
 
-/// Makes a one-time link that signs a browser in and opens something:
-/// `Some(7)` for the seventh thing opened.
-pub async fn link_to(app: &Shared, opened: Option<i64>) -> ApiResult<String> {
+/// Makes a one-time link that signs a browser in.
+pub async fn new_link(app: &Shared) -> ApiResult<String> {
+    link_to(app, Opens::Home).await
+}
+
+/// Makes a one-time link that signs a browser in and opens kelve where
+/// `opens` says.
+pub async fn link_to(app: &Shared, opens: Opens) -> ApiResult<String> {
     let token = crypto::token();
     let mut conn = app.db.acquire().await?;
     kelve_store::auth::add_link(
@@ -207,7 +219,10 @@ pub async fn link_to(app: &Shared, opened: Option<i64>) -> ApiResult<String> {
         Utc::now() + Duration::seconds(LINK_SECONDS),
     )
     .await?;
-    let then = opened.map(|id| format!("&opened={id}")).unwrap_or_default();
+    let then = match opens {
+        Opens::Home => "",
+        Opens::Log => "&to=log",
+    };
     Ok(format!("{}/signin?token={token}{then}", app.config.url))
 }
 
@@ -218,10 +233,27 @@ pub struct Opened {
     pub opened: bool,
 }
 
-/// `kelve open` asks for a link, with the shared secret. kelve gives it to
-/// the person, not to whoever asked.
-pub async fn link(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Opened>> {
-    let link = new_link(&app).await?;
+/// What `kelve` asks a link for: where it opens. Nothing said, home.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct LinkFor {
+    to: Opens,
+}
+
+/// `kelve` asks for a link, with the shared secret. kelve gives it to the
+/// person, not to whoever asked.
+pub async fn link(
+    State(app): State<Shared>,
+    _agent: Agent,
+    body: axum::body::Bytes,
+) -> ApiResult<Json<Opened>> {
+    let asked: LinkFor = if body.is_empty() {
+        LinkFor::default()
+    } else {
+        serde_json::from_slice(&body)
+            .map_err(|_| ApiError::bad_request("kelve can open at home or the log."))?
+    };
+    let link = link_to(&app, asked.to).await?;
     Ok(Json(Opened {
         opened: app.hand_off(&link),
     }))
@@ -230,12 +262,12 @@ pub async fn link(State(app): State<Shared>, _agent: Agent) -> ApiResult<Json<Op
 #[derive(Debug, Deserialize)]
 pub struct SignIn {
     token: Option<String>,
-    /// What to show once signed in: something opened, by its id.
-    opened: Option<i64>,
+    /// Where to open once signed in: `log` for the log's newest session.
+    to: Option<String>,
 }
 
-/// Swaps a one-time link for a session cookie, then goes to Next, leaving
-/// the link out of the address bar and the history.
+/// Swaps a one-time link for a session cookie, then goes where the link
+/// says, leaving the link out of the address bar and the history.
 pub async fn sign_in(State(app): State<Shared>, Query(q): Query<SignIn>) -> Response {
     let Some(token) = q.token.filter(|t| !t.is_empty()) else {
         return signed_out_page();
@@ -269,9 +301,10 @@ pub async fn sign_in(State(app): State<Shared>, Query(q): Query<SignIn>) -> Resp
         "{COOKIE}={session}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{secure}",
         SESSION_DAYS * 86_400
     );
-    let to = q
-        .opened
-        .map_or_else(|| "/".to_string(), |id| format!("/#/o/{id}"));
+    let to = match q.to.as_deref() {
+        Some("log") => newest_session(&app).await,
+        _ => "/".to_string(),
+    };
     let mut response = Redirect::to(&to).into_response();
     if let Ok(value) = HeaderValue::from_str(&cookie) {
         response.headers_mut().insert(header::SET_COOKIE, value);
@@ -283,6 +316,36 @@ pub async fn sign_in(State(app): State<Shared>, Query(q): Query<SignIn>) -> Resp
     response
 }
 
+/// Where the log's newest session is, or the log, with none.
+async fn newest_session(app: &Shared) -> String {
+    let newest = match app.db.acquire().await {
+        Ok(mut conn) => kelve_store::session_log::newest(&mut conn).await,
+        Err(e) => Err(e.into()),
+    };
+    match newest {
+        Ok(Some(session)) => format!("/#/log/{}", escaped(&session)),
+        Ok(None) => "/#/log".to_string(),
+        Err(e) => {
+            tracing::error!(error = %e, "couldn't find the newest session");
+            "/#/log".to_string()
+        }
+    }
+}
+
+/// A part of an address, with anything but letters, digits and `-_.~`
+/// written as `%XX`.
+fn escaped(part: &str) -> String {
+    part.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
 fn signed_out_page() -> Response {
     (
         StatusCode::UNAUTHORIZED,
@@ -290,7 +353,7 @@ fn signed_out_page() -> Response {
         "<!doctype html><meta charset=utf-8><title>kelve</title>\
 <body style='font:17px/1.6 system-ui;max-width:32rem;margin:18vh auto;padding:0 1rem;color:#2b2a28;background:#f7f2e7'>\
 <p style='font-weight:600'>That link has already been used, or it ran out.</p>\
-<p>Links to kelve work once, for a minute. Run <code>kelve open</code> for a new one.</p>",
+<p>Links to kelve work once, for a minute. Run <code>kelve</code> for a new one.</p>",
     )
         .into_response()
 }
@@ -321,6 +384,12 @@ mod tests {
         );
         assert_eq!(cookie(&headers, "kelve").as_deref(), Some("abc"));
         assert_eq!(cookie(&headers, "missing"), None);
+    }
+
+    #[test]
+    fn a_session_is_escaped_in_an_address() {
+        assert_eq!(escaped("0b5e-a1_b.c~"), "0b5e-a1_b.c~");
+        assert_eq!(escaped("a b/c#é"), "a%20b%2Fc%23%C3%A9");
     }
 
     #[test]

@@ -1,10 +1,10 @@
 //! What the server holds while it runs: its config, its person's settings,
-//! the stream of events the web app listens to, and a way to wake the
-//! pipeline when there's work.
+//! the stream of events the web app listens to, the tabs open on it, and a
+//! way to wake the pipeline when there's work.
 
 use std::sync::OnceLock;
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kelve_core::views::ServerEvent;
 use kelve_store::Pool;
@@ -36,6 +36,26 @@ pub struct App {
     hand_off: OnceLock<HandOff>,
     /// How many of kelve's jobs are running: stopping lets them finish.
     working: std::sync::atomic::AtomicUsize,
+    /// How many tabs are open on kelve: each holds the event stream.
+    tabs: std::sync::atomic::AtomicUsize,
+    /// When a tab was last there: its stream ended, or a tab out of sight
+    /// said it's still open. kelve's start, to begin with.
+    seen: std::sync::Mutex<Instant>,
+    /// Signing in to the person's account, while their browser has it.
+    signing_in: std::sync::atomic::AtomicBool,
+}
+
+/// A tab open on kelve, until it's dropped.
+#[derive(Debug)]
+pub struct Tab(Shared);
+
+impl Drop for Tab {
+    fn drop(&mut self) {
+        self.0
+            .tabs
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        self.0.here();
+    }
 }
 
 /// A job running, until it's dropped.
@@ -90,6 +110,9 @@ impl App {
             stopping: watch::Sender::new(false),
             hand_off: OnceLock::new(),
             working: std::sync::atomic::AtomicUsize::new(0),
+            tabs: std::sync::atomic::AtomicUsize::new(0),
+            seen: std::sync::Mutex::new(Instant::now()),
+            signing_in: std::sync::atomic::AtomicBool::new(false),
         }))
     }
 
@@ -178,6 +201,43 @@ impl App {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         true
+    }
+
+    /// Counts a tab as open until what this gives is dropped.
+    pub fn tab(self: &Arc<Self>) -> Tab {
+        self.tabs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Tab(self.clone())
+    }
+
+    /// A tab is there now.
+    pub fn here(&self) {
+        if let Ok(mut seen) = self.seen.lock() {
+            *seen = Instant::now();
+        }
+    }
+
+    /// How long kelve has been without a tab: none while one is open.
+    pub fn idle_for(&self) -> Option<Duration> {
+        if self.tabs.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+            return None;
+        }
+        self.seen.lock().ok().map(|seen| seen.elapsed())
+    }
+
+    /// Starts signing in, unless it's started already. Whether this started it.
+    pub fn start_signing_in(&self) -> bool {
+        !self
+            .signing_in
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub fn end_signing_in(&self) {
+        self.signing_in
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn is_signing_in(&self) -> bool {
+        self.signing_in.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Ready once kelve has started stopping.

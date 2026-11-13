@@ -1,19 +1,20 @@
 // The app's own example, answered from what the sandbox recorded, with no
 // server: the states gallery and the screenshot tests draw every screen from
 // it. #/example alone is the example's home. `theme=light` or `theme=dark`
-// after the address draws it that way; `as=update` draws a newer
-// kelve out, in settings. kelve's screens under its header have their
-// addresses after #/example/ too (routes.ts), home as #/example/home, and
-// #/example/kit shows every control; `as=dialog` opens its dialog, and
-// `as=toast` shows its toast.
+// after the address draws it that way; `as=update` draws a newer kelve out,
+// in settings; `as=signed-in` and `as=opening` the account signed in, and
+// signing in. kelve's screens have their addresses after #/example/ too
+// (routes.ts), home as #/example/home, and #/example/kit shows every
+// control; `as=toast` shows its toast.
 
 import { useEffect, useState } from 'react'
 import { answerFromExample, type Fixture } from '../api/client'
-import type { UpdateView } from '../api/types'
+import type { Me, UpdateView } from '../api/types'
 import { Loading } from '../Loader'
 import { hrefOf, routeOf } from '../routes'
+import { Ship } from '../ship/Ship'
+import { exampleModel } from '../example/model'
 import { Kit } from './Kit'
-import { Screen } from './Screen'
 
 /** The example's own screens: the rest are kelve's screens under its header, or its controls. */
 const OWN = ['', 'kit']
@@ -51,6 +52,9 @@ export function Example() {
         ? { version: '0.2.0', newer: { version: '0.3.0', line: 'Lines your agent is given as it works.' } }
         : { version: '0.2.0', newer: null }
       fixture.answers['/api/update'] = update
+      fixture.answers['/api/settings/model'] = exampleModel(as)
+      const me = fixture.answers['/api/me'] as Me
+      me.account = { signedIn: as === 'signed-in', opening: as === 'opening' }
       answerFromExample(fixture)
       setF(fixture)
     })
@@ -58,8 +62,8 @@ export function Example() {
   // kelve's screens under its header are answered from the example once it's
   // loaded; its controls need nothing from it.
   const route = OWN.includes(screen) ? null : routeOf(hash.split('?')[0].replace(/^#\//, '').split('/').slice(1).map((p) => decodeURIComponent(p)))
-  if (route) return f ? <Screen route={route} example /> : <Loading />
-  if (screen === 'kit') return <Kit />
+  if (route) return f ? <Ship route={route} me={f.answers['/api/me'] as Me} example /> : <Loading />
+  if (screen === 'kit') return f ? <Kit /> : <Loading />
   if (!f || bare) return <Loading />
   return <Loading error="There’s no page here." />
 }

@@ -1,4 +1,4 @@
-//! The `kelve` command: open kelve, and run it.
+//! The `kelve` command: open kelve (`kelve` alone), and run it.
 
 mod client;
 mod config;
@@ -20,8 +20,9 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
     styles = style::HELP
 )]
 struct Cli {
+    // None: open kelve, as `kelve open` does.
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 // Each command's help starts with a line short enough for any terminal;
@@ -30,21 +31,24 @@ struct Cli {
 enum Command {
     /// Run kelve in this terminal, and open it in your browser
     ///
-    /// `kelve open` starts kelve by itself, in the background; this runs it
-    /// here instead, showing what it does. kelve reads its settings from
-    /// the environment: see docs/developing.md.
+    /// `kelve` starts kelve by itself, in the background, and it stops
+    /// once no tab has been open on it for 15 minutes; this runs it here
+    /// instead, until you stop it, showing what it does. kelve reads its
+    /// settings from the environment: see docs/developing.md.
     #[command(verbatim_doc_comment)]
     Serve {
         /// Started by `kelve open`, in the background.
         #[arg(long, hide = true)]
         background: bool,
     },
-    /// Open kelve in your browser
+    /// Open kelve in your browser, as `kelve` alone does
     ///
     /// kelve opens in your browser, starting first if it isn't running,
     /// with a new link that signs you in, once.
     #[command(verbatim_doc_comment)]
     Open,
+    /// Open the newest session in kelve's log
+    Log,
     /// kelve for your coding agent, over MCP
     ///
     /// Your agent starts this itself: `kelve setup` connects it.
@@ -122,15 +126,16 @@ async fn main() -> std::process::ExitCode {
     // What updating on Windows left behind, once it's no longer running.
     update::tidy();
     let outcome = match cli.command {
-        Command::Serve { background } => open::serve(background).await,
-        Command::Open => open::open().await,
-        Command::Mcp => mcp::serve().await,
-        Command::Setup { undo: true, .. } => setup::undo().await,
-        Command::Setup { agent, .. } => setup::setup(agent.as_deref()).await,
-        Command::Moment { agent, on } => moment::run(agent.as_deref(), on.as_deref()).await,
-        Command::Update => update::update().await,
-        Command::Status => status::status().await,
-        Command::Stop => open::stop().await,
+        None | Some(Command::Open) => open::open(open::Opens::Home).await,
+        Some(Command::Log) => open::open(open::Opens::Log).await,
+        Some(Command::Serve { background }) => open::serve(background).await,
+        Some(Command::Mcp) => mcp::serve().await,
+        Some(Command::Setup { undo: true, .. }) => setup::undo().await,
+        Some(Command::Setup { agent, .. }) => setup::setup(agent.as_deref()).await,
+        Some(Command::Moment { agent, on }) => moment::run(agent.as_deref(), on.as_deref()).await,
+        Some(Command::Update) => update::update().await,
+        Some(Command::Status) => status::status().await,
+        Some(Command::Stop) => open::stop().await,
     };
     match outcome {
         Ok(()) => std::process::ExitCode::SUCCESS,

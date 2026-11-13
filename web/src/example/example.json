@@ -15,7 +15,12 @@
           "lastSeenAt": "2026-11-05T18:16:41.143Z"
         }
       ],
-      "found": []
+      "found": [],
+      "toured": true,
+      "account": {
+        "signedIn": false,
+        "opening": false
+      }
     },
     "/api/problems": []
   }

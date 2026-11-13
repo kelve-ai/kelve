@@ -291,3 +291,139 @@ async fn the_stream_says_the_page_first_so_a_tab_on_another_build_reloads() {
     assert_eq!(said["build"], kelve_server::web::build(), "{said}");
     k.app.stop();
 }
+
+/// The stream, opened as a tab opens it.
+async fn open_stream(k: &Kelve) -> Body {
+    let request = Request::builder()
+        .uri("/api/stream")
+        .header(header::HOST, "localhost:4600")
+        .header("sec-fetch-site", "same-origin")
+        .header(header::COOKIE, k.cookie.clone().unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let response = k.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut body = response.into_body();
+    // Its first event: it's open.
+    body.frame().await.unwrap().unwrap();
+    body
+}
+
+#[tokio::test]
+async fn kelve_stops_once_no_tab_has_been_open_for_a_while_and_not_before() {
+    let mut k = Kelve::new().await;
+    k.sign_in().await;
+    let idle = std::time::Duration::from_millis(400);
+    kelve_server::stop_when_idle(&k.app, idle);
+    // A tab open holds it up, however long.
+    let tab = open_stream(&k).await;
+    assert_eq!(k.app.idle_for(), None, "a tab is open");
+    tokio::time::sleep(idle * 3).await;
+    assert!(!k.app.is_stopping(), "a tab is open, so it keeps running");
+    // Closed, kelve waits, then stops.
+    drop(tab);
+    tokio::time::sleep(idle / 2).await;
+    assert!(!k.app.is_stopping(), "not yet");
+    // A tab out of sight says it's there, which counts as one.
+    let (status, _, _) = k.call("GET", "/api/here", None, false).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    tokio::time::sleep(idle * 3 / 4).await;
+    assert!(!k.app.is_stopping(), "a tab out of sight said it's there");
+    tokio::time::sleep(idle * 2).await;
+    assert!(k.app.is_stopping(), "no tab for a while: it stopped");
+}
+
+#[tokio::test]
+async fn the_tour_is_kept_as_seen_and_arriving_is_shown_until_then() {
+    let mut k = Kelve::new().await;
+    k.sign_in().await;
+    assert_eq!(k.json("GET", "/api/me", None).await["toured"], json!(false));
+    k.json("POST", "/api/toured", None).await;
+    assert_eq!(k.json("GET", "/api/me", None).await["toured"], json!(true));
+    // Only the person, in their browser.
+    k.cookie = None;
+    let (status, _, _) = k.call("POST", "/api/toured", None, true).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    k.app.stop();
+}
+
+#[tokio::test]
+async fn signing_in_continues_in_the_browser_and_is_done_after_a_moment() {
+    let mut k = Kelve::new().await;
+    k.sign_in().await;
+    let me = k.json("GET", "/api/me", None).await;
+    assert_eq!(
+        me["account"],
+        json!({ "signedIn": false, "opening": false })
+    );
+    let account = k.json("POST", "/api/account/sign-in", None).await;
+    assert_eq!(account, json!({ "signedIn": false, "opening": true }));
+    // Asked again meanwhile, it's the same sign-in.
+    let again = k.json("POST", "/api/account/sign-in", None).await;
+    assert_eq!(again, json!({ "signedIn": false, "opening": true }));
+    tokio::time::sleep(std::time::Duration::from_millis(2600)).await;
+    let me = k.json("GET", "/api/me", None).await;
+    assert_eq!(me["account"], json!({ "signedIn": true, "opening": false }));
+    let out = k.json("POST", "/api/account/sign-out", None).await;
+    assert_eq!(out, json!({ "signedIn": false, "opening": false }));
+    // The command line's secret can't sign anyone in.
+    k.cookie = None;
+    let (status, _, _) = k.call("POST", "/api/account/sign-in", None, true).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    k.app.stop();
+}
+
+/// Where a sign-in link `kelve` asks for, to `to`, opens kelve.
+async fn signed_in_at(k: &Kelve, to: Value) -> String {
+    let (status, _, _) = k.call("POST", "/api/signin-link", Some(to), true).await;
+    assert_eq!(status, StatusCode::OK);
+    let link = k.links.lock().unwrap().last().cloned().unwrap();
+    let path = link.trim_start_matches("http://localhost:4600").to_string();
+    let request = Request::builder()
+        .uri(&path)
+        .header(header::HOST, "localhost:4600")
+        .body(Body::empty())
+        .unwrap();
+    let response = k.router.clone().oneshot(request).await.unwrap();
+    assert!(response.status().is_redirection());
+    response.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test]
+async fn a_link_for_the_log_opens_its_newest_session() {
+    let mut k = Kelve::new().await;
+    assert_eq!(signed_in_at(&k, json!({ "to": "home" })).await, "/");
+    assert_eq!(signed_in_at(&k, json!({ "to": "log" })).await, "/#/log");
+    {
+        let mut conn = k.app.db.acquire().await.unwrap();
+        let event = kelve_store::session_log::NewEvent {
+            kind: "prompt",
+            ..Default::default()
+        };
+        kelve_store::session_log::log_at(&mut conn, "older one", "claude", &event, 1_000)
+            .await
+            .unwrap();
+        kelve_store::session_log::log_at(&mut conn, "newest/one", "codex", &event, 2_000)
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        signed_in_at(&k, json!({ "to": "log" })).await,
+        "/#/log/newest%2Fone"
+    );
+    // Anywhere else isn't a place kelve opens.
+    let (status, _, _) = k
+        .call(
+            "POST",
+            "/api/signin-link",
+            Some(json!({ "to": "/etc" })),
+            true,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    k.sign_in().await;
+    k.app.stop();
+}

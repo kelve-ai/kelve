@@ -35,7 +35,7 @@ export function Btn({ children, kind = 'secondary', size, label, href, onClick, 
   )
 }
 
-/** A choice of a few, side by side: the chosen one a white key on a soft track. */
+/** A choice of a few, side by side: plain words, the chosen one in bold. */
 export function Segmented<T extends string>({ options, value, onChange, label, small }: {
   options: Array<{ value: T; label: ReactNode }>
   value: T

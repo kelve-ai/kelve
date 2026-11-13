@@ -40,6 +40,10 @@ pub struct Config {
     /// None with `KELVE_UPDATES=off`, and for a development build that
     /// isn't given an address (`updates::source`).
     pub updates: Option<String>,
+    /// How long kelve keeps running with no tab open before it stops by
+    /// itself: set for the kelve `kelve` starts in the background; none
+    /// for `kelve serve`, which runs until it's stopped.
+    pub idle: Option<std::time::Duration>,
 }
 
 impl std::fmt::Debug for Config {
@@ -150,6 +154,7 @@ impl Config {
             data,
             secret_file,
             endpoints,
+            idle: None,
         })
     }
 
@@ -340,6 +345,7 @@ pub fn test_config() -> Config {
         agents_home: data.join("home"),
         // Never GitHub.
         updates: None,
+        idle: None,
     }
 }
 

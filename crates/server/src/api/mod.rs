@@ -5,6 +5,7 @@
 //! what kelve's hook sees, say it changed kelve's hook, and learn whether a
 //! newer kelve is out. It never reads what kelve keeps: not the persona.
 
+pub mod account;
 pub mod agent;
 pub mod me;
 pub mod model;
@@ -21,6 +22,10 @@ use crate::state::Shared;
 pub fn router() -> Router<Shared> {
     Router::new()
         .route("/me", get(me::me))
+        .route("/toured", post(me::toured))
+        .route("/here", get(me::here))
+        .route("/account/sign-in", post(account::sign_in))
+        .route("/account/sign-out", post(account::sign_out))
         .route(
             "/settings/agent",
             get(settings::agents).post(settings::set_agents),

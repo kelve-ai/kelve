@@ -2,7 +2,7 @@
 // browser in the way `kelve open` does; and the person's agent, standing in.
 
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { agent, type Agent } from './agent'
 
 export interface World {
@@ -52,9 +52,9 @@ function opened(linksFile: string): string[] {
  * the tests' own, which keeps it. They run one at a time, so the newest
  * link is theirs.
  */
-export async function link(w: Pick<World, 'base' | 'secretFile' | 'linksFile'> = world()): Promise<string> {
+export async function link(w: Pick<World, 'base' | 'secretFile' | 'linksFile'> = world(), to: 'home' | 'log' = 'home'): Promise<string> {
   const before = opened(w.linksFile).length
-  const res = await fetch(`${w.base}/api/signin-link`, { method: 'POST', headers: { authorization: `Bearer ${secret(w)}` } })
+  const res = await fetch(`${w.base}/api/signin-link`, { method: 'POST', headers: { authorization: `Bearer ${secret(w)}`, 'content-type': 'application/json' }, body: JSON.stringify({ to }) })
   if (!res.ok) throw new Error(`kelve wouldn't do it: ${await res.text()}`)
   const said = (await res.json()) as Record<string, unknown>
   if ('url' in said) throw new Error('kelve told its command line more than whether a browser opened')
@@ -70,4 +70,12 @@ export async function link(w: Pick<World, 'base' | 'secretFile' | 'linksFile'> =
 /** Signs the page's browser in. */
 export async function signIn(page: Page, w?: Pick<World, 'base' | 'secretFile' | 'linksFile'>) {
   await page.goto(await link(w))
+}
+
+/** Signs the page's browser in, with the tour already seen, so kelve opens at home rather than arriving. */
+export async function signInHome(page: Page, w?: Pick<World, 'base' | 'secretFile' | 'linksFile'>) {
+  await signIn(page, w)
+  expect((await page.request.post('/api/toured')).ok()).toBe(true)
+  await page.goto('/#/')
+  await page.reload()
 }

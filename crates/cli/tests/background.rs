@@ -1,6 +1,6 @@
-//! `kelve open` starts kelve in the background when it isn't running, uses
-//! it when it is, and `kelve stop` stops it: the `kelve` command as built,
-//! on a folder and a port of its own, with no browser.
+//! `kelve` (and `kelve open`) starts kelve in the background when it isn't
+//! running, uses it when it is, and `kelve stop` stops it: the `kelve`
+//! command as built, on a folder and a port of its own, with no browser.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -13,8 +13,8 @@ struct Place {
 }
 
 impl Place {
-    fn new() -> Place {
-        let dir = std::env::temp_dir().join(format!("kelve-cli-{}", std::process::id()));
+    fn new(name: &str) -> Place {
+        let dir = std::env::temp_dir().join(format!("kelve-cli-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
@@ -73,7 +73,7 @@ fn said(out: &Output) -> String {
 
 #[test]
 fn kelve_open_starts_kelve_by_itself_and_kelve_stop_stops_it() {
-    let place = Place::new();
+    let place = Place::new("open");
 
     let status = place.kelve(&["status"]);
     assert!(said(&status).contains("isn't running"), "{}", said(&status));
@@ -100,4 +100,31 @@ fn kelve_open_starts_kelve_by_itself_and_kelve_stop_stops_it() {
     assert!(said(&status).contains("isn't running"), "{}", said(&status));
     let stop_again = place.kelve(&["stop"]);
     assert!(said(&stop_again).contains("isn't running"));
+}
+
+#[test]
+fn kelve_alone_opens_kelve_in_one_line_and_kelve_log_opens_the_log() {
+    let place = Place::new("alone");
+    // With no browser to open (KELVE_BROWSER is `false`), it says what to do.
+    let opened = place.kelve(&[]);
+    assert!(opened.status.success(), "{}", said(&opened));
+    let lines: Vec<String> = said(&opened)
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(str::to_string)
+        .collect();
+    assert_eq!(lines.len(), 1, "one line: {lines:?}");
+    assert!(lines[0].contains("run `kelve` again"), "{lines:?}");
+    let status = place.kelve(&["status"]);
+    assert!(said(&status).contains("is running"), "{}", said(&status));
+
+    let log = place.kelve(&["log"]);
+    assert!(log.status.success(), "{}", said(&log));
+    assert_eq!(
+        said(&log).lines().filter(|l| !l.trim().is_empty()).count(),
+        1
+    );
+    // kelve's own log has each link it was asked for, never the link itself.
+    let kept = std::fs::read_to_string(place.dir.join("data/kelve.log")).unwrap();
+    assert!(!kept.contains("token="), "no link in kelve's log");
 }
