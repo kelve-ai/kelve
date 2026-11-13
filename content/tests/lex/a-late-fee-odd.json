@@ -1,0 +1,302 @@
+{
+ "task": "a-late-fee",
+ "tokens": [
+  {
+   "line": 1,
+   "start": 0,
+   "end": 4,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 1,
+   "start": 4,
+   "end": 5,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 1,
+   "start": 5,
+   "end": 15,
+   "kind": "file",
+   "known": false,
+   "text": "nothing.rs"
+  },
+  {
+   "line": 2,
+   "start": 16,
+   "end": 20,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": true,
+   "text": "make"
+  },
+  {
+   "line": 2,
+   "start": 20,
+   "end": 28,
+   "kind": "text",
+   "text": " it work"
+  },
+  {
+   "line": 3,
+   "start": 29,
+   "end": 33,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": false,
+   "text": "edit"
+  },
+  {
+   "line": 3,
+   "start": 33,
+   "end": 34,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 3,
+   "start": 34,
+   "end": 44,
+   "kind": "file",
+   "known": true,
+   "text": "invoice.rs"
+  },
+  {
+   "line": 4,
+   "start": 45,
+   "end": 73,
+   "kind": "thought",
+   "text": "sort the statement thing out"
+  },
+  {
+   "line": 5,
+   "start": 74,
+   "end": 77,
+   "kind": "verb",
+   "verb": "ask",
+   "inferred": false,
+   "text": "ask"
+  },
+  {
+   "line": 5,
+   "start": 77,
+   "end": 78,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 5,
+   "start": 78,
+   "end": 81,
+   "kind": "person",
+   "known": false,
+   "text": "Kim"
+  },
+  {
+   "line": 5,
+   "start": 81,
+   "end": 82,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 5,
+   "start": 82,
+   "end": 92,
+   "kind": "said",
+   "text": " anything?"
+  },
+  {
+   "line": 6,
+   "start": 93,
+   "end": 99,
+   "kind": "verb",
+   "verb": "search",
+   "inferred": false,
+   "text": "search"
+  },
+  {
+   "line": 6,
+   "start": 99,
+   "end": 112,
+   "kind": "text",
+   "text": " for rounding"
+  },
+  {
+   "line": 7,
+   "start": 113,
+   "end": 147,
+   "kind": "thought",
+   "text": "plan: look, then change, then test"
+  },
+  {
+   "line": 8,
+   "start": 148,
+   "end": 153,
+   "kind": "verb",
+   "verb": "think",
+   "inferred": false,
+   "text": "think"
+  },
+  {
+   "line": 8,
+   "start": 153,
+   "end": 155,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 8,
+   "start": 155,
+   "end": 168,
+   "kind": "said",
+   "text": "no rate given"
+  },
+  {
+   "line": 9,
+   "start": 169,
+   "end": 182,
+   "kind": "said",
+   "text": "Should I ask "
+  },
+  {
+   "line": 9,
+   "start": 182,
+   "end": 187,
+   "kind": "person",
+   "known": true,
+   "text": "Priya"
+  },
+  {
+   "line": 9,
+   "start": 187,
+   "end": 188,
+   "kind": "said",
+   "text": "?"
+  },
+  {
+   "line": 10,
+   "start": 189,
+   "end": 201,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": true,
+   "text": "let Sam know"
+  },
+  {
+   "line": 10,
+   "start": 201,
+   "end": 212,
+   "kind": "said",
+   "text": " it is late"
+  },
+  {
+   "line": 11,
+   "start": 213,
+   "end": 217,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": true,
+   "text": "tell"
+  },
+  {
+   "line": 11,
+   "start": 217,
+   "end": 218,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 11,
+   "start": 218,
+   "end": 221,
+   "kind": "person",
+   "known": true,
+   "text": "Sam"
+  },
+  {
+   "line": 11,
+   "start": 221,
+   "end": 222,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 11,
+   "start": 222,
+   "end": 234,
+   "kind": "quote",
+   "text": "\"it is done\""
+  },
+  {
+   "line": 11,
+   "start": 234,
+   "end": 237,
+   "kind": "text",
+   "text": "   "
+  },
+  {
+   "line": 11,
+   "start": 237,
+   "end": 248,
+   "kind": "comment",
+   "text": "# in quotes"
+  },
+  {
+   "line": 12,
+   "start": 249,
+   "end": 253,
+   "kind": "keyword",
+   "text": "stop"
+  },
+  {
+   "line": 12,
+   "start": 253,
+   "end": 263,
+   "kind": "said",
+   "text": " and tell "
+  },
+  {
+   "line": 12,
+   "start": 263,
+   "end": 266,
+   "kind": "person",
+   "known": true,
+   "text": "Sam"
+  },
+  {
+   "line": 12,
+   "start": 266,
+   "end": 277,
+   "kind": "said",
+   "text": " which test"
+  },
+  {
+   "line": 13,
+   "start": 278,
+   "end": 281,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 13,
+   "start": 281,
+   "end": 283,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 13,
+   "start": 283,
+   "end": 296,
+   "kind": "said",
+   "text": "never reached"
+  }
+ ]
+}

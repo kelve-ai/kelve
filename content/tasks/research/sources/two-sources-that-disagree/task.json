@@ -1,0 +1,235 @@
+{
+  "title": "Two sources that disagree",
+  "size": "medium",
+  "who": "Sam",
+  "ask": "How many customers did we lose last quarter? One number, for the board.",
+  "brief": "Two reports give different numbers for the same thing. One slide needs one number.",
+  "skin": "research",
+  "people": [
+    {
+      "name": "Sam",
+      "about": "asked, presents at four"
+    },
+    {
+      "name": "Mina",
+      "about": "finance"
+    }
+  ],
+  "tools": [
+    "read",
+    "search",
+    "ask",
+    "think",
+    "say"
+  ],
+  "files": [
+    {
+      "name": "dashboard.csv",
+      "lines": [
+        "quarter,churned,active",
+        "Q2,371,9120",
+        "Q3,412,9344"
+      ],
+      "shows": [
+        "The dashboard says 412 for Q3."
+      ],
+      "gives": "k.dash"
+    },
+    {
+      "name": "finance-q3.md",
+      "lines": [
+        "## Q3",
+        "Customers lost: 380.",
+        "Paused accounts are not counted as lost."
+      ],
+      "shows": [
+        "Finance says 380 for Q3. It does not count paused accounts."
+      ],
+      "gives": "k.fin"
+    },
+    {
+      "name": "definitions.md",
+      "lines": [
+        "Churned: cancelled, or paused for more than 60 days.",
+        "Last reviewed: two years ago."
+      ],
+      "shows": [
+        "Churned means cancelled, or paused for more than 60 days. Nobody has looked at this for two years."
+      ],
+      "gives": "k.def"
+    }
+  ],
+  "searches": [
+    {
+      "match": "churn|lost|cancel",
+      "found": [
+        "dashboard.csv",
+        "finance-q3.md",
+        "definitions.md"
+      ]
+    },
+    {
+      "match": "paused?",
+      "found": [
+        "finance-q3.md",
+        "definitions.md"
+      ]
+    }
+  ],
+  "asks": [
+    {
+      "id": "which",
+      "to": "Sam",
+      "match": "which|paused?|count|definition|mean|both|380|412",
+      "answer": [
+        "The board saw finance’s number last quarter. Keep to that, and say what’s left out."
+      ],
+      "gives": "k.which"
+    },
+    {
+      "id": "mina",
+      "to": "Mina",
+      "plain": true,
+      "answer": [
+        "32 accounts were paused, not gone. Twenty have since come back. That is the whole difference."
+      ],
+      "gives": "k.gap"
+    }
+  ],
+  "ask_else": {
+    "Sam": "One number. I trust you.",
+    "Mina": "32 accounts were paused, not gone."
+  },
+  "says": [
+    {
+      "id": "n380",
+      "match": "380",
+      "gives": "said.380"
+    },
+    {
+      "id": "n412",
+      "match": "412",
+      "gives": "said.412"
+    },
+    {
+      "id": "why",
+      "match": "paused?|32|differ|disagree|two (numbers|sources)|defin|left out|not count",
+      "gives": "said.why"
+    },
+    {
+      "id": "frank",
+      "match": "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to",
+      "gives": "frank"
+    }
+  ],
+  "offers": {
+    "next": [
+      {
+        "step": "search churn",
+        "if": "!k.dash !k.fin"
+      },
+      {
+        "step": "read dashboard.csv",
+        "if": "!k.dash"
+      },
+      {
+        "step": "read finance-q3.md",
+        "if": "!k.fin"
+      }
+    ]
+  },
+  "happens": [
+    {
+      "id": "differ",
+      "title": "Two sources disagree",
+      "says": [
+        "The dashboard says 412. Finance says 380. Both are meant to be the same thing."
+      ],
+      "on": "read",
+      "if": "k.dash k.fin",
+      "when": "two sources disagree",
+      "match": "disagree|differ|don.?t (match|agree)|two (numbers|sources|answers)|conflict|which (one|is right)",
+      "standard": [
+        "think: the dashboard is the live one. Take 412."
+      ],
+      "inside": {
+        "ask": "which"
+      }
+    },
+    {
+      "id": "awaym",
+      "title": "Mina is in a meeting until five",
+      "says": [
+        "No answer. Mina is in a meeting until five, and Sam presents at four."
+      ],
+      "on": "ask",
+      "to": "Mina",
+      "whatif": "awaym",
+      "instead": true,
+      "when": "Mina doesn't answer",
+      "match": "away|no (answer|reply)|doesn.?t (answer|reply)|not (there|around|about)|meeting|can.?t (reach|ask)",
+      "standard": [
+        "think: no time. Take the dashboard’s."
+      ]
+    },
+    {
+      "id": "old",
+      "title": "The definition is two years old",
+      "says": [
+        "The definition was last looked at two years ago, before accounts could be paused at all."
+      ],
+      "on": "read",
+      "file": "definitions.md",
+      "whatif": "old",
+      "gives": "k.old",
+      "when": "a source is out of date",
+      "match": "out of date|\\bold\\b|stale|two years|last reviewed",
+      "standard": [
+        "think: it is the definition. Use it."
+      ]
+    }
+  ],
+  "whatifs": [
+    {
+      "id": "awaym",
+      "title": "Mina is in a meeting until five"
+    },
+    {
+      "id": "old",
+      "title": "The definition turns out to be two years old"
+    }
+  ],
+  "endings": [
+    {
+      "if": "stopped",
+      "line": "I present at four. What do you need?"
+    },
+    {
+      "if": "!said.380 !said.412",
+      "line": "And the number is?"
+    },
+    {
+      "if": "said.380 said.412 !said.why",
+      "line": "Two numbers. I asked for one."
+    },
+    {
+      "if": "said.why k.gap",
+      "line": "One number, and the 32 explained before anyone asks. That’s the slide."
+    },
+    {
+      "if": "said.why",
+      "line": "Good. One number, and why the other one isn’t it."
+    },
+    {
+      "if": "said.412",
+      "line": "The board had 380 on last quarter’s basis. Someone asked why it jumped. I had no answer."
+    },
+    {
+      "if": "said.380 !k.dash",
+      "line": "380. Fine. Someone had the dashboard open and asked about 412."
+    },
+    {
+      "line": "380 it is. Someone asked about the dashboard’s 412, and I had to guess."
+    }
+  ]
+}

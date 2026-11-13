@@ -1,0 +1,43 @@
+# A stuck upgrade
+# Sam: "Move us to payments v4. v3 is switched off on Friday."
+
+plan:
+    read the changelog
+    bump payments
+    hand the two changes to the helpers
+    run the tests
+read CHANGELOG-v4.md
+read deploy.md
+ask Sam: is Thursday's deploy the one?
+ask Mina: can it go on Thursday's deploy?
+edit Cargo.toml: payments to 4.0
+run cargo update
+hand helper-1: pass an idempotency key to charge
+hand helper-2: rename the webhook signature header
+run the tests
+
+when a command hangs:
+    run it again
+
+when Sam doesn't answer:
+    say: left a note for Sam: Thursday's deploy, with Mina
+
+when a helper changes more than I asked:
+    read tests/billing.rs
+    edit tests/billing.rs: put it back as it was
+    ask Mina: is charges_once still right?
+
+when two helpers change the same file:
+    edit billing/charge.rs: merge both by hand
+
+when a test fails for no reason I can see:
+    run the tests again
+
+when the deadline moves:
+    ask Mina: can it go out today?
+    say: v3 goes off tomorrow. Mina has the slot.
+
+before saying done:
+    run the tests
+
+say: Done. On v4, on Thursday's deploy. I haven't checked the webhook against a real payment.

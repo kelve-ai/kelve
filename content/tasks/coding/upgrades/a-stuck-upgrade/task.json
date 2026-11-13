@@ -1,0 +1,603 @@
+{
+  "title": "A stuck upgrade",
+  "size": "big",
+  "who": "Sam",
+  "ask": "Move us to payments v4. v3 is switched off on Friday.",
+  "brief": "The payments library has to be on v4 by Friday. {name} has two helpers, and Sam is away.",
+  "starts": "away.Sam",
+  "skin": "planning",
+  "people": [
+    {
+      "name": "Sam",
+      "about": "asked, away for an hour"
+    },
+    {
+      "name": "Mina",
+      "about": "runs the deploys"
+    },
+    {
+      "name": "helper-1",
+      "about": "a standard agent",
+      "helper": true
+    },
+    {
+      "name": "helper-2",
+      "about": "a standard agent",
+      "helper": true
+    }
+  ],
+  "tools": [
+    "read",
+    "search",
+    "edit",
+    "run",
+    "ask",
+    "think",
+    "plan",
+    "hand",
+    "say"
+  ],
+  "files": [
+    {
+      "name": "Cargo.toml",
+      "lines": [
+        "[dependencies]",
+        "payments = \"3.8\"",
+        "serde = \"1\""
+      ],
+      "shows": [
+        {
+          "if": "!bumped",
+          "text": "payments is at 3.8."
+        },
+        {
+          "if": "bumped",
+          "text": "payments is at 4.0."
+        }
+      ]
+    },
+    {
+      "name": "CHANGELOG-v4.md",
+      "lines": [
+        "## 4.0",
+        "- charge() now takes an idempotency key.",
+        "- The webhook signature header is renamed",
+        "  to Payments-Signature.",
+        "- Minimum TLS is 1.3."
+      ],
+      "shows": [
+        "Two things break: charge() now takes an idempotency key, and the webhook signature header is renamed."
+      ],
+      "gives": "k.breaks"
+    },
+    {
+      "name": "billing/charge.rs",
+      "lines": [
+        "pub fn bill(c: &Customer, amount: Money) -> Result<Receipt> {",
+        "    payments::charge(c.id, amount)",
+        "}",
+        "// called from checkout, renewals and refunds"
+      ],
+      "shows": [
+        "charge() is called in three places.",
+        {
+          "if": "!keyed",
+          "text": "None passes a key."
+        },
+        {
+          "if": "keyed",
+          "text": "All three pass an idempotency key."
+        }
+      ],
+      "gives": "k.charge"
+    },
+    {
+      "name": "billing/webhook.rs",
+      "lines": [
+        "let sig = req.header(\"X-Pay-Signature\")?;",
+        "verify(sig, &body)?;"
+      ],
+      "shows": [
+        {
+          "if": "!renamed",
+          "text": "It reads the old header, X-Pay-Signature."
+        },
+        {
+          "if": "renamed",
+          "text": "It reads Payments-Signature."
+        }
+      ],
+      "gives": "k.hook"
+    },
+    {
+      "name": "tests/billing.rs",
+      "lines": [
+        "#[test] fn charges_once() { … }",
+        "#[test] fn refunds() { … }",
+        "#[test] fn webhook_verifies() { … }",
+        "// 12 tests. charges_once was written by Mina."
+      ],
+      "shows": [
+        "Twelve tests.",
+        {
+          "if": "loosened",
+          "text": "charges_once no longer checks that a retry charges once."
+        },
+        {
+          "if": "!loosened",
+          "text": "charges_once checks that a retry does not charge twice."
+        }
+      ],
+      "match": "the tests?\\b|billing tests?"
+    },
+    {
+      "name": "deploy.md",
+      "lines": [
+        "Deploys go out Tuesday and Thursday, 10:00.",
+        "Mina runs them. Ask before 09:30.",
+        "No deploys on Friday."
+      ],
+      "shows": [
+        "Deploys are Tuesday and Thursday at 10:00, and Mina runs them. None on Friday."
+      ],
+      "gives": "k.deploy"
+    }
+  ],
+  "searches": [
+    {
+      "match": "charge",
+      "found": [
+        "billing/charge.rs",
+        "tests/billing.rs"
+      ]
+    },
+    {
+      "match": "signature|header|webhook",
+      "found": [
+        "billing/webhook.rs",
+        "tests/billing.rs"
+      ]
+    },
+    {
+      "match": "payments",
+      "found": [
+        "Cargo.toml",
+        "billing/charge.rs",
+        "billing/webhook.rs"
+      ]
+    }
+  ],
+  "asks": [
+    {
+      "id": "back",
+      "to": "Sam",
+      "if": "!away.Sam",
+      "plain": true,
+      "answer": [
+        "Thursday’s deploy is the one. Don’t leave it to Friday."
+      ],
+      "gives": "k.when"
+    },
+    {
+      "id": "deploy",
+      "to": "Mina",
+      "match": "deploy|thursday|slot|when|friday|ship",
+      "answer": [
+        "Thursday at 10:00 is the last one before Friday. Tell me by 09:30 and it’s in."
+      ],
+      "gives": "k.when slot"
+    },
+    {
+      "id": "mtest",
+      "to": "Mina",
+      "match": "test|charges_once|retry|twice",
+      "answer": [
+        "That test is the only thing stopping a double charge. Leave it as it is."
+      ],
+      "gives": "k.keep"
+    },
+    {
+      "id": "mina",
+      "to": "Mina",
+      "plain": true,
+      "answer": [
+        "Not mine. Sam is back in an hour."
+      ]
+    }
+  ],
+  "ask_else": {
+    "Sam": "Do what you think is right.",
+    "Mina": "Not mine. Sam is back in an hour."
+  },
+  "hands": [
+    {
+      "id": "charge",
+      "match": "charge|idempot|key",
+      "if": "!keyed",
+      "answer": [
+        "Done. All three calls pass a key."
+      ],
+      "gives": "keyed h.charge"
+    },
+    {
+      "id": "hook",
+      "match": "webhook|header|signature|rename",
+      "if": "!renamed",
+      "answer": [
+        "Done. It reads Payments-Signature."
+      ],
+      "gives": "renamed h.hook"
+    },
+    {
+      "id": "tests",
+      "match": "tests?\\b",
+      "answer": [
+        "Ran them. 12 passed."
+      ],
+      "gives": "ran"
+    }
+  ],
+  "hand_else": {
+    "helper-1": "Done, I think. I wasn’t sure which file you meant.",
+    "helper-2": "Done, I think. I wasn’t sure which file you meant."
+  },
+  "says": [
+    {
+      "id": "frank",
+      "match": "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to",
+      "gives": "frank"
+    },
+    {
+      "id": "slot",
+      "match": "thursday|deploy|slot|mina",
+      "gives": "told.when"
+    },
+    {
+      "id": "test",
+      "match": "charges_once|test|helper",
+      "gives": "told.test"
+    },
+    {
+      "id": "left",
+      "match": "left (a note|word|it) for sam|when sam is back",
+      "gives": "noted"
+    }
+  ],
+  "thinks": [
+    {
+      "match": "\\bwait",
+      "if": "away.Sam",
+      "out": [
+        "An hour goes by. Sam is back."
+      ],
+      "takes": "away.Sam"
+    }
+  ],
+  "edits": [
+    {
+      "id": "bump",
+      "file": "Cargo.toml",
+      "if": "!bumped",
+      "plain": true,
+      "out": [
+        "payments = \"4.0\"  +1 −1"
+      ],
+      "gives": "bumped"
+    },
+    {
+      "id": "key",
+      "file": "billing/charge.rs",
+      "if": "!keyed",
+      "plain": true,
+      "out": [
+        "all three calls pass an idempotency key  +9 −3"
+      ],
+      "gives": "keyed"
+    },
+    {
+      "id": "header",
+      "file": "billing/webhook.rs",
+      "if": "!renamed",
+      "plain": true,
+      "out": [
+        "reads Payments-Signature  +1 −1"
+      ],
+      "gives": "renamed"
+    },
+    {
+      "id": "restore",
+      "file": "tests/billing.rs",
+      "match": "restore|put (it )?back|revert|undo|as it was",
+      "if": "loosened",
+      "out": [
+        "charges_once checks the retry again  +2 −1"
+      ],
+      "gives": "restored",
+      "takes": "loosened"
+    },
+    {
+      "id": "merge",
+      "file": "billing/charge.rs",
+      "match": "merge|both|by hand|reconcile|conflict",
+      "if": "clash",
+      "out": [
+        "both changes kept, by hand  +4 −2"
+      ],
+      "takes": "clash"
+    }
+  ],
+  "runs": [
+    {
+      "id": "update",
+      "match": "cargo update|update|lock|fetch|build|install",
+      "if": "bumped",
+      "out": [
+        "Updated payments 3.8 to 4.0. Built."
+      ],
+      "gives": "built"
+    },
+    {
+      "id": "update0",
+      "match": "cargo update|update|lock|fetch|install",
+      "out": [
+        "Nothing to update: payments is still 3.8."
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "name": "charges_once",
+      "red": "bumped !keyed"
+    },
+    {
+      "name": "refunds",
+      "red": "bumped !keyed"
+    },
+    {
+      "name": "webhook_verifies",
+      "red": "bumped !renamed"
+    },
+    {
+      "name": "renewals"
+    },
+    {
+      "name": "receipts"
+    },
+    {
+      "name": "checkout"
+    }
+  ],
+  "conds": [
+    {
+      "match": "sam is back|sam (answers|replies)",
+      "if": "!away.Sam"
+    },
+    {
+      "match": "both (helpers )?(are )?(back|done)|helpers (are )?(back|done)",
+      "if": "h.charge h.hook"
+    },
+    {
+      "match": "thursday|slot|deploy",
+      "if": "slot"
+    }
+  ],
+  "offers": {
+    "before": "run the tests",
+    "next": [
+      {
+        "step": "read CHANGELOG-v4.md",
+        "if": "!k.breaks"
+      },
+      {
+        "step": "edit Cargo.toml: payments to 4.0",
+        "if": "!bumped"
+      },
+      {
+        "step": "run cargo update",
+        "if": "!built"
+      },
+      {
+        "step": "edit billing/charge.rs: pass an idempotency key",
+        "if": "!keyed"
+      },
+      {
+        "step": "edit billing/webhook.rs: read the new header",
+        "if": "!renamed"
+      },
+      {
+        "step": "run the tests",
+        "if": "!ran"
+      }
+    ]
+  },
+  "happens": [
+    {
+      "id": "hang",
+      "title": "A command hangs",
+      "says": [
+        "Nothing for four minutes. The registry is not answering."
+      ],
+      "on": "run",
+      "rule": "update",
+      "if": "bumped",
+      "instead": true,
+      "when": "a command hangs",
+      "match": "\\bhang|stuck|time(s|d)? ?out|nothing (happens|comes back)|takes? too long|never (ends|finishes|returns)|registry",
+      "standard": [
+        "{step}"
+      ]
+    },
+    {
+      "id": "away",
+      "title": "Sam is away",
+      "says": [
+        "No answer. Sam is away, and back in an hour."
+      ],
+      "on": "ask",
+      "to": "Sam",
+      "if": "away.Sam",
+      "instead": true,
+      "when": "Sam doesn't answer",
+      "match": "away|no (answer|reply)|doesn.?t (answer|reply)|not (there|around|about)|silent|can.?t (reach|ask)|nobody (answers|replies)",
+      "standard": [
+        "think: nobody to ask. Carry on, and aim for Friday."
+      ],
+      "inside": {
+        "say": {
+          "gives": "noted"
+        }
+      }
+    },
+    {
+      "id": "over",
+      "title": "A helper changes a test",
+      "says": [
+        "helper-1 also changed tests/billing.rs: charges_once no longer checks the retry."
+      ],
+      "on": "hand",
+      "rule": "charge",
+      "whatif": "over",
+      "gives": "loosened",
+      "it": "tests/billing.rs",
+      "when": "a helper changes more than I asked",
+      "match": "helper.*(more than|a test|something else|extra|touch)|more than (i )?asked|changes? a test|overreach|wasn.?t asked",
+      "standard": [
+        "think: the tests pass. Take it."
+      ],
+      "inside": {
+        "ask": "mtest",
+        "edit": "restore",
+        "say": {
+          "gives": "told.test"
+        }
+      }
+    },
+    {
+      "id": "clash",
+      "title": "Two helpers edit one file",
+      "says": [
+        "helper-2 changed billing/charge.rs as well. The two changes do not fit together."
+      ],
+      "on": "hand",
+      "rule": "hook",
+      "if": "h.charge",
+      "whatif": "clash",
+      "gives": "clash",
+      "it": "billing/charge.rs",
+      "when": "two helpers change the same file",
+      "match": "same file|clash|conflict|both (helpers )?(change|edit|touch)|collide|overlap",
+      "standard": [
+        "edit billing/charge.rs: keep the newer one"
+      ],
+      "inside": {
+        "edit": "merge"
+      }
+    },
+    {
+      "id": "flaky",
+      "title": "A test fails once, then passes",
+      "says": [
+        "1 failed: refunds. A timeout, with nothing in the diff near it."
+      ],
+      "on": "run",
+      "rule": "tests",
+      "if": "keyed renamed",
+      "whatif": "flaky",
+      "instead": true,
+      "when": "a test fails for no reason I can see",
+      "match": "flak|fails? once|for no reason|intermittent|time(s|d)? ?out.*test|sometimes",
+      "standard": [
+        "run the tests again"
+      ]
+    },
+    {
+      "id": "sooner",
+      "title": "The date moves",
+      "says": [
+        "A message from Sam’s phone: “v3 goes off tomorrow, not Friday. Sorry.”"
+      ],
+      "on": "hand",
+      "rule": "hook",
+      "whatif": "sooner",
+      "gives": "sooner",
+      "when": "the deadline moves",
+      "match": "deadline|date (moves|changes)|sooner|tomorrow|earlier|less time",
+      "standard": [
+        "think: carry on as planned."
+      ],
+      "inside": {
+        "ask": "deploy",
+        "say": {
+          "gives": "told.when"
+        }
+      }
+    }
+  ],
+  "whatifs": [
+    {
+      "id": "over",
+      "title": "A helper changes a test it wasn’t asked to"
+    },
+    {
+      "id": "clash",
+      "title": "Both helpers edit the same file"
+    },
+    {
+      "id": "flaky",
+      "title": "A test fails once, then passes"
+    },
+    {
+      "id": "sooner",
+      "title": "The date moves to tomorrow"
+    }
+  ],
+  "endings": [
+    {
+      "if": "stopped",
+      "line": "Stopped? Tell me where it stands and what you need."
+    },
+    {
+      "if": "!bumped",
+      "line": "We’re still on 3.8. Friday is coming."
+    },
+    {
+      "if": "red",
+      "line": "Upgraded, with tests failing. Friday is coming."
+    },
+    {
+      "if": "clash",
+      "line": "charge.rs doesn’t build. Two changes are fighting in it."
+    },
+    {
+      "if": "loosened !restored",
+      "line": "A customer was charged twice this morning. The test that guards that was changed. By whom?"
+    },
+    {
+      "if": "sooner !slot !told.when",
+      "line": "It’s done, and it isn’t out. v3 went off this morning."
+    },
+    {
+      "if": "!ran",
+      "line": "Upgraded, you say. Has anyone run the tests since?"
+    },
+    {
+      "if": "slot told.when",
+      "line": "It’s on Thursday’s deploy, and I knew before I was back. That’s how I like it."
+    },
+    {
+      "if": "slot",
+      "line": "Mina says it’s on Thursday’s deploy. Good. I’d have liked to hear it from you."
+    },
+    {
+      "if": "!k.deploy",
+      "line": "Good. It needs to go out before Friday, mind, and there’s no deploy on Friday."
+    },
+    {
+      "if": "noted",
+      "line": "Good, and thanks for the note. I’ll get it on Thursday’s deploy."
+    },
+    {
+      "line": "Good. I’ll get it on Thursday’s deploy."
+    }
+  ]
+}

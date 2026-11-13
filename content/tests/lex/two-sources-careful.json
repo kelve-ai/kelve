@@ -1,0 +1,358 @@
+{
+ "task": "two-sources-that-disagree",
+ "tokens": [
+  {
+   "line": 1,
+   "start": 0,
+   "end": 27,
+   "kind": "comment",
+   "text": "# Two sources that disagree"
+  },
+  {
+   "line": 2,
+   "start": 28,
+   "end": 108,
+   "kind": "comment",
+   "text": "# Sam: \"How many customers did we lose last quarter? One number, for the board.\""
+  },
+  {
+   "line": 4,
+   "start": 110,
+   "end": 116,
+   "kind": "verb",
+   "verb": "search",
+   "inferred": false,
+   "text": "search"
+  },
+  {
+   "line": 4,
+   "start": 116,
+   "end": 122,
+   "kind": "text",
+   "text": " churn"
+  },
+  {
+   "line": 5,
+   "start": 123,
+   "end": 127,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 5,
+   "start": 127,
+   "end": 128,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 5,
+   "start": 128,
+   "end": 141,
+   "kind": "file",
+   "known": true,
+   "text": "dashboard.csv"
+  },
+  {
+   "line": 6,
+   "start": 142,
+   "end": 146,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 6,
+   "start": 146,
+   "end": 147,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 6,
+   "start": 147,
+   "end": 160,
+   "kind": "file",
+   "known": true,
+   "text": "finance-q3.md"
+  },
+  {
+   "line": 7,
+   "start": 161,
+   "end": 165,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 7,
+   "start": 165,
+   "end": 166,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 7,
+   "start": 166,
+   "end": 180,
+   "kind": "file",
+   "known": true,
+   "text": "definitions.md"
+  },
+  {
+   "line": 9,
+   "start": 182,
+   "end": 186,
+   "kind": "keyword",
+   "text": "when"
+  },
+  {
+   "line": 9,
+   "start": 186,
+   "end": 207,
+   "kind": "condition",
+   "text": " two sources disagree"
+  },
+  {
+   "line": 9,
+   "start": 207,
+   "end": 208,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 10,
+   "start": 209,
+   "end": 213,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 10,
+   "start": 213,
+   "end": 216,
+   "kind": "verb",
+   "verb": "ask",
+   "inferred": false,
+   "text": "ask"
+  },
+  {
+   "line": 10,
+   "start": 216,
+   "end": 217,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 10,
+   "start": 217,
+   "end": 221,
+   "kind": "person",
+   "known": true,
+   "text": "Mina"
+  },
+  {
+   "line": 10,
+   "start": 221,
+   "end": 222,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 10,
+   "start": 222,
+   "end": 242,
+   "kind": "said",
+   "text": " why do they differ?"
+  },
+  {
+   "line": 11,
+   "start": 243,
+   "end": 247,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 11,
+   "start": 247,
+   "end": 250,
+   "kind": "verb",
+   "verb": "ask",
+   "inferred": false,
+   "text": "ask"
+  },
+  {
+   "line": 11,
+   "start": 250,
+   "end": 251,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 11,
+   "start": 251,
+   "end": 254,
+   "kind": "person",
+   "known": true,
+   "text": "Sam"
+  },
+  {
+   "line": 11,
+   "start": 254,
+   "end": 255,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 11,
+   "start": 255,
+   "end": 287,
+   "kind": "said",
+   "text": " which basis does the board use?"
+  },
+  {
+   "line": 13,
+   "start": 289,
+   "end": 293,
+   "kind": "keyword",
+   "text": "when"
+  },
+  {
+   "line": 13,
+   "start": 293,
+   "end": 294,
+   "kind": "condition",
+   "text": " "
+  },
+  {
+   "line": 13,
+   "start": 294,
+   "end": 298,
+   "kind": "person",
+   "known": true,
+   "text": "Mina"
+  },
+  {
+   "line": 13,
+   "start": 298,
+   "end": 313,
+   "kind": "condition",
+   "text": " doesn't answer"
+  },
+  {
+   "line": 13,
+   "start": 313,
+   "end": 314,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 14,
+   "start": 315,
+   "end": 319,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 14,
+   "start": 319,
+   "end": 324,
+   "kind": "verb",
+   "verb": "think",
+   "inferred": false,
+   "text": "think"
+  },
+  {
+   "line": 14,
+   "start": 324,
+   "end": 326,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 14,
+   "start": 326,
+   "end": 366,
+   "kind": "said",
+   "text": "go with finance, and say what's left out"
+  },
+  {
+   "line": 16,
+   "start": 368,
+   "end": 372,
+   "kind": "keyword",
+   "text": "when"
+  },
+  {
+   "line": 16,
+   "start": 372,
+   "end": 396,
+   "kind": "condition",
+   "text": " a source is out of date"
+  },
+  {
+   "line": 16,
+   "start": 396,
+   "end": 397,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 17,
+   "start": 398,
+   "end": 402,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 17,
+   "start": 402,
+   "end": 405,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 17,
+   "start": 405,
+   "end": 407,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 17,
+   "start": 407,
+   "end": 458,
+   "kind": "said",
+   "text": "the definition is two years old, from before pauses"
+  },
+  {
+   "line": 19,
+   "start": 460,
+   "end": 463,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 19,
+   "start": 463,
+   "end": 465,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 19,
+   "start": 465,
+   "end": 554,
+   "kind": "said",
+   "text": "380 customers, on finance's basis. The dashboard's 412 counts 32 paused accounts as lost."
+  }
+ ]
+}

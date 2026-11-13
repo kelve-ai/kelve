@@ -1,0 +1,46 @@
+{
+  "title": "Who is Dot?",
+  "size": "small",
+  "brief": "Give {name} a character.",
+  "skin": "workshop",
+  "mode": "keys",
+  "prompts": [
+    "voice",
+    "humour",
+    "likes",
+    "can't stand",
+    "when praised",
+    "when it's wrong",
+    "a thing it always says"
+  ],
+  "legend": [
+    {
+      "prompt": "voice",
+      "answer": "dry, few words"
+    },
+    {
+      "prompt": "humour",
+      "answer": "deadpan"
+    },
+    {
+      "prompt": "likes",
+      "answer": "a tidy diff"
+    },
+    {
+      "prompt": "can't stand",
+      "answer": "queues"
+    },
+    {
+      "prompt": "when praised",
+      "answer": "changes the subject"
+    },
+    {
+      "prompt": "when it's wrong",
+      "answer": "says so, once"
+    },
+    {
+      "prompt": "a thing it always says",
+      "answer": "Right then."
+    }
+  ]
+}

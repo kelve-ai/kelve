@@ -1,0 +1,196 @@
+{
+ "task": "a-red-test",
+ "tokens": [
+  {
+   "line": 1,
+   "start": 0,
+   "end": 12,
+   "kind": "comment",
+   "text": "# A red test"
+  },
+  {
+   "line": 2,
+   "start": 13,
+   "end": 48,
+   "kind": "comment",
+   "text": "# Sam: \"Add a plan field to users.\""
+  },
+  {
+   "line": 4,
+   "start": 50,
+   "end": 54,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 4,
+   "start": 54,
+   "end": 55,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 4,
+   "start": 55,
+   "end": 70,
+   "kind": "file",
+   "known": true,
+   "text": "tests/export.rs"
+  },
+  {
+   "line": 5,
+   "start": 71,
+   "end": 75,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 5,
+   "start": 75,
+   "end": 76,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 5,
+   "start": 76,
+   "end": 85,
+   "kind": "file",
+   "known": true,
+   "text": "export.rs"
+  },
+  {
+   "line": 6,
+   "start": 86,
+   "end": 89,
+   "kind": "verb",
+   "verb": "ask",
+   "inferred": false,
+   "text": "ask"
+  },
+  {
+   "line": 6,
+   "start": 89,
+   "end": 90,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 6,
+   "start": 90,
+   "end": 95,
+   "kind": "person",
+   "known": true,
+   "text": "Priya"
+  },
+  {
+   "line": 6,
+   "start": 95,
+   "end": 96,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 6,
+   "start": 96,
+   "end": 131,
+   "kind": "said",
+   "text": " why does finance need two columns?"
+  },
+  {
+   "line": 7,
+   "start": 132,
+   "end": 136,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": false,
+   "text": "edit"
+  },
+  {
+   "line": 7,
+   "start": 136,
+   "end": 137,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 7,
+   "start": 137,
+   "end": 146,
+   "kind": "file",
+   "known": true,
+   "text": "export.rs"
+  },
+  {
+   "line": 7,
+   "start": 146,
+   "end": 147,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 7,
+   "start": 147,
+   "end": 179,
+   "kind": "text",
+   "text": " leave plan out of the export   "
+  },
+  {
+   "line": 7,
+   "start": 179,
+   "end": 207,
+   "kind": "comment",
+   "text": "# finance loads it by column"
+  },
+  {
+   "line": 8,
+   "start": 208,
+   "end": 211,
+   "kind": "verb",
+   "verb": "run",
+   "inferred": false,
+   "text": "run"
+  },
+  {
+   "line": 8,
+   "start": 211,
+   "end": 221,
+   "kind": "text",
+   "text": " the tests"
+  },
+  {
+   "line": 9,
+   "start": 222,
+   "end": 225,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 9,
+   "start": 225,
+   "end": 227,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 9,
+   "start": 227,
+   "end": 277,
+   "kind": "said",
+   "text": "Done. The plan is in, and left out of the export, "
+  },
+  {
+   "line": 9,
+   "start": 277,
+   "end": 321,
+   "kind": "reason",
+   "text": "because finance's import reads it by column."
+  }
+ ]
+}

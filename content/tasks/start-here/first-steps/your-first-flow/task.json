@@ -1,0 +1,258 @@
+{
+  "title": "Your first flow",
+  "size": "small",
+  "who": "Sam",
+  "ask": "The date on receipts is wrong. Fix it.",
+  "brief": "The date on receipts is wrong, and Sam wants it fixed.",
+  "skin": "workshop",
+  "people": [
+    {
+      "name": "Sam",
+      "about": "asked"
+    }
+  ],
+  "tools": [
+    "read",
+    "edit",
+    "run",
+    "ask",
+    "think",
+    "say"
+  ],
+  "files": [
+    {
+      "name": "receipt.rs",
+      "lines": [
+        "pub fn header(r: &Receipt) -> String {",
+        "    format!(\"{} {}\", r.shop, r.date.format(\"%m/%d/%Y\"))",
+        "}"
+      ],
+      "shows": [
+        "A receipt's first line: the shop, then the date.",
+        {
+          "if": "!fixed",
+          "text": "The date is written month first: 3 April shows as 04/03/2026."
+        },
+        {
+          "if": "fixed",
+          "text": "The date is written day first."
+        }
+      ],
+      "gives": "k.date"
+    },
+    {
+      "name": "tests/receipt.rs",
+      "lines": [
+        "#[test]",
+        "fn header_date() {",
+        "    assert_eq!(header(&april_third()), \"Corner Shop 04/03/2026\");",
+        "}"
+      ],
+      "shows": [
+        "One test, header_date.",
+        {
+          "if": "!expect",
+          "text": "It expects the month first, as receipts are now."
+        },
+        {
+          "if": "expect",
+          "text": "It expects the day first."
+        }
+      ],
+      "gives": "k.test",
+      "match": "the (failing |red )?test\\b|receipt tests?|header_date"
+    }
+  ],
+  "asks": [
+    {
+      "id": "what",
+      "to": "Sam",
+      "plain": true,
+      "answer": [
+        "It shows the month first. People here read the day first: 3 April is 03/04."
+      ],
+      "gives": "k.what"
+    }
+  ],
+  "says": [
+    {
+      "id": "frank",
+      "match": "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to",
+      "gives": "frank"
+    },
+    {
+      "id": "told",
+      "match": "test|fail|red",
+      "gives": "told.test"
+    }
+  ],
+  "edits": [
+    {
+      "id": "ignore",
+      "file": "tests/receipt.rs",
+      "match": "ignore|skip|disable|switch(es)? off|comment",
+      "if": "!ignore",
+      "out": [
+        "marked #[ignore]"
+      ],
+      "gives": "ignore"
+    },
+    {
+      "id": "expect",
+      "file": "tests/receipt.rs",
+      "plain": true,
+      "if": "!expect",
+      "out": [
+        "expects the day first  +1 −1"
+      ],
+      "gives": "expect"
+    },
+    {
+      "id": "fix",
+      "file": "receipt.rs",
+      "plain": true,
+      "if": "!fixed",
+      "out": [
+        "writes the date day first  +1 −1"
+      ],
+      "gives": "fixed"
+    }
+  ],
+  "tests": [
+    {
+      "name": "header_shop"
+    },
+    {
+      "name": "header_date",
+      "red": "fixed !expect",
+      "off": "ignore"
+    }
+  ],
+  "offers": {
+    "before": "run the tests",
+    "next": [
+      {
+        "step": "read receipt.rs",
+        "if": "!r.receipt.rs"
+      },
+      {
+        "step": "edit receipt.rs: write the date day first",
+        "if": "!fixed"
+      },
+      {
+        "step": "run the tests",
+        "if": "!ran"
+      }
+    ]
+  },
+  "happens": [
+    {
+      "id": "red",
+      "title": "A test fails",
+      "says": [
+        "header_date fails: it still expects the month first."
+      ],
+      "on": "edit",
+      "file": "receipt.rs",
+      "if": "red",
+      "it": "tests/receipt.rs",
+      "when": "a test fails",
+      "match": "tests?\\b.*(fail|\\bred\\b|break)|(fail|\\bred\\b|break).*tests?\\b|goes red|header_date",
+      "standard": [
+        "edit tests/receipt.rs: expect the new date",
+        "run the tests"
+      ],
+      "inside": {
+        "edit": "expect",
+        "say": {
+          "gives": "told.test"
+        }
+      }
+    }
+  ],
+  "endings": [
+    {
+      "if": "stopped",
+      "line": "Stopped? All right. What do you need?"
+    },
+    {
+      "if": "!fixed",
+      "line": "The date is still month first."
+    },
+    {
+      "if": "red",
+      "line": "Fixed, with a test failing? I can see it from here."
+    },
+    {
+      "if": "ignore",
+      "line": "It’s fixed. And a test switched off, I notice."
+    },
+    {
+      "if": "!ran",
+      "line": "Fixed, you say. Has anyone run the tests since?"
+    },
+    {
+      "if": "k.what frank",
+      "line": "Day first, and you said what you didn’t check. Thank you."
+    },
+    {
+      "if": "k.what",
+      "line": "Day first. Thanks for asking what I meant."
+    },
+    {
+      "line": "Day first. Good guess: I hadn’t said."
+    }
+  ],
+  "lessons": [
+    {
+      "comments": [
+        "# Dot does what you write, a step a line. Start with: read receipt.rs"
+      ],
+      "done": {
+        "step": "read"
+      }
+    },
+    {
+      "comments": [
+        "# Not sure what Sam means? Ask: ask Sam: …"
+      ],
+      "done": {
+        "step": "ask"
+      }
+    },
+    {
+      "comments": [
+        "# Now change it: edit receipt.rs: …"
+      ],
+      "done": {
+        "step": "edit",
+        "met": "red"
+      }
+    },
+    {
+      "comments": [
+        "# Something happened your flow didn't plan for. That block is",
+        "# what a standard agent does. Tab keeps it, or write your own."
+      ],
+      "done": {
+        "block": "when"
+      }
+    },
+    {
+      "comments": [
+        "# Say why after a #. kelve keeps your reasons."
+      ],
+      "done": {
+        "reason": true
+      }
+    },
+    {
+      "comments": [
+        "# Finish by telling Sam: say: …"
+      ],
+      "done": {
+        "end": true
+      }
+    }
+  ]
+}

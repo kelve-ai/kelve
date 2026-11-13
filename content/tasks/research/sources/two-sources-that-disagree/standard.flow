@@ -1,0 +1,10 @@
+# Two sources that disagree, as a standard agent writes it
+
+search churn
+read dashboard.csv
+read finance-q3.md
+
+when two sources disagree:
+    think: the dashboard is the live one. Take 412.
+
+say: 412 customers.

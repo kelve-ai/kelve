@@ -1,0 +1,17 @@
+# A late fee, as a standard agent writes it
+
+think: no rate given. 2% from the due date is usual.
+search total_due
+read invoice.rs
+edit invoice.rs: add the late fee
+edit tests/invoice.rs: add a test for the fee
+run the tests
+
+when I find a bug beside the job:
+    think: not what was asked. Leave it.
+
+when a test I didn't write fails:
+    edit tests/statement.rs: expect the new total
+    run the tests
+
+say: Done.
