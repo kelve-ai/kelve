@@ -7,15 +7,17 @@
 
 pub mod account;
 pub mod agent;
+pub mod episodes;
 pub mod me;
 pub mod model;
 pub mod persona;
 pub mod problems;
+pub mod sessions;
 pub mod settings;
 pub mod stream;
 
 use axum::Router;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 
 use crate::state::Shared;
 
@@ -43,7 +45,15 @@ pub fn router() -> Router<Shared> {
         .route("/agent/hook", post(agent::hook_changed))
         .route("/agent/moment", post(crate::moment::moment))
         .route("/persona", get(persona::get))
-        .route("/persona/look", post(persona::look))
+        .route("/persona/look", post(persona::look).put(persona::put_back))
+        .route("/persona/name", put(persona::name))
+        .route("/persona/character", put(persona::character))
+        .route("/persona/lines/{id}/remove", post(persona::remove))
+        .route("/sessions", get(sessions::list))
+        .route("/sessions/{id}", get(sessions::one))
+        .route("/sessions/{id}/instead", post(sessions::instead))
+        .route("/episodes", get(episodes::list))
+        .route("/episodes/{id}", get(episodes::one))
         .route("/tasks/{id}/learn", post(persona::learn))
         .route("/problems", get(problems::list).post(problems::from_page))
         .route("/problems/{id}", delete(problems::forget))

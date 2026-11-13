@@ -1,6 +1,6 @@
 //! What kelve's local API sends and takes: who's asking, the agents
-//! connected, the persona and what was learnt, reports of problems and
-//! updates. Plain data, exported
+//! connected, the persona and what was learnt, the log's sessions,
+//! Outside's episodes, reports of problems and updates. Plain data, exported
 //! to TypeScript for the web app (`web/src/api/gen`), so the two never
 //! disagree.
 
@@ -179,6 +179,8 @@ pub struct LineView {
     pub said: Vec<String>,
     pub area: String,
     pub origin: crate::line::Origin,
+    /// Where it came from, in words: "A late fee, line 15", or "The log".
+    pub place: String,
     /// `active`, `replaced` or `removed`.
     pub state: String,
     /// Times it was given.
@@ -197,6 +199,7 @@ impl LineView {
             said: l.said.clone(),
             area: l.area.clone(),
             origin: l.origin.clone(),
+            place: String::new(),
             state: l.state.name().to_string(),
             given: l.used.given,
             made: crate::Timestamp(
@@ -250,4 +253,182 @@ pub struct Learnt {
     /// Partings left to learn from later: their lines failed kelve's checks
     /// twice.
     pub left: usize,
+}
+
+/// The person's name for their agent, as they change it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NameIn {
+    pub name: String,
+}
+
+/// "Who is Dot?", as they wrote it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CharacterIn {
+    pub text: String,
+}
+
+/// A look put back, as it was before one was tried on: none for the look
+/// it starts with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LookBack {
+    pub look: Option<crate::character::Look>,
+    pub described: String,
+}
+
+// ---------------------------------------------------------------- the log
+
+/// A session of the person's agent, as the log lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SessionRow {
+    pub id: String,
+    /// What the person first asked, on one line.
+    pub title: String,
+    /// The agent, as people call it: "Claude Code".
+    pub agent: String,
+    pub started: crate::Timestamp,
+    #[ts(type = "number")]
+    pub minutes: i64,
+    /// The times kelve reminded it of the person's way.
+    #[ts(type = "number")]
+    pub reminders: i64,
+}
+
+/// A session, read as a flow: a line each, with each reminder in its place.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SessionView {
+    pub id: String,
+    pub title: String,
+    pub agent: String,
+    pub started: crate::Timestamp,
+    #[ts(type = "number")]
+    pub minutes: i64,
+    #[ts(type = "number")]
+    pub reminders: i64,
+    /// What the person first asked, whole.
+    pub asked: String,
+    /// Filled out from the agent's own session file: its words, its
+    /// reasoning and what came back. Else only what kelve's hook saw.
+    pub whole: bool,
+    pub lines: Vec<SessionLine>,
+}
+
+/// A line of a session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SessionLine {
+    /// Its number in the session, from 1.
+    pub n: u32,
+    /// `you`, `kelve`, or the verb the agent's step reads as: `read`,
+    /// `search`, `edit`, `run`, `hand`, `ask`, `plan`, `think` or `say`.
+    pub kind: String,
+    /// The line, as a flow writes it.
+    pub text: String,
+    pub at: Option<crate::Timestamp>,
+    /// What came back, folded under it.
+    pub back: Option<String>,
+    pub failed: bool,
+    /// For a reminder: when, and what kelve gave.
+    pub reminder: Option<Reminder>,
+    /// The lines kept from what the person said it should have done
+    /// instead, here.
+    pub instead: Vec<LineView>,
+}
+
+/// A reminder from kelve, in its place in a session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Reminder {
+    /// When it was given: "As the session started".
+    pub when: String,
+    /// The agent was told who it is.
+    pub character: bool,
+    pub lines: Vec<LineView>,
+}
+
+/// What the person says the agent should have done instead, at a line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct InsteadIn {
+    pub line: u32,
+    pub wrote: String,
+}
+
+// ---------------------------------------------------------------- outside
+
+/// An episode, as Outside lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct EpisodeRow {
+    pub id: String,
+    pub title: String,
+    /// Only named: not out yet.
+    pub coming: bool,
+}
+
+/// Outside: the episodes, and whether the agent has a character yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct EpisodesView {
+    pub name: String,
+    pub episodes: Vec<EpisodeRow>,
+    pub character: bool,
+}
+
+/// An episode, played for the agent as it is now: its set, its cast, and
+/// its film, a line at a time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct EpisodeView {
+    pub id: String,
+    pub title: String,
+    pub name: String,
+    pub set: String,
+    #[ts(type = "Record<string, string | number>")]
+    pub props: serde_json::Value,
+    #[ts(
+        type = "Record<string, { x: number, standard?: boolean, hidden?: boolean, human?: Record<string, string | number> }>"
+    )]
+    pub cast: serde_json::Value,
+    pub lines: Vec<FilmLineView>,
+    /// In its own voice, from its character.
+    pub voiced: bool,
+}
+
+/// A line of an episode's film.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FilmLineView {
+    pub say: String,
+    pub show: Vec<String>,
+    pub echo: Option<Echo>,
+}
+
+/// Where a line of a film came from, said quietly under it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
+pub enum Echo {
+    /// One of their lines: where it came from, and their words.
+    Line { place: String, said: String },
+    /// "Who is Dot?": the prompt and their answer.
+    Character { prompt: String, answer: String },
+    /// It has no character yet.
+    Flat { said: String },
 }

@@ -14,6 +14,7 @@ pub mod instructions;
 pub mod learn;
 pub mod line;
 pub mod model;
+pub mod outside;
 pub mod persona;
 pub mod problems;
 pub mod redact;

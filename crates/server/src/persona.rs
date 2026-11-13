@@ -3,7 +3,7 @@
 //! they apply (`at_moment`), chosen and said by `core::persona`, and keeps
 //! what each session was given. While the persona has an active line or a
 //! character (`is_on`), the hook gives them; everything else it does
-//! carries on. And the persona as the app shows it (`view`). Private: a
+//! carries on. And the persona as the app shows it (`view`, `line_view`). Private: a
 //! persona is never written to a file and never leaves the person's
 //! computer.
 
@@ -13,6 +13,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use kelve_core::hook::Agent;
+use kelve_core::line::{Line, Origin};
 use kelve_core::persona::{self, Moment, When};
 use kelve_core::views::{AreaLines, LineView, PersonaView};
 use kelve_store::{lines, persona as store};
@@ -126,7 +127,7 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
         })
         .collect();
     for l in &live {
-        let view = LineView::of(l);
+        let view = line_view(l);
         match areas.iter_mut().find(|a| a.area == l.area) {
             Some(a) => a.lines.push(view),
             None => areas.push(AreaLines {
@@ -145,6 +146,26 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
         areas,
         start: at_start(app).await?,
     })
+}
+
+/// A line as the app shows it, with where it came from in words: the
+/// task and the line of their flow, or the log.
+pub fn line_view(l: &Line) -> LineView {
+    let mut view = LineView::of(l);
+    view.place = match &l.origin {
+        Origin::Task { task, lines } => {
+            let title = crate::content::get()
+                .task(task)
+                .map_or_else(|| task.clone(), |t| t.title.clone());
+            match lines.first() {
+                Some(n) => format!("{title}, line {n}"),
+                None => title,
+            }
+        }
+        Origin::Session { .. } => "The log".to_string(),
+        Origin::Unknown => String::new(),
+    };
+    view
 }
 
 /// How long a folder's repository is remembered: a moment's worth of tool

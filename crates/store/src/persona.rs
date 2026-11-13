@@ -1,5 +1,6 @@
 //! The person's persona: its name, its character as they wrote it, its
-//! look, and what each session of their agent was given of it. Its lines
+//! look, and what each session of their agent was given of it, for the
+//! stage and for the log. Its lines
 //! are in `lines`. Private: nothing here leaves the person's computer.
 
 use kelve_core::character::Look;
@@ -51,6 +52,16 @@ async fn row(conn: &mut Conn) -> Result<()> {
     Ok(())
 }
 
+/// Keeps the name they gave it.
+pub async fn set_name(conn: &mut Conn, name: &str) -> Result<()> {
+    row(conn).await?;
+    sqlx::query("update persona set name = ? where id = 1")
+        .bind(name)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// Keeps the character as they wrote it.
 pub async fn set_character(conn: &mut Conn, text: &str) -> Result<()> {
     row(conn).await?;
@@ -62,12 +73,13 @@ pub async fn set_character(conn: &mut Conn, text: &str) -> Result<()> {
     Ok(())
 }
 
-/// Keeps a look, and what they described.
-pub async fn set_look(conn: &mut Conn, described: &str, look: &Look) -> Result<()> {
+/// Keeps a look, and what they described: none for the look it starts
+/// with.
+pub async fn set_look(conn: &mut Conn, described: &str, look: Option<&Look>) -> Result<()> {
     row(conn).await?;
     sqlx::query("update persona set look_described = ?, look = ?, look_at = ? where id = 1")
         .bind(described)
-        .bind(serde_json::to_string(look).unwrap_or_default())
+        .bind(look.map(|l| serde_json::to_string(l).unwrap_or_default()))
         .bind(now())
         .execute(&mut *conn)
         .await?;
@@ -181,6 +193,29 @@ pub async fn past(conn: &mut Conn, session: &str) -> Result<Past> {
     Ok(past)
 }
 
+/// What a session was given, as the log shows it: each line, or the
+/// character (`CHARACTER`), at which moment, when, after how many of its
+/// tool calls and at which call, in order.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct Gave {
+    pub line: i64,
+    pub moment: String,
+    pub at: i64,
+    pub calls: i64,
+    pub call: Option<String>,
+}
+
+pub async fn given_to(conn: &mut Conn, session: &str) -> Result<Vec<Gave>> {
+    Ok(sqlx::query_as(
+        "select coalesce(line, 0) as line, moment, at, calls, call from given
+          where session = ? and (line is not null or moment = 'character')
+          order by at, rowid",
+    )
+    .bind(session)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// Keeps that a session's agent compacted its conversation: what it was
 /// given before is forgotten.
 pub async fn compacted(conn: &mut Conn, session: &str) -> Result<()> {
@@ -217,14 +252,18 @@ mod tests {
             eye_row: 4,
             eye_columns: vec![3, 7],
         };
-        set_look(&mut conn, "a small red robot", &look)
+        set_look(&mut conn, "a small red robot", Some(&look))
             .await
             .unwrap();
+        set_name(&mut conn, "Pip").await.unwrap();
         let p = get(&mut conn).await.unwrap();
+        assert_eq!(p.name, "Pip");
         assert_eq!(p.character, "voice: dry");
         assert!(p.character_at.is_some());
         assert_eq!(p.look, Some(look));
         assert_eq!(p.look_described, "a small red robot");
+        set_look(&mut conn, "", None).await.unwrap();
+        assert_eq!(get(&mut conn).await.unwrap().look, None, "put back");
     }
 
     #[tokio::test]
@@ -253,6 +292,18 @@ mod tests {
         give(&mut conn, "s", a, "prompt", None, 4, Some("t4"))
             .await
             .unwrap();
+        let gave = given_to(&mut conn, "s").await.unwrap();
+        assert_eq!(
+            gave.iter()
+                .map(|g| (g.line, g.moment.as_str(), g.call.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                (CHARACTER, "character", None),
+                (a, "start", None),
+                (a, "prompt", Some("t4"))
+            ],
+            "what it was given, without when kelve first saw it"
+        );
         let p = past(&mut conn, "s").await.unwrap();
         assert!(p.since.is_some());
         assert_eq!(

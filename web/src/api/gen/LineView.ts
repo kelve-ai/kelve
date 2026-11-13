@@ -16,6 +16,10 @@ reason: string,
  */
 said: Array<string>, area: string, origin: LineOrigin, 
 /**
+ * Where it came from, in words: "A late fee, line 15", or "The log".
+ */
+place: string, 
+/**
  * `active`, `replaced` or `removed`.
  */
 state: string, 

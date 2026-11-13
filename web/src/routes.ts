@@ -9,6 +9,11 @@
 import type { ComponentType } from 'react'
 import type { Me } from './api/types'
 import type { AppRoom } from './art'
+import { Episode } from './screens/Episode'
+import { Log } from './screens/Log'
+import { Outside } from './screens/Outside'
+import { Quarters } from './screens/Quarters'
+import { Session } from './screens/Session'
 import { RoomPage } from './ship/RoomPage'
 
 /** What a room's page is given: its room, the parts of its address it names, and whether it's in the example. */
@@ -28,11 +33,12 @@ export interface Page {
 
 /** Every room's pages, one line each: the first whose address matches is shown. */
 export const PAGES: Page[] = [
-  { room: 'quarters', at: '', Page: RoomPage },
+  { room: 'quarters', at: '', Page: Quarters },
   { room: 'sim', at: '', Page: RoomPage },
-  { room: 'port', at: '', Page: RoomPage },
-  { room: 'log', at: '', Page: RoomPage },
-  { room: 'log', at: ':session', Page: RoomPage },
+  { room: 'port', at: '', Page: Outside },
+  { room: 'port', at: ':episode', Page: Episode, bare: true },
+  { room: 'log', at: '', Page: Log },
+  { room: 'log', at: ':session', Page: Session, bare: true },
 ]
 
 /** The four rooms, by their addresses: `port` is Outside. */
