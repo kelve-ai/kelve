@@ -1,6 +1,6 @@
 //! How the command line looks, for the commands people run: kelve's red
 //! square for its own lines and for the pen, names in ink, paths and counts
-//! quiet.
+//! quiet, and Dot, the square with its eyes, when kelve starts.
 //!
 //! It takes its colours from the person's own terminal theme: the theme's
 //! red, and the terminal's dim for anything quiet, never fixed greys, so it
@@ -148,10 +148,41 @@ fn hang(first: &str, start: usize, text: &str, style: Option<Style>) {
     }
 }
 
-/// The first line of a command: `■ kelve stop`.
+/// The first line of a command, `■ kelve stop`, and a blank one under it.
 pub fn head(command: &str) {
-    anstream::eprintln!("{} {} {}", mark(), bold("kelve"), soft(command));
+    first(command);
     anstream::eprintln!();
+}
+
+fn first(command: &str) {
+    anstream::eprintln!("{} {} {}", mark(), bold("kelve"), soft(command));
+}
+
+/// Dot, as kelve draws itself when it starts: the mark's square, its eyes
+/// left as holes, two of its pixels to a character in half blocks.
+const DOT: [&str; 4] = ["▄██████▄", "██ ██ ██", "████████", "▀██████▀"];
+
+/// The first lines when kelve starts: Dot in the terminal's red, and beside
+/// it the command and kelve's version. Where it can't be drawn, the plain
+/// first line every command has. What kelve says next brings its own blank
+/// line.
+pub fn start(command: &str) {
+    if !styled() {
+        return first(command);
+    }
+    let beside = [
+        String::new(),
+        format!("{} {}", bold("kelve"), soft(command)),
+        soft(env!("CARGO_PKG_VERSION")),
+        String::new(),
+    ];
+    for (dot, words) in DOT.iter().zip(beside) {
+        if words.is_empty() {
+            anstream::eprintln!("{}", red(dot));
+        } else {
+            anstream::eprintln!("{}   {words}", red(dot));
+        }
+    }
 }
 
 /// A line kelve says about what happens next, with its mark, and what
@@ -255,6 +286,32 @@ mod tests {
         assert_eq!(lines.join(" "), text);
         // An unclosed backtick keeps the rest together, rather than losing it.
         assert_eq!(wrap("a `b c", 3).join(" "), "a `b c");
+    }
+
+    #[test]
+    fn dot_is_the_marks_pixels_two_to_a_character() {
+        // The mark on an 8 by 8 grid: rounded corners, and two eyes a pixel
+        // wide and two tall, left as holes.
+        let pixels = [
+            ".######.", "########", "##.##.##", "##.##.##", "########", "########", "########",
+            ".######.",
+        ];
+        let drawn: Vec<String> = pixels
+            .chunks(2)
+            .map(|pair| {
+                pair[0]
+                    .chars()
+                    .zip(pair[1].chars())
+                    .map(|(top, bottom)| match (top == '#', bottom == '#') {
+                        (true, true) => '█',
+                        (true, false) => '▀',
+                        (false, true) => '▄',
+                        (false, false) => ' ',
+                    })
+                    .collect()
+            })
+            .collect();
+        assert_eq!(drawn, DOT);
     }
 
     #[test]

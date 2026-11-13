@@ -40,7 +40,7 @@ pub fn open_browser(url: &str) -> bool {
 /// to the person at this computer, in their browser, never to whoever
 /// asked.
 pub async fn serve(background: bool) -> anyhow::Result<()> {
-    style::head("serve");
+    style::start("serve");
     let config = kelve_server::Config::from_env()?;
     let url = config.url.clone();
     let first = AtomicBool::new(true);

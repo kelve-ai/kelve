@@ -131,6 +131,8 @@ const roomSim: RoomFn = (x, y, _s, t) => {
   /* the board */
   R(x + 59, y + 22, 7, 9, PAL.k4); R(x + 60, y + 23, 5, 7, PAL.k1); P(x + 61, y + 24, PAL.cream); P(x + 63, y + 26, PAL.cream2)
 }
+/** Standard's mark in pixels: a grey disc with an equals sign through it. */
+const STANDARD_DISC = ['..###..', '.#####.', '##...##', '#######', '##...##', '.#####.', '..###..']
 const roomGym: RoomFn = (x, y, s) => {
   R(x, y, 92, 40, '#2a2e52'); R(x, y + 9, 92, 2, K.orange); R(x, y + 12, 92, 1, K.goldD); R(x, y + 30, 92, 10, '#232645'); R(x, y + 38, 92, 2, '#a45a36')
   /* a clock that keeps the time on the person's computer */
@@ -141,6 +143,15 @@ const roomGym: RoomFn = (x, y, s) => {
   R(x + 62, y + 18, 20, 1, K.hull3)
   ;[64, 70, 76].forEach((wx) => { R(x + wx, y + 19, 1, 2, K.hull3); R(x + wx - 1, y + 21, 1, 3, K.hull0); P(x + wx, y + 22, K.steelD); R(x + wx + 1, y + 21, 1, 3, K.hull0) })
   R(x + 85, y + 29, 5, 11, K.cream); R(x + 85, y + 32, 5, 1, K.steelD); R(x + 86, y + 23, 3, 6, K.sky); R(x + 86, y + 23, 3, 1, K.skyL)
+  /* a shelf of Standard's mugs, the same mug each, with its disc */
+  for (let i = 0; i < 4; i++) { R(x + 21 + i * 4, y + 19, 3, 3, K.cloneL); P(x + 22 + i * 4, y + 20, K.cloneD) }
+  R(x + 19, y + 22, 17, 1, K.hull2)
+}
+/** Standard's banner, its disc and its name, hung across the gym in front of the lift's rails. */
+function standardBanner(): void {
+  const { x, y } = SHIP.rooms.gym
+  R(x + 23, y + 3, 47, 11, K.cloneL); R(x + 23, y + 14, 47, 1, K.cloneD)
+  rows(x + 26, y + 5, STANDARD_DISC, { '#': K.cloneD }); text('STANDARD', x + 36, y + 6, K.cloneD)
 }
 const roomCafe: RoomFn = (x, y, s) => {
   R(x, y, 92, 40, '#25423f'); R(x, y + 28, 92, 12, '#1e3735'); R(x, y + 27, 92, 1, K.pcb)
@@ -257,6 +268,17 @@ function crowd(id: RoomId, n: number, does: string, t: number, s: CardState, pop
 }
 
 /* ---------- the whole of it ---------- */
+/** kelve, lower case always, in pixels: seven rows, an x-height of five. */
+const KELVE = [
+  '#.........#............',
+  '#.........#............',
+  '#..#..##..#..#...#..##.',
+  '#.#..#..#.#..#...#.#..#',
+  '##...####.#...#.#..####',
+  '#.#..#....#...#.#..#...',
+  '#..#..###..#...#....###',
+]
+
 /** What never moves: drawn onto a canvas that is kept, and again only when something about it changes. */
 export function drawStill(t: number, s: CardState): void {
   const top = 7, bot = 113
@@ -265,7 +287,7 @@ export function drawStill(t: number, s: CardState): void {
   R(2, top, 56, 1, K.hull2); R(2, bot - 2, 56, 2, K.hull0); R(0, top + 4, 1, bot - top - 8, K.hull2)
   for (let i = 0; i < 3; i++) R(6 + i * 4, bot - 8, 2, 4, K.hull0)
   disk(29, 58, 25, K.hull0); disk(29, 58, 24, K.hull2); disk(29, 58, 22, K.night0)
-  text('KELVE', 20, 96, K.hull2)
+  rows(18, 94, KELVE, { '#': K.hull2 })
   for (const [x, y] of [[4, 11], [53, 11], [4, bot - 6], [53, bot - 6]]) P(x, y, K.hull3)
   disk(10, 19, 4, K.hull3); disk(10, 19, 3, K.night0)
   /* the cut: the plates between everything */
@@ -282,6 +304,7 @@ export function drawStill(t: number, s: CardState): void {
   for (const x of [127, 222]) { R(x, 25, 3, 84, K.sect); R(x, 25, 1, 84, K.hull3) }
   for (const x of [127, 222]) for (const f of [65, 109]) { R(x, f - 17, 3, 17, K.hull0); R(x, f - 18, 3, 1, K.gold) }
   R(168, 65, 16, 4, K.hull0); for (const x of [168, 183]) { R(x, 25, 1, 40, K.hull2); R(x, 69, 1, 40, K.hull2); R(x, 65, 1, 4, K.hull2) }
+  standardBanner()
   /* fins along the top, and where the power comes in */
   for (let x = 62; x < 290; x += 3) { R(x, 2, 2, 5, K.hull2); R(x, 1, 2, 1, K.hull3) }
   R(236, -3, 18, 10, K.hull0); R(237, -2, 16, 1, K.hull2); for (let i = 0; i < 4; i++) R(239 + i * 4, 0, 2, 3, K.gold)
