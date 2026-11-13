@@ -63,8 +63,8 @@ From a task in the sandbox, once a run of it reaches its last `say` (`core::lear
 What is never kept: anything you left out (leaving something out is never read as a wish), and
 anything from a run that didn't reach its end.
 
-From a real session, "instead" makes a line the same way (`instead`): the moment, a few events
-round it with secrets taken out, and what you wrote, checked against what you wrote and that
+From a real session, "instead" makes a line the same way (`instead`): the line of the session you
+wrote it under, as the log shows it, a few lines round it with secrets taken out, and what you wrote, checked against what you wrote and that
 moment. It's the one job that sends your real work to your model's provider.
 
 ## The three forms
@@ -91,7 +91,7 @@ anything is kept.
 | Job | Sent | Answers |
 |---|---|---|
 | `learn` | the made-up task, your flow, Standard's, the partings | a line for each parting, or "only order", or "the same as line N" |
-| `instead` | one event of a real session, a few around it, what you wrote | a line |
+| `instead` | one line of a real session as the log shows it, a few around it, what you wrote | a line |
 | `situations` | lines | when each applies |
 | `look` | your description of the agent | an 11 by 11 grid and three colours |
 | `voice` | the character, an episode's beats | what the agent says aloud in that episode |

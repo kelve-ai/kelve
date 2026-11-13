@@ -70,7 +70,7 @@ export function Episode({ params, example }: PageProps) {
         <p className="sub">{said}</p>
       </section>
     )
-  if (!e) return <section className="film" aria-label="An episode" aria-busy="true" />
+  if (!e) return <section className="ep-film" aria-label="An episode" aria-busy="true" />
   return <Watch e={e} persona={persona} example={example} />
 }
 
@@ -115,7 +115,7 @@ function Watch({ e, persona, example }: { e: EpisodeView; persona?: PersonaView;
   const l = i >= 0 ? e.lines[i] : null
   const echo = l?.echo
   return (
-    <section className="film" aria-label={e.title}>
+    <section className="ep-film" aria-label={e.title}>
       <div className="film-pic" onClick={next}>
         <canvas ref={canvas} className="art-px" role="img" aria-label={`${e.title}: the street`} />
         <div className="subs" aria-live="polite">

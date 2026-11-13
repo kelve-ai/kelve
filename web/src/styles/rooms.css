@@ -13,10 +13,10 @@
 /* ---------------------------------------------------------------- shared */
 .sub { margin: 14px 0 0; max-width: 560px; color: var(--quiet); }
 .sub.yet { margin-top: 30px; }
-.go { all: unset; cursor: pointer; color: var(--accent-ink); font-weight: 500; white-space: nowrap; border-radius: 5px; }
-.go:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-.go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.chev { display: inline-block; font-family: var(--sans); color: var(--quiet); transition: transform 0.12s ease, color 0.12s ease; }
+.room-page .go { all: unset; cursor: pointer; color: var(--accent-ink); font-weight: 500; white-space: nowrap; border-radius: 5px; }
+.room-page .go:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.room-page .go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:is(.room-page, .ses) .chev { display: inline-block; font-family: var(--sans); color: var(--quiet); transition: transform 0.12s ease, color 0.12s ease; }
 .sprite { display: inline-block; flex: none; line-height: 0; vertical-align: middle; }
 .sprite svg { display: block; width: var(--sz, 22px); height: var(--sz, 22px); overflow: visible; }
 
@@ -56,7 +56,7 @@
 /* its lines, as their traits, by area */
 .traits { margin-top: 40px; }
 .area-lines + .area-lines { margin-top: 26px; }
-.how { margin: 0 0 6px; font-family: var(--sans); font-weight: 500; font-size: 15px; line-height: 24px; color: var(--quiet); }
+.traits .how { margin: 0 0 6px; font-family: var(--sans); font-weight: 500; font-size: 15px; line-height: 24px; color: var(--quiet); }
 .th { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; padding: 6px 0; font-family: var(--serif); font-size: 27px; line-height: 36px; letter-spacing: -0.012em; color: var(--ink-2); transition: color 0.12s ease; text-wrap: balance; }
 .th .chev { font-size: 16px; line-height: 1; margin-left: 12px; vertical-align: 3px; }
 .th:hover, .th:focus-visible, .trait.open > .th { color: var(--ink); }
@@ -158,7 +158,7 @@
 .ln.inst .i-line { display: block; font-family: var(--sans); font-size: 13px; line-height: 21px; color: var(--quiet); }
 
 /* ---------------------------------------------------------------- an episode */
-.film { margin-top: 4px; }
+.ep-film { margin-top: 4px; }
 .film-pic { position: relative; width: min(100%, calc((100dvh - 110px) * 174 / 96)); margin: 0 auto; aspect-ratio: 174 / 96; background: #232b52; cursor: pointer; overflow: hidden; }
 .film-pic canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .subs { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 90px 36px 30px; text-align: center; color: #fff4dc; background: linear-gradient(to top, rgba(17, 18, 31, 0.9) 0, rgba(17, 18, 31, 0.72) 48%, rgba(17, 18, 31, 0) 100%); }
@@ -193,5 +193,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sub1, .echo, .fl.playing .ln.at .mk { animation: none; }
-  .chev, .th, .line .t, .ln, .pp { transition: none; }
+  :is(.room-page, .ses) .chev, .th, .line .t, .ln, .pp { transition: none; }
 }
