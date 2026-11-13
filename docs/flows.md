@@ -165,8 +165,10 @@ When a run reaches its end:
 3. kelve checks every line before it keeps it: one sentence, something your agent can see, one
    thing to do, what it would otherwise do, and your reason only if you gave one.
 
-What's never kept: anything you left out (leaving something out isn't a wish), and anything from a
-run that didn't reach its end.
+What's never kept: anything you left out (leaving something out isn't a wish), the same steps only
+in another order, and anything from a run that didn't reach its end. When a new line says the
+opposite of one you have, it replaces it; the old one is kept, marked replaced. More in
+[the pipeline](pipeline.md).
 
 Your lines are in Dot's quarters, by area. Open one to see where it came from.
 

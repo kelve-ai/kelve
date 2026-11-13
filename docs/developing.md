@@ -43,7 +43,7 @@ The best way to try a change to anything an agent touches is to be the agent you
   bun dev/kelve.ts moment '{"hook_event_name":"Stop"}'
   ```
 
-  They're all one session of the agent's; `SANDBOX_SESSION` names another. Each goes in the session's log, and while the persona has rules, they come as they apply; with none, nothing does.
+  They're all one session of the agent's; `SANDBOX_SESSION` names another. Each goes in the session's log, and while the persona has lines or a character, they come as they apply; with neither, nothing does.
 - **Your own agent.** `bun dev/kelve.ts mcp` prints the line that gives your own coding agent the sandbox's kelve, for Claude Code `claude mcp add kelve-sandbox …`. An agent working on kelve itself can do the same, to try what it changed.
 - **Its settings.** The sandbox has a Claude Code folder of its own (`.sandbox/claude`) and a home of its own for other agents' settings (`.sandbox/home`), so kelve's hook there never touches yours.
 
