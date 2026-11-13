@@ -277,6 +277,50 @@ pub fn offer(task: &Task, text: &str, line: u32, before: &str) -> String {
 
 /// A line's first word, in lower case, and what follows it after its spaces
 /// or colon: `ask Sam: x` is `ask` and `Sam: x`.
+/// What to offer after the caret in the one line of what the agent should
+/// have done instead, under a line of a session in the log, as the
+/// sandbox's editor offers in a task: the rest of a verb; after `read` or
+/// `edit`, of a file the session read or edited; after `ask`, of `you: `.
+pub fn offer_instead(files: &[String], before: &str) -> String {
+    const VERBS: [&str; 9] = [
+        "read", "run", "say", "search", "edit", "ask", "think", "plan", "hand",
+    ];
+    let typed = before.trim_start_matches([' ', '\t']);
+    if typed.is_empty() {
+        return String::new();
+    }
+    if typed.chars().all(|c| c.is_ascii_alphabetic()) {
+        let Some(w) = begun(&VERBS, typed) else {
+            return String::new();
+        };
+        let tail = if matches!(w, "say" | "think") {
+            ": "
+        } else {
+            " "
+        };
+        return format!("{}{tail}", rest_of(w, typed).unwrap_or(""));
+    }
+    let Some((head, word)) = first_word(typed) else {
+        return String::new();
+    };
+    if word.is_empty() || word.contains([' ', '\t']) {
+        return String::new();
+    }
+    match head.as_str() {
+        "ask" => rest_of("you: ", word).unwrap_or_default().to_string(),
+        "read" | "edit" => {
+            let colon = if head == "edit" { ": " } else { "" };
+            files
+                .iter()
+                .filter_map(|f| rest_of(f, word))
+                .min_by_key(|r| r.chars().count())
+                .map(|r| format!("{r}{colon}"))
+                .unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
+
 fn first_word(typed: &str) -> Option<(String, &str)> {
     let end = typed
         .find(|c: char| !c.is_ascii_alphabetic())

@@ -30,6 +30,10 @@ pub struct App {
     pub events: broadcast::Sender<ServerEvent>,
     /// Wakes the pipeline: a job was added.
     pub wake: Notify,
+    /// Lines are made one learning at a time, so what's learnt next sees
+    /// what was learnt before, and a run asked for twice at once (by the
+    /// page, and by the queue as a key is given) is learnt from once.
+    pub learning: tokio::sync::Mutex<()>,
     stopping: watch::Sender<bool>,
     /// Where a new sign-in link goes: to the person, through whatever runs
     /// kelve, never back to whoever asked for it.
@@ -107,6 +111,7 @@ impl App {
             changing_settings: tokio::sync::Mutex::new(()),
             events,
             wake: Notify::new(),
+            learning: tokio::sync::Mutex::new(()),
             stopping: watch::Sender::new(false),
             hand_off: OnceLock::new(),
             working: std::sync::atomic::AtomicUsize::new(0),

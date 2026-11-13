@@ -1,5 +1,6 @@
 //! The log: the person's agent's sessions, from the session log kelve's
-//! hook keeps on every agent, filled out from the agent's own session file
+//! hook keeps on every agent (and while a tab is open, noticed as the hook
+//! writes it, `watch`), filled out from the agent's own session file
 //! where kelve can read one (`engine::transcript`). A session is read as a
 //! flow (`core::session::as_flow`), a line each, with each reminder kelve
 //! gave it in its place, and under any of the agent's own lines, the lines
@@ -10,11 +11,11 @@ use std::path::PathBuf;
 
 use kelve_core::Timestamp;
 use kelve_core::agents::Agent;
-use kelve_core::line::{Form, Origin, render};
+use kelve_core::line::{Form, render};
 use kelve_core::persona::{CHARACTER, Way};
 use kelve_core::session::{FlowLine, Kind, as_flow, said};
 use kelve_core::text::clip;
-use kelve_core::views::{LineView, Reminder, SessionLine, SessionRow, SessionView};
+use kelve_core::views::{LineView, Reminder, ServerEvent, SessionLine, SessionRow, SessionView};
 use kelve_store::persona::Gave;
 use kelve_store::session_log::{self, Summary};
 use kelve_store::{lines, persona as store};
@@ -28,6 +29,50 @@ use crate::state::Shared;
 pub const ITS_OWN: [&str; 9] = [
     "read", "search", "edit", "run", "hand", "ask", "plan", "think", "say",
 ];
+
+/// How often an open tab's log is looked at for what kelve's hook wrote.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// While a tab is open, looks about once a second for what kelve's hook
+/// wrote to the store, which it does with no server: on one connection of
+/// its own, SQLite's `data_version` changes when another commits, and then
+/// where the log has got to is read. When that moved, the page hears so
+/// (`ServerEvent::Log`). With no tab open, it holds no connection.
+pub fn watch(app: &Shared) {
+    let app = app.clone();
+    tokio::spawn(async move {
+        let mut conn = None;
+        let mut version = None;
+        let mut mark = None;
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(LOOK_EVERY) => {},
+                () = app.stopped() => return,
+            }
+            if app.idle_for().is_some() {
+                (conn, version, mark) = (None, None, None);
+                continue;
+            }
+            if conn.is_none() {
+                conn = app.db.acquire().await.ok();
+            }
+            let Some(c) = conn.as_mut() else { continue };
+            let Ok(now) = session_log::data_version(c).await else {
+                conn = None;
+                continue;
+            };
+            if version.replace(now) == Some(now) {
+                continue;
+            }
+            let Ok(at) = session_log::mark(c).await else {
+                continue;
+            };
+            if mark.replace(at).is_some_and(|was| was != at) {
+                app.publish(ServerEvent::Log);
+            }
+        }
+    });
+}
 
 /// The sessions in the log, the latest first.
 pub async fn list(app: &Shared) -> ApiResult<Vec<SessionRow>> {
@@ -73,6 +118,19 @@ fn row(s: &Summary) -> SessionRow {
 /// A session, read as a flow.
 pub async fn one(app: &Shared, id: &str) -> ApiResult<SessionView> {
     Ok(read(app, id).await?.view)
+}
+
+/// What's offered after the caret in a line of instead under one of the
+/// session's lines (`core::sandbox::offer_instead`), from the files it read
+/// and edited.
+pub async fn offer(app: &Shared, id: &str, before: &str) -> ApiResult<String> {
+    let lines = read(app, id).await?.view.lines;
+    let files: Vec<String> = lines
+        .iter()
+        .filter(|l| l.kind == "read" || l.kind == "edit")
+        .filter_map(|l| l.text.split_once(' ').map(|(_, f)| f.to_string()))
+        .collect();
+    Ok(kelve_core::sandbox::offer_instead(&files, before))
 }
 
 /// A session as the page shows it, and each line as kelve's model reads it.
@@ -138,7 +196,7 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
     let file = session_log::transcript(&mut conn, id).await?;
     let gave = store::given_to(&mut conn, id).await?;
     let name = store::get(&mut conn).await?.name;
-    let live = lines::live(&mut conn).await?;
+    let instead = lines::instead_in(&mut conn, id).await?;
     drop(conn);
 
     // Filled out from the agent's own file, where kelve can read it.
@@ -232,10 +290,10 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
         };
         let n = out.len() as u32 + 1;
         plain.push(plain_of(n, l, *e));
-        let instead: Vec<LineView> = live
+        let instead: Vec<LineView> = instead
             .iter()
-            .filter(|x| matches!(&x.origin, Origin::Session { session, seq } if session == id && *seq == i64::from(n)))
-            .map(line_view)
+            .filter(|(seq, _)| *seq == i64::from(n))
+            .map(|(_, l)| line_view(l))
             .collect();
         out.push(SessionLine {
             n,

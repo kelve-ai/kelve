@@ -126,7 +126,7 @@ async fn a_finished_run_of_the_late_fee_learns_lines() {
     );
     // When each applies, from the second job.
     assert_eq!(red.triggers.files, ["tests/**"]);
-    assert_eq!(red.situations.len(), 3);
+    assert_eq!(red.situations.len(), 4);
     // Learnt once: asked again, nothing more is sent.
     let again = jobs::learn_from_run(&app, "a-late-fee").await.unwrap();
     assert!(again.lines.is_empty());

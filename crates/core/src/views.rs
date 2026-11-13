@@ -67,6 +67,9 @@ pub enum ServerEvent {
     },
     /// The persona changed: lines learnt, its look, its character.
     Persona,
+    /// The log changed: kelve's hook wrote a session's events, with no
+    /// server, and kelve noticed (`server::sessions::watch`).
+    Log,
 }
 
 /// A report of something that went wrong, kept for the person and sent
@@ -103,6 +106,9 @@ pub struct ConnectedAgent {
     pub agent: String,
     /// As people call it: "Claude Code".
     pub name: String,
+    /// The persona is on in it: given its lines and character. Off, its
+    /// sessions are still logged, and nothing is said to it.
+    pub on: bool,
 }
 
 /// Settings for the agents connected.
@@ -230,12 +236,13 @@ pub struct NameIn {
     pub name: String,
 }
 
-/// "Who is Dot?", as they wrote it.
+/// The persona turned on or off in one agent, by kelve's name for it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct CharacterIn {
-    pub text: String,
+pub struct AgentOnIn {
+    pub agent: String,
+    pub on: bool,
 }
 
 /// A look put back, as it was before one was tried on: none for the look
@@ -331,6 +338,23 @@ pub struct Reminder {
 pub struct InsteadIn {
     pub line: u32,
     pub wrote: String,
+}
+
+/// The line of instead as it's being written: up to the caret.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct InsteadOfferIn {
+    pub before: String,
+}
+
+/// What's offered after the caret in a line of instead: the letters to
+/// add, or nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct InsteadOffer {
+    pub offer: String,
 }
 
 // ---------------------------------------------------------------- outside

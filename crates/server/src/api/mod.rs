@@ -47,11 +47,12 @@ pub fn router() -> Router<Shared> {
         .route("/persona", get(persona::get))
         .route("/persona/look", post(persona::look).put(persona::put_back))
         .route("/persona/name", put(persona::name))
-        .route("/persona/character", put(persona::character))
+        .route("/persona/agents", put(persona::on_in))
         .route("/persona/lines/{id}/remove", post(persona::remove))
         .route("/sessions", get(sessions::list))
         .route("/sessions/{id}", get(sessions::one))
         .route("/sessions/{id}/instead", post(sessions::instead))
+        .route("/sessions/{id}/offer", post(sessions::offer))
         .route("/episodes", get(episodes::list))
         .route("/episodes/{id}", get(episodes::one))
         .route("/tasks/{id}/learn", post(persona::learn))
@@ -62,7 +63,7 @@ pub fn router() -> Router<Shared> {
         .route("/tasks/{id}/flow", put(tasks::keep))
         .route("/tasks/{id}/offer", post(tasks::offer))
         .route("/tasks/{id}/run", post(tasks::run))
-        .route("/tasks/{id}/beside", get(tasks::beside))
+        .route("/tasks/{id}/beside", post(tasks::beside))
         .route("/tasks/{id}/alone", post(tasks::alone))
         // An address under /api that isn't one of these is an error, never
         // the web app's page.

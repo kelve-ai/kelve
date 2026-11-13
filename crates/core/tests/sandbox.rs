@@ -373,3 +373,22 @@ fn the_examples_answers_are_written() {
         std::fs::write(&path, text).unwrap();
     }
 }
+
+#[test]
+fn under_a_session_line_it_offers_a_verb_a_file_the_session_used_or_you() {
+    let files = [
+        "src/export/csv.rs".to_string(),
+        "tests/export.rs".to_string(),
+    ];
+    let at = |before: &str| sandbox::offer_instead(&files, before);
+    assert_eq!(at("r"), "ead ");
+    assert_eq!(at("th"), "ink: ");
+    assert_eq!(at("read src"), "/export/csv.rs");
+    assert_eq!(at("edit tests/ex"), "port.rs: ");
+    assert_eq!(at("ask y"), "ou: ");
+    // Nothing for what it can't finish, or once the words have begun.
+    assert_eq!(at(""), "");
+    assert_eq!(at("x"), "");
+    assert_eq!(at("read nothing.rs"), "");
+    assert_eq!(at("say: the tests"), "");
+}

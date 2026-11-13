@@ -84,7 +84,7 @@ async fn only_the_person_signed_in_reads_the_sandbox() {
         ("GET", "/api/tasks/a-late-fee"),
         ("POST", "/api/tasks/a-late-fee/offer"),
         ("POST", "/api/tasks/a-late-fee/run"),
-        ("GET", "/api/tasks/a-late-fee/beside?flow=read"),
+        ("POST", "/api/tasks/a-late-fee/beside"),
         ("PUT", "/api/tasks/a-late-fee/flow"),
         ("POST", "/api/tasks/a-discount-code/alone"),
     ] {
@@ -234,15 +234,14 @@ async fn the_tutorial_moves_on_a_lesson_at_a_time() {
 }
 
 #[tokio::test]
-async fn beside_standards_takes_the_flow_in_the_address() {
+async fn beside_standards_takes_the_flow_in_the_body() {
     let b = Browser::signed_in().await;
     let flow = format!("{FEE}read invoice.rs\nsay: Done.");
-    let q: String = url::form_urlencoded::byte_serialize(flow.as_bytes()).collect();
     let v = b
         .ok(
-            "GET",
-            &format!("/api/tasks/a-late-fee/beside?flow={q}"),
-            None,
+            "POST",
+            "/api/tasks/a-late-fee/beside",
+            Some(json!({ "flow": flow })),
         )
         .await;
     let rows = v["rows"].as_array().unwrap();

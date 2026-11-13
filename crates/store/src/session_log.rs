@@ -307,6 +307,26 @@ pub async fn keep_transcript(
     Ok(())
 }
 
+/// A count that changes whenever another connection to the store commits
+/// (SQLite's `data_version`): how kelve's service notices what kelve's
+/// hook wrote with no server. Only the same connection's counts compare.
+pub async fn data_version(conn: &mut Conn) -> Result<i64> {
+    Ok(sqlx::query_scalar("pragma data_version")
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
+/// Where the log has got to: the newest event kept, and the newest gift.
+/// It changes when the hook keeps either.
+pub async fn mark(conn: &mut Conn) -> Result<(i64, i64)> {
+    Ok(sqlx::query_as(
+        "select (select coalesce(max(rowid), 0) from session_events),
+                (select coalesce(max(rowid), 0) from given)",
+    )
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Forgets what's older than a month.
 pub async fn sweep(conn: &mut Conn) -> Result<()> {
     let before = now() - KEPT;

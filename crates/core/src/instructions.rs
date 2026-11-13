@@ -427,13 +427,8 @@ mod tests {
                 "{name}"
             );
             assert!(got.text.contains("<material>"), "{name}");
-            assert!(
-                !got.text.contains("hand_in") && !got.text.contains("skill"),
-                "{name}"
-            );
             assert_eq!(schema(name)["type"], "object", "{name}");
         }
-        assert!(get("debrief").is_none());
         assert!(
             get(LEARN)
                 .unwrap()

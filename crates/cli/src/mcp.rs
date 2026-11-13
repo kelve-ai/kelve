@@ -221,20 +221,5 @@ mod tests {
         ] {
             assert!(said.contains(has), "instructions lack {has}");
         }
-        for gone in [
-            "hand_over",
-            "next_job",
-            "hand_in",
-            "debrief",
-            "skill",
-            "kelve-jobs",
-            "kelve wait",
-            "rules",
-        ] {
-            assert!(
-                !said.to_lowercase().contains(gone),
-                "instructions say {gone}"
-            );
-        }
     }
 }

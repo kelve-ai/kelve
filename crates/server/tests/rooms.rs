@@ -81,11 +81,16 @@ async fn none_of_it_answers_without_a_signed_in_browser() {
             "/api/sessions/s/instead",
             Some(json!({ "line": 1, "wrote": "x" })),
         ),
+        (
+            "POST",
+            "/api/sessions/s/offer",
+            Some(json!({ "before": "re" })),
+        ),
         ("PUT", "/api/persona/name", Some(json!({ "name": "Pip" }))),
         (
             "PUT",
-            "/api/persona/character",
-            Some(json!({ "text": "voice: dry" })),
+            "/api/persona/agents",
+            Some(json!({ "agent": "claude", "on": false })),
         ),
         (
             "PUT",
@@ -148,16 +153,31 @@ async fn its_name_character_look_and_lines_are_the_persons_to_change() {
     }
 
     let file = "# Who is Dot? Answer any, skip any.\nvoice: dry, few words\na thing it always says: Right then.";
-    let (status, view) = ask(
+    // Its character is the sandbox's "Who is Dot?", kept as it's written.
+    let (status, _) = ask(
         &router,
         &cookie,
         "PUT",
-        "/api/persona/character",
-        Some(json!({ "text": file })),
+        "/api/tasks/who-is-dot/flow",
+        Some(json!({ "flow": file })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    let (_, view) = ask(&router, &cookie, "GET", "/api/persona", None).await;
     assert_eq!(view["character"], file);
+    let (_, task) = ask(&router, &cookie, "GET", "/api/tasks/who-is-dot", None).await;
+    assert_eq!(task["flow"], file);
+    let (_, areas) = ask(&router, &cookie, "GET", "/api/areas", None).await;
+    assert!(
+        areas
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|a| a["themes"].as_array().unwrap())
+            .flat_map(|t| t["tasks"].as_array().unwrap())
+            .any(|t| t["id"] == "who-is-dot" && t["done"] == true),
+        "Who is Dot? is done once it has a character"
+    );
     assert!(
         view["start"]
             .as_str()
@@ -440,6 +460,20 @@ async fn a_session_is_read_as_a_flow_with_each_reminder_in_its_place_and_instead
         s["lines"][2]["back"],
         "The totals come from csv.rs.\nI should read it first."
     );
+
+    // As instead is written, what's offered: a verb, then a file it read.
+    for (before, offer) in [("re", "ad "), ("read src/c", "sv.rs"), ("ask y", "ou: ")] {
+        let (status, o) = ask(
+            &router,
+            &cookie,
+            "POST",
+            "/api/sessions/s/offer",
+            Some(json!({ "before": before })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{o}");
+        assert_eq!(o["offer"], offer, "after {before}");
+    }
 
     // Instead, under the run: with no key, kelve says so.
     let wrote = json!({ "line": 7, "wrote": "read the failing test before anything else" });

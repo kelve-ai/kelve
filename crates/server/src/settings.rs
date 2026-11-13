@@ -1,5 +1,6 @@
 //! The person's settings, as kelve keeps them: kelve's own model, whether
-//! they've had the tour, and their account.
+//! they've had the tour, their account, and the agents their persona is
+//! off in.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,4 +16,14 @@ pub struct Settings {
     /// Signed in to their kelve account: for now, a stand-in for the
     /// shared API, which isn't there yet (`api::account`).
     pub signed_in: bool,
+    /// The agents the persona is off in, by kelve's name for each: their
+    /// sessions are still logged, and nothing is said to them.
+    pub off: Vec<String>,
+}
+
+impl Settings {
+    /// As kept in the store: what kelve's hook reads, with no server.
+    pub async fn read(conn: &mut kelve_store::Conn) -> kelve_store::Result<Self> {
+        Ok(serde_json::from_value(kelve_store::settings::get(conn).await?).unwrap_or_default())
+    }
 }

@@ -215,6 +215,18 @@ create table given (
 ) strict;
 create index given_session on given (session, subagent, at);
 
+-- What the person said their agent should have done instead, under one
+-- of a session's lines, and the line it made or was found to say the same
+-- as: each shown under that line of the session.
+create table instead (
+    session text not null,
+    -- The session's line, as the log numbers it, from 1.
+    seq integer not null,
+    line integer not null references lines (id) on delete cascade,
+    at integer not null,
+    primary key (session, seq, line)
+) strict;
+
 -- The person's flow for each task, as last typed, and the agent's own for
 -- a task it wrote alone.
 create table flows (

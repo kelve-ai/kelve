@@ -11,4 +11,9 @@ agent: string,
 /**
  * As people call it: "Claude Code".
  */
-name: string, };
+name: string, 
+/**
+ * The persona is on in it: given its lines and character. Off, its
+ * sessions are still logged, and nothing is said to it.
+ */
+on: boolean, };
