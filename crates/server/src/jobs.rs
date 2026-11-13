@@ -5,10 +5,12 @@
 //! (`voice`), and its own flow for a task (`alone`).
 //!
 //! Each is called directly, while the person waits, and its answer checked
-//! in code before anything is kept. With no key, it says so (`NeedsKey`),
-//! and waits in the store's small queue (`store::jobs`) until one is given;
-//! after a failure, it's tried again from there (`pipeline`). Nothing else
-//! waits.
+//! in code before anything is kept. With no key, it says so (`NeedsKey`):
+//! the app, knowing there's none (`Me::has_key`), asks for one there and
+//! asks again once it's given. Learning from a run that ended, and when
+//! lines apply, wait in the store's small queue (`store::jobs`) until one
+//! is given; after a failure, a job's tried again from there (`pipeline`).
+//! Nothing else waits.
 
 use axum::http::StatusCode;
 use kelve_core::character::{self, Look, Voiced};
@@ -90,9 +92,17 @@ pub const ALONE: &str = "alone";
 /// How long a job that failed waits before it's tried again from the queue.
 const AGAIN_AFTER: chrono::Duration = chrono::Duration::minutes(1);
 
+/// The jobs that wait in the queue for a key: what no one may be there to
+/// ask for again. The rest the app asks for again itself once a key is
+/// given, so keeping them too would ask twice.
+const WAIT_FOR_KEY: [&str; 2] = [LEARN, SITUATIONS];
+
 /// Keeps a job that couldn't be done now in the queue: waiting for a key,
 /// or to be tried again soon. One a key: a burst of asking makes one job.
 async fn queue(app: &Shared, kind: &str, key: &str, payload: &Value, why: &JobError) {
+    if matches!(why, JobError::NeedsKey) && !WAIT_FOR_KEY.contains(&kind) {
+        return;
+    }
     let Ok(mut conn) = app.db.acquire().await else {
         return;
     };
@@ -171,7 +181,9 @@ pub async fn run_queued(app: &Shared, kind: &str, payload: &Value) -> JobResult<
 
 /// Runs the person's flow for a task in its world, in a course, keeps the
 /// flow as typed, and keeps the run when it reached its end: what was
-/// learnt from comes from these. The run.
+/// learnt from comes from these. One in the main course that ended with no
+/// key yet leaves learning from it waiting for one, which the app asks for
+/// there. The run.
 pub async fn run_flow(
     app: &Shared,
     task_id: &str,
@@ -191,6 +203,17 @@ pub async fn run_flow(
             &serde_json::to_value(&run).unwrap_or(Value::Null),
         )
         .await?;
+        drop(conn);
+        if course.whatif.is_none() && !model::ready(app).await {
+            queue(
+                app,
+                LEARN,
+                &learn_key(task_id),
+                &learn_payload(task_id),
+                &JobError::NeedsKey,
+            )
+            .await;
+        }
     }
     Ok(run)
 }
@@ -211,11 +234,20 @@ pub async fn learn_from_run(app: &Shared, task_id: &str) -> JobResult<Learnt> {
     now_or_later(
         app,
         LEARN,
-        &format!("learn:{task_id}"),
-        json!({ "task": task_id }),
+        &learn_key(task_id),
+        learn_payload(task_id),
         result,
     )
     .await
+}
+
+/// Learning from a task's run, as the queue keeps it: one a task.
+fn learn_key(task_id: &str) -> String {
+    format!("learn:{task_id}")
+}
+
+fn learn_payload(task_id: &str) -> Value {
+    json!({ "task": task_id })
 }
 
 async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {

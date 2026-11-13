@@ -7,4 +7,9 @@ export type EpisodeRow = { id: string, title: string,
 /**
  * Only named: not out yet.
  */
-coming: boolean, };
+coming: boolean, 
+/**
+ * In its own voice already, for the character as it is now: playing it
+ * needs nothing of kelve's model.
+ */
+voiced: boolean, };

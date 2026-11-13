@@ -27,7 +27,7 @@ import { onChange } from '../../api/client'
 import type { LineView } from '../../api/types'
 import { Loader } from '../../Loader'
 import { exampleState, frameNow, isFailing, keep, keptFor, learn, learntFrom, needsKey, nextAfter, offer as askOffer, onFailing, run as askRun, save, setFrame, takeLine, task as loadTask, type Kept } from './data'
-import { NeedsKey } from '../../ui/NeedsKey'
+import { NeedsKey, useHasKey } from '../../ui/NeedsKey'
 import { Frame } from './Frame'
 import { Mini } from './Mini'
 import { useLoad } from '../../useLoad'
@@ -105,6 +105,8 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   const [answered, setAnswered] = useState(() => answers(kept.current.flow, names))
   const [failed, setFailed] = useState<string | null>(null)
   const [learnt, setLearnt] = useState<Learning | null>(null)
+  const hasKey = useRef<boolean | undefined>(undefined)
+  hasKey.current = useHasKey()
   // A flow that couldn't be kept says so, in one line, while it's tried again.
   const [unsaved, setUnsaved] = useState(isFailing)
   useEffect(() => onFailing(setUnsaved), [])
@@ -267,9 +269,13 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   }
   // ---------------------------------------------------------------- what Dot learnt
 
-  /** Learns from the run that just ended, then shows the lines that came from this task; with no key, asks for one here. */
+  /** Learns from the run that just ended, then shows the lines that came from this task; with no key, asks for one here first. */
   const learnNow = () => {
     if (example) return
+    if (hasKey.current === false) setLearnt({ state: 'key' })
+    else learnFrom()
+  }
+  const learnFrom = () => {
     setLearnt({ state: 'learning' })
     learn(t.id).then(
       () => showLearnt(),
@@ -481,7 +487,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
                         Ended without a <code>say</code>.
                       </p>
                     )}
-                    {ended && !out.whatif && endLine && learnt && <Learnt name={t.name} learning={learnt} again={learnNow} />}
+                    {ended && !out.whatif && endLine && learnt && <Learnt name={t.name} learning={learnt} again={learnFrom} />}
                     {ended && !ended.run.stop && ended.run.steps > 0 && <WhatIfs whatifs={ended.whatifs} now={out.whatif} run={(w) => void go(w)} />}
                   </>
                 )}

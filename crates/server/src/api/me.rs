@@ -14,6 +14,7 @@ pub async fn me(State(app): State<Shared>, _me: Me) -> ApiResult<Json<MeView>> {
     Ok(Json(MeView {
         toured: app.settings().toured,
         account: crate::api::account::now(&app),
+        has_key: crate::model::ready(&app).await,
     }))
 }
 

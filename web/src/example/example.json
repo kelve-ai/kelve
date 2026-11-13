@@ -5,7 +5,8 @@
       "account": {
         "signedIn": false,
         "opening": false
-      }
+      },
+      "hasKey": true
     },
     "/api/problems": [],
     "/api/persona": {
@@ -338,12 +339,14 @@
         {
           "id": "the-same-table",
           "title": "The same table",
-          "coming": false
+          "coming": false,
+          "voiced": true
         },
         {
           "id": "three-bullet-points",
           "title": "Three bullet points",
-          "coming": true
+          "coming": true,
+          "voiced": false
         }
       ],
       "character": true
@@ -619,12 +622,14 @@
         {
           "id": "the-same-table",
           "title": "The same table",
-          "coming": false
+          "coming": false,
+          "voiced": false
         },
         {
           "id": "three-bullet-points",
           "title": "Three bullet points",
-          "coming": true
+          "coming": true,
+          "voiced": false
         }
       ],
       "character": false

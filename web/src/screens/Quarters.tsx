@@ -8,12 +8,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { changed, post, put } from '../api/client'
-import type { LineView, Look, ModelView, PersonaView } from '../api/types'
+import type { LineView, Look, PersonaView } from '../api/types'
 import { hrefOf, type PageProps } from '../routes'
 import { Key } from '../ui/Key'
 import { NOT_A_LOGIN } from '../ui/kit'
 import { useScreenKeys } from '../ui/keys'
-import { NeedsKey } from '../ui/NeedsKey'
+import { NeedsKey, useHasKey } from '../ui/NeedsKey'
 import { useLoad } from '../useLoad'
 import { dayMonth, originHref } from './rooms'
 import '../styles/rooms.css'
@@ -144,20 +144,18 @@ function Name({ name, keep }: { name: string; keep: (name: string) => Promise<bo
  * puts back the look it had.
  */
 function Drawing({ name, look }: { name: string; look: Look | null }) {
-  const model = useLoad<ModelView>('/api/settings/model', ['settings']).data
+  const hasKey = useHasKey()
   const [open, setOpen] = useState(false)
   const [what, setWhat] = useState('')
   const [drawing, setDrawing] = useState(false)
   const [asked, setAsked] = useState(false)
   const [said, setSaid] = useState<string>()
-  /** Drawn with no key: what it looked like then, while the drawing waits for one. */
-  const [waited, setWaited] = useState<{ look: Look | null } | null>(null)
   /** The look it had before one was tried on, once one has been. */
   const [was, setWas] = useState<{ look: Look | null } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
-  const noKey = asked || (!!model && !model.key)
+  const noKey = asked || hasKey === false
 
   const close = async (kept = false) => {
     if (!open) return
@@ -185,23 +183,12 @@ function Drawing({ name, look }: { name: string; look: Look | null }) {
       setWhat('')
       changed('persona')
     } catch (e) {
-      if ((e as { status?: number }).status === 428) {
-        setAsked(true)
-        setWaited({ look: before })
-      } else setSaid((e as Error).message)
+      if ((e as { status?: number }).status === 428) setAsked(true)
+      else setSaid((e as Error).message)
     } finally {
       setDrawing(false)
     }
   }
-  // Once the key is given, what waited is drawn, and tried on as it arrives.
-  useEffect(() => {
-    if (!waited || asked) return
-    setDrawing(false)
-    setWhat('')
-    if (!was) setWas(waited)
-    setWaited(null)
-    // A new look is what ends the wait.
-  }, [look])
   // A click outside closes it.
   useEffect(() => {
     if (!open) return
@@ -244,7 +231,7 @@ function Drawing({ name, look }: { name: string; look: Look | null }) {
               what={`Drawing ${name}`}
               kept={() => {
                 setAsked(false)
-                if (waited) setDrawing(true)
+                void draw()
               }}
             />
           ) : (

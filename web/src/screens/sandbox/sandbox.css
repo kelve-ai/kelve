@@ -151,8 +151,9 @@ a.xf:hover .xn { color: var(--ink); text-decoration: underline; text-decoration-
 .lg .docs { display: inline-block; margin-top: 16px; font-size: 12.5px; color: var(--faint); }
 .lg .docs:hover { color: var(--ink); }
 
-/* What the run did, as a terminal would show it: a line number, the verb, the rest, and what came back. */
-.out { padding: 0 0 14px; font-family: var(--mono); font-size: 13px; line-height: 21px; font-variant-ligatures: none; }
+/* What the run did, as a terminal would show it: a line number, the verb, the rest, and what came back.
+   Room on its right for the scrollbar WebKit draws over it as it scrolls, which would take the clicks meant for a fold. */
+.out { padding: 0 10px 14px 0; font-family: var(--mono); font-size: 13px; line-height: 21px; font-variant-ligatures: none; }
 .out .oh { margin: 0; padding: 0 14px 6px 16px; font-family: var(--sans); font-size: 12.5px; line-height: 20px; color: var(--quiet); }
 .out .oh b { font-weight: 500; color: var(--ink-2); }
 .or { display: grid; grid-template-columns: 28px 60px minmax(0, 1fr) 24px; align-items: start; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; color: inherit; text-align: left; animation: ed-come 0.14s ease both; }
@@ -239,6 +240,7 @@ a.dc.a:hover .tx { text-decoration: underline; text-decoration-color: var(--mk);
   .side .pane, .pane { flex: 0 0 auto !important; }
   .pane.folded .pb, .pane.folded .octl { display: block; }
   .pb, .fcol .edh, .scroll { overflow: visible; }
+  .out { padding-right: 0; }
   .fcol .edh .ed { min-height: calc(var(--rows, 12) * var(--lh) + 28px); }
   .lgp { order: 1; background: var(--outbg); box-shadow: inset 0 -1px 0 var(--rule); }
   .fcol { order: 2; }

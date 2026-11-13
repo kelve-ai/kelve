@@ -2,7 +2,7 @@
 //! says it should have done instead at one of its lines, with what's
 //! offered as they write it. Only the person.
 //! Instead needs the key for kelve's model; with none, kelve says so
-//! (`needsKey`), and does it once one is given.
+//! (`needsKey`), and the app asks for one, then for instead again.
 
 use axum::Json;
 use axum::extract::{Path, State};
