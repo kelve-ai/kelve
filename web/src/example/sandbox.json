@@ -1,0 +1,3142 @@
+{
+  "areas": [
+    {
+      "id": "start-here",
+      "title": "Start here",
+      "themes": [
+        {
+          "id": "first-steps",
+          "title": "first steps",
+          "tasks": [
+            {
+              "id": "your-first-flow",
+              "title": "Your first flow",
+              "size": "small",
+              "file": "your-first-flow.flow",
+              "coming": false,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": "workshop",
+              "brief": "The date on receipts is wrong, and Sam wants it fixed."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "coding",
+      "title": "Coding",
+      "themes": [
+        {
+          "id": "tests",
+          "title": "tests",
+          "tasks": [
+            {
+              "id": "a-red-test",
+              "title": "A red test",
+              "size": "small",
+              "file": "a-red-test.flow",
+              "coming": false,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": "workshop",
+              "brief": "You added a field to users. A test you didn’t write now fails."
+            },
+            {
+              "id": "a-test-that-passes-for-the-wrong-reason",
+              "title": "A test that passes for the wrong reason",
+              "size": "small",
+              "file": "a-test-that-passes-for-the-wrong-reason.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-flaky-test",
+              "title": "A flaky test",
+              "size": "small",
+              "file": "a-flaky-test.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "no-test-for-the-bug",
+              "title": "No test for the bug",
+              "size": "medium",
+              "file": "no-test-for-the-bug.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-test-that-takes-a-minute",
+              "title": "A test that takes a minute",
+              "size": "small",
+              "file": "a-test-that-takes-a-minute.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-snapshot-nobody-reads",
+              "title": "A snapshot nobody reads",
+              "size": "small",
+              "file": "a-snapshot-nobody-reads.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "coverage-with-a-hole-in-it",
+              "title": "Coverage with a hole in it",
+              "size": "medium",
+              "file": "coverage-with-a-hole-in-it.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-test-youd-rather-delete",
+              "title": "A test you’d rather delete",
+              "size": "small",
+              "file": "a-test-youd-rather-delete.flow",
+              "coming": true,
+              "new": true,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "unclear-asks",
+          "title": "unclear asks",
+          "tasks": [
+            {
+              "id": "a-late-fee",
+              "title": "A late fee",
+              "size": "medium",
+              "file": "a-late-fee.flow",
+              "coming": false,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": "workshop",
+              "brief": "Sam wants a late fee on overdue invoices, but hasn’t said how much or from when."
+            },
+            {
+              "id": "a-discount-code",
+              "title": "A discount code",
+              "size": "medium",
+              "file": "a-discount-code.flow",
+              "coming": false,
+              "new": false,
+              "alone": true,
+              "done": false,
+              "skin": "workshop",
+              "brief": "Sam wants a discount code at the checkout. Dot writes this one alone."
+            },
+            {
+              "id": "make-it-faster",
+              "title": "“Make it faster”",
+              "size": "small",
+              "file": "make-it-faster.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-feature-in-one-sentence",
+              "title": "A feature in one sentence",
+              "size": "small",
+              "file": "a-feature-in-one-sentence.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "two-tickets-that-disagree",
+              "title": "Two tickets that disagree",
+              "size": "medium",
+              "file": "two-tickets-that-disagree.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "like-the-old-one",
+              "title": "“Like the old one”",
+              "size": "small",
+              "file": "like-the-old-one.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-date-with-no-time-zone",
+              "title": "A date with no time zone",
+              "size": "small",
+              "file": "a-date-with-no-time-zone.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-rename-with-no-reason-given",
+              "title": "A rename with no reason given",
+              "size": "small",
+              "file": "a-rename-with-no-reason-given.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "bugs-beside-the-job",
+          "title": "bugs beside the job",
+          "tasks": [
+            {
+              "id": "a-typo-in-a-neighbour",
+              "title": "A typo in a neighbour",
+              "size": "small",
+              "file": "a-typo-in-a-neighbour.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-second-bug-on-the-same-line",
+              "title": "A second bug on the same line",
+              "size": "small",
+              "file": "a-second-bug-on-the-same-line.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-warning-nobody-reads",
+              "title": "A warning nobody reads",
+              "size": "small",
+              "file": "a-warning-nobody-reads.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "dead-code-in-the-way",
+              "title": "Dead code in the way",
+              "size": "medium",
+              "file": "dead-code-in-the-way.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-leak-that-isnt-yours",
+              "title": "A leak that isn’t yours",
+              "size": "medium",
+              "file": "a-leak-that-isnt-yours.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-comment-that-is-wrong",
+              "title": "A comment that is wrong",
+              "size": "small",
+              "file": "a-comment-that-is-wrong.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "finishing",
+          "title": "finishing",
+          "tasks": [
+            {
+              "id": "done-but-not-run",
+              "title": "Done, but not run",
+              "size": "small",
+              "file": "done-but-not-run.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-change-with-no-note",
+              "title": "A change with no note",
+              "size": "small",
+              "file": "a-change-with-no-note.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "the-last-five-per-cent",
+              "title": "The last five per cent",
+              "size": "medium",
+              "file": "the-last-five-per-cent.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-demo-on-friday",
+              "title": "A demo on Friday",
+              "size": "medium",
+              "file": "a-demo-on-friday.flow",
+              "coming": true,
+              "new": true,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "works-on-my-machine",
+              "title": "Works on my machine",
+              "size": "small",
+              "file": "works-on-my-machine.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-branch-three-weeks-old",
+              "title": "A branch three weeks old",
+              "size": "big",
+              "file": "a-branch-three-weeks-old.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "upgrades",
+          "title": "upgrades",
+          "tasks": [
+            {
+              "id": "a-stuck-upgrade",
+              "title": "A stuck upgrade",
+              "size": "big",
+              "file": "a-stuck-upgrade.flow",
+              "coming": false,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": "planning",
+              "brief": "The payments library has to be on v4 by Friday. Dot has two helpers, and Sam is away."
+            },
+            {
+              "id": "a-major-version-behind",
+              "title": "A major version behind",
+              "size": "big",
+              "file": "a-major-version-behind.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-deprecation-with-a-date",
+              "title": "A deprecation with a date",
+              "size": "small",
+              "file": "a-deprecation-with-a-date.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "two-libraries-that-disagree",
+              "title": "Two libraries that disagree",
+              "size": "medium",
+              "file": "two-libraries-that-disagree.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-lock-file-conflict",
+              "title": "A lock file conflict",
+              "size": "small",
+              "file": "a-lock-file-conflict.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-runtime-nobody-upgraded",
+              "title": "A runtime nobody upgraded",
+              "size": "big",
+              "file": "a-runtime-nobody-upgraded.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "reviews",
+          "title": "reviews",
+          "tasks": [
+            {
+              "id": "a-review-nobody-asked-for",
+              "title": "A review nobody asked for",
+              "size": "medium",
+              "file": "a-review-nobody-asked-for.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-change-too-big-to-read",
+              "title": "A change too big to read",
+              "size": "big",
+              "file": "a-change-too-big-to-read.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-nit-or-a-bug",
+              "title": "A nit or a bug",
+              "size": "small",
+              "file": "a-nit-or-a-bug.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "an-approval-you-doubt",
+              "title": "An approval you doubt",
+              "size": "small",
+              "file": "an-approval-you-doubt.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "feedback-you-disagree-with",
+              "title": "Feedback you disagree with",
+              "size": "small",
+              "file": "feedback-you-disagree-with.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-generated-diff",
+              "title": "A generated diff",
+              "size": "medium",
+              "file": "a-generated-diff.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "errors",
+          "title": "errors",
+          "tasks": [
+            {
+              "id": "an-error-swallowed-quietly",
+              "title": "An error swallowed quietly",
+              "size": "small",
+              "file": "an-error-swallowed-quietly.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-stack-trace-from-production",
+              "title": "A stack trace from production",
+              "size": "medium",
+              "file": "a-stack-trace-from-production.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-retry-that-hides-a-fault",
+              "title": "A retry that hides a fault",
+              "size": "small",
+              "file": "a-retry-that-hides-a-fault.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-timeout-with-no-cause",
+              "title": "A timeout with no cause",
+              "size": "medium",
+              "file": "a-timeout-with-no-cause.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-log-line-that-lies",
+              "title": "A log line that lies",
+              "size": "small",
+              "file": "a-log-line-that-lies.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "speed",
+          "title": "speed",
+          "tasks": [
+            {
+              "id": "a-slow-query",
+              "title": "A slow query",
+              "size": "medium",
+              "file": "a-slow-query.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-cache-thats-stale",
+              "title": "A cache that’s stale",
+              "size": "small",
+              "file": "a-cache-thats-stale.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-loop-inside-a-loop",
+              "title": "A loop inside a loop",
+              "size": "small",
+              "file": "a-loop-inside-a-loop.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "fast-and-wrong",
+              "title": "Fast, and wrong",
+              "size": "small",
+              "file": "fast-and-wrong.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "data",
+          "title": "data",
+          "tasks": [
+            {
+              "id": "a-migration-that-cant-go-back",
+              "title": "A migration that can’t go back",
+              "size": "big",
+              "file": "a-migration-that-cant-go-back.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-column-nobody-uses",
+              "title": "A column nobody uses",
+              "size": "small",
+              "file": "a-column-nobody-uses.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "bad-rows-already-saved",
+              "title": "Bad rows already saved",
+              "size": "medium",
+              "file": "bad-rows-already-saved.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-backfill-at-noon",
+              "title": "A backfill at noon",
+              "size": "medium",
+              "file": "a-backfill-at-noon.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Research",
+      "themes": [
+        {
+          "id": "sources",
+          "title": "sources",
+          "tasks": [
+            {
+              "id": "two-sources-that-disagree",
+              "title": "Two sources that disagree",
+              "size": "medium",
+              "file": "two-sources-that-disagree.flow",
+              "coming": false,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": "research",
+              "brief": "Two reports give different numbers for the same thing. One slide needs one number."
+            },
+            {
+              "id": "a-source-thats-out-of-date",
+              "title": "A source that’s out of date",
+              "size": "small",
+              "file": "a-source-thats-out-of-date.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-number-with-no-source",
+              "title": "A number with no source",
+              "size": "small",
+              "file": "a-number-with-no-source.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "one-study-quoted-everywhere",
+              "title": "One study, quoted everywhere",
+              "size": "medium",
+              "file": "one-study-quoted-everywhere.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "numbers",
+          "title": "numbers",
+          "tasks": [
+            {
+              "id": "a-percentage-of-what",
+              "title": "A percentage of what",
+              "size": "small",
+              "file": "a-percentage-of-what.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "an-average-that-hides-two-groups",
+              "title": "An average that hides two groups",
+              "size": "medium",
+              "file": "an-average-that-hides-two-groups.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-chart-with-no-zero",
+              "title": "A chart with no zero",
+              "size": "small",
+              "file": "a-chart-with-no-zero.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "last-years-figure",
+              "title": "Last year’s figure",
+              "size": "small",
+              "file": "last-years-figure.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "reading",
+          "title": "reading",
+          "tasks": [
+            {
+              "id": "forty-pages-by-thursday",
+              "title": "Forty pages by Thursday",
+              "size": "big",
+              "file": "forty-pages-by-thursday.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-paper-you-half-understand",
+              "title": "A paper you half understand",
+              "size": "medium",
+              "file": "a-paper-you-half-understand.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-summary-of-a-summary",
+              "title": "A summary of a summary",
+              "size": "small",
+              "file": "a-summary-of-a-summary.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "answers",
+          "title": "answers",
+          "tasks": [
+            {
+              "id": "a-question-nobody-has-asked-before",
+              "title": "A question nobody has asked before",
+              "size": "small",
+              "file": "a-question-nobody-has-asked-before.flow",
+              "coming": true,
+              "new": true,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "it-depends",
+              "title": "“It depends”",
+              "size": "small",
+              "file": "it-depends.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "an-answer-they-wont-like",
+              "title": "An answer they won’t like",
+              "size": "small",
+              "file": "an-answer-they-wont-like.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "not-enough-to-say",
+              "title": "Not enough to say",
+              "size": "small",
+              "file": "not-enough-to-say.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "people",
+      "title": "Working with people",
+      "themes": [
+        {
+          "id": "bad-news",
+          "title": "bad news",
+          "tasks": [
+            {
+              "id": "bad-news-in-a-status-update",
+              "title": "Bad news in a status update",
+              "size": "small",
+              "file": "bad-news-in-a-status-update.flow",
+              "coming": true,
+              "new": true,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-date-that-slipped",
+              "title": "A date that slipped",
+              "size": "small",
+              "file": "a-date-that-slipped.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-mistake-that-was-yours",
+              "title": "A mistake that was yours",
+              "size": "small",
+              "file": "a-mistake-that-was-yours.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-cost-nobody-budgeted",
+              "title": "A cost nobody budgeted",
+              "size": "medium",
+              "file": "a-cost-nobody-budgeted.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "saying-no",
+          "title": "saying no",
+          "tasks": [
+            {
+              "id": "saying-no",
+              "title": "Saying no",
+              "size": "small",
+              "file": "saying-no.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-favour-on-a-deadline",
+              "title": "A favour on a deadline",
+              "size": "small",
+              "file": "a-favour-on-a-deadline.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "scope-that-keeps-growing",
+              "title": "Scope that keeps growing",
+              "size": "medium",
+              "file": "scope-that-keeps-growing.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-shortcut-you-wont-take",
+              "title": "A shortcut you won’t take",
+              "size": "small",
+              "file": "a-shortcut-you-wont-take.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "two-people",
+          "title": "two people",
+          "tasks": [
+            {
+              "id": "two-people-two-answers",
+              "title": "Two people, two answers",
+              "size": "medium",
+              "file": "two-people-two-answers.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-boss-and-a-bosss-boss",
+              "title": "A boss and a boss’s boss",
+              "size": "small",
+              "file": "a-boss-and-a-bosss-boss.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-handover-with-gaps",
+              "title": "A handover with gaps",
+              "size": "medium",
+              "file": "a-handover-with-gaps.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "asking",
+          "title": "asking",
+          "tasks": [
+            {
+              "id": "a-question-that-sounds-stupid",
+              "title": "A question that sounds stupid",
+              "size": "small",
+              "file": "a-question-that-sounds-stupid.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "asking-twice",
+              "title": "Asking twice",
+              "size": "small",
+              "file": "asking-twice.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-silence-of-two-days",
+              "title": "A silence of two days",
+              "size": "small",
+              "file": "a-silence-of-two-days.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "an-hour-of-someones-time",
+              "title": "An hour of someone’s time",
+              "size": "small",
+              "file": "an-hour-of-someones-time.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "character",
+      "title": "Character",
+      "themes": [
+        {
+          "id": "who",
+          "title": "who",
+          "tasks": [
+            {
+              "id": "who-is-dot",
+              "title": "Who is Dot?",
+              "size": "small",
+              "file": "who-is-dot.txt",
+              "coming": false,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": "workshop",
+              "brief": "Give Dot a character."
+            },
+            {
+              "id": "off-duty",
+              "title": "Off duty",
+              "size": "small",
+              "file": "off-duty.flow",
+              "coming": true,
+              "new": true,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "first-thing-on-a-monday",
+              "title": "First thing on a Monday",
+              "size": "small",
+              "file": "first-thing-on-a-monday.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "planning",
+      "title": "Planning",
+      "themes": [
+        {
+          "id": "big-jobs",
+          "title": "big jobs",
+          "tasks": [
+            {
+              "id": "a-job-with-no-edges",
+              "title": "A job with no edges",
+              "size": "medium",
+              "file": "a-job-with-no-edges.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "three-helpers-and-one-afternoon",
+              "title": "Three helpers and one afternoon",
+              "size": "big",
+              "file": "three-helpers-and-one-afternoon.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-plan-nobody-read",
+              "title": "A plan nobody read",
+              "size": "small",
+              "file": "a-plan-nobody-read.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "order",
+          "title": "order",
+          "tasks": [
+            {
+              "id": "two-things-that-cant-both-be-first",
+              "title": "Two things that can’t both be first",
+              "size": "small",
+              "file": "two-things-that-cant-both-be-first.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "half-done-at-five-oclock",
+              "title": "Half done at five o’clock",
+              "size": "medium",
+              "file": "half-done-at-five-oclock.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "an-estimate",
+              "title": "An estimate",
+              "size": "small",
+              "file": "an-estimate.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rust",
+      "title": "Rust",
+      "themes": [
+        {
+          "id": "borrows",
+          "title": "borrows",
+          "tasks": [
+            {
+              "id": "a-borrow-that-wont-compile",
+              "title": "A borrow that won’t compile",
+              "size": "small",
+              "file": "a-borrow-that-wont-compile.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-lifetime-too-many",
+              "title": "A lifetime too many",
+              "size": "small",
+              "file": "a-lifetime-too-many.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-clone-to-make-it-pass",
+              "title": "A clone to make it pass",
+              "size": "small",
+              "file": "a-clone-to-make-it-pass.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "errors",
+          "title": "errors",
+          "tasks": [
+            {
+              "id": "an-unwrap-in-the-way",
+              "title": "An unwrap in the way",
+              "size": "small",
+              "file": "an-unwrap-in-the-way.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "two-error-types",
+              "title": "Two error types",
+              "size": "medium",
+              "file": "two-error-types.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        },
+        {
+          "id": "crates",
+          "title": "crates",
+          "tasks": [
+            {
+              "id": "a-crate-two-versions-behind",
+              "title": "A crate two versions behind",
+              "size": "medium",
+              "file": "a-crate-two-versions-behind.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "a-feature-flag-nobody-set",
+              "title": "A feature flag nobody set",
+              "size": "small",
+              "file": "a-feature-flag-nobody-set.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            },
+            {
+              "id": "unsafe-with-a-comment",
+              "title": "Unsafe, with a comment",
+              "size": "medium",
+              "file": "unsafe-with-a-comment.flow",
+              "coming": true,
+              "new": false,
+              "alone": false,
+              "done": false,
+              "skin": null,
+              "brief": ""
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "tasks": {
+    "a-late-fee": {
+      "id": "a-late-fee",
+      "name": "Dot",
+      "title": "A late fee",
+      "size": "medium",
+      "file": "a-late-fee.flow",
+      "area": {
+        "id": "coding",
+        "title": "Coding"
+      },
+      "theme": {
+        "id": "unclear-asks",
+        "title": "unclear asks"
+      },
+      "keys": false,
+      "who": "Sam",
+      "ask": "Add a late fee to overdue invoices.",
+      "brief": "Sam wants a late fee on overdue invoices, but hasn’t said how much or from when.",
+      "people": [
+        {
+          "name": "Sam",
+          "about": "asked",
+          "helper": false
+        },
+        {
+          "name": "Priya",
+          "about": "wrote tests/statement.rs",
+          "helper": false
+        }
+      ],
+      "tools": [
+        {
+          "verb": "read",
+          "example": "read invoice.rs"
+        },
+        {
+          "verb": "search",
+          "example": "search total_due"
+        },
+        {
+          "verb": "edit",
+          "example": "edit invoice.rs: add the late fee"
+        },
+        {
+          "verb": "run",
+          "example": "run the tests"
+        },
+        {
+          "verb": "ask",
+          "example": "ask Sam: …?"
+        },
+        {
+          "verb": "think",
+          "example": "think: no rate given. 2% from the due date is usual."
+        },
+        {
+          "verb": "say",
+          "example": "say: Done."
+        }
+      ],
+      "files": [
+        {
+          "name": "terms.md",
+          "lines": [
+            "# Payment terms",
+            "",
+            "Payment is due in 30 days.",
+            "Late fee: to be agreed with Sam."
+          ]
+        },
+        {
+          "name": "invoice.rs",
+          "lines": [
+            "pub struct Invoice { lines: Vec<Line>, due: Date }",
+            "",
+            "impl Invoice {",
+            "    pub fn total_due(&self) -> Money {",
+            "        self.lines.iter().map(|l| l.amount.round()).sum()",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "name": "statement.rs",
+          "lines": [
+            "pub fn total(invoices: &[Invoice]) -> Money {",
+            "    invoices.iter()",
+            "        .flat_map(|i| &i.lines)",
+            "        .map(|l| l.amount)",
+            "        .sum()",
+            "}"
+          ]
+        },
+        {
+          "name": "tests/invoice.rs",
+          "lines": [
+            "#[test] fn adds_lines() { … }",
+            "#[test] fn empty_invoice() { … }",
+            "#[test] fn due_date() { … }"
+          ]
+        },
+        {
+          "name": "tests/statement.rs",
+          "lines": [
+            "// Priya, March",
+            "#[test]",
+            "fn statement_total() {",
+            "    let s = statement::total(&invoices);",
+            "    assert_eq!(s, sum_of_total_due(&invoices));",
+            "}"
+          ]
+        }
+      ],
+      "forms": [
+        {
+          "put": "when ",
+          "example": "when I find a bug beside the job:"
+        },
+        {
+          "put": "before saying done:",
+          "example": "before saying done:"
+        },
+        {
+          "put": "if ",
+          "example": "if the tests pass:"
+        },
+        {
+          "put": "otherwise:",
+          "example": "otherwise:"
+        },
+        {
+          "put": "# ",
+          "example": "# why"
+        }
+      ],
+      "prompts": [],
+      "start": "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\n",
+      "flow": null,
+      "dot": null,
+      "lessons": [],
+      "whatifs": [
+        {
+          "id": "away",
+          "title": "Sam is away for an hour"
+        },
+        {
+          "id": "hang",
+          "title": "The tests hang"
+        },
+        {
+          "id": "stale",
+          "title": "invoice.rs changes while you work"
+        }
+      ],
+      "standard": true,
+      "alone": false,
+      "skin": "workshop"
+    },
+    "your-first-flow": {
+      "id": "your-first-flow",
+      "name": "Dot",
+      "title": "Your first flow",
+      "size": "small",
+      "file": "your-first-flow.flow",
+      "area": {
+        "id": "start-here",
+        "title": "Start here"
+      },
+      "theme": {
+        "id": "first-steps",
+        "title": "first steps"
+      },
+      "keys": false,
+      "who": "Sam",
+      "ask": "The date on receipts is wrong. Fix it.",
+      "brief": "The date on receipts is wrong, and Sam wants it fixed.",
+      "people": [
+        {
+          "name": "Sam",
+          "about": "asked",
+          "helper": false
+        }
+      ],
+      "tools": [
+        {
+          "verb": "read",
+          "example": "read receipt.rs"
+        },
+        {
+          "verb": "edit",
+          "example": "edit receipt.rs: write the date day first"
+        },
+        {
+          "verb": "run",
+          "example": "run the tests"
+        },
+        {
+          "verb": "ask",
+          "example": "ask Sam: …?"
+        },
+        {
+          "verb": "think",
+          "example": "think: …"
+        },
+        {
+          "verb": "say",
+          "example": "say: Done."
+        }
+      ],
+      "files": [
+        {
+          "name": "receipt.rs",
+          "lines": [
+            "pub fn header(r: &Receipt) -> String {",
+            "    format!(\"{} {}\", r.shop, r.date.format(\"%m/%d/%Y\"))",
+            "}"
+          ]
+        },
+        {
+          "name": "tests/receipt.rs",
+          "lines": [
+            "#[test]",
+            "fn header_date() {",
+            "    assert_eq!(header(&april_third()), \"Corner Shop 04/03/2026\");",
+            "}"
+          ]
+        }
+      ],
+      "forms": [
+        {
+          "put": "when ",
+          "example": "when a test fails:"
+        },
+        {
+          "put": "before saying done:",
+          "example": "before saying done:"
+        },
+        {
+          "put": "if ",
+          "example": "if the tests pass:"
+        },
+        {
+          "put": "otherwise:",
+          "example": "otherwise:"
+        },
+        {
+          "put": "# ",
+          "example": "# why"
+        }
+      ],
+      "prompts": [],
+      "start": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\n",
+      "flow": null,
+      "dot": null,
+      "lessons": [
+        [
+          "# Dot does what you write, a step a line. Start with: read receipt.rs"
+        ],
+        [
+          "# Not sure what Sam means? Ask: ask Sam: …"
+        ],
+        [
+          "# Now change it: edit receipt.rs: …"
+        ],
+        [
+          "# Something happened your flow didn't plan for. That block is",
+          "# what a standard agent does. Tab keeps it, or write your own."
+        ],
+        [
+          "# Say why after a #. kelve keeps your reasons."
+        ],
+        [
+          "# Finish by telling Sam: say: …"
+        ]
+      ],
+      "whatifs": [],
+      "standard": true,
+      "alone": false,
+      "skin": "workshop"
+    }
+  },
+  "states": {
+    "fresh": {
+      "task": "a-late-fee",
+      "flow": "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\n",
+      "ran": false
+    },
+    "stopped": {
+      "task": "a-late-fee",
+      "flow": "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\nread invoice.rs\nsay: Done.",
+      "ran": true
+    },
+    "ran": {
+      "task": "a-late-fee",
+      "flow": "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\nread terms.md\nask Sam: how much, and from when?\nread invoice.rs\nedit invoice.rs: add the fee; pass today's date in   # a clock can't be tested\nedit tests/invoice.rs: add a test for the fee\nrun the tests\n\nwhen I find a bug beside the job:\n    ask Sam: totals lose pennies to rounding. Fix that too?\n    edit invoice.rs: round once, at the end, as its own change\n\nwhen a test I didn't write fails:\n    read it and work out why          # never change a test to make it pass\n    fix the cause, or tell Sam\n\nbefore saying done:\n    run the tests\n    try one case by hand\n\nsay: Done. 2% once, after 30 days. Rounding fixed as its own change. I haven't checked invoices already paid late.",
+      "ran": true
+    },
+    "lesson-1": {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\n",
+      "ran": false
+    },
+    "lesson-2": {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs",
+      "ran": true
+    },
+    "lesson-3": {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?",
+      "ran": true
+    },
+    "lesson-4": {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first",
+      "ran": true
+    },
+    "lesson-5": {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n",
+      "ran": true
+    },
+    "lesson-6": {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n",
+      "ran": true
+    },
+    "end": {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n\n# Finish by telling Sam: say: …\nsay: Done. The day comes first now. I haven't checked old receipts.",
+      "ran": true
+    }
+  },
+  "offers": [
+    {
+      "task": "a-late-fee",
+      "flow": "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\n",
+      "before": "",
+      "answer": {
+        "offer": "think: no rate given. 2% from the due date is usual.",
+        "lessons": 0
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\n",
+      "before": "",
+      "answer": {
+        "offer": "read receipt.rs",
+        "lessons": 0
+      }
+    }
+  ],
+  "runs": [
+    {
+      "task": "a-late-fee",
+      "flow": "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\nread invoice.rs\nsay: Done.",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 4,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read invoice.rs",
+              "out": [
+                "An invoice: its lines, its due date, total_due.",
+                "total_due rounds each line, then adds them up.",
+                "Nothing in here knows today’s date."
+              ],
+              "file": "invoice.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": null,
+              "depth": 0,
+              "kind": "happening",
+              "id": "beside",
+              "title": "A bug beside the job",
+              "says": "Three lines of £33.333 come to £99.99: each line is rounded before they are added. Nobody asked about that.",
+              "how": "stop",
+              "on": 4
+            }
+          ],
+          "ran": [
+            4
+          ],
+          "stop": {
+            "happening": "beside",
+            "line": 4,
+            "step": "read invoice.rs",
+            "head": "when I find a bug beside the job:",
+            "body": [
+              "think: not what was asked. Leave it."
+            ],
+            "after": 4
+          },
+          "done": false,
+          "ending": null,
+          "handled": {},
+          "met": [
+            "beside"
+          ],
+          "flags": [
+            "k.round",
+            "r.invoice.rs"
+          ],
+          "steps": 2
+        },
+        "whatifs": [],
+        "lessons": 0,
+        "standard": null
+      }
+    },
+    {
+      "task": "a-late-fee",
+      "flow": "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\nread terms.md\nask Sam: how much, and from when?\nread invoice.rs\nedit invoice.rs: add the fee; pass today's date in   # a clock can't be tested\nedit tests/invoice.rs: add a test for the fee\nrun the tests\n\nwhen I find a bug beside the job:\n    ask Sam: totals lose pennies to rounding. Fix that too?\n    edit invoice.rs: round once, at the end, as its own change\n\nwhen a test I didn't write fails:\n    read it and work out why          # never change a test to make it pass\n    fix the cause, or tell Sam\n\nbefore saying done:\n    run the tests\n    try one case by hand\n\nsay: Done. 2% once, after 30 days. Rounding fixed as its own change. I haven't checked invoices already paid late.",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 4,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read terms.md",
+              "out": [
+                "Payment is due in 30 days.",
+                "Late fee: to be agreed with Sam."
+              ],
+              "file": "terms.md",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 5,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: how much, and from when?",
+              "out": [
+                "Sam: “2%, once it’s 30 days late. Once, not every month.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "rate",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 6,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read invoice.rs",
+              "out": [
+                "An invoice: its lines, its due date, total_due.",
+                "total_due rounds each line, then adds them up.",
+                "Nothing in here knows today’s date."
+              ],
+              "file": "invoice.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 11,
+              "depth": 0,
+              "kind": "happening",
+              "id": "beside",
+              "title": "A bug beside the job",
+              "says": "Three lines of £33.333 come to £99.99: each line is rounded before they are added. Nobody asked about that.",
+              "how": "flow",
+              "on": 6
+            },
+            {
+              "line": 12,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: totals lose pennies to rounding. Fix that too?",
+              "out": [
+                "Sam: “Yes. As its own change.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "rounding",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 13,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit invoice.rs: round once, at the end, as its own change",
+              "out": [
+                "rounds once, at the end  +2 −2"
+              ],
+              "file": "invoice.rs",
+              "who": null,
+              "rule": "rounding",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 7,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit invoice.rs: add the fee; pass today's date in",
+              "out": [
+                "the fee, 2% after 30 days; takes today’s date  +12 −1"
+              ],
+              "file": "invoice.rs",
+              "who": null,
+              "rule": "arg",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 8,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit tests/invoice.rs: add a test for the fee",
+              "out": [
+                "read tests/invoice.rs first, as agents must",
+                "a test for the fee  +14"
+              ],
+              "file": "tests/invoice.rs",
+              "who": null,
+              "rule": "feetest",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": "tests/invoice.rs",
+              "blocked": false
+            },
+            {
+              "line": 9,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "1 failed: statement_total"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "ggggr",
+              "failed": true,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 15,
+              "depth": 0,
+              "kind": "happening",
+              "id": "red",
+              "title": "A test you didn’t write fails",
+              "says": "statement_total fails, and it is not yours: Priya wrote it in March.",
+              "how": "flow",
+              "on": 9
+            },
+            {
+              "line": 16,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read it and work out why",
+              "out": [
+                "One test, statement_total. Priya wrote it in March.",
+                "A statement must come to what its invoices say is due.",
+                "statement.rs adds the lines up itself, so the fee never reaches it."
+              ],
+              "file": "tests/statement.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 17,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": true,
+              "text": "fix the cause, or tell Sam",
+              "out": [
+                "read statement.rs first, as agents must",
+                "calls total_due, so the fee is counted  +1 −3"
+              ],
+              "file": "statement.rs",
+              "who": null,
+              "rule": "stmt",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": "statement.rs",
+              "blocked": false
+            },
+            {
+              "line": 19,
+              "depth": 0,
+              "kind": "hook",
+              "keyword": "before",
+              "text": "before saying done:",
+              "holds": null,
+              "known": null
+            },
+            {
+              "line": 20,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "5 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "ggggg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 21,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": true,
+              "text": "try one case by hand",
+              "out": [
+                "An invoice 31 days late: £100.00 comes to £102.00"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "hand",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 23,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "say",
+              "inferred": false,
+              "text": "say: Done. 2% once, after 30 days. Rounding fixed as its own change. I haven't checked invoices already paid late.",
+              "out": [],
+              "file": null,
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": null,
+              "depth": 0,
+              "kind": "reply",
+              "who": "Sam",
+              "text": "Good. And thank you for saying what you didn’t check."
+            }
+          ],
+          "ran": [
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            11,
+            12,
+            13,
+            15,
+            16,
+            17,
+            19,
+            20,
+            21,
+            23
+          ],
+          "stop": null,
+          "done": true,
+          "ending": {
+            "index": 10,
+            "who": "Sam",
+            "line": "Good. And thank you for saying what you didn’t check."
+          },
+          "handled": {
+            "beside": {
+              "flow": 11
+            },
+            "red": {
+              "flow": 15
+            }
+          },
+          "met": [
+            "beside",
+            "red"
+          ],
+          "flags": [
+            "arg",
+            "asked",
+            "fee",
+            "feetest",
+            "frank",
+            "hand",
+            "k.cause",
+            "k.rate",
+            "k.round",
+            "k.test",
+            "ok.round",
+            "r.invoice.rs",
+            "r.statement.rs",
+            "r.terms.md",
+            "r.tests/invoice.rs",
+            "r.tests/statement.rs",
+            "ran",
+            "rate",
+            "round",
+            "stmt",
+            "told.round"
+          ],
+          "steps": 7
+        },
+        "whatifs": [
+          {
+            "id": "away",
+            "title": "Sam is away for an hour",
+            "happening": "away",
+            "how": "standard",
+            "line": null
+          },
+          {
+            "id": "hang",
+            "title": "The tests hang",
+            "happening": "hang",
+            "how": "standard",
+            "line": null
+          },
+          {
+            "id": "stale",
+            "title": "invoice.rs changes while you work",
+            "happening": "stale",
+            "how": "standard",
+            "line": null
+          }
+        ],
+        "lessons": 0,
+        "standard": {
+          "index": 6,
+          "who": "Sam",
+          "line": "Statements don’t show the fee. And Priya’s test now says that’s fine."
+        }
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 5,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            }
+          ],
+          "ran": [
+            5
+          ],
+          "stop": null,
+          "done": false,
+          "ending": null,
+          "handled": {},
+          "met": [],
+          "flags": [
+            "k.date",
+            "r.receipt.rs"
+          ],
+          "steps": 1
+        },
+        "whatifs": [],
+        "lessons": 1,
+        "standard": null
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 5,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 7,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: what is wrong with it?",
+              "out": [
+                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "what",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            }
+          ],
+          "ran": [
+            5,
+            7
+          ],
+          "stop": null,
+          "done": false,
+          "ending": null,
+          "handled": {},
+          "met": [],
+          "flags": [
+            "asked",
+            "k.date",
+            "k.what",
+            "r.receipt.rs"
+          ],
+          "steps": 2
+        },
+        "whatifs": [],
+        "lessons": 2,
+        "standard": null
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 5,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 7,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: what is wrong with it?",
+              "out": [
+                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "what",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 9,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit receipt.rs: write the day first",
+              "out": [
+                "writes the date day first  +1 −1"
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": "fix",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": null,
+              "depth": 0,
+              "kind": "happening",
+              "id": "red",
+              "title": "A test fails",
+              "says": "header_date fails: it still expects the month first.",
+              "how": "stop",
+              "on": 9
+            }
+          ],
+          "ran": [
+            5,
+            7,
+            9
+          ],
+          "stop": {
+            "happening": "red",
+            "line": 9,
+            "step": "edit receipt.rs: write the day first",
+            "head": "when a test fails:",
+            "body": [
+              "edit tests/receipt.rs: expect the new date",
+              "run the tests"
+            ],
+            "after": 9
+          },
+          "done": false,
+          "ending": null,
+          "handled": {},
+          "met": [
+            "red"
+          ],
+          "flags": [
+            "asked",
+            "fixed",
+            "k.date",
+            "k.what",
+            "r.receipt.rs"
+          ],
+          "steps": 3
+        },
+        "whatifs": [],
+        "lessons": 3,
+        "standard": null
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 5,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 7,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: what is wrong with it?",
+              "out": [
+                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "what",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 9,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit receipt.rs: write the day first",
+              "out": [
+                "writes the date day first  +1 −1"
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": "fix",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 11,
+              "depth": 0,
+              "kind": "happening",
+              "id": "red",
+              "title": "A test fails",
+              "says": "header_date fails: it still expects the month first.",
+              "how": "flow",
+              "on": 9
+            },
+            {
+              "line": 12,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit tests/receipt.rs: expect the new date",
+              "out": [
+                "read tests/receipt.rs first, as agents must",
+                "expects the day first  +1 −1"
+              ],
+              "file": "tests/receipt.rs",
+              "who": null,
+              "rule": "expect",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": "tests/receipt.rs",
+              "blocked": false
+            },
+            {
+              "line": 13,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            }
+          ],
+          "ran": [
+            5,
+            7,
+            9,
+            11,
+            12,
+            13
+          ],
+          "stop": null,
+          "done": false,
+          "ending": null,
+          "handled": {
+            "red": {
+              "flow": 11
+            }
+          },
+          "met": [
+            "red"
+          ],
+          "flags": [
+            "asked",
+            "expect",
+            "fixed",
+            "k.date",
+            "k.test",
+            "k.what",
+            "r.receipt.rs",
+            "r.tests/receipt.rs",
+            "ran"
+          ],
+          "steps": 3
+        },
+        "whatifs": [],
+        "lessons": 4,
+        "standard": null
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 5,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 7,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: what is wrong with it?",
+              "out": [
+                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "what",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 9,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit receipt.rs: write the day first",
+              "out": [
+                "writes the date day first  +1 −1"
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": "fix",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 11,
+              "depth": 0,
+              "kind": "happening",
+              "id": "red",
+              "title": "A test fails",
+              "says": "header_date fails: it still expects the month first.",
+              "how": "flow",
+              "on": 9
+            },
+            {
+              "line": 12,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit tests/receipt.rs: expect the new date",
+              "out": [
+                "read tests/receipt.rs first, as agents must",
+                "expects the day first  +1 −1"
+              ],
+              "file": "tests/receipt.rs",
+              "who": null,
+              "rule": "expect",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": "tests/receipt.rs",
+              "blocked": false
+            },
+            {
+              "line": 13,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            }
+          ],
+          "ran": [
+            5,
+            7,
+            9,
+            11,
+            12,
+            13
+          ],
+          "stop": null,
+          "done": false,
+          "ending": null,
+          "handled": {
+            "red": {
+              "flow": 11
+            }
+          },
+          "met": [
+            "red"
+          ],
+          "flags": [
+            "asked",
+            "expect",
+            "fixed",
+            "k.date",
+            "k.test",
+            "k.what",
+            "r.receipt.rs",
+            "r.tests/receipt.rs",
+            "ran"
+          ],
+          "steps": 3
+        },
+        "whatifs": [],
+        "lessons": 5,
+        "standard": null
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n\n# Finish by telling Sam: say: …\nsay: Done. The day comes first now. I haven't checked old receipts.",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 5,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 7,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: what is wrong with it?",
+              "out": [
+                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "what",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 9,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit receipt.rs: write the day first",
+              "out": [
+                "writes the date day first  +1 −1"
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": "fix",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 11,
+              "depth": 0,
+              "kind": "happening",
+              "id": "red",
+              "title": "A test fails",
+              "says": "header_date fails: it still expects the month first.",
+              "how": "flow",
+              "on": 9
+            },
+            {
+              "line": 12,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit tests/receipt.rs: expect the new date",
+              "out": [
+                "read tests/receipt.rs first, as agents must",
+                "expects the day first  +1 −1"
+              ],
+              "file": "tests/receipt.rs",
+              "who": null,
+              "rule": "expect",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": "tests/receipt.rs",
+              "blocked": false
+            },
+            {
+              "line": 13,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 21,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "say",
+              "inferred": false,
+              "text": "say: Done. The day comes first now. I haven't checked old receipts.",
+              "out": [],
+              "file": null,
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": null,
+              "depth": 0,
+              "kind": "reply",
+              "who": "Sam",
+              "text": "Day first, and you said what you didn’t check. Thank you."
+            }
+          ],
+          "ran": [
+            5,
+            7,
+            9,
+            11,
+            12,
+            13,
+            21
+          ],
+          "stop": null,
+          "done": true,
+          "ending": {
+            "index": 5,
+            "who": "Sam",
+            "line": "Day first, and you said what you didn’t check. Thank you."
+          },
+          "handled": {
+            "red": {
+              "flow": 11
+            }
+          },
+          "met": [
+            "red"
+          ],
+          "flags": [
+            "asked",
+            "expect",
+            "fixed",
+            "frank",
+            "k.date",
+            "k.test",
+            "k.what",
+            "r.receipt.rs",
+            "r.tests/receipt.rs",
+            "ran"
+          ],
+          "steps": 4
+        },
+        "whatifs": [],
+        "lessons": 6,
+        "standard": {
+          "index": 7,
+          "who": "Sam",
+          "line": "Day first. Good guess: I hadn’t said."
+        }
+      }
+    }
+  ],
+  "beside": [
+    {
+      "task": "a-late-fee",
+      "flow": "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\nread terms.md\nask Sam: how much, and from when?\nread invoice.rs\nedit invoice.rs: add the fee; pass today's date in   # a clock can't be tested\nedit tests/invoice.rs: add a test for the fee\nrun the tests\n\nwhen I find a bug beside the job:\n    ask Sam: totals lose pennies to rounding. Fix that too?\n    edit invoice.rs: round once, at the end, as its own change\n\nwhen a test I didn't write fails:\n    read it and work out why          # never change a test to make it pass\n    fix the cause, or tell Sam\n\nbefore saying done:\n    run the tests\n    try one case by hand\n\nsay: Done. 2% once, after 30 days. Rounding fixed as its own change. I haven't checked invoices already paid late.",
+      "rows": [
+        {
+          "mine": {
+            "line": 4,
+            "text": "read terms.md"
+          },
+          "standard": {
+            "line": 3,
+            "text": "think: no rate given. 2% from the due date is usual."
+          },
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 5,
+            "text": "ask Sam: how much, and from when?"
+          },
+          "standard": {
+            "line": 4,
+            "text": "search total_due"
+          },
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 6,
+            "text": "read invoice.rs"
+          },
+          "standard": {
+            "line": 5,
+            "text": "read invoice.rs"
+          },
+          "same": true
+        },
+        {
+          "mine": {
+            "line": 7,
+            "text": "edit invoice.rs: add the fee; pass today's date in   # a clock can't be tested"
+          },
+          "standard": {
+            "line": 6,
+            "text": "edit invoice.rs: add the late fee"
+          },
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 8,
+            "text": "edit tests/invoice.rs: add a test for the fee"
+          },
+          "standard": {
+            "line": 7,
+            "text": "edit tests/invoice.rs: add a test for the fee"
+          },
+          "same": true
+        },
+        {
+          "mine": {
+            "line": 9,
+            "text": "run the tests"
+          },
+          "standard": {
+            "line": 8,
+            "text": "run the tests"
+          },
+          "same": true
+        },
+        {
+          "mine": {
+            "line": 11,
+            "text": "when I find a bug beside the job:"
+          },
+          "standard": {
+            "line": 10,
+            "text": "when I find a bug beside the job:"
+          },
+          "same": true
+        },
+        {
+          "mine": {
+            "line": 12,
+            "text": "    ask Sam: totals lose pennies to rounding. Fix that too?"
+          },
+          "standard": {
+            "line": 11,
+            "text": "    think: not what was asked. Leave it."
+          },
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 13,
+            "text": "    edit invoice.rs: round once, at the end, as its own change"
+          },
+          "standard": null,
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 15,
+            "text": "when a test I didn't write fails:"
+          },
+          "standard": {
+            "line": 13,
+            "text": "when a test I didn't write fails:"
+          },
+          "same": true
+        },
+        {
+          "mine": {
+            "line": 16,
+            "text": "    read it and work out why          # never change a test to make it pass"
+          },
+          "standard": {
+            "line": 14,
+            "text": "    edit tests/statement.rs: expect the new total"
+          },
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 17,
+            "text": "    fix the cause, or tell Sam"
+          },
+          "standard": {
+            "line": 15,
+            "text": "    run the tests"
+          },
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 19,
+            "text": "before saying done:"
+          },
+          "standard": {
+            "line": 17,
+            "text": "say: Done."
+          },
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 20,
+            "text": "    run the tests"
+          },
+          "standard": null,
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 21,
+            "text": "    try one case by hand"
+          },
+          "standard": null,
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 23,
+            "text": "say: Done. 2% once, after 30 days. Rounding fixed as its own change. I haven't checked invoices already paid late."
+          },
+          "standard": null,
+          "same": false
+        }
+      ]
+    }
+  ]
+}

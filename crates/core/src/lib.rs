@@ -18,6 +18,7 @@ pub mod model;
 pub mod persona;
 pub mod problems;
 pub mod redact;
+pub mod sandbox;
 pub mod session;
 pub mod task;
 pub mod text;

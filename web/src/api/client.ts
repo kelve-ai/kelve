@@ -120,6 +120,7 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 export const get = <T>(path: string) => call<T>(path)
 export const post = <T>(path: string, body: unknown = {}) => call<T>(path, json('POST', body))
+export const put = <T>(path: string, body: unknown = {}) => call<T>(path, json('PUT', body))
 export const del = <T>(path: string) => call<T>(path, { method: 'DELETE' })
 
 // ---------------------------------------------------------------- changes

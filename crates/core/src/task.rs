@@ -19,8 +19,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub use episode::{Beat, Cast, End, Episode, Listed as ListedEpisode, Speaks, Told};
 
 /// How big a task is: a few lines, a page, or a long job in stages.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
+#[ts(export)]
 pub enum Size {
     Small,
     Medium,

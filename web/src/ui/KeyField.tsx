@@ -44,7 +44,7 @@ export function KeyField({ value, onChange, className, placeholder, label, input
       if (e.inputType.startsWith('delete')) {
         e.preventDefault()
         change.current('')
-      } else if (e.inputType.startsWith('insert') && e.inputType !== 'insertFromPaste') {
+      } else if (e.inputType.startsWith('insert') && e.inputType !== 'insertFromPaste' && e.inputType !== 'insertLineBreak') {
         const text = (e.data ?? e.dataTransfer?.getData('text/plain') ?? '').replace(/\s/g, '')
         e.preventDefault()
         change.current(all ? text : key.current + text)
