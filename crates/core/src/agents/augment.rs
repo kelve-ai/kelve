@@ -84,6 +84,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("launch-process", Verb::Run),
     ],
     plans: &[],
+    readers: &[],
     foreign: &[],
     prompt_var: None,
     sessions: None,

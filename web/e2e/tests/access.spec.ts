@@ -12,7 +12,7 @@ async function scan(page: Page) {
 }
 
 test('kelve’s screens, and every control they’re built from', async ({ page }) => {
-  await me().hello()
+  await me().starts()
   await signInHome(page)
   // Still, so nothing is read half way through coming in.
   await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -219,6 +219,19 @@ pub async fn any(conn: &mut Conn) -> Result<bool> {
     )
 }
 
+/// Counts lines as given, now.
+pub async fn counted(conn: &mut Conn, ids: &[i64]) -> Result<()> {
+    let at = now();
+    for id in ids {
+        sqlx::query("update lines set given = given + 1, last_given = ? where id = ?")
+            .bind(at)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
 /// The live lines whose sentence, situations or reason share a word with
 /// `text`, as SQLite's text search finds them, the best first: those the
 /// floor is then applied to (`core::persona::choose`).

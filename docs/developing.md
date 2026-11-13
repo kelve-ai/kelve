@@ -74,7 +74,7 @@ kelve reads these from the environment as it starts. Everything else is set in t
 | `KELVE_DATA` | Where kelve keeps its files: its store, its sealing key, its log and reports of what went wrong. Default the folder the secret is in: `~/.config/kelve`, or `kelve` under `XDG_CONFIG_HOME`, or under `%APPDATA%` on Windows. |
 | `KELVE_STORE` | The store's file. Default `kelve.db` in the data folder. |
 | `KELVE_SECRET_KEY` | 64 hex characters (`openssl rand -hex 32`). Seals the key for kelve's model before it's kept. When it isn't set, kelve makes one the first time, in `KELVE_DATA/secret.key`. |
-| `KELVE_SECRET_FILE` | Where the secret the command line and your agent's `kelve mcp` use lives. Default `~/.config/kelve/secret`, or under `XDG_CONFIG_HOME`, or `%APPDATA%` on Windows. |
+| `KELVE_SECRET_FILE` | Where the secret the command line uses lives. Default `~/.config/kelve/secret`, or under `XDG_CONFIG_HOME`, or `%APPDATA%` on Windows. |
 | `KELVE_CLAUDE_DIR` | Claude Code's folder, whose `settings.json` gets kelve's hook. Default Claude Code's own `CLAUDE_CONFIG_DIR`, or `~/.claude`. |
 | `KELVE_AGENTS_HOME` | The home folder other agents' settings are in, for kelve's hook in them. Default your home folder. |
 | `KELVE_MODEL_URL` | Where kelve's own model is reached, for both providers, instead of Anthropic's and OpenAI's own addresses: a stand-in, for tests and developing kelve. |

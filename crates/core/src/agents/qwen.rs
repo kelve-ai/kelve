@@ -134,6 +134,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("send_message", Verb::Say),
     ],
     plans: &["exit_plan_mode"],
+    readers: &[],
     foreign: &[],
     prompt_var: None,
     sessions: Some(Sessions {

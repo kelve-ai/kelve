@@ -301,6 +301,9 @@ pub struct Adapter {
     pub tools: &'static [(&'static str, Verb)],
     /// Its tools that put a plan to the person.
     pub plans: &'static [&'static str],
+    /// Its kinds of subagent that only read and search, as its events name
+    /// them: given no line about writing as they start.
+    pub readers: &'static [&'static str],
     /// Fields in an event that show another agent ran this agent's hook:
     /// Cursor runs Claude Code's.
     pub foreign: &'static [&'static str],
@@ -463,6 +466,15 @@ impl Agent {
             .any(|(_, w)| w.lands != Lands::Refusal)
     }
 
+    /// Whether a kind of subagent only reads and searches, as the agent
+    /// names it.
+    pub fn reader(self, kind: &str) -> bool {
+        self.adapter()
+            .readers
+            .iter()
+            .any(|r| r.eq_ignore_ascii_case(kind.trim()))
+    }
+
     /// Whether another agent ran this one's hook, from what it sent: then
     /// it's that agent's to answer, through its own.
     pub fn foreign(self, event: &Value) -> bool {
@@ -470,15 +482,6 @@ impl Agent {
             .foreign
             .iter()
             .any(|k| event.get(*k).is_some())
-    }
-
-    /// What the hook prints for kelve's text at an event, in the event's
-    /// best way; what the agent needs when there's nothing.
-    pub fn answer(self, on: &str, text: &str) -> Reply {
-        match self.hook(on).and_then(|h| h.ways.first()) {
-            Some(way) => self.answer_with(on, *way, text),
-            None => self.quiet(on),
-        }
     }
 
     /// What the hook prints for kelve's text at an event, in one way.

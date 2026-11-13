@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 import { me, signIn, world } from '../world'
 
 test('an error on the page is kept as a report you can read, post or forget', async ({ page }) => {
-  await me().hello()
+  await me().starts()
   await signIn(page)
   await page.goto('/#/settings/about')
   const privacy = page.getByRole('region', { name: 'About' })

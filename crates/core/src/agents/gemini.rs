@@ -104,6 +104,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("write_todos", Verb::Plan),
     ],
     plans: &["exit_plan_mode"],
+    readers: &[],
     foreign: &[],
     prompt_var: None,
     sessions: Some(Sessions {

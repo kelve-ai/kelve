@@ -56,7 +56,7 @@ enum Command {
     /// What kelve has for your agent now: what its hook runs
     ///
     /// Reads the event your agent gives it, keeps it in the session's log,
-    /// and prints your rules as they apply, or nothing.
+    /// and prints your lines as they apply, or nothing.
     Moment {
         /// The agent whose hook this is: claude, codex, cursor, copilot,
         /// gemini, antigravity, kiro, droid, qwen, qoder, augment or
@@ -116,16 +116,20 @@ async fn main() -> std::process::ExitCode {
         Ok(cli) => cli,
         Err(e) => e.exit(),
     };
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| "info,tower_http=warn,sqlx=warn".into());
-    let logs = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr);
-    // In a terminal, kelve's log takes its look; anywhere else, as it was.
-    if style::styled() {
-        logs.event_format(style::Log).init();
-    } else {
-        logs.init();
+    // kelve's hook logs nothing: some agents read what a hook writes to
+    // standard error as words for their model.
+    if !matches!(cli.command, Some(Command::Moment { .. })) {
+        let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "info,tower_http=warn,sqlx=warn".into());
+        let logs = tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_writer(std::io::stderr);
+        // In a terminal, kelve's log takes its look; anywhere else, as it was.
+        if style::styled() {
+            logs.event_format(style::Log).init();
+        } else {
+            logs.init();
+        }
     }
     // What updating on Windows left behind, once it's no longer running.
     update::tidy();

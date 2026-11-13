@@ -11,21 +11,30 @@ use serde_json::Value;
 use crate::agents::{self, Agent, Lands};
 use crate::flow::Verb;
 
-/// A moment in the agent's work, as kelve's server takes it.
+/// A moment in the agent's work, as kelve's hook takes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Moment {
     /// Which of kelve's moments it is (`agents::Moment`).
     pub at: agents::Moment,
-    /// What kelve does there now: `prompt`, `read`, `edit`, `ran`,
-    /// `failed`: give what applies; `next`: the agent is about to call its
-    /// model, and can be given what was kept for it; `compacted`: its
-    /// conversation was compacted; `start`: its session starts; `before`:
-    /// it's about to use a tool, and takes text there; or `logged`: kelve
-    /// only keeps it in the session log.
+    /// What kelve does there: `start`, `compacted`, `prompt`, `subagent`
+    /// (one starts), `hand` (the agent hands a subagent work: keep what
+    /// it's asked), `before` (about to use a tool, where it takes text
+    /// then), `read`, `edit`, `ran`, `failed` (after a tool), `next` (about
+    /// to call its model: what was kept for it, and its latest words),
+    /// `plan`, `question` (put to the person, where the call can be
+    /// refused), `end` (about to say it's done); or `logged`: kelve only
+    /// keeps it in the session log.
     pub what: String,
-    pub agent: String,
     pub session: String,
+    /// The subagent it happened in, by the agent's id for it; None for the
+    /// agent itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// A subagent's kind, as the agent names it (`Explore`): as it starts,
+    /// or as it's handed its work.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     pub cwd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
@@ -39,16 +48,17 @@ pub struct Moment {
     /// The tool it used, or is about to, as the agent names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
-    /// The tool, as kelve's verb, when kelve knows it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub verb: Option<Verb>,
     /// The agent can't be given text now: keep it for its next `next`.
     pub hold: bool,
-    /// For `prompt`: what the person sent, when the agent's event says,
-    /// short and with secrets stripped (`PROMPT`). Kept on the person's
-    /// computer, to catch what they corrected.
+    /// What the lines are matched against, short and with secrets
+    /// stripped: the person's message (`PROMPT`), what a subagent is
+    /// asked, the plan, the question, a failed call's error, or the
+    /// agent's last message as it's about to say it's done.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompt: Option<String>,
+    pub text: Option<String>,
+    /// About to say it's done again, after kelve held its end once: the
+    /// agent's turn already went on for a hook.
+    pub again: bool,
     /// What the session log keeps of this event (`step`), when it keeps
     /// anything.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -253,9 +263,7 @@ fn call_of(event: &Value) -> (String, Value, Value) {
 /// Whether a tool call failed: the event says so, or an error came with
 /// it, or the command exited badly; and the error, when one came.
 fn failed_call(on: &str, event: &Value, input: &Value, response: &Value) -> (bool, Option<String>) {
-    let ran = first_str(input, &["command", "CommandLine", "command_line", "cmd"])
-        .filter(|c| !c.contains("*** Begin Patch"))
-        .map(|c| c.trim().to_string());
+    let ran = ran_in(input);
     let error = first_str(event, &["error", "error_message", "tool_error"]).or_else(|| {
         response
             .get("error")
@@ -571,6 +579,7 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     let at = agent.moment(on, event)?;
     let hook = agent.hook(on)?;
     let speaks = hook.ways.iter().any(|w| w.lands != Lands::Refusal);
+    let refuses = hook.ways.iter().any(|w| w.lands == Lands::Refusal);
     let (tool, input, response) = call_of(event);
     let verb = agent.verb(&tool);
     let session = first_str(
@@ -594,35 +603,59 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     let mut m = Moment {
         at,
         what: "logged".into(),
-        agent: agent.name().into(),
         session,
+        by: first_str(event, &["agent_id", "agentId", "subagent_id"]),
+        kind: first_str(event, &["agent_type", "agentType", "subagent_type"]),
         cwd,
         file: None,
         command: None,
         tool: (!tool.is_empty()).then(|| tool.clone()),
-        verb,
         hold: false,
-        prompt: None,
+        text: None,
+        again: false,
         step: step(at, on, event),
         transcript: transcript_of(event),
         call: call_id(event),
     };
-    // kelve's own tools: what goes wrong there is kelve's to say, not a
-    // problem in the work.
     let own = tool.to_lowercase().contains("kelve");
     let what = match at {
         agents::Moment::Start if speaks => Some("start"),
-        // What the session was given is forgotten, and given again.
         agents::Moment::Compacted => Some("compacted"),
         agents::Moment::Prompt if speaks => {
-            m.prompt = prompt_of(event);
+            m.text = prompt_of(event);
             Some("prompt")
         }
         agents::Moment::Batch if speaks => Some("next"),
+        agents::Moment::SubagentStart if speaks => {
+            m.text = first_str(event, &["task", "prompt"]).and_then(|t| clean(&t, PROMPT));
+            Some("subagent")
+        }
+        // Handing a subagent its work, where the agent takes text as the
+        // subagent starts: what it's asked, kept for then.
+        agents::Moment::BeforeTool
+            if verb == Some(Verb::Hand) && agent.speaks_at(agents::Moment::SubagentStart) =>
+        {
+            m.kind = first_str(
+                &input,
+                &["subagent_type", "agent_type", "agentType", "agent"],
+            );
+            m.text = Some(strings_of(
+                &input,
+                &["prompt", "description", "message", "task"],
+            ))
+            .filter(|t| !t.is_empty());
+            m.text.is_some().then_some("hand")
+        }
+        agents::Moment::Plan | agents::Moment::Question if refuses => {
+            m.text = Some(strings_of(&input, &[])).filter(|t| !t.is_empty());
+            Some(if at == agents::Moment::Plan {
+                "plan"
+            } else {
+                "question"
+            })
+        }
         agents::Moment::BeforeTool if speaks && !own => before(&mut m, verb, &input),
         agents::Moment::AfterTool if !own => {
-            // Where nothing can be said after a tool, but can before the
-            // next request, it's kept until then.
             m.hold = !speaks
                 && agent
                     .ways(agents::Moment::Batch)
@@ -631,6 +664,13 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
             (speaks || m.hold)
                 .then(|| after(&mut m, on, event, verb, &input, &response))
                 .flatten()
+        }
+        agents::Moment::TurnEnd | agents::Moment::SubagentEnd | agents::Moment::TaskDone
+            if speaks =>
+        {
+            m.again = continued(event);
+            m.text = m.step.as_ref().and_then(|s| s.text.clone());
+            Some("end")
         }
         _ => None,
     };
@@ -642,12 +682,46 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
     Some(m)
 }
 
+/// Whether the agent's turn is already going on for a hook, as its event
+/// says: Claude Code's `stop_hook_active` and those shaped like it, or
+/// Cursor's count of follow-ups.
+fn continued(event: &Value) -> bool {
+    ["stop_hook_active", "stopHookActive"]
+        .iter()
+        .any(|k| event.get(*k).and_then(Value::as_bool) == Some(true))
+        || event
+            .get("loop_count")
+            .and_then(Value::as_i64)
+            .is_some_and(|n| n > 0)
+}
+
+/// The text in a tool's input, short and with secrets stripped: its fields
+/// named in `keys` where it has them, else every text in it, in order.
+fn strings_of(input: &Value, keys: &[&str]) -> String {
+    fn all(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) if !s.trim().is_empty() => out.push(s.trim().to_string()),
+            Value::Array(a) => a.iter().for_each(|x| all(x, out)),
+            Value::Object(o) => o.values().for_each(|x| all(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for k in keys {
+        if let Some(v) = input.get(*k) {
+            all(v, &mut out);
+        }
+    }
+    if out.is_empty() {
+        all(input, &mut out);
+    }
+    clean(&out.join(" / "), PROMPT).unwrap_or_default()
+}
+
 /// The command a tool ran, when it ran one: as kelve knows it again
 /// (`command_key`), secrets stripped, from the folder it moved to first.
 fn ran(m: &mut Moment, input: &Value) -> Option<String> {
-    let ran = first_str(input, &["command", "CommandLine", "command_line", "cmd"])
-        .filter(|c| !c.contains("*** Begin Patch"))
-        .map(|c| c.trim().to_string())?;
+    let ran = ran_in(input)?;
     // A command that moves first (`cd x && …`) works there, as in another
     // worktree: that's the folder its moment is about.
     if let Some(dir) = moved_to(&ran) {
@@ -657,8 +731,21 @@ fn ran(m: &mut Moment, input: &Value) -> Option<String> {
     Some(crate::redact::redact(&command_key(&ran)))
 }
 
+/// The command a tool's input runs, as typed: none for a patch.
+fn ran_in(input: &Value) -> Option<String> {
+    first_str(input, &["command", "CommandLine", "command_line", "cmd"])
+        .filter(|c| !c.contains("*** Begin Patch"))
+        .map(|c| c.trim().to_string())
+}
+
+/// The command a tool's input runs, as kelve knows it again
+/// (`command_key`), secrets stripped: none for a patch.
+pub fn command_in(input: &Value) -> Option<String> {
+    ran_in(input).map(|c| crate::redact::redact(&command_key(&c)))
+}
+
 /// The file a tool is for, as its input names it, or as a patch does.
-fn file_of(input: &Value) -> Option<String> {
+pub fn file_in(input: &Value) -> Option<String> {
     first_str(
         input,
         &[
@@ -687,7 +774,7 @@ fn before(m: &mut Moment, verb: Option<Verb>, input: &Value) -> Option<&'static 
         m.file = read_by(&command).map(|f| absolute(&m.cwd, &f));
         m.command = Some(command);
     } else {
-        m.file = Some(absolute(&m.cwd, &file_of(input)?));
+        m.file = Some(absolute(&m.cwd, &file_in(input)?));
         m.command = Some(format!(
             "{} {}",
             m.tool.as_deref().unwrap_or_default(),
@@ -712,9 +799,10 @@ fn after(
     } else {
         None
     };
-    let file = file_of(input);
+    let file = file_in(input);
     if failed_call(on, event, input, response).0 {
         m.command = command.or_else(|| file.as_ref().map(|f| format!("{tool} {f}")));
+        m.text = m.step.as_ref().and_then(|s| s.error.clone());
         return Some("failed");
     }
     let what = match verb? {
@@ -814,8 +902,8 @@ mod tests {
         };
         let read = at(Agent::Claude, "Read", json!({ "file_path": "src/lib.rs" })).unwrap();
         assert_eq!(
-            (read.what.as_str(), read.file.as_deref(), read.verb),
-            ("before", Some("/w/src/lib.rs"), Some(Verb::Read))
+            (read.what.as_str(), read.file.as_deref()),
+            ("before", Some("/w/src/lib.rs"))
         );
         let ran = at(
             Agent::Codex,
@@ -839,7 +927,34 @@ mod tests {
             "PreToolUse",
             &json!({ "session_id": "s", "tool_name": "ExitPlanMode", "tool_input": { "plan": "1. a" } }),
         );
-        assert!(plan.is_none(), "nothing for kelve to do there yet");
+        let plan = plan.unwrap();
+        assert_eq!(
+            (plan.what.as_str(), plan.text.as_deref()),
+            ("plan", Some("1. a"))
+        );
+        let asked = json!({ "session_id": "s", "tool_name": "AskUserQuestion", "tool_input": {
+            "questions": [{ "question": "Which table?", "options": [{ "label": "fees" }] }] } });
+        let asked = moment(Agent::Claude, "PreToolUse", &asked).unwrap();
+        assert_eq!(
+            (asked.what.as_str(), asked.text.as_deref()),
+            ("question", Some("Which table? / fees"))
+        );
+        // Handing a subagent its work: what it's asked, kept for its start.
+        let hand = json!({ "session_id": "s", "tool_name": "Agent", "tool_input": {
+            "description": "Find the routes", "prompt": "List every route.", "subagent_type": "Explore" } });
+        let hand = moment(Agent::Claude, "PreToolUse", &hand).unwrap();
+        assert_eq!(
+            (hand.what.as_str(), hand.kind.as_deref()),
+            ("hand", Some("Explore"))
+        );
+        assert_eq!(
+            hand.text.as_deref(),
+            Some("List every route. / Find the routes")
+        );
+        // Where a subagent's start takes no text (Cursor), nothing's kept.
+        let cursor_hand =
+            json!({ "conversation_id": "k", "tool_name": "Task", "tool_input": { "prompt": "x" } });
+        assert!(moment(Agent::Cursor, "preToolUse", &cursor_hand).is_none());
         assert_eq!(
             Agent::Claude.moment("PreToolUse", &json!({ "tool_name": "ExitPlanMode" })),
             Some(agents::Moment::Plan)
@@ -1072,7 +1187,7 @@ mod tests {
         for (agent, on, event) in events {
             let m = acted(agent, on, &event).unwrap();
             assert_eq!(m.what, "prompt", "{agent:?}");
-            assert_eq!(m.prompt.as_deref(), Some(said), "{agent:?}");
+            assert_eq!(m.text.as_deref(), Some(said), "{agent:?}");
             assert_eq!(m.cwd, "/w", "{agent:?}");
         }
         // Where the agent drops what's said then, it's only logged.
@@ -1095,7 +1210,7 @@ mod tests {
         ] {
             let m = moment(agent, on, &event).unwrap();
             assert_eq!(
-                (m.what.as_str(), m.prompt.as_deref()),
+                (m.what.as_str(), m.text.as_deref()),
                 ("logged", None),
                 "{agent:?}"
             );
@@ -1122,7 +1237,7 @@ mod tests {
             assert_eq!(
                 acted(Agent::Claude, "UserPromptSubmit", &event)
                     .unwrap()
-                    .prompt,
+                    .text,
                 None
             );
         }
@@ -1137,13 +1252,13 @@ mod tests {
             &json!({ "session_id": "c", "prompt": secret }),
         )
         .unwrap();
-        let kept = m.prompt.clone().unwrap();
+        let kept = m.text.clone().unwrap();
         assert!(!kept.contains("ghp_abc"), "{kept}");
         assert_eq!(kept.chars().count(), PROMPT);
         // Only as the person sends a message.
         let edit = json!({ "session_id": "c", "cwd": "/w", "tool_name": "Edit", "prompt": said, "tool_input": { "file_path": "/w/a.rs", "old_string": "a", "new_string": "b" } });
         assert_eq!(
-            acted(Agent::Claude, "PostToolUse", &edit).unwrap().prompt,
+            acted(Agent::Claude, "PostToolUse", &edit).unwrap().text,
             None
         );
     }
@@ -1251,11 +1366,14 @@ mod tests {
         ];
         for (agent, on, event, kind) in cases {
             let m = moment(agent, on, &event).unwrap();
+            // An end kelve can hold: its moment; else only the log's.
+            let what = if kind == "turn_end" { "end" } else { "logged" };
             assert_eq!(
                 (m.what.as_str(), m.session.as_str()),
-                ("logged", "s"),
+                (what, "s"),
                 "{agent:?}"
             );
+            assert!(!m.again);
             let step = m.step.unwrap();
             assert_eq!(step.kind, kind, "{agent:?}");
             assert!(
@@ -1287,6 +1405,23 @@ mod tests {
         )
         .unwrap();
         assert_eq!(m.step.unwrap().kind, "compacted");
+        // A turn that already went on for a hook.
+        for again in [
+            json!({ "session_id": "s", "stop_hook_active": true }),
+            json!({ "conversation_id": "s", "loop_count": 1 }),
+        ] {
+            let agent = if again.get("loop_count").is_some() {
+                Agent::Cursor
+            } else {
+                Agent::Claude
+            };
+            let on = if agent == Agent::Cursor {
+                "stop"
+            } else {
+                "Stop"
+            };
+            assert!(moment(agent, on, &again).unwrap().again, "{again}");
+        }
         // A session starting: kelve's moment, with nothing to log.
         assert!(
             moment(

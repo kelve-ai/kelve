@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
 import { me, signInHome } from '../world'
 
 test('the header: kelve’s name, Settings at home, and the way back with its key elsewhere', async ({ page }) => {
-  await me().hello()
+  await me().starts()
   await signInHome(page)
   const banner = page.getByRole('banner')
   await expect(banner.getByRole('link')).toHaveText(['kelve', 'Settings'])
@@ -32,7 +32,7 @@ test('the header: kelve’s name, Settings at home, and the way back with its ke
 })
 
 test('an older kelve’s addresses lead home', async ({ page }) => {
-  await me().hello()
+  await me().starts()
   await signInHome(page)
   for (const path of ['skills', 'skills/rust', 'agent', 'agent/look', 'q/3', 'o/5', 'change/2', 'handover/2', 'teach/rust', 'welcome', 'first-run', 'settings/agent', 'settings/privacy', 'settings/checks', 'settings/reading', 'start', 'log/7/questions', 'decide', 'persona/2', 'compare', 'sim/a/b/c']) {
     await page.goto(`/#/${path}`)

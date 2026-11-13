@@ -126,7 +126,7 @@ export const del = <T>(path: string) => call<T>(path, { method: 'DELETE' })
 
 /** The screens the server says changed: each fetches again. */
 export type Screen = ServerEvent['type']
-const SCREENS: Screen[] = ['settings', 'agent']
+const SCREENS: Screen[] = ['settings']
 
 type Listener = (event?: ServerEvent) => void
 const listeners = new Map<Screen, Set<Listener>>()

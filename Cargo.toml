@@ -21,6 +21,7 @@ homepage = "https://kelve.ai"
 kelve-core = { path = "crates/core" }
 kelve-store = { path = "crates/store" }
 kelve-server = { path = "crates/server" }
+kelve-engine = { path = "crates/engine" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["full"] }

@@ -60,8 +60,6 @@ pub struct NewerKelve {
 #[ts(export)]
 pub enum ServerEvent {
     Settings,
-    /// An agent called kelve.
-    Agent,
     /// The page kelve serves, by its build: on every stream, so a tab that
     /// reconnects to a kelve on another build reloads.
     Page {

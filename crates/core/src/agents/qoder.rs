@@ -132,6 +132,7 @@ pub const ADAPTER: Adapter = Adapter {
         ("todo_write", Verb::Plan),
     ],
     plans: &[],
+    readers: &[],
     foreign: &[],
     prompt_var: None,
     sessions: None,

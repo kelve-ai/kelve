@@ -1,15 +1,20 @@
 //! The persona as the agent is given it: its lines (`core::line`), and
-//! its character, chosen and staged at the moments they apply.
+//! its character, chosen and staged at each of the pipeline's moments
+//! (`stage`, `docs/pipeline.md`): as a session starts and after it
+//! compacts, as a subagent starts, at the person's message, before a tool,
+//! at a plan or a question, when the agent is stuck, between steps, as it's
+//! about to say it's done, and when it asks (`answer`).
 //!
 //! Choosing is plain code over the lines, with no model, no embeddings and
-//! no network, so the hook answers in milliseconds (`choose`): triggers
-//! first, then the words of what the person asked against each line's
-//! situations, sentence and reason, with a floor below which nothing is
-//! sent. At most three lines at one moment, each once a session, and
-//! nothing when nothing matches. As a session starts, the character's
-//! paragraph and each line's sentence, said to the agent as instructions
-//! under kelve's lead, which says whose they are (`say`). The person's
-//! sessions choose and say through here (`server::persona`). No IO.
+//! no network, so the hook answers in milliseconds: triggers on a tool's
+//! file and command; what the session log shows (`evidence`); and the
+//! words of what was asked, handed over, planned or said against each
+//! line's situations, sentence and reason, with a floor below which
+//! nothing is sent (`fits`). Each line once for each agent and subagent
+//! until it compacts, three whole at one moment at most, and nothing when
+//! nothing matches. Everything is said under kelve's lead, which says
+//! whose the lines are. The person's sessions choose and say through here
+//! (`server::persona`). No IO.
 
 use serde::{Deserialize, Serialize};
 
@@ -87,41 +92,30 @@ pub enum When {
     Start,
     /// The agent compacted its conversation: what it was given is gone.
     Compacted,
+    /// A subagent starts, with what it was asked when that's known.
+    Subagent,
     /// The person sent a message.
     Prompt,
     /// The agent is about to use a tool, where it takes text then; else
     /// it just read or edited a file, or ran a command.
     Tool,
+    /// The agent puts a plan to the person.
+    Plan,
+    /// The agent asks the person a question.
+    Question,
+    /// The same command failed twice.
+    Stuck,
+    /// A step is done, and the agent's latest words are in reach.
+    Step,
+    /// The agent is about to say it's done: its turn ends, a subagent hands
+    /// back, or a task is marked done.
+    End,
 }
 
 impl When {
-    /// How the moment is kept with what it gave (`persona_given`).
-    pub fn name(self) -> &'static str {
-        match self {
-            When::Start => "start",
-            When::Compacted => "compacted",
-            When::Prompt => "prompt",
-            When::Tool => "tool",
-        }
-    }
-
-    /// Whether a record is given whole then, not as one line.
-    pub fn whole(self) -> bool {
+    /// Whether lines are given whole then, not as one line each.
+    fn whole(self) -> bool {
         matches!(self, When::Prompt | When::Tool)
-    }
-
-    /// The moment the hook's is, for the stage: none for one it says
-    /// nothing at. After a tool only where the agent takes no text before
-    /// one (`before`).
-    pub fn of(what: &str, before: bool) -> Option<When> {
-        Some(match what {
-            "start" => When::Start,
-            "compacted" => When::Compacted,
-            "prompt" => When::Prompt,
-            "before" => When::Tool,
-            "read" | "edit" | "ran" if !before => When::Tool,
-            _ => return None,
-        })
     }
 }
 
@@ -136,13 +130,17 @@ pub struct Moment<'a> {
     pub file: Option<&'a str>,
     pub tool: Option<&'a str>,
     pub command: Option<&'a str>,
-    /// What the person asked, at their message.
-    pub asked: Option<&'a str>,
-    /// The tool call's id, as the agent names it, when its event says.
-    pub call: Option<&'a str>,
-    /// At the person's message: the records SQLite's text search found,
-    /// the only ones chosen whole then; none for every record.
+    /// What lines are matched against, by their situations: the person's
+    /// message, a subagent's brief, the plan, the question, the command
+    /// that failed and its error, or the agent's latest words.
+    pub text: Option<&'a str>,
+    /// The lines SQLite's text search found for `text`, the only ones
+    /// matched against it; none for every line.
     pub found: Option<&'a [i64]>,
+    /// At a subagent's start: it only reads and searches.
+    pub reader: bool,
+    /// About to say it's done: what the session log shows of the turn.
+    pub evidence: Option<&'a Evidence>,
 }
 
 impl<'a> Moment<'a> {
@@ -154,27 +152,31 @@ impl<'a> Moment<'a> {
             file: None,
             tool: None,
             command: None,
-            asked: None,
-            call: None,
+            text: None,
             found: None,
+            reader: false,
+            evidence: None,
         }
     }
 
     /// The file, from the root.
     fn rel(&self) -> Option<&str> {
         let f = self.file?;
-        let root = self.root.trim_end_matches('/');
-        Some(
-            f.strip_prefix(root)
-                .and_then(|r| r.strip_prefix('/'))
-                .filter(|_| !root.is_empty())
-                .unwrap_or(f),
-        )
+        Some(from_root(self.root, f))
     }
 }
 
-/// What a session was given of a line since its last compaction: one
-/// line, or the whole of it.
+/// A path from a root, where it's in it.
+fn from_root<'p>(root: &str, path: &'p str) -> &'p str {
+    let root = root.trim_end_matches('/');
+    path.strip_prefix(root)
+        .and_then(|r| r.strip_prefix('/'))
+        .filter(|_| !root.is_empty())
+        .unwrap_or(path)
+}
+
+/// What an agent was given of a line since its last compaction: one line,
+/// or the whole of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Given {
@@ -182,39 +184,61 @@ pub struct Given {
     pub whole: bool,
 }
 
-/// How a session was given a line: one line as it started, after a
-/// compaction, or as a line made since it started (`New`); whole at the
-/// person's message or at a tool; or whole again, a "don't" whose trigger fired a long way on (`Again`).
+/// How an agent was given a line: one line as its session started, after
+/// it compacted, as a line made since the session started (`New`), or as
+/// a subagent started (`Subagent`); whole at the person's message, at a
+/// tool, matched to a subagent's brief (`Brief`), as the reason a plan or
+/// question was refused (`Refused`), when it was stuck, between steps, or
+/// as it was about to say it was done (`End`); or whole again, a "don't"
+/// whose trigger fired a long way on (`Again`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Way {
     Start,
     Compacted,
+    New,
+    Subagent,
     Prompt,
     Tool,
     Again,
-    New,
+    Brief,
+    Refused,
+    Stuck,
+    Step,
+    End,
 }
 
 impl Way {
-    const ALL: [Way; 6] = [
+    const ALL: [Way; 12] = [
         Way::Start,
         Way::Compacted,
+        Way::New,
+        Way::Subagent,
         Way::Prompt,
         Way::Tool,
         Way::Again,
-        Way::New,
+        Way::Brief,
+        Way::Refused,
+        Way::Stuck,
+        Way::Step,
+        Way::End,
     ];
 
-    /// How it's kept with what was given (`persona_given`).
+    /// How it's kept with what was given (`given`).
     pub fn name(self) -> &'static str {
         match self {
             Way::Start => "start",
             Way::Compacted => "compacted",
+            Way::New => "new",
+            Way::Subagent => "subagent",
             Way::Prompt => "prompt",
             Way::Tool => "tool",
             Way::Again => "again",
-            Way::New => "new",
+            Way::Brief => "brief",
+            Way::Refused => "refused",
+            Way::Stuck => "stuck",
+            Way::Step => "step",
+            Way::End => "end",
         }
     }
 
@@ -224,35 +248,24 @@ impl Way {
 
     /// Whether the line was given whole, not as one line.
     pub fn whole(self) -> bool {
-        matches!(self, Way::Prompt | Way::Tool | Way::Again)
+        !matches!(self, Way::Start | Way::Compacted | Way::New | Way::Subagent)
     }
 }
 
-impl From<When> for Way {
-    fn from(when: When) -> Way {
-        match when {
-            When::Start => Way::Start,
-            When::Compacted => Way::Compacted,
-            When::Prompt => Way::Prompt,
-            When::Tool => Way::Tool,
-        }
-    }
-}
-
-/// A record a session was given: how, at which of its tool calls, and
-/// whether since its last compaction.
+/// A line an agent was given: how, at which of its tool calls, and whether
+/// since its last compaction.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Had {
     pub line: i64,
     pub way: Way,
-    /// How many tool calls the session had made when it was given.
+    /// How many tool calls the agent had made when it was given.
     #[serde(default)]
     pub calls: i64,
     /// The tool call it was given at, when the agent's event named it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<String>,
-    /// Given since the session's last compaction.
+    /// Given since the agent's last compaction.
     #[serde(default = "since_compaction")]
     pub fresh: bool,
 }
@@ -261,10 +274,28 @@ fn since_compaction() -> bool {
     true
 }
 
-/// What a session has had of the persona, as the stage reads it: each
-/// line given, in order; how many tool calls it has made, from its log;
-/// and when it started, so a line made since is new to it. The person's
-/// sessions keep it in the store, a run's in its temporary folder.
+/// The turn going on, as the stage reads it: the agent's own, from the
+/// person's last message, or a subagent's, from its start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Turn {
+    /// The tool calls the agent made in it.
+    #[serde(default)]
+    pub calls: i64,
+    /// The lines it was given between steps in it.
+    #[serde(default)]
+    pub steps: i64,
+    /// Whether its end was held already.
+    #[serde(default)]
+    pub held: bool,
+}
+
+/// What one agent of a session, or one subagent, has had of the persona,
+/// as the stage reads it: each line given, in order; how many tool calls it
+/// has made, from the session log; when the session started, so a line
+/// made since is new to it; its turn; and the lines a plan or question of
+/// the session's was refused with. The person's sessions keep it in the
+/// store.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Past {
@@ -272,9 +303,13 @@ pub struct Past {
     pub had: Vec<Had>,
     #[serde(default)]
     pub calls: i64,
-    /// When it started, in milliseconds, when that's known.
+    /// When the session started, in milliseconds, when that's known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
+    #[serde(default)]
+    pub turn: Turn,
+    #[serde(default)]
+    pub refused: Vec<i64>,
 }
 
 impl Past {
@@ -290,8 +325,8 @@ impl Past {
             .collect()
     }
 
-    /// Its agent compacted its conversation: what it was given is
-    /// forgotten, and still counted.
+    /// It compacted its conversation: what it was given is forgotten, and
+    /// still counted.
     pub fn compacted(&mut self) {
         for h in &mut self.had {
             h.fresh = false;
@@ -308,6 +343,14 @@ impl Past {
             call: call.map(str::to_string),
             fresh: true,
         }));
+        for &(line, way) in gave {
+            match way {
+                Way::Step => self.turn.steps += 1,
+                Way::End => self.turn.held = true,
+                Way::Refused => self.refused.push(line),
+                _ => {}
+            }
+        }
     }
 
     fn ways(&self, line: i64, way: Way) -> usize {
@@ -332,19 +375,43 @@ impl Past {
 pub const MOST_AT_PROMPT: usize = 3;
 pub const MOST_AT_TOOL: usize = 2;
 pub const MOST_AT_ONCE: usize = 3;
+/// The most lines matched to a subagent's brief, given whole.
+pub const MOST_AT_BRIEF: usize = 2;
+/// The most lines given as the agent is about to say it's done.
+pub const MOST_AT_END: usize = 2;
 /// About how much the lines a session starts with may take, in characters.
 pub const START_ROOM: usize = 1_500;
+/// About how much a subagent starts with may take, in characters.
+pub const SUBAGENT_ROOM: usize = 800;
 /// A "don't" is given again when its trigger fires this many tool calls on
 /// from when it was last given, twice a session at most.
 pub const AGAIN_AFTER: i64 = 30;
 pub const MOST_AGAIN: usize = 2;
+/// Between steps, a line at most once in this many tool calls of a turn:
+/// past that, nothing between steps until the person's next message.
+pub const STEPS_PER_LINE: i64 = 10;
+
+/// How troubled a line is, as kelve can tell: how many times the person
+/// said it, and more for one they wrote of a real session, when their
+/// agent went another way.
+fn trouble(l: &Line) -> usize {
+    let real = matches!(l.origin, crate::line::Origin::Session { .. });
+    l.said.len() + if real { 2 } else { 0 }
+}
+
+/// Lines in the order a start says them: the most troubled first, then the
+/// newest.
+fn troubled(mut ls: Vec<&Line>) -> Vec<&Line> {
+    ls.sort_by(|a, b| trouble(b).cmp(&trouble(a)).then(b.id.cmp(&a.id)));
+    ls
+}
 
 /// The lines to give at a moment, in the order they're said: those
-/// active, and not given this way since the session's last compaction
+/// active, and not given this way since the agent's last compaction
 /// (`given`), chosen as the moment allows.
 ///
 /// - As the session starts, or after a compaction: every one, while they
-///   fit in about `START_ROOM`. The newest first.
+///   fit in about `START_ROOM`, the most troubled first (`trouble`).
 /// - At the person's message: up to three whose situations, sentence or
 ///   reason match what they asked, above the floor (`fits`), of those text
 ///   search found where it was asked.
@@ -353,41 +420,53 @@ pub const MOST_AGAIN: usize = 2;
 /// At a message, ordered by how well what was asked matches, then the
 /// newest. Nothing when nothing matches.
 pub fn choose<'r>(m: &Moment, lines: &'r [Line], given: &[Given]) -> Vec<&'r Line> {
-    let rel = m.rel();
     let had = |l: &Line| {
         given
             .iter()
             .any(|g| g.line == l.id && (g.whole || !m.when.whole()))
     };
-    let mut found: Vec<(f64, &Line)> = lines
-        .iter()
-        .filter(|l| live(l))
-        .filter(|l| !had(l))
-        .filter_map(|l| match m.when {
-            When::Start | When::Compacted => Some((0.0, l)),
-            When::Prompt => m
-                .found
-                .is_none_or(|f| f.contains(&l.id))
-                .then(|| fits(l, m.asked.unwrap_or_default()))
-                .flatten()
-                .map(|s| (s, l)),
-            When::Tool => fire(&l.triggers, rel, m.tool, m.command).then_some((0.0, l)),
-        })
-        .collect();
-    found.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(y.id.cmp(&x.id)));
-    let chosen = found.into_iter().map(|(_, l)| l);
+    let fresh = lines.iter().filter(|l| live(l) && !had(l));
     match m.when {
-        When::Prompt => chosen.take(MOST_AT_PROMPT).collect(),
-        When::Tool => chosen.take(MOST_AT_TOOL).collect(),
-        When::Start | When::Compacted => fitting(chosen, START_LEAD),
+        When::Start | When::Compacted => fitting(troubled(fresh.collect()), START_ROOM, START_LEAD),
+        When::Tool => {
+            let rel = m.rel();
+            let mut found: Vec<&Line> = fresh
+                .filter(|l| fire(&l.triggers, rel, m.tool, m.command))
+                .collect();
+            found.sort_by_key(|l| std::cmp::Reverse(l.id));
+            found.truncate(MOST_AT_TOOL);
+            found
+        }
+        _ => {
+            let mut found = matched(m, fresh);
+            found.truncate(MOST_AT_PROMPT);
+            found
+        }
     }
 }
 
-/// Lines as one line each, while they fit in the start's room under their
-/// lead.
-fn fitting<'r>(lines: impl Iterator<Item = &'r Line>, lead: &str) -> Vec<&'r Line> {
-    let mut room = START_ROOM.saturating_sub(chars(lead));
+/// The lines whose situations, sentence or reason match the moment's text
+/// above the floor (`fits`), of those text search found: the best first,
+/// then the newest.
+fn matched<'r>(m: &Moment, lines: impl Iterator<Item = &'r Line>) -> Vec<&'r Line> {
+    let text = m.text.unwrap_or_default();
+    let mut found: Vec<(f64, &Line)> = lines
+        .filter(|l| m.found.is_none_or(|f| f.contains(&l.id)))
+        .filter_map(|l| fits(l, text).map(|s| (s, l)))
+        .collect();
+    found.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(y.id.cmp(&x.id)));
+    found.into_iter().map(|(_, l)| l).collect()
+}
+
+/// Lines as one line each, while they fit in `room` under their lead.
+fn fitting<'r>(
+    lines: impl IntoIterator<Item = &'r Line>,
+    room: usize,
+    lead: &str,
+) -> Vec<&'r Line> {
+    let mut room = room.saturating_sub(chars(lead));
     lines
+        .into_iter()
         .take_while(|l| {
             let n = chars(&short(l)) + 1;
             let fits = n <= room;
@@ -398,7 +477,7 @@ fn fitting<'r>(lines: impl Iterator<Item = &'r Line>, lead: &str) -> Vec<&'r Lin
 }
 
 /// The "don'ts" whose trigger fires again a long way on from when the
-/// session was last given them (`AGAIN_AFTER` tool calls, from its log),
+/// agent was last given them (`AGAIN_AFTER` tool calls, from its log),
 /// twice a session at most, not among `now`, given at this moment already.
 fn again<'r>(m: &Moment, lines: &'r [Line], past: &Past, now: &[i64]) -> Vec<&'r Line> {
     let rel = m.rel();
@@ -416,8 +495,8 @@ fn again<'r>(m: &Moment, lines: &'r [Line], past: &Past, now: &[i64]) -> Vec<&'r
     out
 }
 
-/// The lines made since the session started that it hasn't been given at
-/// all, nor at this moment (`now`): one line each, while they fit.
+/// The lines made since the session started that the agent hasn't been
+/// given at all, nor at this moment (`now`): one line each, while they fit.
 fn new_since<'r>(lines: &'r [Line], past: &Past, now: &[i64]) -> Vec<&'r Line> {
     let Some(since) = past.since else {
         return Vec::new();
@@ -429,25 +508,82 @@ fn new_since<'r>(lines: &'r [Line], past: &Past, now: &[i64]) -> Vec<&'r Line> {
         .filter(|l| past.last(l.id).is_none())
         .collect();
     out.sort_by_key(|x| x.id);
-    fitting(out.into_iter(), NEW_LEAD)
+    fitting(out, START_ROOM, NEW_LEAD)
 }
 
 /// What the stage gives at a moment: what to say, and each line given,
-/// with how, to keep. In the order it's said:
-///
-/// - At the person's message, the lines made since the session started,
-///   one line each, before the usual choosing (`new_since`).
-/// - Where the agent's hook has no session start (`starts`), what a
-///   session starts with, at its first message or tool instead: the
-///   character, while nothing's been given, and the lines.
-/// - The lines chosen for the moment (`choose`).
-/// - At a tool, a "don't" whose trigger fires a long way on from when it
-///   was given, again (`again`).
+/// with how, to keep. Nothing when nothing applies. It advises: only at a
+/// plan or a question is what it says the reason a call is refused, and
+/// only as the agent is about to say it's done does it keep a turn going.
 ///
 /// `character` is the character's paragraph, said as the session starts
-/// and after a compaction. Three whole at a tool at most. It advises;
-/// nothing here stops a tool.
+/// and after a compaction; `starts` says whether the agent takes text as
+/// its session (or the subagent) starts: where it doesn't, the first
+/// message or tool gives what a start would.
 pub fn stage(
+    m: &Moment,
+    lines: &[Line],
+    character: &str,
+    past: &Past,
+    starts: bool,
+) -> (String, Vec<(i64, Way)>) {
+    match m.when {
+        When::Start | When::Compacted => {
+            let chosen = choose(m, lines, &past.given());
+            let way = if m.when == When::Start {
+                Way::Start
+            } else {
+                Way::Compacted
+            };
+            let text = say_start(character, &chosen, lines.iter().any(live));
+            gave(text, character, way, &chosen, way)
+        }
+        When::Prompt | When::Tool => as_it_applies(m, lines, character, past, starts),
+        When::Subagent => subagent(m, lines, past),
+        When::Plan | When::Question => refusal(m, lines, past),
+        When::Stuck => one(m, lines, past, Way::Stuck, STUCK_LEAD, stuck_cue),
+        When::Step => {
+            let allowed = (past.turn.calls + STEPS_PER_LINE - 1) / STEPS_PER_LINE;
+            if past.turn.steps >= allowed {
+                return (String::new(), Vec::new());
+            }
+            one(m, lines, past, Way::Step, STEP_LEAD, |_| true)
+        }
+        When::End => end(m, lines, past),
+    }
+}
+
+/// What's said, and what's kept of it: the character (as line 0), then the
+/// lines, each with how.
+fn gave(
+    text: String,
+    character: &str,
+    character_way: Way,
+    lines: &[&Line],
+    way: Way,
+) -> (String, Vec<(i64, Way)>) {
+    if text.is_empty() {
+        return (text, Vec::new());
+    }
+    let mut kept = Vec::new();
+    if !character.trim().is_empty() {
+        kept.push((CHARACTER, character_way));
+    }
+    kept.extend(lines.iter().map(|l| (l.id, way)));
+    (text, kept)
+}
+
+/// At the person's message, or at a tool: in the order it's said,
+///
+/// - at the message, the lines made since the session started, one line
+///   each (`new_since`);
+/// - where the agent takes nothing as it starts (`starts`), what a start
+///   would give, at its first message or tool: the character, while
+///   nothing's been given, and the lines;
+/// - the lines chosen for the moment (`choose`);
+/// - at a tool, a "don't" whose trigger fires a long way on from when it
+///   was given, again (`again`).
+fn as_it_applies(
     m: &Moment,
     lines: &[Line],
     character: &str,
@@ -479,54 +615,333 @@ pub fn stage(
     } else {
         Vec::new()
     };
-    let start_lines = if m.when.whole() && !starts {
-        let start = Moment {
-            when: When::Start,
-            file: None,
-            ..*m
-        };
-        choose(&start, lines, &taken)
-    } else {
+    let start_lines = if starts {
         Vec::new()
+    } else {
+        choose(&Moment::new(When::Start, m.root), lines, &taken)
     };
-    // The character, once a session and again after a compaction: where
-    // the agent has no start, with the first moment that gives anything.
-    let character = match m.when {
-        When::Start | When::Compacted => character,
-        _ if !starts && past.given().is_empty() => character,
-        _ => "",
+    // The character, where the agent takes nothing as it starts: with the
+    // first moment that gives anything.
+    let character = if !starts && past.given().is_empty() {
+        character
+    } else {
+        ""
     };
     let mut kept: Vec<(i64, Way)> = Vec::new();
-    // The character, kept as line 0, so it's said once.
     if !character.trim().is_empty() {
-        kept.push((CHARACTER, Way::from(m.when)));
+        kept.push((CHARACTER, Way::Start));
     }
+    let way = if at_tool { Way::Tool } else { Way::Prompt };
     for (ls, way) in [
         (&new, Way::New),
         (&start_lines, Way::Start),
-        (&whole, Way::from(m.when)),
+        (&whole, way),
         (&again, Way::Again),
     ] {
         kept.extend(ls.iter().map(|l| (l.id, way)));
     }
-    let opening = if m.when.whole() {
-        say_start(character, &start_lines)
-    } else {
-        String::new()
-    };
-    let said = [
+    let opening = say_start(character, &start_lines, !start_lines.is_empty());
+    let text = [
         said(NEW_LEAD, "", new.iter().map(|l| short(l))),
         opening,
-        say(m.when, character, &whole),
+        said(LEAD, "", whole.iter().map(|l| whole_line(l))),
         said(AGAIN_LEAD, "", again.iter().map(|l| whole_line(l))),
-    ];
-    let text = said
-        .into_iter()
-        .filter(|t| !t.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n");
+    ]
+    .into_iter()
+    .filter(|t| !t.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n\n");
     (text, kept)
 }
+
+/// As a subagent starts: up to two lines matched to what it was asked,
+/// whole, then the rest one line each, while they fit in about
+/// `SUBAGENT_ROOM`; for one that only reads, none about writing.
+fn subagent(m: &Moment, lines: &[Line], past: &Past) -> (String, Vec<(i64, Way)>) {
+    let given = past.given();
+    let had = |l: &Line| given.iter().any(|g| g.line == l.id);
+    let fits_kind = |l: &&Line| !(m.reader && writes(l));
+    let fresh: Vec<&Line> = lines
+        .iter()
+        .filter(|l| live(l) && !had(l))
+        .filter(fits_kind)
+        .collect();
+    let mut whole = if m.text.is_some() {
+        matched(m, fresh.iter().copied())
+    } else {
+        Vec::new()
+    };
+    whole.truncate(MOST_AT_BRIEF);
+    let used: usize = whole.iter().map(|l| chars(&whole_line(l)) + 1).sum();
+    let rest: Vec<&Line> = fresh
+        .into_iter()
+        .filter(|l| !whole.iter().any(|w| w.id == l.id))
+        .collect();
+    let short_ones = fitting(
+        troubled(rest),
+        SUBAGENT_ROOM.saturating_sub(used),
+        SUBAGENT_LEAD,
+    );
+    let text = said(
+        SUBAGENT_LEAD,
+        "",
+        whole
+            .iter()
+            .map(|l| whole_line(l))
+            .chain(short_ones.iter().map(|l| short(l))),
+    );
+    let mut kept: Vec<(i64, Way)> = whole.iter().map(|l| (l.id, Way::Brief)).collect();
+    kept.extend(short_ones.iter().map(|l| (l.id, Way::Subagent)));
+    (text, kept)
+}
+
+/// At a plan or a question for the person: one line whose situations match
+/// it, never one it was refused with before in the session. A plan is
+/// refused only when it goes against the line: it doesn't already do what
+/// the line says.
+fn refusal(m: &Moment, lines: &[Line], past: &Past) -> (String, Vec<(i64, Way)>) {
+    let text = m.text.unwrap_or_default();
+    let fresh = lines
+        .iter()
+        .filter(|l| live(l) && !past.refused.contains(&l.id))
+        .filter(|l| m.when == When::Question || goes_against(l, text));
+    let Some(line) = matched(m, fresh).into_iter().next() else {
+        return (String::new(), Vec::new());
+    };
+    let lead = if m.when == When::Plan {
+        PLAN_LEAD
+    } else {
+        QUESTION_LEAD
+    };
+    let text = said(lead, "", std::iter::once(whole_line(line)));
+    (text, vec![(line.id, Way::Refused)])
+}
+
+/// Whether a plan goes against a line: it shares under half the words of
+/// what the line has the agent do.
+fn goes_against(l: &Line, plan: &str) -> bool {
+    let act = words(&l.parts.act);
+    let plan = words(plan);
+    let shared = act.iter().filter(|w| plan.contains(w)).count();
+    shared * 2 < act.len().max(1)
+}
+
+/// One line, whole, not given whole to the agent since its last
+/// compaction: of those `cue` takes, the one that best matches the moment's
+/// text, else the most troubled.
+fn one(
+    m: &Moment,
+    lines: &[Line],
+    past: &Past,
+    way: Way,
+    lead: &str,
+    cue: fn(&Line) -> bool,
+) -> (String, Vec<(i64, Way)>) {
+    let given = past.given();
+    let fresh: Vec<&Line> = lines
+        .iter()
+        .filter(|l| live(l) && cue(l))
+        .filter(|l| !given.iter().any(|g| g.line == l.id && g.whole))
+        .collect();
+    let best = match way {
+        // Between steps only what the agent's words match.
+        Way::Step => matched(m, fresh.into_iter()).into_iter().next(),
+        _ => matched(&Moment { found: None, ..*m }, fresh.iter().copied())
+            .into_iter()
+            .next()
+            .or_else(|| troubled(fresh).into_iter().next()),
+    };
+    let Some(line) = best else {
+        return (String::new(), Vec::new());
+    };
+    let text = said(lead, "", std::iter::once(whole_line(line)));
+    (text, vec![(line.id, way)])
+}
+
+/// As the agent is about to say it's done, once a turn, and only where the
+/// session log shows the turn changed something and left it unchecked
+/// (`Evidence::shows`): up to two lines of the "before you say it's done"
+/// kind, or that match what the log shows, whole, with what it shows.
+fn end(m: &Moment, lines: &[Line], past: &Past) -> (String, Vec<(i64, Way)>) {
+    let Some(e) = m.evidence.filter(|e| e.shows()) else {
+        return (String::new(), Vec::new());
+    };
+    if past.turn.held {
+        return (String::new(), Vec::new());
+    }
+    let mut found: Vec<(f64, &Line)> = lines
+        .iter()
+        .filter(|l| live(l))
+        .filter_map(|l| {
+            let fit = fits(l, UNCHECKED);
+            let cue = finish_cue(l);
+            // The "before you say it's done" kind first.
+            (cue || fit.is_some()).then(|| (fit.unwrap_or(0.0) + if cue { 10.0 } else { 0.0 }, l))
+        })
+        .collect();
+    found.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(y.id.cmp(&x.id)));
+    let chosen: Vec<&Line> = found
+        .into_iter()
+        .map(|(_, l)| l)
+        .take(MOST_AT_END)
+        .collect();
+    if chosen.is_empty() {
+        return (String::new(), Vec::new());
+    }
+    let text = said(
+        END_LEAD,
+        &e.said(m.root),
+        chosen.iter().map(|l| whole_line(l)),
+    );
+    let kept = chosen.iter().map(|l| (l.id, Way::End)).collect();
+    (text, kept)
+}
+
+/// What a line about checking work matches, as the agent is about to say
+/// it's done with changes unchecked.
+const UNCHECKED: &str = "You changed files and haven't run the tests or the build since: check the work before you say it's done";
+
+static FINISH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(
+        r"(?i)\b(done|finish\w*|complete\w*|wrap\w* (it |things )?up|hand\w* (it |the work )?back|report\w* back|ready to (ship|merge|hand))\b",
+    )
+});
+static STUCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(
+        r"(?i)\b(fail\w*|error\w*|stuck|again|broken|keeps?|doesn['’]?t (work|pass|build)|won['’]?t (work|run|pass|build|compile))\b",
+    )
+});
+static WRITES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(
+        r"(?i)\b(edit\w*|writ\w*|chang\w*|add\w*|commit\w*|fix\w*|delet\w*|remov\w*|renam\w*|refactor\w*|install\w*|creat\w*|migrat\w*|format\w*|push\w*|patch\w*|implement\w*|depend\w*)\b",
+    )
+});
+
+/// Whether a line is of the "before you say it's done" kind, by its cue.
+fn finish_cue(l: &Line) -> bool {
+    FINISH.is_match(&l.parts.when)
+}
+
+/// Whether a line is about being stuck, by its cue.
+fn stuck_cue(l: &Line) -> bool {
+    STUCK.is_match(&l.parts.when)
+}
+
+/// Whether a line is about writing, changing or running: by its cue and
+/// its action. A subagent that only reads is given none of these.
+fn writes(l: &Line) -> bool {
+    WRITES.is_match(&l.parts.when) || WRITES.is_match(&l.parts.act)
+}
+
+// ---------------------------------------------------------------- evidence
+
+static CHECKS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(
+        r"(?i)\b(test\w*|spec|build|check|typecheck|lint|clippy|tsc|pytest|jest|vitest|rspec|mocha|phpunit|compile\w*|make|ctest|xcodebuild|gradle\w*|mvn|e2e)\b",
+    )
+});
+static CLAIM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(
+        r"(?i)\b(tests? (now )?(pass|passed|passes|passing|are green|all pass)|all (the )?tests pass|(it )?builds (cleanly|fine)|compiles (cleanly|fine)|everything (passes|works)|verified|all green)\b",
+    )
+});
+
+/// What the session log shows of a turn as the agent is about to say it's
+/// done (`evidence`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Evidence {
+    /// It changed files in the turn.
+    pub edited: bool,
+    /// The files it changed since it last ran the tests or a build, in the
+    /// order it first changed them.
+    pub changed: Vec<String>,
+    /// It ran the tests or a build in the turn.
+    pub checked: bool,
+    /// Its last message says the tests pass, or the build does, and no test
+    /// or build ran in the turn.
+    pub claim: bool,
+}
+
+impl Evidence {
+    /// Whether it's worth holding the turn's end for: the turn changed
+    /// something, and left it unchecked or said it was checked when it
+    /// wasn't.
+    pub fn shows(&self) -> bool {
+        self.edited && (!self.changed.is_empty() || self.claim)
+    }
+
+    /// What it shows, in a sentence, with the files from `root`.
+    pub fn said(&self, root: &str) -> String {
+        const MOST: usize = 5;
+        let files: Vec<&str> = self
+            .changed
+            .iter()
+            .take(MOST)
+            .map(|f| from_root(root, f))
+            .collect();
+        let mut files = files.join(", ");
+        if self.changed.len() > MOST {
+            files.push_str(&format!(" and {} more", self.changed.len() - MOST));
+        }
+        let shows = match (self.changed.is_empty(), self.checked, self.claim) {
+            (true, _, _) => {
+                "you said the tests pass, and no test or build ran this turn".to_string()
+            }
+            (false, true, _) => {
+                format!("you changed {files} after you last ran the tests or a build")
+            }
+            (false, false, false) => {
+                format!("you changed {files}, and haven't run the tests or a build this turn")
+            }
+            (false, false, true) => format!(
+                "you changed {files}, and haven't run the tests or a build this turn, though you said they pass"
+            ),
+        };
+        format!("What the session shows: {shows}.")
+    }
+}
+
+/// What the session log shows of a turn (`turn`, oldest first) as the agent
+/// is about to say it's done, with its last message: the files its tool
+/// calls changed, by each agent's own tools, and whether a command since
+/// ran the tests or a build.
+pub fn evidence(
+    agent: crate::agents::Agent,
+    turn: &[crate::session::Event],
+    last: Option<&str>,
+) -> Evidence {
+    use crate::flow::Verb;
+    use crate::session::{Ended, Kind};
+    let mut e = Evidence::default();
+    for ev in turn.iter().filter(|e| e.kind == Some(Kind::Tool)) {
+        let input: serde_json::Value = ev
+            .input
+            .as_deref()
+            .and_then(|i| serde_json::from_str(i).ok())
+            .unwrap_or_default();
+        let tool = ev.tool.as_deref().unwrap_or_default();
+        let ran = crate::hook::command_in(&input);
+        match agent.verb(tool) {
+            Some(Verb::Edit) if ev.ended != Some(Ended::Failed) => {
+                if let Some(file) = crate::hook::file_in(&input) {
+                    e.edited = true;
+                    if !e.changed.contains(&file) {
+                        e.changed.push(file);
+                    }
+                }
+            }
+            Some(Verb::Run) if ran.as_deref().is_some_and(|c| CHECKS.is_match(c)) => {
+                e.checked = true;
+                e.changed.clear();
+            }
+            _ => {}
+        }
+    }
+    e.claim = !e.checked && last.is_some_and(|t| CLAIM.is_match(t));
+    e
+}
+
+// ---------------------------------------------------------------- what's said
 
 /// How the character is kept among what a session was given: as line 0,
 /// which no line is.
@@ -540,6 +955,9 @@ fn chars(s: &str) -> usize {
 /// that they're said to the agent to follow.
 pub const START_LEAD: &str = "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.";
 
+/// What a session starts with after its lines: when to ask kelve.
+pub const ASKING: &str = "When you're choosing between ways to do something, aren't sure what they meant, find something beside the job, or are about to say it's done, ask kelve what they'd want (its ask_kelve tool).";
+
 /// How lines given whole at their moment are introduced.
 pub const LEAD: &str = "kelve: how the person you're working for wants this done. It's theirs, from what they taught you in kelve: do as it says here, unless what they've just asked says otherwise.";
 
@@ -549,22 +967,62 @@ pub const AGAIN_LEAD: &str = "kelve: this has come up again, so here it is again
 /// How the lines made since the session started are introduced.
 pub const NEW_LEAD: &str = "kelve: how the person you're working for wants you to work, taught since this session started. These are theirs: from now on, where one applies, do as it says, unless what they've just asked says otherwise.";
 
-/// What the stage says at a moment, of the lines chosen for it: nothing for
-/// none. As the session starts, the character's paragraph and each line's
-/// sentence; at the person's message or a tool, each line whole, with
-/// their reason, their words and the last time, where there's one.
-/// Secrets are stripped.
-pub fn say(when: When, character: &str, lines: &[&Line]) -> String {
-    match when {
-        When::Start | When::Compacted => say_start(character, lines),
-        When::Prompt | When::Tool => said(LEAD, "", lines.iter().map(|l| whole_line(l))),
+/// How a subagent's lines are introduced.
+pub const SUBAGENT_LEAD: &str = "kelve: how the person you're working for wants this work done. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless your brief says otherwise.";
+
+/// How a line a plan goes against is introduced, as the reason it was
+/// refused.
+pub const PLAN_LEAD: &str = "kelve: before this plan goes to them, it goes against how the person you're working for wants this done. It's theirs, from what they taught you in kelve: change the plan to follow it, then put it to them, unless what they've just asked says otherwise.";
+
+/// How a line that answers a question for the person is introduced, as the
+/// reason it was refused.
+pub const QUESTION_LEAD: &str = "kelve: the person you're working for has decided this already, in what they taught you in kelve. Go on as it says rather than asking them, unless what they've just asked says otherwise.";
+
+/// How a line about being stuck is introduced.
+pub const STUCK_LEAD: &str = "kelve: that's the same command failing again. Here's how the person you're working for wants this handled. It's theirs, from what they taught you in kelve: do as it says, unless what they've just asked says otherwise.";
+
+/// How a line matched to the agent's own latest words is introduced.
+pub const STEP_LEAD: &str = "kelve: from what you just said, this applies now. It's theirs, from what they taught you in kelve: do as it says, unless what they've just asked says otherwise.";
+
+/// How the lines given as the agent is about to say it's done are
+/// introduced, before what the session shows.
+pub const END_LEAD: &str = "kelve: before you say it's done. These are theirs, from what they taught you in kelve: do as they say first, unless what they've just asked says otherwise.";
+
+/// What the stage says at the start of a session or after a compaction, of
+/// the lines chosen for it: the lead, the character, each line's sentence,
+/// and, where the persona has lines, when to ask kelve. Nothing for no
+/// lines and no character.
+fn say_start(character: &str, lines: &[&Line], asking: bool) -> String {
+    let text = said(START_LEAD, character, lines.iter().map(|l| short(l)));
+    if text.is_empty() || !asking {
+        return text;
     }
+    format!("{text}\n\n{ASKING}")
 }
 
-/// What a session starts with: the lead, the character and the lines.
-fn say_start(character: &str, lines: &[&Line]) -> String {
-    said(START_LEAD, character, lines.iter().map(|l| short(l)))
+/// What kelve's MCP tool answers when the agent asks what the person would
+/// want: up to three lines whole whose situations match what it says it
+/// faces, or that there are none.
+pub fn answer(facing: &str, lines: &[Line], found: Option<&[i64]>) -> (String, Vec<i64>) {
+    let m = Moment {
+        text: Some(facing),
+        found,
+        ..Moment::new(When::Prompt, "")
+    };
+    let mut chosen = matched(&m, lines.iter().filter(|l| live(l)));
+    chosen.truncate(MOST_AT_PROMPT);
+    if chosen.is_empty() {
+        return (NONE.to_string(), Vec::new());
+    }
+    let text = said(ANSWER_LEAD, "", chosen.iter().map(|l| whole_line(l)));
+    (text, chosen.iter().map(|l| l.id).collect())
 }
+
+/// What `answer` says with lines.
+pub const ANSWER_LEAD: &str = "These are theirs, from what they taught you in kelve: do as they say here, unless what they've just asked says otherwise.";
+
+/// What `answer` says when no line applies.
+pub const NONE: &str = "They haven't taught kelve anything about this. Go on as you judge best.";
 
 /// Lines under their lead, with a paragraph between, secrets stripped:
 /// nothing for no lines and no paragraph.
@@ -626,25 +1084,35 @@ pub fn words(text: &str) -> Vec<String> {
 
 /// A word without its ending, kept to three letters at least.
 fn stem(word: &str) -> String {
+    let base = suffixed(word);
+    // A silent e goes too, so "write" and "writing" share theirs.
+    match base.strip_suffix('e') {
+        Some(rest) if rest.len() >= 3 && !rest.ends_with('e') => rest.to_string(),
+        _ => base.to_string(),
+    }
+}
+
+/// A word without its plural or verb ending.
+fn suffixed(word: &str) -> std::borrow::Cow<'_, str> {
     let n = word.len();
     if word.ends_with("ies") && n >= 6 {
-        return format!("{}y", &word[..n - 3]);
+        return format!("{}y", &word[..n - 3]).into();
     }
     for end in ["ing", "ed"] {
         if word.ends_with(end) && n >= end.len() + 3 {
-            return word[..n - end.len()].to_string();
+            return word[..n - end.len()].into();
         }
     }
     if ["sses", "xes", "ches", "shes", "zes"]
         .iter()
         .any(|e| word.ends_with(e))
     {
-        return word[..n - 2].to_string();
+        return word[..n - 2].into();
     }
     if word.ends_with('s') && !word.ends_with("ss") && n >= 4 {
-        return word[..n - 1].to_string();
+        return word[..n - 1].into();
     }
-    word.to_string()
+    word.into()
 }
 
 /// How well a line matches what was asked, when it clears the floor: at
@@ -716,6 +1184,7 @@ fn glob_name(p: &[u8], n: &[u8]) -> bool {
 }
 
 #[cfg(test)]
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
@@ -761,6 +1230,14 @@ mod tests {
         Moment::new(when, root)
     }
 
+    /// What's said of these lines at a moment, where nothing else is.
+    fn say(when: When, character: &str, lines: &[&Line]) -> String {
+        match when {
+            When::Start | When::Compacted => say_start(character, lines, !lines.is_empty()),
+            _ => said(LEAD, "", lines.iter().map(|l| whole_line(l))),
+        }
+    }
+
     #[test]
     fn triggers_find_a_line_at_a_tool() {
         let lines = [cargo_add()];
@@ -803,7 +1280,7 @@ mod tests {
     fn what_was_asked_has_a_floor_below_which_nothing_is_sent() {
         let lines = [cargo_add()];
         let asked = |text| Moment {
-            asked: Some(text),
+            text: Some(text),
             ..at(When::Prompt, "/w/ledger")
         };
         for yes in [
@@ -828,13 +1305,13 @@ mod tests {
         let mut lines: Vec<Line> = (1..=5)
             .map(|id| {
                 let mut l = line(id, "you write a database migration for the project");
-                l.situations = vec!["Writing a database migration".into()];
+                l.situations = vec!["Writing a migration".into()];
                 l.triggers.files = vec!["migrations/*.sql".into()];
                 l
             })
             .collect();
         let asked = Moment {
-            asked: Some("Write a migration for the database"),
+            text: Some("Write a migration for the database"),
             ..at(When::Prompt, "/w")
         };
         let ids: Vec<i64> = choose(&asked, &lines, &[]).iter().map(|l| l.id).collect();
@@ -853,7 +1330,7 @@ mod tests {
     fn once_a_session_and_again_after_compaction() {
         let lines = [cargo_add()];
         let asked = Moment {
-            asked: Some("Add a dependency on walkdir to the crate"),
+            text: Some("Add a dependency on walkdir to the crate"),
             ..at(When::Prompt, "/w/ledger")
         };
         let tool = Moment {
@@ -900,7 +1377,9 @@ mod tests {
         let chosen = choose(&at(When::Start, "/w"), &lines, &[]);
         assert!(chosen.len() > 3 && chosen.len() < 40, "{}", chosen.len());
         let said = say(When::Start, "", &chosen);
-        assert!(chars(&said) <= START_ROOM + 2, "{}", chars(&said));
+        let lines_said = said.trim_end_matches(ASKING).trim_end();
+        assert!(chars(lines_said) <= START_ROOM + 2, "{}", chars(lines_said));
+        assert!(said.ends_with(ASKING), "{said}");
         assert!(said.starts_with(START_LEAD), "{said}");
         assert_eq!(
             said.lines().filter(|l| l.starts_with("- When ")).count(),
@@ -916,7 +1395,7 @@ mod tests {
         assert_eq!(
             start,
             format!(
-                "{START_LEAD}\n\nYou're Dot. How you talk: dry.\n\n- When you add a dependency to a Rust crate, run `cargo add` for it, rather than editing Cargo.toml by hand."
+                "{START_LEAD}\n\nYou're Dot. How you talk: dry.\n\n- When you add a dependency to a Rust crate, run `cargo add` for it, rather than editing Cargo.toml by hand.\n\n{ASKING}"
             )
         );
         let prompt = say(When::Prompt, "You're Dot.", &[&l]);
@@ -959,7 +1438,7 @@ mod tests {
         assert_eq!(said, format!("{START_LEAD}\n\nYou're Dot."));
         // Where the agent has no start: with the first moment, then not again.
         let asked = Moment {
-            asked: Some("Why is the README short?"),
+            text: Some("Why is the README short?"),
             ..at(When::Prompt, "/w")
         };
         let mut past = Past::default();
@@ -975,7 +1454,7 @@ mod tests {
         let other = line(2, "you commit work to git in this repository");
         let lines = [cargo_add(), other.clone()];
         let asked = Moment {
-            asked: Some("Add a dependency on walkdir to the crate"),
+            text: Some("Add a dependency on walkdir to the crate"),
             ..at(When::Prompt, "/w/ledger")
         };
         let (said, kept) = stage(&asked, &lines, "", &Past::default(), true);
@@ -1001,7 +1480,7 @@ mod tests {
         };
         past.keep(&[(1, Way::Start)], None);
         let asked = Moment {
-            asked: Some("Fix the parser"),
+            text: Some("Fix the parser"),
             ..at(When::Prompt, "/w")
         };
         let (said, kept) = stage(&asked, &lines, "", &past, true);
@@ -1079,7 +1558,7 @@ mod tests {
             ..at(When::Tool, "/w/ledger")
         };
         let asked = Moment {
-            asked: Some("Write thing 42 in the library"),
+            text: Some("Write thing 42 in the library"),
             ..at(When::Prompt, "/w/ledger")
         };
         let timed = |f: &dyn Fn()| {
@@ -1117,11 +1596,379 @@ mod tests {
         assert!(!glob("", "x"));
     }
 
+    fn parts(when: &str, act: &str) -> Line {
+        Line::new(&Parts {
+            when: when.into(),
+            act: act.into(),
+            rather: "the usual way".into(),
+            ..Parts::default()
+        })
+    }
+
+    fn with(mut l: Line, id: i64, situations: &[&str]) -> Line {
+        l.id = id;
+        l.situations = situations.iter().map(|s| s.to_string()).collect();
+        l
+    }
+
     #[test]
-    fn moments_parse() {
-        assert_eq!(When::of("read", true), None);
-        assert_eq!(When::of("read", false), Some(When::Tool));
-        assert_eq!(When::of("before", true), Some(When::Tool));
-        assert_eq!(When::of("end", false), None);
+    fn the_most_troubled_lines_start_a_session_first() {
+        let calm = with(parts("you open a file", "read it whole"), 2, &[]);
+        let mut said_twice = with(parts("you name a test", "say what it checks"), 1, &[]);
+        said_twice.said = vec!["one".into(), "two".into()];
+        let mut real = with(parts("you change a schema", "write a migration"), 3, &[]);
+        real.origin = crate::line::Origin::Session {
+            session: "s".into(),
+            seq: 4,
+        };
+        let lines = [calm, said_twice, real];
+        let ids: Vec<i64> = choose(&at(When::Start, "/w"), &lines, &[])
+            .iter()
+            .map(|l| l.id)
+            .collect();
+        assert_eq!(ids, [3, 1, 2]);
+    }
+
+    #[test]
+    fn a_subagent_gets_lines_matched_to_its_brief_whole_and_a_reader_none_about_writing() {
+        let read = with(
+            parts(
+                "you search a codebase for where a thing is defined",
+                "start from its tests",
+            ),
+            1,
+            &["Searching for where something is defined"],
+        );
+        let write = with(
+            parts("you edit a file you haven't read", "read it first"),
+            2,
+            &["Editing a file"],
+        );
+        let routes = with(
+            parts("you look for the routes of a web app", "list them by file"),
+            3,
+            &["Finding the routes of a web app"],
+        );
+        let lines = [read, write, routes];
+        let sub = |reader, text| Moment {
+            reader,
+            text,
+            ..at(When::Subagent, "/w")
+        };
+        let (said, kept) = stage(
+            &sub(false, Some("Find the routes of the web app")),
+            &lines,
+            "You're Dot.",
+            &Past::default(),
+            true,
+        );
+        assert!(said.starts_with(SUBAGENT_LEAD), "{said}");
+        assert!(!said.contains("You're Dot"), "no character for a subagent");
+        assert_eq!(
+            kept,
+            [(3, Way::Brief), (2, Way::Subagent), (1, Way::Subagent)]
+        );
+        assert!(chars(&said) <= SUBAGENT_ROOM + 2, "{}", chars(&said));
+        let (said, kept) = stage(&sub(true, None), &lines, "", &Past::default(), true);
+        assert_eq!(kept, [(3, Way::Subagent), (1, Way::Subagent)], "{said}");
+        // Its own given: once each, again after it compacts.
+        let mut past = Past::default();
+        past.keep(&kept, None);
+        assert_eq!(stage(&sub(true, None), &lines, "", &past, true).0, "");
+        past.compacted();
+        assert!(
+            !stage(&sub(true, None), &lines, "", &past, true)
+                .0
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_plan_against_a_line_and_a_question_a_line_answers_are_refused_once_each() {
+        let tests = with(
+            parts(
+                "you plan a change to the billing code",
+                "write its test before the code",
+            ),
+            1,
+            &["Planning a change to the billing code"],
+        );
+        let lines = [tests];
+        let plan = |text| Moment {
+            text: Some(text),
+            ..at(When::Plan, "/w")
+        };
+        let against = "Plan for a change to the billing code: 1. change the fee 2. done";
+        let (said, kept) = stage(&plan(against), &lines, "", &Past::default(), true);
+        assert!(said.starts_with(PLAN_LEAD), "{said}");
+        assert_eq!(kept, [(1, Way::Refused)]);
+        let follows =
+            "Plan for a change to the billing code: write its test before the code, then the code";
+        assert_eq!(
+            stage(&plan(follows), &lines, "", &Past::default(), true).0,
+            ""
+        );
+        let mut past = Past::default();
+        past.keep(&kept, None);
+        assert_eq!(stage(&plan(against), &lines, "", &past, true).0, "", "once");
+        let question = Moment {
+            text: Some("Should I change the billing code now, or plan it first?"),
+            ..at(When::Question, "/w")
+        };
+        let (said, kept) = stage(&question, &lines, "", &Past::default(), true);
+        assert!(said.starts_with(QUESTION_LEAD), "{said}");
+        assert_eq!(kept, [(1, Way::Refused)]);
+        assert_eq!(stage(&question, &lines, "", &past, true).0, "");
+    }
+
+    #[test]
+    fn stuck_gives_one_line_about_being_stuck_and_only_such() {
+        let stuck = with(
+            parts(
+                "a command fails again with the same error",
+                "read the error whole first",
+            ),
+            1,
+            &["A test keeps failing"],
+        );
+        let other = with(parts("you name a branch", "say what it's for"), 2, &[]);
+        let failed = Moment {
+            text: Some("error[E0308]: mismatched types"),
+            command: Some("cargo test"),
+            ..at(When::Stuck, "/w")
+        };
+        let (said, kept) = stage(
+            &failed,
+            &[stuck.clone(), other.clone()],
+            "",
+            &Past::default(),
+            true,
+        );
+        assert!(said.starts_with(STUCK_LEAD), "{said}");
+        assert_eq!(kept, [(1, Way::Stuck)]);
+        assert_eq!(stage(&failed, &[other], "", &Past::default(), true).0, "");
+    }
+
+    #[test]
+    fn between_steps_one_line_a_step_matched_to_its_words_within_one_step_in_ten() {
+        let lines = [
+            with(
+                parts("you assume what an invoice field means", "ask them"),
+                1,
+                &["Guessing the meaning of an invoice field"],
+            ),
+            with(
+                parts("you pick a name for a customer table", "ask them"),
+                2,
+                &["Naming a customer table"],
+            ),
+            with(
+                parts("you delete a ledger entry", "ask them"),
+                3,
+                &["Deleting a ledger entry"],
+            ),
+        ];
+        let step = |text| Moment {
+            text: Some(text),
+            ..at(When::Step, "/w")
+        };
+        let mut past = Past::default();
+        past.turn.calls = 1;
+        let (said, kept) = stage(
+            &step("I'll assume the invoice field means the due date"),
+            &lines,
+            "",
+            &past,
+            true,
+        );
+        assert!(said.starts_with(STEP_LEAD), "{said}");
+        assert_eq!(kept, [(1, Way::Step)]);
+        past.keep(&kept, None);
+        past.turn.calls = 9;
+        assert_eq!(
+            stage(
+                &step("I'll name the customer table payers"),
+                &lines,
+                "",
+                &past,
+                true
+            )
+            .0,
+            "",
+            "past one step in ten"
+        );
+        past.turn.calls = 11;
+        let (_, kept) = stage(
+            &step("I'll name the customer table payers"),
+            &lines,
+            "",
+            &past,
+            true,
+        );
+        assert_eq!(kept, [(2, Way::Step)]);
+        // Nothing the words don't match, and never a line twice.
+        past.keep(&kept, None);
+        past.turn.calls = 40;
+        assert_eq!(
+            stage(&step("Reading the README"), &lines, "", &past, true).0,
+            ""
+        );
+        assert_eq!(
+            stage(
+                &step("I'll assume the invoice field means the due date"),
+                &lines,
+                "",
+                &past,
+                true
+            )
+            .0,
+            ""
+        );
+    }
+
+    fn tool(
+        tool: &str,
+        input: serde_json::Value,
+        ended: crate::session::Ended,
+    ) -> crate::session::Event {
+        crate::session::Event {
+            kind: Some(crate::session::Kind::Tool),
+            tool: Some(tool.into()),
+            input: Some(input.to_string()),
+            ended: Some(ended),
+            ..crate::session::Event::default()
+        }
+    }
+
+    #[test]
+    fn the_log_shows_what_was_changed_since_the_last_test_or_build() {
+        use crate::agents::Agent;
+        use crate::session::Ended::{Failed, Ok};
+        use serde_json::json;
+        let edit = |f: &str| tool("Edit", json!({ "file_path": f }), Ok);
+        let run = |c: &str, ended| tool("Bash", json!({ "command": c }), ended);
+        let read = tool("Read", json!({ "file_path": "/w/a.rs" }), Ok);
+        let e = evidence(Agent::Claude, &[read], Some("Done."));
+        assert!(!e.edited && !e.shows(), "nothing changed");
+        let e = evidence(
+            Agent::Claude,
+            &[
+                edit("/w/a.rs"),
+                run("cargo test 2>&1 | tail", Failed),
+                edit("/w/b.rs"),
+                edit("/w/b.rs"),
+            ],
+            None,
+        );
+        assert_eq!(e.changed, ["/w/b.rs"]);
+        assert!(e.checked && e.shows());
+        assert_eq!(
+            e.said("/w"),
+            "What the session shows: you changed b.rs after you last ran the tests or a build."
+        );
+        let e = evidence(
+            Agent::Claude,
+            &[edit("/w/a.rs"), run("cargo test", Ok)],
+            Some("Done."),
+        );
+        assert!(!e.shows(), "checked since");
+        let e = evidence(
+            Agent::Claude,
+            &[edit("/w/a.rs"), run("ls", Ok)],
+            Some("All the tests pass."),
+        );
+        assert!(e.claim && e.shows());
+        assert!(
+            e.said("/w").ends_with("though you said they pass."),
+            "{}",
+            e.said("/w")
+        );
+        let codex = evidence(
+            Agent::Codex,
+            &[tool(
+                "apply_patch",
+                json!({ "command": "*** Begin Patch\n*** Update File: src/c.rs\n@@\n-a\n+b\n*** End Patch" }),
+                Ok,
+            )],
+            None,
+        );
+        assert_eq!(codex.changed, ["src/c.rs"]);
+    }
+
+    #[test]
+    fn about_to_finish_the_end_is_held_once_a_turn_with_what_the_log_shows() {
+        let done = with(
+            parts(
+                "you're about to say the work is done",
+                "say which checks you ran",
+            ),
+            1,
+            &[],
+        );
+        let tests = with(
+            parts(
+                "you change code that has tests",
+                "run the tests before you say it's done",
+            ),
+            2,
+            &["You changed files and haven't run the tests"],
+        );
+        let other = with(parts("you name a branch", "say what it's for"), 3, &[]);
+        let lines = [done, tests, other];
+        let unchecked = Evidence {
+            edited: true,
+            changed: vec!["/w/src/a.rs".into()],
+            ..Evidence::default()
+        };
+        let end = |e| Moment {
+            evidence: Some(e),
+            ..at(When::End, "/w")
+        };
+        let (said, kept) = stage(&end(&unchecked), &lines, "", &Past::default(), true);
+        assert!(said.starts_with(END_LEAD), "{said}");
+        assert!(
+            said.contains("What the session shows: you changed src/a.rs, and haven't run the tests or a build this turn."),
+            "{said}"
+        );
+        assert_eq!(kept, [(1, Way::End), (2, Way::End)]);
+        let mut past = Past::default();
+        past.keep(&kept, None);
+        assert_eq!(
+            stage(&end(&unchecked), &lines, "", &past, true).0,
+            "",
+            "once a turn"
+        );
+        let checked = Evidence {
+            edited: true,
+            checked: true,
+            ..Evidence::default()
+        };
+        assert_eq!(
+            stage(&end(&checked), &lines, "", &Past::default(), true).0,
+            ""
+        );
+        assert_eq!(
+            stage(&end(&unchecked), &lines[2..], "", &Past::default(), true).0,
+            "",
+            "no line of that kind"
+        );
+    }
+
+    #[test]
+    fn asked_kelve_answers_up_to_three_lines_or_that_there_are_none() {
+        let lines: Vec<Line> = (1..=5)
+            .map(|id| {
+                with(
+                    parts("you write a database migration", "make it reversible"),
+                    id,
+                    &["Writing a database migration"],
+                )
+            })
+            .collect();
+        let (said, ids) = answer("I'm writing a migration for the database", &lines, None);
+        assert!(said.starts_with(ANSWER_LEAD), "{said}");
+        assert_eq!(ids, [5, 4, 3]);
+        let (said, ids) = answer("Naming a branch", &lines, None);
+        assert_eq!((said.as_str(), ids.len()), (NONE, 0));
     }
 }
