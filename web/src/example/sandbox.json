@@ -2242,7 +2242,7 @@
               "inferred": false,
               "text": "read receipt.rs",
               "out": [
-                "A receipt's first line: the shop, then the date.",
+                "A receipt’s first line: the shop, then the date.",
                 "The date is written month first: 3 April shows as 04/03/2026."
               ],
               "file": "receipt.rs",
@@ -2290,7 +2290,7 @@
               "inferred": false,
               "text": "read receipt.rs",
               "out": [
-                "A receipt's first line: the shop, then the date.",
+                "A receipt’s first line: the shop, then the date.",
                 "The date is written month first: 3 April shows as 04/03/2026."
               ],
               "file": "receipt.rs",
@@ -2361,7 +2361,7 @@
               "inferred": false,
               "text": "read receipt.rs",
               "out": [
-                "A receipt's first line: the shop, then the date.",
+                "A receipt’s first line: the shop, then the date.",
                 "The date is written month first: 3 April shows as 04/03/2026."
               ],
               "file": "receipt.rs",
@@ -2476,7 +2476,7 @@
               "inferred": false,
               "text": "read receipt.rs",
               "out": [
-                "A receipt's first line: the shop, then the date.",
+                "A receipt’s first line: the shop, then the date.",
                 "The date is written month first: 3 April shows as 04/03/2026."
               ],
               "file": "receipt.rs",
@@ -2633,7 +2633,7 @@
               "inferred": false,
               "text": "read receipt.rs",
               "out": [
-                "A receipt's first line: the shop, then the date.",
+                "A receipt’s first line: the shop, then the date.",
                 "The date is written month first: 3 April shows as 04/03/2026."
               ],
               "file": "receipt.rs",
@@ -2790,7 +2790,7 @@
               "inferred": false,
               "text": "read receipt.rs",
               "out": [
-                "A receipt's first line: the shop, then the date.",
+                "A receipt’s first line: the shop, then the date.",
                 "The date is written month first: 3 April shows as 04/03/2026."
               ],
               "file": "receipt.rs",
