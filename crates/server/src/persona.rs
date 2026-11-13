@@ -88,7 +88,7 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
 
 /// Which of the stage's moments the hook's is, if it says anything there,
 /// with the session log read where it decides: a command that failed
-/// twice.
+/// twice; else a test run that failed.
 async fn when(
     conn: &mut Conn,
     agent: Agent,
@@ -104,6 +104,7 @@ async fn when(
         "before" => When::Tool,
         "read" | "edit" | "ran" if !agent.speaks_at(At::BeforeTool) => When::Tool,
         "failed" if failed_twice(conn, session, by, m.command.as_deref()).await? => When::Stuck,
+        "failed" if m.command.as_deref().is_some_and(persona::runs_tests) => When::Red,
         "next" => When::Step,
         "plan" => When::Plan,
         "question" => When::Question,

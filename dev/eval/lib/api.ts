@@ -14,9 +14,9 @@ import { fail, hash } from './cli'
 import { records, type Rec } from './sessions'
 import type { Usage } from './spend'
 
-/** The key, from ANTHROPIC_API_KEY: never a sign-in token. */
+/** The key, from ANTHROPIC_API_KEY: never a sign-in token. Through the meter (EVAL_API_URL), the meter puts it on, and none is needed here. */
 export function apiKey(): string {
-  const key = process.env.ANTHROPIC_API_KEY ?? ''
+  const key = process.env.ANTHROPIC_API_KEY ?? (process.env.EVAL_API_URL ? 'meter' : '')
   if (!key) fail('This needs an API key in ANTHROPIC_API_KEY. It never uses Claude Code’s own sign-in.')
   if (key.startsWith('sk-ant-oat')) fail('ANTHROPIC_API_KEY holds a sign-in token, not an API key. Use an API key from the Console.')
   return key

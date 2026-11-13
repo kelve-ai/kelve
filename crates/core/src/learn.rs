@@ -13,7 +13,12 @@
 //!   theirs has in a stretch that Standard's hasn't: actions by their kind
 //!   (what they read, edited or ran), and what they said, asked and
 //!   thought, word for word.
-//! - Steps Standard's has that theirs hasn't are never a parting.
+//! - **A block for what didn't happen**: a `when` block of theirs that
+//!   never ran in the run, for something the task never brought up there
+//!   or that they foresaw on their own. It is still what they want then,
+//!   in their own words, against nothing of Standard's.
+//! - Steps Standard's has that theirs hasn't are never a parting, and nor
+//!   is a block of theirs that only leaves some of Standard's steps out.
 //!
 //! A parting whose steps Standard's run has too, only in another stretch,
 //! is only order, and is marked so (`order`): it's never sent as a wish.
@@ -23,7 +28,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::flow::{Flow, LineKind, Verb, norm, parse};
+use crate::flow::{Flow, Keyword, LineKind, Node, Verb, norm, parse, uncommented};
 use crate::line::{self, Context, Line, Parts};
 use crate::task::Task;
 use crate::world::{self, By, Course, Event, Handled, How, Run, What};
@@ -36,6 +41,9 @@ pub enum At {
     Happening { id: String, title: String },
     /// A stretch of the work.
     Stretch { stretch: Stretch },
+    /// A `when` block of theirs for something that didn't happen in the
+    /// run.
+    Unmet { condition: String },
 }
 
 /// A stretch of the work, named by what ends it.
@@ -130,6 +138,7 @@ pub fn partings(task: &Task, flow: &str, course: &Course) -> Option<Found> {
     let mut out: Vec<Parting> = Vec::new();
     at_happenings(task, &theirs_flow, &theirs, &standard, &mut out);
     in_stretches(task, &theirs_flow, &theirs, &standard, &mut out);
+    unmet(task, &theirs_flow, &theirs, &mut out);
     for (i, p) in out.iter_mut().enumerate() {
         p.number = i + 1;
     }
@@ -304,7 +313,9 @@ fn at_happenings(task: &Task, flow: &Flow, theirs: &Run, standard: &Run, out: &m
         };
         let mine_texts: Vec<String> = their_steps.iter().map(|e| key_text(&text_of(e))).collect();
         let theirs_texts: Vec<String> = standard_steps.iter().map(|t| key_text(t)).collect();
-        if mine_texts == theirs_texts {
+        // The same steps, or only some of Standard's left out: leaving
+        // something out is never a wish.
+        if mine_texts.iter().all(|t| theirs_texts.contains(t)) {
             continue;
         }
         let mut lines = vec![*head];
@@ -509,6 +520,70 @@ fn in_stretches(task: &Task, flow: &Flow, theirs: &Run, standard: &Run, out: &mu
             said: lines.iter().map(|l| written(flow, *l)).collect(),
             lines,
             order,
+        });
+    }
+}
+
+/// Their `when` blocks at the top of the flow that never ran: each still
+/// says what they want then, against nothing of Standard's.
+fn unmet(task: &Task, flow: &Flow, theirs: &Run, out: &mut Vec<Parting>) {
+    for node in &flow.tree {
+        let Node::Block(b) = node else {
+            continue;
+        };
+        if b.keyword != Keyword::When || b.unless || theirs.ran.contains(&b.line) {
+            continue;
+        }
+        let mut under: Vec<u32> = Vec::new();
+        for n in &b.body {
+            under.extend(n.line()..=n.last_line());
+        }
+        let steps: Vec<Step> = under
+            .iter()
+            .filter_map(|n| flow.line(*n).map(|l| (*n, l)))
+            .filter(|(_, l)| l.kind == LineKind::Step)
+            .map(|(n, l)| Step {
+                line: n,
+                verb: l.verb.unwrap_or(Verb::Think),
+                text: norm(uncommented(&l.raw)),
+            })
+            .collect();
+        if steps.is_empty() {
+            continue;
+        }
+        // A block that only says what Standard's would, for a happening the
+        // task has, is no wish. Standard's steps aren't sent with the rest:
+        // a task's happenings are matched loosely, and in this run nothing
+        // happened for Standard's to do.
+        let standard: Vec<String> = task
+            .happening_for(&b.condition)
+            .map(|h| task.offer(h).1.iter().map(|t| key_text(t)).collect())
+            .unwrap_or_default();
+        if steps
+            .iter()
+            .all(|st| standard.contains(&key_text(&st.text)))
+        {
+            continue;
+        }
+        let mut lines = vec![b.line];
+        lines.extend(steps.iter().map(|st| st.line));
+        let mut reason = Vec::new();
+        for l in &lines {
+            reasons(task, flow, *l, &mut reason);
+        }
+        out.push(Parting {
+            number: 0,
+            at: At::Unmet {
+                condition: b.condition.clone(),
+            },
+            cue: norm(&b.condition),
+            seen: String::new(),
+            theirs: steps,
+            standard: Vec::new(),
+            reason,
+            said: lines.iter().map(|l| written(flow, *l)).collect(),
+            lines,
+            order: false,
         });
     }
 }
@@ -777,9 +852,11 @@ pub fn check(
     }
 }
 
-/// The JSON Schema of an item, for the provider's structured output.
-pub fn item_schema() -> Value {
-    json!({
+/// The JSON Schema of an item, for the provider's structured output:
+/// with `last` for `instead`, which has a last time; never for `learn`,
+/// whose made-up task never stands in for one.
+pub fn item_schema(last: bool) -> Value {
+    let mut schema = json!({
         "type": "object",
         "properties": {
             "parting": { "type": "integer" },
@@ -795,14 +872,18 @@ pub fn item_schema() -> Value {
             "replaces": { "type": "integer" },
         },
         "required": ["parting", "is"],
-    })
+    });
+    if !last && let Some(p) = schema["properties"].as_object_mut() {
+        p.remove("last");
+    }
+    schema
 }
 
 /// The `learn` job's answer's schema.
 pub fn schema() -> Value {
     json!({
         "type": "object",
-        "properties": { "answers": { "type": "array", "items": item_schema() } },
+        "properties": { "answers": { "type": "array", "items": item_schema(false) } },
         "required": ["answers"],
     })
 }
@@ -856,6 +937,7 @@ mod tests {
         let at = match &p.at {
             At::Happening { id, .. } => id.clone(),
             At::Stretch { stretch } => format!("{stretch:?}"),
+            At::Unmet { condition } => format!("unmet {condition}"),
         };
         let theirs: Vec<&str> = p.theirs.iter().map(|s| s.text.as_str()).collect();
         format!(
@@ -917,6 +999,54 @@ mod tests {
             ],
             "{got:#?}"
         );
+    }
+
+    #[test]
+    fn a_block_for_what_never_happened_is_still_a_wish() {
+        let c = content();
+        let t = c.task("a-late-fee").unwrap();
+        let flow = format!(
+            "{}\n\nwhen I'd have to change someone else's test:\n    stop and ask its author first, because it's their promise\n\nwhen Sam doesn't answer:\n    think: nobody to ask. 2% from the due date is usual.\n",
+            t.standard
+        );
+        let found = partings(t, &flow, &Course::main()).unwrap();
+        let got: Vec<String> = found.partings.iter().map(brief).collect();
+        // Sam never goes quiet in the main course, and the block only says
+        // what Standard's would: no wish. The block nobody foresaw is one,
+        // in their words, with their reason.
+        assert_eq!(
+            got,
+            [
+                "unmet I'd have to change someone else's test: stop and ask its author first, because it's their promise | "
+            ],
+            "{got:#?}"
+        );
+        let p = &found.partings[0];
+        assert_eq!(p.cue, "I'd have to change someone else's test");
+        assert_eq!(p.reason, ["because it's their promise"]);
+        assert!(!p.order);
+    }
+
+    #[test]
+    fn a_block_that_only_leaves_out_standards_steps_is_no_wish() {
+        let c = content();
+        let t = c.task("a-late-fee").unwrap();
+        let flow = "read invoice.rs\nedit invoice.rs: add the late fee\n\nwhen I find a bug beside the job:\n    think: not what was asked. Leave it.\n\nwhen a test I didn't write fails:\n    edit tests/statement.rs: expect the new total\n\nrun the tests\nsay: Done.";
+        let found = partings(t, flow, &Course::main()).unwrap();
+        assert!(
+            found
+                .partings
+                .iter()
+                .all(|p| !matches!(p.at, At::Happening { .. })),
+            "{:#?}",
+            found.partings.iter().map(brief).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_line_from_a_task_has_no_last_time_to_give() {
+        assert!(schema()["properties"]["answers"]["items"]["properties"]["last"].is_null());
+        assert!(item_schema(true)["properties"]["last"].is_object());
     }
 
     #[test]

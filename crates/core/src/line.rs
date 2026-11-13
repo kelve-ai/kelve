@@ -246,8 +246,9 @@ impl Line {
 pub enum Form {
     /// As a session starts: the sentence, no reason.
     Start,
-    /// At its moment: the sentence, their reason, their words when short
-    /// and they add something, and the last time when there is one.
+    /// At its moment: the sentence, their reason, their words when short,
+    /// from real work and they add something, and the last time when there
+    /// is one.
     Moment,
     /// In the quarters: the trait. Opened, the page shows the sentence,
     /// where it came from, their words and the date.
@@ -281,7 +282,14 @@ pub fn render(line: &Line, form: Form) -> String {
                 .filter(|s| !s.is_empty())
                 .collect::<Vec<_>>()
                 .join(" / ");
-            if !words.is_empty() && words.chars().count() <= MOST_SAID && adds(&words, line) {
+            // Words from a made-up task are its scene: its files, its people,
+            // its subject. Only words from real work go with a line.
+            let scene = matches!(line.origin, Origin::Task { .. });
+            if !scene
+                && !words.is_empty()
+                && words.chars().count() <= MOST_SAID
+                && adds(&words, line)
+            {
                 out.push_str(&format!(
                     " Their words: \"{}\".",
                     words.trim_end_matches('.')
@@ -347,6 +355,10 @@ static MOOD: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)\b(unsure|not sure|uncertain|in doubt|doubtful|confused|it makes sense|appropriate|it matters|matters most|care matters|necessary|needed|relevant|important|in general|generally|whenever possible|possible)\b",
     )
 });
+/// A line about the agent rather than to it: "When it reports…", "a test
+/// it didn't write".
+static ABOUT_IT: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)^(it|the agent)\b|\b(it|the agent) (didn['’]?t|did not) write\b"));
 /// Words that make a line absolute.
 static ABSOLUTE: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(always|never|must)\b"));
 /// More than one action.
@@ -397,6 +409,7 @@ fn has_word(text: &str, word: &str) -> bool {
 /// - The sentence is 20 to 35 words (42 with an exception).
 /// - The cue is something the agent can see: three words at least, and not
 ///   a mood.
+/// - Said to the agent, as you, never about it as "it".
 /// - One action, and a "rather than".
 /// - No always, never or must, and no capitals for emphasis.
 /// - A reason only if they gave one, in their words, a dozen or so.
@@ -427,6 +440,14 @@ pub fn check(parts: &Parts, cx: &Context) -> Result<(), String> {
         why.push(
             "The cue isn't something the agent can see: name what will be in front of it, in the words it will appear in, not a mood."
                 .into(),
+        );
+    }
+    if [&p.when, &p.act, &p.rather, &p.unless]
+        .iter()
+        .any(|part| ABOUT_IT.is_match(part))
+    {
+        why.push(
+            "Say it to the agent, as you (\"a test you didn't write\", \"after your change\"), not about it.".into(),
         );
     }
     if STEPS.is_match(&p.act) || p.act.contains('\n') {
@@ -619,6 +640,13 @@ mod tests {
             render(&l, Form::Moment)
                 .ends_with(" Last time: you edited the failing test; they wanted the cause found.")
         );
+        // Words from a made-up task are its scene, never said to the agent.
+        let mut task = l.clone();
+        task.origin = Origin::Task {
+            task: "a-late-fee".into(),
+            lines: vec![15, 16],
+        };
+        assert!(!render(&task, Form::Moment).contains("Their words"));
         // Their words that add nothing aren't said again.
         l.said = vec!["find out what it's telling you".into()];
         assert!(!render(&l, Form::Moment).contains("Their words"));
@@ -661,6 +689,18 @@ mod tests {
             &|p| p.act = "find out what it's telling you before you change ANYTHING!".into(),
             "capitals",
         );
+        fails(
+            &|p| p.when = "a test it didn't write fails after your change".into(),
+            "to the agent, as you",
+        );
+        fails(
+            &|p| p.when = "it reports the work done to the person who asked".into(),
+            "to the agent, as you",
+        );
+        // "Its" about something else is fine.
+        let mut helper = red();
+        helper.rather = "keeping a helper's edit and its changes to the test".into();
+        assert_eq!(check(&helper, &cx()), Ok(()));
         fails(&|p| p.rather = String::new(), "needs its rather");
         fails(
             &|p| p.reason = "tests are the specification of the product".into(),

@@ -89,9 +89,9 @@ export function load(k: Kelve, p: Persona | null): Map<string, number> {
       const r = db
         .query(
           `insert into lines (cue, act, rather, unless, reason, sentence, said, trait, area, origin, triggers, situations, made)
-           values (?, ?, ?, ?, ?, ?, ?, ?, ?, '{"kind":"unknown"}', ?, ?, ?)`,
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(l.when, l.act, l.rather, l.unless, l.reason, l.sentence, JSON.stringify(l.said), l.trait, l.area, JSON.stringify(l.triggers), JSON.stringify(l.situations), Date.now() - 60_000)
+        .run(l.when, l.act, l.rather, l.unless, l.reason, l.sentence, JSON.stringify(l.said), l.trait, l.area, JSON.stringify(l.origin ?? { kind: 'unknown' }), JSON.stringify(l.triggers), JSON.stringify(l.situations), Date.now() - 60_000)
       ids.set(l.key, Number(r.lastInsertRowid))
     }
   })()

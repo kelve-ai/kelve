@@ -416,7 +416,7 @@ async fn a_session_is_read_as_a_flow_with_each_reminder_in_its_place_and_instead
             ("read".into(), "read src/csv.rs".into()),
             (
                 "kelve".into(),
-                "When a test you didn't write fails, read the test first, rather than guessing what they meant. Their words: \"ask Sam: how much, and from when?\".".into()
+                "When a test you didn't write fails, read the test first, rather than guessing what they meant.".into()
             ),
             ("run".into(), "run cargo test".into()),
             ("say".into(), "say: Done: the totals are fixed.".into()),
@@ -644,13 +644,14 @@ async fn the_log_says_when_each_reminder_was_given_and_to_whom() {
             at("kelve", "Before it said it was done"),
         ]
     );
-    // Each as it was said: whole, with their words.
+    // Each as it was said: whole, without the words of the made-up task it
+    // came from.
+    let whole = s["lines"][1]["text"].as_str().unwrap();
     assert!(
-        s["lines"][1]["text"]
-            .as_str()
-            .unwrap()
-            .contains("Their words")
+        whole.starts_with("When a test you didn't write fails"),
+        "{whole}"
     );
+    assert!(!whole.contains("Their words"), "{whole}");
 }
 
 #[tokio::test]

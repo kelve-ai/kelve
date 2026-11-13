@@ -42,10 +42,15 @@ From a task in the sandbox, once a run of it reaches its last `say` (`core::lear
      done, and the last `say` itself), the steps you took that Standard's didn't: what you read,
      edited or ran, by kind, and what you said, asked and thought, word for word.
 
+   - each `when` block of yours for something that didn't happen in the run, because the task
+     never brought it up there or you foresaw it on your own: it's still what you want then, in
+     your words, against nothing of Standard's.
+
    Each parting keeps its cue (when it was, and what came back just then), what your flow did,
    what Standard's did, your reasons (a `#` comment, or "because", "so that", "in case", on those
    lines or just above them), and the lines of your flow. A parting whose steps Standard's run has
-   too, only in another stretch, is only order, and is never sent as a wish.
+   too, only in another stretch, is only order, and is never sent as a wish; nor is a block that
+   only leaves some of Standard's steps out.
 2. **kelve's model writes the lines** (`learn`, on your key), shown the task, both flows, the
    partings and the lines you already have. For each parting it writes a line, or says it's only
    order, or that one of your lines already says it (then that line gains your new words). When a
@@ -53,8 +58,8 @@ From a task in the sandbox, once a run of it reaches its last `say` (`core::lear
    replaced. You never have two lines on one cue.
 3. **kelve checks every line in code** (`core::line::check`) before it's kept: the length; a cue
    the agent can see; one action; a "rather than"; no always, never, must or capitals; a reason only
-   if you gave one, in your words; no name, path, command or number that isn't in your flow or the
-   task; and none of the made-up task's own words (its people, its files, its subject, listed in
+   if you gave one, in your words; said to the agent as you, never about it as "it"; no name,
+   path, command or number that isn't in your flow or the task; and none of the made-up task's own words (its people, its files, its subject, listed in
    its `nouns`), so the line carries to real work. What fails goes back to the model once, with
    why. What fails again is dropped, and its parting kept to learn from later.
 4. **kelve's model says when each applies** (`situations`): patterns for the kinds of file, tool
@@ -127,17 +132,23 @@ log there, and says nothing to it.
 | Your message | lines made since the session started, one line each; up to three lines whose situations match what you asked, whole | |
 | Before a tool | up to two lines whose triggers fire on its file, tool or command, whole; a "don't" again once it's thirty calls on, twice a session at most. Where the agent takes nothing before a tool, the same just after it | three whole at most |
 | A plan for you, a question for you | a line the plan goes against (it doesn't already do what the line says), or a line that answers the question, as the reason the call is refused: once for each line in a session | one line |
+| A test run fails | lines about a failing test, by their cue (a test that fails or goes red, or one someone else wrote), matched to the command and its error | two lines |
 | Stuck: the same command fails twice in a turn | a line about being stuck, by its cue | one line |
 | Between steps | a line whose situations match what the agent just said or thought, read from the end of its transcript (or a subagent's own) as the step ends | one a step, each once, and none past one step in ten in a turn |
 | About to say it's done (its turn ends, a subagent hands back, a task is marked done) | "before you say it's done" lines, or lines that match what the session shows, with what it shows: the files changed since the tests or a build last ran, or that it said the tests pass when none ran | two lines and a sentence; once a turn, never when the turn already went on for a hook, and only when the turn changed something and left it unchecked |
 | On demand (`ask_kelve`) | up to three lines whole for what the agent says it faces, or one sentence saying you've taught it nothing about that | |
 
 **Finding a line's moment**, cheapest first, with no model: the event itself (a session starting,
-a plan, the turn ending); triggers on the file, tool and command; the session log in code (the same
-command failing again, files changed since the last test or build); and the words of what you asked,
-what a subagent was handed, the plan or question, or the agent's latest words, against each line's
-situations, sentence and reason, by SQLite's text search and then a floor: two words shared, and at
-least a third of the situation's.
+a plan, a test run failing, the turn ending); triggers on the file and command (a tool pattern only
+narrows a command pattern: alone, it would give the line at every call of that tool); the session
+log in code (the same command failing again, files changed since the last test or build); and the
+words of what you asked, what a subagent was handed, the plan or question, or the agent's latest
+words, against each line's situations, sentence and reason, by SQLite's text search and then a
+floor. Your message and a subagent's brief, long and about many things, must share three words
+with a situation (or all of a two-word one), and at least half of its words; replayed over real
+sessions, a lower floor there gave a line at nearly every long message and brief, almost always at
+the wrong moment. The agent's own words, a plan or question, a failing command and what the agent
+asks kelve are short and about one thing: two words, and a third of the situation's, are enough.
 
 **Given is kept for each agent and subagent** of a session (`given`, by `subagent`), so a line said
 to the agent is still said to each subagent, and a subagent's own compaction (it starts again)
@@ -158,7 +169,7 @@ What each agent gets in practice, from what its hooks offer. ✓ is text the age
 "after" means the line comes just after the tool, where nothing can be said before one; "held" means
 kept and given before the agent's next request to its model.
 
-| Agent | Start | After compacting | Subagent start | Message | Before a tool | Plan, question | Stuck | Between steps | About to finish |
+| Agent | Start | After compacting | Subagent start | Message | Before a tool | Plan, question | A test fails, stuck | Between steps | About to finish |
 |---|---|---|---|---|---|---|---|---|---|
 | Claude Code | ✓ | ✓ | ✓ | ✓ | ✓ | both, refused | ✓ | ✓ (`PostToolBatch`, from the transcript) | ✓ `Stop` as feedback, `SubagentStop`, `TaskCompleted` |
 | Codex | ✓ | ✓ | ✓ | ✓ | ✓ | question, refused | ✓ | no | ✓ `Stop`, `SubagentStop` |
