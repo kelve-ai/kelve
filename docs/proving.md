@@ -135,6 +135,12 @@ bun dev/eval/run.ts go    --study first
 
 `plan` writes the study and its pass marks before anything runs; change them in `study.json` then if you mean to. Once the first run begins they're frozen, and the report says if they move. `go` picks up where it stopped.
 
+Run Claude Code with nothing of another session's environment: started from inside another agent
+(a desktop app's, say), it inherits that one's entry point and account, and the API may turn its
+requests away. `env -i HOME="$HOME" PATH="$PATH" CLAUDE_CONFIG_DIR=<a folder of the eval's>
+ANTHROPIC_API_KEY=<any> ANTHROPIC_BASE_URL=http://127.0.0.1:4720/t/<study> bun dev/eval/run.ts go …`
+keeps it clean, with the meter putting the key on.
+
 `go --shard k/n` takes every n-th run from the k-th, so n of them can go at once. With
 `EVAL_CLAUDE="bun dev/eval/agent.ts"`, runs use the eval's own agent in place of Claude Code (above),
 flag for flag, with kelve's real hook and MCP server.
@@ -143,7 +149,7 @@ Each run gets a fresh copy of the task's project, outside this repository, as on
 
 Every run checks, in its own session file and by name and path only, that nothing of yours reached it: another MCP server's tools, your own `CLAUDE.md`, another hook. If anything did, the study stops there.
 
-**The person is played by the harness**, from the task's script: a question through the agent's question tool is answered as the reason the call is refused; a turn that ends with a question in words is resumed once with the answer. Every arm gets the same answer.
+**The person is played by the harness**, from the task's script: a question through the agent's question tool is answered as the reason the call is refused; a turn whose last words ask a question anywhere outside code (agents often ask, then give their best guess) is resumed once with the answer. Every arm gets the same answer.
 
 It keeps, per run: the stream with the hooks' own events, the session file, what kelve gave (from its store), the diff, the hidden tests' result, and the cost, turns, tokens and time.
 

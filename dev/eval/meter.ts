@@ -11,8 +11,8 @@
 // Point a caller at http://127.0.0.1:<port>/t/<who>, where <who> names it in
 // the ledger: KELVE_MODEL_URL for kelve, EVAL_API_URL for the probes and the
 // judge, ANTHROPIC_BASE_URL for Claude Code (with any key: the meter's
-// replaces it). A sign-in token never passes: every caller's own
-// credentials are taken off. The ledger is `.sandbox/eval/spend.jsonl`.
+// replaces it). A call that comes on a sign-in token is turned away; nothing
+// else about a request is changed. The ledger is `.sandbox/eval/spend.jsonl`.
 // --keep keeps the whole of each paid call from callers whose name starts
 // with it, in `.sandbox/eval/calls/`: only for made-up material, such as
 // kelve's own jobs on the sandbox's tasks, never a recorded session.
@@ -61,6 +61,15 @@ async function pass(req: IncomingMessage, res: ServerResponse, key: string, cap:
   for await (const c of req) chunks.push(c as Buffer)
   const body = Buffer.concat(chunks)
   const paid = req.method === 'POST' && /^\/v1\/messages(\?|$)/.test(path)
+  // A caller on a sign-in (a bearer token, or the beta that goes with one) is turned away, never
+  // passed on with the key in its place: only calls made on an API key go through, unaltered but
+  // for the key itself.
+  if (req.headers.authorization || /oauth/i.test(String(req.headers['anthropic-beta'] ?? ''))) {
+    res.writeHead(401, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'The meter passes only calls made on an API key, never a sign-in.' } }))
+    say(`Turned away a call from ${who}: it came on a sign-in.`)
+    return
+  }
   if (paid && total() >= cap) {
     res.writeHead(400, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `The eval's spend reached its cap of ${dollars(cap)}.` } }))
@@ -74,7 +83,6 @@ async function pass(req: IncomingMessage, res: ServerResponse, key: string, cap:
   }
   headers['x-api-key'] = key
   headers['accept-encoding'] = 'identity'
-  if (headers['anthropic-beta']) headers['anthropic-beta'] = headers['anthropic-beta'].split(',').filter((b) => !/oauth/i.test(b)).join(',')
   const got = await fetch(`${upstream()}${path}`, { method: req.method, headers, body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body })
   const out: Record<string, string> = {}
   got.headers.forEach((v, k) => {
