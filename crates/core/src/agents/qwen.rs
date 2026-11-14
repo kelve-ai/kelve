@@ -144,5 +144,6 @@ pub const ADAPTER: Adapter = Adapter {
     }),
     summaries: None,
     then: Some("Restart Qwen Code, or open /hooks, so it reads kelve's hooks."),
+    works: Works::Well,
     most: MOST,
 };

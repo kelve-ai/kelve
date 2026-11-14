@@ -1,12 +1,15 @@
-//! The sandbox's content as data: areas, tasks and episodes, read from the
-//! files in `content/`, and the checks that keep every task sound.
+//! The sandbox's content as data: areas and tasks, read from the files in
+//! `content/`, with the character's file the quarters open, and the checks
+//! that keep every task sound.
 //!
 //! A task is a folder, `content/tasks/<area>/<theme>/<task>/`, with
 //! `task.json` (what the person sees of it, and what its world does) and
 //! `standard.flow` (Standard's flow, written in the flow language, so it
 //! runs in the same world and is compared as text). `content/areas.json`
 //! lists the areas, their themes and their tasks in order, made or only
-//! named. `docs/tasks.md` is the format for people writing them.
+//! named. `content/character.json` is the character's file: its prompts,
+//! and an answer to each for the legend. `docs/tasks.md` is the format for
+//! people writing them.
 //!
 //! Nothing here reads a file: [`Content::from_files`] takes each file's path
 //! within `content/` and its bytes, so the server can build them into the
@@ -16,8 +19,6 @@ use crate::flow::{Names, Verb, norm, parse, pattern};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use episode::{Beat, Cast, End, Episode, Listed as ListedEpisode, Speaks, Told};
-
 /// How big a task is: a few lines, a page, or a long job in stages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
@@ -26,17 +27,6 @@ pub enum Size {
     Small,
     Medium,
     Big,
-}
-
-/// What kind of file a task is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Mode {
-    /// A flow, which runs.
-    #[default]
-    Flow,
-    /// Prompts and answers, which don't ("Who is Dot?").
-    Keys,
 }
 
 /// Words that may depend on how things stand: plain, or shown only when its
@@ -261,6 +251,62 @@ pub struct Ending {
     pub undone: bool,
 }
 
+/// The character's file, which the quarters open: a file of prompts and
+/// answers, written in the sandbox's editor, which doesn't run. What the
+/// person answers is their agent's character.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Character {
+    /// `{name}` is the agent's name.
+    pub title: String,
+    pub brief: String,
+    /// The room it's drawn in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin: Option<String>,
+    pub prompts: Vec<String>,
+    /// An answer to each prompt, for the legend.
+    pub legend: Vec<Prompt>,
+}
+
+impl Character {
+    /// What isn't sound in it, each with a code, where it is and how to fix
+    /// it.
+    pub fn issues(&self) -> Vec<Problem> {
+        let mut out = Found::new("character.json");
+        if self.title.trim().is_empty() || self.brief.trim().is_empty() {
+            out.push(
+                "no-title-or-brief",
+                if self.title.trim().is_empty() {
+                    "/title"
+                } else {
+                    "/brief"
+                },
+                "The character's file needs a title and a brief.",
+                "Write a title, and a brief of one short sentence.",
+            );
+        }
+        if self.prompts.is_empty() {
+            out.push(
+                "keys-no-prompts",
+                "/prompts",
+                "A file of prompts needs prompts.",
+                "Add the prompts, each a few words.",
+            );
+        }
+        for (i, l) in self.legend.iter().enumerate() {
+            if !self.prompts.contains(&l.prompt) {
+                out.push(
+                    "legend-not-a-prompt",
+                    format!("/legend/{i}/prompt"),
+                    format!("The legend's {} isn't one of the prompts.", l.prompt),
+                    format!("Use one of the prompts: {}.", listed(&self.prompts)),
+                );
+            }
+        }
+        out.done()
+    }
+}
+
 /// A prompt in a file of them, with an answer for the legend.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -334,8 +380,6 @@ pub struct Task {
     pub theme: String,
     pub title: String,
     pub size: Size,
-    #[serde(default)]
-    pub mode: Mode,
     /// Who asked, and what they said.
     #[serde(default)]
     pub who: String,
@@ -402,11 +446,6 @@ pub struct Task {
     pub whatifs: Vec<WhatIf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub endings: Vec<Ending>,
-    /// A file of prompts: the prompts, and an answer to each for the legend.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub prompts: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub legend: Vec<Prompt>,
     /// A task that teaches the language, a stage at a time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lessons: Vec<Lesson>,
@@ -429,7 +468,7 @@ impl Task {
         let files: Vec<&str> = self.files.iter().map(|f| f.name.as_str()).collect();
         let people: Vec<&str> = self.people.iter().map(|p| p.name.as_str()).collect();
         let tools = (!self.tools.is_empty()).then_some(self.tools.as_slice());
-        Names::new(&files, &people, tools, self.mode == Mode::Keys)
+        Names::new(&files, &people, tools, false)
     }
 
     /// A file by its name, or by the last part of its path when only one
@@ -525,9 +564,7 @@ pub struct Listed {
 pub struct Content {
     pub areas: Vec<Area>,
     pub tasks: Vec<Task>,
-    /// Every episode, made or only named, in order.
-    pub listed_episodes: Vec<ListedEpisode>,
-    pub episodes: Vec<Episode>,
+    pub character: Character,
 }
 
 /// A file in `content/` that couldn't be read.
@@ -558,18 +595,12 @@ impl Content {
     ) -> Result<Content, ContentError> {
         let mut content = Content::default();
         let mut standards: BTreeMap<String, String> = BTreeMap::new();
-        let mut episodes: Vec<(String, Episode)> = Vec::new();
         for (path, bytes) in files {
             let path = path.trim_start_matches("./").replace('\\', "/");
             let parts: Vec<&str> = path.split('/').collect();
             match parts.as_slice() {
                 ["areas.json"] => content.areas = json(&path, bytes)?,
-                ["episodes.json"] => content.listed_episodes = json(&path, bytes)?,
-                ["episodes", id, "episode.json"] => {
-                    let mut e: Episode = json(&path, bytes)?;
-                    e.id = (*id).to_string();
-                    episodes.push(((*id).to_string(), e));
-                }
+                ["character.json"] => content.character = json(&path, bytes)?,
                 ["tasks", area, theme, id, "task.json"] => {
                     let mut t: Task = json(&path, bytes)?;
                     t.id = (*id).to_string();
@@ -602,7 +633,6 @@ impl Content {
                 "There's no task.json beside it.",
             ));
         }
-        content.episodes = episodes.into_iter().map(|(_, e)| e).collect();
         // Listed order, so the same files give the same content however
         // they were found.
         let order: Vec<String> = content
@@ -620,28 +650,12 @@ impl Content {
                 t.id.clone(),
             )
         });
-        let order: Vec<String> = content
-            .listed_episodes
-            .iter()
-            .map(|e| e.id.clone())
-            .collect();
-        content.episodes.sort_by_key(|e| {
-            (
-                order.iter().position(|x| *x == e.id).unwrap_or(usize::MAX),
-                e.id.clone(),
-            )
-        });
         Ok(content)
     }
 
     /// A task by its id.
     pub fn task(&self, id: &str) -> Option<&Task> {
         self.tasks.iter().find(|t| t.id == id)
-    }
-
-    /// An episode by its id.
-    pub fn episode(&self, id: &str) -> Option<&Episode> {
-        self.episodes.iter().find(|e| e.id == id)
     }
 
     /// Everything that isn't sound, each said in a sentence: none for
@@ -654,12 +668,7 @@ impl Content {
                     let id = rest.split('/').nth(2).unwrap_or(rest);
                     format!("{id}: {}", p.says)
                 }
-                None => match p.file.strip_prefix("episodes/") {
-                    Some(rest) => {
-                        format!("{}: {}", rest.split('/').next().unwrap_or(rest), p.says)
-                    }
-                    None => p.says,
-                },
+                None => p.says,
             })
             .collect()
     }
@@ -749,43 +758,7 @@ impl Content {
             }
             all.extend(issues(t));
         }
-        let mut out = Found::new("episodes.json");
-        for (i, l) in self.listed_episodes.iter().enumerate() {
-            match (self.episode(&l.id), l.coming) {
-                (Some(_), true) => out.push(
-                    "made-but-coming",
-                    format!("/{i}/coming"),
-                    format!("The episode {} is made, so it isn't coming.", l.id),
-                    "Take \"coming\": true out of its entry.",
-                ),
-                (None, false) => out.push(
-                    "listed-no-folder",
-                    format!("/{i}"),
-                    format!("The episode {} is listed, and has no episode.json.", l.id),
-                    format!(
-                        "Make it (kelve-author new episode {}), or mark it \"coming\": true.",
-                        l.id
-                    ),
-                ),
-                _ => {}
-            }
-        }
-        all.extend(out.done());
-        for e in &self.episodes {
-            if !self.listed_episodes.iter().any(|l| l.id == e.id) {
-                all.push(Problem {
-                    code: "episode-not-listed",
-                    file: format!("episodes/{}/episode.json", e.id),
-                    at: String::new(),
-                    says: format!("The episode {} isn't in episodes.json.", e.id),
-                    fix: format!(
-                        "Add {{ \"id\": \"{}\", \"title\": \"{}\" }} to episodes.json.",
-                        e.id, e.title
-                    ),
-                });
-            }
-            all.extend(e.issues());
-        }
+        all.extend(self.character.issues());
         all
     }
 }
@@ -911,27 +884,6 @@ pub fn issues(t: &Task) -> Vec<Problem> {
             "A task needs a title and a brief.",
             "Write a title, and a brief of one or two short sentences.",
         );
-    }
-    if t.mode == Mode::Keys {
-        if t.prompts.is_empty() {
-            out.push(
-                "keys-no-prompts",
-                "/prompts",
-                "A file of prompts needs prompts.",
-                "Add the prompts, each a few words.",
-            );
-        }
-        for (i, l) in t.legend.iter().enumerate() {
-            if !t.prompts.contains(&l.prompt) {
-                out.push(
-                    "legend-not-a-prompt",
-                    format!("/legend/{i}/prompt"),
-                    format!("The legend's {} isn't one of the prompts.", l.prompt),
-                    format!("Use one of the prompts: {}.", listed(&t.prompts)),
-                );
-            }
-        }
-        return out.done();
     }
     let people_names: Vec<&str> = t.people.iter().map(|p| p.name.as_str()).collect();
     let file_names: Vec<&str> = t.files.iter().map(|f| f.name.as_str()).collect();
@@ -1467,8 +1419,6 @@ pub fn issues(t: &Task) -> Vec<Problem> {
     problems
 }
 
-mod episode;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1484,7 +1434,10 @@ mod tests {
                 br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"Sam wants it done.","people":[{"name":"Sam"}],"tools":["read","say"],"files":[{"name":"a.md","shows":["A file."]}],"endings":[{"line":"Thanks."}]}"#,
             ),
             ("tasks/a/t/one/standard.flow", b"read a.md\nsay: Done.\n"),
-            ("episodes.json", b"[]"),
+            (
+                "character.json",
+                br#"{"title":"Who is {name}?","brief":"Give {name} a character.","prompts":["voice"],"legend":[{"prompt":"voice","answer":"dry"}]}"#,
+            ),
             ("tests/runs/x.json", b"not read"),
         ]
     }

@@ -143,5 +143,6 @@ pub const ADAPTER: Adapter = Adapter {
     }),
     summaries: None,
     then: None,
+    works: Works::Partly,
     most: MOST,
 };

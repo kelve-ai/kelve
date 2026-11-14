@@ -1,6 +1,6 @@
 [package]
 name = "kelve-author"
-description = "For writing kelve's tasks and episodes: checks, runs, exploring what can be reached, and people's own wording. Never shipped."
+description = "For writing kelve's tasks: checks, runs, exploring what can be reached, and people's own wording. Never shipped."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -123,11 +123,12 @@ create table updates (
     line text
 ) strict;
 
--- The person's persona: its name, its character as they wrote it in "Who
--- is Dot?", and its look, as kelve's model drew it from their description.
+-- The person's persona: the name they gave it (none until they do), its
+-- character as they wrote it in its file, and its look, as kelve's model
+-- drew it from their description.
 create table persona (
     id integer primary key check (id = 1),
-    name text not null default 'Dot',
+    name text not null default '',
     character text not null default '',
     character_at integer,
     -- Their description, and the look as JSON (`core::character::Look`).
@@ -251,12 +252,3 @@ create table runs (
     unlearnt text not null default '[]'
 ) strict;
 create index runs_task on runs (task, id);
-
--- What the agent says in each episode, in its voice, as kelve's model
--- wrote it (`core::character::Voiced`), for the character as it was then.
-create table voices (
-    episode text primary key,
-    lines text not null,
-    character_at integer,
-    at integer not null
-) strict;

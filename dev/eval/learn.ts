@@ -1,15 +1,16 @@
 // Learning, for real: a person's flows written into a kelve of the eval's
 // own, as the person would through its API, each run to its end, and kelve's
 // real jobs run on its model: `learn` and `situations` after each run, then
-// `look` and `voice` from their "Who is Dot?" file. What kelve kept is
+// `look` from their character's file. What kelve kept is
 // written out, line by line, with the person's words each came from, and as
 // a persona the replay, probes and runs can load.
 //
 //   bun dev/eval/learn.ts --flows <folder> --as <name> [--model claude-opus-5-5]
 //                         [--model-url http://127.0.0.1:4720/t/learn-<name>] [--dry]
 //
-// The folder holds a flow for each task, named by the task (`a-late-fee.flow`),
-// and `who-is-dot.flow`, run in the order of the areas. --dry runs each flow
+// The folder holds a flow for each task, named by the task
+// (`your-first-flow.flow`), run in the order of the areas, and the
+// character's file, `character.flow`. --dry runs each flow
 // and says how it ended, with no model. kelve's model is reached at
 // --model-url, the meter (meter.ts) unless it says otherwise, so the key is
 // never kept in kelve's store: a stand-in key is. The kelve and its store go
@@ -106,7 +107,7 @@ if (import.meta.main)
       const areas = await api<Array<{ themes: Array<{ tasks: Array<{ id: string }> }> }>>('GET', '/areas')
       const order = areas.flatMap((x) => x.themes.flatMap((t) => t.tasks.map((k) => k.id)))
       const files = readdirSync(flows).filter((f) => f.endsWith('.flow')).map((f) => basename(f, '.flow'))
-      const tasks = order.filter((id) => files.includes(id) && id !== 'who-is-dot')
+      const tasks = order.filter((id) => files.includes(id))
       const learnt: Record<string, unknown> = {}
       for (const id of tasks) {
         const flow = readFileSync(join(flows, `${id}.flow`), 'utf8')
@@ -118,13 +119,12 @@ if (import.meta.main)
         learnt[id] = await api('POST', `/tasks/${id}/learn`)
         say(`  learnt in ${Math.round((Date.now() - started) / 1000)}s: ${JSON.stringify(learnt[id]).slice(0, 300)}`)
       }
-      if (files.includes('who-is-dot')) {
-        await api('PUT', '/tasks/who-is-dot/flow', { flow: readFileSync(join(flows, 'who-is-dot.flow'), 'utf8') })
+      if (files.includes('character')) {
+        const character = readFileSync(join(flows, 'character.flow'), 'utf8')
+        await api('PUT', '/persona/character', { character })
         if (!dry) {
-          const dot = readFileSync(join(flows, 'who-is-dot.flow'), 'utf8')
-          const description = /^\s*looks?:\s*(.+)$/im.exec(dot)?.[1] ?? 'a small round robot with one antenna'
+          const description = /^\s*looks?:\s*(.+)$/im.exec(character)?.[1] ?? 'a small round robot with one antenna'
           learnt.look = await api('POST', '/persona/look', { description })
-          learnt.episode = await api('GET', '/episodes/the-same-table')
         }
       }
       if (dry) return

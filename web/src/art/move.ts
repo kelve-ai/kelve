@@ -48,7 +48,7 @@ export interface Places {
   room: RoomId
   /** Where the room lands. */
   pic: Rect
-  /** The room is large (an episode's, or a room over a page): the card is in the way for longer. */
+  /** The room is large (a room over a page): the card is in the way for longer. */
   large?: boolean
 }
 
@@ -239,10 +239,10 @@ export class Move {
 }
 
 /** How a room on the card is drawn large: the doors and where Dot stands, for the walk in. */
-export const SPOT: Record<'quarters' | 'sim' | 'port' | 'log', number> = { quarters: 22, sim: 29, port: 30, log: 35 }
+export const SPOT: Record<'quarters' | 'sim' | 'log', number> = { quarters: 22, sim: 29, log: 35 }
 /** Where Dot stands in a room drawn large, and where it roams. */
-export const BIG: Record<'quarters' | 'port' | 'log', number> = { quarters: 40, port: 66, log: 60 }
-export const ROAM: Record<'quarters' | 'sim' | 'port' | 'log', [number, number]> = { quarters: [12, 30], sim: [22, 33], port: [8, 40], log: [24, 37] }
-export const ROAM_BIG: Record<'quarters' | 'port' | 'log', [number, number]> = { quarters: [26, 62], port: [60, 80], log: [28, 66] }
-/** Where each room's door is, as the card has it: the quarters' and the sandbox's on the right, Outside's and the log's on the left. */
-export const DOOR: Record<'quarters' | 'sim' | 'port' | 'log', number> = { quarters: 113, port: -5, log: -5, sim: 213 }
+export const BIG: Record<'quarters' | 'log', number> = { quarters: 40, log: 60 }
+export const ROAM: Record<'quarters' | 'sim' | 'log', [number, number]> = { quarters: [12, 30], sim: [22, 33], log: [24, 37] }
+export const ROAM_BIG: Record<'quarters' | 'log', [number, number]> = { quarters: [26, 62], log: [28, 66] }
+/** Where each room's door is, as the card has it: the quarters' and the sandbox's on the right, the log's on the left. */
+export const DOOR: Record<'quarters' | 'sim' | 'log', number> = { quarters: 113, log: -5, sim: 213 }

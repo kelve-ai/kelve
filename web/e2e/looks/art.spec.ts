@@ -15,8 +15,6 @@ const SCENES: Array<[string, number]> = [
   ['card-walk', 1700],
   ['characters', 2000],
   ['quarters', 2000],
-  // the shutter going up
-  ['outside-room', 1000],
   ['log', 2000],
   ['sandbox', 2500],
   // half put together
@@ -25,11 +23,9 @@ const SCENES: Array<[string, number]> = [
   // reading what kelve sent
   ['session', 9000],
   ['session-late', 2400],
-  // the queue at the host's stand
-  ['street', 9000],
   // each verb at its key moment
   ['verbs', 0],
-  // home, with the four rooms named under the card
+  // home, with the three rooms named under the card
   ['move', 1000],
 ]
 

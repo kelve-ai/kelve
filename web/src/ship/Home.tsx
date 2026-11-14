@@ -1,4 +1,4 @@
-// Home's page, under the card and the four rooms named under it: what a
+// Home's page, under the card and the three rooms named under it: what a
 // room with no job is, while it's pointed at, and, signed out, one faint
 // line on what signing in gives, ending in the way to do it. Signing in
 // happens in the browser: the line says so while it does, and fades once
@@ -20,7 +20,7 @@ export function Home({ me, see, example }: { me: Me; see: string | null; example
             <Continuing />
           ) : (
             <>
-              New tasks and episodes as they come out, and Dot on every computer.{' '}
+              New tasks as they come out, and your agent on every computer.{' '}
               <button type="button" onClick={() => signIn(example)}>
                 Sign in
               </button>

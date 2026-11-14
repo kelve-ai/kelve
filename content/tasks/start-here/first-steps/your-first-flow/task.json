@@ -327,7 +327,7 @@
     },
     {
       "title": "Say it your way",
-      "text": "`say` is what Sam hears, word for word: the way you write it is the way your agent talks. Then run yours.",
+      "text": "`say` is what Sam hears, word for word: the way you write it is the way {name} talks. Then run yours.",
       "put": {
         "lines": [
           "say: Done, day first now. I haven't checked old receipts."

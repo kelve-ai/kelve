@@ -1,6 +1,6 @@
 //! What kelve's local API sends and takes: who's asking, the agents
-//! connected, the persona and what was learnt, the log's sessions,
-//! Outside's episodes, reports of problems and updates. Plain data, exported
+//! connected, the persona and what was learnt, the log's sessions, reports
+//! of problems and updates. Plain data, exported
 //! to TypeScript for the web app (`web/src/api/gen`), so the two never
 //! disagree.
 
@@ -112,6 +112,9 @@ pub struct ConnectedAgent {
     /// The persona is on in it: given its lines and character. Off, its
     /// sessions are still logged, and nothing is said to it.
     pub on: bool,
+    /// How well kelve works with it, in a few words: "works best"
+    /// (`agents::Works`).
+    pub works: String,
 }
 
 /// Settings for the agents connected.
@@ -358,74 +361,4 @@ pub struct InsteadOfferIn {
 #[ts(export)]
 pub struct InsteadOffer {
     pub offer: String,
-}
-
-// ---------------------------------------------------------------- outside
-
-/// An episode, as Outside lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct EpisodeRow {
-    pub id: String,
-    pub title: String,
-    /// Only named: not out yet.
-    pub coming: bool,
-    /// In its own voice already, for the character as it is now: playing it
-    /// needs nothing of kelve's model.
-    pub voiced: bool,
-}
-
-/// Outside: the episodes, and whether the agent has a character yet.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct EpisodesView {
-    pub name: String,
-    pub episodes: Vec<EpisodeRow>,
-    pub character: bool,
-}
-
-/// An episode, played for the agent as it is now: its set, its cast, and
-/// its film, a line at a time.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct EpisodeView {
-    pub id: String,
-    pub title: String,
-    pub name: String,
-    pub set: String,
-    #[ts(type = "Record<string, string | number>")]
-    pub props: serde_json::Value,
-    #[ts(
-        type = "Record<string, { x: number, standard?: boolean, hidden?: boolean, human?: Record<string, string | number> }>"
-    )]
-    pub cast: serde_json::Value,
-    pub lines: Vec<FilmLineView>,
-    /// In its own voice, from its character.
-    pub voiced: bool,
-}
-
-/// A line of an episode's film.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FilmLineView {
-    pub say: String,
-    pub show: Vec<String>,
-    pub echo: Option<Echo>,
-}
-
-/// Where a line of a film came from, said quietly under it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-#[ts(export)]
-pub enum Echo {
-    /// One of their lines: where it came from, and their words.
-    Line { place: String, said: String },
-    /// "Who is Dot?": the prompt and their answer.
-    Character { prompt: String, answer: String },
-    /// It has no character yet.
-    Flat { said: String },
 }

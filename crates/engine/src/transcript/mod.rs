@@ -35,9 +35,69 @@ mod qwen;
 /// agent's transcript at `path` has them; nothing for an agent whose
 /// sessions kelve doesn't read.
 pub fn read(agent: Agent, path: &Path, from: i64) -> Vec<Event> {
-    match whole(agent, path, false) {
-        Some(reader) => since(reader.out, from),
-        None => Vec::new(),
+    since(Reading::default().on(agent, path).to_vec(), from)
+}
+
+/// A session's transcript as read so far, read on from where it stopped:
+/// a session going on now grows its file a line at a time, and a long one
+/// read whole takes most of a second. A line still being written is read
+/// once it's whole; a file that got shorter is read again from its start.
+#[derive(Default)]
+pub struct Reading {
+    reader: Reader,
+    /// Where what's not read yet starts, in bytes.
+    at: u64,
+}
+
+impl std::fmt::Debug for Reading {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Reading")
+            .field("at", &self.at)
+            .field("events", &self.reader.out.len())
+            .finish()
+    }
+}
+
+impl Reading {
+    /// The session's events so far, reading only what was written since
+    /// last time. Nothing for an agent whose sessions kelve doesn't read,
+    /// or a file that can't be read.
+    pub fn on(&mut self, agent: Agent, path: &Path) -> &[Event] {
+        use std::io::{Read as _, Seek, SeekFrom};
+        let Some(format) = agent.adapter().sessions.map(|s| s.format) else {
+            return &[];
+        };
+        // Gemini CLI's sessions before JSONL were one JSON document: read whole.
+        if format == Format::Gemini && path.extension().is_some_and(|e| e == "json") {
+            self.reader = whole(agent, path, false).unwrap_or_default();
+            return &self.reader.out;
+        }
+        let Ok(mut file) = std::fs::File::open(path) else {
+            *self = Self::default();
+            return &[];
+        };
+        let len = file.metadata().map(|m| m.len()).unwrap_or_default();
+        if len < self.at {
+            *self = Self::default();
+        }
+        let mut more = Vec::new();
+        if file.seek(SeekFrom::Start(self.at)).is_err()
+            || file.take(len - self.at).read_to_end(&mut more).is_err()
+        {
+            return &self.reader.out;
+        }
+        // To the end of the last whole line, and a last line with no
+        // newline after it when it's whole JSON: one being written isn't.
+        let lines = more.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+        let rest = &more[lines..];
+        let upto = if !rest.is_empty() && serde_json::from_slice::<Value>(rest).is_ok() {
+            more.len()
+        } else {
+            lines
+        };
+        self.reader.lines(format, &more[..upto]);
+        self.at += upto as u64;
+        &self.reader.out
     }
 }
 
@@ -395,6 +455,32 @@ mod tests {
 
     fn kinds(events: &[Event]) -> Vec<Kind> {
         events.iter().filter_map(|e| e.kind).collect()
+    }
+
+    #[test]
+    fn a_transcript_read_on_as_it_grows_is_read_as_it_would_be_whole() {
+        let path = file("s.jsonl", "");
+        let mut reading = Reading::default();
+        // Written a piece at a time, with a line cut halfway: what's read
+        // each time is what's whole, and at the end it's all there, once.
+        let cut = CLAUDE.len() / 2;
+        let half = CLAUDE[..cut].rfind('\n').map_or(0, |i| i + 1) + 7;
+        for end in [half, cut, CLAUDE.len()] {
+            std::fs::write(&path, &CLAUDE[..end]).expect("written");
+            let so_far = reading.on(Agent::Claude, &path).len();
+            assert_eq!(so_far, read(Agent::Claude, &path, 0).len());
+        }
+        assert_eq!(
+            reading.on(Agent::Claude, &path),
+            read(Agent::Claude, &path, 0).as_slice()
+        );
+        // Another file in its place, shorter: read again from its start.
+        std::fs::write(&path, &CLAUDE[..half]).expect("written");
+        assert_eq!(
+            reading.on(Agent::Claude, &path),
+            read(Agent::Claude, &path, 0).as_slice()
+        );
+        assert!(reading.on(Agent::Augment, &path).is_empty(), "no reader");
     }
 
     #[test]

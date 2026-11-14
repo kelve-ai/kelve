@@ -20,7 +20,7 @@
 
 import { Key } from '../../ui/Key'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { AreaView, EpisodesView, LessonView, PartView, RunView, TaskView } from '../../api/types'
+import type { AreaView, LessonView, PartView, RunView, TaskView } from '../../api/types'
 import { Editor, lineHTML, type Caret } from '../../editor/editor'
 import { lex, namesOf, readLine, type Names } from '../../editor/lex'
 import { Loading } from '../../Loader'
@@ -34,8 +34,6 @@ import { exampleState, frameNow, isFailing, keep, keptFor, learn, learntFrom, ne
 import { NeedsKey, useHasKey } from '../../ui/NeedsKey'
 import { Frame } from './Frame'
 import { Guide } from './Guide'
-import { Mini } from './Mini'
-import { useLoad } from '../../useLoad'
 import { FirstMarks } from './Marks'
 import { itemsOf, Row, WhatIfs, type Item } from './Output'
 
@@ -80,9 +78,9 @@ export function TaskPage({ id, beside, areas, example }: { id: string; beside: b
   if (error) return <Loading error={error} />
   if (!t || !opening) return <Loading />
   const area = areas.find((a) => a.id === t.area.id)
-  if (!area) return <Loading error="There’s no such task. Choose one from the sandbox’s areas." />
+  if (!area && !t.keys) return <Loading error="There’s no such task. Choose one from the sandbox’s areas." />
   if (t.alone && !t.flow && !mine) return <Alone t={t} areas={areas} example={example} mine={() => setMine(true)} />
-  if (beside && t.standard) return <Beside t={t} areas={areas} area={area} example={example} />
+  if (beside && t.standard && area) return <Beside t={t} areas={areas} area={area} example={example} />
   return <File t={t} areas={areas} area={area} example={example} runAtOnce={opening.ran} />
 }
 
@@ -93,7 +91,7 @@ export function TaskPage({ id, beside, areas, example }: { id: string; beside: b
  */
 type Out = { r: RunView; whatif: string | null; items: Item[]; shown: number; rested: boolean; shift: { after: number; added: number } | null; folded: Set<number> }
 
-function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: AreaView[]; area: AreaView; example?: boolean; runAtOnce: boolean }) {
+function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: AreaView[]; area?: AreaView; example?: boolean; runAtOnce: boolean }) {
   const names = useMemo(() => namesOf(t), [t])
   const kept = useRef<Kept>(keptFor(t))
   const host = useRef<HTMLDivElement>(null)
@@ -464,7 +462,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   }
 
   // In a task that teaches, what's next once its lessons are done.
-  const ctlNext = out?.rested && !going && kept.current.done && shown >= t.lessons.length ? nextAfter(areas, area, t.id) : null
+  const ctlNext = area && out?.rested && !going && kept.current.done && shown >= t.lessons.length ? nextAfter(areas, area, t.id) : null
   const ended = out?.rested ? out.r : null
   const endLine = ended?.run.ending
   const legend = <Legend t={t} names={names} put={put} />
@@ -593,23 +591,10 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
             )}
             {caret && <span className="pos">Ln {caret.n + 1}, Col {caret.col + 1}</span>}
           </div>
-          {keys && answered && <OutThere name={t.name} example={example} />}
         </section>
       </Frame>
       {!keys && !example && !guided && <FirstMarks root={root} name={t.name} />}
     </div>
-  )
-}
-
-/** Under "Who is Dot?", once something's written: where Dot talks like itself, Outside. */
-function OutThere({ name, example }: { name: string; example?: boolean }) {
-  const first = useLoad<EpisodesView>('/api/episodes', ['persona']).data?.episodes.find((e) => !e.coming)
-  if (!first) return null
-  return (
-    <p className="outthere">
-      <Mini name={name} size={22} />
-      <a href={hrefOf(`port/${first.id}`, example)}>Watch “{first.title}”</a>
-    </p>
   )
 }
 
@@ -619,8 +604,9 @@ type Learning = { state: 'learning' } | { state: 'key' } | { state: 'shown'; lin
 /**
  * Under a run that ended: what kelve learns, where the flow parts from
  * Standard's as it stands, each with what Standard's does there; then,
- * learnt from the run on the person's key, the lines their agent is given. In a task that teaches,
- * one more sentence: how those reach their real agent.
+ * learnt from the run on the person's key, the lines their agent is given.
+ * In a task that teaches, one more sentence: how those reach their real
+ * agent.
  */
 function Learnt({ parts, names, guided, learning, again }: { parts: PartView[]; names: Names; guided: boolean; learning: Learning | null; again: () => void }) {
   const code = (raw: string, i: number) => <span key={i} className="ln" dangerouslySetInnerHTML={{ __html: lineHTML(raw, readLine(raw, names)) }} />

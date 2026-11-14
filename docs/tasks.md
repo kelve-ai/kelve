@@ -1,7 +1,7 @@
 # Writing tasks
 
-The sandbox's tasks, areas and episodes are data, in `content/`, built into kelve. This page is
-their format, for people writing them. The language a task is played in is in
+The sandbox's tasks and areas, and the character's file, are data, in `content/`, built into
+kelve. This page is their format, for people writing them. The language a task is played in is in
 [flows.md](flows.md).
 
 ```
@@ -9,8 +9,7 @@ content/
   areas.json                              areas, their themes and tasks, in order
   tasks/<area>/<theme>/<task>/task.json   a task: what the person sees, and what its world does
   tasks/<area>/<theme>/<task>/standard.flow   Standard's flow for it
-  episodes.json                           episodes, in order
-  episodes/<episode>/episode.json         an episode
+  character.json                          the character's file, which the quarters open
   tests/runs/<task>.json                  golden runs (below)
   tests/lex/<name>.flow, <name>.json      golden tokens (below)
 ```
@@ -63,8 +62,8 @@ rest is what its world does.
 | `endings` | `{ if, line, undone }`: what the person who asked says at the end; the first that holds. The last has no `if`. `undone` marks one where the job plainly isn't done: doing nothing must land on one, and Standard's flow never should |
 | `offers` | what the editor offers: `before`, the step inside `before saying done:`; `next`, Standard's steps, each with `if`, how things must stand for it still to be next |
 | `lessons` | for a task that teaches the language (below) |
-| `alone` | Dot writes this one alone |
-| `skin`, `keeps` | the room it's drawn in, and what Dot brings home |
+| `alone` | the person's agent writes this one alone |
+| `skin`, `keeps` | the room it's drawn in, and what the agent brings home |
 | `nouns` | the made-up world's own words, beside its people and files: its subject (`late fee`, `invoice`). A line learnt from the task never uses them, nor its people's names or its files', so it carries to real work |
 
 ### Flags and conditions
@@ -176,29 +175,12 @@ with no such line, where the caret is). It is done when everything in `done` hol
 A lesson done by `met` or `end` shows Run beside it. `core::world::lessons_done` says how many are
 done; they only ever move on.
 
-### A file of prompts
+## The character's file
 
-"Who is Dot?" is a task with `"mode": "keys"`: no world and no run, only `prompts` and a `legend`
-of example answers (`{ prompt, answer }`). Its file is `prompt: answer` lines.
-
-## Episodes
-
-`episodes.json` lists episodes in order: `{ id, title }`, or with `coming`, `set` and `where` for
-one only named. A made one is `episodes/<id>/episode.json`:
-
-| Field | Holds |
-|---|---|
-| `title`, `goal` | its name, and what Dot is out for (`{name}` is the character's name) |
-| `set`, `where` | the set it's drawn in, and in a few words |
-| `cast` | who is in it: `{ x, human, standard, hidden }`, where they stand, a person's colours, one of Standard's agents, off the set until shown |
-| `props` | the set's things, and how each starts |
-| `speaks` | what Dot says aloud by how it talks (`hello`, `bye`: one line for each voice, `flat` for none), and what is told of it from "Who is Dot?" (`likes`, `hates`, `wrong`, `praised`, `flat_end`) |
-| `beats` | in order: `{ say, show }` told; `{ voice, show }`, one of `speaks`; or a fork |
-| `ends` | the first that holds: `standard`, how many forks went Standard's way, and `ways`, which way named forks went |
-
-A fork is `{ fork, stands, ways, standard }`: the moment it's about and in plain words, the beats
-for each way through it, and Standard's beats, which are what Dot does where it learnt nothing.
-`show` is what the set does: `"who verb arg"`, with a number first to wait that many milliseconds.
+`character.json` isn't a task: it's who the person's agent is, opened from the quarters, never the
+sandbox. It has no world and no run, only a `title` and a `brief` (`{name}` is the agent's name, or
+"your agent" until it has one), the `prompts`, and a `legend` of example answers
+(`{ prompt, answer }`). Its file is `prompt: answer` lines.
 
 ## Golden files
 
@@ -211,7 +193,7 @@ what changed.
 
 ## kelve-author
 
-The tool for writing tasks and episodes, for agents and people alike. It's a crate of its own,
+The tool for writing tasks, for agents and people alike. It's a crate of its own,
 `crates/author`, that only developers build: releases build `-p kelve`, and never include it.
 
 ```bash
@@ -227,12 +209,10 @@ otherwise; exits 0 when all is well, 1 when it found problems, 2 when it was use
 | `status` | every area, theme and task: made or coming, and its errors and warnings |
 | `check [<id>…] [--only errors] [--strict]` | every problem, each with a code, the file, a JSON pointer, the line, a sentence and a fix |
 | `new task <area>/<theme>/<id> [--title] [--size] [--dry-run]` | a task scaffolded in its folder and listed in `areas.json`, passing `check` (with its words marked TODO) |
-| `new episode <id> [--title] [--dry-run]` | the same for an episode, in `episodes.json` |
 | `run <task> [flow file \| -] [--whatif w] [--stop] [--left a,b]` | a flow run in the task's world (Standard's when none is given), with the flags after each step, as JSON or as the output pane shows it |
 | `explore <task> [--target t] [--detail] [--depth n]` | whether every ending, happening, rule, text and failing test can be reached; a witness flow for each, and why the rest can't be |
 | `words [<task>…] [--detail]` | each rule's examples and near misses, tried |
 | `golden [<task>…] [--update]` | the recorded runs in `tests/runs/` run again, with what differs; `--update` records them again |
-| `episode check [<id>]` | every way through every fork of an episode: how its endings spread, whether its words fill in, how long it takes |
 | `play <task> --as standard [--times n]` | a player works the task through its verbs as tools, and its moves become a proposal for Standard's flow, with the split |
 | `explain [<code>]` | the long story of a problem's code, with an example of the fix |
 
@@ -302,5 +282,4 @@ That spends usage, so it waits for Nathan's yes.
 
 ### The workflow
 
-The skills `.claude/skills/write-a-task/SKILL.md` and `write-an-episode/SKILL.md` are the workflow
-for an agent: draft, `check`, `explore`, `words`, play, and hand to Nathan.
+The skill `.claude/skills/write-a-task/SKILL.md` is the workflow for an agent: draft, `check`, `explore`, `words`, play, and hand to Nathan.

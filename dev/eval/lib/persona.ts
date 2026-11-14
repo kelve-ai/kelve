@@ -143,7 +143,7 @@ const PLACEBO: Array<Pick<Line, 'when' | 'act' | 'rather' | 'unless' | 'reason' 
   { when: 'you write an entry in the changelog', act: 'say what changed for the people who use it, and what they need to do', unless: 'the change is only inside the code', rather: 'describing the code that changed and where it lives', reason: 'They read it, not us.', triggers: { files: ['CHANGELOG*'] }, situations: ['Writing a changelog entry for a release.'] },
 ]
 
-/** A character in the "Who is Dot?" file's form whose answers are bland, and say nothing about how to work. */
+/** A character in the character file's form whose answers are bland, and say nothing about how to work. */
 const NEUTRAL = [
   'voice: even and plain',
   'likes: maps, timetables and well-labelled jars',
@@ -192,7 +192,7 @@ export function fromStore(path: string, name: string): Persona {
     const rows = db.query<Row>("select id, cue, act, rather, unless, reason, sentence, said, trait, area, origin, triggers, situations from lines where state = 'active' order by id").all()
     const persona = db.query<{ name: string; character: string }>('select name, character from persona where id = 1').get()
     return {
-      name: persona?.name ?? 'Dot',
+      name: persona?.name ?? '',
       character: persona?.character ?? '',
       note: `${name}'s persona, exported from their kelve. Private: it stays in .sandbox/eval/personas/.`,
       lines: rows.map((r) => ({

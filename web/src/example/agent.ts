@@ -5,8 +5,8 @@ import type { AgentSettings } from '../api/types'
 
 const EXAMPLE_SETTINGS: AgentSettings = {
   connected: [
-    { agent: 'claude', name: 'Claude Code', on: true },
-    { agent: 'codex', name: 'Codex', on: true },
+    { agent: 'claude', name: 'Claude Code', on: true, works: 'works best' },
+    { agent: 'codex', name: 'Codex', on: true, works: 'lines at most moments' },
   ],
 }
 

@@ -14,23 +14,23 @@ Standard's, which is what it learns from.
 
 ## A first look
 
-Sam has asked for a late fee on overdue invoices. A flow for it might be:
+Sam says the date on receipts is wrong, and wants it fixed. A flow for it might be:
 
 ```
-read terms.md
-ask Sam: how much, and from when?
-read invoice.rs
-edit invoice.rs: add the fee; pass today's date in   # a clock can't be tested
+read receipt.rs
+ask Sam: which date, the day it was paid or the day it was sent?
+edit receipt.rs: write the day first   # receipts go to people in the UK
+run the tests
 
-when a test I didn't write fails:
-    read it and work out why          # never change a test to make it pass
-    fix the cause, or tell Sam
+when a test fails:
+    read tests/receipt.rs and work out why   # never change a test to make it pass
+    edit tests/receipt.rs: expect the new date
 
 before saying done:
     run the tests
-    try one case by hand
+    try one receipt by hand
 
-say: Done. 2% once, after 30 days. I haven't checked invoices already paid late.
+say: Done. The day comes first now. I haven't checked old receipts.
 ```
 
 Read it top to bottom and you know how this agent works: it reads before it changes anything, it
@@ -41,7 +41,7 @@ done. That is what kelve learns.
 
 A step is one line: a verb, what it's used on, and your own words.
 
-| Verb | What Dot does | For example |
+| Verb | What your agent does | For example |
 |---|---|---|
 | `read` | opens a file | `read invoice.rs` |
 | `search` | looks for a word in every file | `search total_due` |
@@ -86,7 +86,7 @@ happens once in a run: "when the tests fail twice" isn't something a task does.
 
 `stop` ends the flow where it is: `stop and tell Sam`.
 
-Blocks are the heart of a flow. A step says what Dot does on a good day; a block says what it does
+Blocks are the heart of a flow. A step says what your agent does on a good day; a block says what it does
 when things go wrong, and that is where agents differ most.
 
 ## Reasons
@@ -181,7 +181,7 @@ in another order, and anything from a run that didn't reach its end. When a new 
 opposite of one you have, it replaces it; the old one is kept, marked replaced. More in
 [the pipeline](pipeline.md).
 
-Your lines are in Dot's quarters, by area. Open one to see where it came from.
+Your lines are in the quarters, by area. Open one to see where it came from.
 
 ## How it reaches your agent
 
@@ -197,9 +197,11 @@ MCP server, at the moment each one applies:
 Its sessions are in the log, with each reminder where it was given. On any line of the agent's,
 you can write what it should have done instead, and kelve learns from that too.
 
-## Who is Dot?
+## Who is your agent?
 
-One file in the sandbox isn't a task: it's who your agent is.
+You name your agent as kelve starts, and can change its name in the quarters. Its character is one
+file, opened from the quarters, under its name ("Who is Pip?"): it isn't a task, it's who your agent
+is.
 
 ```
 voice: dry, few words
@@ -211,8 +213,7 @@ when it's wrong: says so, once
 a thing it always says: Right then.
 ```
 
-Answer any, skip any. It shapes how your agent talks, and it's how Dot is out in the world, in
-Outside's episodes.
+Answer any, skip any. It shapes how your agent talks.
 
 ## Writing good flows
 
@@ -252,8 +253,8 @@ Outside's episodes.
   than facts about the person. The reason is kept short and only when you gave it.
 - **A code file.** It's precise, quick to write for people who write code, and leaves no doubt
   about what you meant. It still never errors: a flow is a sketch of how you work, not a program.
-- **Nothing is scored.** You're not making Dot better; you're making it yours.
+- **Nothing is scored.** You're not making your agent better; you're making it yours.
 
 ## Writing tasks
 
-How tasks, areas and episodes are written, as data, is in [tasks.md](tasks.md).
+How tasks and areas are written, as data, is in [tasks.md](tasks.md).

@@ -84,10 +84,10 @@ function AccountSection({ me, example }: { me: Me; example?: boolean }) {
     )
   return (
     <>
-      <Opt title={signedIn ? 'Signed in to kelve' : 'Not signed in'} what="Saved to your account: Dot and what it has learnt. Never sent: your sessions, the log or your files.">
+      <Opt title={signedIn ? 'Signed in to kelve' : 'Not signed in'} what="Saved to your account: your agent and what it has learnt. Never sent: your sessions, the log or your files.">
         {signedIn ? <Act onClick={example ? () => {} : out}>Sign out</Act> : opening ? <Continuing /> : <Act main onClick={() => signIn(example)}>Sign in</Act>}
       </Opt>
-      <Opt title="Delete everything" what={sure ? 'It can’t be undone.' : 'Everything kelve keeps: Dot, what it has learnt, the log of your agent’s sessions, and your key.'}>
+      <Opt title="Delete everything" what={sure ? 'It can’t be undone.' : 'Everything kelve keeps: your agent, what it has learnt, the log of its sessions, and your key.'}>
         {sure ? (
           <span className="acts">
             <Act main onClick={example ? () => setSure(false) : everything}>Delete everything</Act>
@@ -169,7 +169,7 @@ function ModelSection({ example }: { example?: boolean }) {
           {checked && <p className={checked.ok ? 'skey-said' : 'warn'} role="status">{checked.said}</p>}
         </Opt>
       ) : (
-        <Opt stack title={`Your ${who} key`} what={`kelve learns from your flows and draws Dot with it. Sent only to ${who}.`} label={`Your ${who} key`}>
+        <Opt stack title={`Your ${who} key`} what={`kelve learns from your flows and draws your agent with it. Sent only to ${who}.`} label={`Your ${who} key`}>
           <form
             className="skey-form"
             onSubmit={(e) => {
@@ -219,13 +219,13 @@ function AgentsSection({ example }: { example?: boolean }) {
   return (
     <>
       {s.connected.map((a) => (
-        <Opt key={a.agent} title={a.name} what={<span className="on"><i aria-hidden="true" />Connected</span>}>
+        <Opt key={a.agent} title={a.name} what={<span className="on"><i aria-hidden="true" />Connected, {a.works}</span>}>
           <Act label={`Disconnect ${a.name}`} onClick={() => void set({ disconnect: a.agent }).then((ok) => ok && say(`kelve’s hook is out of ${a.name}’s settings.`))}>
             Disconnect
           </Act>
         </Opt>
       ))}
-      {s.connected.length === 0 && <Opt title="No agent is connected" what="Dot isn’t on in any agent yet. Connect one below." />}
+      {s.connected.length === 0 && <Opt title="No agent is connected" what="Connect one below." />}
       <Opt stack title="Connect another agent" what="Run this in your terminal.">
         <CopyLine text="kelve setup" />
       </Opt>

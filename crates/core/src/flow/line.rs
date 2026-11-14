@@ -119,7 +119,7 @@ pub enum LineKind {
     Thought,
     /// A step of a plan, under `plan:`: written, not run.
     Stage,
-    /// A prompt and its answer, in a file of them ("Who is Dot?").
+    /// A prompt and its answer, in a file of them (the character's).
     Key,
 }
 

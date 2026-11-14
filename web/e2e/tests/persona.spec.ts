@@ -29,7 +29,6 @@ test('a new look needs a key, and is drawn and kept once there is one', async ({
   expect(drawn.body.colours).toHaveLength(3)
 
   const persona = await page.evaluate(() => fetch('/api/persona').then((r) => r.json()))
-  expect(persona.name).toBe('Dot')
   expect(persona.look.eyeColumns).toEqual([3, 7])
   await post(page, '/api/settings/model', { key: '' })
 })

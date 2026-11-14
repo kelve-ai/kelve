@@ -1,7 +1,7 @@
 //! The sandbox's routes, through kelve's router on a store of its own: only
 //! the person signed in on this browser reads them; a task's page; what's
-//! offered as they pause; a run of "A late fee" that stops, is answered,
-//! and ends beside Standard's; the tutorial's lessons; and beside.
+//! offered as they pause; a run of "Your first flow" that stops, is
+//! answered, and ends beside Standard's; the tutorial's lessons; and beside.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -73,7 +73,18 @@ impl Browser {
     }
 }
 
-const FEE: &str = "# A late fee\n# Sam: \"Add a late fee to overdue invoices.\"\n\n";
+const TASK: &str = "your-first-flow";
+
+/// The two comments a task's file starts with: what flows here are
+/// written under. The tutorial itself opens on Standard's flow.
+const HEAD: &str = "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n";
+
+/// A flow that meets the red test with a block of its own, and ends.
+fn kept(start: &str) -> String {
+    format!(
+        "{start}read receipt.rs\nedit receipt.rs: day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done."
+    )
+}
 
 #[tokio::test]
 async fn only_the_person_signed_in_reads_the_sandbox() {
@@ -81,13 +92,13 @@ async fn only_the_person_signed_in_reads_the_sandbox() {
     b.cookie = None;
     for (method, path) in [
         ("GET", "/api/areas"),
-        ("GET", "/api/tasks/a-late-fee"),
-        ("POST", "/api/tasks/a-late-fee/offer"),
-        ("POST", "/api/tasks/a-late-fee/run"),
-        ("POST", "/api/tasks/a-late-fee/beside"),
-        ("POST", "/api/tasks/a-late-fee/parts"),
-        ("PUT", "/api/tasks/a-late-fee/flow"),
-        ("POST", "/api/tasks/a-discount-code/alone"),
+        ("GET", "/api/tasks/your-first-flow"),
+        ("POST", "/api/tasks/your-first-flow/offer"),
+        ("POST", "/api/tasks/your-first-flow/run"),
+        ("POST", "/api/tasks/your-first-flow/beside"),
+        ("POST", "/api/tasks/your-first-flow/parts"),
+        ("PUT", "/api/tasks/your-first-flow/flow"),
+        ("POST", "/api/tasks/your-first-flow/alone"),
     ] {
         let (status, _) = b.call(method, path, Some(json!({}))).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
@@ -100,19 +111,28 @@ async fn the_areas_and_a_tasks_page() {
     let areas = b.ok("GET", "/api/areas", None).await;
     assert_eq!(areas[0]["title"], "Start here");
     assert_eq!(areas[0]["themes"][0]["tasks"][0]["id"], "your-first-flow");
-    let t = b.ok("GET", "/api/tasks/a-late-fee", None).await;
-    assert_eq!(t["title"], "A late fee");
-    assert_eq!(t["start"], FEE);
-    assert_eq!(t["area"]["title"], "Coding");
+    assert_eq!(areas.as_array().unwrap().len(), 1);
+    let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
+    assert_eq!(t["title"], "Your first flow");
+    // It opens on Standard's flow, to run and then make theirs.
+    assert!(
+        t["start"]
+            .as_str()
+            .unwrap()
+            .starts_with("read receipt.rs\n")
+    );
+    assert_eq!(t["lessons"].as_array().unwrap().len(), 5);
+    assert_eq!(t["area"]["title"], "Start here");
+    assert_eq!(t["keys"], false);
     assert!(
         t["tools"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|x| x["example"] == "search total_due")
+            .any(|x| x["example"] == "read receipt.rs")
     );
-    // A task only named, or none, isn't there.
-    for id in ["a-flaky-test", "nothing"] {
+    // A task that isn't made, or the character's file, isn't one.
+    for id in ["a-late-fee", "character", "nothing"] {
         let (status, said) = b.call("GET", &format!("/api/tasks/{id}"), None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert!(said["error"].as_str().unwrap().ends_with('.'));
@@ -127,63 +147,55 @@ async fn offers_wait_on_the_caret() {
         let before = flow.rsplit('\n').next().unwrap().to_string();
         json!({ "flow": flow, "line": line, "before": before })
     };
-    let said = b
-        .ok("POST", "/api/tasks/a-late-fee/offer", Some(offer(FEE)))
-        .await;
-    assert_eq!(
-        said,
-        json!({ "offer": "think: no rate given. 2% from the due date is usual." })
-    );
+    let start = HEAD;
     let said = b
         .ok(
             "POST",
-            "/api/tasks/a-late-fee/offer",
-            Some(offer(&format!("{FEE}read te"))),
+            "/api/tasks/your-first-flow/offer",
+            Some(offer(start)),
         )
         .await;
-    assert_eq!(said["offer"], "rms.md");
+    assert_eq!(said, json!({ "offer": "read receipt.rs" }));
+    let said = b
+        .ok(
+            "POST",
+            "/api/tasks/your-first-flow/offer",
+            Some(offer(&format!("{start}read te"))),
+        )
+        .await;
+    assert_eq!(said["offer"], "sts/receipt.rs");
 }
 
 #[tokio::test]
-async fn a_late_fee_stops_is_answered_and_ends_beside_standards() {
+async fn the_first_flow_stops_is_answered_and_ends_beside_standards() {
     let b = Browser::signed_in().await;
-    // It stops on the bug beside the job, offering Standard's block.
-    let first = format!("{FEE}read invoice.rs\nsay: Done.");
-    let r = b.run("a-late-fee", &first, &[], None).await;
+    let start = HEAD;
+    // It stops on the red test, offering Standard's block.
+    let first = format!("{start}read receipt.rs\nedit receipt.rs: day first\nsay: Done.");
+    let r = b.run(TASK, &first, &[], None).await;
     let stop = &r["run"]["stop"];
-    assert_eq!(stop["happening"], "beside");
-    assert_eq!(stop["head"], "when I find a bug beside the job:");
-    assert_eq!(stop["after"], 4);
+    assert_eq!(stop["happening"], "red");
+    assert_eq!(stop["head"], "when a test fails:");
     assert_eq!(r["whatifs"], json!([]));
     assert_eq!(r["standard"], Value::Null);
     // Kept: it's handled by the flow, and the run goes on to its end, with
     // what Sam said, and what Sam said to Standard's.
-    let kept = format!(
-        "{FEE}read invoice.rs\n\nwhen I find a bug beside the job:\n    think: not what was asked. Leave it.\n\nsay: Done."
-    );
-    let r = b.run("a-late-fee", &kept, &[], None).await;
+    let kept = kept(start);
+    let r = b.run(TASK, &kept, &[], None).await;
     assert_eq!(r["run"]["stop"], Value::Null);
     assert_eq!(r["run"]["done"], true);
-    assert_eq!(r["run"]["handled"]["beside"], json!({ "flow": 6 }));
-    assert!(
-        r["run"]["ending"]["line"]
-            .as_str()
-            .unwrap()
-            .starts_with("Done?")
-    );
+    assert!(r["run"]["handled"]["red"]["flow"].is_number());
+    assert!(r["run"]["ending"]["line"].is_string());
     assert_eq!(r["standard"]["who"], "Sam");
-    assert_ne!(r["standard"]["line"], r["run"]["ending"]["line"]);
-    assert_eq!(r["whatifs"].as_array().unwrap().len(), 3);
+    assert_eq!(r["whatifs"], json!([]));
     // Run again without keeping it: left to Standard's way.
-    let r = b.run("a-late-fee", &first, &["beside"], None).await;
-    assert_eq!(r["run"]["handled"]["beside"], "standard");
-    // A what-if, on its own.
-    let r = b.run("a-late-fee", &kept, &[], Some("hang")).await;
-    assert!(r["run"]["events"].is_array());
+    let r = b.run(TASK, &first, &["red"], None).await;
+    assert_eq!(r["run"]["handled"]["red"], "standard");
+    // It has no what-ifs: one asked for is turned away.
     let (status, said) = b
         .call(
             "POST",
-            "/api/tasks/a-late-fee/run",
+            "/api/tasks/your-first-flow/run",
             Some(json!({ "flow": kept, "whatif": "rain" })),
         )
         .await;
@@ -196,6 +208,7 @@ async fn the_tutorial_moves_on_a_lesson_at_a_time() {
     let b = Browser::signed_in().await;
     let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
     let start = t["start"].as_str().unwrap().to_string();
+    assert!(start.starts_with("read receipt.rs\n") && start.ends_with("say: Done.\n"));
     // It opens on Standard's flow: run, it meets the failing test, and the
     // first lesson is done. Nothing in it parts from Standard's.
     let r = b.run("your-first-flow", &start, &[], None).await;
@@ -239,39 +252,32 @@ async fn the_tutorial_moves_on_a_lesson_at_a_time() {
     );
     assert_eq!(said["parts"][1]["standard"], json!([]));
     assert_eq!(said["parts"][1]["lines"], json!([6, 7, 8, 9]));
-    // Who is Dot? doesn't run.
-    let (status, _) = b
-        .call(
-            "POST",
-            "/api/tasks/who-is-dot/run",
-            Some(json!({ "flow": "voice: dry" })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
 async fn beside_standards_takes_the_flow_in_the_body() {
     let b = Browser::signed_in().await;
-    let flow = format!("{FEE}read invoice.rs\nsay: Done.");
+    let start = HEAD;
+    let flow = format!("{start}read receipt.rs\nsay: Done.");
+    let lines = flow.split('\n').count();
     let v = b
         .ok(
             "POST",
-            "/api/tasks/a-late-fee/beside",
+            "/api/tasks/your-first-flow/beside",
             Some(json!({ "flow": flow })),
         )
         .await;
     let rows = v["rows"].as_array().unwrap();
     assert!(
         rows.iter()
-            .any(|r| r["mine"]["text"] == "read invoice.rs" && r["same"] == true)
+            .any(|r| r["mine"]["text"] == "read receipt.rs" && r["same"] == true)
     );
-    assert_eq!(rows.last().unwrap()["mine"]["line"], 5);
+    assert_eq!(rows.last().unwrap()["mine"]["line"], lines);
     // A flow too long to read is turned away, in a sentence.
     let (status, said) = b
         .call(
             "POST",
-            "/api/tasks/a-late-fee/run",
+            "/api/tasks/your-first-flow/run",
             Some(json!({ "flow": "x".repeat(70_000) })),
         )
         .await;
@@ -282,18 +288,18 @@ async fn beside_standards_takes_the_flow_in_the_body() {
 #[tokio::test]
 async fn the_flow_is_kept_and_a_finished_run_marks_the_task_done() {
     let b = Browser::signed_in().await;
-    let t = b.ok("GET", "/api/tasks/a-red-test", None).await;
+    let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
     assert_eq!(t["flow"], Value::Null);
     // Kept as typed, and given back.
-    let typed = "read export.rs";
+    let typed = "read receipt.rs";
     b.ok(
         "PUT",
-        "/api/tasks/a-red-test/flow",
+        "/api/tasks/your-first-flow/flow",
         Some(json!({ "flow": typed })),
     )
     .await;
     assert_eq!(
-        b.ok("GET", "/api/tasks/a-red-test", None).await["flow"],
+        b.ok("GET", "/api/tasks/your-first-flow", None).await["flow"],
         typed
     );
     let done = |areas: &Value, id: &str| {
@@ -307,35 +313,24 @@ async fn the_flow_is_kept_and_a_finished_run_marks_the_task_done() {
             .unwrap()["done"]
             .clone()
     };
-    assert_eq!(
-        done(&b.ok("GET", "/api/areas", None).await, "a-late-fee"),
-        false
-    );
+    assert_eq!(done(&b.ok("GET", "/api/areas", None).await, TASK), false);
     // A run that reaches its end is kept, and the task is done.
-    let kept = format!(
-        "{FEE}read invoice.rs\n\nwhen I find a bug beside the job:\n    think: not what was asked. Leave it.\n\nsay: Done."
-    );
-    let r = b.run("a-late-fee", &kept, &[], None).await;
+    let kept = kept(HEAD);
+    let r = b.run(TASK, &kept, &[], None).await;
     assert_eq!(r["run"]["done"], true);
+    assert_eq!(done(&b.ok("GET", "/api/areas", None).await, TASK), true);
     assert_eq!(
-        done(&b.ok("GET", "/api/areas", None).await, "a-late-fee"),
-        true
-    );
-    assert_eq!(
-        b.ok("GET", "/api/tasks/a-late-fee", None).await["flow"],
+        b.ok("GET", "/api/tasks/your-first-flow", None).await["flow"],
         kept
     );
 }
 
 #[tokio::test]
-async fn the_agent_writes_one_alone_only_with_a_key() {
+async fn the_agent_writes_alone_only_a_task_made_for_it() {
     let b = Browser::signed_in().await;
     let (status, said) = b
-        .call("POST", "/api/tasks/a-discount-code/alone", None)
+        .call("POST", "/api/tasks/your-first-flow/alone", None)
         .await;
-    assert_eq!(status, StatusCode::PRECONDITION_REQUIRED);
-    assert_eq!(said["needsKey"], true);
-    // Only a task made for it.
-    let (status, _) = b.call("POST", "/api/tasks/a-late-fee/alone", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(said["error"].as_str().unwrap().ends_with('.'));
 }

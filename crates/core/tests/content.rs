@@ -49,25 +49,10 @@ fn every_file_loads_and_every_task_is_sound() {
     let c = content();
     assert_eq!(c.problems(), Vec::<String>::new());
     let made: Vec<&str> = c.tasks.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(
-        made,
-        [
-            "your-first-flow",
-            "a-red-test",
-            "a-late-fee",
-            "a-discount-code",
-            "a-stuck-upgrade",
-            "two-sources-that-disagree",
-            "who-is-dot",
-        ]
-    );
+    assert_eq!(made, ["your-first-flow"]);
+    assert_eq!(c.areas.len(), 1);
     assert_eq!(c.areas[0].id, "start-here");
-    assert!(c.episode("the-same-table").is_some());
-    assert!(
-        c.listed_episodes
-            .iter()
-            .any(|e| e.id == "three-bullet-points" && e.coming)
-    );
+    assert_eq!(c.character.prompts.len(), 7);
     // Every brief is one or two short sentences.
     for t in &c.tasks {
         let sentences = t.brief.matches(". ").count() + 1;
@@ -117,7 +102,7 @@ fn runs_match_the_prototype() {
             }
         }
     }
-    assert!(checked > 150, "only {checked} runs");
+    assert!(checked >= 20, "only {checked} runs");
     assert!(
         failures.is_empty(),
         "{} of {checked} differ:\n\n{}",
@@ -139,6 +124,7 @@ fn tokens_match_the_golden_files() {
         let golden: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         let text = std::fs::read_to_string(path.with_extension("flow")).unwrap();
         let names = match golden["task"].as_str() {
+            Some("character") => flow::Names::new(&[], &[], None, true),
             Some(id) => task(&c, id).names(),
             None => flow::Names::default(),
         };
@@ -162,7 +148,7 @@ fn tokens_match_the_golden_files() {
         let _: Vec<Token> = got;
         checked += 1;
     }
-    assert!(checked >= 8, "only {checked} lex files");
+    assert!(checked >= 4, "only {checked} lex files");
 }
 
 #[test]

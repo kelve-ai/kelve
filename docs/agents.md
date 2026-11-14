@@ -11,6 +11,17 @@ kelve works with any coding agent, through what each one offers: its hook events
 
 Each agent's hook runs one command, `kelve moment --agent <name> --on <event>`, on each event kelve uses. `kelve setup` finds the agents installed (by their folders, or their command on the PATH), asks once, and connects each; `kelve setup --undo` takes everything out. Adding an agent is one module and its fixtures: `crates/core/src/agents/fixtures/<agent>.json` (each event kelve runs on, in the shape the agent's docs give, with made-up content) and, where kelve reads its sessions, `crates/engine/fixtures/`.
 
+## How well kelve works with each
+
+How much of your persona reaches an agent depends on what its hooks let kelve do: at how many of the moments a line is for kelve can put words the agent reads. Each adapter says which way it works (`Works`), and `kelve setup` and settings say so.
+
+| How well | Agents | Why |
+|---|---|---|
+| Works best | Claude Code | Words at every moment, before a tool among them; and the agent kelve has been tried with most, in real sessions ([proving](proving.md)). |
+| Lines at most moments | Codex, Kiro, Qwen Code, Qoder | Words as a session starts, at the person's message, and before and after a tool. Fewer of the rest: no step, or no subagents or plans. |
+| Lines at some moments | Cursor, GitHub Copilot, Gemini CLI, Antigravity, Factory Droid, Augment, OpenCode | Before a tool, kelve can only refuse it, not say a line; or the person's message is only seen; or, in OpenCode, everything waits for the next request. |
+| Lines only when it asks | Windsurf, Devin, Cline, Zed, Amp | No hook kelve can use: only kelve's MCP tool, `ask_kelve`, when the agent thinks to ask. |
+
 Everything here was read again from each agent's own documentation on **13 November 2026**, and from its source where the docs are silent (said where so). Where the docs are unclear, this page says so.
 
 ## What each agent supports

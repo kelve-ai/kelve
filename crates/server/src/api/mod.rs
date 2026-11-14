@@ -8,7 +8,6 @@
 
 pub mod account;
 pub mod agent;
-pub mod episodes;
 pub mod me;
 pub mod model;
 pub mod persona;
@@ -47,14 +46,16 @@ pub fn router() -> Router<Shared> {
         .route("/persona", get(persona::get))
         .route("/persona/look", post(persona::look).put(persona::put_back))
         .route("/persona/name", put(persona::name))
+        .route(
+            "/persona/character",
+            get(persona::character).put(persona::keep_character),
+        )
         .route("/persona/agents", put(persona::on_in))
         .route("/persona/lines/{id}/remove", post(persona::remove))
         .route("/sessions", get(sessions::list))
         .route("/sessions/{id}", get(sessions::one))
         .route("/sessions/{id}/instead", post(sessions::instead))
         .route("/sessions/{id}/offer", post(sessions::offer))
-        .route("/episodes", get(episodes::list))
-        .route("/episodes/{id}", get(episodes::one))
         .route("/tasks/{id}/learn", post(persona::learn))
         .route("/problems", get(problems::list).post(problems::from_page))
         .route("/problems/{id}", delete(problems::forget))

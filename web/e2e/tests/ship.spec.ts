@@ -1,7 +1,7 @@
 // The ship and the first run (n-ship): a fresh kelve opens on arriving, two
-// lines and Start; the tour lights one room at a time, with Next and Skip
-// and their keys, and ends on the sandbox's areas, once; home has the card
-// and the four rooms under it, and going to one is the walk and the move,
+// lines, a name written in place, and Start; the tour lights one room at a
+// time, with Next and Skip and their keys, and ends on the sandbox's areas,
+// once; home has the card and the three rooms under it, and going to one is the walk and the move,
 // escape back; signed out, one faint line offers signing in; `kelve log`
 // opens the log's newest session; and a tab left open once kelve has stopped
 // says so, with `kelve` to copy.
@@ -25,13 +25,19 @@ test('a fresh kelve opens on arriving; the tour lights each room and ends on the
   try {
     await page.goto(await link(k))
     await expect(page).toHaveURL(/#\/arrive$/)
-    await expect(page.locator('main')).toContainText('Standard is a big AI company. It makes one agent, the same for everyone.')
-    await expect(page.locator('main')).toContainText('This one is yours.')
+    await expect(page.locator('main')).toContainText('Standard is a big AI company. Its agents are all the same.')
+    await expect(page.locator('main')).toContainText('kelve lets you make one your own.')
     const start = page.getByRole('button', { name: 'Start' })
     await expect(start.locator('kbd')).toHaveText('↵')
     // Nothing at the top while arriving.
     await expect(page.getByRole('banner').getByRole('link')).toHaveText(['kelve'])
-    await start.click()
+    // It has no name until it's given one, written in place, ready for the keyboard.
+    const name = page.getByRole('textbox', { name: 'Its name' })
+    await expect(name).toHaveValue('')
+    await expect(name).toHaveAttribute('placeholder', 'Give it a name')
+    await expect(name).toBeFocused()
+    await page.keyboard.type('Pip')
+    await page.keyboard.press('Enter')
     await expect(step(page)).toContainText('Standard agents The grey ones are Standard’s.')
     await expect(page.getByRole('button', { name: 'Next' }).locator('kbd')).toHaveText('↵')
     await expect(page.getByRole('button', { name: 'Skip' }).locator('kbd')).toHaveText('esc')
@@ -42,13 +48,13 @@ test('a fresh kelve opens on arriving; the tour lights each room and ends on the
     await page.mouse.click(40, 700)
     await expect(step(page)).toContainText('Log Your agent’s real work')
     await page.keyboard.press('Enter')
-    await expect(step(page)).toContainText('Quarters Dot’s room')
+    await expect(step(page)).toContainText('Quarters Pip’s room')
+    await expect(page.locator('.tdots i')).toHaveCount(4)
     await page.getByRole('button', { name: 'Next' }).click()
-    await expect(step(page)).toContainText('Outside Let Dot loose on the world.')
-    await page.keyboard.press('Enter')
     // The tour ends on the sandbox, its room on the side.
     await expect(page).toHaveURL(/#\/sim$/)
     await expect(page.getByRole('region', { name: 'Sandbox' })).toBeVisible()
+    expect((await page.evaluate(() => fetch('/api/persona').then((r) => r.json()))).name).toBe('Pip')
     // Shown once: kelve opens at home from now on.
     await page.goto(await link(k))
     await expect(page.getByRole('navigation', { name: 'The rooms' })).toBeVisible()
@@ -66,6 +72,8 @@ test('skipped on arriving, the tour still ends on the sandbox; from settings, sk
     await expect(step(page)).toContainText('Standard agents')
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/sim$/)
+    // With no name given, it has none: kelve says "your agent".
+    expect((await page.evaluate(() => fetch('/api/persona').then((r) => r.json()))).name).toBe('')
     await page.goto(`${k.base}/#/settings/about`)
     await page.getByRole('link', { name: 'Show it again' }).click()
     await expect(step(page)).toContainText('Standard agents')
@@ -80,8 +88,8 @@ test('home: the walk and the move to each room, escape back, and the room on the
   await me().starts()
   await signInHome(page)
   const rooms = page.getByRole('navigation', { name: 'The rooms' })
-  await expect(rooms.getByRole('link')).toHaveText(['Quarters', 'Sandbox', 'Outside', 'Log'])
-  for (const [name, at] of [['Quarters', 'quarters'], ['Sandbox', 'sim'], ['Outside', 'port'], ['Log', 'log']]) {
+  await expect(rooms.getByRole('link')).toHaveText(['Quarters', 'Sandbox', 'Log'])
+  for (const [name, at] of [['Quarters', 'quarters'], ['Sandbox', 'sim'], ['Log', 'log']]) {
     await rooms.getByRole('link', { name }).click()
     // The address follows once the room has settled.
     await expect(page).toHaveURL(new RegExp(`#/${at}$`))
@@ -99,14 +107,14 @@ test('home: the walk and the move to each room, escape back, and the room on the
   await page.locator('.art-room').click()
   await expect(page).toHaveURL(/#\/$/)
   // A room on the card is chosen there as well.
-  await page.locator('.ship-hot [data-go="port"]').click()
-  await expect(page).toHaveURL(/#\/port$/)
+  await page.locator('.ship-hot [data-go="quarters"]').click()
+  await expect(page).toHaveURL(/#\/quarters$/)
 })
 
 test('signed out, home offers signing in in one faint line, gone once signed in', async ({ page }) => {
   await signInHome(page)
   const nudge = page.locator('.nudge')
-  await expect(nudge).toHaveText('New tasks and episodes as they come out, and Dot on every computer. Sign in')
+  await expect(nudge).toHaveText('New tasks as they come out, and your agent on every computer. Sign in')
   await nudge.getByRole('button', { name: 'Sign in' }).click()
   await expect(nudge).toContainText('Continue in your browser')
   await expect(nudge).toHaveClass(/gone/, { timeout: 6_000 })

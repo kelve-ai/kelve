@@ -9,7 +9,6 @@
 //! | `instead` | one line of a real session, a few around it, what they wrote | a line |
 //! | `situations` | lines | when each applies: triggers and situations |
 //! | `look` | their description of the agent | a pixel grid and three colours |
-//! | `voice` | the character, an episode's beats | the agent's lines for that episode |
 //! | `alone` | the persona's lines, the character, an unseen task | the agent's flow for it |
 //!
 //! Changing a job's words changes its version. No IO.
@@ -39,11 +38,10 @@ pub const LEARN: &str = "learn";
 pub const INSTEAD: &str = "instead";
 pub const SITUATIONS: &str = "situations";
 pub const LOOK: &str = "look";
-pub const VOICE: &str = "voice";
 pub const ALONE: &str = "alone";
 
 /// Every job kelve's model does.
-pub const NAMES: [&str; 6] = [LEARN, INSTEAD, SITUATIONS, LOOK, VOICE, ALONE];
+pub const NAMES: [&str; 5] = [LEARN, INSTEAD, SITUATIONS, LOOK, ALONE];
 
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
@@ -52,7 +50,6 @@ pub fn get(name: &str) -> Option<Instructions> {
         INSTEAD => (INSTEAD, 2, instead()),
         SITUATIONS => (SITUATIONS, 2, situations()),
         LOOK => (LOOK, 1, look()),
-        VOICE => (VOICE, 1, voice()),
         ALONE => (ALONE, 1, alone()),
         _ => return None,
     };
@@ -84,7 +81,6 @@ pub fn schema(name: &str) -> Value {
             "required": ["lines"],
         }),
         LOOK => crate::character::Look::schema(),
-        VOICE => crate::character::Voiced::schema(),
         ALONE => json!({
             "type": "object",
             "properties": { "flow": { "type": "string" } },
@@ -183,24 +179,6 @@ You're given their description. Answer with:
 - eyeRow: the row its eyes sit on, and eyeColumns: the two columns, each where that row is filled.
 
 A friendly, simple figure that fills most of the grid and stands on its lowest rows, close to what they described. Nothing that's a real company's, product's or character's. kelve checks the shape, and sends back what fails once, with why."
-        .to_string()
-}
-
-/// The agent's lines in an episode, in its voice.
-fn voice() -> String {
-    "Write what the person's agent says aloud in one short episode out in the world, in the voice they gave it.
-
-You're given its name; its character, as they wrote it (voice, humour, likes, can't stand, when praised, when it's wrong, a thing it always says); how they word things themselves, from their flows; and the episode: where it is, the goal, its beats in order, and what it likes and can't stand.
-
-Answer with one line for each place it speaks:
-- hello: going in, and once only, the thing it always says.
-- bye: coming out.
-- likes: on seeing something it likes, there.
-- hates: on meeting something it can't stand, there.
-- wrong: when it finds it got something wrong.
-- praised: when someone says well done.
-
-Each is one line of at most 140 characters, in its voice: as dry, warm, blunt or wordy as they made it. Plain words, no quotation marks round the line, no markup. Funny and kind; nobody real, and no real company, product or model. kelve checks each line, and sends back what fails once, with why."
         .to_string()
 }
 
@@ -389,7 +367,7 @@ pub fn alone_material(
             "title": task.title,
             "who": task.who,
             "asked": task.ask,
-            "brief": task.brief.replace("{name}", name),
+            "brief": crate::character::fill(&task.brief, name),
             "people": task.people.iter().map(|p| json!({ "name": p.name, "about": p.about })).collect::<Vec<_>>(),
             "files": task.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
             "verbs": task.tools.iter().map(|v| v.name()).collect::<Vec<_>>(),

@@ -16,4 +16,9 @@ name: string,
  * The persona is on in it: given its lines and character. Off, its
  * sessions are still logged, and nothing is said to it.
  */
-on: boolean, };
+on: boolean, 
+/**
+ * How well kelve works with it, in a few words: "works best"
+ * (`agents::Works`).
+ */
+works: string, };

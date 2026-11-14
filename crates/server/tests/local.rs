@@ -219,7 +219,7 @@ async fn the_agents_connected_are_listed_and_one_disconnected_keeps_the_rest_of_
     let one = k.json("GET", "/api/settings/agent", None).await;
     assert_eq!(
         one,
-        json!({ "connected": [{ "agent": "claude", "name": "Claude Code", "on": true }] })
+        json!({ "connected": [{ "agent": "claude", "name": "Claude Code", "on": true, "works": "works best" }] })
     );
     // Disconnected: kelve's hook comes out, and nothing else.
     let after = k

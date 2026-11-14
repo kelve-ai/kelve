@@ -1,9 +1,10 @@
 // The sandbox, as people use it, by keyboard: it opens on its areas; the
 // tutorial opens on Standard's flow, runs it, and is made theirs a step at
 // a time, each marked where it parts from Standard's, to its end, where
-// kelve asks for a key to learn and shows what it learnt; and "A late fee" runs, stops on the
-// bug beside the job, its offered block is kept, and it runs to its end
-// with its what-ifs and beside Standard's.
+// kelve asks for a key to learn and shows what it learnt; and the task,
+// written from nothing and run with the Run button, stops on the failing
+// test, its offered block is kept, and it runs to its end and beside
+// Standard's.
 
 import { expect, type Page, test } from '@playwright/test'
 import { signIn } from '../world'
@@ -42,11 +43,14 @@ test('the sandbox opens on its areas, Start here first, and a task with the expl
   await path.click()
   const tasks = page.getByRole('complementary', { name: 'Tasks' })
   await expect(tasks.getByRole('link', { name: 'your-first-flow' })).toHaveAttribute('aria-current', 'page')
+  // One area, Start here, and its one task.
+  await expect(tasks.locator('.xh')).toHaveText([/Start here$/])
+  await expect(tasks.locator('.xf')).toHaveCount(1)
   // Find a task, across every folder.
-  await tasks.getByRole('textbox', { name: 'Find a task' }).fill('late fee')
-  await expect(tasks.locator('.xf').first()).toContainText('a-late-fee')
+  await tasks.getByRole('textbox', { name: 'Find a task' }).fill('receipts')
+  await expect(tasks.locator('.xf').first()).toContainText('your-first-flow')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#\/sim\/a-late-fee$/)
+  await expect(page).toHaveURL(/#\/sim\/your-first-flow$/)
   // As left: open.
   await expect(page.getByRole('button', { name: /show the files$/ })).toHaveAttribute('aria-expanded', 'true')
   await page.getByRole('button', { name: /show the files$/ }).click()
@@ -111,32 +115,33 @@ test('the tutorial: Standard’s flow run, made theirs a step at a time, marked 
   await page.keyboard.press('Enter')
   await expect(learnt.locator('.tr').first()).toBeVisible()
   await expect(learnt.locator('.tr span').first()).toHaveText(/^When .+\.$/)
-  await expect(page.getByRole('link', { name: 'Next: A red test' })).toBeVisible()
+  // Start here is the only task: there's no next.
+  await expect(page.getByRole('link', { name: /^Next:/ })).toHaveCount(0)
   await call(page, 'POST', '/api/settings/model', { key: '' })
 })
 
-test('A late fee stops on the bug beside the job, keeps the block offered, and runs to its end', async ({ page }) => {
-  await fresh(page, 'a-late-fee')
-  await page.goto('/#/sim/a-late-fee')
+test('a run stops on the failing test, keeps the block offered, and runs to its end, beside Standard’s', async ({ page }) => {
+  // Written from nothing, rather than from Standard's flow.
+  await call(page, 'PUT', '/api/tasks/your-first-flow/flow', { flow: '' })
+  await page.goto('/#/sim/your-first-flow')
   await expect(file(page)).toBeFocused()
-  await page.keyboard.type('read invoice.rs')
+  await page.keyboard.type('read receipt.rs')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('edit receipt.rs: write the day first')
   await page.keyboard.press('Enter')
   await page.keyboard.type('say: Done.')
-  await page.getByRole('button', { name: /^Run/ }).click()
-  await expect(page.locator('.out')).toContainText('A bug beside the job.')
-  await expect(page.locator('.el.gh').first()).toContainText('when I find a bug beside the job:')
+  // Run in the bar: the tutorial's own step has one too.
+  await page.getByRole('button', { name: /^Run/ }).first().click()
+  await expect(page.locator('.out')).toContainText('Your flow has nothing for this.')
+  await expect(page.locator('.el.gh').first()).toContainText('when a test fails:')
   // Keep it, from its button, as on a phone; or tab, at the keyboard.
   await page.keyboard.press('Tab')
   await run(page)
-  await expect(page.locator('.out')).toContainText('Handled by your flow, line 6.')
-  await expect(page.locator('.oreply').first()).toContainText('Done?')
-  const whatifs = page.locator('.wi')
-  await expect(whatifs.locator('.wr')).toHaveCount(3)
-  await whatifs.getByRole('button', { name: /The tests hang/ }).click()
-  await expect(page.locator('.out .oh')).toContainText('What if: The tests hang')
+  await expect(page.locator('.out')).toContainText(/Handled by your flow, line \d+\./)
+  await expect(page.locator('.oreply').first()).toContainText('Sam')
   // Beside Standard's, lines matched; a line of yours goes back to the file.
   await page.getByRole('link', { name: 'Beside Standard’s' }).click()
-  await expect(page.locator('.dif .dr.same').first()).toContainText('read invoice.rs')
+  await expect(page.locator('.dif .dr.same').first()).toContainText('read receipt.rs')
   await page.locator('.dif a.dc', { hasText: 'say: Done.' }).click()
   await expect(file(page)).toBeFocused()
   expect(await file(page).evaluate((t: HTMLTextAreaElement) => t.value.slice(0, t.selectionStart).split('\n').pop())).toBe('say: Done.')

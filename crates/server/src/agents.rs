@@ -20,6 +20,7 @@ fn connected(app: &Shared) -> Vec<ConnectedAgent> {
             agent: a.name().to_string(),
             name: a.shown().to_string(),
             on: !off.iter().any(|o| o == a.name()),
+            works: a.adapter().works.shown().to_string(),
         })
         .collect()
 }

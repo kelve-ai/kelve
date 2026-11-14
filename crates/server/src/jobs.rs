@@ -1,8 +1,8 @@
 //! kelve's model's jobs (`core::instructions`), as the app asks for them:
 //! learning lines from a finished run (`learn_from_run`), a line from what
 //! the person wrote instead (`instead`), when each line applies
-//! (`situations`), drawing the agent (`look`), its lines in an episode
-//! (`voice`), and its own flow for a task (`alone`).
+//! (`situations`), drawing the agent (`look`), and its own flow for a task
+//! (`alone`).
 //!
 //! Each is called directly, while the person waits, and its answer checked
 //! in code before anything is kept. With no key, it says so (`NeedsKey`):
@@ -13,7 +13,7 @@
 //! Nothing else waits.
 
 use axum::http::StatusCode;
-use kelve_core::character::{self, Look, Voiced};
+use kelve_core::character::{self, Look};
 use kelve_core::instructions::{self as jobs, Alone, Situations};
 use kelve_core::learn::{self, Answer, Have, Is, Item, Parting};
 use kelve_core::line::{Line, Origin};
@@ -86,7 +86,6 @@ pub const LEARN: &str = "learn";
 pub const SITUATIONS: &str = "situations";
 pub const INSTEAD: &str = "instead";
 pub const LOOK: &str = "look";
-pub const VOICE: &str = "voice";
 pub const ALONE: &str = "alone";
 
 /// How long a job that failed waits before it's tried again from the queue.
@@ -165,7 +164,6 @@ pub async fn run_queued(app: &Shared, kind: &str, payload: &Value) -> JobResult<
         .await
         .map(|_| ()),
         LOOK => drawing(app, &text("description")).await.map(|_| ()),
-        VOICE => voicing(app, &text("episode")).await.map(|_| ()),
         ALONE => writing_alone(app, &text("task")).await.map(|_| ()),
         other => {
             tracing::warn!(
@@ -523,7 +521,7 @@ async fn instead_now(app: &Shared, session: &str, seq: i64, wrote: &str) -> JobR
             let line = line_of(
                 &item,
                 vec![wrote.to_string()],
-                "coding",
+                kelve_core::line::LOG,
                 Origin::Session {
                     session: session.to_string(),
                     seq,
@@ -591,56 +589,6 @@ async fn drawing(app: &Shared, description: &str) -> JobResult<Look> {
     store::set_look(&mut conn, description, Some(&look)).await?;
     app.publish(ServerEvent::Persona);
     Ok(look)
-}
-
-/// The agent's lines in an episode, in its voice, kept for the character
-/// as it is now.
-pub async fn voice(app: &Shared, episode: &str) -> JobResult<Voiced> {
-    let result = voicing(app, episode).await;
-    now_or_later(
-        app,
-        VOICE,
-        &format!("voice:{episode}"),
-        json!({ "episode": episode }),
-        result,
-    )
-    .await
-}
-
-async fn voicing(app: &Shared, episode_id: &str) -> JobResult<Voiced> {
-    let Some(episode) = crate::content::get().episode(episode_id) else {
-        return Err(JobError::Api(ApiError::not_found(
-            "kelve has no such episode.",
-        )));
-    };
-    let mut conn = app.db.acquire().await?;
-    let p = store::get(&mut conn).await?;
-    let theirs = flows::theirs(&mut conn).await?;
-    drop(conn);
-    let texts: Vec<&str> = theirs.iter().map(String::as_str).collect();
-    let value = model::ask(
-        app,
-        Job {
-            name: jobs::VOICE,
-            material: character::voice_material(
-                &p.name,
-                &p.character,
-                &character::voice(&texts),
-                episode,
-            ),
-            check: Box::new(|v| {
-                serde_json::from_value::<Voiced>(v.clone())
-                    .map_err(|_| "Answer with a line for each place it speaks.".to_string())?
-                    .check()
-            }),
-        },
-    )
-    .await?;
-    let voiced: Voiced = serde_json::from_value(value.clone()).unwrap_or_default();
-    let mut conn = app.db.acquire().await?;
-    flows::put_voice(&mut conn, episode_id, &value, p.character_at).await?;
-    app.publish(ServerEvent::Persona);
-    Ok(voiced)
 }
 
 /// The agent's own flow for a task it hasn't seen, from the persona's

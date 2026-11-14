@@ -47,9 +47,9 @@ kelve's own model, `EVAL_API_URL` for the probes and the judge, and `ANTHROPIC_B
 bun dev/eval/learn.ts --flows <folder> --as careful [--dry]
 ```
 
-A folder of flows, one a task (`a-late-fee.flow`) and `who-is-dot.flow`, written into a kelve of the
-eval's own through its API as a person would: each run to its end, then kelve's real `learn` and
-`situations` on its model, then `look` and an episode in Dot's `voice`. The model is reached through
+A folder of flows, one a task (`your-first-flow.flow`) and the character's file, `character.flow`,
+written into a kelve of the eval's own through its API as a person would: each run to its end, then
+kelve's real `learn` and `situations` on its model, then `look`. The model is reached through
 the meter, and the store holds a stand-in key, never the real one; the kelve and its store go once
 it's done. What it kept, every line with the words it came from, is in `.sandbox/eval/learn/<name>/`,
 and the active lines are the persona `<name>`. `--dry` only runs the flows, and says how each ended.

@@ -1,9 +1,10 @@
 // The sandbox in the example: kelve's answers for the states the gallery
 // and the screenshot tests draw, recorded by kelve's own tests from the
 // content and the world (crates/core/tests/sandbox.rs writes
-// sandbox.json). Chosen by `?as=` in the example's address: a task as it
-// opens (`fresh`), stopped with a block offered (`stopped`), run to its end
-// (`ran`), and the tutorial at each lesson (`lesson-1` to `lesson-5`, `end`).
+// sandbox.json), and the character's file. Chosen by `?as=` in the
+// example's address: the tutorial at each lesson (`lesson-1` to
+// `lesson-5`), without its block and stopped (`stopped`), and run to its end
+// (`end`).
 
 import type { AreaView, BesideRow, OfferView, PartView, RunView, TaskView } from '../api/types'
 import recorded from './sandbox.json'

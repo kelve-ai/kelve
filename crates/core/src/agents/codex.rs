@@ -123,5 +123,6 @@ pub const ADAPTER: Adapter = Adapter {
     // keeps summaries already, so kelve changes nothing.
     summaries: None,
     then: Some("In Codex, trust kelve's hooks in /hooks: Codex runs a hook only once you have."),
+    works: Works::Well,
     most: MOST,
 };

@@ -1,5 +1,6 @@
 //! The sandbox as the web app shows it: its areas and their tasks, a task's
-//! brief and legend and the file it opens with, what the editor offers at
+//! brief and legend and the file it opens with, the character's file as
+//! the quarters open it ([`character`]), what the editor offers at
 //! the caret ([`offer`], and under a session's line in the log,
 //! [`offer_instead`]), and a flow beside Standard's ([`beside`]). The
 //! shapes the sandbox's routes send are here, exported to TypeScript; a run
@@ -11,8 +12,9 @@ mod offer;
 pub use beside::{BesideLine, BesideRow, beside};
 pub use offer::{offer, offer_instead};
 
+use crate::character::fill;
 use crate::flow::{Node, Verb, norm, parse, uncommented};
-use crate::task::{Content, Mode, Size, Task};
+use crate::task::{Character, Content, Size, Task};
 use crate::world::{self, Course, Ended, Run, WhatIfRun};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -44,7 +46,7 @@ pub struct TaskItem {
     pub id: String,
     pub title: String,
     pub size: Size,
-    /// Its file's name: `a-late-fee.flow`.
+    /// Its file's name: `your-first-flow.flow`.
     pub file: String,
     /// Only named: it can't be opened yet.
     pub coming: bool,
@@ -84,7 +86,7 @@ pub struct TaskView {
     pub file: String,
     pub area: Named,
     pub theme: Named,
-    /// A file of prompts and answers, which doesn't run ("Who is Dot?").
+    /// A file of prompts and answers, which doesn't run: the character's.
     pub keys: bool,
     /// Who asked, and what they said, word for word.
     pub who: String,
@@ -96,7 +98,7 @@ pub struct TaskView {
     pub files: Vec<FileView>,
     /// The forms a block takes, each with an example.
     pub forms: Vec<FormView>,
-    /// For a file of prompts: each prompt, and an answer for the legend.
+    /// For the character's file: each prompt, and an answer for the legend.
     pub prompts: Vec<PromptView>,
     /// The file as it opens, new.
     pub start: String,
@@ -407,11 +409,6 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// `{name}` in a task's words is the character's name.
-fn fill(text: &str, name: &str) -> String {
-    text.replace("{name}", name)
-}
-
 /// Every area, its themes and their tasks, as the explorer lists them,
 /// with those done.
 pub fn areas(content: &Content, name: &str, done: &[String]) -> Vec<AreaView> {
@@ -436,7 +433,7 @@ pub fn areas(content: &Content, name: &str, done: &[String]) -> Vec<AreaView> {
                                 id: l.id.clone(),
                                 title: fill(&l.title, name),
                                 size: l.size,
-                                file: t.map_or_else(|| format!("{}.flow", l.id), file_of),
+                                file: format!("{}.flow", l.id),
                                 coming: t.is_none(),
                                 new: l.new,
                                 alone: t.is_some_and(|t| t.alone),
@@ -452,14 +449,6 @@ pub fn areas(content: &Content, name: &str, done: &[String]) -> Vec<AreaView> {
         .collect()
 }
 
-/// A task's file: a flow, or a file of prompts.
-fn file_of(t: &Task) -> String {
-    match t.mode {
-        Mode::Flow => format!("{}.flow", t.id),
-        Mode::Keys => format!("{}.txt", t.id),
-    }
-}
-
 /// A task, as its page shows it.
 pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
     let area = content.areas.iter().find(|a| a.id == t.area);
@@ -469,16 +458,15 @@ pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
         title: title.unwrap_or(id).to_string(),
     };
     let title = fill(&t.title, name);
-    let keys = t.mode == Mode::Keys;
     TaskView {
         id: t.id.clone(),
         name: name.to_string(),
         title: title.clone(),
         size: t.size,
-        file: file_of(t),
+        file: format!("{}.flow", t.id),
         area: named(&t.area, area.map(|a| a.title.as_str())),
         theme: named(&t.theme, theme.map(|x| x.title.as_str())),
-        keys,
+        keys: false,
         who: t.who.clone(),
         ask: t.ask.clone(),
         brief: fill(&t.brief, name),
@@ -508,15 +496,8 @@ pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
                 lines: f.lines.clone(),
             })
             .collect(),
-        forms: if keys { Vec::new() } else { forms(t) },
-        prompts: t
-            .legend
-            .iter()
-            .map(|p| PromptView {
-                prompt: p.prompt.clone(),
-                answer: p.answer.clone(),
-            })
-            .collect(),
+        forms: forms(t),
+        prompts: Vec::new(),
         start: start(t, &title),
         flow: None,
         dot: None,
@@ -541,16 +522,58 @@ pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
     }
 }
 
-/// The file a task opens with: its name and what was asked, as two short
-/// comments, and a line to write on; for a task that teaches, Standard's
-/// flow, to run and then make theirs; or, for a file of prompts, the
-/// prompts.
-fn start(t: &Task, title: &str) -> String {
-    if t.mode == Mode::Keys {
-        let mut lines = vec![format!("# {title} Answer any, skip any.")];
-        lines.extend(t.prompts.iter().map(|p| format!("{p}: ")));
-        return lines.join("\n");
+/// The character's file, as the quarters open it: its prompts, each
+/// waiting for an answer, and an answer to each in the legend.
+pub fn character(c: &Character, name: &str) -> TaskView {
+    let title = fill(&c.title, name);
+    let mut start = vec![format!("# {title} Answer any, skip any.")];
+    start.extend(c.prompts.iter().map(|p| format!("{p}: ")));
+    let none = || Named {
+        id: String::new(),
+        title: String::new(),
+    };
+    TaskView {
+        id: CHARACTER.to_string(),
+        name: name.to_string(),
+        title,
+        size: Size::Small,
+        file: format!("{CHARACTER}.txt"),
+        area: none(),
+        theme: none(),
+        keys: true,
+        who: String::new(),
+        ask: String::new(),
+        brief: fill(&c.brief, name),
+        people: Vec::new(),
+        tools: Vec::new(),
+        files: Vec::new(),
+        forms: Vec::new(),
+        prompts: c
+            .legend
+            .iter()
+            .map(|p| PromptView {
+                prompt: p.prompt.clone(),
+                answer: p.answer.clone(),
+            })
+            .collect(),
+        start: start.join("\n"),
+        flow: None,
+        dot: None,
+        lessons: Vec::new(),
+        whatifs: Vec::new(),
+        standard: false,
+        alone: false,
+        skin: c.skin.clone(),
     }
+}
+
+/// The character's file's id, and its name: `character.txt`.
+pub const CHARACTER: &str = "character";
+
+/// The file a task opens with: its name and what was asked, as two short
+/// comments, and a line to write on; or, for a task that teaches,
+/// Standard's flow, to run and then make theirs.
+fn start(t: &Task, title: &str) -> String {
     if !t.lessons.is_empty() {
         let body: Vec<&str> = t
             .standard
