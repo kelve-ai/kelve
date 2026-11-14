@@ -11,7 +11,7 @@
 // The sandbox's editor, with its offers after a pause, takes the place of
 // that one line when the two are merged.
 
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, memo, type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { changed, post } from '../api/client'
 import type { InsteadOffer, LineView, PersonaView, SessionLine, SessionRow, SessionView } from '../api/types'
 import { Clock, mountWorkshop, player, workshopSpeed, type Player, type Step, type VerbName } from '../art'
@@ -29,6 +29,9 @@ import './sandbox/sandbox.css'
 import '../editor/editor.css'
 import { clock, count, day, originHref } from './rooms'
 import '../styles/rooms.css'
+
+/** A session longer than this, in lines, lays out only the lines near view. */
+const LONG = 500
 
 /** The agent's own lines: what it should have done instead can be said under each. */
 const ITS_OWN = ['read', 'search', 'edit', 'run', 'hand', 'ask', 'plan', 'think', 'say']
@@ -54,7 +57,8 @@ function stepsOf(lines: SessionLine[]): Step[] {
   return lines.map((l, j): Step => {
     switch (l.kind) {
       case 'kelve': {
-        const next = lines.slice(j + 1).find((x) => ITS_OWN.includes(x.kind))
+        let next: SessionLine | undefined
+        for (let k = j + 1; k < lines.length && !next; k++) if (ITS_OWN.includes(lines[k].kind)) next = lines[k]
         return { do: 'kelve', ...(next ? { then: { next: next.kind as VerbName, way: 'careful' as const } } : {}) }
       }
       case 'read':
@@ -140,10 +144,9 @@ function Frame({ s, sessions, persona, example }: { s: SessionView; sessions: Se
   shownRef.current = shown
   const reminders = lines.filter((l) => l.kind === 'kelve').length
   // How the session's lines are read for colouring: the files it read and edited, and who it asked.
-  const names = useMemo<Names>(
-    () => ({ files: [...new Set(lines.filter((l) => l.kind === 'read' || l.kind === 'edit').map((l) => l.text.slice(5)))], people: ['you', 'kelve'], tools: null, keys: false }),
-    [lines],
-  )
+  // The same while its files are, as the session is fetched again with each step it takes: its lines are coloured once.
+  const files = useMemo(() => [...new Set(lines.filter((l) => l.kind === 'read' || l.kind === 'edit').map((l) => l.text.slice(5)))].join('\n'), [lines])
+  const names = useMemo<Names>(() => ({ files: files ? files.split('\n') : [], people: ['you', 'kelve'], tools: null, keys: false }), [files])
   const look = dotLook(persona?.look)
   const lookKey = JSON.stringify(persona?.look ?? null)
 
@@ -213,12 +216,16 @@ function Frame({ s, sessions, persona, example }: { s: SessionView; sessions: Se
       pl.p.play(j)
     }
   }
-  const fold = (j: number, to: boolean) => {
-    const next = new Set(open)
-    if (to) next.add(j)
-    else next.delete(j)
-    setOpen(next)
-  }
+  const fold = (j: number, to: boolean) =>
+    setOpen((was) => {
+      const next = new Set(was)
+      if (to) next.add(j)
+      else next.delete(j)
+      return next
+    })
+  // What a line does when it's clicked, the same from one render to the next, so a line is drawn again only when it changes.
+  const acts = useRef({ from, fold })
+  acts.current = { from, fold }
   const onPic = () => {
     toggle()
     setTap(true)
@@ -300,7 +307,7 @@ function Frame({ s, sessions, persona, example }: { s: SessionView; sessions: Se
         {exp && <Explorer tree={sessionTree(sessions, s.id, example)} current={s.id} label="Sessions" find="Find a session" />}
         <section className="fcol">
           <div className="edh">
-            <div className={`fl${going ? ' playing' : ''}`} ref={file}>
+            <div className={`fl${going ? ' playing' : ''}${lines.length > LONG ? ' long' : ''}`} ref={file}>
               {shown.map((j) => {
                 const l = lines[j]
                 const t = l.at ? clock(l.at) : ''
@@ -315,7 +322,7 @@ function Frame({ s, sessions, persona, example }: { s: SessionView; sessions: Se
                         ⋯
                       </div>
                     )}
-                    <Line l={l} names={names} at={j === at} open={open.has(j)} time={time} onPlay={() => from(j)} onFold={() => fold(j, !open.has(j))} />
+                    <Line l={l} j={j} names={names} at={j === at} open={open.has(j)} time={time} acts={acts} />
                     {open.has(j) && (
                       <Back
                         l={l}
@@ -378,7 +385,11 @@ function Frame({ s, sessions, persona, example }: { s: SessionView; sessions: Se
 }
 
 /** A line's words, coloured as the editor colours a flow. */
-function Words({ l, names }: { l: SessionLine; names: Names }) {
+/** Whether a line reads the same: the session fetched again has new ones, mostly the same. */
+const same = (a: SessionLine, b: SessionLine) => a === b || (a.n === b.n && a.kind === b.kind && a.text === b.text && a.failed === b.failed && !a.back === !b.back)
+
+/** A line's words, coloured: read again only when the line or the session's names change, not as the picture plays. */
+const Words = memo(function Words({ l, names }: { l: SessionLine; names: Names }) {
   if (l.kind === 'you' || l.kind === 'kelve')
     return (
       <>
@@ -391,9 +402,11 @@ function Words({ l, names }: { l: SessionLine; names: Names }) {
       {l.failed && <span className="t-bad">{'   '}failed</span>}
     </>
   )
-}
+}, (a, b) => same(a.l, b.l) && a.names === b.names)
 
-function Line({ l, names, at, open, time, onPlay, onFold }: { l: SessionLine; names: Names; at: boolean; open: boolean; time: string; onPlay: () => void; onFold: () => void }) {
+type Acts = RefObject<{ from: (j: number) => void; fold: (j: number, to: boolean) => void }>
+
+const Line = memo(function Line({ l, j, names, at, open, time, acts }: { l: SessionLine; j: number; names: Names; at: boolean; open: boolean; time: string; acts: Acts }) {
   const opens = l.kind !== 'you' || !!l.back
   return (
     <div
@@ -404,8 +417,8 @@ function Line({ l, names, at, open, time, onPlay, onFold }: { l: SessionLine; na
       aria-label={`Line ${l.n}: ${l.text}`}
       onClick={(e) => {
         if (String(window.getSelection()) !== '') return
-        if ((e.target as HTMLElement).closest('.fx')) onFold()
-        else onPlay()
+        if ((e.target as HTMLElement).closest('.fx')) acts.current.fold(j, !open)
+        else acts.current.from(j)
       }}
     >
       <span className="no">{l.n}</span>
@@ -423,7 +436,7 @@ function Line({ l, names, at, open, time, onPlay, onFold }: { l: SessionLine; na
       )}
     </div>
   )
-}
+}, (a, b) => same(a.l, b.l) && a.j === b.j && a.names === b.names && a.at === b.at && a.open === b.open && a.time === b.time && a.acts === b.acts)
 
 /** What came back, folded under a line; under the agent's own, what it should have done instead. */
 function Back({ l, sessionId, name, names, example, done, kept }: { l: SessionLine; sessionId: string; name: string; names: Names; example?: boolean; done: () => void; kept: (x: LineView) => void }) {

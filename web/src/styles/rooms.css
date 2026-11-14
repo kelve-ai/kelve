@@ -132,6 +132,8 @@ div.q-on { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .ln.can { cursor: pointer; }
 .ln.can:focus-visible { outline: none; }
 .ln.can:focus-visible > .c { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--quiet); }
+/* a long session's lines out of sight aren't laid out or painted until they come near */
+.fl.long > .ln-wrap { content-visibility: auto; contain-intrinsic-size: auto 24px; }
 .ln.k-you { margin-top: 10px; }
 .ln-wrap:first-child > .ln.k-you { margin-top: 0; }
 .ln.k-kelve { margin: 5px 0; }

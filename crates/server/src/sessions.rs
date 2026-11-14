@@ -16,6 +16,7 @@ use kelve_core::persona::{CHARACTER, Way};
 use kelve_core::session::{FlowLine, Kind, as_flow, said};
 use kelve_core::text::clip;
 use kelve_core::views::{LineView, Reminder, ServerEvent, SessionLine, SessionRow, SessionView};
+use kelve_engine::transcript::Reading;
 use kelve_store::persona::Gave;
 use kelve_store::session_log::{self, Summary};
 use kelve_store::{lines, persona as store};
@@ -29,6 +30,43 @@ use crate::state::Shared;
 pub const ITS_OWN: [&str; 9] = [
     "read", "search", "edit", "run", "hand", "ask", "plan", "think", "say",
 ];
+
+/// How many sessions' files are kept as read so far: the ones open in the
+/// log, and the last few before them.
+const READINGS: usize = 4;
+
+/// The agent's own files of the sessions last opened in the log, each as
+/// read so far, so a session going on now is read on from where it
+/// stopped as its tab hears of each step, not read whole each time.
+#[derive(Debug, Default)]
+pub struct Readings(std::sync::Mutex<Vec<(PathBuf, Reading)>>);
+
+impl Readings {
+    /// The file as read so far, taken out while it's read on; a new one
+    /// for a file not read lately.
+    fn take(&self, path: &std::path::Path) -> Reading {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match kept.iter().position(|(p, _)| p == path) {
+            Some(i) => kept.remove(i).1,
+            None => Reading::default(),
+        }
+    }
+
+    /// Keeps the file as read so far, the latest first, forgetting the
+    /// oldest past `READINGS`.
+    fn keep(&self, path: PathBuf, reading: Reading) {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.retain(|(p, _)| *p != path);
+        kept.insert(0, (path, reading));
+        kept.truncate(READINGS);
+    }
+}
 
 /// How often an open tab's log is looked at for what kelve's hook wrote.
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
@@ -205,9 +243,19 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
     let from_file = match reader {
         Some((reads, path)) => {
             let path = PathBuf::from(path);
-            tokio::task::spawn_blocking(move || kelve_engine::transcript::read(reads, &path, 0))
-                .await
-                .unwrap_or_default()
+            let mut reading = app.readings.take(&path);
+            let read = tokio::task::spawn_blocking(move || {
+                let events = reading.on(reads, &path).to_vec();
+                (events, reading, path)
+            })
+            .await;
+            match read {
+                Ok((events, reading, path)) => {
+                    app.readings.keep(path, reading);
+                    events
+                }
+                Err(_) => Vec::new(),
+            }
         }
         None => Vec::new(),
     };
