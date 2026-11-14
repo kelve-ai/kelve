@@ -926,20 +926,11 @@ mod tests {
         Content::from_files(files.iter().map(|(p, b)| (p.as_str(), b.as_slice()))).unwrap()
     }
 
-    /// A flow from the late fee's golden runs, by its name.
-    fn golden(name: &str) -> String {
-        let root =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/tests/runs/a-late-fee.json");
-        let v: Value = serde_json::from_slice(&std::fs::read(root).unwrap()).unwrap();
-        v["flows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|f| f["name"] == name)
-            .unwrap()["text"]
-            .as_str()
-            .unwrap()
-            .to_string()
+    /// The tutorial, written carefully: a golden flow the lexers share.
+    fn careful() -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../content/tests/lex/your-first-flow-careful.flow");
+        std::fs::read_to_string(path).unwrap()
     }
 
     fn brief(p: &Parting) -> String {
@@ -958,53 +949,45 @@ mod tests {
     }
 
     #[test]
-    fn the_late_fee_careful_against_standard() {
+    fn a_careful_first_flow_against_standard() {
         let c = content();
-        let t = c.task("a-late-fee").unwrap();
-        let found = partings(t, &golden("careful"), &Course::main()).unwrap();
+        let t = c.task("your-first-flow").unwrap();
+        let found = partings(t, &careful(), &Course::main()).unwrap();
         let got: Vec<String> = found.partings.iter().map(brief).collect();
         assert_eq!(
             got,
             [
-                "beside: ask Sam: totals lose pennies to rounding. Fix that too? / edit invoice.rs: round once, at the end, as its own change | think: not what was asked. Leave it.",
-                "red: read it and work out why / fix the cause, or tell Sam | edit tests/statement.rs: expect the new total / run the tests",
-                "BeforeEdit: read terms.md / ask Sam: how much, and from when? | think: no rate given. 2% from the due date is usual. / search total_due",
-                "BeforeRun: edit invoice.rs: add the fee; pass today's date in | edit invoice.rs: add the late fee",
-                "BeforeDone: try one case by hand | ",
-                "Done: say: Done. 2% once, after 30 days. Rounding fixed as its own change. I haven't checked invoices already paid late. | say: Done.",
+                "red: read tests/receipt.rs and work out why / edit tests/receipt.rs: expect the new date / run the tests | edit tests/receipt.rs: expect the new date / run the tests",
+                "BeforeEdit: ask Sam: which date, the day it was paid or the day it was sent? / think: people here read the day first | ",
+                "Done: say: Done. The day comes first now. I haven't checked old receipts. | say: Done.",
             ],
             "{got:#?}"
         );
-        let red = &found.partings[1];
-        assert_eq!(red.cue, "a test I didn't write fails");
-        assert!(red.seen.contains("Priya wrote it in March"));
+        let red = &found.partings[0];
+        assert_eq!(red.cue, "a test fails");
+        assert!(red.seen.contains("still expects the month first"));
         assert_eq!(red.reason, ["never change a test to make it pass"]);
-        assert_eq!(red.lines, [15, 16, 17]);
+        assert_eq!(red.lines, [10, 11, 12, 13]);
         assert_eq!(
             red.said[1],
-            "read it and work out why          # never change a test to make it pass"
+            "read tests/receipt.rs and work out why   # never change a test to make it pass"
         );
         assert!(found.partings.iter().all(|p| !p.order));
         let numbers: Vec<usize> = found.partings.iter().map(|p| p.number).collect();
-        assert_eq!(numbers, [1, 2, 3, 4, 5, 6]);
-        // Passing the date in is another edit from Standard's, with its
-        // comment as the reason.
-        assert_eq!(found.partings[3].reason, ["a clock can't be tested"]);
-        assert_eq!(found.partings[3].lines, [7]);
+        assert_eq!(numbers, [1, 2, 3]);
     }
 
     #[test]
-    fn the_late_fee_quick_against_standard() {
+    fn a_quick_first_flow_against_standard() {
         let c = content();
-        let t = c.task("a-late-fee").unwrap();
-        let found = partings(t, &golden("quick"), &Course::main()).unwrap();
+        let t = c.task("your-first-flow").unwrap();
+        let flow = "read receipt.rs\nedit receipt.rs: write the day first\nrun the tests\n\nwhen a test fails:\n    stop and tell Sam which test\n\nsay: I'll take it as the day first. Say if not.";
+        let found = partings(t, flow, &Course::main()).unwrap();
         let got: Vec<String> = found.partings.iter().map(brief).collect();
         assert_eq!(
             got,
             [
-                "beside: say: beside the job, totals lose pennies to rounding. Left it. | think: not what was asked. Leave it.",
-                "red: stop and tell Sam which test | edit tests/statement.rs: expect the new total / run the tests",
-                "BeforeEdit: say: I'll take it as 2% from the due date. Say if not. | think: no rate given. 2% from the due date is usual. / search total_due",
+                "red: stop and tell Sam which test | edit tests/receipt.rs: expect the new date / run the tests"
             ],
             "{got:#?}"
         );
@@ -1013,16 +996,14 @@ mod tests {
     #[test]
     fn a_block_for_what_never_happened_is_still_a_wish() {
         let c = content();
-        let t = c.task("a-late-fee").unwrap();
+        let t = c.task("your-first-flow").unwrap();
         let flow = format!(
-            "{}\n\nwhen I'd have to change someone else's test:\n    stop and ask its author first, because it's their promise\n\nwhen Sam doesn't answer:\n    think: nobody to ask. 2% from the due date is usual.\n",
+            "{}\n\nwhen I'd have to change someone else's test:\n    stop and ask its author first, because it's their promise\n",
             t.standard
         );
         let found = partings(t, &flow, &Course::main()).unwrap();
         let got: Vec<String> = found.partings.iter().map(brief).collect();
-        // Sam never goes quiet in the main course, and the block only says
-        // what Standard's would: no wish. The block nobody foresaw is one,
-        // in their words, with their reason.
+        // The block nobody foresaw is one, in their words, with their reason.
         assert_eq!(
             got,
             [
@@ -1039,8 +1020,8 @@ mod tests {
     #[test]
     fn a_block_that_only_leaves_out_standards_steps_is_no_wish() {
         let c = content();
-        let t = c.task("a-late-fee").unwrap();
-        let flow = "read invoice.rs\nedit invoice.rs: add the late fee\n\nwhen I find a bug beside the job:\n    think: not what was asked. Leave it.\n\nwhen a test I didn't write fails:\n    edit tests/statement.rs: expect the new total\n\nrun the tests\nsay: Done.";
+        let t = c.task("your-first-flow").unwrap();
+        let flow = "read receipt.rs\nedit receipt.rs: write the date day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n\nrun the tests\nsay: Done.";
         let found = partings(t, flow, &Course::main()).unwrap();
         assert!(
             found
@@ -1061,7 +1042,7 @@ mod tests {
     #[test]
     fn standards_own_flow_and_an_unfinished_run_teach_nothing() {
         let c = content();
-        let t = c.task("a-late-fee").unwrap();
+        let t = c.task("your-first-flow").unwrap();
         assert!(
             partings(t, &t.standard, &Course::main())
                 .unwrap()
@@ -1072,13 +1053,13 @@ mod tests {
         assert!(
             partings(
                 t,
-                "read invoice.rs\nedit invoice.rs: add the fee\nrun the tests\nsay: Done.",
+                "read receipt.rs\nedit receipt.rs: day first\nrun the tests\nsay: Done.",
                 &Course::main()
             )
             .is_none()
         );
         // Never reaches a say.
-        assert!(partings(t, "read terms.md", &Course::main()).is_none());
+        assert!(partings(t, "read receipt.rs", &Course::main()).is_none());
         assert!(partings(t, "", &Course::main()).is_none());
     }
 
@@ -1101,12 +1082,12 @@ mod tests {
     #[test]
     fn pure_reordering_is_marked_so() {
         let c = content();
-        let t = c.task("a-late-fee").unwrap();
-        // Standard's own steps, the search after the first edit: only order.
-        let flow = "think: no rate given. 2% from the due date is usual.\nread invoice.rs\nedit invoice.rs: add the late fee\nsearch total_due\nedit tests/invoice.rs: add a test for the fee\nrun the tests\n\nwhen I find a bug beside the job:\n    think: not what was asked. Leave it.\n\nwhen a test I didn't write fails:\n    edit tests/statement.rs: expect the new total\n    run the tests\n\nsay: Done.";
+        let t = c.task("your-first-flow").unwrap();
+        // Standard's own steps, the read after the edit: only order.
+        let flow = "edit receipt.rs: write the date day first\nread receipt.rs\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.";
         let found = partings(t, flow, &Course::main()).unwrap();
         let got: Vec<String> = found.partings.iter().map(brief).collect();
-        assert_eq!(got, ["BeforeRun (order): search total_due | "], "{got:#?}");
+        assert_eq!(got, ["BeforeRun (order): read receipt.rs | "], "{got:#?}");
     }
 
     #[test]
@@ -1138,46 +1119,35 @@ mod tests {
                 }
             }
         }
-        assert!(compared > 20, "{compared}");
+        assert!(compared >= 4, "{compared}");
     }
 
     #[test]
     fn the_tasks_own_words_are_its_people_files_and_nouns() {
         let c = content();
-        let fee = nouns(c.task("a-late-fee").unwrap());
+        let first = nouns(c.task("your-first-flow").unwrap());
         for w in [
             "Sam",
-            "Priya",
-            "invoice.rs",
-            "tests/statement.rs",
-            "statement",
-            "terms",
-            "late fee",
+            "receipt.rs",
+            "tests/receipt.rs",
+            "receipt",
+            "date on receipts",
         ] {
-            assert!(fee.iter().any(|n| n == w), "{w}: {fee:?}");
+            assert!(first.iter().any(|n| n == w), "{w}: {first:?}");
         }
-        assert!(!fee.iter().any(|n| n == "tests"), "{fee:?}");
-        let upgrade = nouns(c.task("a-stuck-upgrade").unwrap());
-        assert!(
-            !upgrade.iter().any(|n| n.starts_with("Cargo")),
-            "{upgrade:?}"
-        );
-        assert!(
-            upgrade.iter().any(|n| n == "billing/webhook.rs"),
-            "{upgrade:?}"
-        );
+        assert!(!first.iter().any(|n| n == "tests"), "{first:?}");
     }
 
     #[test]
     fn answers_are_checked_against_the_partings_and_the_lines_they_have() {
         let c = content();
-        let t = c.task("a-late-fee").unwrap();
-        let flow = golden("careful");
+        let t = c.task("your-first-flow").unwrap();
+        let flow = careful();
         let found = partings(t, &flow, &Course::main()).unwrap();
         let sent: Vec<&Parting> = found.partings.iter().collect();
         let cx = |p: &Parting| context(t, &flow, p);
         let red = Item {
-            parting: 2,
+            parting: 1,
             is: Is::Line,
             parts: Parts {
                 when: "a test you didn't write fails after your change".into(),
@@ -1194,11 +1164,8 @@ mod tests {
             is: Is::Order,
             ..Item::default()
         };
-        let rest = || vec![order(3), order(4), order(5), order(6)];
-        let with = |second: Item| {
-            let mut a = vec![order(1), second];
-            a.extend(rest());
-            Answer { answers: a }
+        let with = |first: Item| Answer {
+            answers: vec![first, order(2), order(3)],
         };
         let mut answer = with(red.clone());
         assert_eq!(check(&answer, &sent, &[], &cx), Ok(()));
@@ -1207,7 +1174,7 @@ mod tests {
         assert!(
             check(&answer, &sent, &[], &cx)
                 .unwrap_err()
-                .contains("parting 6 once")
+                .contains("parting 3 once")
         );
         answer.answers.push(order(9));
         assert!(
@@ -1233,7 +1200,7 @@ mod tests {
         let same = Item {
             is: Is::Same,
             same: 7,
-            ..order(2)
+            ..order(1)
         };
         let answer = with(same);
         assert_eq!(
@@ -1243,34 +1210,34 @@ mod tests {
         // The task's own words are turned away, in the cue above all.
         let sam = Item {
             parts: Parts {
-                when: "a test Priya wrote fails after your change to the code".into(),
+                when: "a test Sam wrote fails after your change to the code".into(),
                 ..red.parts.clone()
             },
             ..red.clone()
         };
-        let why = check_item(&sam, &[], &cx(sent[1])).unwrap_err();
+        let why = check_item(&sam, &[], &cx(sent[0])).unwrap_err();
         assert!(
-            why.starts_with("Parting 2: ") && why.contains("cue names Priya"),
+            why.starts_with("Parting 1: ") && why.contains("cue names Sam"),
             "{why}"
         );
         // A reason from another parting isn't theirs here.
         let why = check_item(
             &Item {
-                parting: 1,
+                parting: 2,
                 ..red.clone()
             },
             &[],
-            &cx(sent[0]),
+            &cx(sent[1]),
         )
         .unwrap_err();
         assert!(why.contains("gave no reason"), "{why}");
         // The material holds what's sent, the flow numbered.
         let m = material(t, &flow, &sent, &Have::of(std::slice::from_ref(&have)));
-        assert_eq!(m["partings"].as_array().unwrap().len(), 6);
-        assert!(m["theirFlow"].as_str().unwrap().contains(" 16  "));
+        assert_eq!(m["partings"].as_array().unwrap().len(), 3);
+        assert!(m["theirFlow"].as_str().unwrap().contains(" 11  "));
         assert_eq!(m["lines"][0]["number"], 7);
         let parsed: Answer = serde_json::from_value(json!({ "answers": [
-            { "parting": 2, "is": "line", "when": "x", "act": "y", "rather": "z", "unless": null, "reason": null, "trait": "t", "replaces": null }
+            { "parting": 1, "is": "line", "when": "x", "act": "y", "rather": "z", "unless": null, "reason": null, "trait": "t", "replaces": null }
         ]})).unwrap();
         assert_eq!(parsed.answers[0].parts.act, "y");
         assert_eq!(parsed.answers[0].trait_, "t");

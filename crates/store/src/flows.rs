@@ -1,7 +1,7 @@
 //! The sandbox, as it's kept: the person's flow for each task as last typed,
-//! the agent's own for a task it wrote alone, each run that reached its
-//! end and what was learnt from it, and what the agent says in each
-//! episode. Private: nothing here leaves the person's computer.
+//! the agent's own for a task it wrote alone, and each run that reached
+//! its end and what was learnt from it. Private: nothing here leaves the
+//! person's computer.
 
 use serde_json::Value;
 
@@ -151,37 +151,6 @@ pub async fn learnt(conn: &mut Conn, run: i64, unlearnt: &[usize]) -> Result<()>
     Ok(())
 }
 
-/// Keeps what the agent says in an episode, for the character as it was.
-pub async fn put_voice(
-    conn: &mut Conn,
-    episode: &str,
-    lines: &Value,
-    character_at: Option<i64>,
-) -> Result<()> {
-    sqlx::query(
-        "insert into voices (episode, lines, character_at, at) values (?, ?, ?, ?)
-         on conflict (episode) do update set
-           lines = excluded.lines, character_at = excluded.character_at, at = excluded.at",
-    )
-    .bind(episode)
-    .bind(lines.to_string())
-    .bind(character_at)
-    .bind(now())
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
-
-/// What the agent says in an episode, and the character it was for, when.
-pub async fn voice(conn: &mut Conn, episode: &str) -> Result<Option<(Value, Option<i64>)>> {
-    let row: Option<(String, Option<i64>)> =
-        sqlx::query_as("select lines, character_at from voices where episode = ?")
-            .bind(episode)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row.map(|(l, at)| (serde_json::from_str(&l).unwrap_or(Value::Null), at)))
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -189,7 +158,7 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
-    async fn flows_runs_and_voices_are_kept() {
+    async fn flows_and_runs_are_kept() {
         let pool = crate::memory().await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         assert_eq!(
@@ -240,17 +209,5 @@ mod tests {
         let got = latest_run(&mut conn, "a-late-fee").await.unwrap().unwrap();
         assert!(got.learnt_at.is_some());
         assert_eq!(got.unlearnt, [3]);
-        put_voice(
-            &mut conn,
-            "the-same-table",
-            &json!({ "hello": "Right then." }),
-            Some(4),
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            voice(&mut conn, "the-same-table").await.unwrap(),
-            Some((json!({ "hello": "Right then." }), Some(4)))
-        );
     }
 }

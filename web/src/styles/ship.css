@@ -49,6 +49,9 @@
 .arr { max-width: 1000px; margin: 0 auto; padding-top: 22px; text-align: center; }
 .say { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 29px; line-height: 37px; letter-spacing: -0.012em; color: var(--ink); text-wrap: balance; }
 .say + .say { margin-top: 10px; }
+/* the name, written in the page as the lines over it are: no box, no ring */
+.arr-name { all: unset; box-sizing: border-box; width: 100%; text-align: center; font: inherit; color: var(--ink); caret-color: var(--red); cursor: text; }
+.arr-name::placeholder { color: var(--quiet); opacity: 1; }
 .arr .acts { justify-content: center; margin-top: 30px; }
 .in { animation: come 0.5s ease both; animation-delay: calc(var(--i) * 0.42s + 0.2s); }
 .in.there { animation: none; }

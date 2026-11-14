@@ -23,7 +23,7 @@ use crate::check;
 use crate::disk::Disk;
 use crate::report::{emit, misuse};
 use kelve_core::flow::{Keyword, Node, Verb, parse};
-use kelve_core::task::{Mode, Task};
+use kelve_core::task::Task;
 use kelve_core::world::{self, Course, What};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -411,7 +411,7 @@ pub fn command(disk: &Disk, json: bool, a: Args) -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    if t.mode == Mode::Keys || t.standard.trim().is_empty() {
+    if t.standard.trim().is_empty() {
         misuse(json, &format!("{} has no world to play in.", t.id));
         return ExitCode::from(2);
     }

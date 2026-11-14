@@ -1,13 +1,14 @@
 //! The persona, learning from a run, and drawing a new look: only the
-//! person. Its name, where it's on and taking a line out are kept at once
-//! (its character is the sandbox's "Who is Dot?", `api::tasks`);
-//! learning and drawing need the key for kelve's model, and with none,
+//! person. Its name, its character's file, where it's on and taking a line
+//! out are kept at once; learning and drawing need the key for kelve's
+//! model, and with none,
 //! kelve says so (`needsKey`): learning waits for one, and the app asks for
 //! one, then asks again.
 
 use axum::Json;
 use axum::extract::{Path, State};
 use kelve_core::character::Look;
+use kelve_core::sandbox::{self, TaskView};
 use kelve_core::views::{AgentOnIn, Learnt, LookBack, NameIn, PersonaView, ServerEvent};
 use kelve_store::{lines, persona as store};
 use serde::Deserialize;
@@ -99,6 +100,46 @@ pub async fn name(
     store::set_name(&mut conn, &name).await?;
     drop(conn);
     changed(&app).await
+}
+
+/// The character's file, as the quarters open it: its prompts, and the
+/// character as they've written it.
+pub async fn character(State(app): State<Shared>, _me: Me) -> ApiResult<Json<TaskView>> {
+    let mut conn = app.db.acquire().await?;
+    let p = store::get(&mut conn).await?;
+    let mut view = sandbox::character(&crate::content::get().character, &p.name);
+    view.flow = Some(p.character).filter(|c| !c.is_empty());
+    Ok(Json(view))
+}
+
+/// The character, as written in its file.
+#[derive(Debug, Deserialize)]
+pub struct Written {
+    pub character: String,
+}
+
+/// The most a character holds, in characters.
+pub const CHARACTER_LETTERS: usize = 4_000;
+
+/// Keeps the character as it's written, once anything in it is answered:
+/// with nothing answered, the agent has no character.
+pub async fn keep_character(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(w): Json<Written>,
+) -> ApiResult<()> {
+    if w.character.chars().count() > CHARACTER_LETTERS {
+        return Err(ApiError::bad_request(format!(
+            "Keep who it is to {CHARACTER_LETTERS} characters or fewer."
+        )));
+    }
+    let answered = !kelve_core::character::answers(&w.character).is_empty();
+    let text = if answered { w.character.trim_end() } else { "" };
+    let mut conn = app.db.acquire().await?;
+    store::set_character(&mut conn, text).await?;
+    drop(conn);
+    app.publish(ServerEvent::Persona);
+    Ok(())
 }
 
 /// Takes a line out: it's never given again.

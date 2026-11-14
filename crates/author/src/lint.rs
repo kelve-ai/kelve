@@ -2,7 +2,7 @@
 //! marks, curly quotes, nothing real named, and no scaffold left in.
 
 use crate::report::Severity;
-use kelve_core::task::{Episode, Size, Task, Text, rule_lists};
+use kelve_core::task::{Character, Size, Task, Text, rule_lists};
 use std::collections::BTreeSet;
 
 /// A brief's most words, and the most before it's worth a look.
@@ -54,9 +54,8 @@ const AMERICAN: [(&str, &str); 34] = [
 
 /// Capitalised words that may appear anywhere: the language's own, and
 /// times of the year and week.
-const ALLOWED: [&str; 28] = [
+const ALLOWED: [&str; 27] = [
     "I",
-    "Dot",
     "Standard",
     "Standard’s",
     "OK",
@@ -163,9 +162,6 @@ pub fn task_texts(t: &Task) -> Vec<Shown<'_>> {
     for (i, e) in t.endings.iter().enumerate() {
         add.push((format!("/endings/{i}/line"), e.line.as_str()));
     }
-    for (i, l) in t.legend.iter().enumerate() {
-        add.push((format!("/legend/{i}/answer"), l.answer.as_str()));
-    }
     for (at, text) in add {
         out.push(Shown {
             at,
@@ -204,60 +200,14 @@ pub fn task_texts(t: &Task) -> Vec<Shown<'_>> {
     out
 }
 
-/// Every text in an episode that a person reads.
-pub fn episode_texts(e: &Episode) -> Vec<Shown<'_>> {
-    let mut add: Vec<(String, &str)> = vec![
-        ("/title".to_string(), e.title.as_str()),
-        ("/goal".to_string(), e.goal.as_str()),
-        ("/where".to_string(), e.r#where.as_str()),
-        ("/speaks/likes".to_string(), e.speaks.likes.as_str()),
-        ("/speaks/hates".to_string(), e.speaks.hates.as_str()),
-        (
-            "/speaks/wrong/does".to_string(),
-            e.speaks.wrong.does.as_str(),
-        ),
-        (
-            "/speaks/wrong/says".to_string(),
-            e.speaks.wrong.says.as_str(),
-        ),
-        (
-            "/speaks/praised/does".to_string(),
-            e.speaks.praised.does.as_str(),
-        ),
-        (
-            "/speaks/praised/says".to_string(),
-            e.speaks.praised.says.as_str(),
-        ),
-        ("/speaks/flat_end".to_string(), e.speaks.flat_end.as_str()),
+/// Every text in the character's file that a person reads.
+pub fn character_texts(c: &Character) -> Vec<Shown<'_>> {
+    let mut add = vec![
+        ("/title".to_string(), c.title.as_str()),
+        ("/brief".to_string(), c.brief.as_str()),
     ];
-    for (k, v) in &e.speaks.hello {
-        add.push((format!("/speaks/hello/{k}"), v.as_str()));
-    }
-    for (k, v) in &e.speaks.bye {
-        add.push((format!("/speaks/bye/{k}"), v.as_str()));
-    }
-    for (i, b) in e.beats.iter().enumerate() {
-        if let Some(s) = &b.say {
-            add.push((format!("/beats/{i}/say"), s.as_str()));
-        }
-        if let Some(s) = &b.stands {
-            add.push((format!("/beats/{i}/stands"), s.as_str()));
-        }
-        for (w, list) in &b.ways {
-            for (j, x) in list.iter().enumerate() {
-                if let Some(s) = &x.say {
-                    add.push((format!("/beats/{i}/ways/{w}/{j}/say"), s.as_str()));
-                }
-            }
-        }
-        for (j, x) in b.standard.iter().enumerate() {
-            if let Some(s) = &x.say {
-                add.push((format!("/beats/{i}/standard/{j}/say"), s.as_str()));
-            }
-        }
-    }
-    for (i, x) in e.ends.iter().enumerate() {
-        add.push((format!("/ends/{i}/say"), x.say.as_str()));
+    for (i, l) in c.legend.iter().enumerate() {
+        add.push((format!("/legend/{i}/answer"), l.answer.as_str()));
     }
     add.into_iter()
         .map(|(at, text)| Shown {
@@ -298,7 +248,7 @@ fn words(text: &str) -> Vec<(bool, String)> {
 
 /// The house style for every text a person reads, given the names the
 /// content may use.
-pub fn texts_lint(list: &[Shown<'_>], names: &BTreeSet<String>, dates: bool) -> Vec<Lint> {
+pub fn texts_lint(list: &[Shown<'_>], names: &BTreeSet<String>) -> Vec<Lint> {
     let mut out = Vec::new();
     let deny: Vec<&str> = deny().collect();
     for s in list {
@@ -380,27 +330,8 @@ pub fn texts_lint(list: &[Shown<'_>], names: &BTreeSet<String>, dates: bool) -> 
                 });
             }
         }
-        if dates && has_year(prose) {
-            out.push(Lint {
-                code: "dated",
-                severity: Severity::Warning,
-                at: s.at.clone(),
-                says: format!("\"{text}\" has a year in it."),
-                fix: "Write the pattern, not the event: no dates.".to_string(),
-            });
-        }
     }
     out
-}
-
-fn has_year(text: &str) -> bool {
-    let b = text.as_bytes();
-    b.windows(4).enumerate().any(|(i, w)| {
-        w.iter().all(u8::is_ascii_digit)
-            && (w.starts_with(b"19") || w.starts_with(b"20"))
-            && (i == 0 || !b[i - 1].is_ascii_alphanumeric())
-            && b.get(i + 4).is_none_or(|c| !c.is_ascii_alphanumeric())
-    })
 }
 
 /// How many sentences a text has.
@@ -502,7 +433,7 @@ mod tests {
 
     fn codes(text: &str) -> Vec<&'static str> {
         let names: BTreeSet<String> = ["Sam".to_string()].into();
-        texts_lint(&shown(text), &names, true)
+        texts_lint(&shown(text), &names)
             .into_iter()
             .map(|l| l.code)
             .collect()
@@ -517,7 +448,6 @@ mod tests {
         assert_eq!(codes("Ask Google."), ["real-name"]);
         assert_eq!(codes("Ask Morag about it."), ["unknown-name"]);
         assert_eq!(codes("Morag knows."), Vec::<&str>::new());
-        assert_eq!(codes("In 2026 it changed."), ["dated"]);
         assert_eq!(codes("TODO: what Sam says."), ["scaffold-text"]);
     }
 

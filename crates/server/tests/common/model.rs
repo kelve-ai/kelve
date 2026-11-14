@@ -166,7 +166,6 @@ pub fn answer(job: &str, m: &Value) -> Value {
             json!({ "lines": lines })
         }
         "look" => ANSWERS["look"].clone(),
-        "voice" => ANSWERS["voice"].clone(),
         "alone" => {
             let t = &m["task"];
             json!({ "flow": format!(

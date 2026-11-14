@@ -1,10 +1,12 @@
-// The quarters: Dot's room, beside its picture. Its name, written in place;
-// the agents it's in, each with a switch to turn it on or off there; "Change how Dot looks", one line that draws it
-// with the person's key, tried on until it's kept; how it works, its lines'
-// traits by area, each opening to the sentence, where it came from, their
-// words and the date, and a way to take it out; the words kelve gives their
-// agent as a session starts, exactly; and "Who is Dot?", its character,
-// written in the sandbox.
+// The quarters: the person's agent's room, beside its picture. Its name,
+// written in place (none, until they give it one); the agents it's in, each
+// with a switch to turn it on or off there; "Change how it looks", one line
+// that draws it with the person's key, tried on until it's kept; how it
+// works, its lines' traits by area, each opening to the sentence, where it
+// came from, their words and the date, and a way to take it out; the words
+// kelve gives their agent as a session starts, exactly; and "Who is …?",
+// the way to its character's file, which only the quarters open
+// (#/quarters/who).
 
 import { useEffect, useRef, useState } from 'react'
 import { changed, post, put } from '../api/client'
@@ -15,10 +17,11 @@ import { NOT_A_LOGIN } from '../ui/kit'
 import { useScreenKeys } from '../ui/keys'
 import { NeedsKey, useHasKey } from '../ui/NeedsKey'
 import { useLoad } from '../useLoad'
+import { called } from '../words'
 import { dayMonth, originHref } from './rooms'
 import '../styles/rooms.css'
 
-/** Their answers in a "Who is Dot?" file, by prompt. */
+/** Their answers in the character's file, by prompt. */
 function answersOf(file: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const raw of file.split('\n')) {
@@ -55,7 +58,7 @@ export function Quarters({ example }: PageProps) {
     <section className="room-page quarters" aria-label="Quarters">
       <Name name={p.name} keep={(name) => keep('/api/persona/name', { name })} />
       {p.agents.length ? (
-        <div className="q-on" role="group" aria-label={`Where ${p.name} is on`}>
+        <div className="q-on" role="group" aria-label={`Where ${called(p.name)} is on`}>
           {p.agents.map((a) => (
             <button key={a.agent} type="button" className="sw" role="switch" aria-checked={a.on} onClick={() => void keep('/api/persona/agents', { agent: a.agent, on: !a.on })}>
               <i />
@@ -102,7 +105,7 @@ export function Quarters({ example }: PageProps) {
   )
 }
 
-/** Its name, written where it stands, kept as it's left. */
+/** Its name, written where it stands, kept as it's left: until it has one, the page asks for it. */
 function Name({ name, keep }: { name: string; keep: (name: string) => Promise<boolean> }) {
   const [v, setV] = useState(name)
   useEffect(() => setV(name), [name])
@@ -118,10 +121,11 @@ function Name({ name, keep }: { name: string; keep: (name: string) => Promise<bo
         className="q-name"
         type="text"
         aria-label="Its name"
+        placeholder="Give it a name"
         spellCheck={false}
         maxLength={24}
         value={v}
-        size={Math.max(2, v.length)}
+        size={Math.max(2, (v || 'Give it a name').length)}
         onChange={(e) => setV(e.target.value)}
         onBlur={() => void done()}
         onKeyDown={(e) => {
@@ -138,7 +142,7 @@ function Name({ name, keep }: { name: string; keep: (name: string) => Promise<bo
 }
 
 /**
- * "Change how Dot looks": one line that draws it with the person's key. A
+ * "Change how it looks": one line that draws it with the person's key. A
  * drawing is only tried on until it's kept: every way of closing but "Keep
  * it" (escape, Close, a click outside, its own button again, "Put it back")
  * puts back the look it had.
@@ -221,14 +225,14 @@ function Drawing({ name, look }: { name: string; look: Look | null }) {
     <>
       <p className="q-ctl">
         <button ref={button} type="button" className="q-btn" aria-expanded={open} onClick={() => (open ? void close() : setOpen(true))}>
-          Change how {name} looks
+          Change how {called(name)} looks
         </button>
       </p>
       {open && (
         <div className="dline" ref={box}>
           {noKey ? (
             <NeedsKey
-              what={`Drawing ${name}`}
+              what={`Drawing ${called(name)}`}
               kept={() => {
                 setAsked(false)
                 void draw()
@@ -341,14 +345,14 @@ function Told({ start }: { start: string }) {
   )
 }
 
-/** "Who is Dot?": a way to the sandbox, where its character is written, and the voice it has now. */
+/** "Who is …?": the way to its character's file, and the voice it has now. */
 function WhoIs({ name, character, example }: { name: string; character: string; example?: boolean }) {
   const kept = answersOf(character)
   const shown = [kept.voice, kept.humour].filter(Boolean).join('; ')
   return (
     <p className="whois">
-      <a className="go" href={hrefOf('sim', example)}>
-        Who is {name}?
+      <a className="go" href={hrefOf('quarters/who', example)}>
+        Who is {called(name)}?
       </a>
       {shown && <span className="w-was">{shown}</span>}
     </p>

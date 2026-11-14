@@ -95,8 +95,6 @@ export function answer(job: string, m: Json): Json {
       return situations(m)
     case 'look':
       return answers.look
-    case 'voice':
-      return answers.voice
     case 'alone':
       return alone(m)
     default:

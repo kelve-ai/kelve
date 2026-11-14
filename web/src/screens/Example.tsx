@@ -3,8 +3,8 @@
 // it. #/example alone is the example's home. `theme=light` or `theme=dark`
 // after the address draws it that way; `as=update` draws a newer kelve out,
 // in settings; `as=signed-in` and `as=opening` the account signed in, and
-// signing in; `as=new` the quarters, the log and Outside before anything
-// is learnt or written. kelve's screens have their addresses after #/example/ too
+// signing in; `as=new` the quarters and the log before anything is named,
+// learnt or written. kelve's screens have their addresses after #/example/ too
 // (routes.ts), home as #/example/home, and #/example/kit shows every
 // control; `as=toast` shows its toast.
 
@@ -54,7 +54,7 @@ export function Example() {
         : { version: '0.2.0', newer: null }
       fixture.answers['/api/update'] = update
       fixture.answers['/api/settings/model'] = exampleModel(as)
-      // An answer recorded for `as` takes the place of the usual one: `as=new`, before Dot has learnt anything.
+      // An answer recorded for `as` takes the place of the usual one: `as=new`, before the agent has a name or has learnt anything.
       for (const key of Object.keys(fixture.answers).filter((k) => k.includes('?as='))) {
         const [path, was] = key.split('?as=')
         if (was === as) fixture.answers[path] = fixture.answers[key]

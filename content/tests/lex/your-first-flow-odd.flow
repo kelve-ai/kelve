@@ -1,0 +1,16 @@
+read nothing.rs
+make it work
+edit receipt.rs
+sort the date thing out
+ask Kim: anything?
+search for the date
+plan: look, then change, then test
+hand helper-1: fix it
+Should I ask Sam?
+let Sam know it is done
+tell Sam "it is done"   # in quotes
+stop and tell Sam which test
+if the tests pass:
+    say: Done.
+otherwise:
+    say: never reached

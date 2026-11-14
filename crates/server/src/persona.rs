@@ -350,7 +350,11 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
             Some(a) => a.lines.push(view),
             None => areas.push(AreaLines {
                 area: l.area.clone(),
-                title: l.area.clone(),
+                title: if l.area == kelve_core::line::LOG {
+                    "Log".to_string()
+                } else {
+                    l.area.clone()
+                },
                 lines: vec![view],
             }),
         }

@@ -45,14 +45,14 @@ pub const CODES: &[Code] = &[
     c(
         "made-but-coming",
         "check",
-        "A task or episode has its files, and its entry still says coming, so the app would show it as not made.",
+        "A task has its files, and its entry still says coming, so the app would show it as not made.",
         "Take \"coming\": true out of the entry.",
     ),
     c(
         "listed-no-folder",
         "check",
-        "areas.json or episodes.json lists something that isn't coming, and its files aren't there.",
-        "kelve-author new task coding/tests/a-flaky-test, or mark it \"coming\": true.",
+        "areas.json lists a task that isn't coming, and its files aren't there.",
+        "kelve-author new task start-here/first-steps/a-second-flow, or mark it \"coming\": true.",
     ),
     c(
         "task-elsewhere",
@@ -73,28 +73,22 @@ pub const CODES: &[Code] = &[
         "Add { \"id\", \"title\", \"size\" } to its theme.",
     ),
     c(
-        "episode-not-listed",
-        "check",
-        "An episode has a file and no entry in episodes.json.",
-        "Add { \"id\", \"title\" } to episodes.json.",
-    ),
-    c(
         "no-title-or-brief",
         "check",
-        "Every task needs a title and a brief.",
+        "Every task, and the character's file, needs a title and a brief.",
         "\"brief\": \"Sam wants a late fee on overdue invoices, but hasn’t said how much.\"",
     ),
     c(
         "keys-no-prompts",
         "check",
-        "A task in keys mode (a file of prompts) has no prompts.",
+        "The character's file (content/character.json) has no prompts.",
         "\"prompts\": [\"Name\", \"Talks\"]",
     ),
     c(
         "legend-not-a-prompt",
         "check",
-        "A legend entry answers a prompt the task doesn't have.",
-        "Use one of the task's prompts, word for word.",
+        "A legend entry in the character's file answers a prompt it doesn't have.",
+        "Use one of its prompts, word for word.",
     ),
     c(
         "no-who-or-ask",
@@ -391,12 +385,6 @@ pub const CODES: &[Code] = &[
         "Make it up, add it to people, or write it in lower case.",
     ),
     c(
-        "dated",
-        "check",
-        "An episode's words have a year in them. Write the pattern, not the event.",
-        "\"in 2026\" → leave it out.",
-    ),
-    c(
         "scaffold-text",
         "check",
         "A text still has the scaffold's TODO.",
@@ -456,114 +444,6 @@ pub const CODES: &[Code] = &[
         "A near miss (not) reaches the rule it's meant to miss.",
         "Narrow the rule's match.",
     ),
-    c(
-        "beat-kind",
-        "check",
-        "An episode beat is one of a line told (say), a voice, or a fork.",
-        "{ \"say\": \"Outside.\", \"show\": [] }",
-    ),
-    c(
-        "beat-voice-unknown",
-        "check",
-        "A beat names a voice speaks hasn't got.",
-        "One of hello, bye, likes, hates, wrong, praised.",
-    ),
-    c(
-        "fork-needs-ways",
-        "check",
-        "A fork needs its named ways and Standard's.",
-        "\"ways\": { \"asks\": […] }, \"standard\": […]",
-    ),
-    c(
-        "fork-ways-are-lines",
-        "check",
-        "The beats in a fork's ways are lines told, each.",
-        "{ \"say\": \"…\", \"show\": […] }",
-    ),
-    c(
-        "end-unknown-fork",
-        "check",
-        "An episode ending turns on a fork it hasn't got.",
-        "Use one of its forks' names.",
-    ),
-    c(
-        "end-unknown-way",
-        "check",
-        "An episode ending turns on a way its fork hasn't got.",
-        "standard, or one of the fork's ways.",
-    ),
-    c(
-        "end-counts-too-many",
-        "check",
-        "An episode ending counts more forks than there are.",
-        "\"standard\": the number of forks at most.",
-    ),
-    c(
-        "last-end-has-condition",
-        "check",
-        "An episode's last ending must hold always.",
-        "Take standard and ways out of the last one.",
-    ),
-    c(
-        "episode-no-standard-end",
-        "episode check",
-        "No ending is for every fork going Standard's way: what a standard agent gets.",
-        "{ \"standard\": 4, \"say\": \"…\" }",
-    ),
-    c(
-        "episode-standard-misses-its-end",
-        "episode check",
-        "With every fork going Standard's way, the episode doesn't end on Standard's ending.",
-        "Put Standard's ending first.",
-    ),
-    c(
-        "episode-end-unreached",
-        "episode check",
-        "No way through an episode reaches this ending.",
-        "Loosen what it needs, or the endings before it.",
-    ),
-    c(
-        "episode-end-rare",
-        "episode check",
-        "Fewer than 2% of ways through reach this ending.",
-        "Fine if meant; otherwise loosen it.",
-    ),
-    c(
-        "episode-end-common",
-        "episode check",
-        "More than 70% of ways through reach this ending, so most people will only see it.",
-        "Let more of what Dot learnt change how it ends.",
-    ),
-    c(
-        "episode-fork-changes-nothing",
-        "episode check",
-        "However a fork goes, the same endings are reached.",
-        "Fine if it only changes what's seen on the way.",
-    ),
-    c(
-        "episode-unknown-fill",
-        "episode check",
-        "A {…} in an episode's words isn't one that fills in.",
-        "{name}, {says}, {likes}, {hates}, {wrong} or {praised}.",
-    ),
-    c(
-        "episode-no-flat-voice",
-        "episode check",
-        "hello or bye has no flat line, for Dot with no character.",
-        "\"flat\": \"“I will now book a restaurant,” says {name}.\"",
-    ),
-    c(
-        "episode-length",
-        "episode check",
-        "A way through takes less than 40 or more than 90 seconds, read at an easy pace.",
-        "Cut beats, or add one.",
-    ),
-    c(
-        "episode-too-many-ways",
-        "episode check",
-        "Too many ways through to play them all.",
-        "Fewer forks, or fewer ways at each.",
-    ),
 ];
 
 pub fn explain(json: bool, code: Option<&str>) -> ExitCode {
@@ -612,11 +492,15 @@ mod tests {
             root.join("src/check.rs"),
             root.join("src/lint.rs"),
             root.join("src/words.rs"),
-            root.join("src/episode.rs"),
             root.join("../core/src/task.rs"),
-            root.join("../core/src/task/episode.rs"),
         ];
-        let not_codes = ["a-flaky-test", "kelve-author", "stand-in", "what-ifs"];
+        let not_codes = [
+            "a-flaky-test",
+            "a-second-flow",
+            "kelve-author",
+            "stand-in",
+            "what-ifs",
+        ];
         for f in files {
             let text = std::fs::read_to_string(&f).unwrap();
             for piece in text.split('"').skip(1).step_by(2) {

@@ -6,7 +6,7 @@ use crate::check;
 use crate::disk::Disk;
 use crate::report::{emit, misuse};
 use kelve_core::flow::{Node, parse};
-use kelve_core::task::{Mode, Task};
+use kelve_core::task::Task;
 use kelve_core::world::{self, By, Course, How, Run, What};
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -193,13 +193,6 @@ pub fn run(disk: &Disk, json: bool, a: Args) -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    if t.mode == Mode::Keys {
-        misuse(
-            json,
-            &format!("{} is a file of prompts: nothing in it runs.", t.id),
-        );
-        return ExitCode::from(2);
-    }
     if let Some(w) = &a.whatif
         && !t.whatifs.iter().any(|x| &x.id == w)
     {

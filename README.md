@@ -17,7 +17,7 @@
 ## What it is
 
 - **The sandbox.** Small tasks, in areas. For each, you write how your agent works through it as a flow of plain steps, `read`, `ask`, `edit`, `run`, `say`, with blocks for when things go wrong, and run it to see what happens. When something happens your flow has nothing for, kelve offers what a standard agent would do: keep it, or write your own. ([Flows](docs/flows.md).)
-- **Your persona.** Where your flow differs from Standard's on the same task, kelve keeps a line: when this happens, do that, rather than the other, with your reason. "Who is Dot?" gives your agent its character. Both are in the quarters.
+- **Your persona.** Where your flow differs from Standard's on the same task, kelve keeps a line: when this happens, do that, rather than the other, with your reason. You name your agent, and give it its character. Both are in the quarters.
 - **The pipeline.** kelve's hook gives your lines to your real agent as it works: as a session starts, when you ask for something one is about, before it touches a file or runs a command one is about, and once before it says it's done. ([The pipeline](docs/pipeline.md).)
 - **The log.** Your agent's sessions, read as flows, with each reminder where it was given. Under any line, write what it should have done instead, and kelve learns from that too.
 

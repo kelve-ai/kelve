@@ -1,4 +1,4 @@
-// What the quarters, the log and Outside share: their words for times and
+// What the quarters and the log share: their words for times and
 // counts, and where a line came from.
 
 import type { LineView, Timestamp } from '../api/types'

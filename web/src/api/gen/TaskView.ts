@@ -17,7 +17,7 @@ export type TaskView = { id: string,
  */
 name: string, title: string, size: Size, file: string, area: Named, theme: Named, 
 /**
- * A file of prompts and answers, which doesn't run ("Who is Dot?").
+ * A file of prompts and answers, which doesn't run: the character's.
  */
 keys: boolean, 
 /**
@@ -33,7 +33,7 @@ tools: Array<ToolView>, files: Array<FileView>,
  */
 forms: Array<FormView>, 
 /**
- * For a file of prompts: each prompt, and an answer for the legend.
+ * For the character's file: each prompt, and an answer for the legend.
  */
 prompts: Array<PromptView>, 
 /**

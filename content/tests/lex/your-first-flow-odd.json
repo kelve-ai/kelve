@@ -1,0 +1,349 @@
+{
+ "task": "your-first-flow",
+ "tokens": [
+  {
+   "line": 1,
+   "start": 0,
+   "end": 4,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 1,
+   "start": 4,
+   "end": 5,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 1,
+   "start": 5,
+   "end": 15,
+   "kind": "file",
+   "known": false,
+   "text": "nothing.rs"
+  },
+  {
+   "line": 2,
+   "start": 16,
+   "end": 20,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": true,
+   "text": "make"
+  },
+  {
+   "line": 2,
+   "start": 20,
+   "end": 28,
+   "kind": "text",
+   "text": " it work"
+  },
+  {
+   "line": 3,
+   "start": 29,
+   "end": 33,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": false,
+   "text": "edit"
+  },
+  {
+   "line": 3,
+   "start": 33,
+   "end": 34,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 3,
+   "start": 34,
+   "end": 44,
+   "kind": "file",
+   "known": true,
+   "text": "receipt.rs"
+  },
+  {
+   "line": 4,
+   "start": 45,
+   "end": 68,
+   "kind": "thought",
+   "text": "sort the date thing out"
+  },
+  {
+   "line": 5,
+   "start": 69,
+   "end": 72,
+   "kind": "verb",
+   "verb": "ask",
+   "inferred": false,
+   "text": "ask"
+  },
+  {
+   "line": 5,
+   "start": 72,
+   "end": 73,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 5,
+   "start": 73,
+   "end": 76,
+   "kind": "person",
+   "known": false,
+   "text": "Kim"
+  },
+  {
+   "line": 5,
+   "start": 76,
+   "end": 77,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 5,
+   "start": 77,
+   "end": 87,
+   "kind": "said",
+   "text": " anything?"
+  },
+  {
+   "line": 6,
+   "start": 88,
+   "end": 107,
+   "kind": "thought",
+   "text": "search for the date"
+  },
+  {
+   "line": 7,
+   "start": 108,
+   "end": 142,
+   "kind": "thought",
+   "text": "plan: look, then change, then test"
+  },
+  {
+   "line": 8,
+   "start": 143,
+   "end": 164,
+   "kind": "thought",
+   "text": "hand helper-1: fix it"
+  },
+  {
+   "line": 9,
+   "start": 165,
+   "end": 178,
+   "kind": "said",
+   "text": "Should I ask "
+  },
+  {
+   "line": 9,
+   "start": 178,
+   "end": 181,
+   "kind": "person",
+   "known": true,
+   "text": "Sam"
+  },
+  {
+   "line": 9,
+   "start": 181,
+   "end": 182,
+   "kind": "said",
+   "text": "?"
+  },
+  {
+   "line": 10,
+   "start": 183,
+   "end": 195,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": true,
+   "text": "let Sam know"
+  },
+  {
+   "line": 10,
+   "start": 195,
+   "end": 206,
+   "kind": "said",
+   "text": " it is done"
+  },
+  {
+   "line": 11,
+   "start": 207,
+   "end": 211,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": true,
+   "text": "tell"
+  },
+  {
+   "line": 11,
+   "start": 211,
+   "end": 212,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 11,
+   "start": 212,
+   "end": 215,
+   "kind": "person",
+   "known": true,
+   "text": "Sam"
+  },
+  {
+   "line": 11,
+   "start": 215,
+   "end": 216,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 11,
+   "start": 216,
+   "end": 228,
+   "kind": "quote",
+   "text": "\"it is done\""
+  },
+  {
+   "line": 11,
+   "start": 228,
+   "end": 231,
+   "kind": "text",
+   "text": "   "
+  },
+  {
+   "line": 11,
+   "start": 231,
+   "end": 242,
+   "kind": "comment",
+   "text": "# in quotes"
+  },
+  {
+   "line": 12,
+   "start": 243,
+   "end": 247,
+   "kind": "keyword",
+   "text": "stop"
+  },
+  {
+   "line": 12,
+   "start": 247,
+   "end": 257,
+   "kind": "said",
+   "text": " and tell "
+  },
+  {
+   "line": 12,
+   "start": 257,
+   "end": 260,
+   "kind": "person",
+   "known": true,
+   "text": "Sam"
+  },
+  {
+   "line": 12,
+   "start": 260,
+   "end": 271,
+   "kind": "said",
+   "text": " which test"
+  },
+  {
+   "line": 13,
+   "start": 272,
+   "end": 274,
+   "kind": "keyword",
+   "text": "if"
+  },
+  {
+   "line": 13,
+   "start": 274,
+   "end": 289,
+   "kind": "condition",
+   "text": " the tests pass"
+  },
+  {
+   "line": 13,
+   "start": 289,
+   "end": 290,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 14,
+   "start": 291,
+   "end": 295,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 14,
+   "start": 295,
+   "end": 298,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 14,
+   "start": 298,
+   "end": 300,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 14,
+   "start": 300,
+   "end": 305,
+   "kind": "said",
+   "text": "Done."
+  },
+  {
+   "line": 15,
+   "start": 306,
+   "end": 315,
+   "kind": "keyword",
+   "text": "otherwise"
+  },
+  {
+   "line": 15,
+   "start": 315,
+   "end": 316,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 16,
+   "start": 317,
+   "end": 321,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 16,
+   "start": 321,
+   "end": 324,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 16,
+   "start": 324,
+   "end": 326,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 16,
+   "start": 326,
+   "end": 339,
+   "kind": "said",
+   "text": "never reached"
+  }
+ ]
+}

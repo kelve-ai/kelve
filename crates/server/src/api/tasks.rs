@@ -8,7 +8,7 @@ use axum::extract::{Path as UrlPath, State};
 use kelve_core::sandbox::{
     self, AreaView, BesideView, OfferIn, OfferView, RunIn, RunView, TaskView,
 };
-use kelve_core::task::{Mode, Task};
+use kelve_core::task::Task;
 use kelve_store::flows::{self, Whose};
 use serde::{Deserialize, Serialize};
 
@@ -29,22 +29,7 @@ async fn name(app: &Shared) -> ApiResult<String> {
 pub async fn areas(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<AreaView>>> {
     let done = {
         let mut conn = app.db.acquire().await?;
-        let mut done = flows::done_tasks(&mut conn).await?;
-        // "Who is Dot?" is done once the agent has a character.
-        if !kelve_store::persona::get(&mut conn)
-            .await?
-            .character
-            .is_empty()
-        {
-            done.extend(
-                content::get()
-                    .tasks
-                    .iter()
-                    .filter(|t| t.mode == Mode::Keys)
-                    .map(|t| t.id.clone()),
-            );
-        }
-        done
+        flows::done_tasks(&mut conn).await?
     };
     Ok(Json(sandbox::areas(
         content::get(),
@@ -61,12 +46,7 @@ pub async fn task(
     let t = made(&id)?;
     let mut view = sandbox::task(content::get(), t, &name(&app).await?);
     let mut conn = app.db.acquire().await?;
-    view.flow = if t.mode == Mode::Keys {
-        // "Who is Dot?" is the character itself.
-        Some(kelve_store::persona::get(&mut conn).await?.character).filter(|c| !c.is_empty())
-    } else {
-        flows::get(&mut conn, &id, Whose::You).await?
-    };
+    view.flow = flows::get(&mut conn, &id, Whose::You).await?;
     view.dot = flows::get(&mut conn, &id, Whose::Dot).await?;
     Ok(Json(view))
 }
@@ -87,35 +67,17 @@ pub struct Typed {
     flow: String,
 }
 
-/// The most "Who is Dot?" holds, in characters.
-pub const CHARACTER_LETTERS: usize = 4_000;
-
-/// Keeps the person's flow as they typed it. "Who is Dot?" is kept as the
-/// character, once anything in it is answered: with nothing answered, the
-/// agent has no character.
+/// Keeps the person's flow as they typed it.
 pub async fn keep(
     State(app): State<Shared>,
     _me: Me,
     UrlPath(id): UrlPath<String>,
     Json(typed): Json<Typed>,
 ) -> ApiResult<()> {
-    let t = made(&id)?;
+    made(&id)?;
     readable(&typed.flow)?;
     let mut conn = app.db.acquire().await?;
-    if t.mode != Mode::Keys {
-        flows::put(&mut conn, &id, Whose::You, &typed.flow).await?;
-        return Ok(());
-    }
-    if typed.flow.chars().count() > CHARACTER_LETTERS {
-        return Err(ApiError::bad_request(format!(
-            "Keep who it is to {CHARACTER_LETTERS} characters or fewer."
-        )));
-    }
-    let answered = !kelve_core::character::answers(&typed.flow).is_empty();
-    let text = if answered { typed.flow.trim_end() } else { "" };
-    kelve_store::persona::set_character(&mut conn, text).await?;
-    drop(conn);
-    app.publish(kelve_core::views::ServerEvent::Persona);
+    flows::put(&mut conn, &id, Whose::You, &typed.flow).await?;
     Ok(())
 }
 
@@ -125,7 +87,7 @@ pub async fn run(
     UrlPath(id): UrlPath<String>,
     Json(ask): Json<RunIn>,
 ) -> ApiResult<Json<RunView>> {
-    let t = runs(&id)?;
+    let t = made(&id)?;
     readable(&ask.flow)?;
     if let Some(w) = &ask.whatif
         && !t.whatifs.iter().any(|x| &x.id == w)
@@ -145,7 +107,7 @@ pub async fn beside(
     UrlPath(id): UrlPath<String>,
     Json(typed): Json<Typed>,
 ) -> ApiResult<Json<BesideView>> {
-    let t = runs(&id)?;
+    let t = made(&id)?;
     readable(&typed.flow)?;
     Ok(Json(BesideView {
         rows: sandbox::beside(t, &typed.flow),
@@ -165,7 +127,7 @@ pub async fn alone(
     _me: Me,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Written>> {
-    let t = runs(&id)?;
+    let t = made(&id)?;
     if !t.alone {
         return Err(ApiError::bad_request(
             "This task is yours to write: open it, and write your flow.",
@@ -180,17 +142,6 @@ fn made(id: &str) -> ApiResult<&'static Task> {
     content::get().task(id).ok_or_else(|| {
         ApiError::not_found("There's no such task. Choose one from the sandbox's areas.")
     })
-}
-
-/// A task with a flow that runs: not a file of prompts.
-fn runs(id: &str) -> ApiResult<&'static Task> {
-    let t = made(id)?;
-    if t.mode == Mode::Keys {
-        return Err(ApiError::bad_request(
-            "This task is a file of prompts: it doesn't run, and has nothing to set beside.",
-        ));
-    }
-    Ok(t)
 }
 
 fn readable(flow: &str) -> ApiResult<()> {

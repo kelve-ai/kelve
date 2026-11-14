@@ -1,7 +1,10 @@
-// Arriving, and the tour, under the card. Arriving is two lines and Start:
-// as the second comes, the grey one in the quarters takes its colour, and
-// that is Dot; then every standard agent starts at once. The lines don't
-// wait on the pictures: they're all there within about two seconds.
+// Arriving, and the tour, under the card. Arriving is two lines, a name
+// written in place, and Start: as the second comes, the grey one in the
+// quarters takes its colour, and that one is theirs; then every standard
+// agent starts at once, and the name waits to be written, in the page like
+// the lines over it. The lines don't wait on the pictures: they're all
+// there within about two seconds. A name isn't needed to go on: until
+// there is one, kelve says "your agent", and the quarters can name it.
 //
 // Start begins the tour, on the card itself: one room at a time lights by
 // its outline, Dot walks there, and one line under the card says what it
@@ -11,14 +14,19 @@
 // nothing dimmed, no arrows: five small squares say where it is.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { post } from '../api/client'
+import { changed, post, put } from '../api/client'
 import type { AppRoom } from '../art'
 import { ROOM_NAMES } from '../routes'
 import { Key } from '../ui/Key'
+import { NOT_A_LOGIN } from '../ui/kit'
 import { useScreenKeys } from '../ui/keys'
+import { called } from '../words'
 import type { ShipArt as Ship } from './art'
 
-const ARRIVING = ['Standard is a big AI company. It makes one agent, the same for everyone.', 'This one is yours.']
+const ARRIVING = ['Standard is a big AI company. Its agents are all the same.', 'kelve lets you make one your own.']
+
+/** The most letters a name has, as kelve keeps it. */
+const NAME_LETTERS = 24
 
 /** The tour's steps: the room lit, its name, and its line. */
 const TOUR: Array<{ room: AppRoom | 'standard'; name: string; line: string[] }> = [
@@ -26,12 +34,11 @@ const TOUR: Array<{ room: AppRoom | 'standard'; name: string; line: string[] }> 
   { room: 'sim', name: ROOM_NAMES.sim, line: ['Small tasks, written as plain steps: read, ask, edit, run. Do each one your way.', 'kelve learns how you work, and your real agent starts working like that.'] },
   { room: 'log', name: ROOM_NAMES.log, line: ['Your agent’s real work, and each time kelve reminded it of your way.'] },
   { room: 'quarters', name: ROOM_NAMES.quarters, line: ['{name}’s room: how it works, what it’s like, how it looks.'] },
-  { room: 'port', name: ROOM_NAMES.port, line: ['Let {name} loose on the world. See what happens.'] },
 ]
 
 export function Arriving({ ship, name, again, toured, example, done }: {
   ship: Ship
-  /** The agent's name, as the person gave it. */
+  /** The agent's name, as the person gave it: none yet, before arriving. */
   name: string
   /** The tour again, from settings: no arriving first. */
   again: boolean
@@ -43,8 +50,19 @@ export function Arriving({ ship, name, again, toured, example, done }: {
 }) {
   const [step, setStep] = useState(again ? 0 : -1)
   const [all, setAll] = useState(false)
+  const [named, setNamed] = useState(name)
   const root = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
   const ended = useRef(false)
+  const written = useRef(false)
+  // The name kelve has, until they write one of their own.
+  useEffect(() => {
+    if (!written.current) setNamed(name)
+  }, [name])
+  // Once the lines are there, the name is ready to be written, where there's a keyboard.
+  useEffect(() => {
+    if (all && step < 0 && !matchMedia('(hover: none)').matches) field.current?.focus({ preventScroll: true })
+  }, [all, step])
 
   // The card gives way to the lines under it, whatever the window's height.
   useLayoutEffect(() => {
@@ -98,6 +116,8 @@ export function Arriving({ ship, name, again, toured, example, done }: {
   const begin = () => {
     ship.colour(true)
     setAll(true)
+    const n = named.split(/\s+/).filter(Boolean).join(' ')
+    if (!example && n && n !== name) void put('/api/persona/name', { name: n }).then(() => changed('persona'), () => {})
     if (toured && !again) return end(true)
     setStep(0)
   }
@@ -141,6 +161,23 @@ export function Arriving({ ship, name, again, toured, example, done }: {
             {l}
           </p>
         ))}
+        <p className={`say in${all ? ' there' : ''}`} style={{ '--i': 2 } as React.CSSProperties}>
+          <input
+            {...NOT_A_LOGIN}
+            ref={field}
+            className="arr-name"
+            type="text"
+            aria-label="Its name"
+            placeholder="Give it a name"
+            spellCheck={false}
+            maxLength={NAME_LETTERS}
+            value={named}
+            onChange={(e) => {
+              written.current = true
+              setNamed(e.target.value)
+            }}
+          />
+        </p>
         <p className={`acts in${all ? ' there' : ''}`} style={{ '--i': 3 } as React.CSSProperties}>
           <button type="button" className="act main" onClick={begin}>
             Start<Key k="↵" />
@@ -155,7 +192,7 @@ export function Arriving({ ship, name, again, toured, example, done }: {
       <div className="tls">
         {TOUR.map((s, i) => (
           <p key={s.name} className={`tl${i === step ? ' on' : ''}`} aria-hidden={i !== step} aria-live={i === step ? 'polite' : undefined}>
-            <b>{s.name}</b> {s.line[0].replace('{name}', name)}
+            <b>{s.name}</b> {s.line[0].replace('{name}', called(named, true))}
             {s.line[1] && <span className="tl2">{s.line[1]}</span>}
           </p>
         ))}

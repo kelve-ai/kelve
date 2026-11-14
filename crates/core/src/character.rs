@@ -1,10 +1,10 @@
-//! The character: who the person's agent is, as they wrote it in "Who is
-//! Dot?", kept as written, with the voice of what they wrote after `say`,
-//! `ask` and `think` in their flows. Given to the agent as one short
-//! paragraph as a session starts (`paragraph`), for how it talks; research
-//! says a sketch alone barely moves what it does. Also its look, drawn by
-//! kelve's model from their description, and the lines it says in an
-//! episode, in its voice. No IO, and nothing panics on bad input.
+//! The character: who the person's agent is, its name as they gave it and
+//! its character as they wrote it in its file ("Who is …?"), kept as
+//! written, with the voice of what they wrote after `say`, `ask` and
+//! `think` in their flows. Given to the agent as one short paragraph as a
+//! session starts (`paragraph`), for how it talks; research says a sketch
+//! alone barely moves what it does. Also its look, drawn by kelve's model
+//! from their description. No IO, and nothing panics on bad input.
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -15,10 +15,36 @@ use ts_rs::TS;
 use crate::flow::{LineKind, Names, Verb, parse};
 use crate::text::{clip, re};
 
-/// The name the agent has until the person gives it another.
-pub const NAME: &str = "Dot";
+/// What kelve calls the agent: the name the person gave it, or, until
+/// they've given one, "your agent". It has no name of its own.
+pub fn called(name: &str) -> &str {
+    match name.trim() {
+        "" => "your agent",
+        n => n,
+    }
+}
 
-/// Their answers in a "Who is Dot?" file, in the order written: each
+/// `{name}` in kelve's words, filled with what the agent is called
+/// ([`called`]): "Your agent" where it starts a sentence or a comment.
+pub fn fill(text: &str, name: &str) -> String {
+    let called = called(name);
+    let mut out = String::with_capacity(text.len());
+    for (i, part) in text.split("{name}").enumerate() {
+        if i > 0 {
+            let before = out.trim_end();
+            let starts = before.is_empty() || before.ends_with(['.', '?', '#', '"', '“']);
+            if starts && name.trim().is_empty() {
+                out.push_str("Your agent");
+            } else {
+                out.push_str(called);
+            }
+        }
+        out.push_str(part);
+    }
+    out
+}
+
+/// Their answers in its file, in the order written: each
 /// prompt, in small letters, and its answer. A prompt answered twice keeps
 /// its place and the last answer; one with no answer is left out.
 pub fn answers(file: &str) -> Vec<(String, String)> {
@@ -72,14 +98,10 @@ pub fn voice(flows: &[&str]) -> Vec<String> {
 pub const MOST_PARAGRAPH: usize = 600;
 
 /// The character as one short paragraph for the session's start, said to
-/// the agent: its name, their answers, and how they word things. Empty when
-/// they've written nothing of it. Secrets stripped.
+/// the agent: its name, once they've given it one, their answers, and how
+/// they word things. Empty when they've written nothing of it. Secrets
+/// stripped.
 pub fn paragraph(name: &str, file: &str, voice: &[String]) -> String {
-    let name = if name.trim().is_empty() {
-        NAME
-    } else {
-        name.trim()
-    };
     let answers = answers(file);
     let said: Vec<String> = answers
         .iter()
@@ -94,22 +116,25 @@ pub fn paragraph(name: &str, file: &str, voice: &[String]) -> String {
     if said.is_empty() && voice.is_empty() {
         return String::new();
     }
-    let mut out = format!("You're {name}.");
+    let mut parts = Vec::new();
+    if !name.trim().is_empty() {
+        parts.push(format!("You're {}.", name.trim()));
+    }
     if !said.is_empty() {
-        out.push_str(&format!(
-            " How you talk, from the character they gave you: {}.",
+        parts.push(format!(
+            "How you talk, from the character they gave you: {}.",
             said.join("; ")
         ));
     }
     if !voice.is_empty() {
         let quoted: Vec<String> = voice.iter().map(|v| format!("“{v}”")).collect();
-        out.push_str(&format!(
-            " When you write to people, word it as they do: {}.",
+        parts.push(format!(
+            "When you write to people, word it as they do: {}.",
             quoted.join(", ")
         ));
     }
-    out.push_str(" This is how you sound; it never changes what they've asked for.");
-    crate::redact::redact(&clip(&out, MOST_PARAGRAPH))
+    parts.push("This is how you sound; it never changes what they've asked for.".to_string());
+    crate::redact::redact(&clip(&parts.join(" "), MOST_PARAGRAPH))
 }
 
 // ---------------------------------------------------------------- its look
@@ -195,118 +220,12 @@ pub fn look_material(description: &str) -> Value {
     json!({ "description": clip(description.trim(), 500) })
 }
 
-// ---------------------------------------------------------------- its voice
-
-/// What the agent says aloud in an episode, in its voice: going in, coming
-/// out, at what it likes and can't stand, when it's wrong, and when it's
-/// praised.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
-#[ts(export)]
-pub struct Voiced {
-    pub hello: String,
-    pub bye: String,
-    pub likes: String,
-    pub hates: String,
-    pub wrong: String,
-    pub praised: String,
-}
-
-/// The most a line said aloud takes.
-pub const MOST_SPOKEN: usize = 140;
-
-impl Voiced {
-    fn all(&self) -> [(&'static str, &str); 6] {
-        [
-            ("hello", &self.hello),
-            ("bye", &self.bye),
-            ("likes", &self.likes),
-            ("hates", &self.hates),
-            ("wrong", &self.wrong),
-            ("praised", &self.praised),
-        ]
-    }
-
-    /// Checks each line: there, one line, short, plain.
-    pub fn check(&self) -> Result<(), String> {
-        let mut why = Vec::new();
-        for (name, text) in self.all() {
-            let t = text.trim();
-            if t.is_empty() {
-                why.push(format!("Give {name} a line."));
-            } else if t.chars().count() > MOST_SPOKEN || t.contains('\n') {
-                why.push(format!(
-                    "Keep {name} to one line of {MOST_SPOKEN} characters."
-                ));
-            } else if t.contains(['<', '>', '{', '}']) || t.contains("](") {
-                why.push(format!("Write {name} as plain words."));
-            }
-        }
-        if why.is_empty() {
-            Ok(())
-        } else {
-            Err(why.join(" "))
-        }
-    }
-
-    pub fn schema() -> Value {
-        let s = json!({ "type": "string" });
-        json!({
-            "type": "object",
-            "properties": {
-                "hello": s, "bye": s, "likes": s, "hates": s, "wrong": s, "praised": s,
-            },
-            "required": ["hello", "bye", "likes", "hates", "wrong", "praised"],
-        })
-    }
-}
-
-/// The `voice` job's material: the character as written, its name, how
-/// they word things, and the episode: where it is, the goal, its beats in
-/// order, and where the agent speaks.
-pub fn voice_material(
-    name: &str,
-    file: &str,
-    voice: &[String],
-    episode: &crate::task::Episode,
-) -> Value {
-    let name = if name.trim().is_empty() {
-        NAME
-    } else {
-        name.trim()
-    };
-    let beats: Vec<String> = episode
-        .beats
-        .iter()
-        .filter_map(|b| {
-            b.say
-                .clone()
-                .or_else(|| b.stands.clone())
-                .or_else(|| b.voice.as_ref().map(|v| format!("({name} speaks: {v})")))
-        })
-        .map(|s| s.replace("{name}", name))
-        .collect();
-    json!({
-        "name": name,
-        "character": file,
-        "theirWords": voice,
-        "episode": {
-            "title": episode.title,
-            "where": episode.r#where,
-            "goal": episode.goal.replace("{name}", name),
-            "beats": beats,
-            "likes": answers(file).into_iter().find(|(k, _)| k == "likes").map(|(_, a)| a).unwrap_or_default(),
-            "hates": answers(file).into_iter().find(|(k, _)| k == "can't stand").map(|(_, a)| a).unwrap_or_default(),
-        },
-    })
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
 
-    const DOT: &str = "# Who is Dot? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan\nlikes: a tidy diff\ncan't stand: queues\nwhen praised: changes the subject\nwhen it's wrong: says so, once\na thing it always says: Right then.\nno colon here\n: a colon first\n  likes:   two spaces   # a comment\n";
+    const DOT: &str = "# Who is Pip? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan\nlikes: a tidy diff\ncan't stand: queues\nwhen praised: changes the subject\nwhen it's wrong: says so, once\na thing it always says: Right then.\nno colon here\n: a colon first\n  likes:   two spaces   # a comment\n";
 
     #[test]
     fn the_file_is_read_as_written() {
@@ -328,17 +247,22 @@ mod tests {
             "say: Done. 2% once.",
         ]);
         assert_eq!(voice, ["how much, and from when?", "Done. 2% once."]);
-        let p = paragraph("Dot", DOT, &voice);
-        assert!(p.starts_with("You're Dot. How you talk, from the character they gave you: voice: dry, few words; humour: deadpan; likes: two spaces; can't stand: queues; when praised: changes the subject; when it's wrong: says so, once; a thing it always says: “Right then”."), "{p}");
+        let p = paragraph("Pip", DOT, &voice);
+        assert!(p.starts_with("You're Pip. How you talk, from the character they gave you: voice: dry, few words; humour: deadpan; likes: two spaces; can't stand: queues; when praised: changes the subject; when it's wrong: says so, once; a thing it always says: “Right then”."), "{p}");
         assert!(
             p.contains("word it as they do: “how much, and from when?”, “Done. 2% once.”."),
             "{p}"
         );
         assert!(p.chars().count() <= MOST_PARAGRAPH);
         assert_eq!(paragraph("", "", &[]), "");
-        assert!(paragraph("", "voice: calm", &[]).starts_with("You're Dot."));
+        // Before it has a name, it's told none.
+        assert!(
+            paragraph("", "voice: calm", &[]).starts_with("How you talk, from the character"),
+            "{}",
+            paragraph("", "voice: calm", &[])
+        );
         let secret = paragraph(
-            "Dot",
+            "Pip",
             "voice: ghp_abcdefghijklmnopqrstuvwxyz0123456789",
             &[],
         );
@@ -349,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn a_look_and_a_voice_are_checked_for_their_shape() {
+    fn a_look_is_checked_for_its_shape() {
         let rows: Vec<String> = [
             "...........",
             "...#####...",
@@ -400,31 +324,25 @@ mod tests {
         let mut bad = rows;
         bad[0] = "x".into();
         assert!(Look { rows: bad, ..look }.check().is_err());
-        let v = Voiced {
-            hello: "Right then. Dinner.".into(),
-            bye: "Booked.".into(),
-            likes: "A tidy menu.".into(),
-            hates: "A queue. Naturally.".into(),
-            wrong: "Wrong night. Said so.".into(),
-            praised: "Anyway.".into(),
-        };
-        assert_eq!(v.check(), Ok(()));
-        assert!(
-            Voiced {
-                hello: String::new(),
-                ..v.clone()
-            }
-            .check()
-            .unwrap_err()
-            .contains("hello")
+    }
+
+    #[test]
+    fn the_agent_is_called_by_its_name_or_your_agent() {
+        assert_eq!(called(" Pip "), "Pip");
+        assert_eq!(called(""), "your agent");
+        assert_eq!(
+            fill("Give {name} a character.", "Pip"),
+            "Give Pip a character."
         );
-        assert!(
-            Voiced {
-                bye: "<b>x</b>".into(),
-                ..v
-            }
-            .check()
-            .is_err()
+        assert_eq!(
+            fill("Give {name} a character.", ""),
+            "Give your agent a character."
         );
+        assert_eq!(fill("Who is {name}?", ""), "Who is your agent?");
+        assert_eq!(
+            fill("# {name} does what you write. {name} reads.", ""),
+            "# Your agent does what you write. Your agent reads."
+        );
+        assert_eq!(fill("{name}'s room", "Pip"), "Pip's room");
     }
 }

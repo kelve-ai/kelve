@@ -9,11 +9,11 @@ use crate::flags::{Eval, WORLD, nearest, uses};
 use crate::lint::{self, Lint};
 use crate::report::{Finding, Severity};
 use kelve_core::flow::{Keyword, Node, Verb, norm, parse};
-use kelve_core::task::{Content, Episode, Mode, Problem, Task, rule_lists};
+use kelve_core::task::{Content, Problem, Task, rule_lists};
 use kelve_core::world::{self, Course, What};
 use std::collections::BTreeSet;
 
-/// Every finding about the content, or about the tasks and episodes named.
+/// Every finding about the content, or about the tasks named.
 pub fn check(disk: &Disk, ids: &[String]) -> Vec<Finding> {
     let content = match disk.content() {
         Ok(c) => c,
@@ -43,9 +43,11 @@ pub fn check(disk: &Disk, ids: &[String]) -> Vec<Finding> {
     for t in &content.tasks {
         all.extend(task(disk, t));
     }
-    for e in &content.episodes {
-        all.extend(episode(disk, e));
-    }
+    all.extend(lints(
+        disk,
+        "character.json",
+        lint::texts_lint(&lint::character_texts(&content.character), &BTreeSet::new()),
+    ));
     if ids.is_empty() {
         return all;
     }
@@ -103,12 +105,9 @@ pub fn task(disk: &Disk, t: &Task) -> Vec<Finding> {
     let mut out = lints(
         disk,
         &json,
-        lint::texts_lint(&lint::task_texts(t), &lint::task_names(t), false),
+        lint::texts_lint(&lint::task_texts(t), &lint::task_names(t)),
     );
     out.extend(lints(disk, &json, lint::task_lint(t)));
-    if t.mode == Mode::Keys {
-        return out;
-    }
     out.extend(flag_pass(disk, t));
     out.extend(examples_present(disk, t));
     if !t.standard.trim().is_empty() {
@@ -420,16 +419,6 @@ pub fn before_line(t: &Task, line: u32) -> Vec<String> {
         .map(|(i, l)| if cut.contains(&(i as u32 + 1)) { "" } else { l })
         .collect();
     world::run(t, &text.join("\n"), &Course::main()).flags
-}
-
-/// What kelve-author adds for one episode.
-pub fn episode(disk: &Disk, e: &Episode) -> Vec<Finding> {
-    let file = format!("episodes/{}/episode.json", e.id);
-    lints(
-        disk,
-        &file,
-        lint::texts_lint(&lint::episode_texts(e), &BTreeSet::new(), true),
-    )
 }
 
 /// The content, read, or the reason it can't be.

@@ -24,10 +24,19 @@ export async function areas(example?: boolean): Promise<AreaView[]> {
   return all
 }
 
+/** The character's file: not a task of the sandbox's, though it's written in the same frame, opened from the quarters. */
+export const CHARACTER = 'character'
+
+/** Where a file is kept: a task's flow, or the character. */
+const keptAt = (id: string, text: string): [string, object] =>
+  id === CHARACTER ? ['/api/persona/character', { character: text }] : [`/api/tasks/${encodeURIComponent(id)}/flow`, { flow: text }]
+
 export async function task(id: string, example?: boolean): Promise<TaskView> {
-  if (!example) return get<TaskView>(`/api/tasks/${encodeURIComponent(id)}`)
+  if (!example) return get<TaskView>(id === CHARACTER ? '/api/persona/character' : `/api/tasks/${encodeURIComponent(id)}`)
   const t = (await recorded()).tasks[id]
   if (!t) throw new Error('That task isn’t part of the example.')
+  // The example's character is its persona's, as written.
+  if (id === CHARACTER) return { ...t, flow: (await get<PersonaView>('/api/persona')).character || null }
   return t
 }
 
@@ -81,7 +90,7 @@ function saveNow() {
   if (!all.length) return setFailing(false)
   void Promise.all(
     all.map(([id, flow]) =>
-      put(`/api/tasks/${encodeURIComponent(id)}/flow`, { flow }).then(() => {
+      put(...keptAt(id, flow)).then(() => {
         // Typed again meanwhile: that's kept next.
         if (unsaved.get(id) === flow) unsaved.delete(id)
       }),

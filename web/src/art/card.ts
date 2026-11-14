@@ -3,9 +3,10 @@
 // on kelve's light page and its dark one. The fan end still has its cover,
 // the bracket end has the way out (and, when the person is signed in, a
 // lead plugged into it), the gold contacts hang underneath. Along the top
-// is a rack of pods; under it are two decks of three rooms. Four rooms are
-// the app. The two in the middle have no job: they hold the lift, and the
-// standard ones.
+// is a rack of pods; under it are two decks of three rooms. Three rooms are
+// the app: the quarters, the sandbox and the log. The two in the middle
+// have no job: they hold the lift, and the standard ones. The port, by the
+// bracket, is the way out.
 //
 // It is handed a small state (`CardState`) and draws what it says. What
 // never moves (`drawStill`) is drawn onto a canvas that is kept; what does
@@ -18,11 +19,11 @@ import type { Happening } from './day'
 import { K, PAL, type Colours } from './palette'
 import { A, ctx, disk, glow, P, R, rng, rows, text } from './pixels'
 
-/** A room of the card: four are the app, two have no job. */
+/** A room of the card: three are the app, the port is the way out, and two have no job. */
 export type RoomId = 'quarters' | 'gym' | 'log' | 'sim' | 'cafe' | 'port'
-/** The four rooms that are the app: the quarters, the sandbox, Outside (`port`) and the log. */
-export type AppRoom = 'quarters' | 'sim' | 'port' | 'log'
-export const APP_ROOMS: readonly AppRoom[] = ['quarters', 'sim', 'port', 'log']
+/** The three rooms that are the app: the quarters, the sandbox and the log. */
+export type AppRoom = 'quarters' | 'sim' | 'log'
+export const APP_ROOMS: readonly AppRoom[] = ['quarters', 'sim', 'log']
 
 export const SHIP = {
   w: 304,
@@ -37,7 +38,7 @@ export const SHIP = {
     sim: { x: 59, y: 69, w: 68, deck: 2, job: true }, cafe: { x: 130, y: 69, w: 92, deck: 2, job: false }, port: { x: 225, y: 69, w: 68, deck: 2, job: true },
   } as Record<RoomId, { x: number; y: number; w: number; deck: number; job: boolean }>,
   /** A lamp by the door of each room that is the app. */
-  lamp: { quarters: [122, 27], sim: [122, 71], log: [227, 27], port: [227, 71] } as Record<AppRoom, [number, number]>,
+  lamp: { quarters: [122, 27], sim: [122, 71], log: [227, 27] } as Record<AppRoom, [number, number]>,
 }
 /** How much of the card's own space its canvas shows. */
 export const VIEW = { x: -6, y: -5, w: 316, h: 134 }

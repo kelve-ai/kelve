@@ -13,7 +13,7 @@ use crate::flags::{Eval, rule_name};
 use crate::report::{Finding, Findings, Severity, emit, misuse, text_of};
 use crate::sandbox;
 use kelve_core::flow::Verb;
-use kelve_core::task::{Mode, Problem, Rule, Task, rule_lists};
+use kelve_core::task::{Problem, Rule, Task, rule_lists};
 use kelve_core::world::{self, Course, What};
 use serde::Serialize;
 use std::process::ExitCode;
@@ -316,7 +316,7 @@ pub fn command(disk: &Disk, json: bool, a: Args) -> ExitCode {
     let mut findings = Vec::new();
     let mut tasks = Vec::new();
     for t in &content.tasks {
-        if t.mode == Mode::Keys || (!a.tasks.is_empty() && !a.tasks.contains(&t.id)) {
+        if !a.tasks.is_empty() && !a.tasks.contains(&t.id) {
             continue;
         }
         let (mut w, problems) = task_words(t);

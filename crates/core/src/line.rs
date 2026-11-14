@@ -21,6 +21,10 @@ use std::sync::LazyLock;
 
 use crate::text::re;
 
+/// The area of a line learnt from the log, from what the person wrote
+/// their agent should have done instead.
+pub const LOG: &str = "log";
+
 /// The parts of a line, as the model writes them and kelve keeps them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -195,7 +199,8 @@ pub struct Line {
     /// A few words for the quarters: "Asks when the ask is unclear".
     #[serde(default, rename = "trait")]
     pub trait_: String,
-    /// The area it belongs to: `coding`.
+    /// The area it belongs to: a task's, `start-here`, or the log's
+    /// ([`LOG`]).
     #[serde(default)]
     pub area: String,
     #[serde(default)]

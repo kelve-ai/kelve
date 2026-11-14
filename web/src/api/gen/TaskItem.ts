@@ -6,7 +6,7 @@ import type { Size } from "./Size";
  */
 export type TaskItem = { id: string, title: string, size: Size, 
 /**
- * Its file's name: `a-late-fee.flow`.
+ * Its file's name: `your-first-flow.flow`.
  */
 file: string, 
 /**

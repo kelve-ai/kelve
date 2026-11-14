@@ -23,7 +23,7 @@ pub struct Persona {
 /// was described.
 type Row = (String, String, Option<i64>, String, Option<String>);
 
-/// The persona, with the name it starts with until it's given another.
+/// The persona: with no name until the person gives it one.
 pub async fn get(conn: &mut Conn) -> Result<Persona> {
     let row: Option<Row> = sqlx::query_as(
         "select name, character, character_at, look_described, look from persona where id = 1",
@@ -38,10 +38,7 @@ pub async fn get(conn: &mut Conn) -> Result<Persona> {
             look_described,
             look: look.and_then(|l| serde_json::from_str(&l).ok()),
         },
-        None => Persona {
-            name: kelve_core::character::NAME.into(),
-            ..Persona::default()
-        },
+        None => Persona::default(),
     })
 }
 
@@ -266,11 +263,11 @@ mod tests {
     use kelve_core::persona::Given;
 
     #[tokio::test]
-    async fn the_persona_starts_as_dot_and_keeps_its_character_and_look() {
+    async fn the_persona_starts_with_no_name_and_keeps_its_character_and_look() {
         let pool = crate::memory().await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         let p = get(&mut conn).await.unwrap();
-        assert_eq!((p.name.as_str(), p.character.as_str()), ("Dot", ""));
+        assert_eq!((p.name.as_str(), p.character.as_str()), ("", ""));
         assert!(!is_on(&mut conn).await.unwrap());
         set_character(&mut conn, "voice: dry").await.unwrap();
         assert!(

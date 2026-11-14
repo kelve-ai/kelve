@@ -6,6 +6,7 @@
 
 import { useEffect, type RefObject } from 'react'
 import { frameNow, setFrame } from './data'
+import { called } from '../../words'
 
 type Mark = { text: string; at: (root: HTMLElement) => Element | null; place: 'end' | 'under' | 'after' }
 
@@ -47,7 +48,7 @@ export function FirstMarks({ root, name }: { root: RefObject<HTMLElement | null>
       }
       if (el.dataset.n !== String(n)) {
         el.dataset.n = String(n)
-        el.textContent = m.text.replace('{name}', name)
+        el.textContent = m.text.replace('{name}', called(name))
       }
       const w = el.offsetWidth
       const vw = document.documentElement.clientWidth

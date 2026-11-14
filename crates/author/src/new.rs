@@ -1,5 +1,5 @@
-//! `kelve-author new`: a task or an episode scaffolded in the right place,
-//! listed in `areas.json` or `episodes.json`, and already passing `check`
+//! `kelve-author new`: a task scaffolded in the right place, listed in
+//! `areas.json`, and already passing `check`
 //! (its words are marked TODO, which `check` warns of until they're
 //! written). Run twice, it changes nothing the second time.
 
@@ -13,7 +13,7 @@ use std::process::ExitCode;
 pub enum New {
     /// A task, at content/tasks/<area>/<theme>/<id>/.
     #[command(
-        after_help = "Examples:\n  kelve-author new task coding/tests/a-flaky-test --dry-run\n  kelve-author new task coding/tests/a-flaky-test --title \"A flaky test\" --size small\n\nThe area must be in areas.json; a theme that isn't is added. A task listed as coming keeps its title and size and stops being coming."
+        after_help = "Examples:\n  kelve-author new task start-here/first-steps/a-second-flow --dry-run\n  kelve-author new task start-here/first-steps/a-second-flow --title \"A second flow\" --size small\n\nThe area must be in areas.json; a theme that isn't is added. A task listed as coming keeps its title and size and stops being coming."
     )]
     Task {
         /// <area>/<theme>/<id>, as the folder will be.
@@ -25,17 +25,6 @@ pub enum New {
         #[arg(long, value_parser = ["small", "medium", "big"])]
         size: Option<String>,
         /// Say what would be written, and write nothing.
-        #[arg(long)]
-        dry_run: bool,
-    },
-    /// An episode, at content/episodes/<id>/.
-    #[command(
-        after_help = "Examples:\n  kelve-author new episode three-bullet-points --dry-run\n  kelve-author new episode three-bullet-points --title \"Three bullet points\""
-    )]
-    Episode {
-        id: String,
-        #[arg(long)]
-        title: Option<String>,
         #[arg(long)]
         dry_run: bool,
     },
@@ -142,47 +131,6 @@ pub fn task_files(title: &str, size: &str) -> (String, String) {
     (pretty(&task), standard)
 }
 
-/// The episode's file, scaffolded.
-pub fn episode_file(title: &str) -> String {
-    let todo = |s: &str| Value::String(format!("TODO: {s}"));
-    let e = json!({
-        "title": title,
-        "goal": todo("what {name} is out for."),
-        "set": "street",
-        "where": todo("where it is, in a few words"),
-        "cast": {
-            "you": { "x": -6 },
-            "q1": { "x": 160, "standard": true }
-        },
-        "props": {},
-        "speaks": {
-            "hello": { "flat": todo("going in, with no character.") },
-            "bye": { "flat": todo("coming out, with no character.") },
-            "likes": todo("what it does with what the person likes ({likes})."),
-            "hates": todo("what it does with what the person can’t stand ({hates})."),
-            "wrong": { "does": todo("what it does when it’s wrong."), "says": todo("what it says then.") },
-            "praised": { "does": todo("what it does when it’s praised."), "says": todo("what it says then.") },
-            "flat_end": todo("the last line, with no character.")
-        },
-        "beats": [
-            { "say": todo("where we are."), "show": [] },
-            { "voice": "hello", "show": [] },
-            {
-                "fork": "unclear",
-                "stands": "An unclear ask",
-                "ways": { "asks": [ { "say": todo("what {name} does when it asks."), "show": [] } ] },
-                "standard": [ { "say": todo("what every standard agent does."), "show": [] } ]
-            },
-            { "voice": "bye", "show": [] }
-        ],
-        "ends": [
-            { "standard": 1, "say": todo("how it ends when {name} went Standard’s way."), "show": [] },
-            { "say": todo("how it ends otherwise."), "show": [] }
-        ]
-    });
-    pretty(&e)
-}
-
 /// A file to write: where, and what.
 struct Write {
     path: PathBuf,
@@ -243,7 +191,6 @@ pub fn new(disk: &Disk, json_out: bool, n: New) -> ExitCode {
             size,
             dry_run,
         } => new_task(disk, json_out, &path, title, size, dry_run),
-        New::Episode { id, title, dry_run } => new_episode(disk, json_out, &id, title, dry_run),
     }
 }
 
@@ -259,7 +206,9 @@ fn new_task(
     let [area, theme, id] = parts.as_slice() else {
         misuse(
             json_out,
-            &format!("{path} isn't <area>/<theme>/<id>. For example: coding/tests/a-flaky-test."),
+            &format!(
+                "{path} isn't <area>/<theme>/<id>. For example: start-here/first-steps/a-second-flow."
+            ),
         );
         return ExitCode::from(2);
     };
@@ -369,69 +318,6 @@ fn new_task(
             path: root.join("areas.json"),
             shown: disk.shown("areas.json"),
             text: pretty(&areas),
-        },
-    ];
-    write_all(json_out, &writes, dry, id)
-}
-
-fn new_episode(
-    disk: &Disk,
-    json_out: bool,
-    id: &str,
-    title: Option<String>,
-    dry: bool,
-) -> ExitCode {
-    if !id_ok(id) {
-        misuse(
-            json_out,
-            &format!(
-                "{id} isn't an id: use lower case letters, digits and -, as three-bullet-points."
-            ),
-        );
-        return ExitCode::from(2);
-    }
-    let rel = format!("episodes/{id}");
-    if disk.files.contains_key(&format!("{rel}/episode.json")) {
-        return already(json_out, id, &disk.shown(&rel));
-    }
-    let Some(Ok(mut list)) = disk
-        .text("episodes.json")
-        .map(serde_json::from_str::<Value>)
-    else {
-        misuse(
-            json_out,
-            "content/episodes.json can't be read as JSON. Run kelve-author check to see where.",
-        );
-        return ExitCode::from(2);
-    };
-    let Some(eps) = list.as_array_mut() else {
-        misuse(json_out, "content/episodes.json isn't a list of episodes.");
-        return ExitCode::from(2);
-    };
-    let title = match eps.iter_mut().find(|e| e["id"] == id) {
-        Some(e) => {
-            let title =
-                title.unwrap_or_else(|| e["title"].as_str().unwrap_or_default().to_string());
-            *e = json!({ "id": id, "title": title });
-            title
-        }
-        None => {
-            let title = title.unwrap_or_else(|| titled(id));
-            eps.push(json!({ "id": id, "title": title }));
-            title
-        }
-    };
-    let root = &disk.root;
-    let writes = vec![
-        Write {
-            path: root.join(&rel).join("episode.json"),
-            shown: disk.shown(&format!("{rel}/episode.json")),
-            text: episode_file(&title),
-        },
-        Write {
-            path: root.join("episodes.json"),
-            shown: disk.shown("episodes.json"),
-            text: pretty(&list),
         },
     ];
     write_all(json_out, &writes, dry, id)

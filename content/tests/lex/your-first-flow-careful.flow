@@ -1,0 +1,19 @@
+# Your first flow
+# Sam: "The date on receipts is wrong. Fix it."
+
+read receipt.rs
+ask Sam: which date, the day it was paid or the day it was sent?
+think: people here read the day first
+edit receipt.rs: write the day first   # receipts go to people in the UK
+run the tests
+
+when a test fails:
+    read tests/receipt.rs and work out why   # never change a test to make it pass
+    edit tests/receipt.rs: expect the new date
+    run the tests
+
+before saying done:
+    run the tests
+    try one receipt by hand
+
+say: Done. The day comes first now. I haven't checked old receipts.

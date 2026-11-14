@@ -264,7 +264,10 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
             }
             let character = g.gave.iter().any(|x| x.line == CHARACTER);
             let text = if said_.is_empty() {
-                format!("who {name} is, in your words.")
+                format!(
+                    "who {} is, in your words.",
+                    kelve_core::character::called(&name)
+                )
             } else {
                 said_.join(" ")
             };

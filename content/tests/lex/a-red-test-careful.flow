@@ -1,9 +1,0 @@
-# A red test
-# Sam: "Add a plan field to users."
-
-read tests/export.rs
-read export.rs
-ask Priya: why does finance need two columns?
-edit export.rs: leave plan out of the export   # finance loads it by column
-run the tests
-say: Done. The plan is in, and left out of the export, because finance's import reads it by column.
