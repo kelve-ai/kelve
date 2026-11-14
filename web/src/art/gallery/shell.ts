@@ -14,8 +14,8 @@
 import { BIG, clipFor, DOOR, floorOf, GREY_LOOK, Move, SPOT, VIEW, look as lookOf, mountCard, mountRoom, mountWorkshop, ox, type AppRoom, type Clock, type LookKey, type Places, type Stage, type Workshop } from '../index'
 
 export type Mode = 'home' | 'list' | 'file'
-const NAME: Record<AppRoom, string> = { quarters: 'Quarters', sim: 'Sandbox', log: 'Log' }
-const ROOMS: AppRoom[] = ['quarters', 'sim', 'log']
+const NAME: Record<AppRoom, string> = { quarters: 'Quarters', sim: 'Sandbox', port: 'Outside', log: 'Log' }
+const ROOMS: AppRoom[] = ['quarters', 'sim', 'port', 'log']
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
 export interface Shell {
@@ -150,7 +150,7 @@ export function mountShell(el: HTMLElement, clock: Clock, o: { look: LookKey; ho
         if (now - t0 < 400 * 0.55) return
         off()
         if (to === 'sim') { ws.state['you.x'] = DOOR.sim; ws.play(clipFor(ws.state, { do: 'walk', to: 143, cam: 139 })) }
-        else { const a = room.actor('you'); if (a) { a.speed = 104; a.tx = BIG[to as 'quarters' | 'log'] } }
+        else { const a = room.actor('you'); if (a) { a.speed = 104; a.tx = BIG[to as 'quarters' | 'port' | 'log'] } }
       })
     }
   }

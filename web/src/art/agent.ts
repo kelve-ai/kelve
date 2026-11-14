@@ -1,4 +1,4 @@
-// Dot and the standard agents: how a
+// Dot and the standard agents, and the people out in the real world: how a
 // look is drawn, and how each of them moves.
 //
 // Motion is the point of this file. Yours is alive: it breathes, blinks,
@@ -100,6 +100,18 @@ export const DOT: LookKey = { s: 3, c: 0, e: 0 }
 /** The standard ones: one grid, one grey, for all of them. */
 export const GREY_LOOK: Look = makeLook(SHAPES[0].r, 4, undefined, GREY, 1)
 
+/** A person, out in the real world: twice the height of an agent. */
+export interface Person {
+  skin: string
+  hair: string
+  top: string
+  legs: string
+  /** A lanyard. */
+  lan?: string
+  /** Long hair. */
+  long?: number
+}
+
 /** What a hand can hold, on the card and in the sets. */
 export const ITEMS: Record<string, { art: readonly string[]; map: Record<string, string>; dx: number; dy: number }> = {
   wrench: { art: ['#.#', '###', '.#.', '.#.', '.#.'], map: { '#': PAL.metal }, dx: -1, dy: -5 },
@@ -137,6 +149,8 @@ export interface Actor {
   dir?: number
   /** A standard one: no easing, no wind-up, all on one clock. */
   clone?: boolean
+  /** A person, out in the real world. */
+  h?: Person
   hidden?: boolean
   arm?: Arm | null
   armWas?: Arm | null
@@ -235,7 +249,7 @@ export const MOVE_NAMES = Object.keys(MOVES) as MoveName[]
 
 /** Starts one of yours (the standard ones and people have none). */
 export function startMove(a: Actor, name: MoveName, now: number): void {
-  if (!a.clone) a.move = { name, t0: now }
+  if (!a.clone && !a.h) a.move = { name, t0: now }
 }
 
 /** Which small move goes with which thing meant. */
@@ -407,6 +421,87 @@ export function drawAgent(a: Actor, now: number): void {
   a._mid = x0 + 5 + p.lean
 }
 
+/** Draws a person, out in the real world. They breathe and blink too, each in their own time. */
+export function drawPerson(a: Actor, now: number): void {
+  const S = a.h
+  if (!S) return
+  const x = Math.round(a.x), f = a.walking ? Math.floor(now / 150) % 2 : 0, y = FLOOR - 22 - (a.walking && f ? 1 : 0)
+  const g = a.gaze ?? 0, br = a.walking ? 0 : Math.floor((now + x * 53) / 1700) % 2, hy = y - br, shut = (now + x * 97) % 3900 < 130
+  R(x + 2, hy, 4, 1, S.hair)
+  R(x + 1, hy + 1, 6, 1, S.hair)
+  R(x + 1, hy + 2, 6, 4, S.skin)
+  P(x + 1, hy + 2, S.hair)
+  P(x + 6, hy + 2, S.hair)
+  R(x + 2, hy + 5, 4, 1, S.skin)
+  R(x + 3, hy + 6, 2, 1 + br, S.skin)
+  if (S.long) {
+    R(x, hy + 1, 1, 7, S.hair)
+    R(x + 7, hy + 1, 1, 7, S.hair)
+  }
+  if (!shut) {
+    P(x + 2 + g, hy + 3, PAL.ink)
+    P(x + 5 + g, hy + 3, PAL.ink)
+  }
+  R(x + 1, y + 7, 6, 7, S.top)
+  if (S.lan) {
+    P(x + 3, y + 8, S.lan)
+    P(x + 4, y + 9, S.lan)
+    P(x + 4, y + 10, PAL.cream)
+  }
+  R(x + 1, y + 14, 6, 1, S.legs)
+  const tapF = a.pose === 'tap' ? Math.floor(now / 260) % 2 : 0
+  R(x + 1, y + 15, 2, 6 - (f === 1 ? 1 : 0), S.legs)
+  R(x + 5, y + 15, 2, 6 - (a.walking && f === 0 ? 1 : 0), S.legs)
+  R(x + 1, y + 21 - (f === 1 ? 1 : 0), 2, 1, PAL.ink)
+  R(x + 5, y + 21 - (a.walking && f === 0 ? 1 : 0) - tapF, 2 + tapF, 1, PAL.ink)
+  /* arms: a new pose is reached by way of a frame between */
+  const e = now - (a.poseAt == null ? -1e9 : a.poseAt), p = e < 90 && a.pose !== 'tap' ? 'mid' : a.pose
+  const down = (sx: number) => {
+    R(sx, y + 8, 1, 4, S.top)
+    P(sx, y + 12, S.skin)
+  }
+  const out = (sx: number, s: number) => {
+    R(Math.min(sx, sx + s * 2), y + 8, 3, 1, S.top)
+    P(sx + s * 3, y + 8, S.skin)
+  }
+  const up = (sx: number) => {
+    R(sx, y + 4, 1, 5, S.top)
+    P(sx, y + 3, S.skin)
+  }
+  const mid = (sx: number, s: number) => {
+    R(sx, y + 8, 1, 2, S.top)
+    P(sx + s, y + 10, S.top)
+    P(sx + s * 2, y + 11, S.skin)
+  }
+  if (p === 'mid') {
+    mid(x, -1)
+    mid(x + 7, 1)
+  } else if (p === 'up') {
+    up(x)
+    up(x + 7)
+  } else if (p === 'pointR') {
+    down(x)
+    out(x + 7, 1)
+  } else if (p === 'pointL') {
+    out(x, -1)
+    down(x + 7)
+  } else if (p === 'watch') {
+    down(x)
+    R(x + 7, y + 8, 1, 2, S.top)
+    R(x + 5, y + 10, 3, 1, S.top)
+    P(x + 4, y + 10, S.skin)
+  } else {
+    down(x)
+    down(x + 7)
+  }
+  if (a.hold && ITEMS[a.hold]) {
+    const it = ITEMS[a.hold]
+    rows(x + (p === 'pointL' ? -5 : 10), y + (p && p.startsWith('point') ? 6 : 11), it.art, it.map)
+  }
+  a._top = hy
+  a._mid = x + 4
+}
+
 /** A bubble someone else's drawing adds: one of the standard ones', worked out where it stands. */
 export interface Pop {
   emote: Emote
@@ -423,7 +518,7 @@ export interface Pop {
  * whole thing a pixel too high, then it settles. A standard one's is simply
  * there, and then simply not.
  */
-export function drawBubble(a: Pick<Actor, 'emote' | 'emoteAt' | 'emoteUntil' | 'hidden' | 'clone' | '_mid' | '_top'>, now: number, minY?: number): void {
+export function drawBubble(a: Pick<Actor, 'emote' | 'emoteAt' | 'emoteUntil' | 'hidden' | 'clone' | 'h' | '_mid' | '_top'>, now: number, minY?: number): void {
   if (!a.emote || (a.emoteUntil ?? 0) < now || a.hidden) return
   const mid = a._mid ?? 0, top = a._top ?? 0
   const x = mid - 4, y = Math.max(minY ?? 1, top - 11)
@@ -438,7 +533,7 @@ export function drawBubble(a: Pick<Actor, 'emote' | 'emoteAt' | 'emoteUntil' | '
   }
   const g = GLYPH[a.emote]
   if (!g) return
-  const plain = a.clone
+  const plain = a.clone || a.h
   const e = plain ? 1e9 : now - (a.emoteAt == null ? -1e9 : a.emoteAt), left = plain ? 1e9 : (a.emoteUntil ?? 0) - now
   if (e < 60 || left < 50) {
     R(mid - 1, top - 4, 2, 2, PAL.cream)

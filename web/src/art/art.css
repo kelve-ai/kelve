@@ -25,6 +25,8 @@
 .art-room canvas { position: absolute; left: 0; top: 0; }
 /* a place out in the real world is not a room of the ship: it has no plates round it, only a white edge, like a print */
 .art-room.real { background: #b7c9b3; --edge: var(--art-print); box-shadow: 0 0 0 calc(var(--z, 5) * 1px) var(--art-print), 0 0 0 calc(var(--z, 5) * 1px + 1px) var(--art-print2), 0 calc(var(--z, 5) * 3px) calc(var(--z, 5) * 5px) calc(var(--z, 5) * -1px) var(--art-ground); }
+/* the street is the scene straight on the page */
+.art-room.street { box-shadow: none; background: #232b52; }
 /* when a room acts on what was just said, its edge says so, in the character's colour */
 .art-room.ans { animation: art-ans 0.9s ease-out; }
 @keyframes art-ans { 0% { box-shadow: 0 0 0 calc(var(--z, 5) * 1px) var(--me, #c8452c), 0 0 0 calc(var(--z, 5) * 2px) var(--me, #c8452c); } 100% { box-shadow: 0 0 0 calc(var(--z, 5) * 1px) var(--edge), 0 0 0 calc(var(--z, 5) * 1px) var(--edge); } }

@@ -1,8 +1,8 @@
 // The ship and the first run (n-ship): a fresh kelve opens on arriving, two
 // lines, a name written in place, and Start; the tour lights one room at a
 // time, with Next and Skip and their keys, and ends on the sandbox's areas,
-// once; home has the card and the three rooms under it, and going to one is the walk and the move,
-// escape back; signed out, one faint line offers signing in; `kelve log`
+// once; home has the card and the four rooms under it, and going to one is the walk and the move,
+// escape back, Outside with nothing out there yet; signed out, one faint line offers signing in; `kelve log`
 // opens the log's newest session; and a tab left open once kelve has stopped
 // says so, with `kelve` to copy.
 
@@ -49,8 +49,10 @@ test('a fresh kelve opens on arriving; the tour lights each room and ends on the
     await expect(step(page)).toContainText('Log Your agent’s real work')
     await page.keyboard.press('Enter')
     await expect(step(page)).toContainText('Quarters Pip’s room')
-    await expect(page.locator('.tdots i')).toHaveCount(4)
+    await expect(page.locator('.tdots i')).toHaveCount(5)
     await page.getByRole('button', { name: 'Next' }).click()
+    await expect(step(page)).toContainText('Outside The way out, into the world. Nothing out there yet.')
+    await page.keyboard.press('Enter')
     // The tour ends on the sandbox, its room on the side.
     await expect(page).toHaveURL(/#\/sim$/)
     await expect(page.getByRole('region', { name: 'Sandbox' })).toBeVisible()
@@ -88,12 +90,13 @@ test('home: the walk and the move to each room, escape back, and the room on the
   await me().starts()
   await signInHome(page)
   const rooms = page.getByRole('navigation', { name: 'The rooms' })
-  await expect(rooms.getByRole('link')).toHaveText(['Quarters', 'Sandbox', 'Log'])
-  for (const [name, at] of [['Quarters', 'quarters'], ['Sandbox', 'sim'], ['Log', 'log']]) {
+  await expect(rooms.getByRole('link')).toHaveText(['Quarters', 'Sandbox', 'Outside', 'Log'])
+  for (const [name, at] of [['Quarters', 'quarters'], ['Sandbox', 'sim'], ['Outside', 'port'], ['Log', 'log']]) {
     await rooms.getByRole('link', { name }).click()
     // The address follows once the room has settled.
     await expect(page).toHaveURL(new RegExp(`#/${at}$`))
     await expect(page.getByRole('region', { name })).toBeVisible()
+    if (at === 'port') await expect(page.getByRole('region', { name })).toHaveText('OutsideNothing out here yet.')
     await expect(page.getByRole('banner').getByRole('link', { name: 'Home' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/$/)
@@ -107,8 +110,8 @@ test('home: the walk and the move to each room, escape back, and the room on the
   await page.locator('.art-room').click()
   await expect(page).toHaveURL(/#\/$/)
   // A room on the card is chosen there as well.
-  await page.locator('.ship-hot [data-go="quarters"]').click()
-  await expect(page).toHaveURL(/#\/quarters$/)
+  await page.locator('.ship-hot [data-go="port"]').click()
+  await expect(page).toHaveURL(/#\/port$/)
 })
 
 test('signed out, home offers signing in in one faint line, gone once signed in', async ({ page }) => {

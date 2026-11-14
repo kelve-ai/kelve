@@ -1,5 +1,5 @@
 // kelve's screens, on the ship (art.ts): the top of the page, the card and
-// the room that lifts off it, the three rooms named under the card, and the
+// the room that lifts off it, the four rooms named under the card, and the
 // page for the address: home's, arriving and the tour, a room's, or
 // settings.
 //

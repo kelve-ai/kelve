@@ -81,8 +81,8 @@ export function tourRoom(card: Stage): 'gym' | 'cafe' {
   return card.card.hap ? greyRoom(card.card.hap) : 'gym'
 }
 
-/** A room drawn large: the quarters or the log, with Dot in it. */
-export function mountRoom(canvas: HTMLCanvasElement, place: 'quarters' | 'log', o: { env: CardState; look: LookKey | Look; off?: boolean; carry?: string | null; clock?: Clock }): Stage {
+/** A room drawn large: the quarters, Outside's room, or the log, with Dot in it. */
+export function mountRoom(canvas: HTMLCanvasElement, place: 'quarters' | 'port' | 'log', o: { env: CardState; look: LookKey | Look; off?: boolean; carry?: string | null; clock?: Clock }): Stage {
   const st = new Stage(canvas, 'set', { clock: o.clock, env: o.env })
   st.size(122, 72, 0)
   st.scene({ set: place, calm: true, p: {}, actors: [{ id: 'you', look: lookOf(o.look), x: BIG[place], z: 3, ...rest({ look: o.look, at: 'quarters', hour: 10, off: o.off, carry: o.carry }) }] })
@@ -90,7 +90,7 @@ export function mountRoom(canvas: HTMLCanvasElement, place: 'quarters' | 'log', 
 }
 
 /** Dot waits at the room's door, on the side the card has it, before it walks in. */
-export function atDoor(st: Stage, place: 'quarters' | 'log'): void {
+export function atDoor(st: Stage, place: 'quarters' | 'port' | 'log'): void {
   const a = st.actor('you')
   if (!a) return
   a.x = a.tx = DOOR[place]
@@ -99,7 +99,7 @@ export function atDoor(st: Stage, place: 'quarters' | 'log'): void {
 }
 
 /** And walks in, a little quicker than it strolls. */
-export function walkIn(st: Stage, place: 'quarters' | 'log'): void {
+export function walkIn(st: Stage, place: 'quarters' | 'port' | 'log'): void {
   const a = st.actor('you')
   if (!a || a.x !== DOOR[place]) return
   a.speed = 104

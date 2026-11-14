@@ -34,6 +34,7 @@ const TOUR: Array<{ room: AppRoom | 'standard'; name: string; line: string[] }> 
   { room: 'sim', name: ROOM_NAMES.sim, line: ['Small tasks, written as plain steps: read, ask, edit, run. Do each one your way.', 'kelve learns how you work, and your real agent starts working like that.'] },
   { room: 'log', name: ROOM_NAMES.log, line: ['Your agent’s real work, and each time kelve reminded it of your way.'] },
   { room: 'quarters', name: ROOM_NAMES.quarters, line: ['{name}’s room: how it works, what it’s like, how it looks.'] },
+  { room: 'port', name: ROOM_NAMES.port, line: ['The way out, into the world. Nothing out there yet.'] },
 ]
 
 export function Arriving({ ship, name, again, toured, example, done }: {
