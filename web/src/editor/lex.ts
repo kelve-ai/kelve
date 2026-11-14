@@ -73,10 +73,24 @@ const gives = (n: Names, v: Verb) => n.tools === null || n.tools.includes(v)
 /** The last parts of files' paths that name them: where only one file ends so and none is called that. */
 function tailsOf(files: string[]): string[] {
   const tail = (f: string) => f.split('/').pop() ?? f
-  return files.filter((f) => tail(f) !== f && files.filter((x) => tail(x) === tail(f)).length === 1 && !files.includes(tail(f))).map(tail)
+  const ends = new Map<string, number>()
+  for (const f of files) ends.set(tail(f), (ends.get(tail(f)) ?? 0) + 1)
+  const all = new Set(files)
+  return files.filter((f) => tail(f) !== f && ends.get(tail(f)) === 1 && !all.has(tail(f))).map(tail)
 }
 
 const longestFirst = (xs: string[]) => [...xs].sort((a, b) => [...b].length - [...a].length)
+
+/** The names looked for on every line, in the order they're tried: worked out once for each set of names, as a session's thousands of lines share one. */
+const tried = new WeakMap<Names, { files: string[]; people: string[] }>()
+function triedOf(names: Names): { files: string[]; people: string[] } {
+  let t = tried.get(names)
+  if (!t) {
+    t = { files: longestFirst(names.files).concat(tailsOf(names.files)), people: longestFirst(names.people) }
+    tried.set(names, t)
+  }
+  return t
+}
 
 /** Where a line's comment starts: at its start, or a `#` after a space and before a space or the end. */
 function commentAt(raw: string, lead: number): number | null {
@@ -114,23 +128,22 @@ function shorterFile(found: string): number | null {
 }
 
 /** Where a name stands on its own in the text: case ignored for a file, not for a person. */
-function findName(txt: string, name: string, file: boolean): number[] {
+function findName(txt: string, name: string, file: boolean, lower = file ? asciiLower(txt) : txt): number[] {
   const found: number[] = []
   if (!name || name.length > txt.length) return found
   const edge = (c: string | undefined) => word(c) || c === '-' || (file && (c === '.' || c === '/'))
   const want = file ? asciiLower(name) : name
-  let i = 0
-  while (i + name.length <= txt.length) {
-    const at = txt.slice(i, i + name.length)
-    const same = (file ? asciiLower(at) : at) === want
+  // From one place it's written to the next, as a long line holds few.
+  let i = lower.indexOf(want)
+  while (i !== -1) {
     const j = i + name.length
     const before = i === 0 || !edge(txt[i - 1])
     const c = txt[j]
     const after = c === undefined || (file ? !(word(c) || c === '/' || c === '-') && !(c === '.' && word(txt[j + 1])) : !(word(c) || c === '-'))
-    if (same && before && after) {
+    if (before && after) {
       found.push(i)
-      i = j
-    } else i++
+      i = lower.indexOf(want, j)
+    } else i = lower.indexOf(want, i + 1)
   }
   return found
 }
@@ -299,8 +312,10 @@ export function readLine(raw: string, names: Names): Lexed {
 
   // The names the task really has, anywhere on the line; a file's name it hasn't got is marked quietly.
   const txt = raw.slice(0, end)
-  for (const f of longestFirst(names.files).concat(tailsOf(names.files))) {
-    for (const a of findName(txt, f, true)) {
+  const lower = asciiLower(txt)
+  const sought = triedOf(names)
+  for (const f of sought.files) {
+    for (const a of findName(txt, f, true, lower)) {
       if (a < at || cls[a] === 'file:y') continue
       paint(a, a + f.length, 'file:y')
     }
@@ -320,7 +335,7 @@ export function readLine(raw: string, names: Names): Lexed {
     if (a >= at && e > a && cls[a] !== 'file:y' && cls[e - 1] !== 'file:y') paint(a, e, 'file:n')
     from = e
   }
-  for (const p of longestFirst(names.people)) {
+  for (const p of sought.people) {
     for (const a of findName(txt, p, false)) {
       const c = cls[a]
       if (a >= at && !(c.startsWith('file:') || c === 'keyword' || c.startsWith('verb:'))) paint(a, a + p.length, 'who:y')

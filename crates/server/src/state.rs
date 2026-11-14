@@ -47,6 +47,9 @@ pub struct App {
     seen: std::sync::Mutex<Instant>,
     /// Signing in to the person's account, while their browser has it.
     signing_in: std::sync::atomic::AtomicBool,
+    /// The agent's own files of the sessions last opened in the log, as
+    /// read so far (`sessions::Readings`).
+    pub readings: crate::sessions::Readings,
 }
 
 /// A tab open on kelve, until it's dropped.
@@ -118,6 +121,7 @@ impl App {
             tabs: std::sync::atomic::AtomicUsize::new(0),
             seen: std::sync::Mutex::new(Instant::now()),
             signing_in: std::sync::atomic::AtomicBool::new(false),
+            readings: crate::sessions::Readings::default(),
         }))
     }
 
