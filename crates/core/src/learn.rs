@@ -791,10 +791,19 @@ pub fn check_item(item: &Item, have: &[Line], cx: &Context) -> Result<(), String
             }
             line::check(&item.parts, cx).map_err(|why| format!("{label}: {why}"))?;
             line::check_trait(&item.trait_, &cx.nouns).map_err(|why| format!("{label}: {why}"))?;
+            // A line from a flow against every line kept; one from what they
+            // wrote instead only against the very same cue (`line::near_cue`).
+            let same = |a: &str, b: &str| {
+                if item.parting == 0 {
+                    line::same_cue(a, b)
+                } else {
+                    line::near_cue(a, b)
+                }
+            };
             if item.replaces == 0
                 && let Some(l) = have
                     .iter()
-                    .find(|l| line::same_cue(&l.parts.when, &item.parts.tidy().when))
+                    .find(|l| same(&l.parts.when, &item.parts.tidy().when))
             {
                 return Err(format!(
                     "{label} is about the same moment as line {}: answer same, or say it replaces line {}.",
@@ -836,7 +845,7 @@ pub fn check(
         }
         if a.is == Is::Line {
             let cue = a.parts.tidy().when;
-            if cues.iter().any(|c| line::same_cue(c, &cue)) {
+            if cues.iter().any(|c| line::near_cue(c, &cue)) {
                 why.push(format!(
                     "Parting {} has the same cue as another line in this answer: make them one line, with an unless.",
                     a.parting

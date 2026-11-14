@@ -330,7 +330,7 @@ async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
         let cue = item.parts.tidy().when;
         if done.contains(&p.number)
             || learn::check_item(item, &have, &learn::context(task, &run.flow, p)).is_err()
-            || (item.is == Is::Line && cues.iter().any(|c| kelve_core::line::same_cue(c, &cue)))
+            || (item.is == Is::Line && cues.iter().any(|c| kelve_core::line::near_cue(c, &cue)))
         {
             continue;
         }

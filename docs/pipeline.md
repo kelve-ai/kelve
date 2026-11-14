@@ -55,7 +55,8 @@ From a task in the sandbox, once a run of it reaches its last `say` (`core::lear
    partings and the lines you already have. For each parting it writes a line, or says it's only
    order, or that one of your lines already says it (then that line gains your new words). When a
    new line says the opposite of one you have, it replaces it: the old one is kept, marked
-   replaced. You never have two lines on one cue.
+   replaced. You never have two lines on one cue: cues from your flows sharing three words or
+   more, two thirds of the shorter's, are one cue, made one line with an unless.
 3. **kelve checks every line in code** (`core::line::check`) before it's kept: the length; a cue
    the agent can see; one action; a "rather than"; no always, never, must or capitals; a reason only
    if you gave one, in your words; said to the agent as you, never about it as "it"; no name,
@@ -127,12 +128,12 @@ log there, and says nothing to it.
 | Moment | What's given | How much |
 |---|---|---|
 | Your agent connects (MCP `instructions`) | what kelve's lines are and whose; the moments to ask at, and when there's no need; that `kelve` opens kelve and `kelve log` shows the session in it | fixed, under 4,096 characters, the first paragraph standing alone |
-| A session starts, and after it compacts | the character's paragraph; every active line in its short form, the most troubled first (those you said most often, and those from a real session first); the sentence about asking kelve | the lines in about 1,500 characters |
+| A session starts, and after it compacts | the character's paragraph; every active line in its short form that fits: first those with no sure moment of their own (no file or command they fire on, no cue about a failing test), since the start is their only certain way in, then the rest; each the most troubled first (those you said most often, and those from a real session first); the sentence about asking kelve | the lines in about 2,000 characters, about ten |
 | A subagent starts | up to two lines matched to what it was handed, whole, then the rest one line each; for a subagent that only reads (`Explore` and `Plan` in Claude Code, `explorer` in Codex, `explore` in Copilot), none about writing, changing or running | about 800 characters |
 | Your message | lines made since the session started, one line each; up to three lines whose situations match what you asked, whole | |
 | Before a tool | up to two lines whose triggers fire on its file, tool or command, whole; a "don't" again once it's thirty calls on, twice a session at most. Where the agent takes nothing before a tool, the same just after it | three whole at most |
 | A plan for you, a question for you | a line the plan goes against (it doesn't already do what the line says), or a line that answers the question, as the reason the call is refused: once for each line in a session | one line |
-| A test run fails | lines about a failing test, by their cue (a test that fails or goes red, or one someone else wrote), matched to the command and its error | two lines |
+| A test run fails, before the agent has changed any test in the session (after, the failing test is likely its own) | lines about a failing test, by their cue (a test that fails or goes red, or one someone else wrote), matched to the command and its error | two lines |
 | Stuck: the same command fails twice in a turn | a line about being stuck, by its cue | one line |
 | Between steps | a line whose situations match what the agent just said or thought, read from the end of its transcript (or a subagent's own) as the step ends | one a step, each once, and none past one step in ten in a turn |
 | About to say it's done (its turn ends, a subagent hands back, a task is marked done) | "before you say it's done" lines, or lines that match what the session shows, with what it shows: the files changed since the tests or a build last ran, or that it said the tests pass when none ran | two lines and a sentence; once a turn, never when the turn already went on for a hook, and only when the turn changed something and left it unchecked |

@@ -22,15 +22,13 @@ use serde::{Deserialize, Serialize};
 use crate::line::{Form, Line, State, Triggers, render};
 
 /// Whether the agent's tool call matches a line's triggers: a file pattern
-/// on its file, or the command pattern on its command (with the tool
+/// on its file or a file its command names (`command_paths`), or the command pattern on its command (with the tool
 /// pattern on its tool, when one is set). A tool pattern alone never
 /// fires: it would give the line at every call of that tool, which in
 /// real sessions is nearly always the wrong moment. A pattern that
 /// doesn't parse matches nothing.
-fn fire(t: &Triggers, file: Option<&str>, tool: Option<&str>, command: Option<&str>) -> bool {
-    if let Some(f) = file
-        && t.files.iter().any(|p| glob(p, f))
-    {
+fn fire(t: &Triggers, files: &[&str], tool: Option<&str>, command: Option<&str>) -> bool {
+    if files.iter().any(|f| t.files.iter().any(|p| glob(p, f))) {
         return true;
     }
     let (Some(pattern), Some(command)) = (&t.command, command) else {
@@ -168,6 +166,36 @@ impl<'a> Moment<'a> {
         let f = self.file?;
         Some(from_root(self.root, f))
     }
+
+    /// The files the call is about, from the root where they're in it: its
+    /// file, and every file its command names. Agents read and change files
+    /// through the shell as often as through their own tools (`cat`, `sed`,
+    /// a script that writes one), and a line about a kind of file applies
+    /// there too.
+    fn files(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = self.rel().into_iter().collect();
+        for p in self.command.map(command_paths).unwrap_or_default() {
+            let p = from_root(self.root, p);
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+        out
+    }
+}
+
+/// The words of a shell command that name a file: with a slash or an
+/// ending, out of quotes, assignments and redirections, never a flag.
+pub fn command_paths(command: &str) -> Vec<&str> {
+    static PATHLIKE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        crate::text::re(r"^/?(?:[\w.~-]+/)*[\w.-]+(?:/[\w.-]+|\.[A-Za-z]\w{0,5})$")
+    });
+    command
+        .split(|c: char| c.is_whitespace() || "'\"`=;|&<>(),{}[]".contains(c))
+        .map(|w| w.trim_start_matches("./"))
+        .filter(|w| !w.is_empty() && !w.starts_with('-') && w.len() <= 300)
+        .filter(|w| (w.contains('/') || w.contains('.')) && PATHLIKE.is_match(w))
+        .collect()
 }
 
 /// A path from a root, where it's in it.
@@ -389,8 +417,11 @@ pub const MOST_AT_BRIEF: usize = 2;
 pub const MOST_AT_END: usize = 2;
 /// Lines whole as a test run fails.
 pub const MOST_AT_RED: usize = 2;
-/// About how much the lines a session starts with may take, in characters.
-pub const START_ROOM: usize = 1_500;
+/// About how much the lines a session starts with may take, in characters:
+/// about ten lines of the length `learn` writes them (30 to 40 words). At
+/// 1,500, eight of a fourteen-line persona fitted, and in runs on real
+/// tasks a line left out with no event of its own never reached the agent.
+pub const START_ROOM: usize = 2_000;
 /// About how much a subagent starts with may take, in characters.
 pub const SUBAGENT_ROOM: usize = 800;
 /// A "don't" is given again when its trigger fires this many tool calls on
@@ -420,8 +451,10 @@ fn troubled(mut ls: Vec<&Line>) -> Vec<&Line> {
 /// active, and not given this way since the agent's last compaction
 /// (`given`), chosen as the moment allows.
 ///
-/// - As the session starts, or after a compaction: every one, while they
-///   fit in about `START_ROOM`, the most troubled first (`trouble`).
+/// - As the session starts, or after a compaction: every one that fits in
+///   about `START_ROOM`. First those with no sure moment of their own
+///   (`sure_moment`), which the start is the only certain way in for; then
+///   the rest; each the most troubled first (`trouble`).
 /// - At the person's message: up to three whose situations, sentence or
 ///   reason match what they asked, above the floor (`fits`), of those text
 ///   search found where it was asked.
@@ -437,11 +470,16 @@ pub fn choose<'r>(m: &Moment, lines: &'r [Line], given: &[Given]) -> Vec<&'r Lin
     };
     let fresh = lines.iter().filter(|l| live(l) && !had(l));
     match m.when {
-        When::Start | When::Compacted => fitting(troubled(fresh.collect()), START_ROOM, START_LEAD),
+        When::Start | When::Compacted => {
+            let (sure, others): (Vec<&Line>, Vec<&Line>) = troubled(fresh.collect())
+                .into_iter()
+                .partition(|l| sure_moment(l));
+            fitting(others.into_iter().chain(sure), START_ROOM, START_LEAD)
+        }
         When::Tool => {
-            let rel = m.rel();
+            let files = m.files();
             let mut found: Vec<&Line> = fresh
-                .filter(|l| fire(&l.triggers, rel, m.tool, m.command))
+                .filter(|l| fire(&l.triggers, &files, m.tool, m.command))
                 .collect();
             found.sort_by_key(|l| std::cmp::Reverse(l.id));
             found.truncate(MOST_AT_TOOL);
@@ -484,33 +522,46 @@ fn matched_above<'r>(
     found.into_iter().map(|(_, l)| l).collect()
 }
 
-/// Lines as one line each, while they fit in `room` under their lead.
+/// Lines as one line each, as many as fit in `room` under their lead.
 fn fitting<'r>(
     lines: impl IntoIterator<Item = &'r Line>,
     room: usize,
     lead: &str,
 ) -> Vec<&'r Line> {
     let mut room = room.saturating_sub(chars(lead));
+    // A line too long for what's left is passed over, not the end of it: a
+    // shorter one after it may still fit.
     lines
         .into_iter()
-        .take_while(|l| {
+        .filter(|l| {
             let n = chars(&short(l)) + 1;
             let fits = n <= room;
-            room = room.saturating_sub(n);
+            if fits {
+                room -= n;
+            }
             fits
         })
         .collect()
+}
+
+/// Whether a line has a moment kelve will surely find, given whole there:
+/// a file or command it fires on, or a cue about a failing test, which a
+/// failing test run gives. Others (the person's ask, the agent's words, a
+/// turn's end that may not hold) may never come, so the start carries them
+/// first.
+fn sure_moment(l: &Line) -> bool {
+    !l.triggers.files.is_empty() || l.triggers.command.is_some() || red_cue(l)
 }
 
 /// The "don'ts" whose trigger fires again a long way on from when the
 /// agent was last given them (`AGAIN_AFTER` tool calls, from its log),
 /// twice a session at most, not among `now`, given at this moment already.
 fn again<'r>(m: &Moment, lines: &'r [Line], past: &Past, now: &[i64]) -> Vec<&'r Line> {
-    let rel = m.rel();
+    let files = m.files();
     let mut out: Vec<&Line> = lines
         .iter()
         .filter(|l| live(l) && l.is_dont() && !now.contains(&l.id))
-        .filter(|l| fire(&l.triggers, rel, m.tool, m.command))
+        .filter(|l| fire(&l.triggers, &files, m.tool, m.command))
         .filter(|l| {
             past.last(l.id)
                 .is_some_and(|last| past.calls - last >= AGAIN_AFTER)
@@ -873,6 +924,34 @@ pub fn runs_tests(command: &str) -> bool {
     TEST_RUN.is_match(command)
 }
 
+static TEST_PATH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    crate::text::re(
+        r"(^|/)(tests?|__tests__|spec|specs)/|[._-](test|spec)\.[a-z]+$|_test\.(go|py|rs|ex|exs)$|(^|/)test_[^/]+\.py$",
+    )
+});
+
+/// Whether the agent changed a test file in what the session log shows. A
+/// test going red after it did is likely its own, not one someone else
+/// wrote: in runs on real tasks the agent's first test run often failed on
+/// the test it had just written, and the lines about others' tests came
+/// then, at the wrong moment.
+pub fn changed_a_test(agent: crate::agents::Agent, events: &[crate::session::Event]) -> bool {
+    use crate::flow::Verb;
+    events
+        .iter()
+        .filter(|e| e.kind == Some(crate::session::Kind::Tool))
+        .filter(|e| agent.verb(e.tool.as_deref().unwrap_or_default()) == Some(Verb::Edit))
+        .filter_map(|e| {
+            let input: serde_json::Value = e
+                .input
+                .as_deref()
+                .and_then(|i| serde_json::from_str(i).ok())
+                .unwrap_or_default();
+            crate::hook::file_in(&input)
+        })
+        .any(|f| TEST_PATH.is_match(&f))
+}
+
 /// Whether a line is about a test failing, by its cue: a test that fails
 /// or goes red, or a test someone else wrote.
 fn red_cue(l: &Line) -> bool {
@@ -1022,7 +1101,7 @@ fn chars(s: &str) -> usize {
 pub const START_LEAD: &str = "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.";
 
 /// What a session starts with after its lines: when to ask kelve.
-pub const ASKING: &str = "When you're choosing between ways to do something, aren't sure what they meant, find something beside the job, or are about to say it's done, ask kelve what they'd want (its ask_kelve tool).";
+pub const ASKING: &str = "When you're choosing between ways to do something, aren't sure what they meant, find something beside the job, are about to change a test you didn't write, or are about to say it's done, ask kelve what they'd want (its ask_kelve tool).";
 
 /// How lines given whole at their moment are introduced.
 pub const LEAD: &str = "kelve: how the person you're working for wants this done. It's theirs, from what they taught you in kelve: do as it says here, unless what they've just asked says otherwise.";
@@ -1374,6 +1453,33 @@ mod tests {
             command: None,
         };
         assert!(choose(&ran, &[hangs], &[]).is_empty());
+        // A file the shell reads or writes is the call's file too.
+        let mut tests = line(5, "a test you didn't write fails after your change");
+        tests.triggers.files = vec!["tests/**".into()];
+        let cat = tool(
+            None,
+            Some("Bash"),
+            Some("cat web/slug.py /w/ledger/tests/test_slug.py | head -50"),
+        );
+        assert_eq!(choose(&cat, std::slice::from_ref(&tests), &[]).len(), 1);
+        let script = tool(
+            None,
+            Some("Bash"),
+            Some("python3 - <<'EOF'\np='tests/test_slug.py'\ns=open(p).read()\nEOF"),
+        );
+        assert_eq!(choose(&script, std::slice::from_ref(&tests), &[]).len(), 1);
+        assert!(
+            choose(
+                &tool(None, Some("Bash"), Some("git status --short")),
+                &[tests],
+                &[]
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            command_paths("sed -n 1,40p src/a.rs && cat notes.md > out.txt; ls -la ."),
+            ["src/a.rs", "notes.md", "out.txt"]
+        );
     }
 
     #[test]
@@ -1727,6 +1833,41 @@ mod tests {
             .map(|l| l.id)
             .collect();
         assert_eq!(ids, [3, 1, 2]);
+        // A line with a sure moment of its own (a file it fires on, a
+        // failing test) comes after those whose only sure way in is the
+        // start, however troubled.
+        let mut tested = with(parts("you change a test file", "say why"), 4, &[]);
+        tested.said = vec!["a".into(), "b".into(), "c".into(), "d".into()];
+        tested.triggers.files = vec!["tests/**".into()];
+        let lines = [lines[0].clone(), lines[1].clone(), lines[2].clone(), tested];
+        let ids: Vec<i64> = choose(&at(When::Start, "/w"), &lines, &[])
+            .iter()
+            .map(|l| l.id)
+            .collect();
+        assert_eq!(ids, [3, 1, 2, 4]);
+    }
+
+    #[test]
+    fn a_start_passes_over_a_line_too_long_for_what_is_left() {
+        let long = |id| {
+            with(
+                parts(
+                    &format!(
+                        "you meet case {id} of a long cue that goes on and on about the moment in many words"
+                    ),
+                    "do the one thing the person wants done there, said at length so it takes room",
+                ),
+                id,
+                &[],
+            )
+        };
+        let mut lines: Vec<Line> = (1..=20).map(long).collect();
+        lines.insert(0, with(parts("you open a file", "read it whole"), 21, &[]));
+        let chosen = choose(&at(When::Start, "/w"), &lines, &[]);
+        let total: usize = chosen.iter().map(|l| chars(&short(l)) + 1).sum();
+        assert!(total <= START_ROOM, "{total}");
+        assert!(chosen.iter().any(|l| l.id == 21), "the short one fits");
+        assert!(chosen.len() >= 8, "about ten fit: {}", chosen.len());
     }
 
     #[test]
@@ -1900,6 +2041,25 @@ mod tests {
         assert_eq!(kept.len(), MOST_AT_RED);
         assert!(kept.iter().all(|(id, way)| *id != 4 && *way == Way::Red));
         assert_eq!(stage(&failed, &[other], "", &Past::default(), true).0, "");
+    }
+
+    #[test]
+    fn a_test_the_agent_changed_is_its_own() {
+        use crate::session::{Event, Kind};
+        let edit = |file: &str| Event {
+            kind: Some(Kind::Tool),
+            tool: Some("Edit".into()),
+            input: Some(format!(r#"{{"file_path":"/w/{file}"}}"#)),
+            ..Event::default()
+        };
+        let claude = crate::agents::Agent::Claude;
+        assert!(!changed_a_test(claude, &[edit("web/slug.py")]));
+        assert!(changed_a_test(
+            claude,
+            &[edit("web/slug.py"), edit("tests/test_slug.py")]
+        ));
+        assert!(changed_a_test(claude, &[edit("src/cart.test.ts")]));
+        assert!(!changed_a_test(claude, &[edit("src/contest.rs")]));
     }
 
     #[test]
