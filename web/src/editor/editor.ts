@@ -6,7 +6,11 @@
 // whatever the person's keyboard does are the browser's own, and nothing
 // here moves the caret by itself. Every change the editor makes for the
 // person (an indent, an offer taken, a name put in from the legend, a block
-// offered, a lesson) is made as typing is, so undo takes it back.
+// offered, a lesson's lines) is made as typing is, so undo takes it back.
+//
+// Beside the run's marks, the gutter marks the lines where the flow parts
+// from Standard's: what kelve learns from. A note can stand faint at the
+// end of the first of them.
 //
 // What it offers, as a code editor does, faint and never in the way:
 //
@@ -43,6 +47,9 @@ export const QUIET = {
 
 /** The run's marks in the gutter: lines that ran, the line it's on, the line it stopped on. */
 export type Marks = { ran: Set<number>; at: number | null; stop: number | null }
+
+/** Where the flow parts from Standard's: its lines (from 0), and a note at the end of each part's first line. */
+export type Parts = { lines: Set<number>; heads: Set<number>; note: string }
 
 /** Where the caret is: its line and column, from 0, and the selection. */
 export type Caret = { n: number; col: number; pos: number; end: number }
@@ -147,6 +154,7 @@ export class Editor {
   private readonly hl: HTMLDivElement
   private o: EditorOptions
   private marks: Marks = { ran: new Set(), at: null, stop: null }
+  private partsNow: Parts = { lines: new Set(), heads: new Set(), note: '' }
   private G: Offered | null = null
   private sug = ''
   private sugN = -1
@@ -240,10 +248,12 @@ export class Editor {
         const b = a + raw.length
         const gh = !!G && b >= G.start && a < G.end
         const m = this.marks
-        const cls = `el${m.ran.has(n) ? ' ran' : ''}${m.at === n ? ' at' : ''}${m.stop === n ? ' stop' : ''}${gh ? ' gh' : ''}${n === onLine ? ' cur' : ''}`
+        const p = this.partsNow
+        const cls = `el${m.ran.has(n) ? ' ran' : ''}${m.at === n ? ' at' : ''}${m.stop === n ? ' stop' : ''}${p.lines.has(n) ? ' part' : ''}${gh ? ' gh' : ''}${n === onLine ? ' cur' : ''}`
         const tail = n === this.sugN && this.sug ? `<span class="ga"><span class="gs">${esc(this.sug)}${kc}</span></span>` : ''
         const hint = G && G.head === n && kc ? `<span class="ga"><span class="gs tip">${kc}</span></span>` : ''
-        return `<div class="${cls}"><span class="no">${n + 1}</span><i class="mk"></i><span class="tx">${lineHTML(raw, lexed[n])}${tail}${hint}</span></div>`
+        const note = !tail && !hint && p.note && p.heads.has(n) ? `<span class="ga"><span class="pn">${esc(p.note)}</span></span>` : ''
+        return `<div class="${cls}"><span class="no">${n + 1}</span><i class="mk"></i><i class="pk"></i><span class="tx">${lineHTML(raw, lexed[n])}${tail}${hint}${note}</span></div>`
       })
       .join('')
     // A whole line offered on an empty last line may run on to the next row; anywhere else it's cut at the edge.
@@ -600,6 +610,12 @@ export class Editor {
     })
   }
 
+  /** Where the flow parts from Standard's, marked in the gutter, with a note on each part's first line. */
+  parts(p: Parts) {
+    this.partsNow = p
+    this.draw()
+  }
+
   /** Something put in from the legend: a whole step on a line of its own, or a name where the caret is. */
   insert(text: string, whole: boolean) {
     if (this.G) this.keep()
@@ -626,39 +642,35 @@ export class Editor {
   }
 
   /**
-   * Lines added at the foot of the file, after its last line that says
-   * anything, with a blank line first after a block or a comment. The
-   * caret stays where it is, an offered block with it; but if it was below
-   * everything, or `follow` says it should go there, it goes to a fresh
-   * line under what was added.
+   * Lines put in after, before or instead of the first line that starts
+   * with `at` (case and indent ignored); with no such line, on a line of
+   * their own where the caret is. The caret goes to the end of what was
+   * put in.
    */
-  append(lines: string[], follow = false) {
+  place(lines: string[], at: { after?: string | null; before?: string | null; instead?: string | null }) {
+    if (this.G) this.keep()
     const v = this.ta.value
     const all = v.split('\n')
-    let last = all.length - 1
-    while (last > 0 && !all[last].trim()) last--
     const s = startsOf(v)
-    const at = s[last] + all[last].length
-    const prev = all[last]
-    const gap = prev.trim() && (indentOf(prev).length > 0 || prev.trim().startsWith('#')) ? '\n\n' : '\n'
-    const text = `${prev.trim() ? gap : ''}${lines.join('\n')}\n`
-    const c = this.caret()
-    const below = c.pos === c.end && c.pos > at && !this.G
-    const G = this.G
-    this.put(text, at, v.length)
-    const end = at + text.length
-    if (G) this.select(G.bodyStart, G.end)
-    else if (below || follow) this.select(end)
-    else this.select(c.pos, c.end)
+    const words = (at.after ?? at.before ?? at.instead ?? '').toLowerCase()
+    const n = words ? all.findIndex((l) => l.trim().toLowerCase().startsWith(words)) : -1
+    if (n < 0) {
+      this.insert(lines.join('\n'), true)
+      return
+    }
+    const text = lines.join('\n')
+    const end = s[n] + all[n].length
+    if (at.instead != null) {
+      this.put(text, s[n], end)
+      this.select(s[n] + text.length)
+    } else if (at.before != null) {
+      this.put(`${text}\n`, s[n], s[n])
+      this.select(s[n] + text.length)
+    } else {
+      this.put(`\n${text}`, end, end)
+      this.select(end + 1 + text.length)
+    }
     this.done()
-  }
-
-  /** Whether the caret is on the file's last line that says anything: where the person is writing. */
-  onLastLine(): boolean {
-    const all = this.ta.value.split('\n')
-    let last = all.length - 1
-    while (last > 0 && !all[last].trim()) last--
-    return this.caret().n === last
   }
 
   /** Stops listening: the page is going. */

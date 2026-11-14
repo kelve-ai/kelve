@@ -169,7 +169,7 @@ fn tokens_match_the_golden_files() {
 fn the_tutorial_moves_on_a_lesson_at_a_time() {
     let c = content();
     let t = task(&c, "your-first-flow");
-    assert_eq!(t.lessons.len(), 6);
+    assert_eq!(t.lessons.len(), 5);
     let golden: Value = serde_json::from_slice(
         &std::fs::read(root().join("tests/runs/your-first-flow.json")).unwrap(),
     )
@@ -188,14 +188,14 @@ fn the_tutorial_moves_on_a_lesson_at_a_time() {
             stage,
             "flow {n}: {name}"
         );
-        // Without a run, only what the file shows counts.
-        assert!(world::lessons_done(t, &parsed, None) <= stage.min(2));
+        // Without a run, nothing: the first lesson is a run.
+        assert_eq!(world::lessons_done(t, &parsed, None), 0);
     }
     // Any wording that does it counts.
-    let own = "look at receipt.rs\nwhich way round, Sam?\nchange receipt.rs so the day is first\n\nwhen the header test fails:\n    update the test   # it pinned the old format\n\nsay: Done.";
+    let own = "look at receipt.rs\nwhich way round, Sam?\nchange receipt.rs so the day is first\n\nwhen the header test fails:\n    update the test   # it pinned the old format\n\nbefore I say it's done:\n    print a real receipt\n\nsay: Done.";
     let parsed = flow::parse(own, &t.names());
     let run = world::run_parsed(t, &parsed, &Course::main());
-    assert_eq!(world::lessons_done(t, &parsed, Some(&run)), 6);
+    assert_eq!(world::lessons_done(t, &parsed, Some(&run)), 5);
 }
 
 /// A fixed sequence of pseudo-random numbers, so a failure is the same

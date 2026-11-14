@@ -251,17 +251,10 @@ fn reasons(task: &Task, flow: &Flow, line: u32, out: &mut Vec<String>) {
 }
 
 /// Whether a comment is kelve's own, not the person's: one the task's file
-/// opens with (its title and what was asked) or one of its lessons.
+/// opens with (its title and what was asked).
 fn kelves(task: &Task, note: &str) -> bool {
-    let bare = |c: &str| c.trim().trim_start_matches('#').trim().to_string();
-    let note = bare(note);
-    note == task.title
-        || note == format!("{}: \"{}\"", task.who, task.ask)
-        || task
-            .lessons
-            .iter()
-            .flat_map(|l| &l.comments)
-            .any(|c| bare(c) == note)
+    let note = note.trim().trim_start_matches('#').trim();
+    note == task.title || note == format!("{}: \"{}\"", task.who, task.ask)
 }
 
 fn written(flow: &Flow, line: u32) -> String {
@@ -1083,13 +1076,16 @@ mod tests {
     }
 
     #[test]
-    fn the_tutorials_own_comments_are_never_taken_for_a_reason() {
+    fn the_files_own_opening_comments_are_never_taken_for_a_reason() {
         let c = content();
         let t = c.task("your-first-flow").unwrap();
-        // The tutorial as written through its lessons: kelve's comments above
-        // each step, and one reason of their own.
-        let flow = "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n# Finish by telling Sam: say: …\nsay: Done. The day comes first now.";
-        let found = partings(t, flow, &Course::main()).unwrap();
+        // The two comments a task's file opens with, right above a step, and
+        // one reason of their own.
+        let flow = format!(
+            "# {}\n# {}: \"{}\"\nask Sam: what is wrong with it?\nread receipt.rs\nedit receipt.rs: write the day first   # people here read the day first\nrun the tests\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\nsay: Done. The day comes first now.",
+            t.title, t.who, t.ask
+        );
+        let found = partings(t, &flow, &Course::main()).unwrap();
         let ask = found
             .partings
             .iter()

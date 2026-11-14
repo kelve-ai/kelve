@@ -269,13 +269,34 @@ pub struct Prompt {
     pub answer: String,
 }
 
-/// A stage of a task that teaches the language: the comments it adds to the
-/// file, and what moves it on.
+/// A step of a task that teaches the language, shown over the file one at
+/// a time: a few words on what it is, the lines it puts in the file when
+/// they're asked for, and what moves it on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lesson {
-    pub comments: Vec<String>,
+    pub title: String,
+    /// A sentence or two. `code` is a flow's words.
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub put: Option<Put>,
     pub done: Done,
+}
+
+/// Lines a lesson puts in the file: after, before or instead of the first
+/// line that starts with those words (case ignored), or where the caret is
+/// when there's none.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Put {
+    pub lines: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead: Option<String>,
 }
 
 /// What a lesson needs before the next one shows. Everything given must
@@ -1337,13 +1358,30 @@ pub fn issues(t: &Task) -> Vec<Problem> {
         _ => {}
     }
     for (i, l) in t.lessons.iter().enumerate() {
-        if l.comments.is_empty() || l.comments.iter().any(|c| !c.starts_with('#')) {
+        if l.title.trim().is_empty() || l.text.trim().is_empty() {
             out.push(
-                "lesson-comments",
-                format!("/lessons/{i}/comments"),
-                format!("Lesson {} needs comments, each starting with #.", i + 1),
-                "Start each comment with #.",
+                "lesson-words",
+                format!("/lessons/{i}"),
+                format!("Lesson {} needs a title and a text.", i + 1),
+                "Give it a title of a few words, and a sentence or two.",
             );
+        }
+        if let Some(p) = &l.put {
+            let at = [&p.after, &p.before, &p.instead]
+                .iter()
+                .filter(|x| x.is_some())
+                .count();
+            if p.lines.is_empty() || at > 1 {
+                out.push(
+                    "lesson-put",
+                    format!("/lessons/{i}/put"),
+                    format!(
+                        "Lesson {} puts nothing in, or in more than one place.",
+                        i + 1
+                    ),
+                    "Give put its lines, and one of after, before or instead.",
+                );
+            }
         }
         if l.done == Done::default() {
             out.push(

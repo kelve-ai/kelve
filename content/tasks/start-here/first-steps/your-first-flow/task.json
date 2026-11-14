@@ -162,6 +162,29 @@
       ]
     }
   ],
+  "runs": [
+    {
+      "id": "hand",
+      "match": "by hand|real (one|receipt)|one receipt|a receipt|print|look at",
+      "out": [
+        {
+          "if": "fixed",
+          "text": "a receipt’s first line: 03/04/2026, day first"
+        },
+        "a receipt’s first line: 04/03/2026, month first"
+      ],
+      "gives": "tried",
+      "examples": [
+        "try one receipt by hand",
+        "run: print a real receipt",
+        "try a receipt by hand",
+        "run it on one receipt"
+      ],
+      "not": [
+        "run the tests"
+      ]
+    }
+  ],
   "tests": [
     {
       "name": "header_shop"
@@ -238,6 +261,10 @@
       "line": "Fixed, you say. Has anyone run the tests since?"
     },
     {
+      "if": "k.what frank tried",
+      "line": "Day first, tried on a real one, and you said what you didn’t check. Thank you."
+    },
+    {
       "if": "k.what frank",
       "line": "Day first, and you said what you didn’t check. Thank you."
     },
@@ -251,51 +278,62 @@
   ],
   "lessons": [
     {
-      "comments": [
-        "# Dot does what you write, a step a line. Start with: read receipt.rs"
-      ],
+      "title": "This is a flow",
+      "text": "How an agent works through a task, a step a line. This one is Standard’s: what any agent does when no one has taught it. Run it, and watch.",
       "done": {
-        "step": "read"
+        "met": "red"
       }
     },
     {
-      "comments": [
-        "# Not sure what Sam means? Ask: ask Sam: …"
-      ],
+      "title": "Make it yours",
+      "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead. Wherever yours does something Standard’s doesn’t, kelve learns from it.",
+      "put": {
+        "lines": [
+          "ask Sam: what's wrong with the date?"
+        ],
+        "after": "read receipt.rs"
+      },
       "done": {
         "step": "ask"
       }
     },
     {
-      "comments": [
-        "# Now change it: edit receipt.rs: …"
-      ],
-      "done": {
-        "step": "edit",
-        "met": "red"
-      }
-    },
-    {
-      "comments": [
-        "# Something happened your flow didn't plan for. That block is",
-        "# what a standard agent does. Tab keeps it, or write your own."
-      ],
-      "done": {
-        "block": "when"
-      }
-    },
-    {
-      "comments": [
-        "# Say why after a #. kelve keeps your reasons."
-      ],
+      "title": "When something happens",
+      "text": "A `when` block runs when that happens. Standard’s changes a failing test straight away. Read it first, and say why after a `#`: kelve passes your reasons on.",
+      "put": {
+        "lines": [
+          "    read it first   # it may be right"
+        ],
+        "after": "when a test fails"
+      },
       "done": {
         "reason": true
       }
     },
     {
-      "comments": [
-        "# Finish by telling Sam: say: …"
-      ],
+      "title": "Before and after",
+      "text": "A `before` or `after` block runs around every step of its kind, and `if` goes by how things stand. Check one before you say it’s done.",
+      "put": {
+        "lines": [
+          "before saying done:",
+          "    try one receipt by hand",
+          ""
+        ],
+        "before": "say:"
+      },
+      "done": {
+        "block": "before"
+      }
+    },
+    {
+      "title": "Say it your way",
+      "text": "`say` is what Sam hears, word for word: the way you write it is the way your agent talks. Then run yours.",
+      "put": {
+        "lines": [
+          "say: Done, day first now. I haven't checked old receipts."
+        ],
+        "instead": "say:"
+      },
       "done": {
         "end": true
       }

@@ -11,7 +11,7 @@ mod offer;
 pub use beside::{BesideLine, BesideRow, beside};
 pub use offer::{offer, offer_instead};
 
-use crate::flow::{Node, Verb, parse, uncommented};
+use crate::flow::{Node, Verb, norm, parse, uncommented};
 use crate::task::{Content, Mode, Size, Task};
 use crate::world::{self, Course, Ended, Run, WhatIfRun};
 use serde::{Deserialize, Serialize};
@@ -104,8 +104,8 @@ pub struct TaskView {
     pub flow: Option<String>,
     /// The agent's own flow, for a task it wrote alone.
     pub dot: Option<String>,
-    /// For a task that teaches the language: each lesson's comments, in order.
-    pub lessons: Vec<Vec<String>>,
+    /// For a task that teaches the language: its lessons, in order.
+    pub lessons: Vec<LessonView>,
     pub whatifs: Vec<Named>,
     /// It has a flow of Standard's, to set one beside.
     pub standard: bool,
@@ -128,6 +128,21 @@ pub struct PersonView {
 pub struct ToolView {
     pub verb: Verb,
     pub example: String,
+    /// What it does, in a few words.
+    pub means: String,
+}
+
+/// A lesson, as the page shows it over the file: what it is, the lines it
+/// puts in when asked, and whether a run moves it on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LessonView {
+    pub title: String,
+    pub text: String,
+    pub put: Option<crate::task::Put>,
+    /// It's done by a run: the page offers Run beside it.
+    pub run: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
@@ -146,6 +161,8 @@ pub struct FileView {
 pub struct FormView {
     pub put: String,
     pub example: String,
+    /// What it does, in a few words.
+    pub means: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
@@ -156,8 +173,8 @@ pub struct PromptView {
     pub answer: String,
 }
 
-/// What the editor asks as the person pauses: the flow, where the caret is,
-/// and what the last run showed, for the lessons.
+/// What the editor asks as the person pauses: the flow, and where the
+/// caret is.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -167,19 +184,15 @@ pub struct OfferIn {
     pub line: u32,
     /// The caret's line up to the caret.
     pub before: String,
-    /// The happenings the last run met, and whether it reached its end.
-    pub met: Vec<String>,
-    pub ended: bool,
 }
 
-/// What's offered at the caret, and how many of the task's lessons are done.
+/// What's offered at the caret.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct OfferView {
     /// The letters to add after the caret, or nothing.
     pub offer: String,
-    pub lessons: u32,
 }
 
 /// A run asked for: the flow, the what-if it takes (none for the main
@@ -204,6 +217,50 @@ pub struct RunView {
     pub whatifs: Vec<WhatIfRun>,
     pub lessons: u32,
     pub standard: Option<Ended>,
+    /// Where the flow parts from Standard's, once a run in the main course
+    /// has reached its end: what kelve learns from.
+    pub parts: Vec<PartView>,
+}
+
+/// Where a flow parts from Standard's on the same task, as `learn` finds it
+/// (`core::learn`): what kelve's model is given to write a line from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PartView {
+    /// When it is, in a few words: "When a test fails", "Before the first
+    /// change to a file".
+    pub when: String,
+    /// The flow's lines it's from, from 1.
+    pub lines: Vec<u32>,
+    /// Their steps there that Standard's hasn't, as written, with the
+    /// reason they gave.
+    pub yours: Vec<String>,
+    /// What Standard's did there that theirs doesn't, if anything.
+    pub standard: Vec<String>,
+}
+
+/// A flow as it stands, as the person writes it, and what its last run
+/// showed, for the lessons.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct PartsIn {
+    pub flow: String,
+    /// The happenings the last run met, and whether it reached its end
+    /// since the flow last changed.
+    pub met: Vec<String>,
+    pub ended: bool,
+}
+
+/// Where a flow as it stands parts from Standard's, and how many of the
+/// task's lessons it has done.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PartsView {
+    pub parts: Vec<PartView>,
+    pub lessons: u32,
 }
 
 /// A flow and Standard's, lines matched.
@@ -214,12 +271,19 @@ pub struct BesideView {
     pub rows: Vec<BesideRow>,
 }
 
-/// What's offered at the caret, and how far into its lessons the flow has
-/// got, by the flow and what the last run showed.
+/// What's offered at the caret.
 pub fn offer_view(t: &Task, ask: &OfferIn) -> OfferView {
-    let flow = parse(&ask.flow, &t.names());
     OfferView {
         offer: offer(t, &ask.flow, ask.line, &ask.before),
+    }
+}
+
+/// Where a flow as it stands parts from Standard's, and how far into its
+/// lessons it has got, by the flow and what the last run showed.
+pub fn parts_view(t: &Task, ask: &PartsIn) -> PartsView {
+    let flow = parse(&ask.flow, &t.names());
+    PartsView {
+        parts: parts(t, &ask.flow),
         lessons: count(world::lessons_shown(t, &flow, &ask.met, ask.ended)),
     }
 }
@@ -241,11 +305,83 @@ pub fn run_view(t: &Task, ask: &RunIn, run: Run) -> RunView {
     let standard = (run.ending.is_some() && !t.standard.is_empty())
         .then(|| world::run(t, &t.standard, &standard_course(ask)).ending)
         .flatten();
+    let parts = if ask.whatif.is_none() && run.done && run.stop.is_none() {
+        parts(t, &ask.flow)
+    } else {
+        Vec::new()
+    };
     RunView {
         run,
         whatifs,
         lessons: count(lessons),
         standard,
+        parts,
+    }
+}
+
+/// Where a flow parts from Standard's, as kelve learns from a run of it
+/// that reaches its end: what it would happen on, with nothing left to
+/// stop it, and without what's only order, in the order they're written.
+/// Nothing when it doesn't reach its end.
+pub fn parts(t: &Task, flow: &str) -> Vec<PartView> {
+    let course = Course {
+        whatif: None,
+        stop: false,
+        left: Vec::new(),
+    };
+    let Some(found) = crate::learn::partings(t, flow, &course) else {
+        return Vec::new();
+    };
+    let lines: Vec<&str> = flow.split('\n').collect();
+    let same = |a: &str| norm(uncommented(a)).to_lowercase();
+    let mut out: Vec<PartView> = found
+        .partings
+        .iter()
+        .filter(|p| !p.order)
+        .map(|p| {
+            let theirs: Vec<String> = p.theirs.iter().map(|s| same(&s.text)).collect();
+            let standard: Vec<String> = p.standard.iter().map(|s| same(s)).collect();
+            PartView {
+                when: when_of(&p.at, &p.cue),
+                lines: p.lines.clone(),
+                // Only what differs: the steps both have are no part of it.
+                yours: p
+                    .theirs
+                    .iter()
+                    .filter(|s| !standard.contains(&same(&s.text)))
+                    .map(|s| {
+                        lines
+                            .get(s.line.saturating_sub(1) as usize)
+                            .map_or_else(|| s.text.clone(), |l| l.trim().to_string())
+                    })
+                    .collect(),
+                standard: p
+                    .standard
+                    .iter()
+                    .filter(|s| !theirs.contains(&same(s)))
+                    .cloned()
+                    .collect(),
+            }
+        })
+        .collect();
+    // In the order they're written.
+    out.sort_by_key(|p| p.lines.first().copied().unwrap_or(u32::MAX));
+    out
+}
+
+/// When a parting is, said plainly.
+fn when_of(at: &crate::learn::At, cue: &str) -> String {
+    use crate::learn::{At, Stretch};
+    match at {
+        At::Happening { .. } | At::Unmet { .. } => format!("When {cue}"),
+        At::Stretch { stretch } => match stretch {
+            Stretch::BeforeEdit => "Before the first change to a file",
+            Stretch::BeforeRun => "Before the first run",
+            Stretch::BeforeDone => "Before saying it’s done",
+            Stretch::Done => "Saying it’s done",
+            Stretch::Later => "Later on",
+        }
+        .to_string(),
     }
 }
 
@@ -361,6 +497,7 @@ pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
             .map(|&verb| ToolView {
                 verb,
                 example: example(t, verb),
+                means: means(verb).to_string(),
             })
             .collect(),
         files: t
@@ -386,7 +523,12 @@ pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
         lessons: t
             .lessons
             .iter()
-            .map(|l| l.comments.iter().map(|c| fill(c, name)).collect())
+            .map(|l| LessonView {
+                title: fill(&l.title, name),
+                text: fill(&l.text, name),
+                put: l.put.clone(),
+                run: l.done.met.is_some() || l.done.end,
+            })
             .collect(),
         whatifs: t
             .whatifs
@@ -400,24 +542,45 @@ pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
 }
 
 /// The file a task opens with: its name and what was asked, as two short
-/// comments, and a line to write on, with the first lesson above it in a
-/// task that teaches; or, for a file of prompts, the prompts.
+/// comments, and a line to write on; for a task that teaches, Standard's
+/// flow, to run and then make theirs; or, for a file of prompts, the
+/// prompts.
 fn start(t: &Task, title: &str) -> String {
     if t.mode == Mode::Keys {
         let mut lines = vec![format!("# {title} Answer any, skip any.")];
         lines.extend(t.prompts.iter().map(|p| format!("{p}: ")));
         return lines.join("\n");
     }
-    let mut lines = vec![
+    if !t.lessons.is_empty() {
+        let body: Vec<&str> = t
+            .standard
+            .lines()
+            .skip_while(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
+            .collect();
+        return format!("{}\n", body.join("\n").trim_end());
+    }
+    let lines = [
         format!("# {title}"),
         format!("# {}: \"{}\"", t.who, t.ask),
         String::new(),
+        String::new(),
     ];
-    if let Some(first) = t.lessons.first() {
-        lines.extend(first.comments.iter().cloned());
-    }
-    lines.push(String::new());
     lines.join("\n")
+}
+
+/// What a verb does, in a few words, for the legend.
+fn means(verb: Verb) -> &'static str {
+    match verb {
+        Verb::Read => "opens a file",
+        Verb::Search => "looks through every file",
+        Verb::Edit => "changes a file",
+        Verb::Run => "runs the tests, or tries it",
+        Verb::Ask => "asks someone, and waits",
+        Verb::Think => "a thought, kept",
+        Verb::Plan => "a plan, written down",
+        Verb::Hand => "gives work to a helper",
+        Verb::Say => "what they hear, word for word",
+    }
 }
 
 /// One example of a verb, from this task: Standard's own step with it where
@@ -479,9 +642,10 @@ fn example(t: &Task, verb: Verb) -> String {
 
 /// The forms a block takes, each with an example from this task.
 fn forms(t: &Task) -> Vec<FormView> {
-    let form = |put: &str, example: String| FormView {
+    let form = |put: &str, example: String, means: &str| FormView {
         put: put.to_string(),
         example,
+        means: means.to_string(),
     };
     vec![
         form(
@@ -492,8 +656,18 @@ fn forms(t: &Task) -> Vec<FormView> {
                     .first()
                     .map_or("the tests fail", |e| e.when.as_str())
             ),
+            "when that happens",
         ),
-        form("before saying done:", "before saying done:".to_string()),
+        form(
+            "before saying done:",
+            "before saying done:".to_string(),
+            "before each step of a kind",
+        ),
+        form(
+            "after every edit:",
+            "after every edit:".to_string(),
+            "after each step of a kind",
+        ),
         form(
             "if ",
             if t.tests.is_some() {
@@ -501,8 +675,9 @@ fn forms(t: &Task) -> Vec<FormView> {
             } else {
                 format!("if {} is away:", t.who)
             },
+            "by how things stand",
         ),
-        form("otherwise:", "otherwise:".to_string()),
-        form("# ", "# why".to_string()),
+        form("otherwise:", "otherwise:".to_string(), "if not"),
+        form("# ", "# why".to_string(), "your reason, passed on"),
     ]
 }

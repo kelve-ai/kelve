@@ -104,13 +104,19 @@ fn a_task_opens_on_its_name_what_was_asked_and_a_line_to_write_on() {
     assert!(ex.contains(&"ask Sam: …?"));
     assert_eq!(v.forms[0].example, "when I find a bug beside the job:");
 
-    // The tutorial opens with its first lesson over the line to write on.
-    let v = sandbox::task(&c, task(&c, "your-first-flow"), "Dot");
-    assert_eq!(v.lessons.len(), 6);
-    assert_eq!(
-        v.start,
-        "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\n"
-    );
+    // The tutorial opens on Standard's flow, to run and then make theirs,
+    // and its first lesson is done by a run.
+    let t = task(&c, "your-first-flow");
+    let v = sandbox::task(&c, t, "Dot");
+    assert_eq!(v.lessons.len(), 5);
+    assert!(v.lessons[0].run && v.lessons[0].put.is_none());
+    assert!(v.lessons[1].put.is_some() && !v.lessons[1].run);
+    assert!(v.start.starts_with("read receipt.rs\n") && v.start.ends_with("say: Done.\n"));
+    assert!(t.standard.ends_with(v.start.trim_end()));
+    assert!(sandbox::parts(t, &v.start).is_empty());
+    // The legend says what each thing does, in a few words.
+    assert!(v.tools.iter().all(|x| !x.means.is_empty()));
+    assert!(v.forms.iter().any(|f| f.example == "after every edit:"));
 
     // A file of prompts opens on them.
     let v = sandbox::task(&c, task(&c, "who-is-dot"), "Dot");
@@ -271,49 +277,57 @@ fn the_examples_answers_are_written() {
     )
     .unwrap();
     let start = sandbox::task(&c, first, "Dot").start;
-    let lesson = |n: usize| first.lessons[n - 1].comments.join("\n");
-    let l2 = format!("{start}read receipt.rs");
-    let l3 = format!("{l2}\n{}\nask Sam: what is wrong with it?", lesson(2));
-    let l4 = format!("{l3}\n{}\nedit receipt.rs: write the day first", lesson(3));
-    let block =
-        "when a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests";
-    let l5 = format!("{l4}\n\n{block}\n\n{}\n", lesson(4));
-    let l6 = format!("{}\n\n{}\n", l5.trim_end(), lesson(5)).replace(
-        "write the day first",
-        "write the day first   # people here read the day first",
+    // The tutorial's file as each lesson puts its lines in.
+    let l2 = start.replacen(
+        "read receipt.rs\n",
+        "read receipt.rs\nask Sam: what's wrong with the date?\n",
+        1,
     );
-    let end = format!(
-        "{}\n\n{}\nsay: Done. The day comes first now. I haven't checked old receipts.",
-        l6.trim_end(),
-        lesson(6)
+    let l3 = l2.replacen(
+        "when a test fails:\n",
+        "when a test fails:\n    read it first   # it may be right\n",
+        1,
     );
-    // Each state: the task, the flow it opens with, and whether it's run as it opens.
-    let states: Vec<(&str, &Task, String, bool)> = vec![
-        ("fresh", fee, FEE.to_string(), false),
+    let l4 = l3.replacen(
+        "say: Done.",
+        "before saying done:\n    try one receipt by hand\n\nsay: Done.",
+        1,
+    );
+    let end = l4.replacen(
+        "say: Done.",
+        "say: Done, day first now. I haven't checked old receipts.",
+        1,
+    );
+    // Each state: the task, the flow it opens with, whether it's run as it
+    // opens, and how many of the tutorial's lessons are done.
+    let states: Vec<(&str, &Task, String, bool, u32)> = vec![
+        ("fresh", fee, FEE.to_string(), false, 0),
         (
             "stopped",
             fee,
             format!("{FEE}read invoice.rs\nsay: Done."),
             true,
+            0,
         ),
-        ("ran", fee, careful.trim_end().to_string(), true),
-        ("lesson-1", first, start.clone(), false),
-        ("lesson-2", first, l2, true),
-        ("lesson-3", first, l3, true),
-        ("lesson-4", first, l4, true),
-        ("lesson-5", first, l5, true),
-        ("lesson-6", first, l6, true),
-        ("end", first, end, true),
+        ("ran", fee, careful.trim_end().to_string(), true, 0),
+        ("lesson-1", first, start.clone(), false, 0),
+        ("lesson-2", first, start.clone(), true, 1),
+        ("lesson-3", first, l2, true, 2),
+        ("lesson-4", first, l3, true, 3),
+        ("lesson-5", first, l4, false, 4),
+        ("end", first, end, true, 5),
     ];
     let mut runs = Vec::new();
     let mut offers = Vec::new();
     let mut beside = Vec::new();
     let mut named = serde_json::Map::new();
-    for (name, t, flow, ran) in &states {
+    let mut parts = Vec::new();
+    for (name, t, flow, ran, shown) in &states {
         named.insert(
             name.to_string(),
-            json!({ "task": t.id, "flow": flow, "ran": ran }),
+            json!({ "task": t.id, "flow": flow, "ran": ran, "shown": shown }),
         );
+        parts.push(json!({ "task": t.id, "flow": flow, "parts": sandbox::parts(t, flow) }));
         if *ran {
             let ask = RunIn {
                 flow: flow.clone(),
@@ -328,8 +342,6 @@ fn the_examples_answers_are_written() {
                 flow: flow.clone(),
                 line: flow.split('\n').count() as u32,
                 before: String::new(),
-                met: Vec::new(),
-                ended: false,
             };
             offers.push(json!({ "task": t.id, "flow": flow, "before": "", "answer": sandbox::offer_view(t, &ask) }));
         }
@@ -345,11 +357,15 @@ fn the_examples_answers_are_written() {
         .iter()
         .map(|r| r["answer"]["lessons"].as_u64().unwrap())
         .collect();
-    assert_eq!(
-        lessons,
-        [1, 2, 3, 4, 5, 6],
-        "each state shows the next lesson"
-    );
+    assert_eq!(lessons, [1, 2, 3, 5], "each run moves the lessons on");
+    // Each lesson's lines are where kelve learns from: three places by the
+    // end, none in Standard's own.
+    let found: Vec<usize> = parts
+        .iter()
+        .filter(|p| p["task"] == first.id.as_str())
+        .map(|p| p["parts"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(found, [0, 0, 1, 2, 3, 4], "{parts:#?}");
     let tasks: serde_json::Map<String, Value> = [fee, first]
         .iter()
         .map(|t| {
@@ -366,6 +382,7 @@ fn the_examples_answers_are_written() {
         "offers": offers,
         "runs": runs,
         "beside": beside,
+        "parts": parts,
     });
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/example/sandbox.json");
     let text = format!("{}\n", serde_json::to_string_pretty(&example).unwrap());

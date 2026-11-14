@@ -10,13 +10,17 @@
 // reaches its end lists the task's other what-ifs. Nothing is right or
 // wrong, and nothing is counted.
 //
-// A task that teaches the language adds each lesson's comments to the file
-// once the one before is done: as a run comes to rest, or as the person
-// pauses, once the caret isn't on the line they're writing.
+// As the person writes, the gutter marks where the flow parts from
+// Standard's: what kelve learns from, once a run reaches its end. A run
+// that ends says what that is, and kelve learns it on the person's key.
+//
+// A task that teaches the language opens on Standard's flow, with its
+// lessons over the file, one at a time (Guide.tsx); the next comes as the
+// last is done, by what's written or by a run.
 
 import { Key } from '../../ui/Key'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { AreaView, EpisodesView, RunView, TaskView } from '../../api/types'
+import type { AreaView, EpisodesView, LessonView, PartView, RunView, TaskView } from '../../api/types'
 import { Editor, lineHTML, type Caret } from '../../editor/editor'
 import { lex, namesOf, readLine, type Names } from '../../editor/lex'
 import { Loading } from '../../Loader'
@@ -26,9 +30,10 @@ import { Beside } from './Beside'
 import { onChange } from '../../api/client'
 import type { LineView } from '../../api/types'
 import { Loader } from '../../Loader'
-import { exampleState, frameNow, isFailing, keep, keptFor, learn, learntFrom, needsKey, nextAfter, offer as askOffer, onFailing, run as askRun, save, setFrame, takeLine, task as loadTask, type Kept } from './data'
+import { exampleState, frameNow, isFailing, keep, keptFor, learn, learntFrom, needsKey, nextAfter, offer as askOffer, onFailing, parts as askParts, run as askRun, save, setFrame, takeLine, task as loadTask, type Kept } from './data'
 import { NeedsKey, useHasKey } from '../../ui/NeedsKey'
 import { Frame } from './Frame'
+import { Guide } from './Guide'
 import { Mini } from './Mini'
 import { useLoad } from '../../useLoad'
 import { FirstMarks } from './Marks'
@@ -62,7 +67,7 @@ export function TaskPage({ id, beside, areas, example }: { id: string; beside: b
         // The example opens on the state its address names.
         const state = example ? await exampleState(id, as) : null
         if (!live) return
-        if (state) keep(v.id, { ...keptFor(v), flow: state.flow })
+        if (state) keep(v.id, { ...keptFor(v), flow: state.flow, shown: state.shown })
         else keptFor(v)
         setOpening({ ran: !!state?.ran })
         setT(v)
@@ -105,29 +110,52 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   const [answered, setAnswered] = useState(() => answers(kept.current.flow, names))
   const [failed, setFailed] = useState<string | null>(null)
   const [learnt, setLearnt] = useState<Learning | null>(null)
+  // How many of the task's lessons are done, and where the flow parts from Standard's as it stands.
+  const [shown, setShown] = useState(kept.current.shown)
+  const [parts, setParts] = useState<PartView[]>([])
+  const guided = t.lessons.length > 0
   const hasKey = useRef<boolean | undefined>(undefined)
   hasKey.current = useHasKey()
   // A flow that couldn't be kept says so, in one line, while it's tried again.
   const [unsaved, setUnsaved] = useState(isFailing)
   useEffect(() => onFailing(setUnsaved), [])
   // What the run in progress, the offered block and the lessons need between renders.
-  const live = useRef({ running: false, token: 0, fast: false, timer: 0, pend: null as string | null, quiet: 0, last: { whatif: null as string | null, keys: [] as string[] }, lesson: null as number | null })
+  const live = useRef({ running: false, token: 0, fast: false, timer: 0, pend: null as string | null, quiet: 0, last: { whatif: null as string | null, keys: [] as string[] }, asking: 0, asked: 0 })
   const keys = t.keys
 
-  // ---------------------------------------------------------------- the lessons
+  // ---------------------------------------------------------------- the lessons, and where it parts
 
-  /** The next lesson's comments into the file, if the last one's done: now, or once it's safe to. */
-  const lessonsDone = (done: number, afterRun: boolean) => {
+  /** The lessons done, as kelve counts them: they only ever move on. */
+  const lessonsDone = (done: number) => {
+    if (done <= kept.current.shown) return
+    keep(t.id, { shown: done })
+    setShown(done)
+    if (!example) setFrame({ lessons: { ...frameNow().lessons, [t.id]: done } })
+  }
+
+  /** Where the flow parts from Standard's as it stands, and the lessons it has done: a moment after it changes. */
+  const askNow = () => {
+    window.clearTimeout(live.current.asking)
+    if (keys) return
+    const my = ++live.current.asked
     const k = kept.current
-    const e = ed.current
-    if (!e || done < k.shown || done >= t.lessons.length) return
-    live.current.lesson = done
-    // While the person is writing the file's last line, it waits.
-    if (!afterRun && e.onLastLine()) return
-    live.current.lesson = null
-    live.current.quiet++
-    e.append(t.lessons[done], afterRun && !e.offered())
-    keep(t.id, { shown: done + 1 })
+    askParts(t.id, { flow: k.flow, met: k.met, ended: k.ended }, example).then(
+      (r) => {
+        if (my !== live.current.asked) return
+        setParts(r.parts)
+        lessonsDone(r.lessons)
+      },
+      () => {},
+    )
+  }
+  const askSoon = () => {
+    window.clearTimeout(live.current.asking)
+    live.current.asking = window.setTimeout(askNow, 450)
+  }
+
+  /** A lesson's lines into the file, where it says. */
+  const putIn = (l: LessonView) => {
+    if (l.put) ed.current?.place(l.put.lines, l.put)
   }
 
   // ---------------------------------------------------------------- the editor
@@ -142,9 +170,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
       suggest: keys
         ? undefined
         : async (text, n, before) => {
-            const k = kept.current
-            const r = await askOffer(t.id, { flow: text, line: n + 1, before, met: k.met, ended: k.ended }, example)
-            lessonsDone(r.lessons, false)
+            const r = await askOffer(t.id, { flow: text, line: n + 1, before }, example)
             return r.offer
           },
       // A file with nothing written in it shows what a first line looks like at once; after that, offers wait for a pause.
@@ -156,7 +182,8 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
         if (what === 'kept' || what === 'typed') live.current.pend = null
       },
       change: (text) => {
-        keep(t.id, { flow: text })
+        // A run ended with the flow as it was: changed, it hasn't.
+        keep(t.id, { flow: text, ended: false })
         save(t.id, text, example)
         setSteps(hasSteps(text, names))
         if (keys) {
@@ -165,13 +192,11 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
           setAnswered(any)
           return
         }
+        askSoon()
         if (live.current.quiet > 0) live.current.quiet--
         else setMarked(false)
       },
-      where: (c) => {
-        setCaret(c)
-        if (live.current.lesson !== null) lessonsDone(live.current.lesson, false)
-      },
+      where: (c) => setCaret(c),
     })
     ed.current = e
     setGhost(false)
@@ -179,9 +204,11 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
     if (chosen !== null) e.line(chosen)
     else if (!touch()) e.focus('end')
     if (runAtOnce) void goRef.current(null)
+    else askNow()
     return () => {
       live.current.token++
       window.clearTimeout(live.current.timer)
+      window.clearTimeout(live.current.asking)
       e.dispose()
       ed.current = null
     }
@@ -262,16 +289,19 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
     if (whatif === null) {
       const ended = r.run.done && !!r.run.ending && !stop
       keep(t.id, { met: r.run.met, ended, ...(ended ? { done: true } : {}) })
-      lessonsDone(r.lessons, true)
-      if (ended) learnNow()
+      lessonsDone(r.lessons)
+      if (ended) {
+        setParts(r.parts)
+        learnNow(r.parts.length > 0)
+      } else askSoon()
     }
     e.reveal(e.caret().n)
   }
-  // ---------------------------------------------------------------- what Dot learnt
+  // ---------------------------------------------------------------- what kelve learns
 
-  /** Learns from the run that just ended, then shows the lines that came from this task; with no key, asks for one here first. */
-  const learnNow = () => {
-    if (example) return
+  /** Learns from the run that just ended, where it parted from Standard's, then shows the lines that came from this task; with no key, asks for one here first. */
+  const learnNow = (any: boolean) => {
+    if (example || !any) return setLearnt(null)
     if (hasKey.current === false) setLearnt({ state: 'key' })
     else learnFrom()
   }
@@ -311,6 +341,16 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
     e.mark({ ran, at: out.rested ? null : at, stop: stopLine })
     if (!out.rested && at !== null) e.reveal(at)
   }, [out, marked])
+  // Where it parts from Standard's, in the gutter; in a task that teaches, with a note on each.
+  useEffect(() => {
+    const lines = new Set<number>()
+    const heads = new Set<number>()
+    for (const p of parts) {
+      p.lines.forEach((n) => lines.add(n - 1))
+      if (p.lines.length) heads.add(p.lines[0] - 1)
+    }
+    ed.current?.parts({ lines, heads, note: guided ? 'kelve learns from this' : '' })
+  }, [parts, guided])
   // The output follows what's written, as a terminal does; on a phone, the page is left where it is.
   useEffect(() => {
     const pane = root.current?.querySelector<HTMLElement>('.pb.out')
@@ -423,7 +463,8 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
     }, ev)
   }
 
-  const ctlNext = out?.rested && !going && kept.current.done ? nextAfter(areas, area, t.id) : null
+  // In a task that teaches, what's next once its lessons are done.
+  const ctlNext = out?.rested && !going && kept.current.done && shown >= t.lessons.length ? nextAfter(areas, area, t.id) : null
   const ended = out?.rested ? out.r : null
   const endLine = ended?.run.ending
   const legend = <Legend t={t} names={names} put={put} />
@@ -476,7 +517,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
                         }
                       />
                     ))}
-                    {endLine && ended.standard && (
+                    {endLine && ended.standard && ended.standard.line !== endLine.line && (
                       <p className="oreply std">
                         <b>{ended.standard.who}, to Standard’s</b>
                         {ended.standard.line}
@@ -487,7 +528,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
                         Ended without a <code>say</code>.
                       </p>
                     )}
-                    {ended && !out.whatif && endLine && learnt && <Learnt name={t.name} learning={learnt} again={learnFrom} />}
+                    {ended && !out.whatif && endLine && <Learnt parts={parts} names={names} guided={guided} learning={learnt} again={learnFrom} />}
                     {ended && !ended.run.stop && ended.run.steps > 0 && <WhatIfs whatifs={ended.whatifs} now={out.whatif} run={(w) => void go(w)} />}
                   </>
                 )}
@@ -516,6 +557,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
         legend={{ open: legendOpen, toggle: () => setLegendOpen(!legendOpen) }}
       >
         <section className="fcol" aria-label="The file">
+          {guided && <Guide lessons={t.lessons} at={shown} names={names} put={putIn} run={() => void go(live.current.last.whatif)} going={going} />}
           <div className="edh" ref={host} />
           <div className="wfoot">
             {ghost && (
@@ -535,7 +577,17 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
             )}
             <span className="gap" />
             {(keys ? answered : steps) && !going && (
-              <button type="button" className="q" onClick={() => { live.current.quiet++; ed.current?.replace(t.start); keep(t.id, { left: [] }) }}>
+              <button
+                type="button"
+                className="q"
+                onClick={() => {
+                  live.current.quiet++
+                  ed.current?.replace(t.start)
+                  keep(t.id, { left: [], met: [], shown: 0 })
+                  setShown(0)
+                  if (!example && guided) setFrame({ lessons: { ...frameNow().lessons, [t.id]: 0 } })
+                }}
+              >
                 Clear
               </button>
             )}
@@ -544,7 +596,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
           {keys && answered && <OutThere name={t.name} example={example} />}
         </section>
       </Frame>
-      {!keys && !example && <FirstMarks root={root} name={t.name} />}
+      {!keys && !example && !guided && <FirstMarks root={root} name={t.name} />}
     </div>
   )
 }
@@ -564,25 +616,44 @@ function OutThere({ name, example }: { name: string; example?: boolean }) {
 /** Learning from a run: under way, waiting on a key, its lines, or why it couldn't. */
 type Learning = { state: 'learning' } | { state: 'key' } | { state: 'shown'; lines: LineView[] } | { state: 'failed'; said: string }
 
-/** What Dot learnt from the run: each line as a trait, and when the agent hears it. */
-function Learnt({ name, learning, again }: { name: string; learning: Learning; again: () => void }) {
+/**
+ * Under a run that ended: what kelve learns, where the flow parts from
+ * Standard's as it stands, each with what Standard's does there; then,
+ * learnt from the run on the person's key, the lines their agent is given. In a task that teaches,
+ * one more sentence: how those reach their real agent.
+ */
+function Learnt({ parts, names, guided, learning, again }: { parts: PartView[]; names: Names; guided: boolean; learning: Learning | null; again: () => void }) {
+  const code = (raw: string, i: number) => <span key={i} className="ln" dangerouslySetInnerHTML={{ __html: lineHTML(raw, readLine(raw, names)) }} />
+  const lines = learning?.state === 'shown' ? learning.lines : null
   return (
     <div className="learnt">
-      <h3>What {name} learnt</h3>
-      {learning.state === 'learning' && <Loader size="small" label="Learning" />}
-      {learning.state === 'key' && <NeedsKey what="Learning from this run" kept={again} />}
-      {learning.state === 'failed' && <p className="said">{learning.said}</p>}
-      {learning.state === 'shown' &&
-        (learning.lines.length ? (
-          learning.lines.map((l) => (
-            <p key={l.id} className="tr">
-              <b>{l.trait}</b>
-              <span>When {l.cue}.</span>
-            </p>
-          ))
-        ) : (
-          <p className="said">Nothing new: your flow did as Standard’s does.</p>
+      <h3>What kelve learns</h3>
+      {!parts.length && <p className="said">Nothing: it does as Standard’s does.</p>}
+      {lines && lines.length > 0 &&
+        lines.map((l) => (
+          <p key={l.id} className="tr">
+            <b>{l.trait}</b>
+            <span>{l.sentence}</span>
+          </p>
         ))}
+      {lines && !lines.length && parts.length > 0 && <p className="said">Nothing new.</p>}
+      {!lines &&
+        parts.map((p, i) => (
+          <div key={i} className="pt">
+            <h4>{p.when}</h4>
+            <p className="yours">{p.yours.map(code)}</p>
+            {p.standard.length > 0 && (
+              <p className="std">
+                <b>Standard’s</b>
+                {p.standard.map(code)}
+              </p>
+            )}
+          </div>
+        ))}
+      {learning?.state === 'learning' && <Loader size="small" label="Learning" />}
+      {learning?.state === 'key' && <NeedsKey what="Learning from this run" kept={again} />}
+      {learning?.state === 'failed' && <p className="said">{learning.said}</p>}
+      {guided && parts.length > 0 && <p className="how">kelve gives what it learns to your real coding agent: as each session starts, and again at the moment each line applies.</p>}
     </div>
   )
 }
@@ -593,6 +664,13 @@ function Legend({ t, names, put }: { t: TaskView; names: Names; put: (kind: 'ver
   const hold = (e: { preventDefault: () => void }) => e.preventDefault()
   const ex = (raw: string, kind: 'verb' | 'form' | 'key', v: string) => (
     <button key={`${kind}${v}`} type="button" className="ins ex" onMouseDown={hold} onClick={() => put(kind, v)} dangerouslySetInnerHTML={{ __html: lineHTML(raw, readLine(raw, names)) }} />
+  )
+  // An example, and what it does in a few words.
+  const means = (raw: string, kind: 'verb' | 'form', v: string, said: string) => (
+    <div key={`${kind}${v}`} className="lx">
+      {ex(raw, kind, v)}
+      <span>{said}</span>
+    </div>
   )
   return (
     <>
@@ -644,11 +722,11 @@ function Legend({ t, names, put }: { t: TaskView; names: Names; put: (kind: 'ver
           </div>
           <div className="lgs">
             <h3>Tools</h3>
-            {t.tools.map((x) => ex(x.example, 'verb', x.verb))}
+            {t.tools.map((x) => means(x.example, 'verb', x.verb, x.means))}
           </div>
           <div className="lgs">
             <h3>Forms</h3>
-            {t.forms.map((f) => ex(f.example, 'form', f.put))}
+            {t.forms.map((f) => means(f.example, 'form', f.put, f.means))}
           </div>
         </>
       )}

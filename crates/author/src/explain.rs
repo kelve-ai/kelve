@@ -265,10 +265,16 @@ pub const CODES: &[Code] = &[
         "Take its if out, or add one after it with none.",
     ),
     c(
-        "lesson-comments",
+        "lesson-words",
         "check",
-        "A lesson's comments must each start with #.",
-        "\"comments\": [\"# Say why after a #.\"]",
+        "A lesson needs a title of a few words, and a text of a sentence or two.",
+        "\"title\": \"Make it yours\", \"text\": \"Sam never said what’s wrong. Ask instead.\"",
+    ),
+    c(
+        "lesson-put",
+        "check",
+        "A lesson's put needs its lines, and at most one of after, before or instead.",
+        "\"put\": { \"lines\": [\"ask Sam: what's wrong?\"], \"after\": \"read receipt.rs\" }",
     ),
     c(
         "lesson-no-done",

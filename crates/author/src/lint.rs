@@ -98,7 +98,8 @@ pub struct Shown<'a> {
 pub enum Kind {
     /// Prose.
     Prose,
-    /// A comment in a flow (`# …`).
+    /// A flow's line, or a comment in one (`# …`): only its own words
+    /// before a colon are prose.
     Comment,
 }
 
@@ -193,9 +194,19 @@ pub fn task_texts(t: &Task) -> Vec<Shown<'_>> {
         texts(&e.says, &format!("/happens/{i}/says"), &mut out);
     }
     for (i, l) in t.lessons.iter().enumerate() {
-        for (j, c) in l.comments.iter().enumerate() {
+        out.push(Shown {
+            at: format!("/lessons/{i}/title"),
+            text: &l.title,
+            kind: Kind::Prose,
+        });
+        out.push(Shown {
+            at: format!("/lessons/{i}/text"),
+            text: &l.text,
+            kind: Kind::Prose,
+        });
+        for (j, c) in l.put.iter().flat_map(|p| &p.lines).enumerate() {
             out.push(Shown {
-                at: format!("/lessons/{i}/comments/{j}"),
+                at: format!("/lessons/{i}/put/lines/{j}"),
                 text: c,
                 kind: Kind::Comment,
             });

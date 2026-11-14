@@ -3,4 +3,8 @@
 /**
  * A form a block takes: what a click puts in the file, and an example.
  */
-export type FormView = { put: string, example: string, };
+export type FormView = { put: string, example: string, 
+/**
+ * What it does, in a few words.
+ */
+means: string, };

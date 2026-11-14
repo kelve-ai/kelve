@@ -11,7 +11,7 @@
 // (example/sandbox.ts), with no server.
 
 import { ApiError, get, post, put } from '../../api/client'
-import type { AreaView, BesideView, Learnt, LineView, OfferView, PersonaView, RunView, TaskItem, TaskView } from '../../api/types'
+import type { AreaView, BesideView, Learnt, LineView, OfferView, PartsIn, PartsView, PersonaView, RunView, TaskItem, TaskView } from '../../api/types'
 
 /** The example's recorded answers: fetched only in the example. */
 const recorded = () => import('../../example/sandbox').then((m) => m.exampleSandbox())
@@ -31,14 +31,20 @@ export async function task(id: string, example?: boolean): Promise<TaskView> {
   return t
 }
 
-/** In the example, the flow a state named by `?as=` opens with, and whether it's run as it opens. */
-export async function exampleState(id: string, as: string | null): Promise<{ flow: string; ran: boolean } | null> {
+/** In the example, the flow a state named by `?as=` opens with, whether it's run as it opens, and how many lessons are done. */
+export async function exampleState(id: string, as: string | null): Promise<{ flow: string; ran: boolean; shown: number } | null> {
   return (await recorded()).state(id, as)
 }
 
-export async function offer(id: string, ask: { flow: string; line: number; before: string; met: string[]; ended: boolean }, example?: boolean): Promise<OfferView> {
+export async function offer(id: string, ask: { flow: string; line: number; before: string }, example?: boolean): Promise<OfferView> {
   if (example) return (await recorded()).offer(id, ask.flow, ask.before)
   return post<OfferView>(`/api/tasks/${encodeURIComponent(id)}/offer`, ask)
+}
+
+/** Where the flow as it stands parts from Standard's, and how many of the task's lessons it has done. */
+export async function parts(id: string, ask: PartsIn, example?: boolean): Promise<PartsView> {
+  if (example) return { parts: (await recorded()).parts(id, ask.flow), lessons: 0 }
+  return post<PartsView>(`/api/tasks/${encodeURIComponent(id)}/parts`, ask)
 }
 
 export async function run(id: string, ask: { flow: string; whatif: string | null; left: string[] }, example?: boolean): Promise<RunView> {
@@ -135,10 +141,10 @@ export type Kept = {
   left: string[]
   /** The last main-course run reached its end. */
   done: boolean
-  /** What that run met, and whether it ended: the lessons go by them. */
+  /** What that run met, and whether it ended with the flow as it is now: the lessons go by them. */
   met: string[]
   ended: boolean
-  /** How many of the task's lessons have their comments in the file. */
+  /** How many of the task's lessons are done. */
   shown: number
 }
 
@@ -153,9 +159,7 @@ export function keptFor(t: TaskView): Kept {
   let k = kept.get(t.id)
   if (!k) {
     const flow = t.flow ?? t.start
-    // The lessons whose comments are in the file, in order.
-    let shown = 0
-    while (shown < t.lessons.length && flow.includes(t.lessons[shown][0])) shown++
+    const shown = Math.min(t.lessons.length, frameNow().lessons[t.id] ?? 0)
     k = { flow, left: [], done: doneHere.has(t.id), met: [], ended: false, shown }
     kept.set(t.id, k)
   }
@@ -234,12 +238,14 @@ export type Frame = {
   lgh: number | null
   /** The first-time mark due next; null once all three have been seen. */
   marks: number | null
+  /** How many lessons are done, by task. */
+  lessons: Record<string, number>
 }
 
 const FRAME_KEY = 'kelve.sandbox'
 
 function readFrame(): Frame {
-  const base: Frame = { explorer: false, folds: {}, fold: {}, side: null, lgh: null, marks: 0 }
+  const base: Frame = { explorer: false, folds: {}, fold: {}, side: null, lgh: null, marks: 0, lessons: {} }
   try {
     const raw = localStorage.getItem(FRAME_KEY)
     return raw ? { ...base, ...(JSON.parse(raw) as Partial<Frame>) } : base
