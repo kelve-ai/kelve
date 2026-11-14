@@ -11,7 +11,7 @@
 use std::io::{BufRead, IsTerminal, Write};
 
 use anyhow::Context;
-use kelve_core::agents::Agent;
+use kelve_core::agents::{Agent, Works};
 use kelve_server::hooks::{self, Places};
 
 use crate::client::Kelve;
@@ -188,6 +188,35 @@ fn named(agents: &[Agent]) -> String {
     kelve_core::text::listed(&names, "and")
 }
 
+/// How well kelve works with the agents it connected, a sentence for each
+/// way (`Works`), best first; and which agent it works best with, when
+/// none of them is it, so no one expects more of theirs than it gives.
+fn how_well(agents: &[Agent]) -> String {
+    let mut ways: Vec<Works> = agents.iter().map(|a| a.adapter().works).collect();
+    ways.sort();
+    ways.dedup();
+    let mut said: Vec<String> = ways
+        .iter()
+        .map(|w| {
+            let these: Vec<Agent> = agents
+                .iter()
+                .copied()
+                .filter(|a| a.adapter().works == *w)
+                .collect();
+            w.said(&named(&these), these.len() > 1)
+        })
+        .collect();
+    if !ways.contains(&Works::Best) {
+        let best: Vec<Agent> = Agent::ALL
+            .iter()
+            .copied()
+            .filter(|a| a.adapter().works == Works::Best)
+            .collect();
+        said.push(Works::Best.said(&named(&best), best.len() > 1));
+    }
+    said.join(" ")
+}
+
 /// `kelve setup`: finds the person's agents and connects each to kelve,
 /// asking once in a terminal, or, run by their agent, taking installing
 /// kelve as their yes.
@@ -242,6 +271,7 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
                 Err(e) => style::line(&e),
             }
         }
+        style::line(&how_well(&agents));
         style::line("`kelve setup --undo` takes it all out.");
     }
 
@@ -327,4 +357,22 @@ pub async fn undo() -> anyhow::Result<()> {
         style::line("kelve wasn't in any agent's settings.");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setup_says_how_well_kelve_works_with_the_agents_it_connected() {
+        assert_eq!(
+            how_well(&[Agent::Cursor, Agent::Claude]),
+            "kelve works best with Claude Code. Cursor gets your lines at some moments only."
+        );
+        // Without the one it works best with, it says which that is.
+        assert_eq!(
+            how_well(&[Agent::Windsurf, Agent::Codex, Agent::Kiro]),
+            "Codex and Kiro get your lines at most moments. Windsurf gets your lines only when it asks kelve. kelve works best with Claude Code."
+        );
+    }
 }

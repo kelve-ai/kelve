@@ -31,5 +31,6 @@ pub const ADAPTER: Adapter = Adapter {
     then: Some(
         "In Cline in your editor, add kelve under Configure MCP Servers: it keeps its own settings there.",
     ),
+    works: Works::Asking,
     most: MOST,
 };

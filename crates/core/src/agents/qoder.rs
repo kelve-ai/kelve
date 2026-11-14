@@ -138,5 +138,6 @@ pub const ADAPTER: Adapter = Adapter {
     sessions: None,
     summaries: None,
     then: Some("Restart Qoder's editor, if you use it, so it reads kelve's hooks."),
+    works: Works::Well,
     most: MOST,
 };

@@ -314,8 +314,55 @@ pub struct Adapter {
     pub summaries: Option<Summaries>,
     /// What the person does once kelve's hook is in, if anything.
     pub then: Option<&'static str>,
+    /// How well kelve works with it, said as it's set up and in settings.
+    pub works: Works,
     /// The most kelve says at one moment, in characters.
     pub most: usize,
+}
+
+/// How well kelve works with an agent: at how many of the moments a line
+/// is for it reaches the agent as words it reads (docs/agents.md). Said
+/// as kelve is set up and in settings, so no one expects more of an
+/// agent than it lets kelve do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Works {
+    /// Every moment, and the agent kelve has been tried with most.
+    Best,
+    /// Most moments: the session's start, the person's message, and
+    /// before and after a tool, as words.
+    Well,
+    /// Some moments: before a tool it can only refuse one, or it only
+    /// sees the person's message.
+    Partly,
+    /// No hook kelve can use: its lines reach the agent only when it asks.
+    Asking,
+}
+
+impl Works {
+    /// In a few words, after "Connected" in settings.
+    pub fn shown(self) -> &'static str {
+        match self {
+            Self::Best => "works best",
+            Self::Well => "lines at most moments",
+            Self::Partly => "lines at some moments",
+            Self::Asking => "lines only when it asks",
+        }
+    }
+
+    /// A sentence for these agents, as kelve is set up: "Cursor gets your
+    /// lines at some moments only."
+    pub fn said(self, agents: &str, more_than_one: bool) -> String {
+        let gets = if more_than_one { "get" } else { "gets" };
+        match self {
+            Self::Best => format!("kelve works best with {agents}."),
+            Self::Well => format!("{agents} {gets} your lines at most moments."),
+            Self::Partly => format!("{agents} {gets} your lines at some moments only."),
+            Self::Asking => format!(
+                "{agents} {gets} your lines only when {} asks kelve.",
+                if more_than_one { "each" } else { "it" }
+            ),
+        }
+    }
 }
 
 /// What the hook prints, and how it ends.

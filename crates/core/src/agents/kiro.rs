@@ -123,5 +123,6 @@ pub const ADAPTER: Adapter = Adapter {
     then: None,
     // What it adds before compacting is cut at 3,000 characters; the rest
     // have no documented limit.
+    works: Works::Well,
     most: MOST,
 };

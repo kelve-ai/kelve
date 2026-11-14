@@ -90,5 +90,6 @@ pub const ADAPTER: Adapter = Adapter {
     sessions: None,
     summaries: None,
     then: None,
+    works: Works::Partly,
     most: MOST,
 };
