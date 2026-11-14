@@ -17,7 +17,7 @@ type Ev = { name: string; ts: number; args?: { data?: { message?: string } } }
 test.describe.configure({ mode: 'serial' })
 
 for (const mover of MOVERS) {
-  for (const room of ['quarters', 'sim', 'port', 'log'] as const) {
+  for (const room of ['quarters', 'sim', 'log'] as const) {
     test(`${mover.name}: move A to ${room} and back lays nothing out while it moves`, async ({ page, browser }, info) => {
       test.skip(info.project.name !== 'desktop', 'measured at a desktop’s size, in Chromium')
       await mover.open(page)

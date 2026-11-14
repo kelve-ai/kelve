@@ -5,7 +5,7 @@
 //! Standard's flow, and where the person would do otherwise, they type.
 
 use crate::flow::{Keyword, Line, LineKind, Verb, norm, parse, read};
-use crate::task::{Mode, Task};
+use crate::task::Task;
 use crate::world::{Course, Trigger, run, trigger_of};
 
 /// What a line is for telling whether a step is already in the flow: its
@@ -41,9 +41,6 @@ fn begun<'a>(list: &[&'a str], word: &str) -> Option<&'a str> {
 /// `before` is that line up to the caret, and the caret is at its end: the
 /// letters to add, or nothing.
 pub fn offer(task: &Task, text: &str, line: u32, before: &str) -> String {
-    if task.mode == Mode::Keys {
-        return String::new();
-    }
     let n = (line.max(1) - 1) as usize;
     let names = task.names();
     let flow = parse(text, &names);

@@ -14,6 +14,7 @@ import { useScreenKeys } from '../../ui/keys'
 import { beside, keptFor, nextAfter, showLine } from './data'
 import { Frame } from './Frame'
 import { Mini } from './Mini'
+import { called } from '../../words'
 
 export function Beside({ t, areas, area, example }: { t: TaskView; areas: AreaView[]; area: AreaView; example?: boolean }) {
   const [rows, setRows] = useState<BesideRow[]>()
@@ -69,8 +70,8 @@ export function Diff({ t, rows, dot, typed, example }: { t: TaskView; rows: Besi
     <div className="dif">
       <div className="dr heads">
         <div className="dc a">
-          <Mini name={t.name} />
-          {dot ? `${t.name}’s` : 'Yours'}
+          <Mini name={called(t.name, true)} />
+          {dot ? `${called(t.name, true)}’s` : 'Yours'}
         </div>
         <div className="dc b">
           <Mini standard />

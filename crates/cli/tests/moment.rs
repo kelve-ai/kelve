@@ -131,7 +131,7 @@ fn line(when: &str, act: &str, rather: &str, situations: &[&str], triggers: Trig
     l.said = vec![format!("{act}, I said")];
     l.situations = situations.iter().map(|s| s.to_string()).collect();
     l.triggers = triggers;
-    l.area = "coding".into();
+    l.area = "start-here".into();
     l
 }
 
@@ -213,6 +213,9 @@ async fn seed(place: &Place) -> Vec<Line> {
         );
     }
     kelve_store::persona::set_character(&mut conn, "voice: dry, brief\nlikes: a good table\n")
+        .await
+        .unwrap();
+    kelve_store::persona::set_name(&mut conn, "Pip")
         .await
         .unwrap();
     drop(conn);
@@ -466,7 +469,7 @@ async fn session(agent: Agent) {
     if talks(agent, start) {
         let text = said(agent, start, &out, false);
         assert!(text.starts_with(START_LEAD), "{name}: {text}");
-        assert!(text.contains("You're Dot. How you talk"), "{name}: {text}");
+        assert!(text.contains("You're Pip. How you talk"), "{name}: {text}");
         assert!(text.contains(&sentence(FLAG)), "{name}: {text}");
         assert!(text.contains("ask_kelve"), "{name}: {text}");
     } else {
@@ -504,7 +507,7 @@ async fn session(agent: Agent) {
             let text = said(agent, on, &out, false);
             assert!(text.starts_with(SUBAGENT_LEAD), "{name}: {text}");
             assert!(text.contains(&sentence(FLAG)), "{name}: {text}");
-            assert!(!text.contains("You're Dot"), "{name}: {text}");
+            assert!(!text.contains("You're Pip"), "{name}: {text}");
         } else {
             nothing(agent, on, &out);
         }

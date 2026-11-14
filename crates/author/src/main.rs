@@ -1,4 +1,4 @@
-//! `kelve-author`: for writing kelve's tasks and episodes, by agents and
+//! `kelve-author`: for writing kelve's tasks, by agents and
 //! people alike. Every command reads `content/` from disk, prints JSON when
 //! stdout isn't a terminal (or with `--json`) and a plain reading otherwise,
 //! and exits 0 when all is well, 1 when it found problems, and 2 when it was
@@ -6,7 +6,6 @@
 
 mod check;
 mod disk;
-mod episode;
 mod explain;
 mod explore;
 mod flags;
@@ -30,7 +29,7 @@ use std::process::ExitCode;
 #[derive(Parser, Debug)]
 #[command(
     name = "kelve-author",
-    about = "Write kelve's tasks and episodes: check them, run flows in them, explore what can be reached, and test people's own wording.",
+    about = "Write kelve's tasks: check them, run flows in them, explore what can be reached, and test people's own wording.",
     after_help = "Prints JSON when stdout isn't a terminal, or with --json. Exits 0 when all is well, 1 when it found problems, 2 when used wrongly.\n\nThe workflow for agents is in .claude/skills/write-a-task/SKILL.md; the format is in docs/tasks.md."
 )]
 struct Cli {
@@ -48,10 +47,10 @@ struct Cli {
 enum Command {
     /// Every problem, with a code, where it is and how to fix it.
     #[command(
-        after_help = "Examples:\n  kelve-author check\n  kelve-author check a-late-fee --json\n  kelve-author check a-late-fee --only errors\n\nExits 1 when there's an error (or, with --strict, a warning)."
+        after_help = "Examples:\n  kelve-author check\n  kelve-author check your-first-flow --json\n  kelve-author check your-first-flow --only errors\n\nExits 1 when there's an error (or, with --strict, a warning)."
     )]
     Check {
-        /// Tasks or episodes to check, by id; all of them when none.
+        /// Tasks to check, by id; all of them when none.
         ids: Vec<String>,
         /// Only errors, or only warnings.
         #[arg(long, value_parser = ["errors", "warnings"])]
@@ -63,36 +62,33 @@ enum Command {
     /// Every area, theme and task: made or coming, and how its check stands.
     #[command(after_help = "Examples:\n  kelve-author status\n  kelve-author status --json")]
     Status,
-    /// Scaffold a task or an episode, already passing check.
+    /// Scaffold a task, already passing check.
     #[command(subcommand)]
     New(new::New),
     /// Run a flow in a task's world, as the sandbox runs it.
     #[command(
-        after_help = "Examples:\n  kelve-author run a-late-fee                  # Standard's flow\n  kelve-author run a-late-fee my.flow --whatif away\n  printf 'read invoice.rs\\nsay: Done.' | kelve-author run a-late-fee -\n  kelve-author run a-late-fee my.flow --stop   # stop where the flow has no block, as the sandbox does"
+        after_help = "Examples:\n  kelve-author run your-first-flow                  # Standard's flow\n  kelve-author run your-first-flow my.flow --whatif away\n  printf 'read invoice.rs\\nsay: Done.' | kelve-author run your-first-flow -\n  kelve-author run your-first-flow my.flow --stop   # stop where the flow has no block, as the sandbox does"
     )]
     Run(run::Args),
     /// Can every ending, happening, rule, text and test be reached? A
     /// witness flow for each, and why the rest can't be.
     #[command(
-        after_help = "Examples:\n  kelve-author explore a-late-fee\n  kelve-author explore a-late-fee --target ending:10\n  kelve-author explore a-late-fee --detail --json\n\nExits 1 when something can't be reached, or a planned flow doesn't run as planned."
+        after_help = "Examples:\n  kelve-author explore your-first-flow\n  kelve-author explore your-first-flow --target ending:10\n  kelve-author explore your-first-flow --detail --json\n\nExits 1 when something can't be reached, or a planned flow doesn't run as planned."
     )]
     Explore(explore::Args),
     /// Check each rule's examples of people's own wording, like unit tests.
     #[command(
-        after_help = "Examples:\n  kelve-author words a-late-fee\n  kelve-author words --json\n\nExits 1 when an example doesn't reach its rule, or a near miss does."
+        after_help = "Examples:\n  kelve-author words your-first-flow\n  kelve-author words --json\n\nExits 1 when an example doesn't reach its rule, or a near miss does."
     )]
     Words(words::Args),
     /// Run the recorded golden runs again, and say what differs.
     #[command(
-        after_help = "Examples:\n  kelve-author golden\n  kelve-author golden a-late-fee --update\n\nExits 1 when a run differs from what was recorded (without --update)."
+        after_help = "Examples:\n  kelve-author golden\n  kelve-author golden your-first-flow --update\n\nExits 1 when a run differs from what was recorded (without --update)."
     )]
     Golden(golden::Args),
-    /// Episodes: every persona through every fork.
-    #[command(subcommand)]
-    Episode(episode::Cmd),
     /// A model plays a task through its verbs, as Standard (stand-in model only for now).
     #[command(
-        after_help = "Examples:\n  kelve-author play a-late-fee --as standard\n  kelve-author play a-late-fee --as standard --times 5 --json\n\nOnly the stand-in model is wired up. Playing with a real model spends usage: it waits for Nathan's yes."
+        after_help = "Examples:\n  kelve-author play your-first-flow --as standard\n  kelve-author play your-first-flow --as standard --times 5 --json\n\nOnly the stand-in model is wired up. Playing with a real model spends usage: it waits for Nathan's yes."
     )]
     Play(play::Args),
     /// The long story of a problem's code, with an example of the fix.
@@ -126,25 +122,21 @@ fn main() -> ExitCode {
         Command::Explore(a) => explore::command(&disk, json, a),
         Command::Words(a) => words::command(&disk, json, a),
         Command::Golden(a) => golden::command(&disk, json, a),
-        Command::Episode(c) => episode::command(&disk, json, c),
         Command::Play(a) => play::command(&disk, json, a),
         Command::Explain { .. } => ExitCode::SUCCESS,
     }
 }
 
-/// An id that isn't a task's or an episode's.
+/// An id that isn't a task's.
 fn unknown(disk: &Disk, ids: &[String]) -> Option<String> {
     let content = disk.content().ok()?;
-    ids.iter()
-        .find(|id| content.task(id).is_none() && content.episode(id).is_none())
-        .map(|id| {
-            let mut known: Vec<&str> = content.tasks.iter().map(|t| t.id.as_str()).collect();
-            known.extend(content.episodes.iter().map(|e| e.id.as_str()));
-            format!(
-                "There's no task or episode called {id}. Made ones: {}.",
-                known.join(", ")
-            )
-        })
+    ids.iter().find(|id| content.task(id).is_none()).map(|id| {
+        let known: Vec<&str> = content.tasks.iter().map(|t| t.id.as_str()).collect();
+        format!(
+            "There's no task called {id}. Made ones: {}.",
+            known.join(", ")
+        )
+    })
 }
 
 fn run_check(
@@ -233,26 +225,8 @@ fn status(disk: &Disk, json: bool) -> ExitCode {
         }
         areas.push(serde_json::json!({ "id": a.id, "title": a.title, "themes": themes }));
     }
-    let episodes: Vec<serde_json::Value> = content
-        .listed_episodes
-        .iter()
-        .map(|l| {
-            let n = all
-                .iter()
-                .filter(|f| f.file.contains(&format!("/{}/", l.id)))
-                .count();
-            text.push(format!(
-                "episode {:<32} {}",
-                l.id,
-                if l.coming { "coming".to_string() } else { format!("made, {n} findings") }
-            ));
-            serde_json::json!({ "id": l.id, "title": l.title, "state": if l.coming { "coming" } else { "made" }, "findings": n })
-        })
-        .collect();
-    emit(
-        json,
-        &serde_json::json!({ "areas": areas, "episodes": episodes }),
-        || text.join("\n"),
-    );
+    emit(json, &serde_json::json!({ "areas": areas }), || {
+        text.join("\n")
+    });
     ExitCode::SUCCESS
 }

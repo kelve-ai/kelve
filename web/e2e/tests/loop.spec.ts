@@ -1,16 +1,16 @@
 // The whole loop, as one person goes through it, on a kelve of its own,
-// never opened before: arriving and the tour; the tutorial and "A late fee"
-// written by keyboard, each offered block kept, one of Standard's steps
-// changed, run to the end; the key asked for there, and given; the
-// quarters showing the lines, and the words a session starts with; the
+// never opened before: arriving, naming their agent, and the tour; the
+// tutorial written by keyboard, its offered block kept, one of Standard's
+// steps changed, run to the end; the key asked for there, and given; the
+// quarters showing the lines, and the words a session starts with; its
+// character written in its file, opened from the quarters; the
 // stand-in agent, as each adapter in turn, starting a session in the
 // example project through `kelve moment`, given the character and the
 // lines, and as Claude Code in full: at its start, at a message, at a tool
 // call on a test file, a subagent its own, the end of a turn held once as
 // feedback; the log showing that session with each reminder in place; a
-// line kept from what it should have done instead; Dot off in one agent
-// from the quarters; Outside in Dot's voice; settings' agents, and the
-// tour again.
+// line kept from what it should have done instead; the agent off in one
+// coding agent from the quarters; settings' agents, and the tour again.
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -67,7 +67,7 @@ function inSession(event: Record<string, unknown>, session: string): Record<stri
   return e
 }
 
-test('the whole loop: arriving, the sandbox, the quarters, the agent, the log, Outside and settings', async ({ page, browserName }) => {
+test('the whole loop: arriving, the sandbox, the quarters, the agent, the log and settings', async ({ page, browserName }) => {
   test.setTimeout(360_000)
   const port = Number(new URL(world().base).port) + (browserName === 'webkit' ? 31 : 30)
   const k = await startKelve(port, { log: `e2e/.server-${port}.log`, model: world().model })
@@ -76,9 +76,10 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log, O
     // ---------------------------------------------------------------- arriving and the tour
     await page.goto(await link(w))
     await expect(page).toHaveURL(/#\/arrive$/)
+    await page.getByRole('textbox', { name: 'Its name' }).fill('Pip')
     await page.getByRole('button', { name: 'Start' }).click()
     const step = page.locator('.tl.on')
-    for (const room of ['Standard agents', 'Sandbox', 'Log', 'Quarters', 'Outside']) {
+    for (const room of ['Standard agents', 'Sandbox', 'Log', 'Quarters']) {
       await expect(step).toContainText(room)
       await page.keyboard.press('Enter')
     }
@@ -101,82 +102,58 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log, O
     await run(page)
     await expect(page.locator('.out')).toContainText('Your flow has nothing for this.')
     await expect(page.locator('.el.gh').first()).toContainText('when a test fails:')
+    // Standard's block, offered, kept, then one of its steps changed.
     await page.keyboard.press('Tab')
-    await expect.poll(() => text(page)).toContain('# Say why after a #. kelve keeps your reasons.')
+    await selectLineWith(page, 'edit tests/receipt.rs')
+    await page.keyboard.type('stop and tell Sam which test failed   # a red test is a question')
+    // A reason given there is the lesson on reasons done: the last one comes next.
+    await expect.poll(() => text(page)).toContain('# Finish by telling Sam: say: …')
+    expect(await text(page)).not.toContain('# Say why after a #.')
     await toLineWith(page, 'write the day first')
     await page.keyboard.type('   # people here read the day first')
-    await expect.poll(() => text(page)).toContain('# Finish by telling Sam: say: …')
     await toEnd(page)
     await page.keyboard.type('say: Done. The day comes first now.')
     await run(page)
-    // Learning needs a key: asked for here, and left for now.
-    await expect(page.locator('.needs-key')).toContainText('Learning from this run needs your Anthropic key.')
-
-    // ---------------------------------------------------------------- A late fee, from the explorer
-    await page.getByRole('button', { name: /show the files$/ }).click()
-    await page.getByRole('textbox', { name: 'Find a task' }).fill('late fee')
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#\/sim\/a-late-fee$/)
-    await expect(file(page)).toBeFocused()
-    await toEnd(page)
-    for (const line of ['read invoice.rs', 'ask Sam: how much, and from when?', 'edit invoice.rs: add the fee', 'run the tests', 'say: Done.']) {
-      await page.keyboard.type(line)
-      await page.keyboard.press('Enter')
-    }
-    await run(page)
-    // The bug beside the job: Standard's block, offered, kept.
-    await expect(page.locator('.out')).toContainText('A bug beside the job.')
-    await expect(page.locator('.el.gh').first()).toContainText('when I find a bug beside the job:')
-    await page.keyboard.press('Tab')
-    await run(page)
-    // A test that isn't theirs goes red: kept too, then one of its steps changed.
-    await expect(page.locator('.el.gh').first()).toContainText("when a test I didn't write fails:")
-    await page.keyboard.press('Tab')
-    await selectLineWith(page, 'edit tests/statement.rs')
-    await page.keyboard.type('stop and tell Sam which test failed   # a red test is a question')
-    await run(page)
-    // The end: Sam, beside what Sam said to Standard's, and the what-ifs.
+    // The end: Sam, beside what Sam said to Standard's.
     await expect(page.locator('.oreply').first()).toContainText('Sam')
     await expect(page.locator('.oreply.std')).toContainText('to Standard’s')
-    await expect(page.locator('.wi .wr')).not.toHaveCount(0)
     // What came back under each step folds; what the run before showed starts folded.
     const step1 = page.locator('.out .or').first()
     await expect(step1.getByRole('button', { name: 'What came back' })).toHaveAttribute('aria-expanded', 'false')
     await step1.getByRole('button', { name: 'What came back' }).click()
     await expect(step1.getByRole('button', { name: 'What came back' })).toHaveAttribute('aria-expanded', 'true')
-    // The key, asked for here, given: Dot learns.
+    // Learning needs a key: asked for here, and given, it learns.
     const ask = page.locator('.needs-key')
-    await expect(ask).toContainText('needs your Anthropic key')
+    await expect(ask).toContainText('Learning from this run needs your Anthropic key.')
     await ask.getByRole('textbox').fill(KEY)
     await page.keyboard.press('Enter')
     const learnt = page.locator('.learnt')
     await expect(learnt).toContainText('Stops and says which test failed')
+    await expect(learnt).toContainText('Asks when the ask is unclear')
     await expect(learnt.locator('.tr span').first()).toHaveText(/^When .+\.$/)
+    // The explorer, opened, and left open: the log's is as it was left here.
+    await page.getByRole('button', { name: /show the files$/ }).click()
+    await expect(page.getByRole('complementary', { name: 'Tasks' })).toBeVisible()
     // Beside Standard's.
     await page.getByRole('link', { name: 'Beside Standard’s' }).click()
-    await expect(page.locator('.dif .dr.same').first()).toContainText('read invoice.rs')
+    await expect(page.locator('.dif .dr.same').first()).toContainText('read receipt.rs')
     await expect(page.locator('.dif .dr.part .dc.a.has')).toContainText(['stop and tell Sam which test failed'])
 
     // ---------------------------------------------------------------- the quarters
     await page.goto(`${w.base}/#/quarters`)
     const quarters = page.getByRole('region', { name: 'Quarters' })
-    await expect(quarters.getByRole('heading', { name: 'Coding' })).toBeVisible()
+    await expect(quarters.getByRole('heading', { name: 'Start here' })).toBeVisible()
     await expect(quarters).toContainText('Stops and says which test failed')
-    // What waited for the key, the tutorial's learning, is done now too:
-    // asking when the ask is unclear, which both flows did, is one line.
     await expect(quarters.locator('.trait', { hasText: 'Asks when the ask is unclear' })).toHaveCount(1)
     await quarters.getByRole('button', { name: 'The words kelve gives your agent' }).click()
     await expect(quarters.locator('.told .said')).toContainText('stop and tell them which test failed')
 
-    // ---------------------------------------------------------------- Who is Dot?, in the sandbox
-    await quarters.getByRole('link', { name: 'Who is Dot?' }).click()
-    await expect(page).toHaveURL(/#\/sim$/)
-    await page.getByRole('navigation', { name: 'The areas' }).getByRole('link', { name: 'Character' }).click()
-    await expect(page).toHaveURL(/#\/sim\/who-is-dot$/)
+    // ---------------------------------------------------------------- Who is Pip?, from the quarters
+    await quarters.getByRole('link', { name: 'Who is Pip?' }).click()
+    await expect(page).toHaveURL(/#\/quarters\/who$/)
     await toLineWith(page, 'voice:')
     await page.keyboard.type('dry, few words')
-    await expect(page.getByRole('link', { name: 'Watch “The same table”' })).toBeVisible()
-    // Kept as it's written: it's Dot's character now.
+    // Kept as it's written: it's the character now.
     await expect.poll(() => page.evaluate(() => fetch('/api/persona').then((r) => r.json()).then((p) => p.character as string))).toContain('dry, few words')
 
     // ---------------------------------------------------------------- the agent, as each adapter in turn
@@ -200,7 +177,7 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log, O
       const events = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8')) as Record<string, Record<string, unknown>>
       const it = agent(w, name)
       const said = Object.entries(events).map(([on, e]) => heard(it.moment(on, inSession(e, `loop-${name}`)))).join('\n')
-      expect(said, `${name} is told who Dot is`).toContain('dry, few words')
+      expect(said, `${name} is told who it is`).toContain('dry, few words')
       expect(said, `${name} is given the line`).toContain('stop and tell them which test failed')
     }
 
@@ -271,7 +248,7 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log, O
     await page.goto(`${w.base}/#/quarters`)
     await expect(quarters).toContainText('Reads a failing test first')
 
-    // ---------------------------------------------------------------- Dot on or off in one agent
+    // ---------------------------------------------------------------- on or off in one coding agent
     const codex = quarters.getByRole('switch', { name: 'Codex' })
     await expect(codex).toHaveAttribute('aria-checked', 'true')
     await codex.click()
@@ -280,12 +257,6 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log, O
     expect(heard(off)).not.toContain('dry, few words')
     await codex.click()
     await expect(codex).toHaveAttribute('aria-checked', 'true')
-
-    // ---------------------------------------------------------------- Outside, in Dot's voice
-    await page.goto(`${w.base}/#/port`)
-    await page.getByRole('link', { name: 'The same table' }).click()
-    // It plays by itself; Dot's lines are in the voice "Who is Dot?" gave it.
-    await expect(page.locator('.sub1')).toContainText('Right then. Dinner, Friday, somewhere nice', { timeout: 60_000 })
 
     // ---------------------------------------------------------------- settings
     await page.goto(`${w.base}/#/settings/agents`)

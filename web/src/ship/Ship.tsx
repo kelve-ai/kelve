@@ -1,5 +1,5 @@
 // kelve's screens, on the ship (art.ts): the top of the page, the card and
-// the room that lifts off it, the four rooms named under the card, and the
+// the room that lifts off it, the three rooms named under the card, and the
 // page for the address: home's, arriving and the tour, a room's, or
 // settings.
 //
@@ -84,11 +84,11 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
     // The ship is made once; what changes is told to it.
   }, [])
 
-  // Dot as the persona has it: its look, and its name.
+  // The agent as the persona has it: its look, and its name, once it has one.
   const persona = useLoad<PersonaView>('/api/persona', ['persona']).data
   const drawn = persona?.look
   useEffect(() => ship?.setLook(drawn ? drawnLook(drawn) : look(DOT)), [ship, drawn])
-  const name = persona?.name ?? 'Dot'
+  const name = persona?.name ?? ''
 
   // Signed in or out: the card's lead comes or goes.
   useEffect(() => ship?.signed(signedIn), [ship, signedIn])

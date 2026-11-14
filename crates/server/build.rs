@@ -1,4 +1,5 @@
-//! Builds `content/` into kelve: every task, area and episode file, listed
+//! Builds `content/` into kelve: every area and task file and the
+//! character's, listed
 //! here and included by `server::content`, so kelve reads its content from
 //! itself and never from disk. Its own tests (`content/tests/`) stay out.
 

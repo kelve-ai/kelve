@@ -187,7 +187,6 @@ async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
         | crate::jobs::SITUATIONS
         | crate::jobs::INSTEAD
         | crate::jobs::LOOK
-        | crate::jobs::VOICE
         | crate::jobs::ALONE => match crate::jobs::run_queued(app, &job.kind, &job.payload).await {
             Ok(()) => Ok(Then::Done),
             Err(crate::jobs::JobError::NeedsKey) => Ok(Then::ForKey),

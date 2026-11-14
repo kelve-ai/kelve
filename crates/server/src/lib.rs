@@ -3,8 +3,8 @@
 //! (`persona`); the log of the agent's sessions, as the hook keeps it, shown
 //! (`sessions`); kelve's model's jobs on the person's key (`jobs`,
 //! `model`); kelve's hook in each agent's settings (`hooks`); and the web
-//! app and its content, Outside's episodes among it (`episodes`), on the
-//! person's own computer (docs/architecture.md).
+//! app and its content (`content`), on the person's own computer
+//! (docs/architecture.md).
 
 pub mod agents;
 pub mod api;
@@ -12,7 +12,6 @@ pub mod auth;
 pub mod config;
 pub mod content;
 pub mod crypto;
-pub mod episodes;
 pub mod error;
 pub mod hooks;
 pub mod jobs;

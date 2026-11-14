@@ -84,7 +84,7 @@ export function load(k: Kelve, p: Persona | null): Map<string, number> {
   db.transaction(() => {
     db.exec('delete from given; delete from lines;')
     db.query("insert into persona (id, name, character, character_at) values (1, ?, ?, ?) on conflict (id) do update set name = excluded.name, character = excluded.character, character_at = excluded.character_at")
-      .run(p?.name ?? 'Dot', p?.character ?? '', Date.now())
+      .run(p?.name ?? '', p?.character ?? '', Date.now())
     for (const l of p?.lines ?? []) {
       const r = db
         .query(

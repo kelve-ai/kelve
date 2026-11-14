@@ -1,7 +1,6 @@
-/* The quarters, the log and Outside, as n-ship has them. A room's page is
-   one column beside its picture, its titles in the serif; a session is a
-   file in the frame a flow has, in the mono, read only; an episode is the
-   street, large, with its telling along the foot. The words of a flow are
+/* The quarters and the log, as n-ship has them. A room's page is one
+   column beside its picture, its titles in the serif; a session is a file
+   in the frame a flow has, in the mono, read only. The words of a flow are
    coloured as the sandbox colours them. */
 
 :root { --add: rgba(47, 125, 85, 0.1); --del: rgba(200, 69, 44, 0.08); }
@@ -20,7 +19,7 @@
 .sprite { display: inline-block; flex: none; line-height: 0; vertical-align: middle; }
 .sprite svg { display: block; width: var(--sz, 22px); height: var(--sz, 22px); overflow: visible; }
 
-/* a list of things to open: an episode, a session */
+/* a list of things to open: a session */
 .list { margin-top: 36px; }
 .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; padding: 10px 0; border-radius: 6px; color: var(--ink-2); }
 .line:hover { text-decoration: none; }
@@ -38,10 +37,11 @@
 /* ---------------------------------------------------------------- the quarters */
 .q-title { display: flex; }
 .q-name { all: unset; box-sizing: content-box; min-width: 2ch; max-width: 100%; font: inherit; color: var(--ink); caret-color: var(--red); cursor: text; field-sizing: content; }
+.q-name::placeholder { color: var(--quiet); opacity: 1; }
 .q-on { margin: 6px 0 0; font-size: 15px; line-height: 24px; color: var(--quiet); }
 div.q-on { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .q-on .go { margin-left: 4px; }
-/* a switch: Dot on or off in one agent */
+/* a switch: the agent on or off in one coding agent */
 .sw { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink-2); padding: 7px 14px 7px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rule); white-space: nowrap; transition: box-shadow 0.12s ease; }
 .sw:hover { box-shadow: inset 0 0 0 1.5px var(--quiet); }
 .sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -89,7 +89,7 @@ div.q-on { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .tq .chev { margin-left: 8px; font-size: 15px; }
 .told.open .tq .chev { transform: rotate(90deg); }
 .told pre.said { margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--well); font: 13px/21px var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-/* Who is Dot?: the way to it, in the sandbox, and the voice it has */
+/* Who is …?: the way to its character's file, and the voice it has */
 .whois { margin: 30px 0 0; font-size: 14.5px; line-height: 23px; color: var(--quiet); }
 .w-was { margin-left: 10px; }
 
@@ -166,24 +166,6 @@ div.q-on { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .ln.inst:hover .c { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--quiet); }
 .ln.inst .i-line { display: block; font-family: var(--sans); font-size: 13px; line-height: 21px; color: var(--quiet); }
 
-/* ---------------------------------------------------------------- an episode */
-.ep-film { margin-top: 4px; }
-.film-pic { position: relative; width: min(100%, calc((100dvh - 110px) * 174 / 96)); margin: 0 auto; aspect-ratio: 174 / 96; background: #232b52; cursor: pointer; overflow: hidden; }
-.film-pic canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.subs { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 90px 36px 30px; text-align: center; color: #fff4dc; background: linear-gradient(to top, rgba(17, 18, 31, 0.9) 0, rgba(17, 18, 31, 0.72) 48%, rgba(17, 18, 31, 0) 100%); }
-.sub1 { max-width: 780px; margin: 0 auto; font-family: var(--serif); font-size: 28px; line-height: 37px; letter-spacing: -0.01em; text-wrap: balance; animation: come 0.35s ease both; }
-.echo { margin: 10px 0 0; font-size: 14px; line-height: 22px; color: rgba(255, 244, 220, 0.72); animation: come 0.5s ease 0.5s both; }
-.echo q { quotes: '“' '”'; font-weight: 600; color: #fff4dc; }
-.echo.flat { font-size: 15px; color: rgba(255, 244, 220, 0.9); }
-.echo a { color: #f3c56b; font-weight: 500; margin-left: 6px; }
-.subs .acts { justify-content: center; margin-top: 18px; font-size: 15px; line-height: 22px; }
-.subs .acts a, .subs .acts button { all: unset; cursor: pointer; color: rgba(255, 244, 220, 0.78); border-radius: 5px; }
-.subs .acts a:hover, .subs .acts button:hover { color: #fff4dc; text-decoration: none; }
-.subs .acts .main, .subs .acts .main:hover { color: #f3c56b; font-weight: 500; }
-.subs kbd.k { color: rgba(255, 244, 220, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 244, 220, 0.3); }
-.ep-ask { padding-top: 30px; }
-@keyframes come { from { opacity: 0; } to { opacity: 1; } }
-
 /* ---------------------------------------------------------------- a phone */
 @media (max-width: 760px) {
   .line .t { font-size: 23px; line-height: 31px; }
@@ -195,10 +177,6 @@ div.q-on { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .ln, .ln.inst { grid-template-columns: 30px 18px minmax(0, 1fr) 0 28px; }
   .ln .tm { visibility: hidden; }
   .raw { margin: 2px 12px 12px 48px; }
-  .sub1 { font-size: 19px; line-height: 26px; }
-  .subs { padding: 40px 14px 14px; position: static; background: #11121f; }
-  .film-pic { aspect-ratio: auto; width: 100%; overflow: visible; }
-  .film-pic canvas { position: static; width: 100%; height: auto; aspect-ratio: 174 / 96; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sub1, .echo, .fl.playing .ln.at .mk { animation: none; }

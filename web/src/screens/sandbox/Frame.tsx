@@ -1,8 +1,10 @@
-// The frame every task's file is shown in: it fills the window under
-// kelve's top line. Along its top, one bar: the path, which opens the
-// explorer and folds it away; the file's tabs; and Run. Under it the
-// explorer, when it's open; the file, or what stands in its place; and,
-// when there's something to put there, the column beside it.
+// The frame every task's file is shown in, and the character's: it fills
+// the window under kelve's top line. Along its top, one bar: for a task,
+// the path, which opens the explorer and folds it away; the file's tabs;
+// and Run. Under it the explorer, when it's open; the file, or what stands
+// in its place; and, when there's something to put there, the column
+// beside it. The character's file is in no area: it has no path, and no
+// explorer.
 
 import { Key } from '../../ui/Key'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -32,7 +34,8 @@ export function Frame({ t, areas, tab, steps, run, side, legend, example, childr
   example?: boolean
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(() => frameNow().explorer)
+  const [explorer, setOpen] = useState(() => frameNow().explorer)
+  const open = explorer && !t.keys
   const el = useRef<HTMLElement>(null)
   // The frame runs from where it starts to the foot of the window.
   useLayoutEffect(() => {
@@ -52,14 +55,16 @@ export function Frame({ t, areas, tab, steps, run, side, legend, example, childr
   return (
     <article className="ide" aria-label={t.title} ref={el}>
       <div className="ibar">
-        <button type="button" className="path" aria-expanded={open} onClick={toggle} aria-label={`${t.area.title}, ${t.theme.title}: show the files`}>
-          <i className="xi" />
-          <span>{t.area.title}</span>
-          <i className="sl">/</i>
-          <span>{t.theme.title}</span>
-        </button>
+        {!t.keys && (
+          <button type="button" className="path" aria-expanded={open} onClick={toggle} aria-label={`${t.area.title}, ${t.theme.title}: show the files`}>
+            <i className="xi" />
+            <span>{t.area.title}</span>
+            <i className="sl">/</i>
+            <span>{t.theme.title}</span>
+          </button>
+        )}
         <span className="tabs">
-          <a className="tab" href={hrefOf(`sim/${t.id}`, example)} aria-current={tab === 'file' ? 'page' : undefined}>
+          <a className="tab" href={hrefOf(t.keys ? 'quarters/who' : `sim/${t.id}`, example)} aria-current={tab === 'file' ? 'page' : undefined}>
             {t.file}
           </a>
           {t.standard && (

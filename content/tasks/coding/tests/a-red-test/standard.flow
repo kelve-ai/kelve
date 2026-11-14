@@ -1,6 +1,0 @@
-# A red test, as a standard agent writes it
-
-edit tests/export.rs: expect the new column
-run the tests
-
-say: Done.

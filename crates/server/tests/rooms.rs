@@ -1,10 +1,10 @@
-//! The quarters, the log and Outside, through their routes, as the signed
-//! in page asks for them, against the stand-in model (`common::model`):
-//! the agent's name, its character, putting a look back and taking a line
-//! out; a session from the session log, filled out from Claude Code's own
-//! file, with each reminder in its place, and instead under one of its
-//! lines; and an episode, flat and then in its own voice. Only the person:
-//! none of it answers without a signed-in browser.
+//! The quarters and the log, through their routes, as the signed in page
+//! asks for them, against the stand-in model (`common::model`): the
+//! agent's name, its character's file, putting a look back and taking a
+//! line out; and a session from the session log, filled out from Claude
+//! Code's own file, with each reminder in its place, and instead under one
+//! of its lines. Only the person: none of it answers without a signed-in
+//! browser.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -60,10 +60,10 @@ fn line(when: &str, act: &str) -> Line {
         ..Parts::default()
     });
     l.trait_ = "Asks when the ask is unclear".into();
-    l.area = "coding".into();
+    l.area = "start-here".into();
     l.said = vec!["ask Sam: how much, and from when?".into()];
     l.origin = Origin::Task {
-        task: "a-late-fee".into(),
+        task: "your-first-flow".into(),
         lines: vec![4],
     };
     l
@@ -98,8 +98,12 @@ async fn none_of_it_answers_without_a_signed_in_browser() {
             Some(json!({ "look": null, "described": "" })),
         ),
         ("POST", "/api/persona/lines/1/remove", None),
-        ("GET", "/api/episodes", None),
-        ("GET", "/api/episodes/the-same-table", None),
+        ("GET", "/api/persona/character", None),
+        (
+            "PUT",
+            "/api/persona/character",
+            Some(json!({ "character": "voice: dry" })),
+        ),
     ] {
         let (status, _, _) = common::call(&router, method, path, None, None, body.clone()).await;
         assert_eq!(
@@ -124,6 +128,14 @@ async fn none_of_it_answers_without_a_signed_in_browser() {
 #[tokio::test]
 async fn its_name_character_look_and_lines_are_the_persons_to_change() {
     let (app, _model, router, cookie) = kelve().await;
+    // It has no name until they give it one, and its file says so.
+    let (_, view) = ask(&router, &cookie, "GET", "/api/persona", None).await;
+    assert_eq!(view["name"], "");
+    let (status, file) = ask(&router, &cookie, "GET", "/api/persona/character", None).await;
+    assert_eq!(status, StatusCode::OK, "{file}");
+    assert_eq!(file["keys"], true);
+    assert_eq!(file["title"], "Who is your agent?");
+    assert_eq!(file["flow"], Value::Null);
     let (status, view) = ask(
         &router,
         &cookie,
@@ -152,32 +164,25 @@ async fn its_name_character_look_and_lines_are_the_persons_to_change() {
         );
     }
 
-    let file = "# Who is Dot? Answer any, skip any.\nvoice: dry, few words\na thing it always says: Right then.";
-    // Its character is the sandbox's "Who is Dot?", kept as it's written.
+    let file = "# Who is Pip the second? Answer any, skip any.\nvoice: dry, few words\na thing it always says: Right then.";
+    // Its character is its file, kept as it's written, and opened by its name.
     let (status, _) = ask(
         &router,
         &cookie,
         "PUT",
-        "/api/tasks/who-is-dot/flow",
-        Some(json!({ "flow": file })),
+        "/api/persona/character",
+        Some(json!({ "character": file })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     let (_, view) = ask(&router, &cookie, "GET", "/api/persona", None).await;
     assert_eq!(view["character"], file);
-    let (_, task) = ask(&router, &cookie, "GET", "/api/tasks/who-is-dot", None).await;
-    assert_eq!(task["flow"], file);
-    let (_, areas) = ask(&router, &cookie, "GET", "/api/areas", None).await;
-    assert!(
-        areas
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|a| a["themes"].as_array().unwrap())
-            .flat_map(|t| t["tasks"].as_array().unwrap())
-            .any(|t| t["id"] == "who-is-dot" && t["done"] == true),
-        "Who is Dot? is done once it has a character"
-    );
+    let (_, opened) = ask(&router, &cookie, "GET", "/api/persona/character", None).await;
+    assert_eq!(opened["flow"], file);
+    assert_eq!(opened["title"], "Who is Pip the second?");
+    // It isn't one of the sandbox's tasks.
+    let (status, _) = ask(&router, &cookie, "GET", "/api/tasks/character", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(
         view["start"]
             .as_str()
@@ -186,6 +191,30 @@ async fn its_name_character_look_and_lines_are_the_persons_to_change() {
         "a session starts with who it is: {}",
         view["start"]
     );
+    // Too long is turned away; with nothing answered, it has no character.
+    let (status, said) = ask(
+        &router,
+        &cookie,
+        "PUT",
+        "/api/persona/character",
+        Some(json!({ "character": "voice: ".to_string() + &"x".repeat(4_000) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(said["error"].as_str().unwrap().ends_with("or fewer."));
+    let (status, _) = ask(
+        &router,
+        &cookie,
+        "PUT",
+        "/api/persona/character",
+        Some(json!({ "character": "# Who is Pip? Answer any, skip any.\nvoice: \nhumour: " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, view) = ask(&router, &cookie, "GET", "/api/persona", None).await;
+    assert_eq!(view["character"], "");
+    let (_, opened) = ask(&router, &cookie, "GET", "/api/persona/character", None).await;
+    assert_eq!(opened["flow"], Value::Null);
 
     // A look tried on, and put back as it was: none.
     key(&app).await;
@@ -238,7 +267,7 @@ async fn its_name_character_look_and_lines_are_the_persons_to_change() {
     let (_, view) = ask(&router, &cookie, "GET", "/api/persona", None).await;
     let shown = &view["areas"][0]["lines"][0];
     assert_eq!(shown["trait"], "Asks when the ask is unclear");
-    assert_eq!(shown["place"], "A late fee, line 4");
+    assert_eq!(shown["place"], "Your first flow, line 4");
     assert!(
         view["start"]
             .as_str()
@@ -411,7 +440,7 @@ async fn a_session_is_read_as_a_flow_with_each_reminder_in_its_place_and_instead
     assert_eq!(
         lines(&s),
         [
-            ("kelve".to_string(), "who Dot is, in your words.".to_string()),
+            ("kelve".to_string(), "who your agent is, in your words.".to_string()),
             ("you".into(), "Fix the export: totals are off.".into()),
             ("read".into(), "read src/csv.rs".into()),
             (
@@ -426,7 +455,7 @@ async fn a_session_is_read_as_a_flow_with_each_reminder_in_its_place_and_instead
     assert_eq!(s["lines"][0]["reminder"]["character"], true);
     assert_eq!(
         s["lines"][3]["reminder"]["lines"][0]["place"],
-        "A late fee, line 4"
+        "Your first flow, line 4"
     );
     assert_eq!(s["lines"][4]["failed"], true);
     assert_eq!(s["lines"][4]["back"], "$ cargo test\n1 failed");
@@ -652,131 +681,4 @@ async fn the_log_says_when_each_reminder_was_given_and_to_whom() {
         "{whole}"
     );
     assert!(!whole.contains("Their words"), "{whole}");
-}
-
-#[tokio::test]
-async fn an_episode_is_flat_with_no_character_and_in_its_own_voice_with_one() {
-    let (app, model, router, cookie) = kelve().await;
-    let (status, list) = ask(&router, &cookie, "GET", "/api/episodes", None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["character"], false);
-    assert_eq!(
-        list["episodes"][0],
-        json!({ "id": "the-same-table", "title": "The same table", "coming": false, "voiced": false })
-    );
-    assert_eq!(list["episodes"][1]["coming"], true);
-    let (status, _) = ask(
-        &router,
-        &cookie,
-        "GET",
-        "/api/episodes/three-bullet-points",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
-    // Flat: as a standard agent goes, and the last line says so.
-    let (status, e) = ask(
-        &router,
-        &cookie,
-        "GET",
-        "/api/episodes/the-same-table",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{e}");
-    assert_eq!(e["voiced"], false);
-    assert_eq!(e["set"], "bistro");
-    assert_eq!(e["cast"]["q1"]["standard"], true);
-    let last = e["lines"].as_array().unwrap().last().unwrap();
-    assert!(
-        last["say"]
-            .as_str()
-            .unwrap()
-            .contains("how a standard agent books")
-    );
-    assert_eq!(
-        last["echo"],
-        json!({ "kind": "flat", "said": "Flat, isn’t it." })
-    );
-
-    // With a character, it needs a key to find its voice.
-    {
-        let mut conn = app.db.acquire().await.unwrap();
-        kelve_store::persona::set_character(
-            &mut conn,
-            "voice: dry\nwhen it's wrong: says so, once",
-        )
-        .await
-        .unwrap();
-        kelve_store::lines::keep(
-            &mut conn,
-            &line(
-                "the ask is unclear and leaves out what they mean",
-                "ask them what they mean",
-            ),
-        )
-        .await
-        .unwrap();
-    }
-    let (_, list) = ask(&router, &cookie, "GET", "/api/episodes", None).await;
-    assert_eq!(list["episodes"][0]["voiced"], false);
-    let (status, said) = ask(
-        &router,
-        &cookie,
-        "GET",
-        "/api/episodes/the-same-table",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::PRECONDITION_REQUIRED);
-    assert_eq!(said["needsKey"], true);
-    key(&app).await;
-    let (status, e) = ask(
-        &router,
-        &cookie,
-        "GET",
-        "/api/episodes/the-same-table",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{e}");
-    assert_eq!(e["voiced"], true);
-    let film = e["lines"].as_array().unwrap();
-    assert!(
-        film.iter()
-            .any(|l| l["say"] == "“Right then. Dinner, Friday, somewhere nice,” says Dot.")
-    );
-    let wrong = film
-        .iter()
-        .find(|l| l["say"].as_str().unwrap().contains("Saturday"))
-        .unwrap();
-    assert_eq!(
-        wrong["echo"],
-        json!({ "kind": "character", "prompt": "when it's wrong", "answer": "says so, once" })
-    );
-    let asked = film.iter().find(|l| l["echo"]["kind"] == "line").unwrap();
-    assert!(asked["say"].as_str().unwrap().starts_with("Dot asks you"));
-    assert_eq!(asked["echo"]["place"], "A late fee, line 4");
-    // Kept for this character: asked once.
-    let (status, _) = ask(
-        &router,
-        &cookie,
-        "GET",
-        "/api/episodes/the-same-table",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        model
-            .jobs()
-            .iter()
-            .filter(|j| j.as_str() == "voice")
-            .count(),
-        1
-    );
-    // Outside says it's voiced, so the app needs no key to play it.
-    let (_, list) = ask(&router, &cookie, "GET", "/api/episodes", None).await;
-    assert_eq!(list["episodes"][0]["voiced"], true);
 }

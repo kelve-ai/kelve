@@ -293,7 +293,7 @@ const TEXT_SEARCH: [&str; 5] = [
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 14] = [
+const EVERYTHING: [&str; 13] = [
     // The lines' text search empties with them.
     "given",
     "instead",
@@ -301,7 +301,6 @@ const EVERYTHING: [&str; 14] = [
     "persona",
     "flows",
     "runs",
-    "voices",
     "session_events",
     "session_transcripts",
     "jobs",

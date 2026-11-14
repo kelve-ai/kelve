@@ -54,7 +54,7 @@ In this order:
    ones where the job plainly isn't done ("Done? I can't find a fee anywhere."): doing nothing
    must land on one.
 
-Never name a real company, product, person or place; never use a date in an episode; never write
+Never name a real company, product, person or place; never write
 an exclamation mark in anything a person reads.
 
 ## 3. Check until it's sound

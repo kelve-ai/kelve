@@ -3,10 +3,7 @@
 // and never a redraw.
 //
 // There are two kinds: the card (the whole ship, on the page) and a room (a
-// set, large: the quarters, the way out, the log, the street outside). A
-// scene is { set, p, actors }. Screens send it small commands: "who verb
-// arg" for someone in it, "prop value" for a thing in it, with a number in
-// front to wait that many milliseconds first.
+// set, large: the quarters or the log). A scene is { set, p, actors }.
 //
 // The card keeps what never moves on a canvas of its own and only draws
 // what does each frame. A stage that isn't showing draws nothing.
@@ -17,7 +14,7 @@
 // from a seeded run of numbers, and the stage moves on the clock it's given
 // rather than on the page's own frames.
 
-import { drawAgent, drawBubble, drawPerson, FLOOR, MEANS, startMove, type Actor, type Arm, type Emote } from './agent'
+import { drawAgent, drawBubble, FLOOR, startMove, type Actor, type Arm } from './agent'
 import { drawFront, drawLive, drawStill, floorOf, freshCard, ox, roomAt, SHIP, VIEW, type CardState, type RoomId } from './card'
 import { theClock, type Clock } from './clock'
 import { GREY } from './palette'
@@ -36,22 +33,6 @@ export interface Scene {
   cam?: number
   actors: Actor[]
 }
-interface Live extends Scene {
-  at: Record<string, number>
-  was: Record<string, unknown>
-}
-interface Queued {
-  at: number
-  s: string
-  sc: Live
-}
-interface Tween {
-  k: string
-  from: number
-  to: number
-  t0: number
-  ms: number
-}
 
 export interface StageOptions {
   /** The clock it moves on; the page's one clock by default. */
@@ -66,14 +47,11 @@ export class Stage {
   readonly clock: Clock
   /** What the card is told to show (the card's own; a room shares the card's). */
   card: CardState
-  sc: Live | null = null
+  sc: Scene | null = null
   /** Whether it draws: a stage that isn't showing draws nothing, though everyone in it goes on living. */
   on = true
   /** Commands happen at once and walks end where they were going: reduced motion. */
   still: boolean
-  /** A flash of light over everything, fading: when a room opens out into the street. */
-  flash = 0
-  flashCol = '#fff1cf'
   now = 0
   cam = 60
   camT = 60
@@ -82,10 +60,7 @@ export class Stage {
   top = 0
   frames = 0
   private ctx: CanvasRenderingContext2D
-  private q: Queued[] = []
-  private tweens: Tween[] = []
   private last = 0
-  private hatchUp = false
   private cache: HTMLCanvasElement | null = null
   private cg: CanvasRenderingContext2D | null = null
   private cacheAt = -1e9
@@ -146,10 +121,8 @@ export class Stage {
 
   /** Puts a scene on the stage, as it is now. */
   scene(s: Scene): void {
-    const sc: Live = Object.assign(s, { at: {}, was: {} })
+    const sc = s
     this.sc = sc
-    this.q = []
-    this.tweens = []
     if (sc.cam != null) this.cam = this.camT = sc.cam
     sc.actors.forEach((a, i) => {
       if (a.tx == null) a.tx = a.x
@@ -169,91 +142,6 @@ export class Stage {
     a.armWas = a.arm
     a.armAt = instant ? -1e9 : this.now
     a.arm = v
-  }
-
-  /* one command: "who verb arg", or "prop value" */
-  private apply(s: string, instant: boolean): void {
-    const sc = this.sc
-    if (!sc) return
-    const [who, verb, arg, arg2] = s.split(' '), now = this.now
-    if (who === 'cam') {
-      this.camT = +verb
-      if (instant) this.cam = this.camT
-      return
-    }
-    if (who === 'tw') {
-      const cur = sc.p[verb]
-      if (instant) sc.p[verb] = +arg
-      else this.tweens.push({ k: verb, from: cur == null ? 1 - +arg : Number(cur), to: +arg, t0: now, ms: +arg2 || 600 })
-      return
-    }
-    const a = this.actor(who)
-    if (!a) {
-      sc.was[who] = sc.p[who]
-      sc.at[who] = instant ? -1e9 : now
-      sc.p[who] = /^[+-]\d+$/.test(verb) ? Number(sc.p[who] ?? 0) + +verb : /^\d+$/.test(verb) ? +verb : verb
-      return
-    }
-    if (verb === 'walk') {
-      a.tx = +arg
-      if (instant) a.x = a.tx
-    } else if (verb === 'at') a.x = a.tx = +arg
-    else if (verb === 'arm') this.setArm(a, arg === 'none' ? null : (arg as Arm), instant)
-    else if (verb === 'pose') {
-      a.poseAt = instant ? -1e9 : now
-      a.pose = arg === 'none' ? null : arg
-    } else if (verb === 'hold') a.hold = arg === 'none' ? null : arg
-    else if (verb === 'work') {
-      a.work = arg === '1'
-      a.workAt = now
-    } else if (verb === 'eyes') a.eyes = arg === 'open' ? null : (arg as Actor['eyes'])
-    else if (verb === 'gaze') a.gazeHold = arg === 'none' ? null : +arg
-    else if (verb === 'emote') {
-      if (!instant) {
-        a.emote = arg as Emote
-        a.emoteAt = now
-        a.emoteUntil = now + (+arg2 || 1500)
-        const m = MEANS[arg as Emote]
-        if (m) startMove(a, m, now)
-      }
-    } else if (verb === 'hop') {
-      if (!instant) {
-        if (a.clone || a.h) a.hop = now + 360
-        else startMove(a, 'hop', now)
-      }
-    } else if (verb === 'up') {
-      if (instant || a.clone || a.carry) a.yoff = a.tyoff = +arg
-      else {
-        a.jump = { t0: now, ms: 320, h: 4, from: a.yoff ?? 0, to: +arg }
-        a.tyoff = +arg
-      }
-    } else if (verb === 'carry') a.carry = arg === 'none' ? null : { by: arg, dx: +arg2 || 0 }
-    else if (verb === 'hide') a.hidden = true
-    else if (verb === 'show') a.hidden = false
-    else if (verb === 'speed') a.speed = +arg
-  }
-
-  /**
-   * Commands, each "who verb arg" or "prop value", with a number of
-   * milliseconds in front to wait first. `instant` puts everything where it
-   * would end; `after` waits that long before all of them.
-   */
-  run(cmds: readonly string[] | undefined, o: { instant?: boolean; after?: number } = {}): void {
-    for (const s of cmds ?? []) {
-      const m = /^(\d+) (.+)$/.exec(s), wait = m ? +m[1] : 0, body = m ? m[2] : s
-      if (o.instant || this.still) this.apply(body, true)
-      else if (!wait && !o.after) this.apply(body, false)
-      else if (this.sc) this.q.push({ at: this.now + wait + (o.after ?? 0), s: body, sc: this.sc })
-    }
-    this.kick()
-  }
-
-  /** Everything waiting happens at once, where it would end. */
-  flush(): void {
-    const q = this.q.filter((e) => e.sc === this.sc).sort((x, y) => x.at - y.at)
-    this.q = []
-    for (const e of q) this.apply(e.s, true)
-    this.kick()
   }
 
   /* ---------- across the card ----------
@@ -335,7 +223,7 @@ export class Stage {
     }
     a.dir = Math.sign(d)
     const e = now - (a.tWalk0 ?? 0)
-    if (a.clone || a.h) a.v = top /* no wind-up, no easing: they simply go */
+    if (a.clone) a.v = top /* no wind-up, no easing: they simply go */
     else a.v = e < 90 ? 0 : Math.min(top, (a.v ?? 0) + (top * dt) / 0.16, Math.max(12, Math.abs(d) * 10))
     a.x += a.dir * Math.min(Math.abs(d), a.v * dt)
     return false
@@ -423,7 +311,6 @@ export class Stage {
       const by = this.actor(a.carry.by)
       if (by) a.x = a.tx = by.x + a.carry.dx
     }
-    if (a.h) return
     if (a.clone) {
       a.blink = now % 4200 < 140 ? now + 1 : 0
       return
@@ -469,16 +356,6 @@ export class Stage {
     this.last = ts
     const sc = this.sc
     if (!sc) return
-    for (let i = 0; i < this.q.length; i++)
-      if (this.q[i].at <= now) {
-        const e = this.q.splice(i--, 1)[0]
-        if (e.sc === sc) this.apply(e.s, false)
-      }
-    this.tweens = this.tweens.filter((t) => {
-      const k = Math.min(1, (now - t.t0) / t.ms)
-      sc.p[t.k] = t.from + (t.to - t.from) * ease(k)
-      return k < 1
-    })
     for (const a of sc.actors) this.life(a, now, dt)
     if (!this.on) return
     this.frames++
@@ -512,13 +389,6 @@ export class Stage {
       return
     }
     const set = SETS[sc.set ?? 'quarters'], env = this.card
-    /* the hatch, for whichever room has one */
-    if (sc.p.hatch != null) {
-      if (Number(sc.p.hatch) >= 0.9 && !this.hatchUp) {
-        this.hatchUp = true
-        sc.p.hatchAt = now
-      } else if (Number(sc.p.hatch) < 0.9) this.hatchUp = false
-    }
     this.cam += (this.camT - this.cam) * (1 - Math.exp(-dt / 0.3))
     const left = this.vw >= set.w ? Math.round((set.w - this.vw) / 2) : Math.round(Math.max(0, Math.min(set.w - this.vw, this.cam - this.vw / 2)))
     use(g)
@@ -526,17 +396,9 @@ export class Stage {
     g.clearRect(0, 0, this.vw, this.vh)
     g.translate(-left, -this.top)
     set.draw(sc, now, env)
-    for (const a of cast) this.put(a, (x) => (x.h ? drawPerson(x, now) : drawAgent(x, now)))
+    for (const a of cast) this.put(a, (x) => drawAgent(x, now))
     if (set.front) set.front(sc, now, env)
     for (const a of cast) this.put(a, (x) => drawBubble(x, now, this.top + 1))
-    if (this.flash > 0) {
-      g.setTransform(1, 0, 0, 1, 0, 0)
-      g.globalAlpha = Math.min(1, this.flash)
-      g.fillStyle = this.flashCol
-      g.fillRect(0, 0, this.vw, this.vh)
-      g.globalAlpha = 1
-      this.flash -= dt * 2.2
-    }
   }
 }
 

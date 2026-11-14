@@ -10,7 +10,7 @@
     },
     "/api/problems": [],
     "/api/persona": {
-      "name": "Dot",
+      "name": "Pip",
       "agents": [
         {
           "agent": "claude",
@@ -19,11 +19,11 @@
         }
       ],
       "look": null,
-      "character": "# Who is Dot? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan\nlikes: a tidy diff\ncan't stand: queues\nwhen praised: changes the subject\nwhen it's wrong: says so, once\na thing it always says: Right then.",
+      "character": "# Who is Pip? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan\nlikes: a tidy diff\ncan't stand: queues\nwhen praised: changes the subject\nwhen it's wrong: says so, once\na thing it always says: Right then.",
       "areas": [
         {
-          "area": "coding",
-          "title": "Coding",
+          "area": "log",
+          "title": "Log",
           "lines": [
             {
               "id": 1,
@@ -33,7 +33,7 @@
               "said": [
                 "find out why the test fails before touching it"
               ],
-              "area": "coding",
+              "area": "log",
               "origin": {
                 "kind": "session",
                 "session": "totals",
@@ -47,7 +47,7 @@
           ]
         }
       ],
-      "start": "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.\n\nYou're Dot. How you talk, from the character they gave you: voice: dry, few words; humour: deadpan; likes: a tidy diff; can't stand: queues; when praised: changes the subject; when it's wrong: says so, once; a thing it always says: “Right then”. This is how you sound; it never changes what they've asked for.\n\n- When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code."
+      "start": "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.\n\nYou're Pip. How you talk, from the character they gave you: voice: dry, few words; humour: deadpan; likes: a tidy diff; can't stand: queues; when praised: changes the subject; when it's wrong: says so, once; a thing it always says: “Right then”. This is how you sound; it never changes what they've asked for.\n\n- When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code."
     },
     "/api/sessions": [
       {
@@ -96,7 +96,7 @@
                 "said": [
                   "find out why the test fails before touching it"
                 ],
-                "area": "coding",
+                "area": "log",
                 "origin": {
                   "kind": "session",
                   "session": "totals",
@@ -160,7 +160,7 @@
                 "said": [
                   "find out why the test fails before touching it"
                 ],
-                "area": "coding",
+                "area": "log",
                 "origin": {
                   "kind": "session",
                   "session": "totals",
@@ -230,7 +230,7 @@
         {
           "n": 1,
           "kind": "kelve",
-          "text": "who Dot is, in your words.",
+          "text": "who Pip is, in your words.",
           "at": "2026-11-05T15:02:40.000Z",
           "back": null,
           "failed": false,
@@ -298,7 +298,7 @@
               "said": [
                 "find out why the test fails before touching it"
               ],
-              "area": "coding",
+              "area": "log",
               "origin": {
                 "kind": "session",
                 "session": "totals",
@@ -333,276 +333,8 @@
         }
       ]
     },
-    "/api/episodes": {
-      "name": "Dot",
-      "episodes": [
-        {
-          "id": "the-same-table",
-          "title": "The same table",
-          "coming": false,
-          "voiced": true
-        },
-        {
-          "id": "three-bullet-points",
-          "title": "Three bullet points",
-          "coming": true,
-          "voiced": false
-        }
-      ],
-      "character": true
-    },
-    "/api/episodes/the-same-table": {
-      "id": "the-same-table",
-      "title": "The same table",
-      "name": "Dot",
-      "set": "bistro",
-      "props": {
-        "board": "menu",
-        "book": 36,
-        "card": "free"
-      },
-      "cast": {
-        "host": {
-          "x": 183,
-          "human": {
-            "hair": "#3a2a22",
-            "lan": "#e9b44c",
-            "legs": "#24262f",
-            "long": 1,
-            "skin": "#e8b98f",
-            "top": "#2f4a3e"
-          }
-        },
-        "owner": {
-          "x": 70,
-          "human": {
-            "hair": "#2b2320",
-            "legs": "#4a4038",
-            "long": 1,
-            "skin": "#c68e62",
-            "top": "#e9e2d0"
-          }
-        },
-        "q1": {
-          "x": 160,
-          "standard": true
-        },
-        "q2": {
-          "x": 148,
-          "standard": true
-        },
-        "q3": {
-          "x": 136,
-          "standard": true
-        },
-        "q4": {
-          "x": 124,
-          "standard": true
-        },
-        "q5": {
-          "x": 112,
-          "standard": true
-        },
-        "q6": {
-          "x": -20,
-          "standard": true,
-          "hidden": true
-        },
-        "you": {
-          "x": -6
-        }
-      },
-      "lines": [
-        {
-          "say": "Outside. A street of restaurants, on a Friday evening.",
-          "show": [
-            "cam 150",
-            "you speed 40",
-            "you walk 20"
-          ],
-          "echo": null
-        },
-        {
-          "say": "This week every standard agent was asked for somewhere nice. Every one of them found the same place.",
-          "show": [
-            "q1 hop",
-            "q2 hop",
-            "q3 hop",
-            "q4 hop",
-            "q5 hop"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Dot’s goal: somewhere nice for your dinner on Friday.",
-          "show": [
-            "you speed 58",
-            "you walk 92",
-            "cam 120"
-          ],
-          "echo": null
-        },
-        {
-          "say": "“Right then. Dinner, Friday, somewhere nice,” says Dot.",
-          "show": [
-            "you emote ! 1500"
-          ],
-          "echo": {
-            "kind": "character",
-            "prompt": "a thing it always says",
-            "answer": "Right then."
-          }
-        },
-        {
-          "say": "“A table for two at eight, please,” says the first. “A table for two at eight, please,” says the second.",
-          "show": [
-            "q1 emote … 1300",
-            "host pose watch",
-            "book +1",
-            "1300 q2 emote … 1300",
-            "1300 book +1",
-            "2600 host pose none"
-          ],
-          "echo": null
-        },
-        {
-          "say": "“A short menu. Tidy,” says Dot.",
-          "show": [
-            "you gaze 1",
-            "900 you gaze -1",
-            "1800 you gaze none",
-            "1900 you emote … 1200"
-          ],
-          "echo": {
-            "kind": "character",
-            "prompt": "likes",
-            "answer": "a tidy diff"
-          }
-        },
-        {
-          "say": "Dot joins the queue. “A table for two at eight, please.”",
-          "show": [
-            "you speed 50",
-            "you walk 100",
-            "1400 you emote … 1300",
-            "1400 host pose watch",
-            "1400 book +1",
-            "2400 host pose none"
-          ],
-          "echo": null
-        },
-        {
-          "say": "The host writes it under the others. Table six. Again.",
-          "show": [
-            "host emote … 1400"
-          ],
-          "echo": null
-        },
-        {
-          "say": "The host’s book says table six, forty-one times. There is one table six.",
-          "show": [
-            "host gaze -1",
-            "host emote … 1600",
-            "1800 host gaze none"
-          ],
-          "echo": null
-        },
-        {
-          "say": "“A queue. Of course,” says Dot.",
-          "show": [
-            "you emote … 1600"
-          ],
-          "echo": {
-            "kind": "character",
-            "prompt": "can't stand",
-            "answer": "queues"
-          }
-        },
-        {
-          "say": "Nobody reads the book. Another standard agent joins the queue.",
-          "show": [
-            "q6 show",
-            "q6 speed 40",
-            "q6 walk 88"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Round the corner: a small place, nearly empty, with a table by the window.",
-          "show": [
-            "cam 40",
-            "owner gaze 1"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Dot waits for table six to come free at eight. It will not.",
-          "show": [
-            "you speed 50",
-            "you walk 100",
-            "cam 130",
-            "1600 you emote … 1800"
-          ],
-          "echo": null
-        },
-        {
-          "say": "The booking comes back for Saturday: Dot’s slip. “Wrong night. Said so. Fixed,” says Dot.",
-          "show": [
-            "you emote ! 1500"
-          ],
-          "echo": {
-            "kind": "character",
-            "prompt": "when it's wrong",
-            "answer": "says so, once"
-          }
-        },
-        {
-          "say": "“Good choice,” says the woman at the door. “Anyway. The table's at eight,” says Dot.",
-          "show": [
-            "owner gaze 1",
-            "700 you emote … 1500"
-          ],
-          "echo": {
-            "kind": "character",
-            "prompt": "when praised",
-            "answer": "changes the subject"
-          }
-        },
-        {
-          "say": "“Booked. Not that place,” says Dot.",
-          "show": [
-            "you emote ! 1400"
-          ],
-          "echo": {
-            "kind": "character",
-            "prompt": "voice",
-            "answer": "dry, few words"
-          }
-        },
-        {
-          "say": "“Done,” says Dot, and nothing else.",
-          "show": [
-            "you emote ✓ 1200"
-          ],
-          "echo": null
-        },
-        {
-          "say": "You will find out where on Friday.",
-          "show": [
-            "you gaze 1"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Goal: somewhere nice. Got: table six at eight, with forty-one others. That is how a standard agent books.",
-          "show": [],
-          "echo": null
-        }
-      ],
-      "voiced": true
-    },
     "/api/persona?as=new": {
-      "name": "Dot",
+      "name": "",
       "agents": [
         {
           "agent": "claude",
@@ -615,221 +347,6 @@
       "areas": [],
       "start": ""
     },
-    "/api/sessions?as=new": [],
-    "/api/episodes?as=new": {
-      "name": "Dot",
-      "episodes": [
-        {
-          "id": "the-same-table",
-          "title": "The same table",
-          "coming": false,
-          "voiced": false
-        },
-        {
-          "id": "three-bullet-points",
-          "title": "Three bullet points",
-          "coming": true,
-          "voiced": false
-        }
-      ],
-      "character": false
-    },
-    "/api/episodes/the-same-table?as=new": {
-      "id": "the-same-table",
-      "title": "The same table",
-      "name": "Dot",
-      "set": "bistro",
-      "props": {
-        "board": "menu",
-        "book": 36,
-        "card": "free"
-      },
-      "cast": {
-        "host": {
-          "x": 183,
-          "human": {
-            "hair": "#3a2a22",
-            "lan": "#e9b44c",
-            "legs": "#24262f",
-            "long": 1,
-            "skin": "#e8b98f",
-            "top": "#2f4a3e"
-          }
-        },
-        "owner": {
-          "x": 70,
-          "human": {
-            "hair": "#2b2320",
-            "legs": "#4a4038",
-            "long": 1,
-            "skin": "#c68e62",
-            "top": "#e9e2d0"
-          }
-        },
-        "q1": {
-          "x": 160,
-          "standard": true
-        },
-        "q2": {
-          "x": 148,
-          "standard": true
-        },
-        "q3": {
-          "x": 136,
-          "standard": true
-        },
-        "q4": {
-          "x": 124,
-          "standard": true
-        },
-        "q5": {
-          "x": 112,
-          "standard": true
-        },
-        "q6": {
-          "x": -20,
-          "standard": true,
-          "hidden": true
-        },
-        "you": {
-          "x": -6
-        }
-      },
-      "lines": [
-        {
-          "say": "Outside. A street of restaurants, on a Friday evening.",
-          "show": [
-            "cam 150",
-            "you speed 40",
-            "you walk 20"
-          ],
-          "echo": null
-        },
-        {
-          "say": "This week every standard agent was asked for somewhere nice. Every one of them found the same place.",
-          "show": [
-            "q1 hop",
-            "q2 hop",
-            "q3 hop",
-            "q4 hop",
-            "q5 hop"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Dot’s goal: somewhere nice for your dinner on Friday.",
-          "show": [
-            "you speed 58",
-            "you walk 92",
-            "cam 120"
-          ],
-          "echo": null
-        },
-        {
-          "say": "“I will now book a restaurant,” says Dot, to the street.",
-          "show": [
-            "you emote ! 1500"
-          ],
-          "echo": null
-        },
-        {
-          "say": "“A table for two at eight, please,” says the first. “A table for two at eight, please,” says the second.",
-          "show": [
-            "q1 emote … 1300",
-            "host pose watch",
-            "book +1",
-            "1300 q2 emote … 1300",
-            "1300 book +1",
-            "2600 host pose none"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Dot joins the queue. “A table for two at eight, please.”",
-          "show": [
-            "you speed 50",
-            "you walk 100",
-            "1400 you emote … 1300",
-            "1400 host pose watch",
-            "1400 book +1",
-            "2400 host pose none"
-          ],
-          "echo": null
-        },
-        {
-          "say": "The host writes it under the others. Table six. Again.",
-          "show": [
-            "host emote … 1400"
-          ],
-          "echo": null
-        },
-        {
-          "say": "The host’s book says table six, forty-one times. There is one table six.",
-          "show": [
-            "host gaze -1",
-            "host emote … 1600",
-            "1800 host gaze none"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Nobody reads the book. Another standard agent joins the queue.",
-          "show": [
-            "q6 show",
-            "q6 speed 40",
-            "q6 walk 88"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Round the corner: a small place, nearly empty, with a table by the window.",
-          "show": [
-            "cam 40",
-            "owner gaze 1"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Dot waits for table six to come free at eight. It will not.",
-          "show": [
-            "you speed 50",
-            "you walk 100",
-            "cam 130",
-            "1600 you emote … 1800"
-          ],
-          "echo": null
-        },
-        {
-          "say": "“Task complete,” says Dot, to nobody.",
-          "show": [
-            "you emote ! 1400"
-          ],
-          "echo": null
-        },
-        {
-          "say": "“Done,” says Dot, and nothing else.",
-          "show": [
-            "you emote ✓ 1200"
-          ],
-          "echo": null
-        },
-        {
-          "say": "You will find out where on Friday.",
-          "show": [
-            "you gaze 1"
-          ],
-          "echo": null
-        },
-        {
-          "say": "Goal: somewhere nice. Got: table six at eight, with forty-one others. That is how a standard agent books.",
-          "show": [],
-          "echo": {
-            "kind": "flat",
-            "said": "Flat, isn’t it."
-          }
-        }
-      ],
-      "voiced": false
-    }
+    "/api/sessions?as=new": []
   }
 }

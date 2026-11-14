@@ -6,6 +6,7 @@ import type { PersonaView, SessionRow } from '../api/types'
 import { hrefOf, type PageProps } from '../routes'
 import { dotLook, Sprite } from '../ui/Sprite'
 import { useLoad } from '../useLoad'
+import { called } from '../words'
 import { clock, count, day } from './rooms'
 import '../styles/rooms.css'
 
@@ -28,7 +29,7 @@ export function Log({ example }: PageProps) {
                 </span>
                 {s.reminders > 0 && (
                   <span className="k">
-                    <Sprite look={look} size={14} label={persona?.name ?? 'Dot'} />
+                    <Sprite look={look} size={14} label={called(persona?.name, true)} />
                     {count(s.reminders, 'reminder')}
                   </span>
                 )}

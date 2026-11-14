@@ -1,10 +1,10 @@
-// The quarters, the log and Outside, as people use them, with the stand-in
-// agent working sessions through kelve's hook (session.ts) and the stand-in
-// model (model.ts). Outside flat, with no character; the log, a session
-// from the session log with its reminders in place, and instead kept once
-// a key is given there; another filled out from the agent's own file; the
-// quarters, its name, "Who is Dot?" as it's written in the sandbox, a look tried on, put back and kept, and
-// a line taken out; Outside again, in Dot's own voice.
+// The quarters and the log, as people use them, with the stand-in agent
+// working sessions through kelve's hook (session.ts) and the stand-in model
+// (model.ts). The log, a session from the session log with its reminders in
+// place, and instead kept once a key is given there; another filled out
+// from the agent's own file; the quarters, its name, its character written
+// in its file, which only the quarters open, a look tried on, put back and
+// kept, and a line taken out.
 
 import { expect, type Page, test } from '@playwright/test'
 import { play, TOTALS, VAT } from '../session'
@@ -25,12 +25,12 @@ async function api(page: Page, method: string, path: string, body?: unknown) {
   return text ? JSON.parse(text) : undefined
 }
 
-/** Every browser shares one kelve: each test starts with no key, no character and no lines. */
+/** Every browser shares one kelve: each test starts with no key, no character and no lines, its agent called Pip. */
 async function fresh(page: Page) {
   await signInHome(page)
   await api(page, 'POST', '/api/settings/model', { provider: 'anthropic', key: '' })
-  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: '' })
-  await api(page, 'PUT', '/api/persona/name', { name: 'Dot' })
+  await api(page, 'PUT', '/api/persona/character', { character: '' })
+  await api(page, 'PUT', '/api/persona/name', { name: 'Pip' })
   await api(page, 'PUT', '/api/persona/look', { look: null, described: '' })
   const p = await api(page, 'GET', '/api/persona')
   for (const a of p.areas) for (const l of a.lines) await api(page, 'POST', `/api/persona/lines/${l.id}/remove`, {})
@@ -38,28 +38,9 @@ async function fresh(page: Page) {
 
 test.describe.configure({ mode: 'serial' })
 
-test('Outside, with no character: flat, and it says so', async ({ page }) => {
-  await fresh(page)
-  await page.goto('/#/port')
-  const room = page.getByRole('region', { name: 'Outside' })
-  await expect(room.getByText('Three bullet points')).toBeVisible()
-  await expect(room.getByRole('link', { name: 'Three bullet points' })).toHaveCount(0)
-  await expect(room.getByText('No character yet, so it’s flat out here.')).toBeVisible()
-  await room.getByRole('link', { name: 'The same table' }).click()
-  await expect(page.locator('.sub1')).toHaveText('Outside. A street of restaurants, on a Friday evening.')
-  await page.keyboard.press('Enter')
-  await expect(page.locator('.sub1')).toContainText('every standard agent')
-  await page.getByRole('button', { name: 'Skip' }).click()
-  await expect(page.locator('.sub1')).toContainText('That is how a standard agent books.')
-  await expect(page.locator('.echo.flat')).toContainText('Flat, isn’t it.')
-  // Who Dot is, written in the sandbox: it opens on its areas.
-  await page.locator('.echo.flat').getByRole('link', { name: 'Who is Dot?' }).click()
-  await expect(page).toHaveURL(/#\/sim$/)
-})
-
 test('the log: a session with its reminders in place, and instead kept once there is a key', async ({ page, browserName }) => {
   await fresh(page)
-  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: 'voice: dry, few words' })
+  await api(page, 'PUT', '/api/persona/character', { character: 'voice: dry, few words' })
   const totals = `totals-${browserName}-${Date.now()}`
   play(me(), totals, TOTALS)
   await page.goto('/#/log')
@@ -68,8 +49,8 @@ test('the log: a session with its reminders in place, and instead kept once ther
   await row.click()
   const frame = page.getByRole('article', { name: /The CSV export’s totals/ })
   const lines = frame.locator('.ln[data-n]')
-  // Who Dot is, as it started; then the person's words, and the agent's steps as a flow.
-  await expect(lines.nth(0)).toContainText('kelve: who Dot is, in your words.')
+  // Who it is, as it started; then the person's words, and the agent's steps as a flow.
+  await expect(lines.nth(0)).toContainText('kelve: who Pip is, in your words.')
   await expect(lines.nth(1)).toContainText('you: The CSV export’s totals are off by a penny. Fix it.')
   await expect(lines.nth(2)).toContainText('read src/export/csv.rs')
   await expect(lines.nth(4)).toContainText('run cargo test')
@@ -123,26 +104,42 @@ test('the log: a session with its reminders in place, and instead kept once ther
 test('the quarters: its name, who it is, a look tried on and kept, and a line taken out', async ({ page }) => {
   await signInHome(page)
   await api(page, 'POST', '/api/settings/model', { key: '' })
-  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: '' })
+  await api(page, 'PUT', '/api/persona/character', { character: '' })
   await page.goto('/#/quarters')
-  const room = page.getByRole('region', { name: 'Quarters' })
+  let room = page.getByRole('region', { name: 'Quarters' })
   // Its name, written in place.
   const name = room.getByRole('textbox', { name: 'Its name' })
-  await name.fill('Pip')
+  await name.fill('Kit')
   await name.press('Enter')
-  await expect(room.getByRole('button', { name: 'Change how Pip looks' })).toBeVisible()
-  expect((await api(page, 'GET', '/api/persona')).name).toBe('Pip')
+  await expect(room.getByRole('button', { name: 'Change how Kit looks' })).toBeVisible()
+  expect((await api(page, 'GET', '/api/persona')).name).toBe('Kit')
 
-  // Who is Pip? Written in the sandbox's file of it: its voice shows here, and the words a session starts with carry it.
-  await expect(room.getByRole('link', { name: 'Who is Pip?' })).toHaveAttribute('href', '#/sim')
-  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: '# Who is Pip? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan' })
+  // Who is Kit? Its file opens from the quarters, and only there: the sandbox has none.
+  const areas = await api(page, 'GET', '/api/areas')
+  expect(areas.map((a: { id: string }) => a.id)).toEqual(['start-here'])
+  await room.getByRole('link', { name: 'Who is Kit?' }).click()
+  await expect(page).toHaveURL(/#\/quarters\/who$/)
+  const file = page.getByRole('article', { name: 'Who is Kit?' })
+  await expect(file.getByRole('link', { name: 'character.txt' })).toBeVisible()
+  await expect(file.getByRole('button', { name: /Run/ })).toHaveCount(0)
+  await expect(page.locator('.ed-ta')).toBeFocused()
+  expect(await page.locator('.ed-ta').inputValue()).toMatch(/^# Who is Kit\? Answer any, skip any\.\nvoice: \n/)
+  await page.keyboard.type('Right then.')
+  // Kept as it's written: it's the character now.
+  await expect.poll(async () => (await api(page, 'GET', '/api/persona')).character).toContain('a thing it always says: Right then.')
+  await page.getByRole('banner').getByRole('link', { name: 'Quarters' }).click()
+  await expect(page).toHaveURL(/#\/quarters$/)
+  room = page.getByRole('region', { name: 'Quarters' })
+
+  // Its voice shows here, and the words a session starts with carry it.
+  await api(page, 'PUT', '/api/persona/character', { character: '# Who is Kit? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan' })
   await expect(room.locator('.whois')).toContainText('dry, few words; deadpan')
   await room.getByRole('button', { name: 'The words kelve gives your agent' }).click()
   await expect(room.locator('.told pre')).toContainText('humour: deadpan')
 
   // A look: the key asked for there, then drawn, put back by escape, and kept.
-  await room.getByRole('button', { name: 'Change how Pip looks' }).click()
-  await expect(room.getByText('Drawing Pip needs your Anthropic key.')).toBeVisible()
+  await room.getByRole('button', { name: 'Change how Kit looks' }).click()
+  await expect(room.getByText('Drawing Kit needs your Anthropic key.')).toBeVisible()
   await room.getByRole('textbox', { name: 'Your Anthropic API key' }).fill(KEY)
   await room.getByRole('button', { name: /Keep it/ }).click()
   const what = room.getByRole('textbox', { name: 'How it should look' })
@@ -154,10 +151,10 @@ test('the quarters: its name, who it is, a look tried on and kept, and a line ta
   await expect(what).toHaveCount(0)
   await expect.poll(async () => (await api(page, 'GET', '/api/persona')).look).toBeNull()
   // A click outside closes it too.
-  await room.getByRole('button', { name: 'Change how Pip looks' }).click()
+  await room.getByRole('button', { name: 'Change how Kit looks' }).click()
   await page.mouse.click(5, 600)
   await expect(what).toHaveCount(0)
-  await room.getByRole('button', { name: 'Change how Pip looks' }).click()
+  await room.getByRole('button', { name: 'Change how Kit looks' }).click()
   await what.fill('a small blue robot with round eyes')
   await what.press('Enter')
   await room.getByRole('button', { name: /Keep it/ }).click()
@@ -170,26 +167,7 @@ test('the quarters: its name, who it is, a look tried on and kept, and a line ta
   await expect(room.locator('.found').getByRole('link', { name: 'The log' })).toBeVisible()
   await room.getByRole('button', { name: 'Take it out' }).click()
   await expect(room.getByText('Nothing learnt yet.')).toBeVisible()
-  await api(page, 'PUT', '/api/persona/name', { name: 'Dot' })
+  await api(page, 'PUT', '/api/persona/name', { name: 'Pip' })
   await api(page, 'PUT', '/api/persona/look', { look: null, described: '' })
-})
-
-test('Outside, with a character: in its own voice, once there is a key', async ({ page }) => {
-  await signInHome(page)
-  await api(page, 'POST', '/api/settings/model', { key: '' })
-  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: 'voice: dry, few words\na thing it always says: Right then.' })
-  await page.goto('/#/port/the-same-table')
-  await expect(page.getByText('Dot in its own voice needs your Anthropic key.')).toBeVisible()
-  await page.getByRole('textbox', { name: 'Your Anthropic API key' }).fill(KEY)
-  await page.getByRole('button', { name: /Keep it/ }).click()
-  await expect(page.locator('.sub1')).toHaveText('Outside. A street of restaurants, on a Friday evening.')
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
-  await expect(page.locator('.sub1')).toHaveText('“Right then. Dinner, Friday, somewhere nice,” says Dot.')
-  await expect(page.locator('.echo')).toContainText('a thing it always says: Right then.')
-  await page.getByRole('button', { name: 'Skip' }).click()
-  await expect(page.locator('.echo.flat')).toHaveCount(0)
-  await page.getByRole('link', { name: /Outside/ }).last().click()
-  await expect(page).toHaveURL(/#\/port$/)
-  await api(page, 'POST', '/api/settings/model', { key: '' })
-  await api(page, 'PUT', '/api/tasks/who-is-dot/flow', { flow: '' })
+  await api(page, 'PUT', '/api/persona/character', { character: '' })
 })

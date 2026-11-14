@@ -1,5 +1,6 @@
-//! The sandbox's content, built into kelve (`build.rs`): areas, tasks and
-//! episodes, read once from the files built in, never from disk.
+//! The sandbox's content, built into kelve (`build.rs`): areas and tasks,
+//! and the character's file, read once from the files built in, never from
+//! disk.
 
 use std::sync::LazyLock;
 
@@ -28,13 +29,12 @@ mod tests {
     #[test]
     fn the_content_is_built_in_and_sound() {
         let c = get();
-        assert!(c.task("a-late-fee").is_some());
-        assert!(c.episode("the-same-table").is_some());
         assert!(
-            !c.task("a-late-fee")
+            !c.task("your-first-flow")
                 .map_or("", |t| t.standard.as_str())
                 .is_empty()
         );
+        assert!(!c.character.prompts.is_empty());
         assert_eq!(c.problems(), Vec::<String>::new());
         assert!(!built::FILES.iter().any(|(p, _)| p.starts_with("tests/")));
     }

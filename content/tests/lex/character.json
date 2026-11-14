@@ -1,0 +1,271 @@
+{
+ "task": "character",
+ "tokens": [
+  {
+   "line": 1,
+   "start": 0,
+   "end": 42,
+   "kind": "comment",
+   "text": "# Who is your agent? Answer any, skip any."
+  },
+  {
+   "line": 2,
+   "start": 43,
+   "end": 48,
+   "kind": "key",
+   "text": "voice"
+  },
+  {
+   "line": 2,
+   "start": 48,
+   "end": 49,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 2,
+   "start": 49,
+   "end": 50,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 2,
+   "start": 50,
+   "end": 64,
+   "kind": "said",
+   "text": "dry, few words"
+  },
+  {
+   "line": 3,
+   "start": 65,
+   "end": 71,
+   "kind": "key",
+   "text": "humour"
+  },
+  {
+   "line": 3,
+   "start": 71,
+   "end": 72,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 3,
+   "start": 72,
+   "end": 73,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 3,
+   "start": 73,
+   "end": 80,
+   "kind": "said",
+   "text": "deadpan"
+  },
+  {
+   "line": 4,
+   "start": 81,
+   "end": 86,
+   "kind": "key",
+   "text": "likes"
+  },
+  {
+   "line": 4,
+   "start": 86,
+   "end": 87,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 4,
+   "start": 87,
+   "end": 88,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 4,
+   "start": 88,
+   "end": 99,
+   "kind": "said",
+   "text": "a tidy diff"
+  },
+  {
+   "line": 5,
+   "start": 100,
+   "end": 111,
+   "kind": "key",
+   "text": "can't stand"
+  },
+  {
+   "line": 5,
+   "start": 111,
+   "end": 112,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 5,
+   "start": 112,
+   "end": 113,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 5,
+   "start": 113,
+   "end": 119,
+   "kind": "said",
+   "text": "queues"
+  },
+  {
+   "line": 6,
+   "start": 120,
+   "end": 132,
+   "kind": "key",
+   "text": "when praised"
+  },
+  {
+   "line": 6,
+   "start": 132,
+   "end": 133,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 6,
+   "start": 133,
+   "end": 134,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 6,
+   "start": 134,
+   "end": 153,
+   "kind": "said",
+   "text": "changes the subject"
+  },
+  {
+   "line": 7,
+   "start": 154,
+   "end": 169,
+   "kind": "key",
+   "text": "when it's wrong"
+  },
+  {
+   "line": 7,
+   "start": 169,
+   "end": 170,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 7,
+   "start": 170,
+   "end": 171,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 7,
+   "start": 171,
+   "end": 184,
+   "kind": "said",
+   "text": "says so, once"
+  },
+  {
+   "line": 8,
+   "start": 185,
+   "end": 207,
+   "kind": "key",
+   "text": "a thing it always says"
+  },
+  {
+   "line": 8,
+   "start": 207,
+   "end": 208,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 8,
+   "start": 208,
+   "end": 209,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 8,
+   "start": 209,
+   "end": 220,
+   "kind": "said",
+   "text": "Right then."
+  },
+  {
+   "line": 9,
+   "start": 221,
+   "end": 234,
+   "kind": "said",
+   "text": "no colon here"
+  },
+  {
+   "line": 10,
+   "start": 235,
+   "end": 250,
+   "kind": "said",
+   "text": ": a colon first"
+  },
+  {
+   "line": 11,
+   "start": 251,
+   "end": 253,
+   "kind": "text",
+   "text": "  "
+  },
+  {
+   "line": 11,
+   "start": 253,
+   "end": 258,
+   "kind": "key",
+   "text": "likes"
+  },
+  {
+   "line": 11,
+   "start": 258,
+   "end": 259,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 11,
+   "start": 259,
+   "end": 260,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 11,
+   "start": 260,
+   "end": 272,
+   "kind": "said",
+   "text": "  two spaces"
+  },
+  {
+   "line": 11,
+   "start": 272,
+   "end": 275,
+   "kind": "text",
+   "text": "   "
+  },
+  {
+   "line": 11,
+   "start": 275,
+   "end": 286,
+   "kind": "comment",
+   "text": "# a comment"
+  }
+ ]
+}

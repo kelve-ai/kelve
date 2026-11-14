@@ -1,6 +1,6 @@
 # Working on kelve with agents
 
-kelve makes the person's coding agent work the way they do. In a sandbox of small tasks, they write how their agent works through each one as a flow; where their flow differs from Standard's on the same task, kelve keeps a line, and those lines, with their character from "Who is Dot?", are their agent's persona; kelve's hook gives the lines to their real agent, whichever coding agent it is, at the moments they apply; and the log shows its sessions with each reminder in place. This repo is the open-source app that runs on the person's computer. This repo is built with agents. This file is for those agents, and for the people directing them.
+kelve makes the person's coding agent work the way they do. In a sandbox of small tasks, they write how their agent works through each one as a flow; where their flow differs from Standard's on the same task, kelve keeps a line, and those lines, with its name and character, which they give it in the quarters, are their agent's persona; kelve's hook gives the lines to their real agent, whichever coding agent it is, at the moments they apply; and the log shows its sessions with each reminder in place. This repo is the open-source app that runs on the person's computer. This repo is built with agents. This file is for those agents, and for the people directing them.
 
 ## How to work here
 
@@ -45,13 +45,13 @@ Never push, open pull requests, or touch anything outside this repo unless the p
 ## The code
 
 ```
-crates/core     Everything pure: the flow language (flow/); tasks, areas and episodes as data, and a
-                task's world, where a flow runs (task.rs, task/, world.rs); the sandbox as the app
-                shows it: a task's page, what the editor offers at the caret, a flow beside
-                Standard's (sandbox.rs, sandbox/); the partings between a person's run and
-                Standard's (learn.rs); the line, its check and its three forms (line.rs); the
-                character, its look and its voice (character.rs); an episode played for the
-                persona (outside.rs); every coding agent, one adapter each (agents/): its hook and
+crates/core     Everything pure: the flow language (flow/); tasks and areas as data, with the
+                character's file, and a task's world, where a flow runs (task.rs, world.rs); the
+                sandbox as the app shows it: a task's page, the character's file, what the editor
+                offers at the caret, a flow beside Standard's (sandbox.rs, sandbox/); the partings
+                between a person's run and Standard's (learn.rs); the line, its check and its
+                three forms (line.rs); the character, its name, its look and its voice
+                (character.rs); every coding agent, one adapter each (agents/): its hook and
                 MCP server in its settings, its events as kelve's moments, where text lands and
                 how it's wrapped, its tools as verbs, its session files; what the hook reads of an
                 event (hook.rs); a session's events read as a flow (session.rs); choosing and
@@ -63,7 +63,7 @@ crates/store    The local store: SQLite, its one schema (migrations/0001_kelve.s
                 query: the persona and what each agent and subagent of a session was given
                 (persona.rs), its lines and what was said instead (lines.rs), the session log
                 (session_log.rs), what the hook keeps from one moment to the next (moments.rs),
-                flows, runs and voices (flows.rs), and what waits for a key (jobs.rs). A store an
+                flows and runs (flows.rs), and what waits for a key (jobs.rs). A store an
                 older kelve made is moved aside as kelve.0.1.db.
 crates/engine   The agent's own file of a session, read loosely, a reader for each form an agent
                 writes (transcript/).
@@ -73,18 +73,19 @@ crates/server   The local service: the persona as the hook and MCP server give i
                 (agents.rs); kelve's own model on the person's key (model/) and its jobs
                 (jobs.rs); the content built in (content.rs); what waits for a key (pipeline/);
                 the log's sessions read as flows, and noticing what the hook wrote while a tab is
-                open (sessions.rs); Outside's episodes (episodes.rs); reports of problems, newer
-                releases, signing a browser in, the API (api/), and the web app, on one port.
+                open (sessions.rs); reports of problems, newer releases, signing a browser in,
+                the API (api/), and the web app, on one port.
 crates/cli      The `kelve` command: kelve (and kelve open) and kelve log, serve, status, stop,
                 update; setup and setup --undo, to put kelve in and take it out; and for the
                 person's agent, mcp (kelve over MCP: its instructions and ask_kelve) and moment
                 (what the hook runs). Neither needs kelve's service running.
-crates/author   kelve-author, for writing tasks and episodes with agents. Never shipped.
-content/        The sandbox's areas, tasks and episodes, as data (docs/tasks.md), and the golden
-                files the Rust and TypeScript lexers both read.
-web/            The ship and its four rooms: the sandbox and its editor (src/editor/,
-                src/screens/sandbox/), the quarters, the log and Outside (src/screens/), and
-                settings; the art, on canvas (src/art/). web/e2e tests it in a browser.
+crates/author   kelve-author, for writing tasks with agents. Never shipped.
+content/        The sandbox's areas and tasks, and the character's file, as data
+                (docs/tasks.md), and the golden files the Rust and TypeScript lexers both read.
+web/            The ship and its three rooms: the sandbox and its editor (src/editor/,
+                src/screens/sandbox/), the quarters, where the character's file opens, and the
+                log (src/screens/), and settings; the art, on canvas (src/art/). web/e2e tests
+                it in a browser.
 dev/            One command for developing kelve (bun dev/kelve.ts), and the example project its
                 sandbox uses; dev/eval/, the tools that prove the loop works (docs/proving.md).
                 Never shipped.

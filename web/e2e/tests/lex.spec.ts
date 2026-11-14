@@ -10,8 +10,9 @@ import { lex, type Names, readLine } from '../../src/editor/lex'
 
 const content = join(import.meta.dirname, '../../../content')
 
-/** A task's names, from its task.json. */
+/** A task's names, from its task.json; the character's file has prompts, and no names. */
 function namesOf(id: string): Names {
+  if (id === 'character') return { files: [], people: [], tools: null, keys: true }
   const find = (dir: string): string | null => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name)
@@ -30,7 +31,7 @@ function namesOf(id: string): Names {
     files: (t.files ?? []).map((f: { name: string }) => f.name),
     people: (t.people ?? []).map((p: { name: string }) => p.name),
     tools: t.tools?.length ? t.tools : null,
-    keys: t.mode === 'keys',
+    keys: false,
   }
 }
 
@@ -39,7 +40,7 @@ const bytes = (s: string) => new TextEncoder().encode(s).length
 test('every golden flow is coloured as kelve colours it', () => {
   const dir = join(content, 'tests/lex')
   const goldens = readdirSync(dir).filter((f) => f.endsWith('.json'))
-  expect(goldens.length).toBeGreaterThanOrEqual(8)
+  expect(goldens.length).toBeGreaterThanOrEqual(4)
   for (const g of goldens) {
     const golden = JSON.parse(readFileSync(join(dir, g), 'utf8'))
     const text = readFileSync(join(dir, g.replace(/\.json$/, '.flow')), 'utf8')

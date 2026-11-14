@@ -1,20 +1,18 @@
 // kelve's screens, by their address after `#/`:
-//   (nothing)                   home: the card, the four rooms named under it
+//   (nothing)                   home: the card, the three rooms named under it
 //   arrive                      arriving, until the tour has been played or skipped
 //   tour                        the tour again, from settings
-//   quarters, sim, port, log    the rooms, and the pages under each (PAGES)
+//   quarters, sim, log          the rooms, and the pages under each (PAGES)
 //   settings/<section>          settings: account, kelve's model, agents, appearance, about
 // Any other address, an older kelve's among them, goes home (App).
 
 import type { ComponentType } from 'react'
 import type { Me } from './api/types'
 import type { AppRoom } from './art'
-import { Episode } from './screens/Episode'
 import { Log } from './screens/Log'
-import { Outside } from './screens/Outside'
 import { Quarters } from './screens/Quarters'
 import { Session } from './screens/Session'
-import { SandboxAreas, SandboxBeside, SandboxTask } from './screens/sandbox/Sandbox'
+import { Character, SandboxAreas, SandboxBeside, SandboxTask } from './screens/sandbox/Sandbox'
 
 /** What a room's page is given: its room, the parts of its address it names, and whether it's in the example. */
 export type PageProps = { room: AppRoom; params: Record<string, string>; example?: boolean }
@@ -34,20 +32,19 @@ export interface Page {
 /** Every room's pages, one line each: the first whose address matches is shown. */
 export const PAGES: Page[] = [
   { room: 'quarters', at: '', Page: Quarters },
+  { room: 'quarters', at: 'who', Page: Character, bare: true },
   { room: 'sim', at: '', Page: SandboxAreas },
   { room: 'sim', at: ':task', Page: SandboxTask, bare: true },
   { room: 'sim', at: ':task/beside', Page: SandboxBeside, bare: true },
-  { room: 'port', at: '', Page: Outside },
-  { room: 'port', at: ':episode', Page: Episode, bare: true },
   { room: 'log', at: '', Page: Log },
   { room: 'log', at: ':session', Page: Session, bare: true },
 ]
 
-/** The four rooms, by their addresses: `port` is Outside. */
-export const ROOMS: readonly AppRoom[] = ['quarters', 'sim', 'port', 'log']
+/** The three rooms, by their addresses. */
+export const ROOMS: readonly AppRoom[] = ['quarters', 'sim', 'log']
 
 /** What each room is called. */
-export const ROOM_NAMES: Record<AppRoom, string> = { quarters: 'Quarters', sim: 'Sandbox', port: 'Outside', log: 'Log' }
+export const ROOM_NAMES: Record<AppRoom, string> = { quarters: 'Quarters', sim: 'Sandbox', log: 'Log' }
 
 export const SECTIONS = ['account', 'model', 'agents', 'appearance', 'about'] as const
 export type Section = (typeof SECTIONS)[number]

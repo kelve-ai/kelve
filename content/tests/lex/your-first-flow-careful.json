@@ -1,0 +1,389 @@
+{
+ "task": "your-first-flow",
+ "tokens": [
+  {
+   "line": 1,
+   "start": 0,
+   "end": 17,
+   "kind": "comment",
+   "text": "# Your first flow"
+  },
+  {
+   "line": 2,
+   "start": 18,
+   "end": 65,
+   "kind": "comment",
+   "text": "# Sam: \"The date on receipts is wrong. Fix it.\""
+  },
+  {
+   "line": 4,
+   "start": 67,
+   "end": 71,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 4,
+   "start": 71,
+   "end": 72,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 4,
+   "start": 72,
+   "end": 82,
+   "kind": "file",
+   "known": true,
+   "text": "receipt.rs"
+  },
+  {
+   "line": 5,
+   "start": 83,
+   "end": 86,
+   "kind": "verb",
+   "verb": "ask",
+   "inferred": false,
+   "text": "ask"
+  },
+  {
+   "line": 5,
+   "start": 86,
+   "end": 87,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 5,
+   "start": 87,
+   "end": 90,
+   "kind": "person",
+   "known": true,
+   "text": "Sam"
+  },
+  {
+   "line": 5,
+   "start": 90,
+   "end": 91,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 5,
+   "start": 91,
+   "end": 147,
+   "kind": "said",
+   "text": " which date, the day it was paid or the day it was sent?"
+  },
+  {
+   "line": 6,
+   "start": 148,
+   "end": 153,
+   "kind": "verb",
+   "verb": "think",
+   "inferred": false,
+   "text": "think"
+  },
+  {
+   "line": 6,
+   "start": 153,
+   "end": 155,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 6,
+   "start": 155,
+   "end": 185,
+   "kind": "said",
+   "text": "people here read the day first"
+  },
+  {
+   "line": 7,
+   "start": 186,
+   "end": 190,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": false,
+   "text": "edit"
+  },
+  {
+   "line": 7,
+   "start": 190,
+   "end": 191,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 7,
+   "start": 191,
+   "end": 201,
+   "kind": "file",
+   "known": true,
+   "text": "receipt.rs"
+  },
+  {
+   "line": 7,
+   "start": 201,
+   "end": 202,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 7,
+   "start": 202,
+   "end": 225,
+   "kind": "text",
+   "text": " write the day first   "
+  },
+  {
+   "line": 7,
+   "start": 225,
+   "end": 258,
+   "kind": "comment",
+   "text": "# receipts go to people in the UK"
+  },
+  {
+   "line": 8,
+   "start": 259,
+   "end": 262,
+   "kind": "verb",
+   "verb": "run",
+   "inferred": false,
+   "text": "run"
+  },
+  {
+   "line": 8,
+   "start": 262,
+   "end": 272,
+   "kind": "text",
+   "text": " the tests"
+  },
+  {
+   "line": 10,
+   "start": 274,
+   "end": 278,
+   "kind": "keyword",
+   "text": "when"
+  },
+  {
+   "line": 10,
+   "start": 278,
+   "end": 291,
+   "kind": "condition",
+   "text": " a test fails"
+  },
+  {
+   "line": 10,
+   "start": 291,
+   "end": 292,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 11,
+   "start": 293,
+   "end": 297,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 11,
+   "start": 297,
+   "end": 301,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 11,
+   "start": 301,
+   "end": 302,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 11,
+   "start": 302,
+   "end": 318,
+   "kind": "file",
+   "known": true,
+   "text": "tests/receipt.rs"
+  },
+  {
+   "line": 11,
+   "start": 318,
+   "end": 338,
+   "kind": "text",
+   "text": " and work out why   "
+  },
+  {
+   "line": 11,
+   "start": 338,
+   "end": 375,
+   "kind": "comment",
+   "text": "# never change a test to make it pass"
+  },
+  {
+   "line": 12,
+   "start": 376,
+   "end": 380,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 12,
+   "start": 380,
+   "end": 384,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": false,
+   "text": "edit"
+  },
+  {
+   "line": 12,
+   "start": 384,
+   "end": 385,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 12,
+   "start": 385,
+   "end": 401,
+   "kind": "file",
+   "known": true,
+   "text": "tests/receipt.rs"
+  },
+  {
+   "line": 12,
+   "start": 401,
+   "end": 402,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 12,
+   "start": 402,
+   "end": 422,
+   "kind": "text",
+   "text": " expect the new date"
+  },
+  {
+   "line": 13,
+   "start": 423,
+   "end": 427,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 13,
+   "start": 427,
+   "end": 430,
+   "kind": "verb",
+   "verb": "run",
+   "inferred": false,
+   "text": "run"
+  },
+  {
+   "line": 13,
+   "start": 430,
+   "end": 440,
+   "kind": "text",
+   "text": " the tests"
+  },
+  {
+   "line": 15,
+   "start": 442,
+   "end": 448,
+   "kind": "keyword",
+   "text": "before"
+  },
+  {
+   "line": 15,
+   "start": 448,
+   "end": 460,
+   "kind": "condition",
+   "text": " saying done"
+  },
+  {
+   "line": 15,
+   "start": 460,
+   "end": 461,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 16,
+   "start": 462,
+   "end": 466,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 16,
+   "start": 466,
+   "end": 469,
+   "kind": "verb",
+   "verb": "run",
+   "inferred": false,
+   "text": "run"
+  },
+  {
+   "line": 16,
+   "start": 469,
+   "end": 479,
+   "kind": "text",
+   "text": " the tests"
+  },
+  {
+   "line": 17,
+   "start": 480,
+   "end": 484,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 17,
+   "start": 484,
+   "end": 487,
+   "kind": "verb",
+   "verb": "run",
+   "inferred": true,
+   "text": "try"
+  },
+  {
+   "line": 17,
+   "start": 487,
+   "end": 507,
+   "kind": "text",
+   "text": " one receipt by hand"
+  },
+  {
+   "line": 19,
+   "start": 509,
+   "end": 512,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 19,
+   "start": 512,
+   "end": 514,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 19,
+   "start": 514,
+   "end": 576,
+   "kind": "said",
+   "text": "Done. The day comes first now. I haven't checked old receipts."
+  }
+ ]
+}

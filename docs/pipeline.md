@@ -80,8 +80,8 @@ The sentence is the same in each (`core::line::render`):
 - **As a session starts**: the sentence, with no reason. One line each, as many as fit in about
   1,500 characters, under kelve's lead, which says whose they are and that the agent follows them
   unless what you've just asked says otherwise. The character's paragraph comes first
-  (`core::character`): its name, what you wrote in "Who is Dot?", and how you word things in your
-  flows, for how your agent talks.
+  (`core::character`): the name you gave it, what you wrote in its character's file, and how you
+  word things in your flows, for how your agent talks.
 - **At its moment**: the sentence, then "Their reason: …", then your own words when they're short
   and add something, then "Last time: …" only when there is a real last time.
 - **In the quarters**: the trait. Opened, the sentence, where it came from, your words and the
@@ -100,7 +100,6 @@ anything is kept.
 | `instead` | one line of a real session as the log shows it, a few around it, what you wrote | a line |
 | `situations` | lines | when each applies |
 | `look` | your description of the agent | an 11 by 11 grid and three colours |
-| `voice` | the character, an episode's beats | what the agent says aloud in that episode |
 | `alone` | your lines, the character, an unseen task | the agent's own flow for it |
 
 Each is called directly, while you wait. With no key, kelve says so (`needsKey`, which the app
@@ -122,7 +121,7 @@ write-ahead log lets them read while the app writes. The hook never fails your a
 anything goes wrong, or it takes more than a second, it says nothing and exits as the agent needs.
 Each agent's adapter says which of its events are which of kelve's moments, and where text lands
 at each (`core::agents`, [agents.md](agents.md)); the hook uses the best way the agent has there.
-In the quarters, Dot can be turned off in any one agent: the hook still keeps its sessions in the
+In the quarters, your agent can be turned off in any one of the agents kelve is in: the hook still keeps its sessions in the
 log there, and says nothing to it.
 
 | Moment | What's given | How much |

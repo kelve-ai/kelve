@@ -23,7 +23,7 @@ use crate::flags::{Eval, literals, uses};
 use crate::report::{emit, misuse};
 use crate::sandbox::{self, MARK};
 use kelve_core::flow::Verb;
-use kelve_core::task::{Mode, Task, Text, pattern_fits, rule_lists};
+use kelve_core::task::{Task, Text, pattern_fits, rule_lists};
 use kelve_core::world::{self, Course, Run, What};
 use serde::Serialize;
 use std::cmp::Reverse;
@@ -1132,13 +1132,6 @@ pub fn command(disk: &Disk, json: bool, a: Args) -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    if t.mode == Mode::Keys {
-        misuse(
-            json,
-            &format!("{} is a file of prompts: it has no world to explore.", t.id),
-        );
-        return ExitCode::from(2);
-    }
     if let Some(target) = &a.target
         && !targets(t).iter().any(|x| &x.id == target)
     {

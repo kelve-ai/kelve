@@ -31,3 +31,10 @@ function dayMonth(at: Timestamp): string {
   return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 }
 
+
+/** What kelve calls the person's agent: the name they gave it, or "your agent" until they give one ("Your agent", to start a sentence). */
+export function called(name: string | undefined, start = false): string {
+  const n = name?.trim()
+  if (n) return n
+  return start ? 'Your agent' : 'your agent'
+}

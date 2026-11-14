@@ -20,6 +20,7 @@ import { useScreenKeys } from '../ui/keys'
 import { NeedsKey, useHasKey } from '../ui/NeedsKey'
 import { dotLook } from '../ui/Sprite'
 import { useLoad } from '../useLoad'
+import { called } from '../words'
 import { lineHTML } from '../editor/editor'
 import { readLine, type Names } from '../editor/lex'
 import { frameNow, setFrame } from './sandbox/data'
@@ -97,7 +98,7 @@ export function Session({ params, example }: PageProps) {
 
 function Frame({ s, sessions, persona, example }: { s: SessionView; sessions: SessionRow[]; persona?: PersonaView; example?: boolean }) {
   const lines = s.lines
-  const name = persona?.name ?? 'Dot'
+  const name = called(persona?.name)
   const [open, setOpen] = useState<Set<number>>(() => new Set(lineAsked() ? [lineAsked()! - 1] : []))
   // The explorer of sessions by day, as the sandbox's of tasks: as it was left.
   const [exp, setExp] = useState(() => frameNow().explorer)
