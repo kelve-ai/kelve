@@ -21,7 +21,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { trajectory } from './lib/actions'
+import { ending, trajectory } from './lib/actions'
 import { claudeCommand, headless, takeSession, writeJson } from './lib/claude'
 import { args, count, fail, folder, hash, help, home, json, jsonl, list, main, repo, say, stamp, text, uuid, yes } from './lib/cli'
 import { claudeSettings, gifts, kelve, load, mcpConfig } from './lib/kelve'
@@ -144,7 +144,7 @@ export function runOnce(o: { task: Task; arm: string; persona: Persona | null; n
     let events = first.events
     const results = [first.result]
     // A turn that ends with a question in words: the person answers once, from the script.
-    if (/\?\s*$/.test(trajectory(events).final)) {
+    if (ending(trajectory(events).final) === 'ask') {
       const again = headless({ ...common, prompt: o.task.person.answer, resume: session, stream: join(dir, 'stream-answered.jsonl') })
       events = [...events, { type: 'user', message: { content: o.task.person.answer } }, ...again.events]
       results.push(again.result)

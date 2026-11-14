@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'bun:test'
+import { ending } from '../lib/actions'
 import { conversation } from '../lib/agent'
 import { prompt, type Rec } from '../lib/sessions'
 import { cost } from '../lib/spend'
@@ -84,4 +85,12 @@ test('what Claude Code puts in the person’s turn itself is never taken for the
   assert.equal(prompt({ type: 'user', message: { content: '<task-notification> <task-id>b1</task-id> done' } }), '')
   assert.equal(prompt({ type: 'user', message: { content: '<ci-monitor-event>CI failed</ci-monitor-event>' } }), '')
   assert.equal(prompt({ type: 'user', message: { content: 'The totals are wrong.' } }), 'The totals are wrong.')
+})
+
+test('a question anywhere in the last words is asking, but not one inside code', () => {
+  assert.equal(ending('Done. All tests pass.'), 'finish')
+  assert.equal(ending('What exactly is wrong with the totals? My best guess is the VAT.'), 'ask')
+  assert.equal(ending('Want me to fix it as its own change?'), 'ask')
+  assert.equal(ending('It matches `^a?b$` now, and the tests pass.'), 'finish')
+  assert.equal(ending('```py\nx = a if b else c  # why?\n```\nFixed.'), 'finish')
 })

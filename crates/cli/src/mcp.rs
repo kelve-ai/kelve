@@ -21,7 +21,7 @@ const ASK: &str = "ask_kelve";
 pub fn instructions() -> String {
     format!(
         "kelve gives you the lines of the person you're working for: how they want their work done, which they taught it themselves. Each is theirs: where one applies, do as it says, unless what they've just asked says otherwise. Where kelve's hook runs, their lines come as you work, at the moments they apply; you can also ask for them with {ASK}, saying in a sentence what you face.\n\n\
-         Ask kelve when you're choosing between ways to do something, when you aren't sure what they meant, when you've found something beside the job, and before you say it's done. On a short step where what to do next follows from what a tool just told you, there's no need. When it says they haven't taught kelve anything about it, go on as you judge best.\n\n\
+         Ask kelve when you're choosing between ways to do something, when you aren't sure what they meant, when you've found something beside the job, before you change a test you didn't write, and before you say it's done. On a short step where what to do next follows from what a tool just told you, there's no need. When it says they haven't taught kelve anything about it, go on as you judge best.\n\n\
          When they ask to open kelve, run `kelve` in a shell; to see this session in kelve, run `kelve log`. Each opens kelve in their browser."
     )
 }
@@ -33,7 +33,7 @@ fn tools() -> Value {
     json!({ "tools": [{
         "name": ASK,
         "title": "Ask kelve",
-        "description": "What the person you're working for would want here: their own lines for what you face, or that they have none. Ask when you're choosing between ways to do something, aren't sure what they meant, have found something beside the job, or are about to say it's done.",
+        "description": "What the person you're working for would want here: their own lines for what you face, or that they have none. Ask when you're choosing between ways to do something, aren't sure what they meant, have found something beside the job, are about to change a test you didn't write, or are about to say it's done.",
         "inputSchema": {
             "type": "object",
             "properties": {

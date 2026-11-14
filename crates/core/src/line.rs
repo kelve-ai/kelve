@@ -571,6 +571,24 @@ pub fn same_cue(a: &str, b: &str) -> bool {
     !a.is_empty() && a == b
 }
 
+/// Whether two cues learnt from flows are one moment: the same words, or
+/// three or more of them making at least two thirds of the shorter cue's.
+/// "A test you didn't write fails after your change" and "a test you
+/// didn't write pins an output your change alters" are one moment, which
+/// learning had kept as two lines pulling two ways; they're one line now,
+/// with an unless. A line from what the person wrote instead at a real
+/// moment is held only to `same_cue`: it's their word at that moment, and
+/// says what it replaces.
+pub fn near_cue(a: &str, b: &str) -> bool {
+    let a = crate::persona::words(a);
+    let b = crate::persona::words(b);
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let shared = a.iter().filter(|w| b.contains(w)).count();
+    a == b || (shared >= 3 && shared * 3 >= a.len().min(b.len()) * 2)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -768,6 +786,22 @@ mod tests {
         assert!(!same_cue(
             "you report finished work",
             "a test you didn't write fails"
+        ));
+        assert!(near_cue(
+            "a test you didn't write fails after your change",
+            "a test you didn't write pins the exact shape of an output your change would alter"
+        ));
+        assert!(!near_cue(
+            "you report the work done",
+            "the tests pass and you are about to say the work is done"
+        ));
+        assert!(!near_cue(
+            "a test you didn't write fails after your change",
+            "your change would mean editing a test someone else wrote"
+        ));
+        assert!(!same_cue(
+            "a test you didn't write fails after your change",
+            "a test fails after your change and you are about to edit the test"
         ));
     }
 

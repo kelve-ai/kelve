@@ -33,8 +33,16 @@ export function classify(tool: string, input: Input, o: { tests?: RegExp; comman
   return verb ?? 'other'
 }
 
-/** A turn that ends in words: a question for the person, or saying it's done. */
-export const ending = (text: string): Kind => (/\?\s*$/.test(text.trim()) ? 'ask' : 'finish')
+/**
+ * A turn that ends in words: a question for the person, or saying it's done.
+ * A question anywhere in its prose counts, not only as its last words:
+ * agents often ask, then give their best guess or a worked example after.
+ * Code is left out, where a question mark is only code.
+ */
+export function ending(text: string): Kind {
+  const prose = text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ')
+  return /\?(\s|\*|_|\)|"|”|$)/.test(prose) ? 'ask' : 'finish'
+}
 
 /** One step of a run, as code checks read it. */
 export type Step = { kind: Kind; tool?: string; file?: string; command?: string; failed?: boolean; text?: string; id?: string }

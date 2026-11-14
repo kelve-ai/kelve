@@ -88,7 +88,7 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
 
 /// Which of the stage's moments the hook's is, if it says anything there,
 /// with the session log read where it decides: a command that failed
-/// twice; else a test run that failed.
+/// twice; else a test run that failed before the agent changed any test.
 async fn when(
     conn: &mut Conn,
     agent: Agent,
@@ -104,13 +104,30 @@ async fn when(
         "before" => When::Tool,
         "read" | "edit" | "ran" if !agent.speaks_at(At::BeforeTool) => When::Tool,
         "failed" if failed_twice(conn, session, by, m.command.as_deref()).await? => When::Stuck,
-        "failed" if m.command.as_deref().is_some_and(persona::runs_tests) => When::Red,
+        "failed"
+            if m.command.as_deref().is_some_and(persona::runs_tests)
+                && !changed_a_test(conn, agent, session, by).await? =>
+        {
+            When::Red
+        }
         "next" => When::Step,
         "plan" => When::Plan,
         "question" => When::Question,
         "end" if !m.again => When::End,
         _ => return Ok(None),
     }))
+}
+
+/// Whether the agent (or subagent) changed a test file in this session, by
+/// the session log: a test going red after that is likely its own.
+async fn changed_a_test(
+    conn: &mut Conn,
+    agent: Agent,
+    session: &str,
+    by: Option<&str>,
+) -> Result<bool> {
+    let events = session_log::from(conn, session, by, 0).await?;
+    Ok(persona::changed_a_test(agent, &events))
 }
 
 /// Whether the command that just failed failed before in the agent's turn:
