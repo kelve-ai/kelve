@@ -529,3 +529,25 @@ fn where_each_agent_keeps_its_sessions_is_declared() {
         Some("session-state/{id}/events.jsonl")
     );
 }
+
+#[test]
+fn how_well_kelve_works_with_each_agent_follows_what_it_offers() {
+    for agent in Agent::ALL {
+        let a = agent.adapter();
+        // With no hook kelve uses, lines come only when it asks.
+        assert_eq!(a.hooks.is_none(), a.works == Works::Asking, "{}", a.shown);
+    }
+    let best: Vec<Agent> = Agent::ALL
+        .into_iter()
+        .filter(|a| a.adapter().works == Works::Best)
+        .collect();
+    assert_eq!(best, [Agent::Claude], "the one it was tried with most");
+    assert_eq!(
+        Works::Partly.said("Cursor and Gemini CLI", true),
+        "Cursor and Gemini CLI get your lines at some moments only."
+    );
+    assert_eq!(
+        Works::Asking.said("Zed", false),
+        "Zed gets your lines only when it asks kelve."
+    );
+}

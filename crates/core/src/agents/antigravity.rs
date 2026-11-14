@@ -93,5 +93,6 @@ pub const ADAPTER: Adapter = Adapter {
     sessions: None,
     summaries: None,
     then: Some("Restart Antigravity, so it reads kelve's hooks."),
+    works: Works::Partly,
     most: MOST,
 };

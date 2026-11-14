@@ -188,9 +188,11 @@ fn put_mcp(agent: Agent, places: &Places, kelve: &str) -> Result<Option<String>,
             None => Ok(None),
         };
     }
-    let by_hand = settings::mcp_command(agent, McpCommand::Add, kelve)
-        .unwrap_or_default()
-        .join(" ");
+    let add = settings::mcp_command(agent, McpCommand::Add, kelve).unwrap_or_default();
+    let by_hand = add.join(" ");
+    // Said in its first words, `claude mcp add`: the whole command, with
+    // kelve's path, runs past a terminal's width.
+    let ran = add.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
     if let Some((true, said)) = run(agent, places, McpCommand::Get, kelve) {
         if !stale(&said) {
             return Ok(None);
@@ -198,7 +200,7 @@ fn put_mcp(agent: Agent, places: &Places, kelve: &str) -> Result<Option<String>,
         run(agent, places, McpCommand::Remove, kelve);
     }
     match run(agent, places, McpCommand::Add, kelve) {
-        Some((true, _)) => Ok(Some(format!("with `{by_hand}`"))),
+        Some((true, _)) => Ok(Some(format!("with `{ran}`"))),
         _ => Err(format!(
             "kelve couldn't add its MCP server to {} itself. Run this where you use it: {by_hand}",
             agent.shown()

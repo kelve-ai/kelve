@@ -177,5 +177,6 @@ pub const ADAPTER: Adapter = Adapter {
         key: "showThinkingSummaries",
     }),
     then: None,
+    works: Works::Best,
     most: 10_000,
 };

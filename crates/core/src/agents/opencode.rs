@@ -98,6 +98,7 @@ pub const ADAPTER: Adapter = Adapter {
     sessions: None,
     summaries: None,
     then: Some("Restart OpenCode, so it loads kelve's plugin."),
+    works: Works::Partly,
     most: MOST,
 };
 

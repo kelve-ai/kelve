@@ -113,5 +113,6 @@ pub const ADAPTER: Adapter = Adapter {
     sessions: None,
     summaries: None,
     then: Some("In Factory Droid, look over kelve's hooks in /hooks, or restart it."),
+    works: Works::Partly,
     most: MOST,
 };

@@ -219,7 +219,7 @@ function AgentsSection({ example }: { example?: boolean }) {
   return (
     <>
       {s.connected.map((a) => (
-        <Opt key={a.agent} title={a.name} what={<span className="on"><i aria-hidden="true" />Connected</span>}>
+        <Opt key={a.agent} title={a.name} what={<span className="on"><i aria-hidden="true" />Connected, {a.works}</span>}>
           <Act label={`Disconnect ${a.name}`} onClick={() => void set({ disconnect: a.agent }).then((ok) => ok && say(`kelve’s hook is out of ${a.name}’s settings.`))}>
             Disconnect
           </Act>

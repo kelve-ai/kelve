@@ -115,5 +115,6 @@ pub const ADAPTER: Adapter = Adapter {
     // It keeps its thoughts in its session files already.
     summaries: None,
     then: Some("Restart Gemini CLI, so it reads kelve's hooks."),
+    works: Works::Partly,
     most: MOST,
 };
