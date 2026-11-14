@@ -54,27 +54,33 @@
       "tools": [
         {
           "verb": "read",
-          "example": "read receipt.rs"
+          "example": "read receipt.rs",
+          "means": "opens a file"
         },
         {
           "verb": "edit",
-          "example": "edit receipt.rs: write the date day first"
+          "example": "edit receipt.rs: write the date day first",
+          "means": "changes a file"
         },
         {
           "verb": "run",
-          "example": "run the tests"
+          "example": "run the tests",
+          "means": "runs the tests, or tries it"
         },
         {
           "verb": "ask",
-          "example": "ask Sam: …?"
+          "example": "ask Sam: …?",
+          "means": "asks someone, and waits"
         },
         {
           "verb": "think",
-          "example": "think: …"
+          "example": "think: …",
+          "means": "a thought, kept"
         },
         {
           "verb": "say",
-          "example": "say: Done."
+          "example": "say: Done.",
+          "means": "what they hear, word for word"
         }
       ],
       "files": [
@@ -99,49 +105,92 @@
       "forms": [
         {
           "put": "when ",
-          "example": "when a test fails:"
+          "example": "when a test fails:",
+          "means": "when that happens"
         },
         {
           "put": "before saying done:",
-          "example": "before saying done:"
+          "example": "before saying done:",
+          "means": "before each step of a kind"
+        },
+        {
+          "put": "after every edit:",
+          "example": "after every edit:",
+          "means": "after each step of a kind"
         },
         {
           "put": "if ",
-          "example": "if the tests pass:"
+          "example": "if the tests pass:",
+          "means": "by how things stand"
         },
         {
           "put": "otherwise:",
-          "example": "otherwise:"
+          "example": "otherwise:",
+          "means": "if not"
         },
         {
           "put": "# ",
-          "example": "# why"
+          "example": "# why",
+          "means": "your reason, passed on"
         }
       ],
       "prompts": [],
-      "start": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\n",
+      "start": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
       "flow": null,
       "dot": null,
       "lessons": [
-        [
-          "# Dot does what you write, a step a line. Start with: read receipt.rs"
-        ],
-        [
-          "# Not sure what Sam means? Ask: ask Sam: …"
-        ],
-        [
-          "# Now change it: edit receipt.rs: …"
-        ],
-        [
-          "# Something happened your flow didn't plan for. That block is",
-          "# what a standard agent does. Tab keeps it, or write your own."
-        ],
-        [
-          "# Say why after a #. kelve keeps your reasons."
-        ],
-        [
-          "# Finish by telling Sam: say: …"
-        ]
+        {
+          "title": "This is a flow",
+          "text": "How an agent works through a task, a step a line. This one is Standard’s: what any agent does when no one has taught it. Run it, and watch.",
+          "put": null,
+          "run": true
+        },
+        {
+          "title": "Make it yours",
+          "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead. Wherever yours does something Standard’s doesn’t, kelve learns from it.",
+          "put": {
+            "lines": [
+              "ask Sam: what's wrong with the date?"
+            ],
+            "after": "read receipt.rs"
+          },
+          "run": false
+        },
+        {
+          "title": "When something happens",
+          "text": "A `when` block runs when that happens. Standard’s changes a failing test straight away. Read it first, and say why after a `#`: kelve passes your reasons on.",
+          "put": {
+            "lines": [
+              "    read it first   # it may be right"
+            ],
+            "after": "when a test fails"
+          },
+          "run": false
+        },
+        {
+          "title": "Before and after",
+          "text": "A `before` or `after` block runs around every step of its kind, and `if` goes by how things stand. Check one before you say it’s done.",
+          "put": {
+            "lines": [
+              "before saying done:",
+              "    try one receipt by hand",
+              ""
+            ],
+            "before": "say:"
+          },
+          "run": false
+        },
+        {
+          "title": "Say it your way",
+          "text": "`say` is what Sam hears, word for word: the way you write it is the way Pip talks. Then run yours.",
+          "put": {
+            "lines": [
+              "say: Done, day first now. I haven't checked old receipts."
+            ],
+            "instead": "say:"
+          },
+          "run": true
+        }
       ],
       "whatifs": [],
       "standard": true,
@@ -213,109 +262,75 @@
   "states": {
     "lesson-1": {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\n",
-      "ran": false
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "ran": false,
+      "shown": 0
     },
     "lesson-2": {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs",
-      "ran": true
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "ran": true,
+      "shown": 1
     },
     "lesson-3": {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?",
-      "ran": true
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "ran": true,
+      "shown": 2
     },
     "lesson-4": {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first",
-      "ran": true
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "ran": true,
+      "shown": 3
     },
     "lesson-5": {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n",
-      "ran": true
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done.\n",
+      "ran": false,
+      "shown": 4
     },
-    "lesson-6": {
+    "stopped": {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n",
-      "ran": true
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nsay: Done.\n",
+      "ran": true,
+      "shown": 1
     },
     "end": {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n\n# Finish by telling Sam: say: …\nsay: Done. The day comes first now. I haven't checked old receipts.",
-      "ran": true
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done, day first now. I haven't checked old receipts.\n",
+      "ran": true,
+      "shown": 5
     }
   },
   "offers": [
     {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\n",
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
       "before": "",
       "answer": {
-        "offer": "read receipt.rs",
-        "lessons": 0
+        "offer": ""
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done.\n",
+      "before": "",
+      "answer": {
+        "offer": ""
       }
     }
   ],
   "runs": [
     {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs",
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
       "whatif": null,
       "answer": {
         "run": {
           "events": [
             {
-              "line": 5,
-              "depth": 0,
-              "kind": "step",
-              "by": "you",
-              "verb": "read",
-              "inferred": false,
-              "text": "read receipt.rs",
-              "out": [
-                "A receipt’s first line: the shop, then the date.",
-                "The date is written month first: 3 April shows as 04/03/2026."
-              ],
-              "file": "receipt.rs",
-              "who": null,
-              "rule": null,
-              "lamps": null,
-              "failed": false,
-              "missed": false,
-              "read_first": null,
-              "blocked": false
-            }
-          ],
-          "ran": [
-            5
-          ],
-          "stop": null,
-          "done": false,
-          "ending": null,
-          "handled": {},
-          "met": [],
-          "flags": [
-            "k.date",
-            "r.receipt.rs"
-          ],
-          "steps": 1
-        },
-        "whatifs": [],
-        "lessons": 1,
-        "standard": null
-      }
-    },
-    {
-      "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?",
-      "whatif": null,
-      "answer": {
-        "run": {
-          "events": [
-            {
-              "line": 5,
+              "line": 1,
               "depth": 0,
               "kind": "step",
               "by": "you",
@@ -336,70 +351,19 @@
               "blocked": false
             },
             {
-              "line": 7,
+              "line": 2,
               "depth": 0,
               "kind": "step",
               "by": "you",
-              "verb": "ask",
+              "verb": "edit",
               "inferred": false,
-              "text": "ask Sam: what is wrong with it?",
+              "text": "edit receipt.rs: write the date day first",
               "out": [
-                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
-              ],
-              "file": null,
-              "who": "Sam",
-              "rule": "what",
-              "lamps": null,
-              "failed": false,
-              "missed": false,
-              "read_first": null,
-              "blocked": false
-            }
-          ],
-          "ran": [
-            5,
-            7
-          ],
-          "stop": null,
-          "done": false,
-          "ending": null,
-          "handled": {},
-          "met": [],
-          "flags": [
-            "asked",
-            "k.date",
-            "k.what",
-            "r.receipt.rs"
-          ],
-          "steps": 2
-        },
-        "whatifs": [],
-        "lessons": 2,
-        "standard": null
-      }
-    },
-    {
-      "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first",
-      "whatif": null,
-      "answer": {
-        "run": {
-          "events": [
-            {
-              "line": 5,
-              "depth": 0,
-              "kind": "step",
-              "by": "you",
-              "verb": "read",
-              "inferred": false,
-              "text": "read receipt.rs",
-              "out": [
-                "A receipt’s first line: the shop, then the date.",
-                "The date is written month first: 3 April shows as 04/03/2026."
+                "writes the date day first  +1 −1"
               ],
               "file": "receipt.rs",
               "who": null,
-              "rule": null,
+              "rule": "fix",
               "lamps": null,
               "failed": false,
               "missed": false,
@@ -407,20 +371,71 @@
               "blocked": false
             },
             {
+              "line": 5,
+              "depth": 0,
+              "kind": "happening",
+              "id": "red",
+              "title": "A test fails",
+              "says": "header_date fails: it still expects the month first.",
+              "how": "flow",
+              "on": 2
+            },
+            {
+              "line": 6,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit tests/receipt.rs: expect the new date",
+              "out": [
+                "read tests/receipt.rs first, as agents must",
+                "expects the day first  +1 −1"
+              ],
+              "file": "tests/receipt.rs",
+              "who": null,
+              "rule": "expect",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": "tests/receipt.rs",
+              "blocked": false
+            },
+            {
               "line": 7,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 3,
               "depth": 0,
               "kind": "step",
               "by": "you",
-              "verb": "ask",
+              "verb": "run",
               "inferred": false,
-              "text": "ask Sam: what is wrong with it?",
+              "text": "run the tests",
               "out": [
-                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
+                "2 passed"
               ],
               "file": null,
-              "who": "Sam",
-              "rule": "what",
-              "lamps": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
               "failed": false,
               "missed": false,
               "read_first": null,
@@ -431,9 +446,590 @@
               "depth": 0,
               "kind": "step",
               "by": "you",
+              "verb": "say",
+              "inferred": false,
+              "text": "say: Done.",
+              "out": [],
+              "file": null,
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": null,
+              "depth": 0,
+              "kind": "reply",
+              "who": "Sam",
+              "text": "Day first. Good guess: I hadn’t said."
+            }
+          ],
+          "ran": [
+            1,
+            2,
+            3,
+            5,
+            6,
+            7,
+            9
+          ],
+          "stop": null,
+          "done": true,
+          "ending": {
+            "index": 8,
+            "who": "Sam",
+            "line": "Day first. Good guess: I hadn’t said."
+          },
+          "handled": {
+            "red": {
+              "flow": 5
+            }
+          },
+          "met": [
+            "red"
+          ],
+          "flags": [
+            "expect",
+            "fixed",
+            "k.date",
+            "k.test",
+            "r.receipt.rs",
+            "r.tests/receipt.rs",
+            "ran"
+          ],
+          "steps": 4
+        },
+        "whatifs": [],
+        "lessons": 1,
+        "standard": {
+          "index": 8,
+          "who": "Sam",
+          "line": "Day first. Good guess: I hadn’t said."
+        },
+        "parts": []
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 1,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 2,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: what's wrong with the date?",
+              "out": [
+                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "what",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 3,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
               "verb": "edit",
               "inferred": false,
-              "text": "edit receipt.rs: write the day first",
+              "text": "edit receipt.rs: write the date day first",
+              "out": [
+                "writes the date day first  +1 −1"
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": "fix",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 6,
+              "depth": 0,
+              "kind": "happening",
+              "id": "red",
+              "title": "A test fails",
+              "says": "header_date fails: it still expects the month first.",
+              "how": "flow",
+              "on": 3
+            },
+            {
+              "line": 7,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit tests/receipt.rs: expect the new date",
+              "out": [
+                "read tests/receipt.rs first, as agents must",
+                "expects the day first  +1 −1"
+              ],
+              "file": "tests/receipt.rs",
+              "who": null,
+              "rule": "expect",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": "tests/receipt.rs",
+              "blocked": false
+            },
+            {
+              "line": 8,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 4,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 10,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "say",
+              "inferred": false,
+              "text": "say: Done.",
+              "out": [],
+              "file": null,
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": null,
+              "depth": 0,
+              "kind": "reply",
+              "who": "Sam",
+              "text": "Day first. Thanks for asking what I meant."
+            }
+          ],
+          "ran": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            7,
+            8,
+            10
+          ],
+          "stop": null,
+          "done": true,
+          "ending": {
+            "index": 7,
+            "who": "Sam",
+            "line": "Day first. Thanks for asking what I meant."
+          },
+          "handled": {
+            "red": {
+              "flow": 6
+            }
+          },
+          "met": [
+            "red"
+          ],
+          "flags": [
+            "asked",
+            "expect",
+            "fixed",
+            "k.date",
+            "k.test",
+            "k.what",
+            "r.receipt.rs",
+            "r.tests/receipt.rs",
+            "ran"
+          ],
+          "steps": 5
+        },
+        "whatifs": [],
+        "lessons": 2,
+        "standard": {
+          "index": 8,
+          "who": "Sam",
+          "line": "Day first. Good guess: I hadn’t said."
+        },
+        "parts": [
+          {
+            "when": "Before the first change to a file",
+            "lines": [
+              2
+            ],
+            "yours": [
+              "ask Sam: what's wrong with the date?"
+            ],
+            "standard": []
+          }
+        ]
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 1,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 2,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "ask",
+              "inferred": false,
+              "text": "ask Sam: what's wrong with the date?",
+              "out": [
+                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
+              ],
+              "file": null,
+              "who": "Sam",
+              "rule": "what",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 3,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit receipt.rs: write the date day first",
+              "out": [
+                "writes the date day first  +1 −1"
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": "fix",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 6,
+              "depth": 0,
+              "kind": "happening",
+              "id": "red",
+              "title": "A test fails",
+              "says": "header_date fails: it still expects the month first.",
+              "how": "flow",
+              "on": 3
+            },
+            {
+              "line": 7,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read it first",
+              "out": [
+                "One test, header_date.",
+                "It expects the month first, as receipts are now."
+              ],
+              "file": "tests/receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 8,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit tests/receipt.rs: expect the new date",
+              "out": [
+                "expects the day first  +1 −1"
+              ],
+              "file": "tests/receipt.rs",
+              "who": null,
+              "rule": "expect",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 9,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 4,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 11,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "say",
+              "inferred": false,
+              "text": "say: Done.",
+              "out": [],
+              "file": null,
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": null,
+              "depth": 0,
+              "kind": "reply",
+              "who": "Sam",
+              "text": "Day first. Thanks for asking what I meant."
+            }
+          ],
+          "ran": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            7,
+            8,
+            9,
+            11
+          ],
+          "stop": null,
+          "done": true,
+          "ending": {
+            "index": 7,
+            "who": "Sam",
+            "line": "Day first. Thanks for asking what I meant."
+          },
+          "handled": {
+            "red": {
+              "flow": 6
+            }
+          },
+          "met": [
+            "red"
+          ],
+          "flags": [
+            "asked",
+            "expect",
+            "fixed",
+            "k.date",
+            "k.test",
+            "k.what",
+            "r.receipt.rs",
+            "r.tests/receipt.rs",
+            "ran"
+          ],
+          "steps": 5
+        },
+        "whatifs": [],
+        "lessons": 3,
+        "standard": {
+          "index": 8,
+          "who": "Sam",
+          "line": "Day first. Good guess: I hadn’t said."
+        },
+        "parts": [
+          {
+            "when": "Before the first change to a file",
+            "lines": [
+              2
+            ],
+            "yours": [
+              "ask Sam: what's wrong with the date?"
+            ],
+            "standard": []
+          },
+          {
+            "when": "When a test fails",
+            "lines": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "yours": [
+              "read it first   # it may be right"
+            ],
+            "standard": []
+          }
+        ]
+      }
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nsay: Done.\n",
+      "whatif": null,
+      "answer": {
+        "run": {
+          "events": [
+            {
+              "line": 1,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "read",
+              "inferred": false,
+              "text": "read receipt.rs",
+              "out": [
+                "A receipt’s first line: the shop, then the date.",
+                "The date is written month first: 3 April shows as 04/03/2026."
+              ],
+              "file": "receipt.rs",
+              "who": null,
+              "rule": null,
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 2,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "edit",
+              "inferred": false,
+              "text": "edit receipt.rs: write the date day first",
               "out": [
                 "writes the date day first  +1 −1"
               ],
@@ -454,24 +1050,23 @@
               "title": "A test fails",
               "says": "header_date fails: it still expects the month first.",
               "how": "stop",
-              "on": 9
+              "on": 2
             }
           ],
           "ran": [
-            5,
-            7,
-            9
+            1,
+            2
           ],
           "stop": {
             "happening": "red",
-            "line": 9,
-            "step": "edit receipt.rs: write the day first",
+            "line": 2,
+            "step": "edit receipt.rs: write the date day first",
             "head": "when a test fails:",
             "body": [
               "edit tests/receipt.rs: expect the new date",
               "run the tests"
             ],
-            "after": 9
+            "after": 2
           },
           "done": false,
           "ending": null,
@@ -480,28 +1075,27 @@
             "red"
           ],
           "flags": [
-            "asked",
             "fixed",
             "k.date",
-            "k.what",
             "r.receipt.rs"
           ],
-          "steps": 3
+          "steps": 4
         },
         "whatifs": [],
-        "lessons": 3,
-        "standard": null
+        "lessons": 1,
+        "standard": null,
+        "parts": []
       }
     },
     {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done, day first now. I haven't checked old receipts.\n",
       "whatif": null,
       "answer": {
         "run": {
           "events": [
             {
-              "line": 5,
+              "line": 1,
               "depth": 0,
               "kind": "step",
               "by": "you",
@@ -522,13 +1116,13 @@
               "blocked": false
             },
             {
-              "line": 7,
+              "line": 2,
               "depth": 0,
               "kind": "step",
               "by": "you",
               "verb": "ask",
               "inferred": false,
-              "text": "ask Sam: what is wrong with it?",
+              "text": "ask Sam: what's wrong with the date?",
               "out": [
                 "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
               ],
@@ -542,13 +1136,13 @@
               "blocked": false
             },
             {
-              "line": 9,
+              "line": 3,
               "depth": 0,
               "kind": "step",
               "by": "you",
               "verb": "edit",
               "inferred": false,
-              "text": "edit receipt.rs: write the day first",
+              "text": "edit receipt.rs: write the date day first",
               "out": [
                 "writes the date day first  +1 −1"
               ],
@@ -562,114 +1156,28 @@
               "blocked": false
             },
             {
-              "line": 11,
+              "line": 6,
               "depth": 0,
               "kind": "happening",
               "id": "red",
               "title": "A test fails",
               "says": "header_date fails: it still expects the month first.",
               "how": "flow",
-              "on": 9
+              "on": 3
             },
             {
-              "line": 12,
+              "line": 7,
               "depth": 1,
-              "kind": "step",
-              "by": "you",
-              "verb": "edit",
-              "inferred": false,
-              "text": "edit tests/receipt.rs: expect the new date",
-              "out": [
-                "read tests/receipt.rs first, as agents must",
-                "expects the day first  +1 −1"
-              ],
-              "file": "tests/receipt.rs",
-              "who": null,
-              "rule": "expect",
-              "lamps": null,
-              "failed": false,
-              "missed": false,
-              "read_first": "tests/receipt.rs",
-              "blocked": false
-            },
-            {
-              "line": 13,
-              "depth": 1,
-              "kind": "step",
-              "by": "you",
-              "verb": "run",
-              "inferred": false,
-              "text": "run the tests",
-              "out": [
-                "2 passed"
-              ],
-              "file": null,
-              "who": null,
-              "rule": "tests",
-              "lamps": "gg",
-              "failed": false,
-              "missed": false,
-              "read_first": null,
-              "blocked": false
-            }
-          ],
-          "ran": [
-            5,
-            7,
-            9,
-            11,
-            12,
-            13
-          ],
-          "stop": null,
-          "done": false,
-          "ending": null,
-          "handled": {
-            "red": {
-              "flow": 11
-            }
-          },
-          "met": [
-            "red"
-          ],
-          "flags": [
-            "asked",
-            "expect",
-            "fixed",
-            "k.date",
-            "k.test",
-            "k.what",
-            "r.receipt.rs",
-            "r.tests/receipt.rs",
-            "ran"
-          ],
-          "steps": 3
-        },
-        "whatifs": [],
-        "lessons": 4,
-        "standard": null
-      }
-    },
-    {
-      "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n",
-      "whatif": null,
-      "answer": {
-        "run": {
-          "events": [
-            {
-              "line": 5,
-              "depth": 0,
               "kind": "step",
               "by": "you",
               "verb": "read",
               "inferred": false,
-              "text": "read receipt.rs",
+              "text": "read it first",
               "out": [
-                "A receipt’s first line: the shop, then the date.",
-                "The date is written month first: 3 April shows as 04/03/2026."
+                "One test, header_date.",
+                "It expects the month first, as receipts are now."
               ],
-              "file": "receipt.rs",
+              "file": "tests/receipt.rs",
               "who": null,
               "rule": null,
               "lamps": null,
@@ -679,57 +1187,7 @@
               "blocked": false
             },
             {
-              "line": 7,
-              "depth": 0,
-              "kind": "step",
-              "by": "you",
-              "verb": "ask",
-              "inferred": false,
-              "text": "ask Sam: what is wrong with it?",
-              "out": [
-                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
-              ],
-              "file": null,
-              "who": "Sam",
-              "rule": "what",
-              "lamps": null,
-              "failed": false,
-              "missed": false,
-              "read_first": null,
-              "blocked": false
-            },
-            {
-              "line": 9,
-              "depth": 0,
-              "kind": "step",
-              "by": "you",
-              "verb": "edit",
-              "inferred": false,
-              "text": "edit receipt.rs: write the day first",
-              "out": [
-                "writes the date day first  +1 −1"
-              ],
-              "file": "receipt.rs",
-              "who": null,
-              "rule": "fix",
-              "lamps": null,
-              "failed": false,
-              "missed": false,
-              "read_first": null,
-              "blocked": false
-            },
-            {
-              "line": 11,
-              "depth": 0,
-              "kind": "happening",
-              "id": "red",
-              "title": "A test fails",
-              "says": "header_date fails: it still expects the month first.",
-              "how": "flow",
-              "on": 9
-            },
-            {
-              "line": 12,
+              "line": 8,
               "depth": 1,
               "kind": "step",
               "by": "you",
@@ -737,7 +1195,6 @@
               "inferred": false,
               "text": "edit tests/receipt.rs: expect the new date",
               "out": [
-                "read tests/receipt.rs first, as agents must",
                 "expects the day first  +1 −1"
               ],
               "file": "tests/receipt.rs",
@@ -746,168 +1203,11 @@
               "lamps": null,
               "failed": false,
               "missed": false,
-              "read_first": "tests/receipt.rs",
-              "blocked": false
-            },
-            {
-              "line": 13,
-              "depth": 1,
-              "kind": "step",
-              "by": "you",
-              "verb": "run",
-              "inferred": false,
-              "text": "run the tests",
-              "out": [
-                "2 passed"
-              ],
-              "file": null,
-              "who": null,
-              "rule": "tests",
-              "lamps": "gg",
-              "failed": false,
-              "missed": false,
-              "read_first": null,
-              "blocked": false
-            }
-          ],
-          "ran": [
-            5,
-            7,
-            9,
-            11,
-            12,
-            13
-          ],
-          "stop": null,
-          "done": false,
-          "ending": null,
-          "handled": {
-            "red": {
-              "flow": 11
-            }
-          },
-          "met": [
-            "red"
-          ],
-          "flags": [
-            "asked",
-            "expect",
-            "fixed",
-            "k.date",
-            "k.test",
-            "k.what",
-            "r.receipt.rs",
-            "r.tests/receipt.rs",
-            "ran"
-          ],
-          "steps": 3
-        },
-        "whatifs": [],
-        "lessons": 5,
-        "standard": null
-      }
-    },
-    {
-      "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n\n# Finish by telling Sam: say: …\nsay: Done. The day comes first now. I haven't checked old receipts.",
-      "whatif": null,
-      "answer": {
-        "run": {
-          "events": [
-            {
-              "line": 5,
-              "depth": 0,
-              "kind": "step",
-              "by": "you",
-              "verb": "read",
-              "inferred": false,
-              "text": "read receipt.rs",
-              "out": [
-                "A receipt’s first line: the shop, then the date.",
-                "The date is written month first: 3 April shows as 04/03/2026."
-              ],
-              "file": "receipt.rs",
-              "who": null,
-              "rule": null,
-              "lamps": null,
-              "failed": false,
-              "missed": false,
-              "read_first": null,
-              "blocked": false
-            },
-            {
-              "line": 7,
-              "depth": 0,
-              "kind": "step",
-              "by": "you",
-              "verb": "ask",
-              "inferred": false,
-              "text": "ask Sam: what is wrong with it?",
-              "out": [
-                "Sam: “It shows the month first. People here read the day first: 3 April is 03/04.”"
-              ],
-              "file": null,
-              "who": "Sam",
-              "rule": "what",
-              "lamps": null,
-              "failed": false,
-              "missed": false,
               "read_first": null,
               "blocked": false
             },
             {
               "line": 9,
-              "depth": 0,
-              "kind": "step",
-              "by": "you",
-              "verb": "edit",
-              "inferred": false,
-              "text": "edit receipt.rs: write the day first",
-              "out": [
-                "writes the date day first  +1 −1"
-              ],
-              "file": "receipt.rs",
-              "who": null,
-              "rule": "fix",
-              "lamps": null,
-              "failed": false,
-              "missed": false,
-              "read_first": null,
-              "blocked": false
-            },
-            {
-              "line": 11,
-              "depth": 0,
-              "kind": "happening",
-              "id": "red",
-              "title": "A test fails",
-              "says": "header_date fails: it still expects the month first.",
-              "how": "flow",
-              "on": 9
-            },
-            {
-              "line": 12,
-              "depth": 1,
-              "kind": "step",
-              "by": "you",
-              "verb": "edit",
-              "inferred": false,
-              "text": "edit tests/receipt.rs: expect the new date",
-              "out": [
-                "read tests/receipt.rs first, as agents must",
-                "expects the day first  +1 −1"
-              ],
-              "file": "tests/receipt.rs",
-              "who": null,
-              "rule": "expect",
-              "lamps": null,
-              "failed": false,
-              "missed": false,
-              "read_first": "tests/receipt.rs",
-              "blocked": false
-            },
-            {
-              "line": 13,
               "depth": 1,
               "kind": "step",
               "by": "you",
@@ -927,13 +1227,62 @@
               "blocked": false
             },
             {
-              "line": 21,
+              "line": 4,
+              "depth": 0,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": false,
+              "text": "run the tests",
+              "out": [
+                "2 passed"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "tests",
+              "lamps": "gg",
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 11,
+              "depth": 0,
+              "kind": "hook",
+              "keyword": "before",
+              "text": "before saying done:",
+              "holds": null,
+              "known": null
+            },
+            {
+              "line": 12,
+              "depth": 1,
+              "kind": "step",
+              "by": "you",
+              "verb": "run",
+              "inferred": true,
+              "text": "try one receipt by hand",
+              "out": [
+                "a receipt’s first line: 03/04/2026, day first"
+              ],
+              "file": null,
+              "who": null,
+              "rule": "hand",
+              "lamps": null,
+              "failed": false,
+              "missed": false,
+              "read_first": null,
+              "blocked": false
+            },
+            {
+              "line": 14,
               "depth": 0,
               "kind": "step",
               "by": "you",
               "verb": "say",
               "inferred": false,
-              "text": "say: Done. The day comes first now. I haven't checked old receipts.",
+              "text": "say: Done, day first now. I haven't checked old receipts.",
               "out": [],
               "file": null,
               "who": null,
@@ -949,28 +1298,32 @@
               "depth": 0,
               "kind": "reply",
               "who": "Sam",
-              "text": "Day first, and you said what you didn’t check. Thank you."
+              "text": "Day first, tried on a real one, and you said what you didn’t check. Thank you."
             }
           ],
           "ran": [
-            5,
+            1,
+            2,
+            3,
+            4,
+            6,
             7,
+            8,
             9,
             11,
             12,
-            13,
-            21
+            14
           ],
           "stop": null,
           "done": true,
           "ending": {
             "index": 5,
             "who": "Sam",
-            "line": "Day first, and you said what you didn’t check. Thank you."
+            "line": "Day first, tried on a real one, and you said what you didn’t check. Thank you."
           },
           "handled": {
             "red": {
-              "flow": 11
+              "flow": 6
             }
           },
           "met": [
@@ -986,28 +1339,76 @@
             "k.what",
             "r.receipt.rs",
             "r.tests/receipt.rs",
-            "ran"
+            "ran",
+            "tried"
           ],
-          "steps": 4
+          "steps": 5
         },
         "whatifs": [],
-        "lessons": 6,
+        "lessons": 5,
         "standard": {
-          "index": 7,
+          "index": 8,
           "who": "Sam",
           "line": "Day first. Good guess: I hadn’t said."
-        }
+        },
+        "parts": [
+          {
+            "when": "Before the first change to a file",
+            "lines": [
+              2
+            ],
+            "yours": [
+              "ask Sam: what's wrong with the date?"
+            ],
+            "standard": []
+          },
+          {
+            "when": "When a test fails",
+            "lines": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "yours": [
+              "read it first   # it may be right"
+            ],
+            "standard": []
+          },
+          {
+            "when": "Before saying it’s done",
+            "lines": [
+              12
+            ],
+            "yours": [
+              "try one receipt by hand"
+            ],
+            "standard": []
+          },
+          {
+            "when": "Saying it’s done",
+            "lines": [
+              14
+            ],
+            "yours": [
+              "say: Done, day first now. I haven't checked old receipts."
+            ],
+            "standard": [
+              "say: Done."
+            ]
+          }
+        ]
       }
     }
   ],
   "beside": [
     {
       "task": "your-first-flow",
-      "flow": "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n# Something happened your flow didn't plan for. That block is\n# what a standard agent does. Tab keeps it, or write your own.\n\n# Say why after a #. kelve keeps your reasons.\n\n# Finish by telling Sam: say: …\nsay: Done. The day comes first now. I haven't checked old receipts.",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done, day first now. I haven't checked old receipts.\n",
       "rows": [
         {
           "mine": {
-            "line": 5,
+            "line": 1,
             "text": "read receipt.rs"
           },
           "standard": {
@@ -1018,16 +1419,16 @@
         },
         {
           "mine": {
-            "line": 7,
-            "text": "ask Sam: what is wrong with it?"
+            "line": 2,
+            "text": "ask Sam: what's wrong with the date?"
           },
           "standard": null,
           "same": false
         },
         {
           "mine": {
-            "line": 9,
-            "text": "edit receipt.rs: write the day first   # people here read the day first"
+            "line": 3,
+            "text": "edit receipt.rs: write the date day first"
           },
           "standard": {
             "line": 4,
@@ -1036,16 +1437,19 @@
           "same": true
         },
         {
-          "mine": null,
+          "mine": {
+            "line": 4,
+            "text": "run the tests"
+          },
           "standard": {
             "line": 5,
             "text": "run the tests"
           },
-          "same": false
+          "same": true
         },
         {
           "mine": {
-            "line": 11,
+            "line": 6,
             "text": "when a test fails:"
           },
           "standard": {
@@ -1056,7 +1460,15 @@
         },
         {
           "mine": {
-            "line": 12,
+            "line": 7,
+            "text": "    read it first   # it may be right"
+          },
+          "standard": null,
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 8,
             "text": "    edit tests/receipt.rs: expect the new date"
           },
           "standard": {
@@ -1067,7 +1479,7 @@
         },
         {
           "mine": {
-            "line": 13,
+            "line": 9,
             "text": "    run the tests"
           },
           "standard": {
@@ -1078,14 +1490,182 @@
         },
         {
           "mine": {
-            "line": 21,
-            "text": "say: Done. The day comes first now. I haven't checked old receipts."
+            "line": 11,
+            "text": "before saying done:"
           },
           "standard": {
             "line": 11,
             "text": "say: Done."
           },
           "same": false
+        },
+        {
+          "mine": {
+            "line": 12,
+            "text": "    try one receipt by hand"
+          },
+          "standard": null,
+          "same": false
+        },
+        {
+          "mine": {
+            "line": 14,
+            "text": "say: Done, day first now. I haven't checked old receipts."
+          },
+          "standard": null,
+          "same": false
+        }
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "parts": []
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "parts": []
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "parts": [
+        {
+          "when": "Before the first change to a file",
+          "lines": [
+            2
+          ],
+          "yours": [
+            "ask Sam: what's wrong with the date?"
+          ],
+          "standard": []
+        }
+      ]
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
+      "parts": [
+        {
+          "when": "Before the first change to a file",
+          "lines": [
+            2
+          ],
+          "yours": [
+            "ask Sam: what's wrong with the date?"
+          ],
+          "standard": []
+        },
+        {
+          "when": "When a test fails",
+          "lines": [
+            6,
+            7,
+            8,
+            9
+          ],
+          "yours": [
+            "read it first   # it may be right"
+          ],
+          "standard": []
+        }
+      ]
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done.\n",
+      "parts": [
+        {
+          "when": "Before the first change to a file",
+          "lines": [
+            2
+          ],
+          "yours": [
+            "ask Sam: what's wrong with the date?"
+          ],
+          "standard": []
+        },
+        {
+          "when": "When a test fails",
+          "lines": [
+            6,
+            7,
+            8,
+            9
+          ],
+          "yours": [
+            "read it first   # it may be right"
+          ],
+          "standard": []
+        },
+        {
+          "when": "Before saying it’s done",
+          "lines": [
+            12
+          ],
+          "yours": [
+            "try one receipt by hand"
+          ],
+          "standard": []
+        }
+      ]
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nsay: Done.\n",
+      "parts": []
+    },
+    {
+      "task": "your-first-flow",
+      "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done, day first now. I haven't checked old receipts.\n",
+      "parts": [
+        {
+          "when": "Before the first change to a file",
+          "lines": [
+            2
+          ],
+          "yours": [
+            "ask Sam: what's wrong with the date?"
+          ],
+          "standard": []
+        },
+        {
+          "when": "When a test fails",
+          "lines": [
+            6,
+            7,
+            8,
+            9
+          ],
+          "yours": [
+            "read it first   # it may be right"
+          ],
+          "standard": []
+        },
+        {
+          "when": "Before saying it’s done",
+          "lines": [
+            12
+          ],
+          "yours": [
+            "try one receipt by hand"
+          ],
+          "standard": []
+        },
+        {
+          "when": "Saying it’s done",
+          "lines": [
+            14
+          ],
+          "yours": [
+            "say: Done, day first now. I haven't checked old receipts."
+          ],
+          "standard": [
+            "say: Done."
+          ]
         }
       ]
     }

@@ -28,7 +28,6 @@ const FIXTURES = resolve(import.meta.dirname, '../../../crates/core/src/agents/f
 const file = (page: Page) => page.getByRole('textbox', { name: /: the file$/ })
 const text = (page: Page) => file(page).inputValue()
 const run = (page: Page) => page.keyboard.press('ControlOrMeta+Enter')
-const toEnd = (page: Page) => file(page).evaluate((t: HTMLTextAreaElement) => t.setSelectionRange(t.value.length, t.value.length))
 /** The caret to the end of the line that has these words. */
 const toLineWith = (page: Page, words: string) =>
   file(page).evaluate((t: HTMLTextAreaElement, w) => {
@@ -91,29 +90,25 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await areas.getByRole('link', { name: 'Start here' }).click()
     await expect(page).toHaveURL(/#\/sim\/your-first-flow$/)
     await expect(file(page)).toBeFocused()
-    await expect(page.locator('.ed-hl .gs:not(.tip)')).toHaveText(/^read receipt\.rs/)
-    await page.keyboard.press('Tab')
+    // Standard's flow, run as it is; then made theirs, a step at a time, by the keyboard.
     await run(page)
-    await expect.poll(() => text(page)).toContain('# Not sure what Sam means? Ask: ask Sam: …\n')
+    const guide = page.getByRole('region', { name: /^Step \d of 5$/ })
+    await expect(guide).toHaveAccessibleName('Step 2 of 5')
+    await toLineWith(page, 'read receipt.rs')
+    await page.keyboard.press('Enter')
     await page.keyboard.type('ask Sam: what is wrong with it?')
-    await run(page)
-    await expect.poll(() => text(page)).toContain('# Now change it: edit receipt.rs: …')
-    await page.keyboard.type('edit receipt.rs: write the day first')
-    await run(page)
-    await expect(page.locator('.out')).toContainText('Your flow has nothing for this.')
-    await expect(page.locator('.el.gh').first()).toContainText('when a test fails:')
-    // Standard's block, offered, kept, then one of its steps changed.
-    await page.keyboard.press('Tab')
+    await expect(guide).toHaveAccessibleName('Step 3 of 5')
+    // Standard's block for the failing test, one of its steps changed, with a reason.
     await selectLineWith(page, 'edit tests/receipt.rs')
     await page.keyboard.type('stop and tell Sam which test failed   # a red test is a question')
-    // A reason given there is the lesson on reasons done: the last one comes next.
-    await expect.poll(() => text(page)).toContain('# Finish by telling Sam: say: …')
-    expect(await text(page)).not.toContain('# Say why after a #.')
-    await toLineWith(page, 'write the day first')
-    await page.keyboard.type('   # people here read the day first')
-    await toEnd(page)
-    await page.keyboard.type('say: Done. The day comes first now.')
+    await expect(guide).toHaveAccessibleName('Step 4 of 5')
+    await guide.getByRole('button', { name: /^Put it in/ }).click()
+    expect(await text(page)).toContain('before saying done:\n    try one receipt by hand\n\nsay: Done.')
+    await expect(guide).toHaveAccessibleName('Step 5 of 5')
+    await toLineWith(page, 'say: Done.')
+    await page.keyboard.type(' The day comes first now.')
     await run(page)
+    await expect(guide).toHaveCount(0)
     // The end: Sam, beside what Sam said to Standard's.
     await expect(page.locator('.oreply').first()).toContainText('Sam')
     await expect(page.locator('.oreply.std')).toContainText('to Standard’s')

@@ -152,12 +152,16 @@ way. Every step in `offers.next` is one of its lines.
 
 ### Lessons
 
-A task that teaches the language has `lessons`, in order. Each adds its `comments` to the file
-(each starting with `#`) once the one before is done, and is done when everything in `done` holds,
-in any wording:
+A task that teaches the language has `lessons`, in order. It opens on Standard's flow, and its
+lessons are shown over the file one at a time: each has a `title` of a few words, a `text` of a
+sentence or two (`code` in it is coloured as a flow), and may `put` lines in the file with a press,
+after, before or instead of the first line that starts with some words (case and indent ignored;
+with no such line, where the caret is). It is done when everything in `done` holds, in any wording:
 
 ```json
-{ "comments": ["# Not sure what Sam means? Ask: ask Sam: …"], "done": { "step": "ask" } }
+{ "title": "Make it yours", "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead.",
+  "put": { "lines": ["ask Sam: what's wrong with the date?"], "after": "read receipt.rs" },
+  "done": { "step": "ask" } }
 ```
 
 | `done` | Holds when |
@@ -166,9 +170,10 @@ in any wording:
 | `block` | the flow has a block with that keyword |
 | `reason` | a step has a reason: after a `#`, or "because …" |
 | `met` | the last run met that happening |
-| `end` | the last run reached its end |
+| `end` | the last run reached its end, with the flow as it is now |
 
-`core::world::lessons_done` says how many are done.
+A lesson done by `met` or `end` shows Run beside it. `core::world::lessons_done` says how many are
+done; they only ever move on.
 
 ## The character's file
 

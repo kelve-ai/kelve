@@ -7,7 +7,10 @@ agent's, kelve learns how you work, and your real agent starts working that way.
 This page is the whole language, how a run works, how kelve learns from it, and why it's built
 like this.
 
-The sandbox's first task, "Your first flow", teaches it a step at a time, in the file itself.
+The sandbox's first task, "Your first flow", teaches it a step at a time: it opens on Standard's
+flow for a small fix, runs it, and makes it yours in five steps shown over the file, each with the
+lines it means to put in with a press. As you go, kelve marks every line where yours parts from
+Standard's, which is what it learns from.
 
 ## A first look
 
@@ -144,6 +147,10 @@ tests hang, a file changes under you) and whether your flow handles each, leaves
 standard way, or never meets it. Run any of them on its own.
 
 ## Beside Standard's
+
+As you write, a bar in the gutter marks each line where your flow parts from Standard's: what kelve
+would learn from, once a run reaches its end. A run that ends lists them under "What kelve learns",
+each with what Standard's does there instead.
 
 Every task has a standard agent's flow: what an agent that is the same for everyone would do.
 "Beside Standard's" shows the two side by side, lined up, with what you did alike kept quiet and

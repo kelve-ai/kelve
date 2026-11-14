@@ -65,6 +65,7 @@ pub fn router() -> Router<Shared> {
         .route("/tasks/{id}/offer", post(tasks::offer))
         .route("/tasks/{id}/run", post(tasks::run))
         .route("/tasks/{id}/beside", post(tasks::beside))
+        .route("/tasks/{id}/parts", post(tasks::parts))
         .route("/tasks/{id}/alone", post(tasks::alone))
         // An address under /api that isn't one of these is an error, never
         // the web app's page.

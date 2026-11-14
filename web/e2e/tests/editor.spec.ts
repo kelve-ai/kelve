@@ -3,13 +3,13 @@
 // tab and indentation, return, backspace, the caret, undo and redo, paste,
 // the comment key, a block offered when a run stops (kept, written over,
 // taken out), and the coloured layer wrapping as the textarea does. The
-// prototype's own typing checks, kept. The file opens with every lesson's
-// comments already in it, so none comes in while it's typed.
+// prototype's own typing checks, kept. The file opens with its name and
+// what Sam asked, written from nothing rather than from Standard's flow.
 
 import { expect, type Page, test } from '@playwright/test'
 import { signIn } from '../world'
 
-/** The file's head: its name, what Sam asked, and every lesson's comments; and how many lines it is. */
+/** The file's head: its name and what Sam asked; and how many lines it is. */
 let HEAD = ''
 let HEAD_LINES = 0
 
@@ -30,9 +30,8 @@ async function fresh(page: Page, o: { width?: number } = {}) {
     }).observe(document, { childList: true, subtree: true })
   })
   await signIn(page)
-  const t = await page.evaluate(() => fetch('/api/tasks/your-first-flow').then((r) => r.json()) as Promise<{ start: string; lessons: string[][] }>)
-  const [title, asked] = t.start.split('\n')
-  HEAD = `${[title, asked, '', ...t.lessons.flat()].join('\n')}\n\n`
+  const t = await page.evaluate(() => fetch('/api/tasks/your-first-flow').then((r) => r.json()) as Promise<{ title: string; who: string; ask: string }>)
+  HEAD = `# ${t.title}\n# ${t.who}: "${t.ask}"\n\n`
   HEAD_LINES = HEAD.split('\n').length - 1
   await call(page, 'PUT', '/api/tasks/your-first-flow/flow', { flow: HEAD })
   await page.goto('/#/sim/your-first-flow')

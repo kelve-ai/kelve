@@ -75,11 +75,9 @@ impl Browser {
 
 const TASK: &str = "your-first-flow";
 
-/// The tutorial's file as it opens, from its page.
-async fn start(b: &Browser) -> String {
-    let t = b.ok("GET", &format!("/api/tasks/{TASK}"), None).await;
-    t["start"].as_str().unwrap().to_string()
-}
+/// The two comments a task's file starts with: what flows here are
+/// written under. The tutorial itself opens on Standard's flow.
+const HEAD: &str = "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n";
 
 /// A flow that meets the red test with a block of its own, and ends.
 fn kept(start: &str) -> String {
@@ -98,6 +96,7 @@ async fn only_the_person_signed_in_reads_the_sandbox() {
         ("POST", "/api/tasks/your-first-flow/offer"),
         ("POST", "/api/tasks/your-first-flow/run"),
         ("POST", "/api/tasks/your-first-flow/beside"),
+        ("POST", "/api/tasks/your-first-flow/parts"),
         ("PUT", "/api/tasks/your-first-flow/flow"),
         ("POST", "/api/tasks/your-first-flow/alone"),
     ] {
@@ -115,12 +114,14 @@ async fn the_areas_and_a_tasks_page() {
     assert_eq!(areas.as_array().unwrap().len(), 1);
     let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
     assert_eq!(t["title"], "Your first flow");
+    // It opens on Standard's flow, to run and then make theirs.
     assert!(
         t["start"]
             .as_str()
             .unwrap()
-            .starts_with("# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n")
+            .starts_with("read receipt.rs\n")
     );
+    assert_eq!(t["lessons"].as_array().unwrap().len(), 5);
     assert_eq!(t["area"]["title"], "Start here");
     assert_eq!(t["keys"], false);
     assert!(
@@ -146,15 +147,15 @@ async fn offers_wait_on_the_caret() {
         let before = flow.rsplit('\n').next().unwrap().to_string();
         json!({ "flow": flow, "line": line, "before": before })
     };
-    let start = start(&b).await;
+    let start = HEAD;
     let said = b
         .ok(
             "POST",
             "/api/tasks/your-first-flow/offer",
-            Some(offer(&start)),
+            Some(offer(start)),
         )
         .await;
-    assert_eq!(said, json!({ "offer": "read receipt.rs", "lessons": 0 }));
+    assert_eq!(said, json!({ "offer": "read receipt.rs" }));
     let said = b
         .ok(
             "POST",
@@ -168,7 +169,7 @@ async fn offers_wait_on_the_caret() {
 #[tokio::test]
 async fn the_first_flow_stops_is_answered_and_ends_beside_standards() {
     let b = Browser::signed_in().await;
-    let start = start(&b).await;
+    let start = HEAD;
     // It stops on the red test, offering Standard's block.
     let first = format!("{start}read receipt.rs\nedit receipt.rs: day first\nsay: Done.");
     let r = b.run(TASK, &first, &[], None).await;
@@ -179,7 +180,7 @@ async fn the_first_flow_stops_is_answered_and_ends_beside_standards() {
     assert_eq!(r["standard"], Value::Null);
     // Kept: it's handled by the flow, and the run goes on to its end, with
     // what Sam said, and what Sam said to Standard's.
-    let kept = kept(&start);
+    let kept = kept(start);
     let r = b.run(TASK, &kept, &[], None).await;
     assert_eq!(r["run"]["stop"], Value::Null);
     assert_eq!(r["run"]["done"], true);
@@ -207,39 +208,56 @@ async fn the_tutorial_moves_on_a_lesson_at_a_time() {
     let b = Browser::signed_in().await;
     let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
     let start = t["start"].as_str().unwrap().to_string();
-    // The file alone moves the first two on.
-    let two = format!("{start}read receipt.rs\nask Sam: what's wrong?");
+    assert!(start.starts_with("read receipt.rs\n") && start.ends_with("say: Done.\n"));
+    // It opens on Standard's flow: run, it meets the failing test, and the
+    // first lesson is done. Nothing in it parts from Standard's.
+    let r = b.run("your-first-flow", &start, &[], None).await;
+    assert_eq!(r["lessons"], 1);
+    assert_eq!(r["parts"], json!([]));
+    // An ask of their own, and a reason in the block, with what that run
+    // showed: the next two, and kelve would learn from both.
+    let three = start
+        .replacen(
+            "read receipt.rs\n",
+            "read receipt.rs\nask Sam: what's wrong?\n",
+            1,
+        )
+        .replacen(
+            "when a test fails:\n",
+            "when a test fails:\n    read it first   # it may be right\n",
+            1,
+        );
     let said = b
         .ok(
             "POST",
-            "/api/tasks/your-first-flow/offer",
-            Some(json!({ "flow": two, "line": 1, "before": "" })),
+            "/api/tasks/your-first-flow/parts",
+            Some(json!({ "flow": three, "met": ["red"], "ended": false })),
         )
         .await;
-    assert_eq!(said["lessons"], 2);
-    // An edit that meets the failing test, in a run, moves the third.
-    let three = format!("{two}\nedit receipt.rs: day first");
-    let r = b.run("your-first-flow", &three, &[], None).await;
-    assert_eq!(r["run"]["stop"]["happening"], "red");
-    assert_eq!(r["lessons"], 3);
-    // Its block kept, with what that run showed: the fourth.
-    let four = format!(
-        "{three}\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests"
+    assert_eq!(said["lessons"], 3);
+    let when: Vec<&str> = said["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["when"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        when,
+        ["Before the first change to a file", "When a test fails"]
     );
-    let said = b
-        .ok(
-            "POST",
-            "/api/tasks/your-first-flow/offer",
-            Some(json!({ "flow": four, "line": 1, "before": "", "met": ["red"], "ended": false })),
-        )
-        .await;
-    assert_eq!(said["lessons"], 4);
+    // Only what differs: the steps both blocks have aren't part of it.
+    assert_eq!(
+        said["parts"][1]["yours"],
+        json!(["read it first   # it may be right"])
+    );
+    assert_eq!(said["parts"][1]["standard"], json!([]));
+    assert_eq!(said["parts"][1]["lines"], json!([6, 7, 8, 9]));
 }
 
 #[tokio::test]
 async fn beside_standards_takes_the_flow_in_the_body() {
     let b = Browser::signed_in().await;
-    let start = start(&b).await;
+    let start = HEAD;
     let flow = format!("{start}read receipt.rs\nsay: Done.");
     let lines = flow.split('\n').count();
     let v = b
@@ -297,7 +315,7 @@ async fn the_flow_is_kept_and_a_finished_run_marks_the_task_done() {
     };
     assert_eq!(done(&b.ok("GET", "/api/areas", None).await, TASK), false);
     // A run that reaches its end is kept, and the task is done.
-    let kept = kept(&start(&b).await);
+    let kept = kept(HEAD);
     let r = b.run(TASK, &kept, &[], None).await;
     assert_eq!(r["run"]["done"], true);
     assert_eq!(done(&b.ok("GET", "/api/areas", None).await, TASK), true);

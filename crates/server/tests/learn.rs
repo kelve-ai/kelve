@@ -88,12 +88,12 @@ async fn a_finished_run_of_the_first_flow_learns_lines() {
             "Asks when the ask is unclear",
         ]
     );
-    assert_eq!((learnt.order, learnt.left), (1, 0), "the rest only order");
+    assert_eq!((learnt.order, learnt.left), (2, 0), "the rest only order");
     // What was sent: the made-up task and their flow, the partings found in
     // code, and no lines yet.
     let sent = &model.sent()[0];
     assert_eq!(sent["task"]["title"], "Your first flow");
-    assert_eq!(sent["partings"].as_array().unwrap().len(), 3);
+    assert_eq!(sent["partings"].as_array().unwrap().len(), 4);
     assert_eq!(sent["lines"], json!([]));
     let lines = live(&app).await;
     let red = lines

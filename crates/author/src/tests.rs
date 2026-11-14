@@ -136,14 +136,14 @@ fn planted_faults_are_found_with_where_and_how() {
     assert!(missed.says.contains("reaches no rule"));
     // A typo in a flag that must hold makes its ending unreachable, and
     // explore says why; the endings after it are still reached.
-    let e = explore::explore(&t, Some("ending:5"), 9, false);
+    let e = explore::explore(&t, Some("ending:6"), 9, false);
     assert!(!e.ok);
     assert!(
         e.not_reached[0].why.contains("frnak"),
         "{:?}",
         e.not_reached
     );
-    assert!(explore::explore(&t, Some("ending:6"), 9, false).ok);
+    assert!(explore::explore(&t, Some("ending:7"), 9, false).ok);
     std::fs::remove_dir_all(dir).ok();
 }
 

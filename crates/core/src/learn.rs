@@ -251,17 +251,10 @@ fn reasons(task: &Task, flow: &Flow, line: u32, out: &mut Vec<String>) {
 }
 
 /// Whether a comment is kelve's own, not the person's: one the task's file
-/// opens with (its title and what was asked) or one of its lessons.
+/// opens with (its title and what was asked).
 fn kelves(task: &Task, note: &str) -> bool {
-    let bare = |c: &str| c.trim().trim_start_matches('#').trim().to_string();
-    let note = bare(note);
-    note == task.title
-        || note == format!("{}: \"{}\"", task.who, task.ask)
-        || task
-            .lessons
-            .iter()
-            .flat_map(|l| &l.comments)
-            .any(|c| bare(c) == note)
+    let note = note.trim().trim_start_matches('#').trim();
+    note == task.title || note == format!("{}: \"{}\"", task.who, task.ask)
 }
 
 fn written(flow: &Flow, line: u32) -> String {
@@ -959,6 +952,7 @@ mod tests {
             [
                 "red: read tests/receipt.rs and work out why / edit tests/receipt.rs: expect the new date / run the tests | edit tests/receipt.rs: expect the new date / run the tests",
                 "BeforeEdit: ask Sam: which date, the day it was paid or the day it was sent? / think: people here read the day first | ",
+                "BeforeDone: try one receipt by hand | ",
                 "Done: say: Done. The day comes first now. I haven't checked old receipts. | say: Done.",
             ],
             "{got:#?}"
@@ -974,7 +968,7 @@ mod tests {
         );
         assert!(found.partings.iter().all(|p| !p.order));
         let numbers: Vec<usize> = found.partings.iter().map(|p| p.number).collect();
-        assert_eq!(numbers, [1, 2, 3]);
+        assert_eq!(numbers, [1, 2, 3, 4]);
     }
 
     #[test]
@@ -1064,13 +1058,16 @@ mod tests {
     }
 
     #[test]
-    fn the_tutorials_own_comments_are_never_taken_for_a_reason() {
+    fn the_files_own_opening_comments_are_never_taken_for_a_reason() {
         let c = content();
         let t = c.task("your-first-flow").unwrap();
-        // The tutorial as written through its lessons: kelve's comments above
-        // each step, and one reason of their own.
-        let flow = "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n# Dot does what you write, a step a line. Start with: read receipt.rs\nread receipt.rs\n# Not sure what Sam means? Ask: ask Sam: …\nask Sam: what is wrong with it?\n# Now change it: edit receipt.rs: …\nedit receipt.rs: write the day first   # people here read the day first\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n# Finish by telling Sam: say: …\nsay: Done. The day comes first now.";
-        let found = partings(t, flow, &Course::main()).unwrap();
+        // The two comments a task's file opens with, right above a step, and
+        // one reason of their own.
+        let flow = format!(
+            "# {}\n# {}: \"{}\"\nask Sam: what is wrong with it?\nread receipt.rs\nedit receipt.rs: write the day first   # people here read the day first\nrun the tests\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\nsay: Done. The day comes first now.",
+            t.title, t.who, t.ask
+        );
+        let found = partings(t, &flow, &Course::main()).unwrap();
         let ask = found
             .partings
             .iter()
@@ -1165,7 +1162,7 @@ mod tests {
             ..Item::default()
         };
         let with = |first: Item| Answer {
-            answers: vec![first, order(2), order(3)],
+            answers: vec![first, order(2), order(3), order(4)],
         };
         let mut answer = with(red.clone());
         assert_eq!(check(&answer, &sent, &[], &cx), Ok(()));
@@ -1174,7 +1171,7 @@ mod tests {
         assert!(
             check(&answer, &sent, &[], &cx)
                 .unwrap_err()
-                .contains("parting 3 once")
+                .contains("parting 4 once")
         );
         answer.answers.push(order(9));
         assert!(
@@ -1233,7 +1230,7 @@ mod tests {
         assert!(why.contains("gave no reason"), "{why}");
         // The material holds what's sent, the flow numbered.
         let m = material(t, &flow, &sent, &Have::of(std::slice::from_ref(&have)));
-        assert_eq!(m["partings"].as_array().unwrap().len(), 3);
+        assert_eq!(m["partings"].as_array().unwrap().len(), 4);
         assert!(m["theirFlow"].as_str().unwrap().contains(" 11  "));
         assert_eq!(m["lines"][0]["number"], 7);
         let parsed: Answer = serde_json::from_value(json!({ "answers": [
