@@ -17,7 +17,7 @@ This repo is everything that runs on the person's computer: the `kelve` command,
 | `crates/cli` | The `kelve` command: `kelve` (or `kelve open`) and `kelve log`, `serve`, `status`, `stop` and `update`; `setup` and `setup --undo`, to put kelve in and take it out; and for the person's agent, `mcp` (kelve over MCP: its instructions and `ask_kelve`) and `moment` (what kelve's hook runs), neither of which needs kelve's service running. |
 | `crates/author` | `kelve-author`, for writing tasks: never shipped ([tasks](tasks.md#kelve-author)). |
 | `content/` | The sandbox's areas and tasks, and the character's file, as data, and the golden files both languages test against ([tasks](tasks.md)). |
-| `web/` | The web app, in React: the ship and its three rooms, the sandbox with its editor (`src/editor/`), the quarters, where the character's file opens, and the log, and settings, with the art drawn on canvas (`src/art/`). `web/e2e` tests it in a browser. |
+| `web/` | The web app, in React: the ship and its four rooms, the sandbox with its editor (`src/editor/`), the quarters, where the character's file opens, the log and Outside, and settings, with the art drawn on canvas (`src/art/`). `web/e2e` tests it in a browser. |
 
 ## Running kelve
 

@@ -78,7 +78,7 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await page.getByRole('textbox', { name: 'Its name' }).fill('Pip')
     await page.getByRole('button', { name: 'Start' }).click()
     const step = page.locator('.tl.on')
-    for (const room of ['Standard agents', 'Sandbox', 'Log', 'Quarters']) {
+    for (const room of ['Standard agents', 'Sandbox', 'Log', 'Quarters', 'Outside']) {
       await expect(step).toContainText(room)
       await page.keyboard.press('Enter')
     }

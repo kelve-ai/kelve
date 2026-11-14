@@ -82,10 +82,10 @@ crates/cli      The `kelve` command: kelve (and kelve open) and kelve log, serve
 crates/author   kelve-author, for writing tasks with agents. Never shipped.
 content/        The sandbox's areas and tasks, and the character's file, as data
                 (docs/tasks.md), and the golden files the Rust and TypeScript lexers both read.
-web/            The ship and its three rooms: the sandbox and its editor (src/editor/,
-                src/screens/sandbox/), the quarters, where the character's file opens, and the
-                log (src/screens/), and settings; the art, on canvas (src/art/). web/e2e tests
-                it in a browser.
+web/            The ship and its four rooms: the sandbox and its editor (src/editor/,
+                src/screens/sandbox/), the quarters, where the character's file opens, the log
+                and Outside (src/screens/), and settings; the art, on canvas (src/art/).
+                web/e2e tests it in a browser.
 dev/            One command for developing kelve (bun dev/kelve.ts), and the example project its
                 sandbox uses; dev/eval/, the tools that prove the loop works (docs/proving.md).
                 Never shipped.

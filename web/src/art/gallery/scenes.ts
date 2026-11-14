@@ -4,11 +4,11 @@
 // gallery steps the clock to, the same every time.
 
 import {
-  cardState, Clock, clipFor, COLOURS, DOT, drawAgent, drawBubble, FLOOR, FLOW_VERBS, GREY_LOOK, happening, lightRoom, look, MEANS, mountCard, mountRoom, mountWorkshop,
+  cardState, Clock, clipFor, COLOURS, DOT, drawAgent, drawBubble, drawPerson, FLOOR, FLOW_VERBS, GREY_LOOK, happening, lightRoom, look, MEANS, mountCard, mountRoom, mountWorkshop,
   MOVE_NAMES, PAL, player, ROAM, ROAM_BIG, SPOT, Stage, startMove, tourRoom, walkIntoWorkshop, type Actor, type AppRoom, type CardShow, type Emote, type Arm, type Way, type WsState, type SkinId,
 } from '../index'
 import { rng, use } from '../pixels'
-import { SESSION } from './fixtures'
+import { PEOPLE, SESSION, STREET } from './fixtures'
 import { mountShell, type Shell } from './shell'
 
 export interface Ctx {
@@ -67,6 +67,21 @@ function every(clock: Clock, ms: number, fn: (n: number) => void, first = ms): (
 }
 const all = (...offs: Array<() => void>) => () => offs.forEach((f) => f())
 
+/** The way out's shutter, going up and coming down every three seconds, and its lamp catching once it's up. */
+function shutter(st: Stage, clock: Clock): () => void {
+  const p = st.sc!.p
+  let from = 0, to = 0, t0 = -1e9
+  p.hatch = 0
+  return all(
+    every(clock, 3000, () => { from = Number(p.hatch); to = to ? 0 : 1; t0 = clock.now }, 600),
+    clock.add((now) => {
+      const k = Math.min(1, (now - t0) / 700), was = Number(p.hatch)
+      p.hatch = from + (to - from) * (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
+      if (p.hatch >= 0.9 && was < 0.9) p.hatchAt = now
+    }),
+  )
+}
+
 /** The card, as home shows it, roaming its room. */
 function card(el: HTMLElement, c: Ctx, o: CardShow, z = 3, roam = true): { st: Stage; off: () => void } {
   const st = mountCard(pxCanvas(el, 316, 134, z, 'The card: six rooms, cut away'), o, c.clock)
@@ -119,7 +134,7 @@ export const SCENES: GalleryScene[] = [
     title: 'What the card keeps',
     line: 'Signed in, a lead in the bracket; lamps by the rooms with something new; the hatch ajar after a trip; a menu on the shelf and the wrench in hand; wet footprints.',
     mount(el, c) {
-      const { st, off } = card(cardBox(el), c, { look: DOT, at: 'quarters', hour: 15, hap: happening('menu'), signed: true, lights: { sim: true, log: true }, shelf: { menu: true }, hatch: 0.32, carry: 'wrench' })
+      const { st, off } = card(cardBox(el), c, { look: DOT, at: 'quarters', hour: 15, hap: happening('menu'), signed: true, lights: { sim: true, log: true, port: true }, shelf: { menu: true }, hatch: 0.32, carry: 'wrench' })
       st.set({ foot: true })
       return off
     },
@@ -127,10 +142,10 @@ export const SCENES: GalleryScene[] = [
   {
     id: 'card-tour',
     title: 'The tour',
-    line: 'One room lit at a time by its outline, and Dot walking there: the standard agents, the sandbox, the log, the quarters.',
+    line: 'One room lit at a time by its outline, and Dot walking there: the standard agents, the sandbox, the log, the quarters, Outside.',
     mount(el, c) {
       const { st, off } = card(cardBox(el), c, { look: DOT, at: 'quarters', hour: 10, hap: happening('step') }, 3, false)
-      const steps: Array<AppRoom | null> = [null, 'sim', 'log', 'quarters']
+      const steps: Array<AppRoom | null> = [null, 'sim', 'log', 'quarters', 'port']
       const show = (n: number) => {
         const s = steps[n % steps.length], room = s ?? tourRoom(st)
         if (st.walking()) st.endWalk()
@@ -144,11 +159,11 @@ export const SCENES: GalleryScene[] = [
   {
     id: 'card-walk',
     title: 'The walk',
-    line: 'From the quarters to the sandbox, by the lift, past the cafeteria at lunch: they all wave. Then back.',
+    line: 'From the quarters to Outside, by the lift, past the cafeteria at lunch: they all wave. Then back.',
     mount(el, c) {
       const { st, off } = card(cardBox(el), c, { look: DOT, at: 'quarters', hour: 13, hap: happening('lunch') }, 3, false)
       let there = false
-      const go = () => { st.walk(there ? 'quarters' : 'sim', there ? SPOT.quarters : SPOT.sim, null, null); there = !there }
+      const go = () => { st.walk(there ? 'quarters' : 'port', there ? SPOT.quarters : SPOT.port, null, null); there = !there }
       go()
       return all(off, every(c.clock, 4200, go))
     },
@@ -156,7 +171,7 @@ export const SCENES: GalleryScene[] = [
   {
     id: 'characters',
     title: 'Dot and the others',
-    line: 'Every look; every small move (hop, perk, start, tilt, rock, nod, land, stretch); what it means over its head; arms and what a hand holds; and the standard ones.',
+    line: 'Every look; every small move (hop, perk, start, tilt, rock, nod, land, stretch); what it means over its head; arms and what a hand holds; the standard ones, and people.',
     mount(el, c) {
       const W = 232, Hh = 152, cv = framed(el, W, Hh, 4, 'Every look, pose and expression')
       const g = cv.getContext('2d')!
@@ -169,6 +184,8 @@ export const SCENES: GalleryScene[] = [
         { look: GREY_LOOK, clone: true, x: 4 }, { look: GREY_LOOK, clone: true, x: 20, walking: true }, { look: GREY_LOOK, clone: true, x: 36 },
         { look: GREY_LOOK, clone: true, x: 52, arm: 'up2', work: true }, { look: GREY_LOOK, clone: true, x: 68, arm: 'outL', hold: 'tray', gaze: -1 }, { look: GREY_LOOK, clone: true, x: 84, eyes: 'shut' },
       ]
+      const people: Actor[] = (['none', 'watch', 'pointR', 'pointL', 'up', 'tap'] as const).map((pose, i) => ({ look: GREY_LOOK, x: 108 + i * 18, pose, poseAt: -1e9, h: i % 2 ? PEOPLE.owner : PEOPLE.host }))
+      people.push({ look: GREY_LOOK, x: 216, walking: true, h: PEOPLE.host })
       const at = (feet: number, fn: () => void) => { g.save(); g.translate(0, feet - FLOOR); fn(); g.restore() }
       const off = c.clock.add((now) => {
         use(g)
@@ -183,19 +200,21 @@ export const SCENES: GalleryScene[] = [
         }
         for (const a of rowD) at(112, () => drawAgent(a, now))
         for (const a of greys) { a.blink = now % 4200 < 140 ? now + 1 : 0; if (a.x === 36) a.hop = now % 1400 < 360 ? now - (now % 1400) + 360 : 0; at(148, () => drawAgent(a, now)) }
+        for (const a of people) at(148, () => drawPerson(a, now))
       })
       return off
     },
   },
-  ...(['quarters', 'log'] as const).map((place): GalleryScene => ({
-    id: place,
-    title: place === 'quarters' ? 'The quarters' : 'The log',
-    line: place === 'quarters' ? 'Dot’s room, large: its porthole, the shelf of what it has brought home, its bed in its own colours, a lamp that catches.' : 'Shelves of sessions, a ladder, and a desk with a lamp to read one at.',
+  ...(['quarters', 'port', 'log'] as const).map((place): GalleryScene => ({
+    id: place === 'port' ? 'outside-room' : place,
+    title: place === 'quarters' ? 'The quarters' : place === 'port' ? 'Outside’s room' : 'The log',
+    line: place === 'quarters' ? 'Dot’s room, large: its porthole, the shelf of what it has brought home, its bed in its own colours, a lamp that catches.' : place === 'port' ? 'The way out, large: the hatch’s shutter going up, its lamp catching red to green, and the daylight coming in.' : 'Shelves of sessions, a ladder, and a desk with a lamp to read one at.',
     mount(el, c) {
       const env = cardState({ look: DOT, at: 'quarters', hour: 10, shelf: { menu: true, wrench: true } })
-      const st = mountRoom(framed(el, 122, 72, 4, `The ${place}`), place, { env, look: DOT, clock: c.clock })
+      const st = mountRoom(framed(el, 122, 72, 4, `The ${place === 'port' ? 'way out' : place}`), place, { env, look: DOT, clock: c.clock })
       const r = rng(4), a = st.actor('you')
       const offs = [every(c.clock, 4200, () => { if (a && !a.move) a.tx = Math.round(ROAM_BIG[place][0] + r() * (ROAM_BIG[place][1] - ROAM_BIG[place][0])) }, 1500)]
+      if (place === 'port') offs.push(shutter(st, c.clock))
       return all(...offs, () => st.dispose())
     },
   })),
@@ -249,6 +268,25 @@ export const SCENES: GalleryScene[] = [
       return all(off, () => p.kill(), () => ws.dispose())
     },
   })),
+  {
+    id: 'street',
+    title: 'The street',
+    line: 'Where Outside leads, on a Friday evening: the queue at the host’s stand, the book, the board, and the café round the corner.',
+    mount(el, c) {
+      const z = 5, vw = 174, vh = 96
+      const st = new Stage(framed(el, vw, vh, z, 'The street outside', 'street'), 'set', { clock: c.clock })
+      st.size(vw, vh, Math.round(FLOOR - vh * 0.6))
+      st.card = cardState({ look: DOT, at: 'port', hour: 19 })
+      st.scene({ set: 'bistro', p: { ...STREET.props }, cam: 40, actors: STREET.cast(look(DOT)) })
+      // The camera goes along the street to the queue and back, and Dot with it.
+      const a = st.actor('you')
+      const off = every(c.clock, 4200, (n) => {
+        st.camT = n % 2 ? 40 : 150
+        if (a) a.tx = n % 2 ? 30 : 92
+      }, 1200)
+      return all(off, () => st.dispose())
+    },
+  },
   {
     id: 'verbs',
     title: 'The verbs, and four manners',

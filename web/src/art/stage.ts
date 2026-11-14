@@ -3,7 +3,8 @@
 // and never a redraw.
 //
 // There are two kinds: the card (the whole ship, on the page) and a room (a
-// set, large: the quarters or the log). A scene is { set, p, actors }.
+// set, large: the quarters, the way out, the log, the street outside). A
+// scene is { set, p, actors }.
 //
 // The card keeps what never moves on a canvas of its own and only draws
 // what does each frame. A stage that isn't showing draws nothing.
@@ -14,7 +15,7 @@
 // from a seeded run of numbers, and the stage moves on the clock it's given
 // rather than on the page's own frames.
 
-import { drawAgent, drawBubble, FLOOR, startMove, type Actor, type Arm } from './agent'
+import { drawAgent, drawBubble, drawPerson, FLOOR, startMove, type Actor, type Arm } from './agent'
 import { drawFront, drawLive, drawStill, floorOf, freshCard, ox, roomAt, SHIP, VIEW, type CardState, type RoomId } from './card'
 import { theClock, type Clock } from './clock'
 import { GREY } from './palette'
@@ -223,7 +224,7 @@ export class Stage {
     }
     a.dir = Math.sign(d)
     const e = now - (a.tWalk0 ?? 0)
-    if (a.clone) a.v = top /* no wind-up, no easing: they simply go */
+    if (a.clone || a.h) a.v = top /* no wind-up, no easing: they simply go */
     else a.v = e < 90 ? 0 : Math.min(top, (a.v ?? 0) + (top * dt) / 0.16, Math.max(12, Math.abs(d) * 10))
     a.x += a.dir * Math.min(Math.abs(d), a.v * dt)
     return false
@@ -311,6 +312,7 @@ export class Stage {
       const by = this.actor(a.carry.by)
       if (by) a.x = a.tx = by.x + a.carry.dx
     }
+    if (a.h) return
     if (a.clone) {
       a.blink = now % 4200 < 140 ? now + 1 : 0
       return
@@ -396,7 +398,7 @@ export class Stage {
     g.clearRect(0, 0, this.vw, this.vh)
     g.translate(-left, -this.top)
     set.draw(sc, now, env)
-    for (const a of cast) this.put(a, (x) => drawAgent(x, now))
+    for (const a of cast) this.put(a, (x) => (x.h ? drawPerson(x, now) : drawAgent(x, now)))
     if (set.front) set.front(sc, now, env)
     for (const a of cast) this.put(a, (x) => drawBubble(x, now, this.top + 1))
   }
