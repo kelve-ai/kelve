@@ -123,10 +123,31 @@ pub fn reasons(task: &Task, flow: &Flow, lines: &[u32]) -> Vec<String> {
 }
 
 /// Whether a comment is kelve's own, not the person's: one the task's file
-/// opens with (its title and what was asked).
+/// opens with (its title and what was asked), with either kind of
+/// apostrophe.
 fn kelves(task: &Task, note: &str) -> bool {
-    let note = note.trim().trim_start_matches('#').trim();
-    note == task.title || note == format!("{}: \"{}\"", task.who, task.ask)
+    let plain = |t: &str| t.trim().replace('’', "'");
+    let note = plain(note.trim().trim_start_matches('#'));
+    note == plain(&task.title) || note == plain(&format!("{}: \"{}\"", task.who, task.ask))
+}
+
+/// The lines of a flow that are theirs: each step or block changed from
+/// the file its task opened with (`sandbox::changed`, the lines the sandbox
+/// marks), and each comment alone they wrote, neither kelve's nor the
+/// starting file's. What's learnt is learnt from these: what they left of
+/// the starting file as it was isn't a choice of theirs.
+pub fn theirs(task: &Task, flow: &str) -> Vec<u32> {
+    let mut out = crate::sandbox::changed(task, flow);
+    let start: Vec<&str> = task.standard.lines().map(str::trim).collect();
+    for (i, l) in flow.split('\n').enumerate() {
+        let l = l.trim();
+        if l.len() > 1 && l.starts_with('#') && !kelves(task, l) && !start.contains(&l) {
+            out.push(u32::try_from(i + 1).unwrap_or(u32::MAX));
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// Lines of their flow as they wrote them: the words a line keeps
@@ -270,8 +291,9 @@ pub fn names(moments: &[Moment]) -> Vec<String> {
 pub const TEXT: &str = "text";
 
 /// The `learn` job's material: the task, with the temptation at each of
-/// its moments; their flow, numbered; the moment each of its steps and
-/// blocks falls at; and the lines they have.
+/// its moments; their flow, numbered; which of its lines are theirs
+/// (`theirs`); the moment each of its steps and blocks falls at; and the
+/// lines they have.
 pub fn material(task: &Task, flow: &str, have: &[Have]) -> Value {
     let parsed = parse(flow, &task.names());
     json!({
@@ -288,6 +310,7 @@ pub fn material(task: &Task, flow: &str, have: &[Have]) -> Value {
             })).collect::<Vec<_>>(),
         },
         "flow": numbered(flow),
+        "theirs": theirs(task, flow),
         "at": moments::in_flow(&parsed).iter().map(|p| json!({
             "line": p.line,
             "moments": names(&p.moments),
@@ -444,6 +467,9 @@ pub struct Against<'a> {
     pub have: &'a [Line],
     /// Their flow, for a part from it: its lines must be its own.
     pub flow: Option<&'a Flow>,
+    /// The lines of their flow that are theirs (`theirs`): a part from it
+    /// has one at least. None for any.
+    pub theirs: Option<&'a [u32]>,
     /// The moments a part may be at, for a line from one moment of a real
     /// session: that moment's, or `text`. None for any.
     pub at: Option<&'a [Moment]>,
@@ -475,6 +501,15 @@ pub fn check_item(item: &Item, cx: &Context, against: &Against<'_>) -> Result<()
                 "Their flow has no step on line {}.",
                 bad.join(", ")
             ));
+        }
+        if let Some(theirs) = against.theirs
+            && !item.lines.is_empty()
+            && !item.lines.iter().any(|n| theirs.contains(n))
+        {
+            why.push(
+                "Its lines are the task's starting flow, as they left it: keep only what's on lines of theirs."
+                    .into(),
+            );
         }
     }
     let known = |id: i64| against.have.iter().any(|l| l.id == id);
@@ -536,12 +571,14 @@ pub fn check(
     answer: &Answer,
     have: &[Line],
     flow: &Flow,
+    theirs: Option<&[u32]>,
     cx: &dyn Fn(&Item) -> Context,
 ) -> Result<(), String> {
     let mut why = Vec::new();
     let against = Against {
         have,
         flow: Some(flow),
+        theirs,
         at: None,
     };
     for item in &answer.kept {
@@ -565,7 +602,7 @@ pub fn check(
         for (b, cue_b, at_b) in &made[k + 1..] {
             if one_cue((cue_a, at_a), (cue_b, at_b), false) {
                 why.push(format!(
-                    "{} and {} have one cue: make them one line, with an unless.",
+                    "{} and {} have one cue: make them one line (with an unless, where one is the exception to the other), or give each a cue of its own that says when it applies.",
                     label(a),
                     label(b).replacen("The part", "the part", 1)
                 ));

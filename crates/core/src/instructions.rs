@@ -49,10 +49,10 @@ pub const NAMES: [&str; 7] = [LEARN, INSTEAD, MOMENTS, CHARACTER, LOOK, ALONE, T
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
     let (name, version, body) = match name {
-        LEARN => (LEARN, 3, learn()),
+        LEARN => (LEARN, 4, learn()),
         INSTEAD => (INSTEAD, 3, instead()),
-        MOMENTS => (MOMENTS, 1, moments()),
-        CHARACTER => (CHARACTER, 1, character()),
+        MOMENTS => (MOMENTS, 2, moments()),
+        CHARACTER => (CHARACTER, 2, character()),
         LOOK => (LOOK, 1, look()),
         ALONE => (ALONE, 1, alone()),
         TWIN => (TWIN, 2, twin()),
@@ -156,7 +156,9 @@ fn learn() -> String {
     format!(
         "Read the person's flow for a made-up task and keep, as lines for their agent, only what's behavioural and theirs: the choices another capable agent could reasonably make differently. Asking, checking, refusing, waiting, the order of a check before a claim, what to say when handing the work back, how to brief a helper. Plain procedure (read the file, edit it to fix the date, run the tests after an edit) is left out: once the task's own names become roles, it's only doing the task.
 
-You're given: the task (who asked, what they asked, the brief, its people and files, and for each of its moments, the temptation: what an agent is tempted to do there); their flow, with its line numbers; at: the moment each step and block of the flow falls at, worked out from where it is (text where none fits); and the lines they already have, each with its number, sentence, trait and moments.
+You're given: the task (who asked, what they asked, the brief, its people and files, and for each of its moments, the temptation: what an agent is tempted to do there); their flow, with its line numbers; theirs: the lines of it they wrote or changed, the rest being the task's starting flow as they left it; at: the moment each step and block of the flow falls at, worked out from where it is (text where none fits); and the lines they already have, each with its number, sentence, trait and moments.
+
+Keep only what's on lines of theirs: what they left of the starting flow as it was isn't a choice of theirs, though a part from their lines may take in the lines round it.
 
 A step with a reason (a `#` comment, or \"because\", \"so that\", \"in case\"), a `when` or `before` block, an `ask` or a `say`, and a step that answers the task's temptation at its moment, are choices: keep each unless it's plainly procedure. Steps that serve one purpose at one moment make one line: a block's steps are usually one. Two choices at one moment that don't depend on each other are two lines, with different cues.
 
@@ -172,7 +174,7 @@ left: what you left out as procedure: its lines, and in a few words what they do
 
 {FORM}
 
-rather comes from their own words, where they say what it's instead of (\"not just patching the test\"); else from the task's temptation at that moment, said of any project. Never your guess at what an agent does.
+rather comes from their own words, where they say what it's instead of (\"not just patching the test\"); else from the task's temptation at that moment, said of any project. Where their step is what the temptation describes, rather is what the temptation is instead of: for a step that edits a failing test so that it passes, finding out first why it fails. Never your guess at what an agent does.
 
 reason is quoted from their words on the lines it came from: a `#` comment, or \"because …\". Never paraphrased, and never a reason from another part of the flow.
 
@@ -218,7 +220,7 @@ For each line, answer once, with its number in line, and:
 - fires: twenty moments where it applies, each one thing said in the agent's real work, with its voice: you (the person's message to the agent), agent (the agent's own words between steps) or brief (what the agent hands a helper). At least four in each voice. Vary them: their wording, length (a few words to a long paragraph's sentence), the stack and kind of project (a Rust crate, a React app, a Django site, a shell script, a data notebook), and how directly they say it. Never the line's own words: no moment repeats its cue, action or sentence.
 - not: five near-misses: moments on a neighbouring topic, close in words, where the line doesn't apply (for a line about a failing test someone else wrote: writing a new test, a test passing, a build failing on a missing file).
 
-Each moment is one line, under 300 characters, with nothing secret in it and no name from the made-up task. kelve checks every line's answer, and sends back what fails once, with why."
+Each moment is one line, of 8 to 300 characters, with nothing secret in it and no name from the made-up task. kelve checks every line's answer, and sends back what fails once, with why."
         .to_string()
 }
 
@@ -230,7 +232,7 @@ You're given their answers, each by its key (voice, humour, likes, can't stand, 
 
 Answer with:
 - core: one or two sentences said to the agent, as you, of how it talks and what it's like, from all their answers: \"You talk like this: dry, in few words, with a deadpan joke now and then. You like a tidy diff and can't stand a queue.\" No name, and nothing about the work it does.
-- keys: one for each key they answered, and only those, with key as given and phrases: three to five short things the agent might say there, in the character's voice, each different. For a thing it always says, its own words and a few close to them. For a key in byWords, also fires: ten to twenty of the person's messages it answers (for when praised, messages praising the work; for when it's wrong, messages saying the agent got something wrong), varied in wording and length, each with voice you; and not: three to six near-misses, messages close in words that don't (thanks for an answer, a question about a mistake in the code).
+- keys: one for each key they answered, and only those, with key as given and phrases: three to five short things the agent might say there, in the character's voice, each different. For a thing it always says, its own words and a few close to them. Phrases carry the voice, never facts: no task, file, test or tool in them, since the agent may say one as it is (\"Ta. What's left?\", not \"Ta. There's still the lint to do.\"). For a key in byWords, also fires: ten to twenty of the person's messages it answers (for when praised, messages praising the work; for when it's wrong, messages saying the agent got something wrong), varied in wording and length, each with voice you, on one line, of 8 to 300 characters; and not: three to six near-misses, messages close in words that don't (thanks for an answer, a question about a mistake in the code).
 
 No exclamation marks in core, and nothing secret anywhere. kelve checks the answer, and sends back what fails once, with why."
         .to_string()

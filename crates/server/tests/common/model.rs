@@ -129,7 +129,14 @@ fn learn(m: &Value) -> Value {
             .map(|(n, _)| *n)
             .filter(|n| step.is_none_or(|s| text(*n).starts_with(s)))
             .collect();
-        if found.is_empty() || cues.contains(&when) {
+        // Only what's on lines of theirs, where the material says which.
+        let theirs = m["theirs"]
+            .as_array()
+            .map(|t| t.iter().filter_map(Value::as_u64).collect::<Vec<u64>>());
+        let mine = theirs
+            .as_ref()
+            .is_none_or(|t| found.iter().any(|n| t.contains(n)));
+        if found.is_empty() || !mine || cues.contains(&when) {
             continue;
         }
         cues.push(when);

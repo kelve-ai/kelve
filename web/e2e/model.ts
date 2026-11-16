@@ -55,7 +55,9 @@ function learn(m: Json) {
   const taken: number[] = []
   for (const r of answers.learn as Json[]) {
     const found = at.filter((a) => a.moments.includes(r.moment)).map((a) => a.line).filter((n) => !r.step || text(n).startsWith(r.step))
-    if (!found.length || cues.includes(r.when)) continue
+    // Only what's on lines of theirs, where the material says which.
+    const theirs: number[] | undefined = m.theirs
+    if (!found.length || (theirs && !found.some((n) => theirs.includes(n))) || cues.includes(r.when)) continue
     cues.push(r.when)
     taken.push(...found)
     const reason = r.reason ? (found.map((n) => text(n).split('# ')[1]).find((x) => x !== undefined)?.trim() ?? '') : ''

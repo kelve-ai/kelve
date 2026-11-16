@@ -281,12 +281,18 @@ async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
     let check_flow = parsed.clone();
     let check_text = flow.clone();
     let check_task = task.clone();
+    let theirs = learn::theirs(&task, &flow);
+    let check_theirs = theirs.clone();
     let check = Box::new(move |v: &Value| {
         let answer: Answer = serde_json::from_value(v.clone())
             .map_err(|_| "Answer with kept and left: two lists, in the shape given.".to_string())?;
-        learn::check(&answer, &check_have, &check_flow, &|i: &Item| {
-            learn::context(&check_task, &check_text, &i.lines)
-        })
+        learn::check(
+            &answer,
+            &check_have,
+            &check_flow,
+            Some(&check_theirs),
+            &|i: &Item| learn::context(&check_task, &check_text, &i.lines),
+        )
     });
     let answered = model::ask(
         app,
@@ -316,6 +322,7 @@ async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
     let against = Against {
         have: &have,
         flow: Some(&parsed),
+        theirs: Some(&theirs),
         at: None,
     };
     let mut conn = app.db.acquire().await?;
@@ -560,6 +567,7 @@ async fn instead_now(app: &Shared, session: &str, seq: i64, wrote: &str) -> JobR
                     &Against {
                         have: &check_have,
                         flow: None,
+                        theirs: None,
                         at: Some(&check_at),
                     },
                 )

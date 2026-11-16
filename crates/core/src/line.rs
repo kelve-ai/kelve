@@ -366,8 +366,9 @@ static MOOD: LazyLock<Regex> = LazyLock::new(|| {
 });
 /// A line about the agent rather than to it: "When it reports…", "a test
 /// it didn't write".
-static ABOUT_IT: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?i)^(it|the agent)\b|\b(it|the agent) (didn['’]?t|did not) write\b"));
+static ABOUT_IT: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?i)^(it|the agent)(\s|$)|\b(it|the agent) (didn['’]?t|did not) write\b")
+});
 /// Words that make a line absolute.
 static ABSOLUTE: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(always|never|must)\b"));
 /// More than one action.
@@ -886,6 +887,12 @@ mod tests {
         let mut helper = red();
         helper.rather = "keeping a helper's edit and its changes to the test".into();
         assert_eq!(check(&helper, &cx()), Ok(()));
+        // Nor is "it's" in the person's words of when not to.
+        let unclear = Parts {
+            unless: "it's really unclear".into(),
+            ..red()
+        };
+        assert_eq!(check(&unclear, &cx()), Ok(()));
         fails(&|p| p.rather = String::new(), "needs its rather");
         fails(
             &|p| p.reason = "tests are the specification of the product".into(),

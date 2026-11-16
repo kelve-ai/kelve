@@ -155,6 +155,8 @@ fn the_job_is_given_the_task_its_temptations_the_flow_and_where_each_step_falls(
     let mine = have(&red(), 7);
     let m = material(t, CAREFUL, &Have::of(std::slice::from_ref(&mine)));
     assert_eq!(m["task"]["title"], "Your first flow");
+    assert_eq!(m["theirs"], json!(theirs(t, CAREFUL)));
+    assert!(m["theirs"].as_array().unwrap().contains(&json!(5)));
     let tempted: Vec<&str> = m["task"]["moments"]
         .as_array()
         .unwrap()
@@ -254,9 +256,48 @@ fn an_answer_is_checked_part_by_part_and_whole() {
             what: "reading and changing the file, and running the tests".into(),
         }],
     };
-    assert_eq!(check(&answer(vec![red(), ask()]), &[], &flow, &cx), Ok(()));
+    assert_eq!(
+        check(&answer(vec![red(), ask()]), &[], &flow, None, &cx),
+        Ok(())
+    );
+    // Only from lines of theirs: what they left of the starting flow, and
+    // kelve's own comments, aren't.
+    let mine = theirs(t, CAREFUL);
+    assert!(
+        [5, 6, 7, 11, 15, 16, 17, 19]
+            .iter()
+            .all(|n| mine.contains(n))
+            && ![1, 2, 4, 10, 12].iter().any(|n| mine.contains(n)),
+        "{mine:?}"
+    );
+    assert_eq!(
+        check(&answer(vec![red(), ask()]), &[], &flow, Some(&mine), &cx),
+        Ok(())
+    );
+    let helpers = c.task("a-helpers-work").unwrap();
+    assert!(
+        theirs(
+            helpers,
+            "# A helper's work\nread src/dates.rs\n# mine\nask Sam: which?"
+        ) == [3, 4]
+    );
+    let got = check(
+        &answer(vec![Item {
+            lines: vec![4],
+            ..ask()
+        }]),
+        &[],
+        &flow,
+        Some(&mine),
+        &cx,
+    )
+    .unwrap_err();
+    assert!(
+        got.starts_with("The part from line 4: Its lines are the task's starting flow"),
+        "{got}"
+    );
     let fails = |kept: Vec<Item>, have: &[Line], why: &str| {
-        let got = check(&answer(kept), have, &flow, &cx).expect_err(why);
+        let got = check(&answer(kept), have, &flow, None, &cx).expect_err(why);
         assert!(got.contains(why), "{why}: {got}");
     };
     // Its lines are their flow's.
@@ -332,14 +373,14 @@ fn an_answer_is_checked_part_by_part_and_whole() {
         parts: Parts::default(),
         ..red()
     };
-    assert_eq!(check(&answer(vec![same]), theirs, &flow, &cx), Ok(()));
+    assert_eq!(check(&answer(vec![same]), theirs, &flow, None, &cx), Ok(()));
     let replaces = Item {
         is: Is::Replaces,
         number: 7,
         ..red()
     };
     assert_eq!(
-        check(&answer(vec![replaces.clone()]), theirs, &flow, &cx),
+        check(&answer(vec![replaces.clone()]), theirs, &flow, None, &cx),
         Ok(())
     );
     fails(
@@ -360,7 +401,7 @@ fn an_answer_is_checked_part_by_part_and_whole() {
     let mut wrong = answer(vec![red()]);
     wrong.left[0].lines.push(77);
     assert!(
-        check(&wrong, &[], &flow, &cx)
+        check(&wrong, &[], &flow, None, &cx)
             .unwrap_err()
             .contains("left out names a line")
     );
@@ -385,6 +426,7 @@ fn a_line_from_one_real_moment_is_at_that_moment_or_found_by_words() {
     let against = Against {
         have: &[],
         flow: None,
+        theirs: None,
         at: Some(&at),
     };
     // A line for any failing test covers this one.
@@ -534,7 +576,9 @@ fn nothing_panics_on_odd_answers() {
                 what: odd.into(),
             }],
         };
-        let _ = check(&answer, &[], &flow, &|i: &Item| context(t, odd, &i.lines));
+        let _ = check(&answer, &[], &flow, None, &|i: &Item| {
+            context(t, odd, &i.lines)
+        });
         let _ = fold(&item, Vec::new(), odd, Origin::Unknown);
         let _ = changed(odd, odd);
         let _ = material(t, odd, &[]);

@@ -48,19 +48,23 @@ the model.
    `read its changes` after a `hand`, as a helper reports back (`report_back`). Cues in free words ("when the request is unclear") fall at no moment: they're
    found by the words of what's said.
 2. **kelve's model keeps what's yours** (`learn`, on your key), shown the task with what it tempts
-   an agent to do at each of its moments (its `temptations`), your flow numbered, where each step
-   falls, and the lines you have. It keeps only behavioural parts, choices another agent could
-   make differently, each a line with the lines of your flow it came from and its moments (from
-   the vocabulary, or `text`), and says what it left out as procedure. Steps serving one purpose at
+   an agent to do at each of its moments (its `temptations`), your flow numbered, which of its
+   lines are yours (those the sandbox marks as changed from the file the task opened with, and
+   comments of your own: `core::learn::theirs`), where each step falls, and the lines you have.
+   It keeps only behavioural parts, and only from lines of yours: what you left of the starting
+   flow as it was isn't a choice of yours. A behavioural part is a choice another agent could
+   make differently; each is a line with the lines of your flow it came from and its moments (from
+   the vocabulary, or `text`), and the model says what it left out as procedure. Steps serving one purpose at
    one moment are one line. "Rather than" is your words where you said what it's instead of, else
-   the task's temptation there; never a guess at what an agent does. Your reasons (a `#` comment,
+   the task's temptation there (and where your step is what the temptation describes, what the
+   temptation is instead of); never a guess at what an agent does. Your reasons (a `#` comment,
    "because …") are quoted, never paraphrased.
 3. **kelve checks every part in code** (`core::learn::check`, `core::line::check`): the length; a
    cue the agent can see; one action; a "rather than"; no always, never, must or capitals; a reason
    only if you gave one, on those lines, in your words; said to the agent as you; no name, path,
    command or number that isn't in your flow or the task, and none of the made-up task's own words
-   (its people, its files, its `nouns`); moments from the vocabulary only; and never two lines on
-   one cue. What fails goes back to the model once, with why. What fails again is dropped.
+   (its people, its files, its `nouns`); moments from the vocabulary only; at least one line of
+   yours in each part; and never two lines on one cue. What fails goes back to the model once, with why. What fails again is dropped.
 4. **Each part is folded into your lines** (`core::learn::fold`): the same as one of yours, and
    that line gains your new words; a change to one, or its opposite, and the new one takes its
    place, the old kept, marked replaced; a new line only where none of yours has its cue (the same
