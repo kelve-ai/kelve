@@ -1,12 +1,13 @@
 // The sandbox in the example: kelve's answers for the states the gallery
 // and the screenshot tests draw, recorded by kelve's own tests from the
 // content and the world (crates/core/tests/sandbox.rs writes
-// sandbox.json), and the character's file. Chosen by `?as=` in the
-// example's address: the tutorial at each lesson (`lesson-1` to
-// `lesson-5`), without its block and stopped (`stopped`), and run to its end
-// (`end`).
+// sandbox.json), and the character's file: each task, the lines of a flow
+// changed from the one it opened with, and what's offered as it's
+// written. A flow is chosen by `?as=` in the example's address
+// (`lesson-1` to `lesson-5`, `stopped`, `end`). The folders, what a flow
+// taught and the tries are the example's own answers (example.json).
 
-import type { AreaView, BesideRow, OfferView, RunView, TaskView } from '../api/types'
+import type { AreaView, OfferView, TaskView } from '../api/types'
 import recorded from './sandbox.json'
 
 type Recorded = {
@@ -14,8 +15,6 @@ type Recorded = {
   tasks: Record<string, TaskView>
   states: Record<string, { task: string; flow: string; ran: boolean; shown: number }>
   offers: Array<{ task: string; flow: string; before: string; answer: OfferView }>
-  runs: Array<{ task: string; flow: string; whatif: string | null; answer: RunView }>
-  beside: Array<{ task: string; flow: string; rows: BesideRow[] }>
   changed: Array<{ task: string; flow: string; changed: number[] }>
 }
 
@@ -32,12 +31,6 @@ export function exampleSandbox() {
     },
     offer(task: string, flow: string, before: string): OfferView {
       return r.offers.find((o) => o.task === task && o.flow === flow && o.before === before)?.answer ?? { offer: '' }
-    },
-    run(task: string, flow: string, whatif: string | null): RunView | null {
-      return r.runs.find((x) => x.task === task && x.flow === flow && x.whatif === whatif)?.answer ?? null
-    },
-    beside(task: string, flow: string): BesideRow[] {
-      return r.beside.find((b) => b.task === task && b.flow === flow)?.rows ?? []
     },
     /** The lines of a flow changed from the file its task opened with. */
     changed(task: string, flow: string): number[] {

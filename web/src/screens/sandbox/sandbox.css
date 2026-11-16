@@ -1,22 +1,9 @@
-/* The sandbox: its areas, with the room on the side; then a task, a file you
-   write in a frame that fills the window, as a code editor has it. One bar
-   along its top (where the task is, its tabs, Run); under it the explorer
-   when it's open, the file with the whole height, and beside it the task
-   and the output, one over the other, each scrolling by itself. Nothing on
-   the page scrolls at a desk's size; on a phone it's one long page. Nothing
-   is highlighted by a band or a line down the side. */
+/* The frame the character's file is written in (Keys.tsx), as a code
+   editor has it: one bar along its top, the file with the whole height, and
+   beside it the legend, scrolling by itself; and the explorer, which the
+   log uses too. Nothing on the page scrolls at a desk's size; on a phone
+   it's one long page. The sandbox's own pages are in styles/a3.css. */
 
-:root { --tint-a: rgba(58, 104, 172, 0.1); --tint-b: rgba(107, 102, 94, 0.12); }
-:root[data-theme='dark'] { --tint-a: rgba(143, 182, 236, 0.13); --tint-b: rgba(154, 148, 138, 0.14); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --tint-a: rgba(143, 182, 236, 0.13); --tint-b: rgba(154, 148, 138, 0.14); } }
-
-
-/* ---------------------------------------------------------------- the areas, beside the room */
-.sb-names { display: grid; justify-items: start; gap: 4px; margin-top: 30px; }
-.aname { font-family: var(--serif); font-size: 31px; line-height: 44px; letter-spacing: -0.014em; color: var(--ink-2); border-radius: 6px; transition: color 0.12s ease; }
-a.aname:hover, a.aname:focus-visible { color: var(--ink); text-decoration: none; }
-a.aname:focus-visible { outline: none; }
-.aname.off { color: var(--faint); }
 
 /* ---------------------------------------------------------------- the frame */
 .ship[data-view='bare'] .ship-main:has(.ide) { max-width: none; padding: 0 12px 12px; }
@@ -51,24 +38,6 @@ a.aname:focus-visible { outline: none; }
 .fcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .fcol .edh { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
-/* Over the file of a task that teaches: its lesson now, with the lines it means and Run. */
-.guide { flex: none; padding: 14px 22px 16px 60px; background: var(--outbg); box-shadow: inset 0 -1px 0 var(--rule); animation: ed-come 0.25s ease both; }
-.gdots { display: flex; gap: 6px; margin: 0 0 9px; padding: 0; list-style: none; }
-.gdots li { width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--mk); }
-.gdots li.done { background: var(--mk); box-shadow: none; }
-.gdots li.now { background: var(--accent); box-shadow: none; }
-.guide h2 { margin: 0 0 3px; font: 600 15px/22px var(--sans); color: var(--ink); }
-.guide p { margin: 0; max-width: 64ch; font-size: 14px; line-height: 22px; color: var(--ink-2); text-wrap: pretty; }
-.guide p code { font-family: var(--mono); font-size: 13px; }
-.gdo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 11px; }
-.gput { display: inline-flex; align-items: baseline; gap: 14px; max-width: 100%; padding: 6px 12px 6px 10px; border: 0; border-radius: 8px; background: var(--code); box-shadow: inset 0 0 0 1px var(--rule); font: inherit; text-align: left; cursor: pointer; }
-.gput .gcode { display: flex; flex-direction: column; min-width: 0; font-family: var(--mono); font-size: 13px; line-height: 21px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.gput .gin { flex: none; font-size: 12.5px; font-weight: 500; color: var(--accent-ink); }
-.gput:hover { box-shadow: inset 0 0 0 1px var(--mk); }
-.gput:hover .gin { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.grun { display: inline-flex; align-items: center; height: 30px; padding: 0 10px 0 12px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 500 13.5px/20px var(--sans); cursor: pointer; }
-.grun kbd.k { color: rgba(255, 255, 255, 0.86); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.42); }
-.grun.going { filter: saturate(0.6); }
 .fcol .edh .ed { min-height: 100%; }
 .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .wfoot { flex: none; display: flex; align-items: center; gap: 14px; min-height: 32px; padding: 5px 14px; box-shadow: inset 0 1px 0 var(--rule); font-size: 12.5px; line-height: 20px; color: var(--quiet); }
@@ -165,75 +134,6 @@ a.xf:hover .xn { color: var(--ink); text-decoration: underline; text-decoration-
 .lg .docs { display: inline-block; margin-top: 16px; font-size: 12.5px; color: var(--faint); }
 .lg .docs:hover { color: var(--ink); }
 
-/* What the run did, as a terminal would show it: a line number, the verb, the rest, and what came back.
-   Room on its right for the scrollbar WebKit draws over it as it scrolls, which would take the clicks meant for a fold. */
-.out { padding: 0 10px 14px 0; font-family: var(--mono); font-size: 13px; line-height: 21px; font-variant-ligatures: none; }
-.out .oh { margin: 0; padding: 0 14px 6px 16px; font-family: var(--sans); font-size: 12.5px; line-height: 20px; color: var(--quiet); }
-.out .oh b { font-weight: 500; color: var(--ink-2); }
-.or { display: grid; grid-template-columns: 28px 60px minmax(0, 1fr) 24px; align-items: start; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; color: inherit; text-align: left; animation: ed-come 0.14s ease both; }
-button.or, .or.can { cursor: pointer; }
-.or .on { text-align: right; font-size: 12px; color: var(--faint); user-select: none; }
-.or .ov { text-align: right; white-space: nowrap; }
-.or .ot { padding-left: calc(10px + var(--d, 0) * 14px); padding-right: 4px; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; min-width: 0; }
-.or.std .ot { color: var(--quiet); }
-:is(button.or, .or.can):hover .ot { text-decoration: underline; text-decoration-color: var(--mk); text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.or .fx { all: unset; display: flex; justify-content: center; color: var(--faint); font-family: var(--sans); font-size: 14px; border-radius: 4px; cursor: pointer; }
-.or .fx .chev { display: inline-block; transition: transform 0.12s ease; }
-.or .fx[aria-expanded='true'] .chev { transform: rotate(90deg); }
-.or .fx:hover { color: var(--ink); }
-.or .fx:focus-visible { outline: 2px solid var(--accent); }
-.ob { padding: 0 38px 0 calc(98px + var(--d, 0) * 14px); color: var(--quiet); overflow-wrap: anywhere; animation: ed-come 0.14s ease both; }
-.ob.bad { color: var(--accent-ink); }
-.lamps { display: inline-flex; gap: 3px; margin-right: 10px; vertical-align: 1px; }
-.lamps i { width: 7px; height: 7px; background: #4fa872; }
-.lamps i.red { background: var(--accent); }
-.oe { margin: 5px 0; padding: 0 14px 0 calc(98px + var(--d, 0) * 14px); font-family: var(--sans); font-size: 13.5px; line-height: 21px; color: var(--ink); animation: ed-come 0.2s ease both; }
-.oe b { font-weight: 600; }
-.oe .how { display: block; color: var(--quiet); }
-.oe .how button { border: 0; background: none; padding: 0; font: inherit; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--mk); text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 4px; cursor: pointer; }
-.oe.stop .how { color: var(--ink); font-weight: 500; }
-.oend { margin: 8px 0 0; padding: 0 14px 0 98px; font-family: var(--sans); font-size: 13px; line-height: 21px; color: var(--quiet); }
-/* The task's other what-ifs: a line each, whether the flow handles it, and a way to run it. */
-.wi { margin-top: 16px; padding: 12px 16px 0; box-shadow: inset 0 1px 0 var(--rule); font-family: var(--sans); font-size: 13.5px; line-height: 22px; }
-.wi h3 { margin: 0 0 4px; font: 500 13px/20px var(--sans); color: var(--ink-2); }
-.wr { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: baseline; gap: 0 8px; width: 100%; padding: 3px 0; border: 0; background: none; border-radius: 6px; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
-.wr i { display: block; width: 7px; height: 9px; margin: 0 0 0 4px; background: var(--faint); clip-path: polygon(0 0, 100% 50%, 0 100%); align-self: center; transition: background 0.12s ease; }
-.wr:hover i, .wr[aria-current='true'] i { background: var(--accent); }
-.wr .ws { grid-column: 2; color: var(--quiet); font-size: 13px; }
-.wr .ws.flow { color: var(--ink-2); }
-.wr[aria-current='true'] .wt { font-weight: 500; }
-
-/* ---------------------------------------------------------------- beside Standard Co.'s: a diff, as code is diffed */
-.dif { padding: 12px 0 16px; font-family: var(--mono); font-size: 13.5px; line-height: 23px; font-variant-ligatures: none; }
-.dr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.dr.heads { font-family: var(--sans); font-size: 13.5px; font-weight: 500; color: var(--ink); padding-bottom: 4px; }
-.dr.heads .dc { display: flex; align-items: center; gap: 8px; padding-left: 14px; }
-.dr.heads .same { margin-left: 6px; font-weight: 400; color: var(--faint); }
-.dc { display: grid; grid-template-columns: 40px minmax(0, 1fr); min-height: 23px; padding-right: 14px; min-width: 0; color: var(--ink-2); }
-.dc .no { text-align: right; font-size: 12px; color: var(--faint); user-select: none; }
-.dc .tx { padding-left: 14px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
-.dc .wh { display: none; }
-.dc .tcaret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.2em; background: var(--accent); }
-.dr .dc.b { box-shadow: inset 1px 0 0 var(--rule); }
-.dr.same .dc .tx, .dr.same .dc .tx span { color: var(--faint); font-weight: 400; font-style: normal; text-decoration: none; }
-.dr.part .dc.a.has { background: var(--tint-a); }
-.dr.part .dc.b.has { background: var(--tint-b); }
-.dr.sp { height: 10px; }
-a.dc { text-decoration: none; }
-a.dc.a:hover .tx { text-decoration: underline; text-decoration-color: var(--mk); text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.scroll > .acts { display: flex; gap: 22px; margin: 4px 16px 24px; font-size: 14px; }
-.scroll > .acts a { color: var(--accent-ink); font-weight: 500; }
-
-/* ---------------------------------------------------------------- Dot writes one alone: its place, before Start */
-.pre2 { padding: 40px 34px; max-width: 700px; }
-.pre2 .brief p { font-size: 17px; line-height: 28px; }
-.pre2 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 22px; }
-.pre2 .said { margin: 14px 0 0; font-size: 14px; line-height: 21px; color: var(--quiet); }
-
-/* ---------------------------------------------------------------- the first-time marks */
-.tmark { position: fixed; z-index: 25; margin: 0; padding: 1px 9px 1px 8px; border-radius: 6px; background: var(--page); box-shadow: inset 0 0 0 1px var(--red-tint), 0 1px 0 var(--red-tint); font: 500 12.5px/20px var(--sans); color: var(--accent-ink); white-space: nowrap; pointer-events: none; animation: ed-come 0.3s ease both; }
-.tmark::before { content: ''; display: inline-block; width: 5px; height: 5px; margin-right: 7px; vertical-align: 2px; border-radius: 1px; background: var(--accent); }
-
 /* ---------------------------------------------------------------- a phone, or a narrow window */
 @media (max-width: 760px) {
   .ship[data-view='bare'] .ship-main:has(.ide) { padding: 0 10px 40px; }
@@ -250,53 +150,11 @@ a.dc.a:hover .tx { text-decoration: underline; text-decoration-color: var(--mk);
   .side .pane, .pane { flex: 0 0 auto !important; }
   .pane.folded .pb, .pane.folded .octl { display: block; }
   .pb, .fcol .edh, .scroll { overflow: visible; }
-  .out { padding-right: 0; }
   .fcol .edh .ed { min-height: calc(var(--rows, 12) * var(--lh) + 28px); }
   .lgp { order: 1; background: var(--outbg); box-shadow: inset 0 -1px 0 var(--rule); }
   .fcol { order: 2; }
-  .outp { order: 3; background: var(--outbg); box-shadow: inset 0 1px 0 var(--rule); padding-top: 10px; border-radius: 0 0 10px 10px; }
   .ibody:not(.lgopen) .lg > :not(.brief) { display: none; }
   .lg { padding: 12px 14px 6px; }
   .lgb { display: inline-flex; }
   .lgb[aria-expanded='true'] { color: var(--ink); font-weight: 500; }
-  .aname { font-size: 26px; line-height: 40px; }
-  .dr { grid-template-columns: minmax(0, 1fr); }
-  .dr.heads { display: flex; gap: 18px; padding: 0 0 6px 12px; }
-  .dr.heads .dc { padding: 0; }
-  .dr .dc.b { box-shadow: none; }
-  .dc { grid-template-columns: 26px 22px minmax(0, 1fr); padding-right: 10px; }
-  .dc .wh { display: block; padding: 7px 0 0 6px; }
-  .dc .wh i { display: block; width: 7px; height: 7px; border-radius: 1px; }
-  .dc.a .wh i { background: var(--accent); }
-  .dc.b .wh i { background: var(--mk); }
-  .dc .tx { padding-left: 8px; }
-  .dc:not(.has) { display: none; }
-  .dr.same .dc.b { display: none; }
-  .dr.same .dc .wh { visibility: hidden; }
-  .pre2 { padding: 22px 16px 26px; }
-  .guide { padding: 12px 14px 14px; }
-  .pre2 .brief p { font-size: 16px; line-height: 25px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .or, .ob, .oe, .tmark, .guide { animation: none; }
-}
-
-/* ---------------------------------------------------------------- what kelve learns */
-.learnt { margin: 16px 0 0; padding: 12px 16px 0; box-shadow: inset 0 1px 0 var(--rule); font-family: var(--sans); font-size: 13.5px; line-height: 21px; }
-.learnt h3 { margin: 0 0 6px; font: 500 13px/20px var(--sans); color: var(--ink-2); }
-.learnt .tr { margin: 0 0 8px; }
-.learnt .tr b { display: block; font-weight: 600; color: var(--ink); }
-.learnt .tr span { color: var(--quiet); }
-.learnt .said { margin: 0; color: var(--quiet); }
-.learnt .pt { margin: 0 0 10px; }
-.learnt h4 { margin: 0; font: 500 13px/20px var(--sans); color: var(--ink); }
-.learnt .yours, .learnt .std { margin: 0; font-family: var(--mono); font-size: 12.5px; line-height: 20px; color: var(--ink-2); }
-.learnt .ln { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
-.learnt .yours { box-shadow: inset 2px 0 0 var(--accent); padding-left: 10px; }
-.learnt .std { padding-left: 12px; color: var(--quiet); }
-.learnt .std b { font: 500 12px/20px var(--sans); color: var(--quiet); margin-right: 8px; }
-.learnt .std .ln { display: inline; }
-.learnt .how { margin: 12px 0 0; color: var(--quiet); text-wrap: pretty; }
-.fin { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 26px; padding: 12px 18px 14px; box-shadow: inset 0 1px 0 var(--rule); }
-.fin .was { font-family: var(--serif); font-size: 24px; line-height: 32px; font-weight: 500; margin: 0; }
-.fin .acts { display: flex; gap: 10px; margin: 0; }

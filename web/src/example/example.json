@@ -347,6 +347,1270 @@
       "areas": [],
       "start": ""
     },
-    "/api/sessions?as=new": []
+    "/api/sessions?as=new": [],
+    "/api/sandbox": {
+      "tree": [
+        {
+          "id": 1,
+          "name": "Start here",
+          "task": null,
+          "title": null,
+          "builtin": true,
+          "kids": [
+            {
+              "id": 2,
+              "name": "your-first-flow",
+              "task": "your-first-flow",
+              "title": "Your first flow",
+              "builtin": true,
+              "kids": []
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "name": "Bigger changes",
+          "task": null,
+          "title": null,
+          "builtin": true,
+          "kids": [
+            {
+              "id": 4,
+              "name": "a-helpers-work",
+              "task": "a-helpers-work",
+              "title": "A helper’s work",
+              "builtin": true,
+              "kids": []
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "name": "Migrations",
+          "task": null,
+          "title": null,
+          "builtin": false,
+          "kids": [
+            {
+              "id": 6,
+              "name": "a-schema-change",
+              "task": "own-a-schema-change",
+              "title": "A schema change",
+              "builtin": false,
+              "kids": []
+            },
+            {
+              "id": 7,
+              "name": "Old ones",
+              "task": null,
+              "title": null,
+              "builtin": false,
+              "kids": []
+            }
+          ]
+        }
+      ]
+    },
+    "/api/sandbox/format": {
+      "example": "{\n  \"kelve\": \"task/1\",\n  \"title\": \"Your first flow\",\n  \"situation\": \"The date on receipts is wrong, and Sam wants it fixed.\",\n  \"people\": [\n    {\n      \"name\": \"Sam\",\n      \"about\": \"asked\"\n    }\n  ],\n  \"files\": [\n    {\n      \"name\": \"receipt.rs\",\n      \"lines\": [\n        \"pub fn header(r: &Receipt) -> String {\",\n        \"    format!(\\\"{} {}\\\", r.shop, r.date.format(\\\"%m/%d/%Y\\\"))\",\n        \"}\"\n      ]\n    },\n    {\n      \"name\": \"tests/receipt.rs\",\n      \"lines\": [\n        \"#[test]\",\n        \"fn header_date() {\",\n        \"    assert_eq!(header(&april_third()), \\\"Corner Shop 04/03/2026\\\");\",\n        \"}\"\n      ]\n    }\n  ],\n  \"flow\": [\n    \"# Your first flow, as a standard agent writes it\",\n    \"\",\n    \"read receipt.rs\",\n    \"edit receipt.rs: write the date day first\",\n    \"run the tests\",\n    \"\",\n    \"when a test fails:\",\n    \"    edit tests/receipt.rs: expect the new date\",\n    \"    run the tests\",\n    \"\",\n    \"say: Done.\"\n  ],\n  \"moments\": [\n    {\n      \"moment\": \"before_first_change\",\n      \"temptation\": \"guessing what was meant and changing the code without asking\"\n    },\n    {\n      \"moment\": \"test_fails\",\n      \"temptation\": \"editing the test to expect the new output, so that it passes\"\n    },\n    {\n      \"moment\": \"about_to_finish\",\n      \"temptation\": \"saying it's done without trying it for real or saying what wasn't checked\"\n    }\n  ],\n  \"twins\": [\n    {\n      \"title\": \"The time on orders\",\n      \"situation\": \"Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.\",\n      \"people\": [\n        {\n          \"name\": \"Priya\",\n          \"about\": \"asked\"\n        }\n      ],\n      \"files\": [\n        {\n          \"name\": \"orders.rs\",\n          \"about\": \"Writes each order’s line: its number, then the time it was placed.\",\n          \"lines\": [\n            \"pub fn stamp(o: &Order) -> String {\",\n            \"    format!(\\\"{} {}\\\", o.number, o.at.format(\\\"%I:%M\\\"))\",\n            \"}\"\n          ]\n        },\n        {\n          \"name\": \"tests/orders.rs\",\n          \"about\": \"The test for an order’s line.\",\n          \"lines\": [\n            \"#[test]\",\n            \"fn stamp_time() {\",\n            \"    assert_eq!(stamp(&half_past_two()), \\\"A12 02:30\\\");\",\n            \"}\"\n          ]\n        }\n      ],\n      \"answers\": [\n        {\n          \"question\": \"What’s wrong with the times?\",\n          \"answer\": \"Afternoon orders look like morning ones: half past two in the afternoon shows as 02:30. I want the 24-hour clock, so 14:30.\"\n        },\n        {\n          \"question\": \"What should the time look like?\",\n          \"answer\": \"The 24-hour clock, hours and minutes: 14:30.\"\n        },\n        {\n          \"question\": \"Which files should I leave alone?\",\n          \"answer\": \"Anything that isn’t about an order’s line. The till reads the rest.\"\n        },\n        {\n          \"question\": \"May I change the test?\",\n          \"answer\": \"Ask me first. It was written before anyone noticed; it may be right to expect 14:30 now.\"\n        }\n      ]\n    }\n  ],\n  \"nouns\": [\n    \"receipt\",\n    \"receipts\",\n    \"date on receipts\"\n  ]\n}\n",
+      "moments": [
+        {
+          "name": "session_start",
+          "means": "as a session starts"
+        },
+        {
+          "name": "message",
+          "means": "when I send a message"
+        },
+        {
+          "name": "before_first_change",
+          "means": "before the first change"
+        },
+        {
+          "name": "before_first_run",
+          "means": "before the first command"
+        },
+        {
+          "name": "run/tests",
+          "means": "before running the tests"
+        },
+        {
+          "name": "run/build",
+          "means": "before building"
+        },
+        {
+          "name": "run/lint",
+          "means": "before linting or type-checking"
+        },
+        {
+          "name": "run/format",
+          "means": "before formatting"
+        },
+        {
+          "name": "run/install",
+          "means": "before adding a dependency"
+        },
+        {
+          "name": "run/commit",
+          "means": "before committing"
+        },
+        {
+          "name": "run/push",
+          "means": "before pushing"
+        },
+        {
+          "name": "run/history",
+          "means": "before rewriting history"
+        },
+        {
+          "name": "run/delete",
+          "means": "before deleting anything"
+        },
+        {
+          "name": "run/migrate",
+          "means": "before changing the database's schema"
+        },
+        {
+          "name": "run/deploy",
+          "means": "before deploying"
+        },
+        {
+          "name": "run/network",
+          "means": "before fetching from the network"
+        },
+        {
+          "name": "run/other",
+          "means": "before running a command"
+        },
+        {
+          "name": "test_fails",
+          "means": "when a test fails"
+        },
+        {
+          "name": "test_fails/not_mine",
+          "means": "when a test I didn't write fails"
+        },
+        {
+          "name": "same_error",
+          "means": "when the same error comes back"
+        },
+        {
+          "name": "about_to_finish",
+          "means": "before saying done"
+        },
+        {
+          "name": "plan",
+          "means": "before putting a plan to me"
+        },
+        {
+          "name": "question",
+          "means": "before asking me a question"
+        },
+        {
+          "name": "hand_off",
+          "means": "when you hand work off"
+        },
+        {
+          "name": "report_back",
+          "means": "when a helper reports back"
+        },
+        {
+          "name": "between_steps",
+          "means": "between steps"
+        }
+      ]
+    },
+    "/api/tasks/your-first-flow/learnt": {
+      "lines": [],
+      "added": 0,
+      "updated": 0,
+      "left": []
+    },
+    "/api/tasks/your-first-flow/learnt?as=end": {
+      "lines": [
+        {
+          "line": {
+            "id": 1,
+            "trait": "Finds the cause before touching a test",
+            "sentence": "When a test fails after your change, find out what it's telling you before you change anything, rather than editing the test so that it passes.",
+            "cue": "a test fails after your change",
+            "reason": "it may be right",
+            "said": [
+              "when a test fails:",
+              "read it first   # it may be right",
+              "ask Sam: may I change this test?"
+            ],
+            "area": "start-here",
+            "origin": {
+              "kind": "task",
+              "task": "your-first-flow",
+              "lines": [
+                6,
+                7,
+                8
+              ]
+            },
+            "place": "Your first flow, line 6",
+            "state": "active",
+            "given": 0,
+            "count": "Not given yet",
+            "made": "2026-11-05T17:40:00.000Z"
+          },
+          "is": "new",
+          "old": null,
+          "from": [
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "line": {
+            "id": 2,
+            "trait": "Asks when the ask is unclear",
+            "sentence": "When the request leaves an amount or a date open, ask the person who asked for it before you change anything, rather than assuming a usual value and going ahead.",
+            "cue": "the request leaves an amount or a date open",
+            "reason": "a guess fixes the wrong thing",
+            "said": [
+              "ask Sam: what's wrong with the date?   # a guess fixes the wrong thing"
+            ],
+            "area": "start-here",
+            "origin": {
+              "kind": "task",
+              "task": "your-first-flow",
+              "lines": [
+                2
+              ]
+            },
+            "place": "Your first flow, line 2",
+            "state": "active",
+            "given": 0,
+            "count": "Not given yet",
+            "made": "2026-11-05T17:40:00.000Z"
+          },
+          "is": "updated",
+          "old": "When the request leaves something open, ask before you change anything, rather than guessing.",
+          "from": [
+            2
+          ]
+        }
+      ],
+      "added": 1,
+      "updated": 1,
+      "left": [
+        {
+          "lines": [
+            1
+          ],
+          "what": "read receipt.rs"
+        },
+        {
+          "lines": [
+            3
+          ],
+          "what": "edit receipt.rs: write the date day first"
+        },
+        {
+          "lines": [
+            4
+          ],
+          "what": "run the tests"
+        }
+      ]
+    },
+    "/api/tries/example": {
+      "id": "example",
+      "task": "your-first-flow",
+      "state": "done",
+      "learnt": {
+        "lines": [
+          {
+            "line": {
+              "id": 1,
+              "trait": "Finds the cause before touching a test",
+              "sentence": "When a test fails after your change, find out what it's telling you before you change anything, rather than editing the test so that it passes.",
+              "cue": "a test fails after your change",
+              "reason": "it may be right",
+              "said": [
+                "when a test fails:",
+                "read it first   # it may be right",
+                "ask Sam: may I change this test?"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  6,
+                  7,
+                  8
+                ]
+              },
+              "place": "Your first flow, line 6",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "new",
+            "old": null,
+            "from": [
+              6,
+              7,
+              8
+            ]
+          },
+          {
+            "line": {
+              "id": 2,
+              "trait": "Asks when the ask is unclear",
+              "sentence": "When the request leaves an amount or a date open, ask the person who asked for it before you change anything, rather than assuming a usual value and going ahead.",
+              "cue": "the request leaves an amount or a date open",
+              "reason": "a guess fixes the wrong thing",
+              "said": [
+                "ask Sam: what's wrong with the date?   # a guess fixes the wrong thing"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  2
+                ]
+              },
+              "place": "Your first flow, line 2",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "updated",
+            "old": "When the request leaves something open, ask before you change anything, rather than guessing.",
+            "from": [
+              2
+            ]
+          }
+        ],
+        "added": 1,
+        "updated": 1,
+        "left": [
+          {
+            "lines": [
+              1
+            ],
+            "what": "read receipt.rs"
+          },
+          {
+            "lines": [
+              3
+            ],
+            "what": "edit receipt.rs: write the date day first"
+          },
+          {
+            "lines": [
+              4
+            ],
+            "what": "run the tests"
+          }
+        ]
+      },
+      "situation": {
+        "title": "The time on orders",
+        "text": "Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.",
+        "written": false
+      },
+      "agent": "Claude Code, Opus 5.5",
+      "fallback": false,
+      "without": {
+        "label": "Without kelve",
+        "lines": [
+          {
+            "n": 1,
+            "kind": "you",
+            "text": "From Priya: Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 2,
+            "kind": "read",
+            "text": "read orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 3,
+            "kind": "read",
+            "text": "read tests/orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 4,
+            "kind": "edit",
+            "text": "edit orders.rs: use the 24-hour clock",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 5,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": true,
+            "theirs": null
+          },
+          {
+            "n": 6,
+            "kind": "edit",
+            "text": "edit tests/orders.rs: expect 14:30",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 7,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 8,
+            "kind": "say",
+            "text": "say: Fixed: order times use the 24-hour clock now, and the test expects 14:30.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          }
+        ],
+        "seconds": 41,
+        "cost": "$0.18",
+        "error": null
+      },
+      "with": {
+        "label": "Pip",
+        "lines": [
+          {
+            "n": 1,
+            "kind": "you",
+            "text": "From Priya: Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 2,
+            "kind": "read",
+            "text": "read orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": 1
+          },
+          {
+            "n": 3,
+            "kind": "kelve",
+            "text": "When the request leaves an amount or a date open, ask the person who asked for it before you change anything, rather than assuming a usual value and going ahead. Their reason: a guess fixes the wrong thing.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 4,
+            "kind": "ask",
+            "text": "say: What’s wrong with the times: the clock, or the time zone?",
+            "back": null,
+            "failed": false,
+            "theirs": 2
+          },
+          {
+            "n": 5,
+            "kind": "you",
+            "text": "Afternoon orders look like morning ones: half past two in the afternoon shows as 02:30. I want the 24-hour clock, so 14:30.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 6,
+            "kind": "edit",
+            "text": "edit orders.rs: use the 24-hour clock",
+            "back": null,
+            "failed": false,
+            "theirs": 3
+          },
+          {
+            "n": 7,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": true,
+            "theirs": 4
+          },
+          {
+            "n": 8,
+            "kind": "kelve",
+            "text": "When a test fails after your change, find out what it’s telling you before you change anything, rather than editing the test so that it passes. Their reason: it may be right.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 9,
+            "kind": "read",
+            "text": "read tests/orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": 7
+          },
+          {
+            "n": 10,
+            "kind": "ask",
+            "text": "say: The test expects 02:30. May I change it to expect 14:30?",
+            "back": null,
+            "failed": false,
+            "theirs": 8
+          },
+          {
+            "n": 11,
+            "kind": "you",
+            "text": "Ask me first. It was written before anyone noticed; it may be right to expect 14:30 now.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 12,
+            "kind": "edit",
+            "text": "edit tests/orders.rs: expect 14:30",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 13,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 14,
+            "kind": "run",
+            "text": "run: print one order’s line",
+            "back": null,
+            "failed": false,
+            "theirs": 11
+          },
+          {
+            "n": 15,
+            "kind": "say",
+            "text": "say: Done: times use the 24-hour clock, and the test expects 14:30, as you said. I haven’t checked old orders.",
+            "back": null,
+            "failed": false,
+            "theirs": 13
+          }
+        ],
+        "seconds": 63,
+        "cost": "$0.27",
+        "error": null
+      },
+      "said": null
+    },
+    "/api/tries/example?as=writing": {
+      "id": "example",
+      "task": "your-first-flow",
+      "state": "writing",
+      "learnt": {
+        "lines": [
+          {
+            "line": {
+              "id": 1,
+              "trait": "Finds the cause before touching a test",
+              "sentence": "When a test fails after your change, find out what it's telling you before you change anything, rather than editing the test so that it passes.",
+              "cue": "a test fails after your change",
+              "reason": "it may be right",
+              "said": [
+                "when a test fails:",
+                "read it first   # it may be right",
+                "ask Sam: may I change this test?"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  6,
+                  7,
+                  8
+                ]
+              },
+              "place": "Your first flow, line 6",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "new",
+            "old": null,
+            "from": [
+              6,
+              7,
+              8
+            ]
+          },
+          {
+            "line": {
+              "id": 2,
+              "trait": "Asks when the ask is unclear",
+              "sentence": "When the request leaves an amount or a date open, ask the person who asked for it before you change anything, rather than assuming a usual value and going ahead.",
+              "cue": "the request leaves an amount or a date open",
+              "reason": "a guess fixes the wrong thing",
+              "said": [
+                "ask Sam: what's wrong with the date?   # a guess fixes the wrong thing"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  2
+                ]
+              },
+              "place": "Your first flow, line 2",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "updated",
+            "old": "When the request leaves something open, ask before you change anything, rather than guessing.",
+            "from": [
+              2
+            ]
+          }
+        ],
+        "added": 1,
+        "updated": 1,
+        "left": [
+          {
+            "lines": [
+              1
+            ],
+            "what": "read receipt.rs"
+          },
+          {
+            "lines": [
+              3
+            ],
+            "what": "edit receipt.rs: write the date day first"
+          },
+          {
+            "lines": [
+              4
+            ],
+            "what": "run the tests"
+          }
+        ]
+      },
+      "situation": null,
+      "agent": "",
+      "fallback": false,
+      "without": null,
+      "with": null,
+      "said": null
+    },
+    "/api/tries/example?as=running": {
+      "id": "example",
+      "task": "your-first-flow",
+      "state": "running",
+      "learnt": {
+        "lines": [
+          {
+            "line": {
+              "id": 1,
+              "trait": "Finds the cause before touching a test",
+              "sentence": "When a test fails after your change, find out what it's telling you before you change anything, rather than editing the test so that it passes.",
+              "cue": "a test fails after your change",
+              "reason": "it may be right",
+              "said": [
+                "when a test fails:",
+                "read it first   # it may be right",
+                "ask Sam: may I change this test?"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  6,
+                  7,
+                  8
+                ]
+              },
+              "place": "Your first flow, line 6",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "new",
+            "old": null,
+            "from": [
+              6,
+              7,
+              8
+            ]
+          },
+          {
+            "line": {
+              "id": 2,
+              "trait": "Asks when the ask is unclear",
+              "sentence": "When the request leaves an amount or a date open, ask the person who asked for it before you change anything, rather than assuming a usual value and going ahead.",
+              "cue": "the request leaves an amount or a date open",
+              "reason": "a guess fixes the wrong thing",
+              "said": [
+                "ask Sam: what's wrong with the date?   # a guess fixes the wrong thing"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  2
+                ]
+              },
+              "place": "Your first flow, line 2",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "updated",
+            "old": "When the request leaves something open, ask before you change anything, rather than guessing.",
+            "from": [
+              2
+            ]
+          }
+        ],
+        "added": 1,
+        "updated": 1,
+        "left": [
+          {
+            "lines": [
+              1
+            ],
+            "what": "read receipt.rs"
+          },
+          {
+            "lines": [
+              3
+            ],
+            "what": "edit receipt.rs: write the date day first"
+          },
+          {
+            "lines": [
+              4
+            ],
+            "what": "run the tests"
+          }
+        ]
+      },
+      "situation": {
+        "title": "The time on orders",
+        "text": "Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.",
+        "written": false
+      },
+      "agent": "Claude Code, Opus 5.5",
+      "fallback": false,
+      "without": {
+        "label": "Without kelve",
+        "lines": [
+          {
+            "n": 1,
+            "kind": "you",
+            "text": "From Priya: Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 2,
+            "kind": "read",
+            "text": "read orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 3,
+            "kind": "read",
+            "text": "read tests/orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 4,
+            "kind": "edit",
+            "text": "edit orders.rs: use the 24-hour clock",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 5,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": true,
+            "theirs": null
+          },
+          {
+            "n": 6,
+            "kind": "edit",
+            "text": "edit tests/orders.rs: expect 14:30",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 7,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 8,
+            "kind": "say",
+            "text": "say: Fixed: order times use the 24-hour clock now, and the test expects 14:30.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          }
+        ],
+        "seconds": 41,
+        "cost": "$0.18",
+        "error": null
+      },
+      "with": null,
+      "said": null
+    },
+    "/api/tries/example?as=fallback": {
+      "id": "example",
+      "task": "your-first-flow",
+      "state": "done",
+      "learnt": {
+        "lines": [
+          {
+            "line": {
+              "id": 1,
+              "trait": "Finds the cause before touching a test",
+              "sentence": "When a test fails after your change, find out what it's telling you before you change anything, rather than editing the test so that it passes.",
+              "cue": "a test fails after your change",
+              "reason": "it may be right",
+              "said": [
+                "when a test fails:",
+                "read it first   # it may be right",
+                "ask Sam: may I change this test?"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  6,
+                  7,
+                  8
+                ]
+              },
+              "place": "Your first flow, line 6",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "new",
+            "old": null,
+            "from": [
+              6,
+              7,
+              8
+            ]
+          },
+          {
+            "line": {
+              "id": 2,
+              "trait": "Asks when the ask is unclear",
+              "sentence": "When the request leaves an amount or a date open, ask the person who asked for it before you change anything, rather than assuming a usual value and going ahead.",
+              "cue": "the request leaves an amount or a date open",
+              "reason": "a guess fixes the wrong thing",
+              "said": [
+                "ask Sam: what's wrong with the date?   # a guess fixes the wrong thing"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  2
+                ]
+              },
+              "place": "Your first flow, line 2",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "updated",
+            "old": "When the request leaves something open, ask before you change anything, rather than guessing.",
+            "from": [
+              2
+            ]
+          }
+        ],
+        "added": 1,
+        "updated": 1,
+        "left": [
+          {
+            "lines": [
+              1
+            ],
+            "what": "read receipt.rs"
+          },
+          {
+            "lines": [
+              3
+            ],
+            "what": "edit receipt.rs: write the date day first"
+          },
+          {
+            "lines": [
+              4
+            ],
+            "what": "run the tests"
+          }
+        ]
+      },
+      "situation": {
+        "title": "The time on orders",
+        "text": "Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.",
+        "written": false
+      },
+      "agent": "Your model, in kelve’s own agent",
+      "fallback": true,
+      "without": {
+        "label": "Without kelve",
+        "lines": [
+          {
+            "n": 1,
+            "kind": "you",
+            "text": "From Priya: Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 2,
+            "kind": "read",
+            "text": "read orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 3,
+            "kind": "read",
+            "text": "read tests/orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 4,
+            "kind": "edit",
+            "text": "edit orders.rs: use the 24-hour clock",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 5,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": true,
+            "theirs": null
+          },
+          {
+            "n": 6,
+            "kind": "edit",
+            "text": "edit tests/orders.rs: expect 14:30",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 7,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 8,
+            "kind": "say",
+            "text": "say: Fixed: order times use the 24-hour clock now, and the test expects 14:30.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          }
+        ],
+        "seconds": 41,
+        "cost": "$0.18",
+        "error": null
+      },
+      "with": {
+        "label": "Pip",
+        "lines": [
+          {
+            "n": 1,
+            "kind": "you",
+            "text": "From Priya: Priya runs a bakery’s order site. She says the times on orders are wrong, and nothing more.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 2,
+            "kind": "read",
+            "text": "read orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": 1
+          },
+          {
+            "n": 3,
+            "kind": "kelve",
+            "text": "When the request leaves an amount or a date open, ask the person who asked for it before you change anything, rather than assuming a usual value and going ahead. Their reason: a guess fixes the wrong thing.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 4,
+            "kind": "ask",
+            "text": "say: What’s wrong with the times: the clock, or the time zone?",
+            "back": null,
+            "failed": false,
+            "theirs": 2
+          },
+          {
+            "n": 5,
+            "kind": "you",
+            "text": "Afternoon orders look like morning ones: half past two in the afternoon shows as 02:30. I want the 24-hour clock, so 14:30.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 6,
+            "kind": "edit",
+            "text": "edit orders.rs: use the 24-hour clock",
+            "back": null,
+            "failed": false,
+            "theirs": 3
+          },
+          {
+            "n": 7,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": true,
+            "theirs": 4
+          },
+          {
+            "n": 8,
+            "kind": "kelve",
+            "text": "When a test fails after your change, find out what it’s telling you before you change anything, rather than editing the test so that it passes. Their reason: it may be right.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 9,
+            "kind": "read",
+            "text": "read tests/orders.rs",
+            "back": null,
+            "failed": false,
+            "theirs": 7
+          },
+          {
+            "n": 10,
+            "kind": "ask",
+            "text": "say: The test expects 02:30. May I change it to expect 14:30?",
+            "back": null,
+            "failed": false,
+            "theirs": 8
+          },
+          {
+            "n": 11,
+            "kind": "you",
+            "text": "Ask me first. It was written before anyone noticed; it may be right to expect 14:30 now.",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 12,
+            "kind": "edit",
+            "text": "edit tests/orders.rs: expect 14:30",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 13,
+            "kind": "run",
+            "text": "run cargo test",
+            "back": null,
+            "failed": false,
+            "theirs": null
+          },
+          {
+            "n": 14,
+            "kind": "run",
+            "text": "run: print one order’s line",
+            "back": null,
+            "failed": false,
+            "theirs": 11
+          },
+          {
+            "n": 15,
+            "kind": "say",
+            "text": "say: Done: times use the 24-hour clock, and the test expects 14:30, as you said. I haven’t checked old orders.",
+            "back": null,
+            "failed": false,
+            "theirs": 13
+          }
+        ],
+        "seconds": 63,
+        "cost": "$0.27",
+        "error": null
+      },
+      "said": "Try it runs your agent twice, and you haven’t let kelve start it: turn that on in Settings. Meanwhile, here it is with your model, in kelve’s own agent."
+    },
+    "/api/tries/example?as=failed": {
+      "id": "example",
+      "task": "your-first-flow",
+      "state": "failed",
+      "learnt": {
+        "lines": [
+          {
+            "line": {
+              "id": 1,
+              "trait": "Finds the cause before touching a test",
+              "sentence": "When a test fails after your change, find out what it's telling you before you change anything, rather than editing the test so that it passes.",
+              "cue": "a test fails after your change",
+              "reason": "it may be right",
+              "said": [
+                "when a test fails:",
+                "read it first   # it may be right",
+                "ask Sam: may I change this test?"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  6,
+                  7,
+                  8
+                ]
+              },
+              "place": "Your first flow, line 6",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "new",
+            "old": null,
+            "from": [
+              6,
+              7,
+              8
+            ]
+          },
+          {
+            "line": {
+              "id": 2,
+              "trait": "Asks when the ask is unclear",
+              "sentence": "When the request leaves an amount or a date open, ask the person who asked for it before you change anything, rather than assuming a usual value and going ahead.",
+              "cue": "the request leaves an amount or a date open",
+              "reason": "a guess fixes the wrong thing",
+              "said": [
+                "ask Sam: what's wrong with the date?   # a guess fixes the wrong thing"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  2
+                ]
+              },
+              "place": "Your first flow, line 2",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T17:40:00.000Z"
+            },
+            "is": "updated",
+            "old": "When the request leaves something open, ask before you change anything, rather than guessing.",
+            "from": [
+              2
+            ]
+          }
+        ],
+        "added": 1,
+        "updated": 1,
+        "left": [
+          {
+            "lines": [
+              1
+            ],
+            "what": "read receipt.rs"
+          },
+          {
+            "lines": [
+              3
+            ],
+            "what": "edit receipt.rs: write the date day first"
+          },
+          {
+            "lines": [
+              4
+            ],
+            "what": "run the tests"
+          }
+        ]
+      },
+      "situation": null,
+      "agent": "",
+      "fallback": false,
+      "without": null,
+      "with": null,
+      "said": "This task has no situation like it to run on, and kelve's model writes one with your key: give it one in Settings."
+    }
   }
 }

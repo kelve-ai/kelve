@@ -33,7 +33,7 @@ So you never touch the kelve you use, or a model you pay for, and it runs the sa
 
 ## The loop, by hand
 
-Arriving and the tour play on the sandbox's first open. Write a task's flow and run it (⌘↵); when one reaches its end, kelve asks for a key to learn from it: any key will do, since its model is the stand-in, and only one with `wrong` in it is turned away. What it learnt is in the quarters, and given to the agent from then on. Then be the agent (below), and read its session in the log.
+Arriving and the tour play on the sandbox's first open. Change a task's flow and Try it (⌘↵); kelve asks for a key to learn from it: any key will do, since its model is the stand-in, and only one with `wrong` in it is turned away. Without your yes to start an agent, Try it runs the stand-in model in kelve's own agent; the end-to-end tests run a stand-in for Claude Code (`web/e2e/claude.sh`). What it learnt is in the quarters, and given to the agent from then on. Then be the agent (below), and read its session in the log.
 
 ## Being the agent
 

@@ -13,7 +13,7 @@ import { Log } from './screens/Log'
 import { Outside } from './screens/Outside'
 import { Quarters } from './screens/Quarters'
 import { Session } from './screens/Session'
-import { Character, SandboxAreas, SandboxBeside, SandboxTask } from './screens/sandbox/Sandbox'
+import { Character, SandboxTask, SandboxTree, SandboxTry } from './screens/sandbox/Sandbox'
 
 /** What a room's page is given: its room, the parts of its address it names, and whether it's in the example. */
 export type PageProps = { room: AppRoom; params: Record<string, string>; example?: boolean }
@@ -21,22 +21,25 @@ export type PageProps = { room: AppRoom; params: Record<string, string>; example
 /**
  * A page of a room, at its address under the room: `''` is the room's own
  * page, `':task'` a page with a part of its own. It's shown beside the
- * room's picture; `bare`, it has the window to itself (a file in its frame).
+ * room's picture; `bare`, it has the window to itself (a file in its frame,
+ * or a page with its rail). Its way back, at the top and on escape, is the
+ * room's own page, or `way`'s.
  */
 export interface Page {
   room: AppRoom
   at: string
   Page: ComponentType<PageProps>
   bare?: boolean
+  way?: (params: Record<string, string>) => { to: string; name: string }
 }
 
 /** Every room's pages, one line each: the first whose address matches is shown. */
 export const PAGES: Page[] = [
   { room: 'quarters', at: '', Page: Quarters },
   { room: 'quarters', at: 'who', Page: Character, bare: true },
-  { room: 'sim', at: '', Page: SandboxAreas },
+  { room: 'sim', at: '', Page: SandboxTree, bare: true, way: () => ({ to: '', name: 'Home' }) },
   { room: 'sim', at: ':task', Page: SandboxTask, bare: true },
-  { room: 'sim', at: ':task/beside', Page: SandboxBeside, bare: true },
+  { room: 'sim', at: ':task/try', Page: SandboxTry, bare: true, way: (p) => ({ to: `sim/${encodeURIComponent(p.task)}`, name: 'Your flow' }) },
   { room: 'port', at: '', Page: Outside },
   { room: 'log', at: '', Page: Log },
   { room: 'log', at: ':session', Page: Session, bare: true },

@@ -1,5 +1,6 @@
 // Starts what the end-to-end tests run against, and stops it after: the
-// stand-in for kelve's own model (model.ts), and kelve itself (built from this checkout,
+// stand-in for kelve's own model (model.ts), the stand-in for the person's
+// Claude Code that Try it runs (claude.sh), and kelve itself (built from this checkout,
 // serving this checkout's web app), with a fresh store of its own in a
 // temporary folder, so the tests never touch anyone's kelve. The person's
 // agent is the tests' own stand-in (agent.ts), running kelve's hook as each
@@ -10,7 +11,7 @@
 // unless set), and KELVE_BIN for a kelve built somewhere else.
 
 import { type ChildProcess, spawn } from 'node:child_process'
-import { chmodSync, createWriteStream, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { startModel } from './model'
@@ -49,6 +50,11 @@ export async function startKelve(port: number, opts: { log?: string; model?: str
   const browser = join(dir, 'browser')
   writeFileSync(browser, `#!/bin/sh\necho "$1" >> '${linksFile}'\n`)
   chmodSync(browser, 0o755)
+  // The person's coding agent, for Try it: a stand-in for Claude Code (claude.sh), found where kelve looks for agents.
+  const bin = join(dir, 'bin')
+  mkdirSync(bin)
+  copyFileSync(join(web, 'e2e/claude.sh'), join(bin, 'claude'))
+  chmodSync(join(bin, 'claude'), 0o755)
   const server = spawn(kelve, ['serve'], {
     env: {
       ...process.env,
@@ -63,6 +69,8 @@ export async function startKelve(port: number, opts: { log?: string; model?: str
       // Its own Claude Code settings: kelve's hook never touches the person's.
       KELVE_CLAUDE_DIR: claudeDir,
       KELVE_AGENTS_HOME: join(claudeDir, '..', 'home'),
+      // Where kelve finds the person's agent to run it: only the stand-in.
+      KELVE_AGENT_PATH: `${bin}:/usr/bin:/bin`,
       NO_COLOR: '1',
       RUST_LOG: process.env.RUST_LOG ?? 'info,tower_http=warn,sqlx=warn',
     },

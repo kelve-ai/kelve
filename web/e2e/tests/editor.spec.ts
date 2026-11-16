@@ -1,9 +1,8 @@
 // Does typing feel right? The editor in "Your first flow", at the
 // keyboard, in Chromium and WebKit: what's offered and only after a pause,
 // tab and indentation, return, backspace, the caret, undo and redo, paste,
-// the comment key, a block offered when a run stops (kept, written over,
-// taken out), and the coloured layer wrapping as the textarea does. The
-// prototype's own typing checks, kept. The file opens with its name and
+// the comment key, and the coloured layer wrapping as the textarea does.
+// The prototype's own typing checks, kept. The file opens with its name and
 // what Sam asked, written from nothing rather than from Standard Co.'s flow.
 
 import { expect, type Page, test } from '@playwright/test'
@@ -46,12 +45,8 @@ const st = (page: Page) =>
     g?.querySelectorAll('kbd').forEach((k) => k.remove())
     return { v: t.value, a: t.selectionStart, b: t.selectionEnd, body: t.value.split('\n').slice(lines).join('\n'), gs: g?.textContent ?? '', kc: !!document.querySelector('.ed-hl .gs kbd'), gh: document.querySelectorAll('.el.gh').length }
   }, HEAD_LINES)
-/** A change that makes the test go red, and the block Standard Co.'s agent has for it. */
-const EDIT = 'edit receipt.rs: day first'
-const BLOCK = '    edit tests/receipt.rs: expect the new date\n    run the tests'
 const K = (page: Page, k: string) => page.keyboard.press(k)
 const T = (page: Page, t: string) => page.keyboard.type(t)
-const out = (page: Page) => page.locator('.out').innerText()
 /** A key pressed again and again, until something holds, or 300 times. */
 async function until(page: Page, key: string, holds: () => Promise<boolean>) {
   for (let i = 0; i < 300 && !(await holds()); i++) for (let j = 0; j < 10; j++) await K(page, key)
@@ -154,74 +149,6 @@ test('offers wait for a pause; tab, return, backspace, the caret, undo, paste an
   expect((await st(page)).v).toContain(`\n# read receipt.rs\n# read tests/receipt.rs\n# ${ask}\n# when a test`)
   await K(page, 'ControlOrMeta+/')
   expect((await st(page)).v).toContain(`\nread receipt.rs\nread tests/receipt.rs\n${ask}\nwhen a test`)
-})
-
-test('a block offered when a run stops: taken out, left to the standard way, written over, undone', async ({ page }) => {
-  await fresh(page)
-  await T(page, EDIT)
-  await K(page, 'ControlOrMeta+Enter')
-  await expect.poll(async () => (await st(page)).gh).toBe(3)
-  let s = await st(page)
-  expect(s.v).toContain(`when a test fails:\n${BLOCK}`)
-  expect(s.v.slice(s.a, s.b), 'its steps are selected').toBe(BLOCK.trimStart())
-  await K(page, 'Escape')
-  s = await st(page)
-  expect(s.body).toBe(EDIT)
-  expect(s.gh).toBe(0)
-  await K(page, 'ControlOrMeta+Enter')
-  await expect.poll(() => out(page)).toContain('Left to the standard way.')
-  expect((await st(page)).gh).toBe(0)
-  // Offered in the middle of the file, a blank line each side; typing writes over its steps.
-  await page.reload()
-  await expect(page.locator('.ed-ta')).toBeFocused()
-  await page.evaluate(() => {
-    const t = document.querySelector<HTMLTextAreaElement>('.ed-ta')!
-    t.setSelectionRange(t.value.length, t.value.length)
-  })
-  await K(page, 'Enter')
-  await T(page, 'say: Done.')
-  await K(page, 'ControlOrMeta+Enter')
-  await expect.poll(async () => (await st(page)).gh).toBe(3)
-  expect((await st(page)).body).toBe(`${EDIT}\n\nwhen a test fails:\n${BLOCK}\n\nsay: Done.`)
-  await T(page, 'ask Sam: change the test too?')
-  s = await st(page)
-  expect(s.body).toBe(`${EDIT}\n\nwhen a test fails:\n    ask Sam: change the test too?\n\nsay: Done.`)
-  expect(s.gh).toBe(0)
-  await until(page, 'ControlOrMeta+z', async () => (await st(page)).body === EDIT)
-  expect((await st(page)).body, 'undo, far enough, takes the block out and leaves the file as it opened').toBe(EDIT)
-})
-
-test('a click elsewhere takes the block out, with the caret where the click was; tab keeps one', async ({ page }) => {
-  await fresh(page)
-  await T(page, EDIT)
-  await K(page, 'Enter')
-  await T(page, 'say: Done.')
-  await K(page, 'ControlOrMeta+Enter')
-  await expect.poll(async () => (await st(page)).gh).toBe(3)
-  const row = page.locator('.el', { hasText: 'say: Done.' }).locator('.tx')
-  const box = (await row.boundingBox())!
-  await page.mouse.click(box.x + 60, box.y + box.height / 2)
-  let s = await st(page)
-  expect(s.gh).toBe(0)
-  expect(s.v).not.toContain('when a test')
-  expect(s.v.slice(0, s.a).split('\n').pop()! + s.v.slice(s.a).split('\n')[0]).toBe('say: Done.')
-  // Tab keeps one as it is, the caret at its end; the next run says the flow handled it.
-  await page.reload()
-  await expect(page.locator('.ed-ta')).toBeFocused()
-  await page.evaluate(() => {
-    const t = document.querySelector<HTMLTextAreaElement>('.ed-ta')!
-    t.value = t.value.replace(/\nsay: Done\.$/, '')
-    t.dispatchEvent(new Event('input'))
-    t.setSelectionRange(t.value.length, t.value.length)
-  })
-  await K(page, 'ControlOrMeta+Enter')
-  await expect.poll(async () => (await st(page)).gh).toBe(3)
-  await K(page, 'Tab')
-  s = await st(page)
-  expect(s.gh).toBe(0)
-  expect(s.v.endsWith(`when a test fails:\n${BLOCK}`) && s.a === s.v.length).toBe(true)
-  await K(page, 'ControlOrMeta+Enter')
-  await expect.poll(() => out(page)).toContain(`Handled by your flow, line ${HEAD_LINES + 3}.`)
 })
 
 for (const width of [1440, 1100, 820, 390, 320]) {

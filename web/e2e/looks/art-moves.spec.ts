@@ -16,13 +16,16 @@ type Ev = { name: string; ts: number; args?: { data?: { message?: string } } }
 
 test.describe.configure({ mode: 'serial' })
 
+/** The rooms a mover goes to by move A: on kelve's own home, the sandbox's page has the window to itself, with no room to move to. */
+const roomsOf = (mover: Mover, rooms: readonly string[]) => rooms.filter((r) => mover.name !== 'home' || r !== 'sim')
+
 for (const mover of MOVERS) {
-  for (const room of ['quarters', 'sim', 'port', 'log'] as const) {
+  for (const room of roomsOf(mover, ['quarters', 'sim', 'port', 'log'])) {
     test(`${mover.name}: move A to ${room} and back lays nothing out while it moves`, async ({ page, browser }, info) => {
       test.skip(info.project.name !== 'desktop', 'measured at a desktop’s size, in Chromium')
       await mover.open(page)
-      // Dot starts in the quarters, so a move there begins in the sandbox, and every move begins with the walk
-      if (room === 'quarters') await there(page, mover, 'sim')
+      // Dot starts in the quarters, so a move there begins in another room, and every move begins with the walk
+      if (room === 'quarters') await there(page, mover, mover.name === 'home' ? 'log' : 'sim')
       await stampMoves(page)
       await page.hover(mover.name_(room))
       await page.waitForTimeout(300)
@@ -39,7 +42,7 @@ for (const mover of MOVERS) {
   }
 
   for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
-    for (const room of ['sim', 'log'] as const) {
+    for (const room of roomsOf(mover, ['sim', 'log'])) {
       test(`${mover.name}: to the ${room} and home at ${size.width} by ${size.height}: nothing moves but the move`, async ({ page }, info) => {
         test.skip(info.project.name !== 'desktop', 'measured at a desktop’s size')
         await page.setViewportSize(size)

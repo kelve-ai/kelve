@@ -64,6 +64,7 @@ pub fn router() -> Router<Shared> {
         .route("/areas", get(tasks::areas))
         .route("/sandbox", get(sandbox::list))
         .route("/sandbox/folders", post(sandbox::new_folder))
+        .route("/sandbox/format", get(sandbox::format))
         .route("/sandbox/import", post(sandbox::import))
         .route("/sandbox/{id}", delete(sandbox::delete))
         .route("/sandbox/{id}/name", put(sandbox::rename))

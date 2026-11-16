@@ -5,18 +5,18 @@
 
 :root {
   --code: #fffefb; --outbg: #f8f5ef; --mk: #bdb6a8; --sel: rgba(200, 69, 44, 0.17);
-  --w-look: #3a68ac; --w-run: #875c0c; --w-edit: #2a7350; --w-who: #7b4a8e;
+  --w-look: #3a68ac; --w-run: #875c0c; --w-edit: #2a7350; --w-who: #7b4a8e; --w-ask: #7a4f86; --w-hand: #1d7480;
   --red-tint: rgba(200, 69, 44, 0.09); --faint: #77726a;
 }
 :root[data-theme='dark'] {
   --code: #1e1d1a; --outbg: #191816; --mk: #5d584f; --sel: rgba(224, 85, 58, 0.26);
-  --w-look: #8fb6ec; --w-run: #dcae58; --w-edit: #7fc79a; --w-who: #c9a3dc;
+  --w-look: #8fb6ec; --w-run: #dcae58; --w-edit: #7fc79a; --w-who: #c9a3dc; --w-ask: #c9a0d6; --w-hand: #7cc6cf;
   --red-tint: rgba(224, 85, 58, 0.14); --faint: #8d877d;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --code: #1e1d1a; --outbg: #191816; --mk: #5d584f; --sel: rgba(224, 85, 58, 0.26);
-    --w-look: #8fb6ec; --w-run: #dcae58; --w-edit: #7fc79a; --w-who: #c9a3dc;
+    --w-look: #8fb6ec; --w-run: #dcae58; --w-edit: #7fc79a; --w-who: #c9a3dc; --w-ask: #c9a0d6; --w-hand: #7cc6cf;
     --red-tint: rgba(224, 85, 58, 0.14); --faint: #8d877d;
   }
 }
@@ -29,15 +29,17 @@
 }
 .ed-hl { padding: 12px 0 16px; }
 .el { position: relative; padding: 0 var(--pr) 0 var(--gw); min-height: var(--lh); }
-.el .no { position: absolute; left: 0; top: 0; width: 34px; text-align: right; font-size: 12px; color: var(--faint); opacity: 0.75; user-select: none; }
+.el .no { position: absolute; left: 10px; top: 0; width: 34px; text-align: right; font-size: 12px; color: var(--faint); opacity: 0.75; user-select: none; }
 .el.cur .no { color: var(--ink); opacity: 1; }
-.el .mk { position: absolute; left: 44px; top: 9px; width: 6px; height: 6px; }
+.el .mk { position: absolute; left: 48px; top: 9px; width: 6px; height: 6px; }
 .el.ran .mk { background: var(--mk); }
-.el.at .mk { left: 44px; top: 7px; width: 8px; height: 10px; background: var(--accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
-.el.stop .mk { left: 43px; top: 8px; width: 8px; height: 8px; background: none; box-shadow: inset 0 0 0 2px var(--accent); }
-/* The lines changed from the file the task opened with: a bar beside the numbers; and a note at the end of a kept part's first line. */
-.el .pk { position: absolute; left: 54px; top: 0; bottom: 0; width: 2px; }
-.el.part .pk { background: var(--accent); opacity: 0.55; }
+.el.at .mk { left: 48px; top: 7px; width: 8px; height: 10px; background: var(--accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.el.stop .mk { left: 47px; top: 8px; width: 8px; height: 8px; background: none; box-shadow: inset 0 0 0 2px var(--accent); }
+/* The lines changed from the file the task opened with: a red square first in the gutter, then the number; and a note at the end of a kept part's first line. */
+.el .pk { position: absolute; left: 2px; top: calc(var(--lh) / 2 - 2.5px); width: 5px; height: 5px; }
+.el.part .pk { background: var(--accent); }
+/* The flow's lines a learnt line came from, while it's pointed at. */
+.el.came { background: var(--note-tint, rgba(214, 160, 60, 0.12)); }
 .pn { position: absolute; left: 3ch; top: 0; white-space: pre; pointer-events: none; font-family: var(--sans); font-size: 12px; font-style: normal; font-weight: 400; color: var(--accent-ink); opacity: 0.8; }
 .el .tx { display: block; min-height: var(--lh); white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; color: var(--ink-2); }
 .ed-ta {
@@ -66,7 +68,9 @@
 .t-v-read, .t-v-search { color: var(--w-look); }
 .t-v-run { color: var(--w-run); }
 .t-v-edit { color: var(--w-edit); }
-.t-v-say, .t-v-ask, .t-v-plan, .t-v-hand { color: var(--ink); }
+.t-v-say, .t-v-plan { color: var(--ink); }
+.t-v-ask { color: var(--w-ask); }
+.t-v-hand { color: var(--w-hand); }
 .t-v-think { color: var(--quiet); font-style: italic; }
 .t-v.t-inf { font-weight: 400; }
 .t-kw, .t-key { color: var(--accent-ink); font-weight: 500; }
@@ -87,9 +91,9 @@
 @media (hover: none) { .kc { display: none; } }
 @media (max-width: 760px) {
   .ed { --gw: 40px; --pr: 12px; --lh: 23px; font-size: 14px; }
-  .el .no { width: 24px; font-size: 11px; }
-  .el .mk, .el.at .mk { left: 29px; }
-  .el .pk { left: 37px; }
-  .el.stop .mk { left: 28px; }
+  .el .no { left: 6px; width: 24px; font-size: 11px; }
+  .el .mk, .el.at .mk { left: 33px; }
+  .el .pk { left: 0; }
+  .el.stop .mk { left: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { .gs { animation: none; } }

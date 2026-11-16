@@ -1,17 +1,17 @@
 // What the sandbox asks kelve, and what the page keeps while it's open.
 //
-// kelve keeps the person's flow for each task, as typed, which it learns
-// from when asked. The page keeps what it needs as they work: the
-// happenings left to Standard Co.'s way, what the last run showed, how many
-// of a task's lessons are in its file, and which tasks have had a run reach
-// its end here, for what opens next. How the frame was left (the explorer, the panes, the marks seen) is
-// this browser's own, in its storage.
+// kelve keeps the sandbox's folders, the person's flow for each task, as
+// typed, which it learns from when they Try it, and each try. What this
+// browser keeps is its own, in its storage: which tasks were tried here
+// and their last try, which folders are closed and the one they're in, and
+// how the character's frame was left.
 //
-// In the example, every answer comes from what the sandbox recorded
-// (example/sandbox.ts), with no server.
+// In the example, a task and its flow come from what the sandbox recorded
+// (example/sandbox.ts), and everything else from the example's answers,
+// with no server.
 
-import { ApiError, get, post, put } from '../../api/client'
-import type { AreaView, BesideView, ChangedView, FlowIn, Learnt, LineView, OfferView, PersonaView, RunView, TaskItem, TaskView, TryView } from '../../api/types'
+import { ApiError, changed as tell, get, post, put } from '../../api/client'
+import type { AreaView, ChangedView, FlowIn, Imported, ImportedFile, LearntView, LineView, MoveWhere, OfferView, PersonaView, SandboxView, TaskFormat, TaskItem, TaskView, TryView } from '../../api/types'
 
 /** The example's recorded answers: fetched only in the example. */
 const recorded = () => import('../../example/sandbox').then((m) => m.exampleSandbox())
@@ -54,18 +54,6 @@ export async function changed(id: string, ask: FlowIn, example?: boolean): Promi
   return post<ChangedView>(`/api/tasks/${encodeURIComponent(id)}/changed`, ask)
 }
 
-export async function run(id: string, ask: { flow: string; whatif: string | null; left: string[] }, example?: boolean): Promise<RunView> {
-  if (!example) return post<RunView>(`/api/tasks/${encodeURIComponent(id)}/run`, ask)
-  const r = (await recorded()).run(id, ask.flow, ask.whatif)
-  if (!r) throw new Error('The example can’t run that: it’s there to look at.')
-  return r
-}
-
-export async function beside(id: string, flow: string, example?: boolean): Promise<BesideView> {
-  if (example) return { rows: (await recorded()).beside(id, flow) }
-  return post<BesideView>(`/api/tasks/${encodeURIComponent(id)}/beside`, { flow })
-}
-
 /** Flows typed and not yet kept, by task. */
 const unsaved = new Map<string, string>()
 let saving = 0
@@ -87,12 +75,15 @@ function setFailing(now: boolean) {
   failingListeners.forEach((fn) => fn(now))
 }
 
-/** Keeps every flow typed and not yet kept; what can't be kept is tried again in a few seconds, until it is. */
-function saveNow() {
+/** Keeps every flow typed and not yet kept, at once; what can't be kept is tried again in a few seconds, until it is. */
+export function saveNow(): Promise<void> {
   window.clearTimeout(saving)
   const all = [...unsaved]
-  if (!all.length) return setFailing(false)
-  void Promise.all(
+  if (!all.length) {
+    setFailing(false)
+    return Promise.resolve()
+  }
+  return Promise.all(
     all.map(([id, flow]) =>
       put(...keptAt(id, flow)).then(() => {
         // Typed again meanwhile: that's kept next.
@@ -116,39 +107,80 @@ export function save(id: string, flow: string, example?: boolean) {
   saving = window.setTimeout(saveNow, failing ? 3000 : 500)
 }
 
-/** Dot writes a task it hasn't seen, on the person's key: its flow. */
-export async function alone(id: string, example?: boolean): Promise<string> {
-  if (example) throw new Error('The example can’t do that: it’s there to look at.')
-  return (await post<{ flow: string }>(`/api/tasks/${encodeURIComponent(id)}/alone`)).flow
+// ---------------------------------------------------------------- the sandbox's folders
+
+/** The folders and tasks, in order. */
+export async function sandbox(): Promise<SandboxView> {
+  return get<SandboxView>('/api/sandbox')
 }
 
-/** Learns from the person's flow for the task, as kept, on the person's key: the parts it kept and the lines they made. */
-export async function learn(id: string, example?: boolean): Promise<Learnt | null> {
-  if (example) return null
-  return post<Learnt>(`/api/tasks/${encodeURIComponent(id)}/learn`)
+export async function newFolder(name: string, inside: number | null): Promise<SandboxView> {
+  return post<SandboxView>('/api/sandbox/folders', { name, in: inside })
+}
+
+export async function rename(id: number, name: string): Promise<SandboxView> {
+  return put<SandboxView>(`/api/sandbox/${id}/name`, { name })
+}
+
+/** Into a folder (none: the top), or before or after something else. */
+export async function move(id: number, to: number | null, where: MoveWhere): Promise<SandboxView> {
+  return post<SandboxView>(`/api/sandbox/${id}/move`, { to, where })
+}
+
+/** Task files into a folder (none: the top), their folders kept. */
+export async function importFiles(into: number | null, files: ImportedFile[]): Promise<Imported> {
+  const r = await post<Imported>('/api/sandbox/import', { into, files })
+  tell('sandbox')
+  return r
+}
+
+/** Where a folder is exported, as a zip of its task files. */
+export const exportHref = (id: number) => `/api/sandbox/${id}/export`
+
+/** The task file format, as "See the format" shows it. */
+export async function format(): Promise<TaskFormat> {
+  return get<TaskFormat>('/api/sandbox/format')
+}
+
+// ---------------------------------------------------------------- Try it, and what was learnt
+
+/** What a task's flow, as it's kept, taught: empty when it hasn't been tried as it is. */
+export async function learnt(id: string): Promise<LearntView> {
+  return get<LearntView>(`/api/tasks/${encodeURIComponent(id)}/learnt`)
+}
+
+/** A line, in the person's own words: kept as theirs, in place of the old. */
+export async function changeLine(id: number, sentence: string): Promise<LineView> {
+  const l = await put<LineView>(`/api/persona/lines/${id}`, { sentence })
+  tell('persona')
+  return l
+}
+
+/** A line taken out: kept, never given again. */
+export async function takeOut(id: number): Promise<void> {
+  await post<PersonaView>(`/api/persona/lines/${id}/remove`)
+  tell('persona')
 }
 
 /**
  * Try it: kelve learns from the person's flow for the task, as kept, then
  * runs their agent on a situation like it, without kelve and with it. The
- * try as it starts; `tried` follows it.
+ * try as it starts; `aTry` follows it.
  */
-export async function tryIt(id: string): Promise<TryView> {
-  return post<TryView>('/api/tries', { task: id, learn: true })
+export async function startTry(task: string): Promise<TryView> {
+  await saveNow()
+  const v = await post<TryView>('/api/tries', { task, learn: true, fallback: false })
+  setFrame({ tried: { ...frameNow().tried, [task]: true }, tries: { ...frameNow().tries, [task]: v.id } })
+  return v
 }
 
 /** A try as it stands: what was learnt, the situation, each run. */
-export async function tried(id: string): Promise<TryView> {
+export async function aTry(id: string): Promise<TryView> {
   return get<TryView>(`/api/tries/${encodeURIComponent(id)}`)
 }
 
-/** What Dot has learnt from a task: the persona's lines that came from it. */
-export async function learntFrom(id: string, example?: boolean): Promise<LineView[]> {
-  if (example) return []
-  const p = await get<PersonaView>('/api/persona')
-  const lines = p.areas.flatMap((a) => a.lines).filter((l) => l.origin.kind === 'task' && l.origin.task === id)
-  return lines.filter((l, i) => lines.findIndex((x) => x.id === l.id) === i)
-}
+/** Whether a task has been tried here. */
+export const triedHere = (task: string) => !!frameNow().tried[task]
 
 /** Whether what failed was waiting on a key for kelve's model. */
 export const needsKey = (e: unknown) => e instanceof ApiError && e.status === 428
@@ -206,20 +238,6 @@ export function onDone(fn: () => void) {
   return () => void listeners.delete(fn)
 }
 
-/** A line to put the caret on as a task's file opens: one chosen beside Standard Co.'s. */
-let lineFor: { id: string; line: number } | null = null
-
-export function showLine(id: string, line: number) {
-  lineFor = { id, line }
-}
-
-/** The line chosen for a task's file, once: then it's gone. */
-export function takeLine(id: string): number | null {
-  const l = lineFor?.id === id ? lineFor.line : null
-  lineFor = null
-  return l
-}
-
 // ---------------------------------------------------------------- which task, next
 
 /** Whether a task can be opened: made, and for one Dot writes alone, once a task before it in its area is done. */
@@ -236,18 +254,6 @@ export function nextIn(area: AreaView, but?: string): TaskItem | null {
   return all.find((t) => t.id !== but && opens(t, area) && !isDone(t.id)) ?? (but ? null : (all.find((t) => opens(t, area)) ?? null))
 }
 
-/** What to do after a task: the next in its area, or, with none left there, in the areas after it. */
-export function nextAfter(areas: AreaView[], area: AreaView, id: string): TaskItem | null {
-  const here = nextIn(area, id)
-  if (here) return here
-  for (const a of areas.slice(areas.indexOf(area) + 1)) {
-    const all = a.themes.flatMap((th) => th.tasks)
-    const t = all.find((x) => opens(x, a) && !isDone(x.id))
-    if (t) return t
-  }
-  return null
-}
-
 // ---------------------------------------------------------------- how this browser left the frame
 
 /** How the frame was left: the explorer (unset until it's first opened or closed), panes folded, their sizes, and which first-time mark is due. */
@@ -261,12 +267,19 @@ export type Frame = {
   marks: number | null
   /** How many lessons are done, by task. */
   lessons: Record<string, number>
+  /** Tasks tried here: a task counts as done once it has been. */
+  tried: Record<string, boolean>
+  /** The last try of each task, by the task. */
+  tries: Record<string, string>
+  /** The sandbox's folders closed, and the one the person is in. */
+  closed: number[]
+  at: number | null
 }
 
 const FRAME_KEY = 'kelve.sandbox'
 
 function readFrame(): Frame {
-  const base: Frame = { explorer: false, folds: {}, fold: {}, side: null, lgh: null, marks: 0, lessons: {} }
+  const base: Frame = { explorer: false, folds: {}, fold: {}, side: null, lgh: null, marks: 0, lessons: {}, tried: {}, tries: {}, closed: [], at: null }
   try {
     const raw = localStorage.getItem(FRAME_KEY)
     return raw ? { ...base, ...(JSON.parse(raw) as Partial<Frame>) } : base

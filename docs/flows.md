@@ -1,16 +1,16 @@
 # Flows
 
 A flow is how you'd want your agent to work through a task, written as plain steps. You write
-one in kelve's sandbox, run it, and see what happens. Where your flow differs from a standard
-agent's, kelve learns how you work, and your real agent starts working that way.
+one in kelve's sandbox and Try it: kelve learns from it, then runs your own coding agent on a
+situation of the same kind, without kelve and with it, side by side. Where your flow differs from
+a standard agent's, kelve learns how you work, and your real agent starts working that way.
 
-This page is the whole language, how a run works, how kelve learns from it, and why it's built
-like this.
+This page is the whole language, how kelve learns from a flow, and why it's built like this.
 
-The sandbox's first task, "Your first flow", teaches it a step at a time: it opens on Standard Co.'s
-flow for a small fix, runs it, and makes it yours in five steps shown over the file, each with the
-lines it means to put in with a press. As you go, kelve marks every line where yours parts from
-Standard Co.'s, which is what it learns from.
+The sandbox's first task, "Your first flow", opens on Standard Co.'s flow for a small fix, with a
+hint in the bar under it: make it how yours should, then Try it. As you go, kelve marks every line
+where yours parts from Standard Co.'s, a red square before its number, which is what it learns
+from.
 
 ## A first look
 
@@ -151,45 +151,33 @@ ends so). A step that names nothing the task has runs anyway, and says so: "Ther
 nothing.rs here.", "Nothing in invoice.rs seems to want that." An edit to a file not yet read
 reads it first.
 
-## Running a flow
+## Trying a flow
 
-**Run** (⌘↵, or Ctrl+↵) plays the flow from the top in the task's world, and writes what happened
-beside it, a line for each step, with what came back under it: a file's lines, an answer, the
-tests passing or failing. What the last run showed too is folded, so what's new stands out; the
-arrow at a step's end opens it.
+Nothing in a task says whether a flow is right: whatever you write is. **Try it** (⌘↵, or Ctrl+↵,
+wherever you are on the task's page) has kelve learn from your flow, then shows it at work:
 
-When something happens:
+- What it learnt comes first, in the bar under the page: "3 lines added to Pip, 1 updated". Open
+  it to read every line in full, new or updated (with the words it had, struck through), change
+  any into your own words, or take it out. Pointing at a line lights the lines of your flow it
+  came from.
+- Then a new situation of the same kind (the task's own `twins`, or one your model writes), and
+  your own coding agent on it twice, side by side, each as it arrives: "Without kelve", and with
+  kelve, named with its model ("Claude Code, Opus 5.5"). Where the run with kelve does what your
+  flow does at the same moment, its step is marked, with your line it follows. kelve never says
+  which is better.
+- Where your agent asks the person something, a made-up person answers, the same in both runs:
+  from the situation's answers when the question is one of them, else "use your judgement".
+- Without your yes to let kelve start your agent (Settings), or with an agent kelve can't run, it
+  says so, and runs your model in kelve's own agent instead, labelled so. The same flow and lines
+  tried again opens the pair at once.
 
-- **Your flow has a block for it**: the block runs. The output says which line handled it.
-- **Your flow has nothing for it**: the run stops there. In the file, under the step it happened
-  on, kelve offers the block a standard agent would write, faint. Tab keeps it as it is; typing
-  writes your own; Esc takes it out. Then run again.
-- **You ran again without keeping it**: it's left to the standard way, and the run doesn't stop
-  there again.
-
-A run ends at the last `say` at the top of the flow, at a `say` there that says it's done ("done",
-"finished", "that's it", "all green", "complete"), or at `stop`. A run with no `say` at the end
-just stops after its last step. A run shows what happened, and no more: kelve never says whether a
-flow works, nothing is right or wrong, and nothing is scored.
-
-**What else could happen.** After a run, kelve lists the task's other courses (Sam is away, the
-tests hang, a file changes under you) and whether your flow handles each, leaves it to the
-standard way, or never meets it. Run any of them on its own.
-
-## Beside Standard Co.'s
-
-As you write, a bar in the gutter marks each line you've changed from the file the task opened
-with.
-
-Every task has a standard agent's flow: what an agent that is the same for everyone would do. A
-task that teaches the language opens on it. "Beside Standard Co.'s" shows the two side by side, lined
-up, with what you did alike kept quiet and where you differ marked. It's there to look at: kelve
-never learns from the difference.
+As you write, a red square in the gutter marks each line you've changed from the file the task
+opened with. Each of kelve's own tasks has a world, what each step gives back when a flow is run,
+for checking the tasks themselves ([tasks.md](tasks.md)); the sandbox doesn't show runs.
 
 ## How kelve learns from a flow
 
-When you ask it to (for now, as a run ends), kelve learns from your flow as you've written it,
-whether it runs or not:
+When you Try it, kelve learns from your flow as you've written it:
 
 1. Your model (the one you chose in settings, on your key) reads your flow whole, with the moment
    each step falls at (before the first change, when a test fails, before saying done), and keeps
@@ -259,12 +247,14 @@ Answer any, skip any. It shapes how your agent talks.
 
 | Key | Does |
 |---|---|
-| ⌘↵ (Ctrl+↵) | run |
+| ⌘↵ (Ctrl+↵) | Try it, wherever you are on the page |
+| ⌥↵ (Alt+↵) | the next task, once this one's been tried |
+| ? | Language: the whole language, on one panel (in the flow, it's a question mark) |
 | Tab, or → at the end of a line | take what's offered; otherwise Tab indents |
 | Shift+Tab | take an indent off |
 | Return | a new line; one deeper after a block's first line |
 | ⌘/ (Ctrl+/) | comment the lines out, or back in |
-| Esc | take an offered block out; otherwise leave the file |
+| Esc | close an open file or panel; otherwise leave the task |
 
 ## Why it's built like this
 

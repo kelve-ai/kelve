@@ -26,6 +26,14 @@ async fn view(app: &Shared, nodes: &[Node]) -> ApiResult<SandboxView> {
     })
 }
 
+/// The task file format, as "See the format" shows it: kelve's first task,
+/// and the moments.
+pub async fn format(_me: Me) -> Json<tree::TaskFormat> {
+    let c = crate::content::get();
+    let first = c.tasks.first().and_then(|t| c.files.get(&t.id));
+    Json(tree::TaskFormat::of(first))
+}
+
 pub async fn list(State(app): State<Shared>, _me: Me) -> ApiResult<Json<SandboxView>> {
     let nodes = sandbox::tree(&app).await?;
     Ok(Json(view(&app, &nodes).await?))

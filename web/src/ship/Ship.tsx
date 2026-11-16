@@ -17,6 +17,7 @@ import { Header, type Way } from '../Header'
 import { hrefOf, pathOf, ROOM_NAMES, ROOMS, roomRoute, type Route } from '../routes'
 import { Settings } from '../screens/Settings'
 import { useScreenKeys } from '../ui/keys'
+import { TopSlots, type Slots } from '../ui/TopBar'
 import { Arriving } from './Arriving'
 import { Home } from './Home'
 import { ShipArt, type View } from './art'
@@ -67,6 +68,12 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
   const [ship, setShip] = useState<ShipArt>()
   const [shown, setShown] = useState(route)
   const [see, setSee] = useState<string | null>(null)
+  // The top bar's places a page fills (ui/TopBar.tsx).
+  const [slots, setSlots] = useState<Slots>({ meta: null, acts: null })
+  const slotRefs = useRef({
+    meta: (el: HTMLElement | null) => setSlots((s) => (s.meta === el ? s : { ...s, meta: el })),
+    acts: (el: HTMLElement | null) => setSlots((s) => (s.acts === el ? s : { ...s, acts: el })),
+  }).current
   /** A walk or a move is putting a screen on the page: its address follows. */
   const moving = useRef(false)
   const signedIn = me.account.signedIn
@@ -108,7 +115,7 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
     const href = hrefOf(pathOf(r), example)
     if (location.hash !== href) location.hash = href
   }
-  /** To a room, as a person goes: the walk, then the move. */
+  /** To a room, as a person goes: the walk, then the move; a room whose page has the window to itself, then that. */
   const travel = (room: AppRoom) => {
     if (!ship || ship.busy()) return
     const to = roomRoute(room)
@@ -118,6 +125,7 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
       () => flushSync(() => setShown(to)),
       () => {
         moving.current = false
+        if (viewOf(to) === 'bare') ship.show('bare', room)
         go(to)
       },
     )
@@ -150,7 +158,9 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
     if (!ship) return false
     if (ship.skip()) return true
     if (k.key !== 'esc' || k.writing) return false
-    if (shown.screen === 'room' && shown.page.bare) go(roomRoute(shown.room))
+    const back = shown.screen === 'room' ? shown.page.way?.(shown.params) : undefined
+    if (back) location.hash = hrefOf(back.to, example)
+    else if (shown.screen === 'room' && shown.page.bare) go(roomRoute(shown.room))
     else if (shown.screen === 'room' || shown.screen === 'settings') home()
     else return false
     return true
@@ -169,12 +179,13 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
   const way: Way =
     shown.screen === 'home' ? { to: 'settings' }
     : shown.screen === 'arrive' || shown.screen === 'tour' ? null
+    : shown.screen === 'room' && shown.page.way ? shown.page.way(shown.params)
     : shown.screen === 'room' && shown.page.bare ? { to: pathOf(roomRoute(shown.room)), name: ROOM_NAMES[shown.room] }
     : { to: '', name: 'Home', onClick: back }
 
   return (
     <div className="app ship" ref={els.root} data-view="home">
-      <Header way={way} example={example} />
+      <Header way={way} example={example} slots={slotRefs} />
       <main className="ship-main">
         <div className="art-box ship-box" ref={els.box}>
           <div className="art-layer art-card" ref={els.card}>
@@ -208,7 +219,9 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
           )}
           {shown.screen === 'room' && (
             <ShipContext.Provider value={ship}>
-              <shown.page.Page room={shown.room} params={shown.params} example={example} />
+              <TopSlots.Provider value={slots}>
+                <shown.page.Page room={shown.room} params={shown.params} example={example} />
+              </TopSlots.Provider>
             </ShipContext.Provider>
           )}
           {shown.screen === 'settings' && <Settings section={shown.section} me={me} example={example} />}

@@ -1,8 +1,9 @@
 // The whole loop, as one person goes through it, on a kelve of its own,
 // never opened before: arriving, naming their agent, and the tour; the
-// tutorial written by keyboard, its offered block kept, one of Standard Co.'s
-// steps changed, run to the end; the key asked for there, and given; the
-// quarters showing the lines, and the words a session starts with; its
+// sandbox's folders; the first task written by keyboard, one of Standard
+// Co.'s steps changed; Try it, the key asked for in its bar, and given;
+// what Pip learnt; the quarters showing the lines, and the words a
+// session starts with; its
 // character written in its file, opened from the quarters; the
 // stand-in agent, as each adapter in turn, starting a session in the
 // example project through `kelve moment`, given the character and the
@@ -25,9 +26,8 @@ const KEY = 'sk-ant-api03-e2e-key-0123456789abcdef'
 const CWD = '/work/ledger'
 const FIXTURES = resolve(import.meta.dirname, '../../../crates/core/src/agents/fixtures')
 
-const file = (page: Page) => page.getByRole('textbox', { name: /: the file$/ })
-const text = (page: Page) => file(page).inputValue()
-const run = (page: Page) => page.keyboard.press('ControlOrMeta+Enter')
+const file = (page: Page) => page.getByRole('textbox', { name: /(: the file|^Your flow)$/ })
+const tryIt = (page: Page) => page.keyboard.press('ControlOrMeta+Enter')
 /** The caret to the end of the line that has these words. */
 const toLineWith = (page: Page, words: string) =>
   file(page).evaluate((t: HTMLTextAreaElement, w) => {
@@ -83,56 +83,44 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
       await page.keyboard.press('Enter')
     }
     await expect(page).toHaveURL(/#\/sim$/)
-    const areas = page.getByRole('navigation', { name: 'The areas' })
-    await expect(areas.locator('.aname').first()).toHaveText('Start here')
+    const tree = page.getByRole('tree', { name: 'Folders and tasks' })
+    await expect(tree.getByRole('treeitem').first()).toContainText('Start here')
 
-    // ---------------------------------------------------------------- the tutorial, by keyboard
-    await areas.getByRole('link', { name: 'Start here' }).click()
+    // ---------------------------------------------------------------- the first task, by keyboard
+    await tree.getByRole('link', { name: 'your-first-flow' }).click()
     await expect(page).toHaveURL(/#\/sim\/your-first-flow$/)
     await expect(file(page)).toBeFocused()
-    // Standard Co.'s flow, run as it is; then made theirs, a step at a time, by the keyboard.
-    await run(page)
-    const guide = page.getByRole('region', { name: /^Step \d of 5$/ })
-    await expect(guide).toHaveAccessibleName('Step 2 of 5')
+    await expect(page.locator('.bar')).toContainText('Start here.')
+    // Standard Co.'s flow, made theirs: an ask of their own, one of its steps changed with a reason, a before block, and their say.
     await toLineWith(page, 'read receipt.rs')
     await page.keyboard.press('Enter')
     await page.keyboard.type('ask Sam: what is wrong with it?')
-    await expect(guide).toHaveAccessibleName('Step 3 of 5')
-    // Standard Co.'s block for the failing test, one of its steps changed, with a reason.
     await selectLineWith(page, 'edit tests/receipt.rs')
     await page.keyboard.type('stop and tell Sam which test failed   # a red test is a question')
-    await expect(guide).toHaveAccessibleName('Step 4 of 5')
-    await guide.getByRole('button', { name: /^Put it in/ }).click()
-    expect(await text(page)).toContain('before saying done:\n    try one receipt by hand\n\nsay: Done.')
-    await expect(guide).toHaveAccessibleName('Step 5 of 5')
+    await file(page).evaluate((t: HTMLTextAreaElement) => {
+      const at = t.value.indexOf('say: Done.')
+      t.setSelectionRange(at, at)
+    })
+    await page.keyboard.type('before saying done:\n    try one receipt by hand\n\n')
     await toLineWith(page, 'say: Done.')
     await page.keyboard.type(' The day comes first now.')
-    await run(page)
-    await expect(guide).toHaveCount(0)
-    // The end: its block stops the flow, and nothing says how the flow did.
-    await expect(page.locator('.out .or').last()).toContainText('stop and tell Sam which test failed')
-    // What came back under each step folds; what the run before showed starts folded.
-    const step1 = page.locator('.out .or').first()
-    await expect(step1.getByRole('button', { name: 'What came back' })).toHaveAttribute('aria-expanded', 'false')
-    await step1.getByRole('button', { name: 'What came back' }).click()
-    await expect(step1.getByRole('button', { name: 'What came back' })).toHaveAttribute('aria-expanded', 'true')
-    // Try it learns, which needs a key: asked for here, and given, it learns.
-    await page.locator('.learnt').getByRole('button', { name: 'Try it' }).click()
-    const ask = page.locator('.needs-key')
+    // Each line changed from Standard Co.'s, marked.
+    await expect.poll(() => page.locator('.task-ed .el.part').count()).toBeGreaterThanOrEqual(4)
+    // Try it learns, which needs a key: asked for in the bar, and given, it learns and tries.
+    await tryIt(page)
+    const ask = page.locator('.bar .needs-key')
     await expect(ask).toContainText('Try it needs your Anthropic key.')
     await ask.getByRole('textbox').fill(KEY)
     await page.keyboard.press('Enter')
-    const learnt = page.locator('.learnt')
-    await expect(learnt).toContainText('Stops and says which test failed')
-    await expect(learnt).toContainText('Asks when the ask is unclear')
-    await expect(learnt.locator('.tr span').first()).toHaveText(/^When .+\.$/)
-    // The explorer, opened, and left open: the log's is as it was left here.
-    await page.getByRole('button', { name: /show the files$/ }).click()
-    await expect(page.getByRole('complementary', { name: 'Tasks' })).toBeVisible()
-    // Beside Standard Co.'s.
-    await page.getByRole('link', { name: 'Beside Standard Co.’s' }).click()
-    await expect(page.locator('.dif .dr.same').first()).toContainText('read receipt.rs')
-    await expect(page.locator('.dif .dr.part .dc.a.has')).toContainText(['stop and tell Sam which test failed'])
+    await expect(page).toHaveURL(/#\/sim\/your-first-flow\/try$/)
+    await page.locator('.bar .bar-c').click()
+    const learnt = page.getByRole('dialog', { name: 'What Pip learnt' })
+    await expect(learnt).toContainText('stop and tell them which test failed')
+    await expect(learnt).toContainText('ask the person who asked for it before you change anything')
+    await page.keyboard.press('Escape')
+    await expect(learnt).toHaveCount(0)
+    // The pair, in kelve's own agent, before going on.
+    await expect(page.locator('.tkey')).toBeVisible({ timeout: 30_000 })
 
     // ---------------------------------------------------------------- the quarters
     await page.goto(`${w.base}/#/quarters`)
@@ -235,7 +223,8 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     const all = await lines.allTextContents()
     const n = all.findIndex((l) => l.includes('run cargo test'))
     expect(all[n - 1]).toContain('kelve:')
-    // The sessions by day, as the sandbox has tasks: open, as it was left there.
+    // The sessions by day, in the explorer, opened.
+    await frame.getByRole('button', { name: /show the sessions$/ }).click()
     await expect(frame.getByRole('button', { name: /show the sessions$/ })).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('complementary', { name: 'Sessions' }).getByRole('link', { name: /Add a column for VAT/ })).toHaveAttribute('aria-current', 'page')
     // Instead, under the edit: offered as it's written, kept as a line, shown at once.

@@ -1,8 +1,7 @@
 // With no key for kelve's model, every page that needs one asks for it
 // there, knowing there's none before it asks kelve: a look, instead, and
-// the end of a run. None of them asks kelve for what it can't do yet, so
-// none logs an error. Given there, at the end of the run, the agent learns
-// from it.
+// Try it. None of them asks kelve for what it can't do yet, so none logs
+// an error. Given there, in Try it's bar, the agent learns from the flow.
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -59,18 +58,19 @@ test('with no key, each page that needs one asks for it there, and logs no error
   await field.press('Enter')
   await expect(frame.getByText('Keeping what it should have done needs your Anthropic key.')).toBeVisible()
 
-  // Try it, once a run has ended: learning from the flow, which waits for
-  // the key; given there, it learns.
+  // Try it: learning from the flow, which waits for the key, asked for in
+  // the bar; given there, it learns, and what it learnt is counted first.
   await page.goto('/#/sim/your-first-flow')
-  // Run in the bar: the tutorial's own step has one too.
-  await page.getByRole('button', { name: /^Run/ }).first().click()
-  await page.locator('.learnt').getByRole('button', { name: 'Try it' }).click()
-  const ask = page.locator('.needs-key')
+  await page.getByRole('button', { name: /^Try it/ }).click()
+  const ask = page.locator('.bar .needs-key')
   await expect(ask).toContainText('Try it needs your Anthropic key.')
   expect(errors).toEqual([])
   await ask.getByRole('textbox').fill(KEY)
   await page.keyboard.press('Enter')
-  await expect(page.locator('.learnt .tr').first()).toBeVisible()
+  await expect(page).toHaveURL(/#\/sim\/your-first-flow\/try$/)
+  await expect(page.locator('.bar .bar-c')).toHaveText(/^\d+ lines? added to /, { timeout: 15_000 })
+  // The pair, in kelve's own agent: no yes to start the person's.
+  await expect(page.locator('.tkey')).toBeVisible({ timeout: 30_000 })
   expect(errors).toEqual([])
 
   await api(page, 'POST', '/api/settings/model', { key: '' })

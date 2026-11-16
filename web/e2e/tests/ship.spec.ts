@@ -53,7 +53,7 @@ test('a fresh kelve opens on arriving; the tour lights each room and ends on the
     await page.getByRole('button', { name: 'Next' }).click()
     await expect(step(page)).toContainText('Outside The way out, into the world. Nothing out there yet.')
     await page.keyboard.press('Enter')
-    // The tour ends on the sandbox, its room on the side.
+    // The tour ends on the sandbox.
     await expect(page).toHaveURL(/#\/sim$/)
     await expect(page.getByRole('region', { name: 'Sandbox' })).toBeVisible()
     expect((await page.evaluate(() => fetch('/api/persona').then((r) => r.json()))).name).toBe('Pip')

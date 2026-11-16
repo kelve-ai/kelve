@@ -8,9 +8,10 @@
 // person (an indent, an offer taken, a name put in from the legend, a block
 // offered, a lesson's lines) is made as typing is, so undo takes it back.
 //
-// Beside the run's marks, the gutter marks the lines changed from the file
-// the task opened with. A note can stand faint at the end of a line: the
-// first of each part kelve kept.
+// The gutter marks the lines changed from the file the task opened with, a
+// square before the line's number, and can light the lines a learnt line
+// came from. A note can stand faint at the end of a line: the first of each
+// part kelve kept.
 //
 // What it offers, as a code editor does, faint and never in the way:
 //
@@ -155,6 +156,8 @@ export class Editor {
   private o: EditorOptions
   private marks: Marks = { ran: new Set(), at: null, stop: null }
   private partsNow: Parts = { lines: new Set(), heads: new Set(), note: '' }
+  /** Lines lit, from 0: those a line the agent learnt came from, while it's pointed at. */
+  private litNow = new Set<number>()
   private G: Offered | null = null
   private sug = ''
   private sugN = -1
@@ -249,7 +252,7 @@ export class Editor {
         const gh = !!G && b >= G.start && a < G.end
         const m = this.marks
         const p = this.partsNow
-        const cls = `el${m.ran.has(n) ? ' ran' : ''}${m.at === n ? ' at' : ''}${m.stop === n ? ' stop' : ''}${p.lines.has(n) ? ' part' : ''}${gh ? ' gh' : ''}${n === onLine ? ' cur' : ''}`
+        const cls = `el${m.ran.has(n) ? ' ran' : ''}${m.at === n ? ' at' : ''}${m.stop === n ? ' stop' : ''}${p.lines.has(n) ? ' part' : ''}${this.litNow.has(n) ? ' came' : ''}${gh ? ' gh' : ''}${n === onLine ? ' cur' : ''}`
         const tail = n === this.sugN && this.sug ? `<span class="ga"><span class="gs">${esc(this.sug)}${kc}</span></span>` : ''
         const hint = G && G.head === n && kc ? `<span class="ga"><span class="gs tip">${kc}</span></span>` : ''
         const note = !tail && !hint && p.note && p.heads.has(n) ? `<span class="ga"><span class="pn">${esc(p.note)}</span></span>` : ''
@@ -614,6 +617,12 @@ export class Editor {
   parts(p: Parts) {
     this.partsNow = p
     this.draw()
+  }
+
+  /** Lights these lines (from 0), and no others: the flow's lines a learnt line came from. */
+  lit(lines: Set<number>) {
+    this.litNow = lines
+    Array.from(this.hl.children).forEach((r, n) => r.classList.toggle('came', lines.has(n)))
   }
 
   /** Something put in from the legend: a whole step on a line of its own, or a name where the caret is. */

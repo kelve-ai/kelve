@@ -553,6 +553,48 @@ pub struct SandboxView {
     pub tree: Vec<Shown>,
 }
 
+/// What "See the format" shows: kelve's first task, as its file has it
+/// without its world (only kelve's own tasks have one), and every moment
+/// a task can bring up, with what it means.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct TaskFormat {
+    pub example: String,
+    pub moments: Vec<MomentMeaning>,
+}
+
+/// A moment of kelve's vocabulary, by its name in a task file, and when
+/// it is, in words.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct MomentMeaning {
+    pub name: String,
+    pub means: String,
+}
+
+impl TaskFormat {
+    /// The format, from kelve's first task's file.
+    pub fn of(first: Option<&crate::task::TaskFile>) -> TaskFormat {
+        let example = first
+            .map(|f| {
+                let mut f = f.clone();
+                f.world = None;
+                f.text()
+            })
+            .unwrap_or_default();
+        TaskFormat {
+            example,
+            moments: crate::moments::Moment::all()
+                .into_iter()
+                .map(|m| MomentMeaning {
+                    name: m.name(),
+                    means: m.shown(),
+                })
+                .collect(),
+        }
+    }
+}
+
 /// A folder to make: its name, and the folder it goes in (none: the top).
 #[derive(Debug, Deserialize, TS)]
 #[ts(export, rename = "NewFolder")]
