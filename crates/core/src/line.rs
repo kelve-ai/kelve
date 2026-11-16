@@ -215,6 +215,11 @@ pub struct Line {
     /// person asks and what the agent says.
     #[serde(default)]
     pub situations: Vec<String>,
+    /// The moments it's given at, from kelve's vocabulary
+    /// (`crate::moments`); none for a line found only by the words of
+    /// what's said (`crate::matching`).
+    #[serde(default)]
+    pub moments: Vec<crate::moments::Moment>,
     #[serde(default)]
     pub state: State,
     #[serde(default)]

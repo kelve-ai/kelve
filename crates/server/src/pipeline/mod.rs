@@ -15,7 +15,8 @@ use serde_json::json;
 use crate::state::Shared;
 
 /// The hourly tidy: old sign-in links, jobs that gave up, what was kept for
-/// an agent, and the session log past a month.
+/// an agent, and the session log past a month; and what matching by
+/// meaning needs, made again once kelve's model has changed.
 pub const SWEEP: &str = "sweep";
 
 const WORKERS: usize = 2;
@@ -209,5 +210,6 @@ async fn sweep(app: &Shared) -> Result<Then> {
     kelve_store::jobs::sweep(&mut conn).await?;
     kelve_store::moments::sweep(&mut conn).await?;
     kelve_store::session_log::sweep(&mut conn).await?;
+    crate::matching::refresh(&mut conn).await?;
     Ok(Then::Again(Utc::now() + chrono::Duration::hours(1)))
 }

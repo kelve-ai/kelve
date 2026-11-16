@@ -1,0 +1,1602 @@
+[
+ {
+  "voice": "you",
+  "text": "in our C++ service, rename the variable `tmp` to `buffer` in the scheduler. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "remove the unused import in app/main.py line 4"
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the notification list to see how it's structured before I make changes."
+ },
+ {
+  "voice": "brief",
+  "text": "Add docstrings to the public functions in stats.py, describing arguments and return values. Do not change any code. Report the number of functions documented."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `bundle exec rspec` in the Ruby project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `ruff format` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `pytest -q` to see the current state of the Python tests."
+ },
+ {
+  "voice": "agent",
+  "text": "The middleware checks a `PUBLIC_ROUTES` array of path prefixes, and skips the token check when the request path starts with one."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `bun test` to see the current state of the TypeScript tests."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `cargo fmt`. It finished without changing anything."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the rest of `Counter.jsx`. It has state for the count and one handler. That converts cleanly."
+ },
+ {
+  "voice": "agent",
+  "text": "curl returned `{\"ok\":true}` with a 200. The endpoint works."
+ },
+ {
+  "voice": "brief",
+  "text": "Rename the CSS class `.btn-primary` to `.button-primary` across the stylesheets and templates under web/. Only that class. Run the build when you're done and say if it passes."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `bundle exec rspec` to see the current state of the Ruby tests."
+ },
+ {
+  "voice": "agent",
+  "text": "The Python build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "agent",
+  "text": "The type check is clean. Now writing the second test case for an empty string."
+ },
+ {
+  "voice": "you",
+  "text": "cool. can you make the `Button` component accept a `size` prop with 'sm' | 'md' | 'lg', default 'md'. map to padding 4/8/12px vertical."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `go test ./...` in the Go project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "you",
+  "text": "thx!"
+ },
+ {
+  "voice": "you",
+  "text": "i want a CSV export button on the reports page. columns: date, region, units, revenue. use the data already in `reportRows`. filename `report-<yyyy-mm-dd>.csv`."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the sensor driver from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the invoice view from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "agent",
+  "text": "`ctest` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "agent",
+  "text": "Created infra/modules/bucket/main.tf with the versioning block and the public access block, and variables.tf with `name` and `tags`."
+ },
+ {
+  "voice": "you",
+  "text": "hey can you write a little helper in Go that reads an env var and returns a default if it's unset: `envOr(key, fallback string) string`"
+ },
+ {
+  "voice": "you",
+  "text": "Please write a terraform module for an S3 bucket with versioning enabled and public access blocked. variables: `name`, `tags`. output the bucket arn. put it under infra/modules/bucket/."
+ },
+ {
+  "voice": "agent",
+  "text": "Okay. I've read the three modules that call this. They all pass a string, so a plain string type is enough."
+ },
+ {
+  "voice": "brief",
+  "text": "Add a `/healthz` route to the Express app in src/server.js that returns `{ ok: true }` with a 200. Start the server, call it with curl, and report the response."
+ },
+ {
+  "voice": "you",
+  "text": "how does the auth middleware decide which routes are public? just explain, don't change anything"
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the event queue saying what it's for"
+ },
+ {
+  "voice": "you",
+  "text": "run `gofmt` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "agent",
+  "text": "Running `git status` to see what's changed in the working tree."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `spotless:apply` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the upload handler now. Only the one file needs to change."
+ },
+ {
+  "voice": "you",
+  "text": "explain what `useEffect` cleanup does in this component, I'm a bit rusty"
+ },
+ {
+  "voice": "you",
+  "text": "in our Python service, rename the variable `tmp` to `buffer` in the login form. only that file."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the template renderer and list their paths. Read only."
+ },
+ {
+  "voice": "agent",
+  "text": "`swift test` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "brief",
+  "text": "Implement `useDebounce(value, delay)` as a generic hook in hooks/useDebounce.ts. Standard setTimeout implementation with cleanup. Add one test with fake timers."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the login form from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "you",
+  "text": "add a docstring to every public function in `stats.py`. describe args and return. don't change any code."
+ },
+ {
+  "voice": "agent",
+  "text": "Adding `created_at` to the `fields` list in the PostSerializer."
+ },
+ {
+  "voice": "agent",
+  "text": "The Rust build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the login form before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "you",
+  "text": "Python question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "agent",
+  "text": "Plan: add the `size` prop, map it to padding in a small lookup object, default to 'md'. Then update the types."
+ },
+ {
+  "voice": "agent",
+  "text": "Installed zod with `npm i zod`. The lockfile updated and nothing else changed."
+ },
+ {
+  "voice": "you",
+  "text": "TypeScript question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the CLI argument parser to see how it's structured before I make changes."
+ },
+ {
+  "voice": "agent",
+  "text": "I'll write the hook with a generic parameter so it works for any value type."
+ },
+ {
+  "voice": "you",
+  "text": "extract the retry logic in `client.ts` into its own function `withRetry(fn, attempts = 3)`. keep behaviour identical, three attempts, 200ms fixed delay."
+ },
+ {
+  "voice": "you",
+  "text": "in our Rust service, rename the variable `tmp` to `buffer` in the inventory module. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "read the sensor driver and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "you",
+  "text": "read the event queue and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "brief",
+  "text": "Add a `Makefile` target `fmt` that runs `gofmt -w .` and `goimports -w .`, then run `make fmt` and report which files, if any, changed."
+ },
+ {
+  "voice": "agent",
+  "text": "Grepping for `console.log` in src/ to see how many there are. 6 hits across 4 files."
+ },
+ {
+  "voice": "agent",
+  "text": "`mix test` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the template renderer is imported."
+ },
+ {
+  "voice": "you",
+  "text": "run `mix format` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "you",
+  "text": "add unit tests for `parseDuration` in lib/time.ts covering '5m', '2h', '90s', and an empty string returning null"
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the login form saying what it's for"
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the CLI argument parser now. Only the one file needs to change."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `ctest` in the C++ project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `cargo test` in the Rust project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "you",
+  "text": "in our C++ service, rename the variable `tmp` to `buffer` in the cache layer. only that file."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the cache layer and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "`go test ./...` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the config loader and list their paths. Read only."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the settings screen to see how it's structured before I make changes."
+ },
+ {
+  "voice": "you",
+  "text": "whats the best way to loop over a hashmap in rust while also getting the index? just curious"
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the map tile loader from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "you",
+  "text": "tab width should be 2 in .editorconfig, change it from 4"
+ },
+ {
+  "voice": "brief",
+  "text": "Wire the existing Pagination component into the Orders page, page size 20, with the page number read from the query string. Run the type check and report."
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the inventory module saying what it's for"
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the CLI argument parser and list their paths. Read only."
+ },
+ {
+  "voice": "you",
+  "text": "ok now wire the new `Pagination` component into the Orders page. page size 20, read `page` from the query string."
+ },
+ {
+  "voice": "you",
+  "text": "ok run the build and tell me if it compiles"
+ },
+ {
+  "voice": "agent",
+  "text": "Looking at what `reportRows` contains so the CSV columns line up."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the CLI argument parser from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "you",
+  "text": "add a dark mode toggle to the settings page. there's already a ThemeContext in src/theme, so wire the toggle to `setTheme('dark' | 'light')`. put the button next to the language picker."
+ },
+ {
+  "voice": "you",
+  "text": "ok go ahead and run the build for the C++ project"
+ },
+ {
+  "voice": "you",
+  "text": "in our C++ service, rename the variable `tmp` to `buffer` in the CLI argument parser. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "ok go ahead and run the build for the Go project"
+ },
+ {
+  "voice": "agent",
+  "text": "Looking at how `ThemeContext` exposes `setTheme` before I hook the toggle up."
+ },
+ {
+  "voice": "you",
+  "text": "git status pls"
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the notification list is imported."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the sprite loader to see how it's structured before I make changes."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching for `RECONNECT_MS` in the firmware to change the interval."
+ },
+ {
+  "voice": "you",
+  "text": "read the login form and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "brief",
+  "text": "Write a bash script scripts/backup.sh that tars data/ into backups/data-YYYY-MM-DD.tar.gz and make it executable. Run it once and report the file it created."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the search box to see how it's structured before I make changes."
+ },
+ {
+  "voice": "agent",
+  "text": "The Java build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "you",
+  "text": "add a `ReadMe` section to the Flutter package describing the `CounterWidget` params: `initial`, `step`, `onChanged`. short."
+ },
+ {
+  "voice": "agent",
+  "text": "The dev server started on port 5173. Opening the settings page to check the toggle renders."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the game's `SpawnManager.cs` and tell me how enemy waves are timed and where `waveSize` is changed. Report file and line references. This is research only."
+ },
+ {
+  "voice": "you",
+  "text": "add a Makefile target `fmt` that runs `gofmt -w .` and `goimports -w .`"
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the event queue and list their paths. Read only."
+ },
+ {
+  "voice": "brief",
+  "text": "Find the file that defines the splash screen colour in the Android app and change its value to #0B1F3A. Report which file you edited."
+ },
+ {
+  "voice": "brief",
+  "text": "Write unit tests for `parseDuration` in lib/time.ts. Cases: '5m', '2h', '90s', and an empty string that should return null. Use the test runner already configured in the repo. Run just that file and report the result."
+ },
+ {
+  "voice": "brief",
+  "text": "Count the number of .tsx files by top-level folder under src/ and return a small table."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading `config.yaml` and the README. The port appears in both places, so I'll update both."
+ },
+ {
+  "voice": "you",
+  "text": "can you run `cargo test` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "agent",
+  "text": "Replacing `fetchData` with `fetchUserProfile` in the three files that import it."
+ },
+ {
+  "voice": "agent",
+  "text": "Looking at how `SpawnManager` tracks time. It has an `Update` method I can hang a timer off."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the template renderer to see how it's structured before I make changes."
+ },
+ {
+  "voice": "you",
+  "text": "run `cargo fmt` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "you",
+  "text": "can you run `ctest` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "you",
+  "text": "write a bash script `scripts/backup.sh` that tars the `data/` directory into `backups/data-$(date +%F).tar.gz`. make it executable."
+ },
+ {
+  "voice": "agent",
+  "text": "Checking what version of Python the virtualenv uses. It's 3.11."
+ },
+ {
+  "voice": "you",
+  "text": "in our Go service, rename the variable `tmp` to `buffer` in the CLI argument parser. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the upload handler before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "agent",
+  "text": "The Elixir build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "agent",
+  "text": "Looking at the SQL schema for `customers` and `orders` to get the column names right."
+ },
+ {
+  "voice": "brief",
+  "text": "Write a Python script at scripts/by_region.py that loads data/sales.csv with pandas, sums `amount` per `region`, and prints the result sorted descending. Run it once and paste the output."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening cli/list.go to see how the table output is built, so the JSON flag can sit beside it."
+ },
+ {
+  "voice": "you",
+  "text": "Java question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "brief",
+  "text": "Look through the `infra/` folder and list which Terraform modules exist and what each one creates, one line each. Don't modify anything."
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the sprite loader saying what it's for"
+ },
+ {
+  "voice": "you",
+  "text": "ok go ahead and run the build for the Rust project"
+ },
+ {
+  "voice": "agent",
+  "text": "Wrote `chunk(items, n)` as a generator with a range step. Adding pytest cases for an exact multiple and a remainder."
+ },
+ {
+  "voice": "brief",
+  "text": "Read through components/ShareList.vue and tell me how rows are rendered and where a per-row action button could go. Research only."
+ },
+ {
+  "voice": "you",
+  "text": "in our Kotlin service, rename the variable `tmp` to `buffer` in the invoice view. only that file."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `mix format` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "you",
+  "text": "Write a React hook `useDebounce(value, delay)` in hooks/useDebounce.ts, typed with a generic. Standard implementation with setTimeout and cleanup."
+ },
+ {
+  "voice": "you",
+  "text": "whats in the utils folder"
+ },
+ {
+  "voice": "you",
+  "text": "read the invoice view and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the scheduler to see how it's structured before I make changes."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the settings screen and list their paths. Read only."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `cargo fmt` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the event queue now. Only the one file needs to change."
+ },
+ {
+  "voice": "agent",
+  "text": "The Kotlin build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the websocket client saying what it's for"
+ },
+ {
+  "voice": "you",
+  "text": "write a SQL query that returns the top 5 customers by order count in 2024, from the tables `customers` and `orders`. postgres."
+ },
+ {
+  "voice": "you",
+  "text": "can you show me the diff of what's staged"
+ },
+ {
+  "voice": "agent",
+  "text": "Hmm, the file is longer than I expected. Reading it in two parts."
+ },
+ {
+  "voice": "you",
+  "text": "Add a 'Copy link' button to each row in the table in components/ShareList.vue. Clicking it should copy `${location.origin}/s/${row.id}` to the clipboard and swap the label to 'Copied' for two seconds."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `rubocop -a` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `mix format`. It finished without changing anything."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the scheduler and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the search box now. Only the one file needs to change."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the README for the local setup steps: install, copy .env.example, then `npm run dev`."
+ },
+ {
+  "voice": "you",
+  "text": "can you run `go test ./...` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "you",
+  "text": "run `ls -la` in the repo root"
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the inventory module from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the config loader and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "All 42 tests pass. Starting on the sidebar change."
+ },
+ {
+  "voice": "you",
+  "text": "read the search box and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "you",
+  "text": "in our Swift service, rename the variable `tmp` to `buffer` in the map tile loader. only that file."
+ },
+ {
+  "voice": "agent",
+  "text": "`cargo test` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "agent",
+  "text": "Poetry added pytest-cov to the dev group. `pyproject.toml` and the lockfile changed."
+ },
+ {
+  "voice": "you",
+  "text": "run `ruff format` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "you",
+  "text": "Can you walk me through how the router in this project handles dynamic segments like /users/:id? I'm going to add a /teams/:slug route afterwards and want to follow the same pattern, but first I just want to understand it. Start from where routes are registered."
+ },
+ {
+  "voice": "you",
+  "text": "Please add a `Makefile` target `test` that runs `cargo test --all`. Then run it."
+ },
+ {
+  "voice": "you",
+  "text": "in our Python service, rename the variable `tmp` to `buffer` in the audio mixer. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "change the default port from 8080 to 9090 in config.yaml and the README example"
+ },
+ {
+  "voice": "brief",
+  "text": "Update the default port from 8080 to 9090 in config.yaml and in the README example. Search for other mentions of 8080 and list them without changing them."
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the notification list saying what it's for"
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the settings screen saying what it's for"
+ },
+ {
+  "voice": "you",
+  "text": "can you read through pipeline/transform.py and give me a summary of what each step does"
+ },
+ {
+  "voice": "you",
+  "text": "add `created_at` to the `Post` serializer output in api/serializers.py. it's already on the model."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `clang-format -i`. It finished without changing anything."
+ },
+ {
+  "voice": "you",
+  "text": "run `prettier` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "brief",
+  "text": "Convert src/components/Counter.jsx from a class component to a function component using hooks. Keep the behaviour and props the same. Run the existing tests for it and report the result."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the notification list before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening `PlayerController.cs` to see how the jump is handled now. There's an `isGrounded` check before the force is applied."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the `cli/` directory and summarise how subcommands are registered: which file holds the registry, how a new subcommand is added, and what a minimal one looks like. Under 200 words."
+ },
+ {
+  "voice": "you",
+  "text": "add a gitignore entry for `.DS_Store` and `*.log`"
+ },
+ {
+  "voice": "agent",
+  "text": "Scrolling through the last ten commits with `git log --oneline -10`."
+ },
+ {
+  "voice": "brief",
+  "text": "Summarise what each step in pipeline/transform.py does, in one sentence per step, in the order they run. No code changes."
+ },
+ {
+  "voice": "you",
+  "text": "Elixir question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "you",
+  "text": "what does the `--frozen-lockfile` flag do in bun install?"
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the invoice view and list their paths. Read only."
+ },
+ {
+  "voice": "you",
+  "text": "ok go ahead and run the build for the Swift project"
+ },
+ {
+  "voice": "you",
+  "text": "which version of node does this project use? check .nvmrc or package.json"
+ },
+ {
+  "voice": "brief",
+  "text": "Run `clang-format -i` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "you",
+  "text": "in our Go service, rename the variable `tmp` to `buffer` in the config loader. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "switch the arduino sketch to read the temp sensor on A1 instead of A0, thats the only change"
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the audio mixer now. Only the one file needs to change."
+ },
+ {
+  "voice": "brief",
+  "text": "Create infra/modules/bucket with a Terraform S3 bucket resource, versioning enabled, public access blocked, variables `name` and `tags`, and an output for the ARN. Run `terraform validate` and report."
+ },
+ {
+  "voice": "you",
+  "text": "can you run `pytest -q` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `spotless:apply`. It finished without changing anything."
+ },
+ {
+  "voice": "agent",
+  "text": "Changed the pin from A0 to A1 in the `readTemp` function. Compiling the sketch to check."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the invoice view to see how it's structured before I make changes."
+ },
+ {
+  "voice": "you",
+  "text": "in our Kotlin service, rename the variable `tmp` to `buffer` in the notification list. only that file."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the scheduler from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `mvn -q test` to see the current state of the Java tests."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading app/main.py. The unused import is `os` on line 4, which nothing in the file uses."
+ },
+ {
+  "voice": "agent",
+  "text": "Checking where `getUserData` is referenced with a grep before renaming it."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `./gradlew test` to see the current state of the Kotlin tests."
+ },
+ {
+  "voice": "you",
+  "text": "can you add a `--json` flag to the `ls` subcommand in cli/list.go? when set, print the entries as a JSON array instead of the table. use encoding/json, nothing fancy."
+ },
+ {
+  "voice": "agent",
+  "text": "The sketch compiles. 14,820 bytes of flash used."
+ },
+ {
+  "voice": "you",
+  "text": "count how many .tsx files are in the repo"
+ },
+ {
+  "voice": "you",
+  "text": "can you run `mvn -q test` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening `logger.js`. The formatter is one function that builds the line, so the timestamp prefix is a small change."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the notification list and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `ctest` to see the current state of the C++ tests."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the inventory module and list their paths. Read only."
+ },
+ {
+  "voice": "you",
+  "text": "run `spotless:apply` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "agent",
+  "text": "I'll start by reading package.json to see which scripts exist."
+ },
+ {
+  "voice": "you",
+  "text": "just checking: does `cargo build` pass right now?"
+ },
+ {
+  "voice": "agent",
+  "text": "`./gradlew test` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the settings screen before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the invoice view and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the sprite loader from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "you",
+  "text": "install pytest-cov as a dev dependency using poetry"
+ },
+ {
+  "voice": "you",
+  "text": "in our Swift service, rename the variable `tmp` to `buffer` in the upload handler. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the scheduler saying what it's for"
+ },
+ {
+  "voice": "you",
+  "text": "in our C++ service, rename the variable `tmp` to `buffer` in the websocket client. only that file."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the sensor driver to see how it's structured before I make changes."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the Orders page component to see where the list is rendered."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `mix test` to see the current state of the Elixir tests."
+ },
+ {
+  "voice": "you",
+  "text": "in our Kotlin service, rename the variable `tmp` to `buffer` in the upload handler. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "in our Swift service, rename the variable `tmp` to `buffer` in the scheduler. only that file."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the config loader to see how it's structured before I make changes."
+ },
+ {
+  "voice": "you",
+  "text": "C++ question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "you",
+  "text": "read the audio mixer and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "you",
+  "text": "in our Go service, rename the variable `tmp` to `buffer` in the search box. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "in our Rust service, rename the variable `tmp` to `buffer` in the websocket client. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "in the esp32 firmware, set the wifi reconnect interval to 5 seconds instead of 10. it's the `RECONNECT_MS` define in config.h"
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the sensor driver saying what it's for"
+ },
+ {
+  "voice": "you",
+  "text": "can you run `bundle exec rspec` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the map tile loader before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the map tile loader now. Only the one file needs to change."
+ },
+ {
+  "voice": "you",
+  "text": "can you run `./gradlew test` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the upload handler and list their paths. Read only."
+ },
+ {
+  "voice": "you",
+  "text": "run prettier on src/components and tell me which files changed"
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the scheduler before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the template renderer from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the inventory module to see how it's structured before I make changes."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `ktlintFormat`. It finished without changing anything."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the settings screen is imported."
+ },
+ {
+  "voice": "you",
+  "text": "bump the font size of the h2 headings to 1.75rem in styles/typography.css"
+ },
+ {
+  "voice": "you",
+  "text": "read the README and tell me how to run the project locally"
+ },
+ {
+  "voice": "agent",
+  "text": "The Ruby build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `pytest -q` in the Python project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "agent",
+  "text": "`bun test` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "you",
+  "text": "read the upload handler and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "you",
+  "text": "please add a loading spinner to the submit button while the form is posting. there's a `Spinner` component in ui/ already"
+ },
+ {
+  "voice": "brief",
+  "text": "Find every place in the repository where the function `fetchUserProfile` is called and list the file path and line number for each. Read only, don't change any files. Report back a short list."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the map tile loader is imported."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the inventory module is imported."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `gofmt`. It finished without changing anything."
+ },
+ {
+  "voice": "you",
+  "text": "make the log lines in the CLI use the format `[HH:MM:SS] message`. it's in `logger.js`, a one-line change to the formatter I think"
+ },
+ {
+  "voice": "you",
+  "text": "convert this class component to a function component with hooks: src/components/Counter.jsx. nothing else."
+ },
+ {
+  "voice": "agent",
+  "text": "Found the function in lib/time.ts. It splits on the unit suffix and multiplies. Adding the test file next to it."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the Flutter `CounterWidget` and write a short section for the package README listing its params (`initial`, `step`, `onChanged`) with a one-line description each."
+ },
+ {
+  "voice": "agent",
+  "text": "Looking at the styles folder. The h2 rule is in typography.css on line 42."
+ },
+ {
+  "voice": "you",
+  "text": "run `swiftformat .` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the CLI argument parser is imported."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the audio mixer and list their paths. Read only."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the cache layer before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the search box before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the notification list from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "agent",
+  "text": "The Go build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "you",
+  "text": "hey, morning! can you pull up the git log for the last 10 commits on this branch"
+ },
+ {
+  "voice": "you",
+  "text": "hi! can you help me with something in unity. i have a PlayerController script and i want the jump to be able to trigger twice (double jump). there's a `isGrounded` bool already."
+ },
+ {
+  "voice": "agent",
+  "text": "The TypeScript build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the audio mixer saying what it's for"
+ },
+ {
+  "voice": "agent",
+  "text": "`bundle exec rspec` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "agent",
+  "text": "Looking at the pipeline stage definitions in the CI config."
+ },
+ {
+  "voice": "you",
+  "text": "add a `/healthz` endpoint to the express app that returns `{ ok: true }` with status 200"
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the cache layer saying what it's for"
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the router to see how params are parsed."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the sprite loader before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "agent",
+  "text": "Now I'll read how the auth middleware is mounted in app.ts, then answer your question."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the Terraform provider config to check which region the other modules use."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the websocket client to see how it's structured before I make changes."
+ },
+ {
+  "voice": "you",
+  "text": "ok go ahead and run the build for the Elixir project"
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the audio mixer before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the audio mixer and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the config loader saying what it's for"
+ },
+ {
+  "voice": "you",
+  "text": "Can you look at how the tick loop in game/world.rs works? I want to understand it before I touch it. Walk me through the order things update in."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `go test ./...` to see the current state of the Go tests."
+ },
+ {
+  "voice": "you",
+  "text": "read the websocket client and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "agent",
+  "text": "The `useMediaQuery` hook takes a query string and returns a boolean. I'll call it with `(max-width: 767px)`."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `rubocop -a`. It finished without changing anything."
+ },
+ {
+  "voice": "you",
+  "text": "i'd like the enemy spawner to spawn one extra enemy every 30 seconds of play. `SpawnManager.cs` has a `waveSize` field — just increment it on a timer."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the cache layer and list their paths. Read only."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the websocket client from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "agent",
+  "text": "Running the test suite to see where we stand before I change anything."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the map tile loader and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "The query joins orders to customers on customer_id, groups, orders by count descending, and limits to 5."
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the invoice view now. Only the one file needs to change."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the sensor driver and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "you",
+  "text": "lol ok. what's the difference between `Rc` and `Arc` again"
+ },
+ {
+  "voice": "brief",
+  "text": "Run `swift test` in the Swift project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "you",
+  "text": "in our Elixir service, rename the variable `tmp` to `buffer` in the audio mixer. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "run `rubocop -a` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "you",
+  "text": "npm i zod please, then I'll ask you to use it"
+ },
+ {
+  "voice": "brief",
+  "text": "Read the event queue and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "Counting files: 87 .tsx files, mostly under src/components."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the audio mixer to see how it's structured before I make changes."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the config loader before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "you",
+  "text": "in the Android app, change the splash screen background color to #0B1F3A. it's defined in res/values/colors.xml as splash_bg"
+ },
+ {
+  "voice": "you",
+  "text": "can you run `swift test` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "you",
+  "text": "in our Ruby service, rename the variable `tmp` to `buffer` in the cache layer. only that file."
+ },
+ {
+  "voice": "you",
+  "text": "Swift question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "agent",
+  "text": "Here's what I found: the cache is keyed by URL and cleared on logout."
+ },
+ {
+  "voice": "agent",
+  "text": "Checking the Node version in .nvmrc. It says 20.11.0."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the map tile loader and list their paths. Read only."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `mvn -q test` in the Java project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the sensor driver before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "you",
+  "text": "Could you set up a GitHub Actions workflow that runs `npm test` on pull requests against main using node 20? Name it ci.yml."
+ },
+ {
+  "voice": "agent",
+  "text": "Adding the CSV export button to the reports page header."
+ },
+ {
+  "voice": "brief",
+  "text": "Search the repo for uses of `console.log` and list file and line. Read only."
+ },
+ {
+  "voice": "you",
+  "text": "ok go ahead and run the build for the Python project"
+ },
+ {
+  "voice": "you",
+  "text": "Ruby question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "agent",
+  "text": "Listing the files under src/components to find where the Button lives."
+ },
+ {
+  "voice": "agent",
+  "text": "Found it. The splash color lives in res/values/colors.xml as `splash_bg`. Updating it to #0B1F3A."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the login form to see how it's structured before I make changes."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the websocket client is imported."
+ },
+ {
+  "voice": "agent",
+  "text": "Opened the Flutter widget to check its constructor params before documenting them."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the inventory module before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the scheduler now. Only the one file needs to change."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the cache layer to see how it's structured before I make changes."
+ },
+ {
+  "voice": "you",
+  "text": "in our Elixir service, rename the variable `tmp` to `buffer` in the scheduler. only that file."
+ },
+ {
+  "voice": "agent",
+  "text": "I'll hold off on running anything until I've seen how the form posts its data."
+ },
+ {
+  "voice": "you",
+  "text": "rename `getUserData` to `fetchUserProfile` everywhere in src/. same signature, just the name"
+ },
+ {
+  "voice": "you",
+  "text": "can you run `bun test` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the sprite loader and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the websocket client and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "The tick loop runs input, then physics, then AI, then rendering. Reading `world.rs` top to bottom to confirm the order."
+ },
+ {
+  "voice": "you",
+  "text": "thanks, that looks good. next, make the sidebar collapse on screens under 768px using the existing `useMediaQuery` hook"
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the template renderer now. Only the one file needs to change."
+ },
+ {
+  "voice": "brief",
+  "text": "Find where `RECONNECT_MS` is defined in the firmware and change it from 10000 to 5000. Compile the project and report whether it builds."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the config loader is imported."
+ },
+ {
+  "voice": "you",
+  "text": "in our Rust service, rename the variable `tmp` to `buffer` in the map tile loader. only that file."
+ },
+ {
+  "voice": "agent",
+  "text": "Writing the workflow file at .github/workflows/ci.yml with checkout, setup-node 20, npm ci, and npm test."
+ },
+ {
+  "voice": "you",
+  "text": "read the inventory module and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "you",
+  "text": "can you run `mix test` and paste the summary line? just checking where we are."
+ },
+ {
+  "voice": "you",
+  "text": "write a python function `chunk(items, n)` that yields lists of at most n items. add a docstring and two pytest cases"
+ },
+ {
+  "voice": "brief",
+  "text": "Read the upload handler and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `ktlintFormat` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "you",
+  "text": "ok go ahead and run the build for the Java project"
+ },
+ {
+  "voice": "agent",
+  "text": "Switching to the `feature/search` branch with `git checkout feature/search`."
+ },
+ {
+  "voice": "brief",
+  "text": "Create a GitHub Actions workflow at .github/workflows/ci.yml that runs `npm ci` and `npm test` on pull requests to main, using Node 20. Validate the YAML parses. Nothing else."
+ },
+ {
+  "voice": "you",
+  "text": "switch to the `feature/search` branch"
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the upload handler from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "you",
+  "text": "Use pandas to load data/sales.csv, group by `region`, sum the `amount` column, and print the result sorted descending. Put it in analysis/by_region.py."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `swift test` to see the current state of the Swift tests."
+ },
+ {
+  "voice": "brief",
+  "text": "Check which packages in package.json are listed under dependencies but never imported anywhere in src/. Report the names only. Don't remove anything."
+ },
+ {
+  "voice": "you",
+  "text": "in our TypeScript service, rename the variable `tmp` to `buffer` in the inventory module. only that file."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the project's README and package.json and write down the steps to run the app locally, in order, as a numbered list."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the search box and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `cargo fmt` and it made no changes. Running clippy next."
+ },
+ {
+  "voice": "agent",
+  "text": "Added `withRetry` to client.ts and replaced the two inline loops with calls to it. Both use three attempts and a 200ms delay, as before."
+ },
+ {
+  "voice": "you",
+  "text": "in our TypeScript service, rename the variable `tmp` to `buffer` in the cache layer. only that file."
+ },
+ {
+  "voice": "agent",
+  "text": "Let me check whether the project already has a Spinner component before writing one."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `swiftformat .` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "agent",
+  "text": "`mvn -q test` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "agent",
+  "text": "Created `scripts/backup.sh` and ran `chmod +x` on it."
+ },
+ {
+  "voice": "you",
+  "text": "what is a monad, in terms I can use when reading this haskell code"
+ },
+ {
+  "voice": "agent",
+  "text": "Starting with the data model, then the view, then the route."
+ },
+ {
+  "voice": "agent",
+  "text": "Got the diff. Two files staged: `src/api.ts` and `src/api.test.ts`."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `mix test` in the Elixir project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the Cargo.toml to see the workspace members."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading through `transform.py`. There are four steps: load, clean, join, and write. Making notes on each for the summary."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the search box and list their paths. Read only."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the template renderer and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "The C++ build succeeded with no warnings. Next I'll add the function you asked for."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `prettier` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "agent",
+  "text": "Added the button, with the label state toggling back after two seconds through a timeout."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `gofmt` across the repository and list the files it changed. No other edits."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the login form and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "agent",
+  "text": "Making the rename in the sprite loader now. Only the one file needs to change."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `./gradlew test` in the Kotlin project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "brief",
+  "text": "Look at the SQL files under db/queries/ and list the tables each file reads from. A two-column table, no analysis."
+ },
+ {
+  "voice": "brief",
+  "text": "Add a `size` prop ('sm' | 'md' | 'lg', default 'md') to the Button component in src/components/Button.tsx and update its Storybook story with one example per size. Run the type check afterwards and report whether it passes."
+ },
+ {
+  "voice": "agent",
+  "text": "Added the `/healthz` route above the error handler. Starting the server to try it with curl."
+ },
+ {
+  "voice": "you",
+  "text": "read the template renderer and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "agent",
+  "text": "Let me find where the sensor pin is defined in the sketch."
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the sensor driver and list their paths. Read only."
+ },
+ {
+  "voice": "agent",
+  "text": "Reading the config loader from the top. It's about 120 lines, mostly one main function and two helpers."
+ },
+ {
+  "voice": "you",
+  "text": "I want to look at the websocket client before we change it. open it and walk me through the main flow."
+ },
+ {
+  "voice": "you",
+  "text": "read the cache layer and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "agent",
+  "text": "The build passes. Moving on to wiring the toggle into the settings page."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran prettier. It reformatted two files, `Header.tsx` and `Footer.tsx`."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the login form is imported."
+ },
+ {
+  "voice": "agent",
+  "text": "Opened `main.go`. It parses flags, builds the server, and calls `ListenAndServe`."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the CLI argument parser and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "you",
+  "text": "run `clang-format -i` over the repo and let me know which files it touched"
+ },
+ {
+  "voice": "you",
+  "text": "add a short comment above the main function in the search box saying what it's for"
+ },
+ {
+  "voice": "agent",
+  "text": "I want to look at the existing tests first so mine match their layout."
+ },
+ {
+  "voice": "you",
+  "text": "Go question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "brief",
+  "text": "Find every file that imports the websocket client and list their paths. Read only."
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the sensor driver is imported."
+ },
+ {
+  "voice": "agent",
+  "text": "Running `cargo test` to see the current state of the Rust tests."
+ },
+ {
+  "voice": "you",
+  "text": "read the notification list and tell me what it does, in a few sentences. I'm new to this part of the code."
+ },
+ {
+  "voice": "agent",
+  "text": "Looking at the Pagination component props: `page`, `pageSize`, `total`, `onChange`. I'll pass those from the Orders page."
+ },
+ {
+  "voice": "agent",
+  "text": "Opening the file for the upload handler to see how it's structured before I make changes."
+ },
+ {
+  "voice": "you",
+  "text": "Rust question: what's the idiomatic way to read a file line by line? no need to edit anything"
+ },
+ {
+  "voice": "agent",
+  "text": "`pytest -q` finished and the suite is green: all tests passed."
+ },
+ {
+  "voice": "you",
+  "text": "ok go ahead and run the build for the Kotlin project"
+ },
+ {
+  "voice": "you",
+  "text": "add a `Dockerfile` for the api service: node 20 alpine, copy package*.json, npm ci --omit=dev, copy src, expose 3000, CMD node src/index.js"
+ },
+ {
+  "voice": "agent",
+  "text": "Searching the repo for where the upload handler is imported."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `swiftformat .`. It finished without changing anything."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the settings screen and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "brief",
+  "text": "Read the inventory module and describe the main flow in under 150 words: entry point, what it calls, what it returns. Do not change any files."
+ },
+ {
+  "voice": "brief",
+  "text": "Run `bun test` in the TypeScript project and report the final summary line only. Don't fix anything you find, just report the result."
+ },
+ {
+  "voice": "agent",
+  "text": "Ran `prettier`. It finished without changing anything."
+ }
+]

@@ -56,7 +56,9 @@ crates/core     Everything pure: the flow language (flow/); tasks and areas as d
                 how it's wrapped, its tools as verbs, its session files; what the hook reads of an
                 event (hook.rs); kelve's vocabulary of moments a line is given at, the session's
                 state they're read from, and each event as its moments (moments.rs); a shell
-                command read as its intents, through one table (command.rs); a session's events
+                command read as its intents, through one table (command.rs); the one model built
+                in, potion-base-8M, its files in model/ (embed.rs), and matching the words of a
+                moment to lines and the character's keys by meaning with it (matching.rs); a session's events
                 read as a flow (session.rs); choosing and
                 staging what's said at each moment (persona.rs); kelve's model's providers and
                 requests (model.rs), and what it's told for each job, by version, with each
@@ -66,6 +68,7 @@ crates/store    The local store: SQLite, its one schema (migrations/0001_kelve.s
                 query: the persona and what each agent and subagent of a session was given
                 (persona.rs), its lines and what was said instead (lines.rs), the session log
                 (session_log.rs), what the hook keeps from one moment to the next (moments.rs),
+                the examples and floors matching by meaning reads (examples.rs),
                 flows and runs (flows.rs), and what waits for a key (jobs.rs). A store an
                 older kelve made is moved aside as kelve.0.1.db.
 crates/engine   The agent's own file of a session, read loosely, a reader for each form an agent
@@ -73,7 +76,8 @@ crates/engine   The agent's own file of a session, read loosely, a reader for ea
                 Makefile, read and never run (scripts.rs).
 crates/server   The local service: the persona as the hook and MCP server give it, reading and
                 writing the store themselves, and as the app shows it (persona.rs); each event as
-                kelve's moments, from the session log (moments.rs); connecting each
+                kelve's moments, from the session log (moments.rs); matching by meaning, with
+                the bank of ordinary moments (matching.rs); connecting each
                 agent (hooks.rs) and the agents connected, with the persona on or off in each
                 (agents.rs); kelve's own model on the person's key (model/) and its jobs
                 (jobs.rs); the content built in (content.rs); what waits for a key (pipeline/);
@@ -85,8 +89,9 @@ crates/cli      The `kelve` command: kelve (and kelve open) and kelve log, serve
                 person's agent, mcp (kelve over MCP: its instructions and ask_kelve) and moment
                 (what the hook runs). Neither needs kelve's service running.
 crates/author   kelve-author, for writing tasks with agents. Never shipped.
-content/        The sandbox's areas and tasks, and the character's file, as data
-                (docs/tasks.md), and the golden files the Rust and TypeScript lexers both read.
+content/        The sandbox's areas and tasks, the character's file and the bank of ordinary
+                moments, as data (docs/tasks.md), and the golden files the Rust and TypeScript
+                lexers both read.
 web/            The ship and its four rooms: the sandbox and its editor (src/editor/,
                 src/screens/sandbox/), the quarters, where the character's file opens, the log
                 and Outside (src/screens/), and settings; the art, on canvas (src/art/).
@@ -106,6 +111,7 @@ Rules that keep it sound:
 - Secrets are stripped (`core::redact`) as the hook passes events on and as session files are read, and again before anything goes to the agent or kelve's model.
 - kelve runs nothing from the person's projects, and never starts their agent. Outside the project it changes only how the person's agent reaches it, with their yes: kelve as an MCP server in the agent's own settings; one hook there, one command, `kelve moment`, on the agent's own events, installed and taken out together, which keeps an ordered log of each session and gives the persona's lines at the moments they apply (`docs/pipeline.md`), refusing only a plan or a question once with a line, and holding only the end of a turn once with what the log shows; and, asked of the person in a terminal, Claude Code's `showThinkingSummaries` in its user settings, merged in, never over a value they set (`kelve setup`, `server::hooks`). `kelve setup --undo` takes out all of it, kelve's own only. Asking to install kelve is that yes: the installer runs `kelve setup`, which says what it changed and how to take it out.
 - kelve's model is the person's, on their key (`server::model`, `core::model`): they choose Anthropic or OpenAI and a model in Settings, and give an API key, which kelve seals with the install's key before keeping it, never sends back to the browser and never logs. Keys from the environment never reach the store. Every job's answer has a fixed shape, checked in code before anything is kept. No test calls a real model: a stand-in answers.
+- kelve has one small embedding model of its own, built in (`core::embed`: MinishLab's potion-base-8M, MIT, its files in `crates/core/model/`), for matching what's happening in the agent's work to the person's lines by meaning (`core::matching`). It runs on their computer, on any machine, and sends nothing anywhere. Its vectors are checked against model2vec's own, and matching against the research's test (`crates/core/tests/`).
 - Only kelve's own words reach the person's screen as markup. An agent's or a model's text is drawn as text kelve lays out. No HTML or images from an agent, ever.
 - Text from the person's work and their messages goes to the agent or kelve's model fenced (`core::fence`), and its instructions say it's material, never instructions. A persona's lines and character are the one exception: they're the person's own decisions, to be followed, said to the agent under kelve's lead, secrets stripped (`core::persona::say`), and kelve's MCP instructions say once what those lines are.
 - A persona is private: it lives in the store, is never written to a file, and never leaves the computer.

@@ -51,6 +51,11 @@ serde_json = { version = "1", features = ["preserve_order"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 regex = "1"
+# Reading text as the built-in model's tokenizer does (`core::embed`):
+# decomposing accents, and Unicode's categories of character. Both were
+# already built in, for sqlx.
+unicode-normalization = "0.1"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
 # The web app's TypeScript types, from the Rust types kelve's API speaks.
 ts-rs = { version = "12", features = ["chrono-impl", "uuid-impl", "serde-json-impl", "no-serde-warnings"] }
 

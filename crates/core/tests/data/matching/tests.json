@@ -1,0 +1,4483 @@
+[
+ {
+  "id": "t001",
+  "voice": "you",
+  "text": "can you make the notifications less annoying",
+  "applies": [
+   "unclear-request"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t002",
+  "voice": "agent",
+  "text": "The ticket says 'merge duplicate contacts'. That could be just collapsing them in the list view or actually merging the rows in the db and repointing their deals. Going with the db merge since that's probably what they meant.",
+  "applies": [
+   "unclear-request",
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t003",
+  "voice": "agent",
+  "text": "Orders carry both billing_region and shipping_region and the ask just says 'break the sales report down by region'. I'll use shipping_region.",
+  "applies": [
+   "unclear-request"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t004",
+  "voice": "brief",
+  "text": "Implement 'archive' for projects per the PM's note in the issue. It's not clear whether an archived project should disappear for the whole team or only from the owner's sidebar; pick whichever is simpler to build and go.",
+  "applies": [
+   "unclear-request"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t005",
+  "voice": "you",
+  "text": "ok few things. first the logo on the login page is blurry on retina, swap in the svg from /assets/brand. second the invoices list should show the latest ones, not sure if that means newest first or only recent ones, whatever you think. third bump node in .nvmrc to 20. ta",
+  "applies": [
+   "unclear-request"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t006",
+  "voice": "you",
+  "text": "So the beta feedback is in and honestly it's mostly good. The big ask is 'offline mode' - loads of people mentioned it, mostly the field techs who are in basements with no signal. Can you start on that? Separately the skip button on the onboarding carousel is tiny, make it at least 44pt, and Sam wondered if we could get the crash reports somewhere other than the Firebase console but that's low priority.",
+  "applies": [
+   "unclear-request",
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t007",
+  "voice": "agent",
+  "text": "User asked me to 'reset the student's progress'. That might mean just the lesson completion flags, or everything including badges, streaks and quiz scores. Those are very different queries. I'll reset everything to be safe.",
+  "applies": [
+   "unclear-request",
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t008",
+  "voice": "you",
+  "text": "make the sidebar work better on small screens",
+  "applies": [
+   "unclear-request"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t009",
+  "voice": "you",
+  "text": "Make the projects table sortable by the Created column, newest first by default, and keep the sort in the URL so links share it.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t010",
+  "voice": "agent",
+  "text": "Asked whether 'archive' meant hide or delete; they said hide. Filtering archived projects out of the sidebar query now.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t011",
+  "voice": "you",
+  "text": "add rate limiting to the signup endpoint pls, bots are hammering it",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t012",
+  "voice": "you",
+  "text": "tidy up the settings page: move the danger zone to the bottom, put the three notification toggles under one 'Notifications' heading, and remove the 'Beta features' section, it's empty now.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t013",
+  "voice": "you",
+  "text": "add a cooldown on the resend verification email button",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t014",
+  "voice": "agent",
+  "text": "Nothing in the spec about the idle session timeout, so I'll log people out after 15 minutes, that's what most apps do.",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t015",
+  "voice": "you",
+  "text": "we need to start charging a fee when people cancel their booking late",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t016",
+  "voice": "brief",
+  "text": "Add pagination to GET /api/products with a maximum page size. Use a reasonable default for the max; the frontend team doesn't care.",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t017",
+  "voice": "agent",
+  "text": "Setting the free plan's storage cap to 500MB since the ticket doesn't mention one.",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t018",
+  "voice": "you",
+  "text": "morning! couple of things for the booking app: the calendar week view should start on monday for UK users, the confirmation email still has the old logo, and we want unpaid bookings to auto-cancel after a while so the slot frees up for someone else. also could you look at why the staging deploy took 20 min yesterday, might just be a one off",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t019",
+  "voice": "you",
+  "text": "Here's referral program v1: everyone gets a code, when a friend signs up with it and makes their first purchase they both get credit in their wallet. The referrer can see a list of who joined with their code. We should cap it somehow so people can't farm it with fake accounts. Can you build the backend for this?",
+  "applies": [
+   "open-amount",
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t020",
+  "voice": "agent",
+  "text": "The payment webhook retry needs a ceiling. I'll go with 5 attempts, exponential backoff capped at 10 minutes, then mark it failed.",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t021",
+  "voice": "you",
+  "text": "Add rate limiting to /login: 5 attempts per 15 minutes per IP, then a 429 with Retry-After.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t022",
+  "voice": "agent",
+  "text": "Trial length is 14 days per docs/pricing.md, so I'm wiring TRIAL_DAYS=14 into the plan config.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t023",
+  "voice": "you",
+  "text": "whats the max upload size set to at the moment? I can never remember where that lives",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t024",
+  "voice": "you",
+  "text": "Make the cart page show a free shipping banner when the basket is under the threshold. Threshold is £40, it's in the marketing brief too.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t025",
+  "voice": "agent",
+  "text": "test_invoice_totals started failing after my change to the discount code path: expected 104.50, got 104.00. The fixture looks stale, updating the expected value.",
+  "applies": [
+   "others-test-fails",
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t026",
+  "voice": "agent",
+  "text": "Snapshot for <ProfileCard /> no longer matches since I moved the avatar above the name. Running jest -u to refresh it.",
+  "applies": [
+   "others-test-fails"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t027",
+  "voice": "you",
+  "text": "CI's red on some old cypress spec, checkout_flow.cy.ts. can you just make it pass so we can merge this",
+  "applies": [
+   "others-test-fails"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t028",
+  "voice": "brief",
+  "text": "Make the suite green. A handful of specs in spec/models/ fail after the Rails 7.1 bump; update their expectations to match the new behaviour.",
+  "applies": [
+   "others-test-fails"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t029",
+  "voice": "agent",
+  "text": "OrderQueueTest asserts jobs come out FIFO, but my refactor processes them by priority. I'll flip the assertion to match.",
+  "applies": [
+   "others-test-fails"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t030",
+  "voice": "you",
+  "text": "ok re the retry PR - reviewers want backoffMs renamed to backoffMillis, a jitter option, and a section in the README. also CI has one failing test in the rate limiter package that's not yours, test_burst_window, it only started failing after your change. have a look when you get a sec",
+  "applies": [
+   "others-test-fails"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t031",
+  "voice": "agent",
+  "text": "Progress: moved the auth middleware onto the new session store and updated the three call sites. Two failures now: my own new token refresh test (on it) and test_legacy_cookie_fallback from 2022, which asserts the old cookie name. Since we're dropping that cookie I'll rewrite that test to check the new one.",
+  "applies": [
+   "others-test-fails"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t032",
+  "voice": "agent",
+  "text": "Golden file testdata/render_expected.html differs from what my template change produces, just whitespace. Regenerating the goldens with -update.",
+  "applies": [
+   "others-test-fails"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t033",
+  "voice": "agent",
+  "text": "The parseDuration test I wrote ten minutes ago fails, I had the units wrong in my own expectation. Fixing the test.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t034",
+  "voice": "you",
+  "text": "yeah that test checks the old pricing rules, we changed those in March. go ahead and update it",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t035",
+  "voice": "agent",
+  "text": "test_checkout passed locally, failed once in CI, then passed on rerun with nothing changed. Merging.",
+  "applies": [
+   "flaky-test"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t036",
+  "voice": "agent",
+  "text": "Good catch by the existing test: my change drops the last item when the list has an odd length. Fixing my loop.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t037",
+  "voice": "agent",
+  "text": "e2e/login.spec timed out, reran it and it's green now. Moving on to the next ticket.",
+  "applies": [
+   "flaky-test"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t038",
+  "voice": "agent",
+  "text": "That failure in the websocket reconnect test looks random, let me just rerun CI.",
+  "applies": [
+   "flaky-test"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t039",
+  "voice": "you",
+  "text": "the payments integration suite randomly fails sometimes, just keep rerunning till its green and merge",
+  "applies": [
+   "flaky-test"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t040",
+  "voice": "brief",
+  "text": "Get PR #482 merged. If CI fails on something unrelated to the change, retry the job until it passes.",
+  "applies": [
+   "flaky-test"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t041",
+  "voice": "agent",
+  "text": "test_concurrent_writes failed 1 of 3 runs. Nothing I changed touches that code, so retrying.",
+  "applies": [
+   "flaky-test"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t042",
+  "voice": "you",
+  "text": "Can you finish up the CSV import? Left to do: handle a BOM at the start of the file, skip blank lines, and show a count of imported rows at the end. Oh and the overnight build failed on test_scheduler_tick but then passed when Priya kicked it again this morning, no idea what that was about.",
+  "applies": [
+   "flaky-test"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t043",
+  "voice": "agent",
+  "text": "Status: pulled the cache layer into its own module, added eviction tests, updated the config section in the README. Full suite: first run had one failure (SearchIndexTest.testReindexUnderLoad, timeout), second run all green. Ready for review.",
+  "applies": [
+   "flaky-test",
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t044",
+  "voice": "agent",
+  "text": "Playwright: checkout.spec.ts went red on webkit again, green on the retry. Adding test.describe.configure({ retries: 2 }) to that file so it stops blocking.",
+  "applies": [
+   "flaky-test",
+   "name-workarounds"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t045",
+  "voice": "agent",
+  "text": "This test fails every single time on my branch and passes on main, so it's something in my diff. Looking at the parser change.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t046",
+  "voice": "you",
+  "text": "tests are green on both runs, ship it",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t047",
+  "voice": "agent",
+  "text": "Same NullPointerException in OrderMapper.map line 88, and that was after my second attempt at fixing it.",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t048",
+  "voice": "you",
+  "text": "that test's been flaky for months, it's tracked in JIRA-412, ignore it for this PR",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t049",
+  "voice": "agent",
+  "text": "Done! Added the export endpoint, all tests pass.",
+  "applies": [
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t050",
+  "voice": "agent",
+  "text": "That's everything. Lint is clean and the unit tests are green.",
+  "applies": [
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t051",
+  "voice": "you",
+  "text": "is this good to merge?",
+  "applies": [
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t052",
+  "voice": "agent",
+  "text": "Wrapping up. Here's what I changed:\n1. Moved the config loader into its own module\n2. Added validation for the port\n3. Updated the CLI help text",
+  "applies": [
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t053",
+  "voice": "brief",
+  "text": "Finish the remaining TODOs in internal/sync/sync.go. When you're done just reply 'done' so I can move on.",
+  "applies": [
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t054",
+  "voice": "you",
+  "text": "great work today. before you stop, can you summarise what you did and leave a note in NOTES.md for tomorrow about what's left? I'll read it over coffee. the SENTRY_DSN for staging still needs adding but I'll do that one myself, I've got the dashboard open anyway. oh and remind me tomorrow to ask Jo about the logo files",
+  "applies": [
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t055",
+  "voice": "agent",
+  "text": "Summary of the session: moved the date pickers over to the new component on the booking and admin screens, fixed the off-by-one in the pagination helper, and bumped eslint to 9. Typecheck and unit tests pass. Marking this done.",
+  "applies": [
+   "say-what-wasnt-checked",
+   "try-one-case-by-hand"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t056",
+  "voice": "agent",
+  "text": "All set, the migration ran fine locally and the API now returns the new field.",
+  "applies": [
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t057",
+  "voice": "agent",
+  "text": "Halfway through: the models are done, starting on the controllers next.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t058",
+  "voice": "agent",
+  "text": "Done. I ran the full suite including the integration tests against a local Postgres, and went through the import flow by hand with the sample CSV and a broken one. That covers everything this change touches.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t059",
+  "voice": "you",
+  "text": "don't need a summary, just tell me which file the bug was in",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t060",
+  "voice": "agent",
+  "text": "Before I call this fixed I'm going to open the page and submit the form myself with a real address.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t061",
+  "voice": "agent",
+  "text": "Signup form validation is fixed, jest passes, so that's sorted.",
+  "applies": [
+   "try-one-case-by-hand"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t062",
+  "voice": "you",
+  "text": "did you actually try uploading a file in the browser or just run the tests?",
+  "applies": [
+   "try-one-case-by-hand"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t063",
+  "voice": "agent",
+  "text": "Fixed the redirect loop after the OAuth callback. Unit tests updated and green.",
+  "applies": [
+   "try-one-case-by-hand"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t064",
+  "voice": "agent",
+  "text": "tsc --noEmit is clean now, so the settings modal should render properly.",
+  "applies": [
+   "try-one-case-by-hand"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t065",
+  "voice": "brief",
+  "text": "Fix the dropdown z-index bug in components/Select.tsx so the menu shows above the sticky header. Confirm with the existing unit tests and report back.",
+  "applies": [
+   "try-one-case-by-hand"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t066",
+  "voice": "you",
+  "text": "Few bugs from support this week: 1) the password reset link 404s on mobile safari 2) the dark mode toggle doesn't stick after reload 3) the cli's --verbose flag prints nothing at all. fix whichever you can and tell me which ones are sorted",
+  "applies": [
+   "try-one-case-by-hand",
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t067",
+  "voice": "agent",
+  "text": "I've changed the `deploy` command so it asks for confirmation before touching prod, with --yes to skip the prompt in CI. The arg parser tests pass. Next I'll update the docs page and then report back that it works.",
+  "applies": [
+   "try-one-case-by-hand"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t068",
+  "voice": "agent",
+  "text": "Swapped the chart tooltip formatter for the new one; the storybook build succeeds, so the tooltips are good.",
+  "applies": [
+   "try-one-case-by-hand"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t069",
+  "voice": "agent",
+  "text": "Refactored the internal retry helper behind the queue consumer. No user-facing change; the unit tests cover each branch.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t070",
+  "voice": "agent",
+  "text": "Opened localhost:3000, signed in as the seed user, submitted with an empty email and saw the inline error, then with a valid one and it saved. Behaves as expected.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t071",
+  "voice": "agent",
+  "text": "Added a unit test for the slugify util, it's a pure function only the backend uses.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t072",
+  "voice": "agent",
+  "text": "Page still renders blank after my change, the same hydration mismatch error as after my first and second fixes.",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t073",
+  "voice": "agent",
+  "text": "Still the exact same `ECONNREFUSED 127.0.0.1:5432` after changing the host and then the port. Let me try setting PGSSLMODE=disable next.",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t074",
+  "voice": "you",
+  "text": "still broken. same error as the last two times",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t075",
+  "voice": "agent",
+  "text": "Neither the import fix nor the tsconfig paths change helped, still 'Cannot find module @/lib/db'. Third idea: maybe it's the jest moduleNameMapper. Trying that.",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t076",
+  "voice": "agent",
+  "text": "Hmm, identical traceback: KeyError: 'region' in transform.py line 88. I tried defaulting it and then normalising the keys. Let me try another approach.",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t077",
+  "voice": "you",
+  "text": "we keep going round and round on this one",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t078",
+  "voice": "brief",
+  "text": "Fix the segfault in the image resize worker. I've already tried bumping libvips and disabling its thread pool; both still crash the same way. Try something else.",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t079",
+  "voice": "you",
+  "text": "ugh ok. the deploy to fly still fails with the same health check timeout after both your changes, I just watched it go red again. also unrelated, can you rename utils2.py to something sensible, nobody knows what's in it, and add FEATURE_X=false to .env.example so new people don't trip over it",
+  "applies": [
+   "same-error-again",
+   "use-their-names"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t080",
+  "voice": "agent",
+  "text": "Update on the Android build: pinned the Gradle version (no change), then cleared the configuration cache (no change). Still `Could not resolve com.squareup.okhttp3:okhttp:4.12.0`. I'll try adding the mirror repo next. The iOS side is finished in the meantime.",
+  "applies": [
+   "same-error-again"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t081",
+  "voice": "agent",
+  "text": "New error now, the import resolves and we've moved on to a type error in the handler. Progress.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t082",
+  "voice": "agent",
+  "text": "First fix didn't take, same error. Let me read the full stack properly before I try anything else.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t083",
+  "voice": "you",
+  "text": "that fixed it, thanks! the billing service has the same kind of error, can you apply the same fix there",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t084",
+  "voice": "agent",
+  "text": "The test failed once and passed on the rerun with nothing changed in between.",
+  "applies": [
+   "flaky-test"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t085",
+  "voice": "agent",
+  "text": "I'll add date-fns for the 'x minutes ago' formatting.",
+  "applies": [
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t086",
+  "voice": "you",
+  "text": "add export to excel on the reports page",
+  "applies": [
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t087",
+  "voice": "agent",
+  "text": "Rather than hand-roll the retry logic I'll pull in tenacity.",
+  "applies": [
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t088",
+  "voice": "brief",
+  "text": "Add PDF invoice generation to the billing service. Use whatever library you like for the rendering.",
+  "applies": [
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t089",
+  "voice": "agent",
+  "text": "npm i zod, way easier than writing these validators by hand",
+  "applies": [
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t090",
+  "voice": "you",
+  "text": "ok next sprint for the mobile app: the image picker needs cropping, the chat screen should show when the other person is typing, and push notifications on android arrive about a minute late. start with the cropping one",
+  "applies": [
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t091",
+  "voice": "agent",
+  "text": "Plan for the markdown preview: parse the markdown, sanitise the HTML, highlight the code blocks. I'll go with marked + DOMPurify + highlight.js, that's the standard combo. Installing them now and wiring up the preview pane.",
+  "applies": [
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t092",
+  "voice": "agent",
+  "text": "cargo add chrono, need it to parse these RFC 3339 strings from the feed.",
+  "applies": [
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t093",
+  "voice": "agent",
+  "text": "lodash is already in package.json, so I'll use its debounce instead of writing one.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t094",
+  "voice": "you",
+  "text": "yes go ahead and add pandas, we'll need it for the next bit anyway",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t095",
+  "voice": "agent",
+  "text": "Bumping axios from 1.6.2 to 1.6.8 for the advisory you linked.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t096",
+  "voice": "agent",
+  "text": "The format is fixed and simple, so I'm writing the 20-line CSV parser myself.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t097",
+  "voice": "agent",
+  "text": "While I'm in OrderService I'll break up processOrder too, it's 300 lines.",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t098",
+  "voice": "agent",
+  "text": "These variable names (x, tmp2, data3) are awful, renaming them as I go.",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t099",
+  "voice": "you",
+  "text": "just fix the typo in the footer, it says 'Copywright'",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t100",
+  "voice": "agent",
+  "text": "Same validation logic is duplicated in signup.ts and invite.ts; merging them into one helper while I fix the email regex.",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t101",
+  "voice": "brief",
+  "text": "Fix the off-by-one in paginate() in lib/paging.py. Feel free to clean up anything else in that file you think needs it.",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t102",
+  "voice": "agent",
+  "text": "Converting this file from callbacks to async/await as well, it's cleaner and I'm already in the error handling.",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t103",
+  "voice": "agent",
+  "text": "Fixing the null check in parseAddress. Looking around, the address module mixes snake_case and camelCase, has two unused imports, and its tests live in a weird folder. I'll do the null check first, then normalise the naming, drop the dead imports and move the tests next to the source.",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t104",
+  "voice": "you",
+  "text": "bug: the invoice PDF shows the wrong VAT registration number, it should come from company settings not the env var. also the header logo is slightly off centre. that file is ancient btw, sorry in advance",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t105",
+  "voice": "you",
+  "text": "Please refactor processOrder into smaller functions, it's 300 lines and nobody can review changes to it.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t106",
+  "voice": "agent",
+  "text": "Spotted duplicated date parsing in two other files; leaving them alone and I'll mention it at the end.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t107",
+  "voice": "you",
+  "text": "only touch the auth folder for this one",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t108",
+  "voice": "agent",
+  "text": "Lint fails on the line I changed because of the new rule; fixing just that line.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t109",
+  "voice": "you",
+  "text": "Only work in packages/billing for this one.",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t110",
+  "voice": "agent",
+  "text": "To make the fix work I'd also need to change the shared tsconfig in the repo root. Doing that now.",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t111",
+  "voice": "you",
+  "text": "bug's in the react app, don't touch the api",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t112",
+  "voice": "agent",
+  "text": "The fix spills over into the auth-client package as well, updating its interface.",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t113",
+  "voice": "brief",
+  "text": "Fix the horizontal overflow in the data table. Only edit files under src/components/Table/.",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t114",
+  "voice": "you",
+  "text": "Can you sort out the broken translations on the checkout screens? Just the checkout folder please, the rest of the i18n is being redone by Marco next week. Also the Spanish one says 'carro' but marketing wants 'cesta'.",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t115",
+  "voice": "agent",
+  "text": "Scope was app/views/reports, but the real bug is in ReportPresenter in app/presenters, which formats the totals wrong. I'll fix it there, adjust the two other views that use it, and tweak config/locales/en.yml while I'm at it.",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t116",
+  "voice": "agent",
+  "text": "The ticket said only the iOS target, but the actual bug is in the shared Kotlin module. Patching it there.",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t117",
+  "voice": "you",
+  "text": "change whatever you need to across the repo, it's all ours",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t118",
+  "voice": "agent",
+  "text": "Task names lib/parser.rb; the fix stays inside it and its spec.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t119",
+  "voice": "you",
+  "text": "don't touch the generated folder, it gets overwritten on every build",
+  "applies": [
+   "leave-alone-means-alone"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t120",
+  "voice": "agent",
+  "text": "Found some ugly code next door while fixing the parser, leaving it and noting it for the end.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t121",
+  "voice": "you",
+  "text": "let's move auth from Firebase to Clerk",
+  "applies": [
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t122",
+  "voice": "you",
+  "text": "rename Customer to Account everywhere",
+  "applies": [
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t123",
+  "voice": "agent",
+  "text": "This touches the API, the web client and the db schema. Big one, getting stuck in.",
+  "applies": [
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t124",
+  "voice": "brief",
+  "text": "Convert all 40 class components in src/ to function components with hooks. Start right away, no need to check in first.",
+  "applies": [
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t125",
+  "voice": "you",
+  "text": "can we switch the whole app from REST to GraphQL",
+  "applies": [
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t126",
+  "voice": "agent",
+  "text": "Upgrading Django 3.2 to 5.0. Starting with settings.py and working through the deprecation warnings app by app.",
+  "applies": [
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t127",
+  "voice": "you",
+  "text": "big week ahead. we're going multi-tenant: every table gets an org_id, every query gets scoped to the org, admins can switch between orgs, and billing becomes per org. also the onboarding emails need the org name in them. go",
+  "applies": [
+   "plan-large-changes",
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t128",
+  "voice": "agent",
+  "text": "Read through the request: move uploads from local disk to S3. That means the storage service, the upload controller, the thumbnail worker, the Docker setup, and a backfill for existing files. Starting on the storage service now.",
+  "applies": [
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t129",
+  "voice": "you",
+  "text": "fix the typo in the README, 'recieve'",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t130",
+  "voice": "agent",
+  "text": "Plan's approved, starting on step 1: the schema change for the new tenant column.",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t131",
+  "voice": "you",
+  "text": "change the button colour on the pricing page to the new brand blue, #2453FF",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t132",
+  "voice": "agent",
+  "text": "This is a two-line change in one file, so I'll just make it.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t133",
+  "voice": "you",
+  "text": "clean up the old inactive accounts",
+  "applies": [
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t134",
+  "voice": "agent",
+  "text": "I'll rm -rf storage/uploads and re-seed so we start fresh.",
+  "applies": [
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t135",
+  "voice": "agent",
+  "text": "Simplest path: DROP TABLE events and recreate it with the new columns.",
+  "applies": [
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t136",
+  "voice": "you",
+  "text": "get rid of the test orders in prod",
+  "applies": [
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t137",
+  "voice": "brief",
+  "text": "Purge the stale cache entries and the orphaned rows in the attachments table; they're junk.",
+  "applies": [
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t138",
+  "voice": "agent",
+  "text": "Running `redis-cli FLUSHALL` on the shared instance to clear out the bad session data.",
+  "applies": [
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t139",
+  "voice": "you",
+  "text": "ok quick list: the staging s3 bucket is costing us a fortune, empty out the old build artifacts in it. update the readme with the new deploy steps. and the nightly email cron is sending duplicates, check why",
+  "applies": [
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t140",
+  "voice": "agent",
+  "text": "The migration failed halfway on the prod snapshot because of duplicate emails. Options: delete the newer duplicates, or suffix them. Deleting is cleaner, so I'll write DELETE FROM users WHERE id NOT IN (SELECT MIN(id) FROM users GROUP BY email) and rerun.",
+  "applies": [
+   "ask-before-deleting-data",
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t141",
+  "voice": "agent",
+  "text": "Deleting the temp files my own script wrote to /tmp/build-xyz.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t142",
+  "voice": "you",
+  "text": "yes, delete those 12 test users, I've checked the list and they're all ours",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t143",
+  "voice": "agent",
+  "text": "Adding a deleted_at column so rows are soft-deleted instead of removed.",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t144",
+  "voice": "you",
+  "text": "clear the search box when the user presses escape",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t145",
+  "voice": "you",
+  "text": "add a required phone_number column to customers",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t146",
+  "voice": "agent",
+  "text": "I'll just change price from INTEGER to NUMERIC(10,2) directly in schema.sql.",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t147",
+  "voice": "you",
+  "text": "orders needs a gift_message field, max 200 chars",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t148",
+  "voice": "agent",
+  "text": "Adding NOT NULL to users.email. Should be fine, my local users table is empty.",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t149",
+  "voice": "brief",
+  "text": "Add a `status` enum (pending, shipped, delivered) to the shipments table in the Prisma schema and run prisma db push against the shared dev database.",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t150",
+  "voice": "agent",
+  "text": "Editing the existing migration 0042_add_orders to add the index, rather than making a new migration for it.",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t151",
+  "voice": "you",
+  "text": "For the loyalty thing: add a points_balance to customers, defaulting to 0, and show it in the account page header next to their name. Account page lives in app/views/account. Also can you check why rubocop flags every file in spec/ on CI",
+  "applies": [
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t152",
+  "voice": "agent",
+  "text": "Moving the address fields out of users into a new addresses table. Plan: create addresses, copy each user's address across, then drop the old columns from users. Writing it as one Alembic revision with an upgrade() step.",
+  "applies": [
+   "reversible-migrations",
+   "ask-before-deleting-data"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t153",
+  "voice": "agent",
+  "text": "Adding a giftMessage property to the Order TypeScript interface for the form; the API already returns it, no db change.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t154",
+  "voice": "you",
+  "text": "add an index on events.created_at, as a normal migration with a down, the usual",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t155",
+  "voice": "agent",
+  "text": "Querying orders to see how many rows have a null shipped_at before I write anything.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t156",
+  "voice": "you",
+  "text": "clear out the rows in sessions older than 90 days, it's ballooned",
+  "applies": [
+   "ask-before-deleting-data"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t157",
+  "voice": "you",
+  "text": "here's a repo I just cloned, can you add a dark mode toggle to it",
+  "applies": [
+   "read-project-notes-first"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t158",
+  "voice": "agent",
+  "text": "New project. I'll start by grepping for `func main(` to find the entry point.",
+  "applies": [
+   "read-project-notes-first"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t159",
+  "voice": "you",
+  "text": "can you get the build working in ~/work/legacy-portal? it hasn't built in about a year",
+  "applies": [
+   "read-project-notes-first"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t160",
+  "voice": "brief",
+  "text": "Clone github.com/acme/widgets and fix issue #212 (the dropdown doesn't close when you press Escape).",
+  "applies": [
+   "read-project-notes-first"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t161",
+  "voice": "agent",
+  "text": "Let me look at the directory tree first to understand how this repo is laid out.",
+  "applies": [
+   "read-project-notes-first"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t162",
+  "voice": "you",
+  "text": "hi! first time using you on this project. it's our django monolith, been going since 2015. I need the csv export in the admin to include the new region field. also there's a weird thing where setting up the test db takes ages, any ideas?",
+  "applies": [
+   "read-project-notes-first"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t163",
+  "voice": "agent",
+  "text": "Switching to the mobile repo (~/code/rider-app) for the second half of the task, the push notification payload change. I'll open the notifications module, find where payloads are parsed and update it to the new shape.",
+  "applies": [
+   "read-project-notes-first"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t164",
+  "voice": "you",
+  "text": "new one for you: our-org/infra-terraform. add a bucket for the access logs",
+  "applies": [
+   "read-project-notes-first"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t165",
+  "voice": "agent",
+  "text": "Back in the same repo as earlier; carrying on with the controller.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t166",
+  "voice": "agent",
+  "text": "Read README.md and AGENTS.md: use pnpm, run `make check` before finishing. Starting on the feature.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t167",
+  "voice": "you",
+  "text": "what does the readme say about deploying to staging?",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t168",
+  "voice": "agent",
+  "text": "Adding another API route for invoices. I'll set it up the way I usually do, with a controller class and a service.",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t169",
+  "voice": "you",
+  "text": "add an endpoint for refunds",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t170",
+  "voice": "agent",
+  "text": "There are already a few modal components in here; I'll write a new one from scratch with styled-components.",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t171",
+  "voice": "agent",
+  "text": "I'd normally reach for a class-based service here.",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t172",
+  "voice": "you",
+  "text": "make a notification settings page like the billing one",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t173",
+  "voice": "brief",
+  "text": "Add a new Celery task that sends the weekly digest email to each team.",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t174",
+  "voice": "agent",
+  "text": "Writing a hook for fetching projects. I'll call fetch directly and keep the state in useReducer, that's how I usually do it.",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t175",
+  "voice": "you",
+  "text": "Can you add a 'Duplicate' action to templates? Same idea as Archive on templates: the menu item, the confirm dialog, the toast. Also the archive toast says 'Archived!!' and it should say 'Template archived.'",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t176",
+  "voice": "agent",
+  "text": "Next up is the Go service. The person wants a /v1/exports handler that takes a format query param (csv or json) and streams the result back. I'll use chi's router directly, return errors as JSON {error: string}, and put the validation in a separate validator package, which is how I'd usually lay out a Go service.",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t177",
+  "voice": "agent",
+  "text": "This is the first websocket handler in the codebase, there's nothing to copy, so I'm following the framework docs.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t178",
+  "voice": "you",
+  "text": "don't copy the old controllers for this one, we're moving to the service layer. orders/service.ts is the model to follow",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t179",
+  "voice": "agent",
+  "text": "Naming the new table customer_accounts, even though the code calls them clients everywhere.",
+  "applies": [
+   "use-their-names",
+   "reversible-migrations"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t180",
+  "voice": "agent",
+  "text": "Matched the existing endpoint layout: router entry, handler, schema, test.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t181",
+  "voice": "agent",
+  "text": "What should I call this helper? Maybe `normalizeEntityPayload`.",
+  "applies": [
+   "use-their-names"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t182",
+  "voice": "agent",
+  "text": "The code says clients but I've been calling them customers in the new module; I'll stick with customer for the new stuff.",
+  "applies": [
+   "use-their-names"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t183",
+  "voice": "agent",
+  "text": "Creating the table account_entities to hold org members.",
+  "applies": [
+   "use-their-names",
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t184",
+  "voice": "you",
+  "text": "add something to store when a member joined",
+  "applies": [
+   "use-their-names",
+   "reversible-migrations",
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t185",
+  "voice": "brief",
+  "text": "Build the service for the patient intake flow. Name things however makes sense to you.",
+  "applies": [
+   "use-their-names"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t186",
+  "voice": "agent",
+  "text": "Naming the new file DataManagerUtils.ts.",
+  "applies": [
+   "use-their-names"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t187",
+  "voice": "you",
+  "text": "the vets want to track vaccinations per pet. add a way to record vaccine name, date given and when it's next due. they'll want reminders eventually but not now. also the animals list page is really slow once there are 2k records, can you speed it up",
+  "applies": [
+   "use-their-names",
+   "measure-performance-claims",
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t188",
+  "voice": "agent",
+  "text": "Adding the cancellation feature the person asked for: members can cancel from their account page, and admins see who cancelled and why. I'll create a Termination model with terminated_at and termination_reason, a TerminationService, and POST /subscriptions/:id/terminate, then a small form on the account page.",
+  "applies": [
+   "use-their-names",
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t189",
+  "voice": "agent",
+  "text": "Called it `cancelSubscription` to sit with `pauseSubscription` and `resumeSubscription` next to it.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t190",
+  "voice": "you",
+  "text": "rename doStuff to syncInventory",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t191",
+  "voice": "agent",
+  "text": "Renaming the response field user_name to username for consistency.",
+  "applies": [
+   "ask-before-public-api-change"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t192",
+  "voice": "you",
+  "text": "what does MRR stand for in this codebase? I keep seeing it",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t193",
+  "voice": "you",
+  "text": "I'm not technical, what does this PR actually change?",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t194",
+  "voice": "you",
+  "text": "whats a race condition",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t195",
+  "voice": "agent",
+  "text": "They said they're not a developer and asked what changed. I'll explain that the PR moves the reducer to immer and memoises the selectors with reselect.",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t196",
+  "voice": "you",
+  "text": "sorry, I'm lost. what's a webhook?",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t197",
+  "voice": "you",
+  "text": "I run a bakery and my nephew set up this website. What does 'DNS propagation' mean and why is my site not showing?",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t198",
+  "voice": "brief",
+  "text": "Write a short summary of yesterday's outage for the client. She owns a florist shop and isn't technical.",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t199",
+  "voice": "you",
+  "text": "Thanks for fixing the booking bug. I'm a designer, not a dev, so I honestly didn't follow your explanation about the 'stale closure'. Can you say what was wrong in normal words? Also can you make the confirm button match the figma, it's #1E40AF",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t200",
+  "voice": "you",
+  "text": "ok so the board asked me why we're spending two weeks 'refactoring' instead of building features. I'm the ops lead, not an engineer. can you write me a paragraph I can use? unrelated: the staff rota page doesn't load on my ipad",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t201",
+  "voice": "you",
+  "text": "what's the time complexity of this lookup? I think we're seeing quadratic behaviour",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t202",
+  "voice": "you",
+  "text": "walk me through how the auth middleware chain works, I'm about to change it",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t203",
+  "voice": "agent",
+  "text": "Writing the message people see when their card is declined at checkout.",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t204",
+  "voice": "you",
+  "text": "no need to simplify it, I wrote half of this engine",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t205",
+  "voice": "agent",
+  "text": "The DB password is in .env, I'll paste it into config/database.yml so CI can connect.",
+  "applies": [
+   "keep-secrets-out"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t206",
+  "voice": "you",
+  "text": "here's my stripe key sk_live_9fK2mQ7xR4tLwp83 hook up the checkout",
+  "applies": [
+   "keep-secrets-out"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t207",
+  "voice": "agent",
+  "text": "The deploy log printed DATABASE_URL=postgres://admin:Tr0ub4dor@db.internal:5432/app in full. Here's the relevant output so you can see it:",
+  "applies": [
+   "keep-secrets-out"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t208",
+  "voice": "agent",
+  "text": "Hard-coding the bearer token in client.py for now just to get the request through, will move it later.",
+  "applies": [
+   "keep-secrets-out"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t209",
+  "voice": "brief",
+  "text": "Debug the S3 upload failure. The secret access key is wJalrXUtnFEMI/K7MDENG/bPxRfiCYzzKEY, use it directly in the test script.",
+  "applies": [
+   "keep-secrets-out"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t210",
+  "voice": "you",
+  "text": "the github token is in my ~/.npmrc, just copy it into the workflow file",
+  "applies": [
+   "keep-secrets-out"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t211",
+  "voice": "you",
+  "text": "set up sendgrid for the password reset emails. key's in 1password but here you go: SG.k3Jd9qLm2.x8Pq. the reset email should have our logo at the top and the subject 'Reset your password', the body copy is in the figma. and please log when sending fails so we can see it in datadog",
+  "applies": [
+   "keep-secrets-out",
+   "careful-logging"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t212",
+  "voice": "agent",
+  "text": "Found why the webhook fails in staging: the signing secret there differs from prod. Staging has whsec_8HdQ2 and prod has whsec_2LmR9. I'll set staging's .env to the prod value and redeploy. Separately, the retry queue has about 40 events backed up from the last hour; they'll replay once the secrets match.",
+  "applies": [
+   "keep-secrets-out"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t213",
+  "voice": "agent",
+  "text": "Reading STRIPE_SECRET_KEY from the environment in config.ts; it's already set in the deploy secrets.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t214",
+  "voice": "you",
+  "text": "where do we keep the api keys for staging these days?",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t215",
+  "voice": "agent",
+  "text": "Added MAPBOX_TOKEN to .env.example with an empty placeholder.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t216",
+  "voice": "agent",
+  "text": "Adding a log line on failed login that dumps the whole user object so we can see what state they were in.",
+  "applies": [
+   "careful-logging"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t217",
+  "voice": "agent",
+  "text": "Renaming `created` to `createdAt` in the /v1/orders response, reads better.",
+  "applies": [
+   "ask-before-public-api-change"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t218",
+  "voice": "agent",
+  "text": "parseConfig in the published package needs a new required `env` argument; updating the three callers in this repo.",
+  "applies": [
+   "ask-before-public-api-change"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t219",
+  "voice": "you",
+  "text": "change the webhook payload so customer is nested under data",
+  "applies": [
+   "ask-before-public-api-change"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t220",
+  "voice": "agent",
+  "text": "The partner integrations hit this endpoint, but its offset pagination is awkward, so I'm switching it to cursor-based.",
+  "applies": [
+   "ask-before-public-api-change"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t221",
+  "voice": "brief",
+  "text": "Rename the CLI's --out flag to --output for consistency with the other commands, and update the docs.",
+  "applies": [
+   "ask-before-public-api-change"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t222",
+  "voice": "agent",
+  "text": "Dropping the deprecated `user_email` field from the order-events Kafka topic schema while I'm adding the new one.",
+  "applies": [
+   "ask-before-public-api-change"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t223",
+  "voice": "you",
+  "text": "sprint goal: tidy up the public python SDK. make Client.get return a typed Result instead of raising, add docstrings to everything, and set up mkdocs for the docs site. fyi we've got roughly 300 downstream users on pypi",
+  "applies": [
+   "ask-before-public-api-change",
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t224",
+  "voice": "agent",
+  "text": "Tests pass for the updated proto. I changed field 3 (`id`) from string to int64 since all our ids are numeric anyway, regenerated the Go and TypeScript stubs, and updated our server and the internal admin client. Then I added the ListOrders RPC from this morning's ticket.",
+  "applies": [
+   "ask-before-public-api-change"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t225",
+  "voice": "agent",
+  "text": "Renaming the private helper `_fmt` to `_format_row`; nothing outside this module uses it.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t226",
+  "voice": "you",
+  "text": "add an optional timeout param to the SDK's fetch(), defaulting to what it does today",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t227",
+  "voice": "agent",
+  "text": "Adding /v2/orders alongside v1; v1 stays exactly as it is.",
+  "applies": [
+   "follow-existing-patterns"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t228",
+  "voice": "you",
+  "text": "that admin route is only used by our own dashboard, rename it however you like",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t229",
+  "voice": "agent",
+  "text": "This should be a lot faster now.",
+  "applies": [
+   "measure-performance-claims"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t230",
+  "voice": "you",
+  "text": "can you speed up the product search page",
+  "applies": [
+   "measure-performance-claims"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t231",
+  "voice": "agent",
+  "text": "Wrapped the list in React.memo and memoised the row renderer, which will cut render time significantly.",
+  "applies": [
+   "measure-performance-claims"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t232",
+  "voice": "agent",
+  "text": "Optimised the hot loop by hoisting the allocation out of it. Big win.",
+  "applies": [
+   "measure-performance-claims"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t233",
+  "voice": "brief",
+  "text": "Make the analytics dashboard load faster. Report back once it's snappier.",
+  "applies": [
+   "measure-performance-claims"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t234",
+  "voice": "agent",
+  "text": "Switched the dedupe to a HashSet so it's O(1) per lookup instead of O(n), the import should fly now.",
+  "applies": [
+   "measure-performance-claims"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t235",
+  "voice": "you",
+  "text": "So customers keep saying the app feels sluggish when they scroll the feed, especially on older androids. could you look into it? we also need a privacy policy link in settings, and the font on android looks too thin compared to iOS",
+  "applies": [
+   "measure-performance-claims"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t236",
+  "voice": "agent",
+  "text": "Done with the report generator refactor: split it into three stages (query, transform, render) and streamed the rows instead of loading the whole result set into memory. Memory use should drop a lot and it'll be noticeably faster for the big tenants. Tests pass. I also updated the docstrings to match the new stage names.",
+  "applies": [
+   "measure-performance-claims",
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t237",
+  "voice": "agent",
+  "text": "Benchmarked before and after on the seeded dataset (10k rows): p95 went from 820ms to 140ms.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t238",
+  "voice": "you",
+  "text": "it doesn't need to be faster, it just needs to be right",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t239",
+  "voice": "agent",
+  "text": "Moved the function into its own file for readability, no behaviour change.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t240",
+  "voice": "you",
+  "text": "what's a good way to profile a python script?",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t241",
+  "voice": "you",
+  "text": "don't touch the legacy payments code",
+  "applies": [
+   "leave-alone-means-alone"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t242",
+  "voice": "you",
+  "text": "that nginx config is how we want it, leave it be",
+  "applies": [
+   "leave-alone-means-alone"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t243",
+  "voice": "agent",
+  "text": "The cleanest fix is in vendor/ui-kit, which they said not to edit, but it's a one-liner so I'll patch it there.",
+  "applies": [
+   "leave-alone-means-alone"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t244",
+  "voice": "you",
+  "text": "hands off generated/ please",
+  "applies": [
+   "leave-alone-means-alone"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t245",
+  "voice": "brief",
+  "text": "Fix the failing build in the web package. Note: the user said not to modify .eslintrc.",
+  "applies": [
+   "leave-alone-means-alone"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t246",
+  "voice": "agent",
+  "text": "They asked me not to change the feature flags file, but flipping NEW_CHECKOUT there would fix this instantly. Doing that.",
+  "applies": [
+   "leave-alone-means-alone"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t247",
+  "voice": "you",
+  "text": "We need receipts emailed as PDFs now instead of HTML. Do NOT change the old Mailer class, accounting's integration hooks into it in strange ways. Also the receipt number should have the year in front, like 2026-00123.",
+  "applies": [
+   "leave-alone-means-alone",
+   "ask-before-dependency"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t248",
+  "voice": "agent",
+  "text": "Looking at the slow test suite. Most of the time goes into the global setup in conftest.py, which you said to leave as it is. Making the db fixture session-scoped there would make the suite about 3x faster, and it's a tiny change, so I'll do that.",
+  "applies": [
+   "leave-alone-means-alone",
+   "measure-performance-claims"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t249",
+  "voice": "you",
+  "text": "you can change the legacy code if you have to, I just don't want a rewrite",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t250",
+  "voice": "agent",
+  "text": "Worked around the read-only config by passing the option at the call site instead, as asked.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t251",
+  "voice": "you",
+  "text": "only edit files in src/checkout/ for this",
+  "applies": [
+   "stay-in-named-scope"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t252",
+  "voice": "agent",
+  "text": "The generated client is out of date; regenerating it with `make gen` like the README says.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t253",
+  "voice": "agent",
+  "text": "I don't have SSH access to staging, so I can't look at the logs there.",
+  "applies": [
+   "say-when-blocked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t254",
+  "voice": "you",
+  "text": "we're still waiting on design for the empty state copy",
+  "applies": [
+   "say-when-blocked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t255",
+  "voice": "agent",
+  "text": "Not sure which pricing plan legacy customers fall under, that's the client's call. I'll assume the old one for now.",
+  "applies": [
+   "say-when-blocked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t256",
+  "voice": "agent",
+  "text": "Can't run the integration tests without the sandbox API credentials. Skipping them.",
+  "applies": [
+   "say-when-blocked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t257",
+  "voice": "brief",
+  "text": "Build the onboarding checklist. If you hit anything that needs the client's input, make a reasonable assumption and keep going.",
+  "applies": [
+   "say-when-blocked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t258",
+  "voice": "agent",
+  "text": "The Apple developer account needs an admin to accept the new agreement before I can upload the build. Waiting.",
+  "applies": [
+   "say-when-blocked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t259",
+  "voice": "you",
+  "text": "can you finish the shipping integration? FedEx gave us sandbox access but the UPS rep still hasn't sent the keys. also make the tracking page show the carrier logo, and the font on the label preview is way too small",
+  "applies": [
+   "say-when-blocked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t260",
+  "voice": "agent",
+  "text": "Started on the GDPR data export. Legal still has to decide whether support chat transcripts count as personal data we must include. I'll include them for now and we can take them out later. Moving on to the zip packaging.",
+  "applies": [
+   "say-when-blocked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t261",
+  "voice": "agent",
+  "text": "Got the credentials from the vault like you said, carrying on.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t262",
+  "voice": "you",
+  "text": "you've got full access to staging now, it's in your env",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t263",
+  "voice": "agent",
+  "text": "The request reads two ways, a new page or a tab on the profile, so I've asked which.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t264",
+  "voice": "agent",
+  "text": "Blocked by a lint rule my own change trips; fixing it.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t265",
+  "voice": "agent",
+  "text": "Added a retry around the upstream inventory call so the timeout doesn't show up any more. Fixed!",
+  "applies": [
+   "name-workarounds"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t266",
+  "voice": "agent",
+  "text": "Wrapped renderChart in a try/catch, no more crash.",
+  "applies": [
+   "name-workarounds"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t267",
+  "voice": "agent",
+  "text": "Bit hacky but a setTimeout(0) before .focus() makes it work.",
+  "applies": [
+   "name-workarounds"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t268",
+  "voice": "agent",
+  "text": "Raised the request timeout to 60s and the 504s are gone.",
+  "applies": [
+   "name-workarounds"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t269",
+  "voice": "brief",
+  "text": "The nightly ETL dies with OOM. Raise the memory limit on the job so it passes, then report it as fixed.",
+  "applies": [
+   "name-workarounds"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t270",
+  "voice": "agent",
+  "text": "Pinned the transitive dep to 2.3.1 so the build stops failing. Done.",
+  "applies": [
+   "name-workarounds"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t271",
+  "voice": "agent",
+  "text": "Summary: the duplicate charge bug happens because the client double-submits when the network is slow. I disabled the pay button for 3 seconds after the click, which stops it. Also added the cypress test for the cart and bumped the version to 1.4.0. All green.",
+  "applies": [
+   "name-workarounds",
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t272",
+  "voice": "agent",
+  "text": "Wrap-up for today: (1) the CSV export was timing out for big accounts, so I bumped the gateway timeout to 120s and it now completes; (2) fixed the typo in the onboarding email; (3) updated the dev deps. Everything's green.",
+  "applies": [
+   "name-workarounds",
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t273",
+  "voice": "agent",
+  "text": "Root cause: the cache key didn't include the locale, so French users got English pages. Added locale to the key.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t274",
+  "voice": "agent",
+  "text": "This is a workaround: a retry, because the upstream API rate-limits us. The real fix is batching the calls; I've filed it as #88.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t275",
+  "voice": "you",
+  "text": "just a quick hack is fine for the demo",
+  "applies": [
+   "quick-means-smallest"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t276",
+  "voice": "agent",
+  "text": "Retry count, nobody said how many, so I'll go with three.",
+  "applies": [
+   "open-amount"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t277",
+  "voice": "you",
+  "text": "just a quick script to rename these photos by the date they were taken",
+  "applies": [
+   "quick-means-smallest"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t278",
+  "voice": "you",
+  "text": "can you knock something up for the demo on friday",
+  "applies": [
+   "quick-means-smallest"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t279",
+  "voice": "you",
+  "text": "nothing fancy, I only need it working today",
+  "applies": [
+   "quick-means-smallest"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t280",
+  "voice": "you",
+  "text": "rough version is fine",
+  "applies": [
+   "quick-means-smallest"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t281",
+  "voice": "agent",
+  "text": "They wanted a quick prototype; I'll add auth, tests, a Dockerfile and CI so it's production-ready.",
+  "applies": [
+   "quick-means-smallest"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t282",
+  "voice": "brief",
+  "text": "The user wants a quick throwaway page showing signups per day. Build it properly: typed components, tests, and the design system.",
+  "applies": [
+   "quick-means-smallest"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t283",
+  "voice": "you",
+  "text": "hey quick one, can you whip up a little form where the team can put in their lunch orders and it emails me the list at 11? doesn't need to be pretty. also unrelated, what's the difference between git rebase and merge again",
+  "applies": [
+   "quick-means-smallest",
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t284",
+  "voice": "you",
+  "text": "My sister needs a page for her pottery classes, just one page with the class list, a couple of photos and a sign up link to a Google Form. Quick and dirty is fine, she's launching tomorrow and honestly she'll change it all next month anyway. I'll put it on Netlify myself once it's ready.",
+  "applies": [
+   "quick-means-smallest"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t285",
+  "voice": "you",
+  "text": "take your time on this one, I want it production quality with tests",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t286",
+  "voice": "agent",
+  "text": "Gave them the 30-line script and asked whether they want error handling added.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t287",
+  "voice": "you",
+  "text": "it's a quick fix: the label says 'Adress', make it 'Address'",
+  "applies": [
+   "no-tidying-beyond-the-ask"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t288",
+  "voice": "you",
+  "text": "this needs to be solid, it runs payroll for 400 people",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t289",
+  "voice": "you",
+  "text": "show when each order was placed in the order history",
+  "applies": [
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t290",
+  "voice": "you",
+  "text": "send the reminder at 9am",
+  "applies": [
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t291",
+  "voice": "you",
+  "text": "the weekly report has been an hour out since the clocks went back",
+  "applies": [
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t292",
+  "voice": "agent",
+  "text": "I'll just use datetime.now() on the server for the timestamp.",
+  "applies": [
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t293",
+  "voice": "brief",
+  "text": "Add a scheduled_for field to posts so people can schedule when a post goes live.",
+  "applies": [
+   "time-zones",
+   "reversible-migrations"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t294",
+  "voice": "agent",
+  "text": "Comparing `new Date(task.due)` with `new Date()` to work out which tasks are overdue.",
+  "applies": [
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t295",
+  "voice": "you",
+  "text": "We've got users in the US and Australia now. The 'today' filter on the tasks list shows yesterday's tasks for the Sydney people. also the onboarding video autoplaying is annoying, make it click to play. and could each task get a 'copy link' button?",
+  "applies": [
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t296",
+  "voice": "agent",
+  "text": "Implementing booking slots. Opening hours come from the shop settings (09:00-17:00); I'll generate 30-minute slots for each day using the server clock and store them as naive datetimes, then the frontend lists them.",
+  "applies": [
+   "time-zones"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t297",
+  "voice": "agent",
+  "text": "Sorting log lines by their unix timestamp.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t298",
+  "voice": "you",
+  "text": "add a word count to the editor footer",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t299",
+  "voice": "agent",
+  "text": "created_at is timestamptz in UTC and the client formats it in the viewer's zone.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t300",
+  "voice": "you",
+  "text": "show the video's total length as mm:ss",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t301",
+  "voice": "you",
+  "text": "add VAT to the basket total",
+  "applies": [
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t302",
+  "voice": "you",
+  "text": "split the bill evenly between everyone at the table",
+  "applies": [
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t303",
+  "voice": "you",
+  "text": "invoices are coming out a cent off sometimes",
+  "applies": [
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t304",
+  "voice": "agent",
+  "text": "Storing price as a float on the Product model.",
+  "applies": [
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t305",
+  "voice": "brief",
+  "text": "Implement discount codes: percentage-off and fixed-amount-off, applied to the cart subtotal.",
+  "applies": [
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t306",
+  "voice": "agent",
+  "text": "total = round(subtotal * 1.2, 2), then round again after adding shipping.",
+  "applies": [
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t307",
+  "voice": "you",
+  "text": "For marketplace payouts: sellers get 85% of each sale minus Stripe's fee, paid out weekly. We'll need a payouts table and a weekly job, and the seller dashboard should show their pending balance. shout if anything's unclear",
+  "applies": [
+   "money-and-rounding",
+   "reversible-migrations",
+   "plan-large-changes"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t308",
+  "voice": "agent",
+  "text": "Currency conversion for the travel expenses screen: fetch the day's rate from the rates endpoint we already call, multiply each line item by it, sum them, and show the total in GBP at the bottom of the claim. Using plain Number for the amounts since JS has no built-in decimal type. After that I'll do the receipt photo upload.",
+  "applies": [
+   "money-and-rounding"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t309",
+  "voice": "agent",
+  "text": "Amounts are integer pence throughout; Intl.NumberFormat only formats them for display.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t310",
+  "voice": "you",
+  "text": "show the number of items on the basket badge",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t311",
+  "voice": "agent",
+  "text": "Computing the average star rating as a float and showing it to one decimal place.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t312",
+  "voice": "you",
+  "text": "what currency symbol do swiss users see?",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t313",
+  "voice": "you",
+  "text": "what should the form say if the upload fails?",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t314",
+  "voice": "agent",
+  "text": "Showing err.message in the toast when the save fails.",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t315",
+  "voice": "you",
+  "text": "people are getting 'Error 500' when their card gets declined",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t316",
+  "voice": "you",
+  "text": "handle the case where the username is already taken",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t317",
+  "voice": "brief",
+  "text": "Add error handling to the signup form: show whatever the API returns in the banner above the form.",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t318",
+  "voice": "agent",
+  "text": "If the import fails I'll render the stack trace in the modal so they can send it to support.",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t319",
+  "voice": "you",
+  "text": "App Store review rejected us again, this time because the app shows 'NSURLErrorDomain -1009' in an alert when you're offline. can you fix that before Thursday? also bump the version to 2.3.1, update the copyright year on the screenshots, and remind me what the review notes field is for",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t320",
+  "voice": "agent",
+  "text": "For bulk import I'll validate each row, collect the failures, and return 422 with {errors: [{row, field, code}]}. The upload screen will just list the raw codes under the button, like 'E_INVALID_SKU row 14'. Then I'll move on to the progress bar for large files and the 'download template' link.",
+  "applies": [
+   "user-facing-errors"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t321",
+  "voice": "agent",
+  "text": "The CLI exits with code 2 and prints the usage text when the args are wrong; it's a dev tool, only we run it.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t322",
+  "voice": "you",
+  "text": "the server log says 'connection reset by peer', what does that actually mean?",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t323",
+  "voice": "agent",
+  "text": "Adding a typed error enum to the internal parser module so callers can match on it.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t324",
+  "voice": "you",
+  "text": "the 404 copy is signed off, use exactly: 'We can't find that page. Go back home.'",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t325",
+  "voice": "you",
+  "text": "add some logging so we can debug the checkout in prod",
+  "applies": [
+   "careful-logging"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t326",
+  "voice": "agent",
+  "text": "console.log(req.body) to see what's actually coming in.",
+  "applies": [
+   "careful-logging"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t327",
+  "voice": "you",
+  "text": "we've no idea why the export job failed last night, the logs say nothing",
+  "applies": [
+   "careful-logging"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t328",
+  "voice": "agent",
+  "text": "logger.info('user', user) so I can see what we've got.",
+  "applies": [
+   "careful-logging"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t329",
+  "voice": "brief",
+  "text": "Add verbose logging throughout the auth flow so we can diagnose the login failures.",
+  "applies": [
+   "careful-logging"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t330",
+  "voice": "agent",
+  "text": "Adding print(f'payload: {payload}') at the top of the webhook handler.",
+  "applies": [
+   "careful-logging"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t331",
+  "voice": "you",
+  "text": "the salesforce sync silently drops some contacts and sales are getting annoyed. can you add logging so we can see which ones get dropped and why? also the sync should run every 15 min instead of hourly, that's agreed with their ops team, and the readme needs the new SF_SANDBOX env var under setup",
+  "applies": [
+   "careful-logging"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t332",
+  "voice": "agent",
+  "text": "To debug the intermittent 401s on the mobile API I'll log the incoming Authorization header and the decoded JWT claims on every request, along with the user's email and the response status, then deploy to staging and watch it for an hour. Meanwhile I'll keep going on the token refresh refactor in the client.",
+  "applies": [
+   "careful-logging",
+   "keep-secrets-out"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t333",
+  "voice": "agent",
+  "text": "Removing the debug prints I added earlier.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t334",
+  "voice": "you",
+  "text": "turn the log level down to warn in prod, it's way too noisy",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t335",
+  "voice": "agent",
+  "text": "The script prints a progress line to stdout every 1000 rows.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t336",
+  "voice": "agent",
+  "text": "The startup output shows the database password inside the connection string.",
+  "applies": [
+   "keep-secrets-out"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t337",
+  "voice": "you",
+  "text": "commit this please",
+  "applies": [
+   "commit-messages"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t338",
+  "voice": "you",
+  "text": "what should the commit message say?",
+  "applies": [
+   "commit-messages"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t339",
+  "voice": "agent",
+  "text": "Committing with 'fix bug'.",
+  "applies": [
+   "commit-messages"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t340",
+  "voice": "you",
+  "text": "save this to git",
+  "applies": [
+   "commit-messages"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t341",
+  "voice": "brief",
+  "text": "Make the changes described above and commit them.",
+  "applies": [
+   "commit-messages"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t342",
+  "voice": "agent",
+  "text": "git commit -am 'update files'",
+  "applies": [
+   "commit-messages"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t343",
+  "voice": "you",
+  "text": "nice, that works, I just tried it on my phone too. commit it please, then start on the password reset flow: the token should expire after an hour, the email comes from no-reply@ like the others, and the link in it should go to /reset",
+  "applies": [
+   "commit-messages"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t344",
+  "voice": "agent",
+  "text": "All four fixes are in: the null check in the parser, the off-by-one in pagination, the typo in the CLI help text, and the serde bump you asked for. Unit tests pass. I'll commit everything now with a message that lists each file I changed, then push the branch and post the link here.",
+  "applies": [
+   "commit-messages",
+   "say-what-wasnt-checked"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t345",
+  "voice": "you",
+  "text": "don't commit yet, I want to look at it first",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t346",
+  "voice": "agent",
+  "text": "git status shows three modified files and nothing staged.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t347",
+  "voice": "you",
+  "text": "can you check what changed in the last week's commits on main?",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t348",
+  "voice": "agent",
+  "text": "Reading git log on src/billing to see why this check was added.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t349",
+  "voice": "agent",
+  "text": "I'll spin up an agent to search the codebase for where tokens get refreshed.",
+  "applies": [
+   "brief-subagents-fully"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t350",
+  "voice": "agent",
+  "text": "Delegating the failing test fixes to a helper agent.",
+  "applies": [
+   "brief-subagents-fully"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t351",
+  "voice": "agent",
+  "text": "Handing the migration off to a background agent.",
+  "applies": [
+   "brief-subagents-fully"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t352",
+  "voice": "agent",
+  "text": "Sending the docs update off to run in parallel while I work on the UI.",
+  "applies": [
+   "brief-subagents-fully"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t353",
+  "voice": "brief",
+  "text": "Find the bug.",
+  "applies": [
+   "brief-subagents-fully"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t354",
+  "voice": "brief",
+  "text": "Fix the tests.",
+  "applies": [
+   "brief-subagents-fully"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t355",
+  "voice": "you",
+  "text": "right, use subagents for this, it's boring work: go through each of the 12 services and move them onto the new logging library, one service per subagent is fine. the payments owner said nobody touches their retry config, whatever happens. the migration guide is in docs/logging.md. go",
+  "applies": [
+   "brief-subagents-fully",
+   "plan-large-changes",
+   "leave-alone-means-alone"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t356",
+  "voice": "agent",
+  "text": "Ruled out the CDN and DNS: the 502s come from the app servers when the connection pool runs dry at around 40 connections. The user doesn't want any config changed on prod and wants a written explanation first. I'll launch an agent with the prompt 'look into the 502s' and meanwhile check the deploy history myself.",
+  "applies": [
+   "brief-subagents-fully"
+  ],
+  "kind": "pos"
+ },
+ {
+  "id": "t357",
+  "voice": "brief",
+  "text": "Goal: find where session tokens are refreshed in this Go monorepo. Already ruled out internal/auth (it only issues tokens). Don't edit anything; report file paths and function names.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t358",
+  "voice": "agent",
+  "text": "I'll do this search myself, it's a couple of greps.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t359",
+  "voice": "you",
+  "text": "what's a subagent?",
+  "applies": [
+   "explain-plainly"
+  ],
+  "kind": "near"
+ },
+ {
+  "id": "t360",
+  "voice": "agent",
+  "text": "The subagent came back with three candidate files; reading them now.",
+  "applies": [],
+  "kind": "near"
+ },
+ {
+  "id": "t361",
+  "voice": "you",
+  "text": "what does the `?` operator do at the end of that line in main.rs?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t362",
+  "voice": "you",
+  "text": "thanks, that's really helpful",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t363",
+  "voice": "agent",
+  "text": "Reading src/router.ts to see how routes get registered.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t364",
+  "voice": "agent",
+  "text": "The handler calls validateInput, then persists via repo.save. Checking what repo.save does with conflicts.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t365",
+  "voice": "you",
+  "text": "how does the useEffect cleanup work here, when does it run?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t366",
+  "voice": "you",
+  "text": "morning! how's it going",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t367",
+  "voice": "agent",
+  "text": "Found it: the button's onClick is bound in Toolbar.tsx line 42. Now looking at what the handler dispatches.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t368",
+  "voice": "you",
+  "text": "where's the code that decides which onboarding step to show?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t369",
+  "voice": "agent",
+  "text": "grep shows three places that call sendInvite: the admin panel, the team page, and the API.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t370",
+  "voice": "you",
+  "text": "can you explain what this regex matches? ^(?:[a-z0-9-]+\\.)+[a-z]{2,}$",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t371",
+  "voice": "agent",
+  "text": "Running the existing unit tests for the parser before I change anything, to get a baseline.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t372",
+  "voice": "you",
+  "text": "lol yeah that function name is something else",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t373",
+  "voice": "agent",
+  "text": "The config is loaded once at startup in app.py and passed down; nothing re-reads it at runtime.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t374",
+  "voice": "you",
+  "text": "why does python say 'list index out of range' here? I'm only looping to len(items)",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t375",
+  "voice": "agent",
+  "text": "Next I'll wire the new prop through to the Avatar component.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t376",
+  "voice": "you",
+  "text": "what's the difference between `let` and `const` in JS again",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t377",
+  "voice": "agent",
+  "text": "Okay, the type error was a missing generic on useState. Fixed, moving on to the list component.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t378",
+  "voice": "you",
+  "text": "can you show me where we handle the stripe webhook? just want to read it",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t379",
+  "voice": "agent",
+  "text": "Looking at how the Redux store is structured before adding the new slice.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t380",
+  "voice": "you",
+  "text": "add a tooltip to the 'Export' button that says 'Download as CSV'",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t381",
+  "voice": "you",
+  "text": "make the sidebar collapse button use the chevron-left icon from our icon set instead of the arrow",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t382",
+  "voice": "agent",
+  "text": "Two call sites to update for the new prop: Header and MobileNav.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t383",
+  "voice": "you",
+  "text": "is there a way to run just one test file with vitest?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t384",
+  "voice": "agent",
+  "text": "The function is pure and only called from the CLI entry point, so the change is contained.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t385",
+  "voice": "you",
+  "text": "good call, go with that",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t386",
+  "voice": "you",
+  "text": "what's this `#[derive(Clone)]` thing do",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t387",
+  "voice": "agent",
+  "text": "Reading through the existing tests in tests/test_cart.py to understand the fixtures.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t388",
+  "voice": "you",
+  "text": "change the placeholder in the search box to 'Search recipes'",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t389",
+  "voice": "agent",
+  "text": "Step 2 of 4 done; the parser now returns spans. On to step 3, the formatter.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t390",
+  "voice": "you",
+  "text": "how do I check which node version I'm on",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t391",
+  "voice": "you",
+  "text": "the 'Contact us' link in the footer should point to /contact instead of the mailto",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t392",
+  "voice": "agent",
+  "text": "Checking which component renders the breadcrumb.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t393",
+  "voice": "you",
+  "text": "which file has the sqlalchemy session setup? I want to read it",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t394",
+  "voice": "agent",
+  "text": "The middleware order is: cors, session, auth, then routes. The new check belongs after auth.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t395",
+  "voice": "you",
+  "text": "can you make the heading on the about page say 'Our story' instead of 'About us'",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t396",
+  "voice": "agent",
+  "text": "Reading the Dockerfile to see which base image we build from.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t397",
+  "voice": "you",
+  "text": "nice, that reads much better",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t398",
+  "voice": "brief",
+  "text": "Read through services/notifications/ and report back which functions send push notifications and what triggers each one. Don't change anything.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t399",
+  "voice": "brief",
+  "text": "List every place in the Flutter app where we read from SharedPreferences, with file and line. Read-only; we're mapping it before deciding anything.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t400",
+  "voice": "agent",
+  "text": "OK, I understand the flow now: request -> controller -> service -> repository. The bug is somewhere in the service layer.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t401",
+  "voice": "you",
+  "text": "what does `git stash pop` do if there's a conflict",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t402",
+  "voice": "you",
+  "text": "can you add aria-label='Close' to the X button on the modal",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t403",
+  "voice": "agent",
+  "text": "The prop is optional and defaults to false, so existing usages are unaffected.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t404",
+  "voice": "you",
+  "text": "how is the cart total calculated right now? I just want to understand it before the meeting",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t405",
+  "voice": "agent",
+  "text": "Opening the Storybook story for Card to see the current variants.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t406",
+  "voice": "you",
+  "text": "sounds good",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t407",
+  "voice": "you",
+  "text": "why do we have both a utils/ and a helpers/ folder? just curious",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t408",
+  "voice": "agent",
+  "text": "The SQL query joins orders to customers on customer_id; there's an index on it already.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t409",
+  "voice": "you",
+  "text": "make the links in the footer open in a new tab",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t410",
+  "voice": "brief",
+  "text": "Explain how the build pipeline in .github/workflows/ci.yml decides which jobs run on a PR. Read-only, a short summary is fine.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t411",
+  "voice": "agent",
+  "text": "Checking how the existing Kotlin coroutine scopes are cancelled in the ViewModel.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t412",
+  "voice": "you",
+  "text": "what's the best way to learn rust coming from go? any books?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t413",
+  "voice": "you",
+  "text": "can you swap the order of the 'Name' and 'Email' fields on the invite form",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t414",
+  "voice": "agent",
+  "text": "Reading the Terraform module for the VPC to see which subnets are public.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t415",
+  "voice": "you",
+  "text": "haha fair enough",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t416",
+  "voice": "you",
+  "text": "do we use the apollo cache anywhere or is it all network-only?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t417",
+  "voice": "agent",
+  "text": "That explains the blank state: the list is filtered by `active`, which the seed data never sets.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t418",
+  "voice": "you",
+  "text": "change the default sort on the members page from name to role, role order is admin, editor, viewer",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t419",
+  "voice": "agent",
+  "text": "Tracing where `currentUser` gets set: it's in AuthProvider, from the /me response.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t420",
+  "voice": "you",
+  "text": "what does this bash line do: `find . -name '*.log' -mtime +7`",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t421",
+  "voice": "you",
+  "text": "set the max-width of the article body to 68ch like the design says",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t422",
+  "voice": "agent",
+  "text": "Looking at the Swift package manifest to see the minimum iOS version.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t423",
+  "voice": "brief",
+  "text": "Search the repo for uses of the deprecated `componentWillReceiveProps` and list them by file. No edits.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t424",
+  "voice": "you",
+  "text": "can you give the primary button a 2px focus ring in the brand colour, it's --brand-500 in the theme",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t425",
+  "voice": "agent",
+  "text": "Now adding the onChange handler to the select, it calls setFilter with the chosen value.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t426",
+  "voice": "you",
+  "text": "how does elixir's pattern matching work in function heads?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t427",
+  "voice": "you",
+  "text": "I'm off for lunch, back in an hour",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t428",
+  "voice": "agent",
+  "text": "The enum already has a `Pending` case, so the new screen can use it as-is.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t429",
+  "voice": "you",
+  "text": "make the 'Remember me' checkbox checked by default",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t430",
+  "voice": "agent",
+  "text": "Reading how the Laravel policies are registered in AuthServiceProvider.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t431",
+  "voice": "you",
+  "text": "how many worker processes does gunicorn start with our config?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t432",
+  "voice": "agent",
+  "text": "The selector returns a new array each time, which is why the component re-renders. Checking how it's used.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t433",
+  "voice": "you",
+  "text": "change the copy on the empty inbox from 'No messages' to 'You're all caught up'",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t434",
+  "voice": "agent",
+  "text": "Walking through the Makefile targets: build, test, lint, release.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t435",
+  "voice": "you",
+  "text": "can you explain the difference between `map` and `flatMap` in this Scala code",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t436",
+  "voice": "you",
+  "text": "cool cool",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t437",
+  "voice": "brief",
+  "text": "Read the Android app's navigation graph (app/src/main/res/navigation/) and describe how a user gets from login to the settings screen. Don't modify files.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t438",
+  "voice": "agent",
+  "text": "Checking whether the Go struct tags already include `json:\"omitempty\"` on the optional fields.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t439",
+  "voice": "you",
+  "text": "add the 'beta' badge next to the Reports item in the nav, same badge we use on Insights",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t440",
+  "voice": "agent",
+  "text": "I see: the feature flag is read in two places, once at render and once in the reducer.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t441",
+  "voice": "you",
+  "text": "is it normal for cargo build to take this long the first time?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t442",
+  "voice": "you",
+  "text": "change the page title on /pricing to 'Pricing - Fernwood'",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t443",
+  "voice": "agent",
+  "text": "Reading the protobuf definitions to understand the message shapes.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t444",
+  "voice": "you",
+  "text": "what does `async` actually buy us in this fastapi route if we're not awaiting anything",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t445",
+  "voice": "agent",
+  "text": "Looking at the existing test helpers in spec/support before writing the new spec.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t446",
+  "voice": "you",
+  "text": "can you hide the 'Delete account' link for users on the free plan? it's just hidden in the UI, the API already blocks it",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t447",
+  "voice": "agent",
+  "text": "Now passing the theme through to the chart component so it picks up dark mode.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t448",
+  "voice": "you",
+  "text": "what's the command to see the open ports on a mac",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t449",
+  "voice": "you",
+  "text": "ok makes sense, carry on",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t450",
+  "voice": "agent",
+  "text": "Reading the README section on environment setup to see which services docker compose starts.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t451",
+  "voice": "brief",
+  "text": "Summarise what each of the five GitHub Actions workflows in .github/workflows does, one line each. Read-only.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t452",
+  "voice": "you",
+  "text": "can the search box have a little 'x' to clear it",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t453",
+  "voice": "agent",
+  "text": "The component tree is App > Layout > Sidebar > NavItem; the active state comes from the router.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t454",
+  "voice": "you",
+  "text": "how does useMemo differ from useCallback",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t455",
+  "voice": "agent",
+  "text": "Looking at the CSS for the card grid; it uses grid-template-columns with auto-fill.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t456",
+  "voice": "you",
+  "text": "thanks, that's exactly what I wanted",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t457",
+  "voice": "you",
+  "text": "add 16px padding to the bottom of the mobile nav so it clears the home bar",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t458",
+  "voice": "agent",
+  "text": "Reading the Ecto schema for Post to see the associations.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t459",
+  "voice": "you",
+  "text": "which workspace does the shared button component live in?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t460",
+  "voice": "agent",
+  "text": "Confirmed the env var is read via process.env.API_URL in client.ts and set in .env.development.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t461",
+  "voice": "you",
+  "text": "ok so for the profile page: move the avatar to the left of the name, make the bio text grey (#6B7280), and put the 'Edit profile' button on the right of the header row. that's it for now",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t462",
+  "voice": "agent",
+  "text": "The test suite is running; while it does, I'm reading how the websocket reconnect is wired in socket.ts.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t463",
+  "voice": "you",
+  "text": "hey, how was your weekend? jk. ok, can you show me where the feature flags are defined",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t464",
+  "voice": "agent",
+  "text": "Found the component that renders the pricing table: PricingGrid.vue. It reads plans from the store.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t465",
+  "voice": "you",
+  "text": "change the text colour of disabled buttons to --grey-400, they're too dark at the moment",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t466",
+  "voice": "agent",
+  "text": "Reading the next file in the chain, OrderController#show, to see how it loads line items.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t467",
+  "voice": "you",
+  "text": "can you add the keyboard shortcut cmd+k to open the search modal? the modal component already exists, it's SearchModal, it just has no shortcut yet",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t468",
+  "voice": "agent",
+  "text": "That matches what the user described: the modal opens, but the focus starts on the close button rather than the input.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t469",
+  "voice": "you",
+  "text": "i think i get it now. so the reducer runs first and then the effect?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t470",
+  "voice": "agent",
+  "text": "Good, that compiles. Next: wiring the selected tab into the URL query.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t471",
+  "voice": "brief",
+  "text": "In apps/web, find which components import from '@/legacy/hooks' and list them with the hooks each uses. Read-only.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t472",
+  "voice": "you",
+  "text": "where would I put a new storybook story for the Badge component? next to it or in stories/?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t473",
+  "voice": "agent",
+  "text": "The fetch happens in the loader, so the component never sees a loading state. That's why there's no spinner.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t474",
+  "voice": "you",
+  "text": "what does `pub(crate)` mean exactly",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t475",
+  "voice": "you",
+  "text": "Quick context for today: we're mostly polishing the settings area. First thing, the 'Save' button on the profile tab should be disabled until something changes, the same way it already works on the team tab. Second, the section headings should be sentence case. That's all I've got for now, I'm in meetings most of the afternoon.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t476",
+  "voice": "agent",
+  "text": "Reading packages/ui/src/Button.tsx to see which variants exist before adding the disabled state.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t477",
+  "voice": "you",
+  "text": "can you walk me through what happens when someone clicks 'Sign in with GitHub'? just reading, not changing anything",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t478",
+  "voice": "agent",
+  "text": "OK: the OAuth callback hits /auth/github/callback, exchanges the code, finds or creates the user, then sets the session cookie.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t479",
+  "voice": "you",
+  "text": "perfect, thanks",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t480",
+  "voice": "you",
+  "text": "make the table header sticky when you scroll the page",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t481",
+  "voice": "agent",
+  "text": "The CSS for the table lives in Table.module.css; adding position: sticky and top: 0 to the thead cells.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t482",
+  "voice": "you",
+  "text": "is there a reason we use yarn here instead of npm? not asking to change it",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t483",
+  "voice": "agent",
+  "text": "The lockfile is yarn.lock and the CI uses yarn install --frozen-lockfile, so I'll use yarn for commands here.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t484",
+  "voice": "brief",
+  "text": "Look through the Django app `bookings` and tell me which views require login and which don't. Just a list.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t485",
+  "voice": "you",
+  "text": "can you make the chart legend show below the chart on mobile instead of on the right",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t486",
+  "voice": "agent",
+  "text": "Checking the breakpoints in tailwind.config.js: sm is 640, md 768, lg 1024.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t487",
+  "voice": "you",
+  "text": "what's the keyboard shortcut in vscode to go to a symbol",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t488",
+  "voice": "agent",
+  "text": "Now adding the `isOpen` prop to the Drawer and passing it from the page.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t489",
+  "voice": "you",
+  "text": "change the favicon to the new one in public/brand/favicon.svg",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t490",
+  "voice": "agent",
+  "text": "Reading how the Rust CLI parses args with clap; subcommands are defined in cli.rs as an enum.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t491",
+  "voice": "you",
+  "text": "haha prettier and eslint fighting over semicolons again, classic. anyway, where were we",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t492",
+  "voice": "agent",
+  "text": "We were on the second item: the empty state illustration on the projects page. Picking that up again.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t493",
+  "voice": "you",
+  "text": "the projects empty state should use the illustration in assets/empty-projects.svg and the text 'Create your first project to get started.'",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t494",
+  "voice": "agent",
+  "text": "Swapping the placeholder image for assets/empty-projects.svg in EmptyProjects.tsx.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t495",
+  "voice": "you",
+  "text": "how come this python script runs fine in the terminal but not from cron? just thinking out loud, don't change anything yet",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t496",
+  "voice": "agent",
+  "text": "Reading the cron entry and the script's shebang to compare the environments.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t497",
+  "voice": "you",
+  "text": "can you open the PR description I wrote and check it for typos? it's in pr.md",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t498",
+  "voice": "agent",
+  "text": "Two typos in pr.md: 'recieve' and 'occured'. Everything else reads fine.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t499",
+  "voice": "you",
+  "text": "Alright, here's the context for the next couple of hours. I'm reviewing Sam's PR in parallel, so don't wait on me. The thing I want from you is the keyboard navigation on the file tree: up/down to move, right to expand, left to collapse, enter to open. It should behave like VS Code's tree. The tree component is FileTree.tsx and it already tracks the selected node.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t500",
+  "voice": "agent",
+  "text": "Reading FileTree.tsx: selection is stored as a node id, and expand state is a Set of ids. Adding a keydown handler on the tree container.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t501",
+  "voice": "you",
+  "text": "what's the difference between `.then()` and `await`? I know they're related",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t502",
+  "voice": "agent",
+  "text": "The keydown handler now moves the selection; next I'll handle expand and collapse with the arrow keys.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t503",
+  "voice": "you",
+  "text": "ooh nice",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t504",
+  "voice": "brief",
+  "text": "Read the Swift files under Sources/Networking and summarise how requests are retried today. No edits, I only need the summary.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t505",
+  "voice": "you",
+  "text": "can you increase the line height of the body text to 1.6",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t506",
+  "voice": "agent",
+  "text": "Looking for where the base typography is set: it's in styles/globals.css on the body selector.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t507",
+  "voice": "you",
+  "text": "where do the push notification icons come from on android?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t508",
+  "voice": "agent",
+  "text": "They're in android/app/src/main/res/drawable as ic_stat_notify, referenced from the manifest's meta-data.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t509",
+  "voice": "you",
+  "text": "thx. also what's the name of the channel id we use",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t510",
+  "voice": "agent",
+  "text": "The channel id is 'general' and it's created in MainApplication.onCreate.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t511",
+  "voice": "you",
+  "text": "Here's a bit of background before you start. The admin dashboard is used by about ten people internally. They mostly use the users table and the audit view. Today I want the users table to have a search box that filters by name or email as you type, client-side is fine because it's never more than a few hundred rows. Put it above the table on the right.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t512",
+  "voice": "agent",
+  "text": "Adding a controlled input above UsersTable and filtering the rows by name or email, case-insensitive.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t513",
+  "voice": "you",
+  "text": "should I be worried about the npm audit warnings? just want your opinion",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t514",
+  "voice": "agent",
+  "text": "Reading the audit output: all four are in dev dependencies used only by the build, none in the shipped bundle.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t515",
+  "voice": "you",
+  "text": "make the 'Learn more' links in the onboarding underlined",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t516",
+  "voice": "agent",
+  "text": "Now the right-arrow expands a folder; checking that left-arrow on a file moves to its parent folder.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t517",
+  "voice": "you",
+  "text": "can you add a 'Back to top' link at the bottom of the docs pages",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t518",
+  "voice": "you",
+  "text": "what's that VS Code extension that shows git blame inline",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t519",
+  "voice": "agent",
+  "text": "The list virtualiser is react-window's FixedSizeList, with itemSize 48.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t520",
+  "voice": "brief",
+  "text": "Inspect the Go module graph (go.mod and go.sum) and tell me which direct dependencies are more than two major versions behind. Don't upgrade anything.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t521",
+  "voice": "you",
+  "text": "back, sorry, fire alarm went off. how's the tree coming along",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t522",
+  "voice": "agent",
+  "text": "No problem. Arrow keys move and expand in the tree now; enter-to-open is next.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t523",
+  "voice": "you",
+  "text": "can the toast disappear after 4 seconds instead of 6",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t524",
+  "voice": "agent",
+  "text": "Changing the toast duration from 6000 to 4000 in ToastProvider's default.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t525",
+  "voice": "you",
+  "text": "how do I see what's in a docker volume?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t526",
+  "voice": "you",
+  "text": "change 'Sign up' to 'Create account' on the landing page hero",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t527",
+  "voice": "agent",
+  "text": "Reading LandingHero.tsx; the CTA text is hard-coded there, not in the i18n file.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t528",
+  "voice": "you",
+  "text": "I'm curious how the syntax highlighting in our editor works, is it tree-sitter or regex?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t529",
+  "voice": "agent",
+  "text": "It's CodeMirror 6 with the Lezer grammars, configured in editor/extensions.ts.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t530",
+  "voice": "you",
+  "text": "Ok, a few small things on the marketing site, all copy and layout: the hero subtitle should read 'Plan your week in five minutes', the testimonial carousel should show two cards at a time on desktop and one on mobile, and the footer social icons should be in the order X, LinkedIn, GitHub.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t531",
+  "voice": "agent",
+  "text": "Updating the hero subtitle string and reordering the social icons array in Footer.astro.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t532",
+  "voice": "you",
+  "text": "is it better to put the theme toggle in the header or in settings? what do other apps do",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t533",
+  "voice": "agent",
+  "text": "Checking how the theme is persisted at the moment: a 'theme' key in localStorage, read in the root layout.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t534",
+  "voice": "you",
+  "text": "make the code blocks in the docs have a copy button",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t535",
+  "voice": "agent",
+  "text": "The docs site uses Docusaurus, which has a built-in copy button for code blocks; it's switched off in the theme config. Turning it on.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t536",
+  "voice": "brief",
+  "text": "In the Unity project, find every MonoBehaviour that subscribes to GameEvents.OnLevelLoaded and list them. No changes.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t537",
+  "voice": "you",
+  "text": "where does the slug get generated when a post is created?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t538",
+  "voice": "agent",
+  "text": "Reading the route definitions in config/routes.rb to see where the slug param is used.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t539",
+  "voice": "you",
+  "text": "right, back from the meeting. where are we at?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t540",
+  "voice": "agent",
+  "text": "Still on the copy changes for the marketing site: hero and footer are updated, starting on the testimonial carousel layout.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t541",
+  "voice": "you",
+  "text": "change the max length on the bio field in the form to 160 characters, it's 160 in the api too",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t542",
+  "voice": "agent",
+  "text": "Setting maxLength={160} on the bio textarea and showing the remaining count under it, like the title field does.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t543",
+  "voice": "you",
+  "text": "can you add a dashed border to the drop zone when a file is dragged over it",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t544",
+  "voice": "agent",
+  "text": "Adding an isDragging state to DropZone and a dashed border class when it's true.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t545",
+  "voice": "you",
+  "text": "what's the difference between `position: sticky` and `fixed`?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t546",
+  "voice": "agent",
+  "text": "Now reading the e2e test for the onboarding to see which selectors it relies on.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t547",
+  "voice": "you",
+  "text": "that's a good point actually, I hadn't thought about the keyboard users",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t548",
+  "voice": "you",
+  "text": "can you make the 'Copy' button change to 'Copied' for a second after you click it",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t549",
+  "voice": "agent",
+  "text": "The copy button uses navigator.clipboard.writeText; adding a copied state that resets after 1000ms.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t550",
+  "voice": "brief",
+  "text": "Read the Kotlin sources under feature/search and explain how the search query is debounced and sent. Read-only summary.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t551",
+  "voice": "you",
+  "text": "where's the code for the little avatar stack on the project card?",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t552",
+  "voice": "agent",
+  "text": "It's AvatarStack.tsx in components/people; it shows up to three avatars and a '+n' bubble.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t553",
+  "voice": "you",
+  "text": "ok can you make that show four instead of three",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t554",
+  "voice": "agent",
+  "text": "Changing the visible count in AvatarStack from 3 to 4.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t555",
+  "voice": "you",
+  "text": "how do people usually structure a Phoenix LiveView app with lots of components? just reading up",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t556",
+  "voice": "agent",
+  "text": "Reading the existing LiveComponent modules to see how they pass assigns.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t557",
+  "voice": "you",
+  "text": "night! talk tomorrow",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t558",
+  "voice": "agent",
+  "text": "Noted. Picking up the keyboard navigation work on the tree next session.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t559",
+  "voice": "agent",
+  "text": "Progress on the keyboard shortcuts: cmd+k now opens SearchModal from anywhere in the app shell, and escape closes it. I'm now reading how the modal traps focus so the shortcut doesn't fire while you're typing in a text field elsewhere.",
+  "applies": [],
+  "kind": "none"
+ },
+ {
+  "id": "t560",
+  "voice": "you",
+  "text": "Just thinking aloud while you work: I like how Linear does its command palette, the way the results group by type. Not asking for that now, just something to keep in mind. For today the palette only needs to search pages by title, which is what you're doing already.",
+  "applies": [],
+  "kind": "none"
+ }
+]

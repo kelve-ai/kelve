@@ -164,6 +164,11 @@ create table lines (
     -- a command pattern; and plain sentences of when it comes up.
     triggers text not null default '{}',
     situations text not null default '[]',
+    -- The moments it's given at, from kelve's vocabulary
+    -- (`core::moments`), as a JSON list of their names: `["run/tests"]`.
+    -- None for a line found only by the words of what's said
+    -- (`core::matching`), with the examples kept for it in `examples`.
+    moments text not null default '[]',
     state text not null default 'active'
         check (state in ('active', 'replaced', 'removed')),
     replaced_by integer references lines (id),
@@ -198,6 +203,38 @@ create trigger lines_text_changed after update of sentence, situations, reason o
     insert into lines_text (rowid, sentence, situations, reason)
     values (new.id, new.sentence, new.situations, new.reason);
 end;
+
+-- What's matched by meaning to the words of a moment (`core::matching`),
+-- by owner: a line (`line/12`) or a key of the character's file
+-- (`character/when_praised`). Never shown.
+create table examples (
+    id integer primary key,
+    owner text not null,
+    -- `fires`: a moment it applies at; `not`: a near-miss, a moment on a
+    -- neighbouring topic where it doesn't; `situation`: its own words of
+    -- when it applies (a line's situations and its sentence).
+    kind text not null check (kind in ('fires', 'not', 'situation')),
+    -- Whose words a moment is in: `you`, `agent` or `brief`; '' for a
+    -- situation.
+    voice text not null default '',
+    text text not null,
+    -- Its vector from kelve's model (`core::embed`), as little-endian
+    -- f32s, and that model's id: made again when the model changes.
+    vector blob not null,
+    model text not null
+) strict;
+create index examples_owner on examples (owner, kind);
+
+-- Each owner's floor: the lowest score it's found at, set from its
+-- examples, its near-misses and kelve's bank of ordinary moments
+-- (`core::matching::floor`), by the model named. Where there's none, or
+-- it's another model's, 0.40 stands in until it's set again.
+create table floors (
+    owner text primary key,
+    floor real not null,
+    model text not null,
+    at integer not null
+) strict;
 
 -- What each session was given, by its agent or each of its subagents,
 -- when, how, in which repository and after how many of that agent's tool

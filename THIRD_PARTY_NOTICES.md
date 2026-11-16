@@ -1,7 +1,7 @@
 # Third-party notices
 
-kelve includes code that other people wrote, under their own
-licenses. This file lists each, with its license text, as those licenses
+kelve includes code that other people wrote, and a small model, under
+their own licenses. This file lists each, with its license text, as those licenses
 ask. kelve's own license is [LICENSE](LICENSE).
 
 It's made by `bun run notices` in `web/`, from `Cargo.lock` and the web
@@ -6566,4 +6566,39 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
+```
+
+## The model in the kelve binary
+
+- potion-base-8M, by MinishLab, MIT: <https://huggingface.co/minishlab/potion-base-8M>
+
+```text
+potion-base-8M, by MinishLab: https://huggingface.co/minishlab/potion-base-8M
+(revision bf8b056651a2c21b8d2565580b8569da283cab23). Its model card says it's
+under the MIT License; its repository has no licence file of its own, so this
+is the MIT License's standard text, naming MinishLab, who made it. Its
+tokenizer's vocabulary is that of BAAI's bge-base-en-v1.5 (MIT), which it was
+distilled from.
+
+MIT License
+
+Copyright (c) 2024 MinishLab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```

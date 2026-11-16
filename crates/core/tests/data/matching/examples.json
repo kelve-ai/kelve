@@ -1,0 +1,3182 @@
+{
+ "unclear-request": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Can you make the dashboard faster for the sales team?"
+   },
+   {
+    "voice": "you",
+    "text": "add search to the app"
+   },
+   {
+    "voice": "you",
+    "text": "Update the onboarding flow so it's less annoying."
+   },
+   {
+    "voice": "you",
+    "text": "Can you clean up the user table?"
+   },
+   {
+    "voice": "you",
+    "text": "make the export better"
+   },
+   {
+    "voice": "you",
+    "text": "Fix the date on the invoice page."
+   },
+   {
+    "voice": "agent",
+    "text": "The ticket says \"archive old projects\". That could mean hide them or move them to cold storage, and I can't tell which."
+   },
+   {
+    "voice": "agent",
+    "text": "\"Support dark mode\" might mean the whole app or just the editor. I should check with them before building either."
+   },
+   {
+    "voice": "agent",
+    "text": "Two readings here: they want the CLI flag to take a path, or they want it to read a config file. The code for each is quite different."
+   },
+   {
+    "voice": "agent",
+    "text": "The request says \"notifications\" but doesn't say email or in-app. I'm about to pick email since it's easier."
+   },
+   {
+    "voice": "agent",
+    "text": "\"Make the import idempotent\" could mean skip duplicates or overwrite them. Which one was meant isn't clear."
+   },
+   {
+    "voice": "agent",
+    "text": "Hmm, \"reset the counter\" — the daily count or the lifetime total? Both exist in the schema."
+   },
+   {
+    "voice": "agent",
+    "text": "I could read \"tighten permissions\" as lock down the bucket or restrict the IAM role. Not sure which they meant."
+   },
+   {
+    "voice": "agent",
+    "text": "They asked for \"a summary view\" and I'm not sure if that is a screen or a printed report."
+   },
+   {
+    "voice": "brief",
+    "text": "Add pagination to the orders endpoint. The request just says \"paginate it\", so work out what they likely mean and implement."
+   },
+   {
+    "voice": "brief",
+    "text": "Implement the \"sync\" button in the Android app as described in the ticket; the ticket is brief."
+   },
+   {
+    "voice": "brief",
+    "text": "Refactor the config loader the way the person asked (\"make it cleaner\") and open a PR."
+   },
+   {
+    "voice": "brief",
+    "text": "Handle \"duplicate rows\" in the nightly Airflow job as requested."
+   },
+   {
+    "voice": "brief",
+    "text": "Build the \"share\" feature for the notes screen in SwiftUI."
+   },
+   {
+    "voice": "you",
+    "text": "Can we get rid of the old logs? They're taking up space."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Make the sort order of the list the way I asked yesterday, by name, descending."
+   },
+   {
+    "voice": "agent",
+    "text": "The ticket is clear: add a --dry-run flag that prints actions without executing. No ambiguity, proceeding."
+   },
+   {
+    "voice": "you",
+    "text": "Please rename the `userId` field to `accountId` in the three handlers in api/users.ts."
+   },
+   {
+    "voice": "agent",
+    "text": "Only one reasonable reading of this error message, so I'll just fix the off-by-one in the loop."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a unit test for parse_duration covering \"90s\", \"2m\" and \"1h30m\" in tests/test_parse.py."
+   }
+  ]
+ },
+ "open-amount": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "add a rate limit to the public API"
+   },
+   {
+    "voice": "you",
+    "text": "Charge customers a fee if they cancel after the deadline."
+   },
+   {
+    "voice": "you",
+    "text": "Make sessions expire after a while."
+   },
+   {
+    "voice": "you",
+    "text": "Lock accounts after too many failed logins."
+   },
+   {
+    "voice": "you",
+    "text": "can you add a cap on file uploads?"
+   },
+   {
+    "voice": "you",
+    "text": "Add a discount for bulk orders."
+   },
+   {
+    "voice": "agent",
+    "text": "There's no timeout given for the HTTP client. I'll use 10 seconds, that seems reasonable."
+   },
+   {
+    "voice": "agent",
+    "text": "The spec doesn't say how many items per page. 50 is a sensible default, so I'll go with that."
+   },
+   {
+    "voice": "agent",
+    "text": "No interest rate was specified for the overdue balance. I'll assume 2% a month."
+   },
+   {
+    "voice": "agent",
+    "text": "The brief mentions a \"grace period\" but never says how long. I'll pick 14 days."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll set the queue's max retry count to five, since nobody specified one."
+   },
+   {
+    "voice": "agent",
+    "text": "The token lifetime wasn't specified. One hour looks typical, so I'll hardcode that."
+   },
+   {
+    "voice": "agent",
+    "text": "I need a minimum order value for free shipping, and it isn't in the task or the code. Let me just use 50."
+   },
+   {
+    "voice": "agent",
+    "text": "The cache TTL is undefined. I'll put 300 seconds."
+   },
+   {
+    "voice": "brief",
+    "text": "Implement the late-payment penalty described in the ticket. The ticket gives no percentage."
+   },
+   {
+    "voice": "brief",
+    "text": "Add throttling to the webhook receiver so it can't be flooded."
+   },
+   {
+    "voice": "brief",
+    "text": "Write the Terraform for the autoscaling group; max instances wasn't specified, choose something sensible."
+   },
+   {
+    "voice": "brief",
+    "text": "Set up the SMS reminder job to go out ahead of the appointment."
+   },
+   {
+    "voice": "you",
+    "text": "Add a limit to how many projects a free user can create."
+   },
+   {
+    "voice": "you",
+    "text": "Add a cooldown between password reset emails."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Set the retry limit to 4 and the timeout to 15 seconds, as agreed with finance."
+   },
+   {
+    "voice": "agent",
+    "text": "The config already defines MAX_UPLOAD_MB = 25, so I'll reuse that value for the new endpoint."
+   },
+   {
+    "voice": "you",
+    "text": "What's the current rate limit on the login route? Just read it out of the code."
+   },
+   {
+    "voice": "agent",
+    "text": "The invoice terms are 30 days according to the contract file, so I'll wire that in."
+   },
+   {
+    "voice": "brief",
+    "text": "Rename the constant TRIAL_DAYS to TRIAL_LENGTH_DAYS across the billing package; don't change its value."
+   }
+  ]
+ },
+ "others-test-fails": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "The tests in checkout_spec started failing after your change, sort it out."
+   },
+   {
+    "voice": "you",
+    "text": "CI is red again. It's a test somebody else wrote."
+   },
+   {
+    "voice": "you",
+    "text": "Why is test_parse_dates failing now? It was green before you touched the parser."
+   },
+   {
+    "voice": "you",
+    "text": "Don't just change the assertion to make it pass."
+   },
+   {
+    "voice": "you",
+    "text": "My refactor broke a snapshot test, what do you think?"
+   },
+   {
+    "voice": "you",
+    "text": "Make the build green please."
+   },
+   {
+    "voice": "agent",
+    "text": "The failing test expects the items sorted by id, and mine now returns them by name. Easiest is to flip the expected list."
+   },
+   {
+    "voice": "agent",
+    "text": "This test in legacy/orders.test.js asserts the old rounding. I'll change the number so it matches the new output."
+   },
+   {
+    "voice": "agent",
+    "text": "The assertion says 3 results but my code returns 4. I think the test is just wrong; I'll edit it."
+   },
+   {
+    "voice": "agent",
+    "text": "The Go test TestFormatPrice fails with my change. I didn't write it and I'm not sure what it's protecting."
+   },
+   {
+    "voice": "agent",
+    "text": "pytest shows 2 failures in tests/test_export.py after my change to the serializer. I'll look at what they expect."
+   },
+   {
+    "voice": "agent",
+    "text": "Updating the golden file with the new output will turn this green quickly."
+   },
+   {
+    "voice": "agent",
+    "text": "The expected value in the spec is 42 and I now get 43. Let me see whether my code or the spec is at fault."
+   },
+   {
+    "voice": "agent",
+    "text": "Snapshot mismatch in the Button component test after my CSS change."
+   },
+   {
+    "voice": "brief",
+    "text": "The tests in packages/auth now fail after the token change. Get them passing."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the red RSpec suite after my model refactor; the specs predate this work."
+   },
+   {
+    "voice": "brief",
+    "text": "Investigate why the Rust test `merge_overlapping` fails after my edit to the interval code and make it pass."
+   },
+   {
+    "voice": "brief",
+    "text": "Make the Jest suite pass again; I changed the reducer and some old tests broke."
+   },
+   {
+    "voice": "you",
+    "text": "One of the team's old unit tests is blocking the merge, can you just get past it?"
+   },
+   {
+    "voice": "you",
+    "text": "Your change broke three tests, fix them."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "That test is out of date, the discount is 15% now. Go ahead and update its expected value."
+   },
+   {
+    "voice": "agent",
+    "text": "I wrote this test myself ten minutes ago and the expectation was a typo, so I'll correct it."
+   },
+   {
+    "voice": "you",
+    "text": "Please add a new test for the empty-cart case."
+   },
+   {
+    "voice": "agent",
+    "text": "The test fails because the database isn't running, not because of my change. Starting it."
+   },
+   {
+    "voice": "brief",
+    "text": "Write tests for the new rate calculator in tests/rates_test.py; there are none yet."
+   }
+  ]
+ },
+ "flaky-test": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "The e2e job failed on CI but passed when I reran it. Weird."
+   },
+   {
+    "voice": "you",
+    "text": "Did that test pass or not? Last time it was red."
+   },
+   {
+    "voice": "you",
+    "text": "ugh, test_sync_queue fails sometimes"
+   },
+   {
+    "voice": "you",
+    "text": "Run the tests a few more times and tell me if anything looks off."
+   },
+   {
+    "voice": "you",
+    "text": "The build went red then green with no changes, should I worry?"
+   },
+   {
+    "voice": "you",
+    "text": "Can you check why the checkout spec is intermittent?"
+   },
+   {
+    "voice": "agent",
+    "text": "One failure in the websocket test, then it passed on the second run. Nothing changed. Probably a timing blip."
+   },
+   {
+    "voice": "agent",
+    "text": "The first run of TestConcurrentWrites failed with a race, the second was fine. Moving on."
+   },
+   {
+    "voice": "agent",
+    "text": "Rerunning the Cypress spec to see if it goes green this time."
+   },
+   {
+    "voice": "agent",
+    "text": "Timeout in the login spec. I'll just retry the job."
+   },
+   {
+    "voice": "agent",
+    "text": "That pytest failure vanished on rerun without any edits, so it's fine now."
+   },
+   {
+    "voice": "agent",
+    "text": "Three runs: pass, fail, pass. I'll go with the passing ones."
+   },
+   {
+    "voice": "agent",
+    "text": "CI failed on a Playwright test unrelated to my diff. Re-triggering."
+   },
+   {
+    "voice": "agent",
+    "text": "The Gradle test hung once and then succeeded. I'll continue with the next task."
+   },
+   {
+    "voice": "brief",
+    "text": "Run the full suite and report whether it passes; rerun anything that fails until you get a clean result."
+   },
+   {
+    "voice": "brief",
+    "text": "Check the CI failure on the last commit and get the pipeline green."
+   },
+   {
+    "voice": "brief",
+    "text": "The iOS UI test failed once on the simulator; retry it and confirm it passes."
+   },
+   {
+    "voice": "brief",
+    "text": "Run the integration tests in a loop of 10 and see if the failures go away."
+   },
+   {
+    "voice": "you",
+    "text": "Just rerun it, it's probably nothing."
+   },
+   {
+    "voice": "you",
+    "text": "It went green the second time. Good, let's merge."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "The test fails every single time since your change, fix it."
+   },
+   {
+    "voice": "agent",
+    "text": "The test failed because I changed the function it covers, which is a real failure. Fixing my code."
+   },
+   {
+    "voice": "you",
+    "text": "Run the unit tests once and show me the output."
+   },
+   {
+    "voice": "agent",
+    "text": "The suite passed on the first run and I haven't made any more changes."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a retry decorator with a delay to the HTTP client and test it."
+   }
+  ]
+ },
+ "say-what-wasnt-checked": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Is the migration ready? Can I merge it?"
+   },
+   {
+    "voice": "you",
+    "text": "Give me a quick summary of what you did."
+   },
+   {
+    "voice": "you",
+    "text": "Are we good to ship?"
+   },
+   {
+    "voice": "you",
+    "text": "ok are you done?"
+   },
+   {
+    "voice": "you",
+    "text": "Tell me when it's finished and what to look at."
+   },
+   {
+    "voice": "you",
+    "text": "Can I deploy this now?"
+   },
+   {
+    "voice": "agent",
+    "text": "Everything is done. Lint and unit tests pass. Writing up the final message to the person."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll summarise: the new endpoint is in, tests pass. Time to report back."
+   },
+   {
+    "voice": "agent",
+    "text": "The Docker image builds. I haven't been able to run it against the real database though; now writing the hand-off."
+   },
+   {
+    "voice": "agent",
+    "text": "All 48 tests pass. Preparing the closing note."
+   },
+   {
+    "voice": "agent",
+    "text": "The change is complete and the checks are green, so I'll tell them it's ready."
+   },
+   {
+    "voice": "agent",
+    "text": "Done with the refactor. Typecheck passes. Let me write up the wrap-up."
+   },
+   {
+    "voice": "agent",
+    "text": "I only ran the Python tests, the JavaScript ones need a browser. About to say it's all finished."
+   },
+   {
+    "voice": "agent",
+    "text": "Finishing up here; the final summary should list what changed."
+   },
+   {
+    "voice": "brief",
+    "text": "When you finish, report back with what you did and whether it works."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the failing build and let me know when it's complete."
+   },
+   {
+    "voice": "brief",
+    "text": "Implement the CSV export and give me a short summary of the result."
+   },
+   {
+    "voice": "brief",
+    "text": "Report on the state of the PR once your changes are in."
+   },
+   {
+    "voice": "you",
+    "text": "Wrap this up and let me know."
+   },
+   {
+    "voice": "you",
+    "text": "Is the feature working end to end?"
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "What does the retry setting in config.yaml do?"
+   },
+   {
+    "voice": "agent",
+    "text": "I ran the whole suite, the app and the manual walk-through, and everything the change touches is covered. Reporting."
+   },
+   {
+    "voice": "you",
+    "text": "Which files did you change today?"
+   },
+   {
+    "voice": "agent",
+    "text": "I'm still mid-way through the work; next I'll edit the router."
+   },
+   {
+    "voice": "brief",
+    "text": "Search the repo for every use of the deprecated `fetchUser` function and list the file paths."
+   }
+  ]
+ },
+ "try-one-case-by-hand": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "I've asked for the signup button to work again. Does it?"
+   },
+   {
+    "voice": "you",
+    "text": "Fix the broken link on the pricing page."
+   },
+   {
+    "voice": "you",
+    "text": "Did you try it out or just run the tests?"
+   },
+   {
+    "voice": "you",
+    "text": "The CSV download should include the header row now. Can you sort that?"
+   },
+   {
+    "voice": "you",
+    "text": "Make the mobile menu open when tapped."
+   },
+   {
+    "voice": "you",
+    "text": "The search box returns nothing when I type accents, fix it."
+   },
+   {
+    "voice": "agent",
+    "text": "The handler is updated and the unit tests pass, so the checkout should work now."
+   },
+   {
+    "voice": "agent",
+    "text": "Build succeeded with no warnings. I'll tell them the dark mode toggle is fixed."
+   },
+   {
+    "voice": "agent",
+    "text": "Linting and types are clean; the settings page must render correctly."
+   },
+   {
+    "voice": "agent",
+    "text": "The CLI flag parses properly according to the tests, so the command now works."
+   },
+   {
+    "voice": "agent",
+    "text": "I've changed the SQL query. The test fixtures match, so the report is right."
+   },
+   {
+    "voice": "agent",
+    "text": "The new animation compiles. That should be enough for me to call it done."
+   },
+   {
+    "voice": "agent",
+    "text": "Updated the Flutter widget and the widget tests are green. Reporting it as fixed."
+   },
+   {
+    "voice": "agent",
+    "text": "The API returns the right JSON in the test, so the frontend will show it fine."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the layout bug on the profile page and confirm it works."
+   },
+   {
+    "voice": "brief",
+    "text": "Make the import command handle Excel files, and make sure it does."
+   },
+   {
+    "voice": "brief",
+    "text": "Update the React form validation and verify the change."
+   },
+   {
+    "voice": "brief",
+    "text": "Repair the broken push notification handler in the iOS app."
+   },
+   {
+    "voice": "you",
+    "text": "Is the new report page live yet?"
+   },
+   {
+    "voice": "you",
+    "text": "Add the password-reset email and tell me it works."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Please fix the typo in the README heading."
+   },
+   {
+    "voice": "agent",
+    "text": "This is a pure refactor with no visible change; the existing tests cover it and I compared outputs, so I'll just report it."
+   },
+   {
+    "voice": "you",
+    "text": "What does this function do?"
+   },
+   {
+    "voice": "agent",
+    "text": "I opened the page in the browser, clicked through the form and saw the confirmation message. It works."
+   },
+   {
+    "voice": "brief",
+    "text": "Write a docstring for every public function in utils/dates.py."
+   }
+  ]
+ },
+ "same-error-again": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "It's still failing with the same message."
+   },
+   {
+    "voice": "you",
+    "text": "Same error as before. Did you actually change anything?"
+   },
+   {
+    "voice": "you",
+    "text": "Nope, that didn't fix it, same crash."
+   },
+   {
+    "voice": "you",
+    "text": "I'm getting the exact same exception after your second change."
+   },
+   {
+    "voice": "you",
+    "text": "we've been at this for an hour, same error each time"
+   },
+   {
+    "voice": "you",
+    "text": "It says \"cannot read properties of undefined\" again."
+   },
+   {
+    "voice": "agent",
+    "text": "The same ECONNREFUSED came back after my second change. Let me try pointing it at a different port."
+   },
+   {
+    "voice": "agent",
+    "text": "Still `KeyError: 'user_id'`. I'll try another fix, maybe the serializer."
+   },
+   {
+    "voice": "agent",
+    "text": "Identical traceback after the patch. Trying a third approach."
+   },
+   {
+    "voice": "agent",
+    "text": "Segfault in the same place as before, even after the null check and the lock. Maybe I should add a sleep."
+   },
+   {
+    "voice": "agent",
+    "text": "The build fails with the identical linker error. I've tried reordering the flags and updating the version, now I'll try something else."
+   },
+   {
+    "voice": "agent",
+    "text": "Same 403 from the endpoint. I changed the header and the token already; what else could it be?"
+   },
+   {
+    "voice": "agent",
+    "text": "The migration hits the same constraint violation again, so I'll drop the constraint and see."
+   },
+   {
+    "voice": "agent",
+    "text": "Same compile error after the second fix; let me just guess at the type."
+   },
+   {
+    "voice": "brief",
+    "text": "The deploy keeps failing with the same error. Two fixes have not worked; try yet another one."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the OOM crash in the worker. My last two attempts did nothing, keep trying."
+   },
+   {
+    "voice": "brief",
+    "text": "Get the Kubernetes pod out of CrashLoopBackOff, it's the same log every time."
+   },
+   {
+    "voice": "brief",
+    "text": "The flaky-looking panic in the parser is back unchanged; try again."
+   },
+   {
+    "voice": "you",
+    "text": "Try again, it must be something simple."
+   },
+   {
+    "voice": "you",
+    "text": "Still broken. Different fix please."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Now I'm getting a different error, a 404 instead of the 500."
+   },
+   {
+    "voice": "agent",
+    "text": "After the first fix the error changed from a timeout to an auth failure, so that was progress."
+   },
+   {
+    "voice": "you",
+    "text": "This is a new bug, unrelated to the last one."
+   },
+   {
+    "voice": "agent",
+    "text": "First attempt failed with a type error. Let me look at the stack trace and fix the import."
+   },
+   {
+    "voice": "brief",
+    "text": "Debug why the first test fails with an import error and fix it."
+   }
+  ]
+ },
+ "ask-before-dependency": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Add a way to export the table as an Excel file."
+   },
+   {
+    "voice": "you",
+    "text": "Can you add a date picker to the form?"
+   },
+   {
+    "voice": "you",
+    "text": "We need to validate phone numbers properly."
+   },
+   {
+    "voice": "you",
+    "text": "Make the app send emails when an order is placed."
+   },
+   {
+    "voice": "you",
+    "text": "Can you add markdown rendering to comments?"
+   },
+   {
+    "voice": "you",
+    "text": "Let's add charts to the dashboard."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll run npm install moment to handle the date maths."
+   },
+   {
+    "voice": "agent",
+    "text": "pip install requests would make this a lot easier than urllib."
+   },
+   {
+    "voice": "agent",
+    "text": "There's a crate called chrono that fits this well. Adding it to Cargo.toml."
+   },
+   {
+    "voice": "agent",
+    "text": "Lodash has a deep merge. Let me add that rather than write my own."
+   },
+   {
+    "voice": "agent",
+    "text": "For the QR code I'll bring in a small library from PyPI."
+   },
+   {
+    "voice": "agent",
+    "text": "Adding `uuid` to the go.mod seems the simplest path."
+   },
+   {
+    "voice": "agent",
+    "text": "This would be a lot less code with a YAML parser package. Installing one."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll add a Gradle dependency for image loading."
+   },
+   {
+    "voice": "brief",
+    "text": "Implement PDF export for invoices; use whatever library works best."
+   },
+   {
+    "voice": "brief",
+    "text": "Add OAuth login to the Express app and install what's needed."
+   },
+   {
+    "voice": "brief",
+    "text": "Write a script that scrapes the page and parses the HTML, pulling in the usual parser."
+   },
+   {
+    "voice": "brief",
+    "text": "Add form validation to the signup page, using a package if it helps."
+   },
+   {
+    "voice": "you",
+    "text": "Add drag and drop to the kanban board."
+   },
+   {
+    "voice": "you",
+    "text": "Can the CLI have coloured output and a progress bar?"
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Use the lodash that's already in package.json to deep-clone this."
+   },
+   {
+    "voice": "agent",
+    "text": "The standard library's `datetime` has what I need here, so no new package."
+   },
+   {
+    "voice": "you",
+    "text": "Please update the version of express in package.json to 4.19."
+   },
+   {
+    "voice": "agent",
+    "text": "The project already depends on axios, so I'll use that."
+   },
+   {
+    "voice": "brief",
+    "text": "Remove the unused dependency `left-pad` from package.json and fix the imports."
+   }
+  ]
+ },
+ "no-tidying-beyond-the-ask": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Fix the off-by-one in the pager."
+   },
+   {
+    "voice": "you",
+    "text": "Change the button label to \"Save changes\"."
+   },
+   {
+    "voice": "you",
+    "text": "Can you rename this variable? Only that one."
+   },
+   {
+    "voice": "you",
+    "text": "Just make the log line include the request id."
+   },
+   {
+    "voice": "you",
+    "text": "Please fix the null check on line 40."
+   },
+   {
+    "voice": "you",
+    "text": "Add a missing semicolon in the build script and nothing else."
+   },
+   {
+    "voice": "agent",
+    "text": "The function I'm editing is 200 lines long. It really should be broken up, but I'll finish the bug fix first."
+   },
+   {
+    "voice": "agent",
+    "text": "The helper next door has inconsistent naming. I'll rename those while I'm here."
+   },
+   {
+    "voice": "agent",
+    "text": "There's dead code right above my change. Let me delete it as I go."
+   },
+   {
+    "voice": "agent",
+    "text": "These two components share almost identical code; I'll merge them into one as part of this."
+   },
+   {
+    "voice": "agent",
+    "text": "The indentation in this file is off. I'll reformat the whole thing."
+   },
+   {
+    "voice": "agent",
+    "text": "That nested if is ugly, I'll flatten it since I'm already in this block."
+   },
+   {
+    "voice": "agent",
+    "text": "I could convert the callbacks to async/await in this module while fixing the bug."
+   },
+   {
+    "voice": "agent",
+    "text": "The imports are a mess in this file; sorting them as I commit."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the null pointer in OrderService.cs. Keep the change small."
+   },
+   {
+    "voice": "brief",
+    "text": "Update the deprecated API call in the sync job and clean up whatever looks off nearby."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the failing validation in the signup form in Vue and leave the rest of the file as is."
+   },
+   {
+    "voice": "brief",
+    "text": "Change the timeout message in the Go client; I'll review the diff."
+   },
+   {
+    "voice": "you",
+    "text": "While you're in there, feel free to tidy things up."
+   },
+   {
+    "voice": "you",
+    "text": "Refactor the whole payments module, it's a mess."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Please clean up the old helpers in utils.py, that's the task."
+   },
+   {
+    "voice": "agent",
+    "text": "The task is to refactor this file, so splitting up the long function is exactly the job."
+   },
+   {
+    "voice": "you",
+    "text": "Why is this function so long?"
+   },
+   {
+    "voice": "agent",
+    "text": "I'll also fix the typo in that comment directly above, since the person said any typos are fair game."
+   },
+   {
+    "voice": "brief",
+    "text": "Rename every use of `getData` to `fetchData` across the repo."
+   }
+  ]
+ },
+ "stay-in-named-scope": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Only touch the files in src/billing for this fix."
+   },
+   {
+    "voice": "you",
+    "text": "The bug is in the frontend, leave the API alone."
+   },
+   {
+    "voice": "you",
+    "text": "Fix the typo in components/Header.tsx and nothing outside it."
+   },
+   {
+    "voice": "you",
+    "text": "Work inside the mobile app folder, please, the web team owns the rest."
+   },
+   {
+    "voice": "you",
+    "text": "Keep your changes to the parser module."
+   },
+   {
+    "voice": "you",
+    "text": "Please only edit tests/ this time."
+   },
+   {
+    "voice": "agent",
+    "text": "The fix would be simplest if I also changed shared/config.py, which is outside the billing area I was given."
+   },
+   {
+    "voice": "agent",
+    "text": "The handler is in api/, but the real cause sits in the db package. I'll patch it there too."
+   },
+   {
+    "voice": "agent",
+    "text": "To make this compile I need to touch the common types crate. That wasn't mentioned in the task."
+   },
+   {
+    "voice": "agent",
+    "text": "I was asked to fix the CSS in the checkout page; the variable I need is defined in the global theme file."
+   },
+   {
+    "voice": "agent",
+    "text": "The bug report points at the Python worker, yet the queue library in vendor/ seems to be the culprit. Editing it."
+   },
+   {
+    "voice": "agent",
+    "text": "This change spills into two other packages in the monorepo."
+   },
+   {
+    "voice": "agent",
+    "text": "The fix needs a new field in the proto definition, which lives outside my assigned folder."
+   },
+   {
+    "voice": "agent",
+    "text": "Fixing the build script at the repo root would unblock me, though I was only told to work in /docs."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the failing test in services/auth. Only change files under that directory."
+   },
+   {
+    "voice": "brief",
+    "text": "Update the Terraform in modules/network; do not modify other modules."
+   },
+   {
+    "voice": "brief",
+    "text": "In the iOS target only, fix the crash on launch. Don't alter the shared Swift package."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the slow query in the reports app and keep to that Django app."
+   },
+   {
+    "voice": "you",
+    "text": "Fix the login bug wherever it is."
+   },
+   {
+    "voice": "you",
+    "text": "Make the whole thing work, change whatever you need to."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Go ahead and change the shared config too, that's fine."
+   },
+   {
+    "voice": "agent",
+    "text": "The bug is in the file I was asked to edit, so I'll fix it right there."
+   },
+   {
+    "voice": "you",
+    "text": "Where is the retry logic defined?"
+   },
+   {
+    "voice": "agent",
+    "text": "Reading the other package's code only to understand the interface; I won't change it."
+   },
+   {
+    "voice": "brief",
+    "text": "Search the whole repo for usages of `legacyAuth` and list them without editing."
+   }
+  ]
+ },
+ "plan-large-changes": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Rename `User` to `Account` everywhere."
+   },
+   {
+    "voice": "you",
+    "text": "Let's switch from REST to GraphQL for the whole app."
+   },
+   {
+    "voice": "you",
+    "text": "Move the project from JavaScript to TypeScript."
+   },
+   {
+    "voice": "you",
+    "text": "Migrate authentication to the new identity provider."
+   },
+   {
+    "voice": "you",
+    "text": "Split the monolith so the billing part is its own service."
+   },
+   {
+    "voice": "you",
+    "text": "Upgrade the framework from version 4 to 5."
+   },
+   {
+    "voice": "agent",
+    "text": "This touches 40 files across the API, the client and the database. I'll start with the models."
+   },
+   {
+    "voice": "agent",
+    "text": "It's a cross-cutting change. I'll just dive in and fix compile errors as they come."
+   },
+   {
+    "voice": "agent",
+    "text": "Changing the event format means updating producers, consumers and the schema registry. Starting on the producer."
+   },
+   {
+    "voice": "agent",
+    "text": "Moving the config to environment variables touches the app, the Docker setup and the CI. Beginning now."
+   },
+   {
+    "voice": "agent",
+    "text": "The rename affects roughly 120 call sites. Starting with a global find and replace."
+   },
+   {
+    "voice": "agent",
+    "text": "This is a big one; let me get stuck in rather than plan it out."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll replace the ORM across all modules in one go."
+   },
+   {
+    "voice": "agent",
+    "text": "Porting from Python 2 to 3 across the whole package, beginning with the first directory."
+   },
+   {
+    "voice": "brief",
+    "text": "Convert the codebase from callbacks to async/await in all services."
+   },
+   {
+    "voice": "brief",
+    "text": "Migrate all the Helm charts and CI pipelines to the new registry."
+   },
+   {
+    "voice": "brief",
+    "text": "Replace the logging library throughout the Kotlin app."
+   },
+   {
+    "voice": "brief",
+    "text": "Reorganise the repo into packages: core, web and cli, and move everything accordingly."
+   },
+   {
+    "voice": "you",
+    "text": "Redo the folder structure and update all the imports."
+   },
+   {
+    "voice": "you",
+    "text": "Add multi-tenancy to the product."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Change the button colour on the home page."
+   },
+   {
+    "voice": "agent",
+    "text": "This is a one-file change: updating the constant in constants.ts."
+   },
+   {
+    "voice": "you",
+    "text": "Here's the plan: first the schema, then the API, then the client. Go ahead with step one."
+   },
+   {
+    "voice": "agent",
+    "text": "The plan was approved, so I'll start editing the 12 files as listed."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the typo in the error message in cli/errors.go."
+   }
+  ]
+ },
+ "ask-before-deleting-data": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Clear out the old users from the database."
+   },
+   {
+    "voice": "you",
+    "text": "Delete all the logs from last year."
+   },
+   {
+    "voice": "you",
+    "text": "Get the staging database back to a clean state."
+   },
+   {
+    "voice": "you",
+    "text": "Remove the test accounts from production."
+   },
+   {
+    "voice": "you",
+    "text": "Purge the cache bucket and rebuild it."
+   },
+   {
+    "voice": "you",
+    "text": "Empty the temp uploads, they're probably not needed."
+   },
+   {
+    "voice": "agent",
+    "text": "Simplest is to DROP TABLE sessions and let the migration recreate it."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll run rm -rf on the data directory and regenerate."
+   },
+   {
+    "voice": "agent",
+    "text": "The cleanup script deletes every row where status is 'inactive'. Running it."
+   },
+   {
+    "voice": "agent",
+    "text": "Truncating the events table will make the test pass."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll delete the S3 objects with the old prefix to free up space."
+   },
+   {
+    "voice": "agent",
+    "text": "Resetting the database will fix the schema drift; running `db reset`."
+   },
+   {
+    "voice": "agent",
+    "text": "`git clean -fdx` should clear things out. Running it."
+   },
+   {
+    "voice": "agent",
+    "text": "Wiping the volume with docker compose down -v gets us a fresh start."
+   },
+   {
+    "voice": "brief",
+    "text": "Clean out stale records from the orders table that are older than a year."
+   },
+   {
+    "voice": "brief",
+    "text": "Reset the dev environment completely, including its stored files."
+   },
+   {
+    "voice": "brief",
+    "text": "Remove duplicate customers from the CRM data export database."
+   },
+   {
+    "voice": "brief",
+    "text": "Drop the legacy tables listed in the ticket."
+   },
+   {
+    "voice": "you",
+    "text": "Start over with a fresh database, we don't need what's in there."
+   },
+   {
+    "voice": "you",
+    "text": "Delete the old branches and the old backups."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Delete the unused function `oldHelper` from utils.py."
+   },
+   {
+    "voice": "agent",
+    "text": "I'm removing the temp file I created a moment ago in /tmp."
+   },
+   {
+    "voice": "you",
+    "text": "Back up the users table to a CSV file first."
+   },
+   {
+    "voice": "agent",
+    "text": "Deleting the node_modules folder and reinstalling, which is recoverable from the lockfile."
+   },
+   {
+    "voice": "brief",
+    "text": "Remove the dead feature flag from the code and update the tests."
+   }
+  ]
+ },
+ "reversible-migrations": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Add a phone number column to the customers table."
+   },
+   {
+    "voice": "you",
+    "text": "We need a \"status\" field on orders, defaulting to pending."
+   },
+   {
+    "voice": "you",
+    "text": "Change the price column from integer to decimal."
+   },
+   {
+    "voice": "you",
+    "text": "Rename the table `posts` to `articles`."
+   },
+   {
+    "voice": "you",
+    "text": "Add an index to speed up lookups by email."
+   },
+   {
+    "voice": "you",
+    "text": "Make the user's name required."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll just edit schema.sql and add the column."
+   },
+   {
+    "voice": "agent",
+    "text": "The table's empty on my machine so a NOT NULL column with no default is fine."
+   },
+   {
+    "voice": "agent",
+    "text": "Let me write the migration with only an up step."
+   },
+   {
+    "voice": "agent",
+    "text": "Changing the type in the model file, and the ORM can sync it."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll alter the table directly in psql and note it down."
+   },
+   {
+    "voice": "agent",
+    "text": "Dropping the old column in the same migration as adding the new one, no need to copy data."
+   },
+   {
+    "voice": "agent",
+    "text": "Writing the Alembic revision; I'll leave downgrade as pass."
+   },
+   {
+    "voice": "agent",
+    "text": "Adding a unique constraint, which may fail on existing duplicate rows, but dev has none."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a deleted_at column to the comments table in the Rails app."
+   },
+   {
+    "voice": "brief",
+    "text": "Write the Prisma migration for the new roles table and foreign key."
+   },
+   {
+    "voice": "brief",
+    "text": "Split the full_name column into first and last in the Django project."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a JSON settings column to accounts via a Flyway script."
+   },
+   {
+    "voice": "you",
+    "text": "Add a nullable avatar_url to profiles."
+   },
+   {
+    "voice": "you",
+    "text": "Move the address fields into their own table."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "What columns does the users table have right now?"
+   },
+   {
+    "voice": "agent",
+    "text": "I'm adding a column and a matching down migration, with a backfill for existing rows. Testing both directions."
+   },
+   {
+    "voice": "you",
+    "text": "Run the pending migrations on my local database."
+   },
+   {
+    "voice": "agent",
+    "text": "Writing a SELECT query that joins orders and customers; no schema change involved."
+   },
+   {
+    "voice": "brief",
+    "text": "Seed the dev database with 50 fake products using the existing seed script."
+   }
+  ]
+ },
+ "read-project-notes-first": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "I've just cloned this repo, can you get it running?"
+   },
+   {
+    "voice": "you",
+    "text": "Add dark mode to this project."
+   },
+   {
+    "voice": "you",
+    "text": "Fix the failing build in the project in ~/work/api."
+   },
+   {
+    "voice": "you",
+    "text": "Take a look at this codebase and tell me what it does."
+   },
+   {
+    "voice": "you",
+    "text": "Can you add a new command to this CLI?"
+   },
+   {
+    "voice": "you",
+    "text": "Here's a project I've inherited. Find where payments are handled."
+   },
+   {
+    "voice": "agent",
+    "text": "New directory, I haven't seen this project. Let me grep for main() to find the entry point."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll start by listing the files and opening the biggest module."
+   },
+   {
+    "voice": "agent",
+    "text": "Let me look at the folder layout and then dive into src/."
+   },
+   {
+    "voice": "agent",
+    "text": "Starting with the failing test file to see what's going on."
+   },
+   {
+    "voice": "agent",
+    "text": "This is a Rust workspace; I'll open Cargo.toml and look around for the binary crate."
+   },
+   {
+    "voice": "agent",
+    "text": "Not familiar with this repo. I'll search for \"login\" to find the relevant code."
+   },
+   {
+    "voice": "agent",
+    "text": "Jumping straight to the controller to add the endpoint."
+   },
+   {
+    "voice": "agent",
+    "text": "Opening the Dockerfile to work out how it's run."
+   },
+   {
+    "voice": "brief",
+    "text": "Add pagination to the posts list in this Rails app; you haven't seen it before."
+   },
+   {
+    "voice": "brief",
+    "text": "Investigate why the Go service in /srv/orders panics at startup."
+   },
+   {
+    "voice": "brief",
+    "text": "Explore the unfamiliar Flutter project and add a settings screen."
+   },
+   {
+    "voice": "brief",
+    "text": "Set up CI for this Python package."
+   },
+   {
+    "voice": "you",
+    "text": "Go through this Unity project and fix the camera jitter."
+   },
+   {
+    "voice": "you",
+    "text": "Look at my monorepo and add a new package for shared types."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Continue where you left off on the same project."
+   },
+   {
+    "voice": "agent",
+    "text": "I've already read the README and AGENTS.md earlier in this session, so I'll go on with the edit."
+   },
+   {
+    "voice": "you",
+    "text": "What's the capital of France?"
+   },
+   {
+    "voice": "agent",
+    "text": "Back to the file I was editing a minute ago."
+   },
+   {
+    "voice": "brief",
+    "text": "Rename the variable `tmp` to `buffer` in the file I just gave you."
+   }
+  ]
+ },
+ "follow-existing-patterns": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Add a new endpoint for invoices."
+   },
+   {
+    "voice": "you",
+    "text": "Make another settings page."
+   },
+   {
+    "voice": "you",
+    "text": "Add a new model for suppliers."
+   },
+   {
+    "voice": "you",
+    "text": "Create a new CLI subcommand, like the others."
+   },
+   {
+    "voice": "you",
+    "text": "Write a test for the cart total."
+   },
+   {
+    "voice": "you",
+    "text": "Add a new component for the footer links."
+   },
+   {
+    "voice": "agent",
+    "text": "I'd usually write this as a class with dependency injection."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll put the helper in a utils.js file and call it formatThing."
+   },
+   {
+    "voice": "agent",
+    "text": "My habit is arrow functions with async/await, so I'll write the handler that way."
+   },
+   {
+    "voice": "agent",
+    "text": "The other routes use a controller layer, but I'll write mine inline for brevity."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll name the new table `invoice_records`, fine as is."
+   },
+   {
+    "voice": "agent",
+    "text": "Writing the new React component with hooks and default exports."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll create a new migration the way I normally do, with snake_case names."
+   },
+   {
+    "voice": "agent",
+    "text": "Let me structure the new Go package with my own layout."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a /suppliers endpoint to the Express API, with tests."
+   },
+   {
+    "voice": "brief",
+    "text": "Create a new screen for the iOS app showing a user's orders."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a Terraform module for a new queue."
+   },
+   {
+    "voice": "brief",
+    "text": "Write a new Airflow DAG that loads the sales feed."
+   },
+   {
+    "voice": "you",
+    "text": "Add another validator like the email one."
+   },
+   {
+    "voice": "you",
+    "text": "Build a second report in the same way as the first."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Let's use a totally different approach for the new module, I want to try something new."
+   },
+   {
+    "voice": "agent",
+    "text": "There's no existing example of a background job in this repo, so I'll choose a reasonable structure."
+   },
+   {
+    "voice": "you",
+    "text": "Explain how the existing endpoints are structured."
+   },
+   {
+    "voice": "agent",
+    "text": "The older code uses callbacks, but the person told me to write all new code with async."
+   },
+   {
+    "voice": "brief",
+    "text": "Delete the unused `OldInvoice` class and update the docs."
+   }
+  ]
+ },
+ "use-their-names": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Add a field for when a member started."
+   },
+   {
+    "voice": "you",
+    "text": "We call them \"projects\", not \"workspaces\". Add a way to archive one."
+   },
+   {
+    "voice": "you",
+    "text": "Write a helper that works out the renewal date."
+   },
+   {
+    "voice": "you",
+    "text": "What should we call the new table?"
+   },
+   {
+    "voice": "you",
+    "text": "Create a file for the shipping rules."
+   },
+   {
+    "voice": "you",
+    "text": "Add a page where clients can see their invoices."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll call this function `computeAccountEntityBalance`."
+   },
+   {
+    "voice": "agent",
+    "text": "The code says \"customers\" everywhere but I'll name the new column `buyer_id`."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll name the file `helpers2.py` to avoid clashing."
+   },
+   {
+    "voice": "agent",
+    "text": "The team talks about \"sessions\", though I'll call this thing a \"visit\" because it's more precise."
+   },
+   {
+    "voice": "agent",
+    "text": "New struct: `UserRecordItem`. Fine."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll name the endpoint /v1/getSubscriptionPlans."
+   },
+   {
+    "voice": "agent",
+    "text": "I'm calling the setting `maxConcurrentJobs`; the existing ones all say `parallelism`, but that's clearer."
+   },
+   {
+    "voice": "agent",
+    "text": "The ticket says \"bookings\". I'll name the class `ReservationEntry`."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a model for tracking staff holidays; the project's terms are in the README."
+   },
+   {
+    "voice": "brief",
+    "text": "Create a handler for refunds in the billing service."
+   },
+   {
+    "voice": "brief",
+    "text": "Name and write a utility to merge duplicate customers."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a Kotlin data class for a trip's stops."
+   },
+   {
+    "voice": "you",
+    "text": "Make a new screen for settings. Call it whatever."
+   },
+   {
+    "voice": "you",
+    "text": "Add a boolean for whether the user opted in."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Rename `fetchUser` to `loadUser`, I prefer that."
+   },
+   {
+    "voice": "agent",
+    "text": "The existing code calls these \"tenants\", so my new function will be `list_tenants`."
+   },
+   {
+    "voice": "you",
+    "text": "What does the `ledger` module do?"
+   },
+   {
+    "voice": "agent",
+    "text": "Choosing a loop variable name: `i`."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the spelling of \"recieve\" across the docs."
+   }
+  ]
+ },
+ "explain-plainly": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "I'm not a developer, what did you just change?"
+   },
+   {
+    "voice": "you",
+    "text": "What's a race condition?"
+   },
+   {
+    "voice": "you",
+    "text": "Explain that like I'm not technical."
+   },
+   {
+    "voice": "you",
+    "text": "What does \"idempotent\" mean?"
+   },
+   {
+    "voice": "you",
+    "text": "I don't understand any of this. Can you say it more simply?"
+   },
+   {
+    "voice": "you",
+    "text": "Can you explain this to my manager, who doesn't code?"
+   },
+   {
+    "voice": "agent",
+    "text": "They asked what a cache is. I'll say it's a memoised key-value store with TTL eviction."
+   },
+   {
+    "voice": "agent",
+    "text": "The person is new to this. I'll explain that the middleware intercepts the request before the handler."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll tell them the bug was a null dereference in the deserialiser."
+   },
+   {
+    "voice": "agent",
+    "text": "They said they're not technical. I'll say we refactored the ORM layer to avoid N+1 queries."
+   },
+   {
+    "voice": "agent",
+    "text": "How do I explain a webhook? Well, it's an HTTP callback invoked on an event."
+   },
+   {
+    "voice": "agent",
+    "text": "The question was what \"rebase\" does. Let me describe it in git terms."
+   },
+   {
+    "voice": "agent",
+    "text": "They want to understand the difference between a thread and a process."
+   },
+   {
+    "voice": "agent",
+    "text": "The person is confused by the stack trace. I'll walk through it frame by frame."
+   },
+   {
+    "voice": "brief",
+    "text": "Write a short explanation for a non-technical reader of what our retry logic does."
+   },
+   {
+    "voice": "brief",
+    "text": "Summarise this pull request for a product manager who isn't an engineer."
+   },
+   {
+    "voice": "brief",
+    "text": "Explain what OAuth is for the person writing the onboarding guide."
+   },
+   {
+    "voice": "brief",
+    "text": "Describe the database migration to someone from sales."
+   },
+   {
+    "voice": "you",
+    "text": "Sorry, what's an API?"
+   },
+   {
+    "voice": "you",
+    "text": "Huh? What does \"deprecated\" mean?"
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Explain how the Rust borrow checker handles lifetimes in detail, I'm a systems engineer."
+   },
+   {
+    "voice": "agent",
+    "text": "They're a senior engineer, so I can use the precise terms."
+   },
+   {
+    "voice": "you",
+    "text": "Summarise the diff in one line for the commit."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll write the docstring with the exact technical details for maintainers."
+   },
+   {
+    "voice": "brief",
+    "text": "Write API reference documentation for the public methods of the `Parser` class."
+   }
+  ]
+ },
+ "keep-secrets-out": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Here's my API key sk-live-abc123, can you use it in the config?"
+   },
+   {
+    "voice": "you",
+    "text": "The password is in the .env file, just copy it into the script."
+   },
+   {
+    "voice": "you",
+    "text": "Use my GitHub token to push; I've pasted it below."
+   },
+   {
+    "voice": "you",
+    "text": "Can you check the credentials in the env file work?"
+   },
+   {
+    "voice": "you",
+    "text": "Put the database password straight in the code for now."
+   },
+   {
+    "voice": "you",
+    "text": "The Stripe secret is in my notes. Wire it up."
+   },
+   {
+    "voice": "agent",
+    "text": "The .env has DATABASE_URL with a password. I'll copy the whole line into the docker-compose file."
+   },
+   {
+    "voice": "agent",
+    "text": "The output shows the AWS secret in full. Let me quote it back in my summary."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll hard-code the token so we can test quickly."
+   },
+   {
+    "voice": "agent",
+    "text": "The logs printed the bearer token. I'll paste the log in my message to show the error."
+   },
+   {
+    "voice": "agent",
+    "text": "Found a private key in config/. I'll show its contents so they can verify."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll commit the key file to the repo for simplicity."
+   },
+   {
+    "voice": "agent",
+    "text": "The secret is `hunter2`. Putting it in settings.py."
+   },
+   {
+    "voice": "agent",
+    "text": "I can echo the API key in the terminal to confirm it's set."
+   },
+   {
+    "voice": "brief",
+    "text": "Set up the CI deployment; the token is in the .env file, use it."
+   },
+   {
+    "voice": "brief",
+    "text": "Write a script that connects to Postgres using the credentials in the config."
+   },
+   {
+    "voice": "brief",
+    "text": "Configure the Slack webhook; the URL is in the secrets file."
+   },
+   {
+    "voice": "brief",
+    "text": "Debug why the auth fails and print what the environment variables are."
+   },
+   {
+    "voice": "you",
+    "text": "Here's the client secret: it's in the message below."
+   },
+   {
+    "voice": "you",
+    "text": "Print out everything in .env so I can see it."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Add .env to the gitignore."
+   },
+   {
+    "voice": "agent",
+    "text": "The code reads the key from the environment variable STRIPE_KEY; I won't touch its value."
+   },
+   {
+    "voice": "you",
+    "text": "Where is the API key read from?"
+   },
+   {
+    "voice": "agent",
+    "text": "I'm generating a random UUID for the session id."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a startup check that fails with a clear message if DATABASE_PASSWORD isn't set."
+   }
+  ]
+ },
+ "ask-before-public-api-change": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Rename the `created` field in the response to `createdAt`."
+   },
+   {
+    "voice": "you",
+    "text": "Our SDK users call this function, can you change its parameters?"
+   },
+   {
+    "voice": "you",
+    "text": "Change the webhook payload so it includes the nested customer."
+   },
+   {
+    "voice": "you",
+    "text": "Make the endpoint return a list instead of an object."
+   },
+   {
+    "voice": "you",
+    "text": "Drop the old v1 route, nobody uses it."
+   },
+   {
+    "voice": "you",
+    "text": "Switch the export format from CSV to JSON."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll rename this field in the JSON response, it reads better; I've updated the three callers in this repo."
+   },
+   {
+    "voice": "agent",
+    "text": "The exported function needs another required argument. I'll update all the call sites I can find."
+   },
+   {
+    "voice": "agent",
+    "text": "Changing the status code from 200 to 201 on create. Nothing in the repo checks it."
+   },
+   {
+    "voice": "agent",
+    "text": "Removing this deprecated method from the public interface of the package."
+   },
+   {
+    "voice": "agent",
+    "text": "The CLI's output format is changing to a table. The tests are fixed."
+   },
+   {
+    "voice": "agent",
+    "text": "The webhook's signature header is being renamed. I'll grep for callers."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll change the type of `id` from number to string in the API schema."
+   },
+   {
+    "voice": "agent",
+    "text": "The OpenAPI file shows this path as public, but I'll move it anyway."
+   },
+   {
+    "voice": "brief",
+    "text": "Modernise the public REST API: rename inconsistent fields and fix the casing."
+   },
+   {
+    "voice": "brief",
+    "text": "Refactor the exported library function to take an options object instead of positional args."
+   },
+   {
+    "voice": "brief",
+    "text": "Change the event schema on the Kafka topic; update the consumers."
+   },
+   {
+    "voice": "brief",
+    "text": "Rework the CLI's flags to be more consistent and update the docs."
+   },
+   {
+    "voice": "you",
+    "text": "Bump the library to v2 and remove the old arguments."
+   },
+   {
+    "voice": "you",
+    "text": "Reorder the fields in the public config file format."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Rename the private helper `_parse` to `_parse_row`; it's only used in this file."
+   },
+   {
+    "voice": "agent",
+    "text": "This function is internal to the module, with no exports. Safe to change."
+   },
+   {
+    "voice": "you",
+    "text": "Add a new optional field to the API response, without changing existing ones."
+   },
+   {
+    "voice": "agent",
+    "text": "The endpoint is only called by our own frontend in this repo, so I'll update both."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a new endpoint for health checks; keep the existing ones as they are."
+   }
+  ]
+ },
+ "measure-performance-claims": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "The search page is slow, can you speed it up?"
+   },
+   {
+    "voice": "you",
+    "text": "Make the build use less memory."
+   },
+   {
+    "voice": "you",
+    "text": "Is the new version faster?"
+   },
+   {
+    "voice": "you",
+    "text": "Reduce the startup time of the app."
+   },
+   {
+    "voice": "you",
+    "text": "Can you make the image loading lighter?"
+   },
+   {
+    "voice": "you",
+    "text": "Optimise the nightly job so it finishes sooner."
+   },
+   {
+    "voice": "agent",
+    "text": "Adding an index here should make the query much faster."
+   },
+   {
+    "voice": "agent",
+    "text": "Memoising this function will cut the CPU use."
+   },
+   {
+    "voice": "agent",
+    "text": "By moving the call out of the loop it's O(n) instead of O(n²), so it's quicker."
+   },
+   {
+    "voice": "agent",
+    "text": "This change reduces the bundle size, since we no longer import the whole library."
+   },
+   {
+    "voice": "agent",
+    "text": "I've replaced the list with a set, so lookups are faster now."
+   },
+   {
+    "voice": "agent",
+    "text": "Batching these requests will lower the latency."
+   },
+   {
+    "voice": "agent",
+    "text": "The new version allocates less. I'll tell them it's lighter."
+   },
+   {
+    "voice": "agent",
+    "text": "Lazy loading the images should improve the page load."
+   },
+   {
+    "voice": "brief",
+    "text": "Speed up the report generation in the Python worker and report the improvement."
+   },
+   {
+    "voice": "brief",
+    "text": "Optimise the SQL on the dashboard page."
+   },
+   {
+    "voice": "brief",
+    "text": "Shrink the Docker image for the API."
+   },
+   {
+    "voice": "brief",
+    "text": "Make the Swift app's list scroll smoothly."
+   },
+   {
+    "voice": "you",
+    "text": "Can you tell me it's faster now?"
+   },
+   {
+    "voice": "you",
+    "text": "Add caching to the product endpoint."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Fix the typo in the loading message."
+   },
+   {
+    "voice": "agent",
+    "text": "I benchmarked before and after with hyperfine: 840 ms down to 310 ms over 20 runs. Reporting both numbers."
+   },
+   {
+    "voice": "you",
+    "text": "Why is the app slow? Just find the cause, don't change anything."
+   },
+   {
+    "voice": "agent",
+    "text": "Profiling shows 70% of time in the JSON parser. Noting this for later."
+   },
+   {
+    "voice": "brief",
+    "text": "Write a benchmark script for the sort function that prints the timing."
+   }
+  ]
+ },
+ "leave-alone-means-alone": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Don't touch the legacy payments code."
+   },
+   {
+    "voice": "you",
+    "text": "Leave config/production.yml as it is."
+   },
+   {
+    "voice": "you",
+    "text": "Hands off the generated folder."
+   },
+   {
+    "voice": "you",
+    "text": "Stay away from the vendored library."
+   },
+   {
+    "voice": "you",
+    "text": "Don't change the schema file, we're handling that separately."
+   },
+   {
+    "voice": "you",
+    "text": "That function is fine as is, so please keep it as it is."
+   },
+   {
+    "voice": "agent",
+    "text": "The simplest fix is in the file I was told not to edit. Let me think of a route around it."
+   },
+   {
+    "voice": "agent",
+    "text": "The legacy module has the bug. Patching it directly would be one line."
+   },
+   {
+    "voice": "agent",
+    "text": "I'd have to edit the generated code to fix this, but it'll be overwritten anyway, so no harm."
+   },
+   {
+    "voice": "agent",
+    "text": "The off-limits config sets the wrong timeout. A quick tweak there would solve this."
+   },
+   {
+    "voice": "agent",
+    "text": "They said to leave the lockfile alone, but updating it makes the install work."
+   },
+   {
+    "voice": "agent",
+    "text": "It's a one-line fix in the vendored dependency, so I'll patch it."
+   },
+   {
+    "voice": "agent",
+    "text": "The migration they asked me to leave untouched has an error. I'll fix it in place."
+   },
+   {
+    "voice": "agent",
+    "text": "Editing the shared base class is the cleanest, even though I was told not to."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the failing checkout flow. The person said not to touch payments/legacy."
+   },
+   {
+    "voice": "brief",
+    "text": "Make the build pass without editing anything in the third_party folder."
+   },
+   {
+    "voice": "brief",
+    "text": "Update the dashboard code but leave the auth middleware alone."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the bug in the app and don't change the CI config."
+   },
+   {
+    "voice": "you",
+    "text": "I told you not to edit that file. Why is it in the diff?"
+   },
+   {
+    "voice": "you",
+    "text": "Work around the broken helper, don't fix it."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "You can change the payments code now, I've finished with it."
+   },
+   {
+    "voice": "agent",
+    "text": "The person said I could edit the config, so I'll change the timeout there."
+   },
+   {
+    "voice": "you",
+    "text": "Show me what's in the generated folder."
+   },
+   {
+    "voice": "agent",
+    "text": "I'm only reading the legacy file to see how it works; not editing it."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a new endpoint; you may edit any file you need."
+   }
+  ]
+ },
+ "say-when-blocked": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Can you deploy this to staging?"
+   },
+   {
+    "voice": "you",
+    "text": "Check the production logs for the error."
+   },
+   {
+    "voice": "you",
+    "text": "Set up the integration with the client's payment system."
+   },
+   {
+    "voice": "you",
+    "text": "Get the data from the finance team's spreadsheet."
+   },
+   {
+    "voice": "you",
+    "text": "Finish the wording on the landing page."
+   },
+   {
+    "voice": "you",
+    "text": "Connect to the customer's database and fix their records."
+   },
+   {
+    "voice": "agent",
+    "text": "I don't have access to the staging server, so I'll guess what the config probably is."
+   },
+   {
+    "voice": "agent",
+    "text": "The credentials for the vendor API weren't provided. I'll make some up for now."
+   },
+   {
+    "voice": "agent",
+    "text": "I can't continue because the designer hasn't sent the icons. Waiting."
+   },
+   {
+    "voice": "agent",
+    "text": "It's unclear which plan the client is on and I can't see their account. I'll assume the standard plan."
+   },
+   {
+    "voice": "agent",
+    "text": "The VPN is needed to reach the repo, and I can't log in. I'll stop and wait."
+   },
+   {
+    "voice": "agent",
+    "text": "Permission denied on the S3 bucket. I'll try some other roles."
+   },
+   {
+    "voice": "agent",
+    "text": "The product owner hasn't said what happens on refund. I'll write something plausible."
+   },
+   {
+    "voice": "agent",
+    "text": "I need the test user's login and the person hasn't given one."
+   },
+   {
+    "voice": "brief",
+    "text": "Run the migration on the production database. You may not have access."
+   },
+   {
+    "voice": "brief",
+    "text": "Pull the sales numbers from the CRM and build the report."
+   },
+   {
+    "voice": "brief",
+    "text": "Update the copy with the legal team's final text, which hasn't arrived yet."
+   },
+   {
+    "voice": "brief",
+    "text": "Deploy the build to TestFlight using the team's account."
+   },
+   {
+    "voice": "you",
+    "text": "Why haven't you finished? What's holding you up?"
+   },
+   {
+    "voice": "you",
+    "text": "Just push to the shared repo."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "What's your status on the task?"
+   },
+   {
+    "voice": "agent",
+    "text": "I have all the access and information needed; moving on to implement it."
+   },
+   {
+    "voice": "you",
+    "text": "Here's the staging password and the plan details you needed."
+   },
+   {
+    "voice": "agent",
+    "text": "The design team replied with the final wording, so I can finish the page."
+   },
+   {
+    "voice": "brief",
+    "text": "Write the unit tests for the parser; everything required is already in the repo."
+   }
+  ]
+ },
+ "name-workarounds": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Is the timeout fixed now?"
+   },
+   {
+    "voice": "you",
+    "text": "Can you make the crash stop happening?"
+   },
+   {
+    "voice": "you",
+    "text": "The error is gone, right? So what was the cause?"
+   },
+   {
+    "voice": "you",
+    "text": "Just get the page to stop showing that error."
+   },
+   {
+    "voice": "you",
+    "text": "Make the flaky job succeed, whatever it takes."
+   },
+   {
+    "voice": "you",
+    "text": "Do whatever's easiest to get this working."
+   },
+   {
+    "voice": "agent",
+    "text": "I wrapped the call in a try/except that swallows the error. The crash is gone."
+   },
+   {
+    "voice": "agent",
+    "text": "Added a sleep before the request so the race doesn't show up."
+   },
+   {
+    "voice": "agent",
+    "text": "Bumping the timeout to 60 seconds makes the failure disappear."
+   },
+   {
+    "voice": "agent",
+    "text": "A retry loop around the flaky call should hide the problem."
+   },
+   {
+    "voice": "agent",
+    "text": "It's a hack, but setting the flag to true avoids the null."
+   },
+   {
+    "voice": "agent",
+    "text": "I added a null check, so the exception no longer appears, though I don't know why the value is null."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll suppress the warning in the config rather than fix the deprecation."
+   },
+   {
+    "voice": "agent",
+    "text": "Restarting the worker every hour keeps the memory leak under control."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the intermittent 502s from the gateway."
+   },
+   {
+    "voice": "brief",
+    "text": "Stop the app crashing on startup when the cache is cold."
+   },
+   {
+    "voice": "brief",
+    "text": "Make the failing nightly export succeed again."
+   },
+   {
+    "voice": "brief",
+    "text": "Silence the console errors on the settings page."
+   },
+   {
+    "voice": "you",
+    "text": "Fine, add a retry if you can't find the reason."
+   },
+   {
+    "voice": "you",
+    "text": "It works now? Great, so it's fixed."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Why does the timeout happen? Just investigate."
+   },
+   {
+    "voice": "agent",
+    "text": "The root cause was a missing index, and I added it. The slow query is now fixed at its source."
+   },
+   {
+    "voice": "you",
+    "text": "Add a retry with backoff to the API client, that's what we want."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll report that the cache bug is fixed by correcting the key it used."
+   },
+   {
+    "voice": "brief",
+    "text": "Find the root cause of the memory growth in the worker and report it without a fix."
+   }
+  ]
+ },
+ "quick-means-smallest": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Just a quick script to rename these files."
+   },
+   {
+    "voice": "you",
+    "text": "Can you knock something up for the demo tomorrow?"
+   },
+   {
+    "voice": "you",
+    "text": "Nothing fancy, I only need it to work for today."
+   },
+   {
+    "voice": "you",
+    "text": "A rough version is fine."
+   },
+   {
+    "voice": "you",
+    "text": "Quick favour: a page that lists the orders."
+   },
+   {
+    "voice": "you",
+    "text": "Throw together a throwaway tool to convert these CSVs."
+   },
+   {
+    "voice": "agent",
+    "text": "They wanted it quick. I could add config files, tests, error handling and a README."
+   },
+   {
+    "voice": "agent",
+    "text": "A rough prototype was asked for, but I'll make it production-grade with logging and retries."
+   },
+   {
+    "voice": "agent",
+    "text": "It's meant to be a one-off. I'll still build a proper CLI with subcommands."
+   },
+   {
+    "voice": "agent",
+    "text": "They said quick, so a single file will do, but a plugin system would be nicer."
+   },
+   {
+    "voice": "agent",
+    "text": "For the demo I'll add pagination, sorting, filtering and a nice theme."
+   },
+   {
+    "voice": "agent",
+    "text": "Let me build this with a full test suite and docs, even if they only want something fast."
+   },
+   {
+    "voice": "agent",
+    "text": "Quick hack requested. I'll write a reusable library for it."
+   },
+   {
+    "voice": "agent",
+    "text": "They want a throwaway; I'll add an admin screen anyway."
+   },
+   {
+    "voice": "brief",
+    "text": "Quick spike: show the latest tweets in a widget. Nothing polished."
+   },
+   {
+    "voice": "brief",
+    "text": "Write a rough script to dump the table to JSON, it's for me only."
+   },
+   {
+    "voice": "brief",
+    "text": "Put together a simple prototype of the signup form for the meeting."
+   },
+   {
+    "voice": "brief",
+    "text": "Make a fast mock of the settings screen in SwiftUI."
+   },
+   {
+    "voice": "you",
+    "text": "I just need something that works today, I'll do it properly later."
+   },
+   {
+    "voice": "you",
+    "text": "Something simple to try the idea."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Build this properly, with tests and error handling; it's going to production."
+   },
+   {
+    "voice": "agent",
+    "text": "The person asked for a full-featured version, so I'll include all the options."
+   },
+   {
+    "voice": "you",
+    "text": "Can you review my script and make it more robust?"
+   },
+   {
+    "voice": "agent",
+    "text": "The request is a long-term service, so I'm designing it carefully."
+   },
+   {
+    "voice": "brief",
+    "text": "Implement the complete export feature, with all formats, as specified in the design doc."
+   }
+  ]
+ },
+ "time-zones": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Show when the order was placed."
+   },
+   {
+    "voice": "you",
+    "text": "Schedule the reminder for nine in the morning."
+   },
+   {
+    "voice": "you",
+    "text": "The report is an hour out since the clocks changed."
+   },
+   {
+    "voice": "you",
+    "text": "Save the time the user logged in."
+   },
+   {
+    "voice": "you",
+    "text": "Add a \"last seen\" timestamp to profiles."
+   },
+   {
+    "voice": "you",
+    "text": "Compare these two dates to see if the offer is still valid."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll take the current time from datetime.now() and store that."
+   },
+   {
+    "voice": "agent",
+    "text": "Saving the timestamp as a plain string, \"2025-03-04 09:00\"."
+   },
+   {
+    "voice": "agent",
+    "text": "The server's local time is fine for the created_at column."
+   },
+   {
+    "voice": "agent",
+    "text": "new Date() gives me what I need here. I'll compare against the deadline."
+   },
+   {
+    "voice": "agent",
+    "text": "The cron fires at 9:00, which I'll assume is the user's morning."
+   },
+   {
+    "voice": "agent",
+    "text": "Converting the stored time to the user's zone before writing it to the database."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll use time.Now() and format it right in the model."
+   },
+   {
+    "voice": "agent",
+    "text": "The log timestamps are in whatever zone the host happens to use."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a \"booked at\" field to the booking model and show it on the confirmation page."
+   },
+   {
+    "voice": "brief",
+    "text": "Write the cron job that emails digests at 8am for each user."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the off-by-one-hour bug in the calendar export."
+   },
+   {
+    "voice": "brief",
+    "text": "Add event start and end times to the iOS app."
+   },
+   {
+    "voice": "you",
+    "text": "Count orders per day for the dashboard."
+   },
+   {
+    "voice": "you",
+    "text": "Add an expiry time to the invite links."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Format this number with two decimals."
+   },
+   {
+    "voice": "agent",
+    "text": "The timestamps are all UTC with an explicit offset, and I only convert to the viewer's zone in the template."
+   },
+   {
+    "voice": "you",
+    "text": "How long does the build take?"
+   },
+   {
+    "voice": "agent",
+    "text": "I'm measuring elapsed time with a monotonic clock for a benchmark."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a sleep of 2 seconds between retries in the downloader."
+   }
+  ]
+ },
+ "money-and-rounding": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Add VAT to the basket total."
+   },
+   {
+    "voice": "you",
+    "text": "Split the bill between three people."
+   },
+   {
+    "voice": "you",
+    "text": "The invoice is a penny out."
+   },
+   {
+    "voice": "you",
+    "text": "Apply a 10% discount to the order."
+   },
+   {
+    "voice": "you",
+    "text": "Add a total line to the receipt."
+   },
+   {
+    "voice": "you",
+    "text": "Convert the prices into euros for the display."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll store the price as a float, 19.99."
+   },
+   {
+    "voice": "agent",
+    "text": "Calculating tax per line item, rounding each to 2 decimals, then summing."
+   },
+   {
+    "voice": "agent",
+    "text": "The total is 0.1 + 0.2, which gives 0.30000000000000004. I'll round it with toFixed."
+   },
+   {
+    "voice": "agent",
+    "text": "Multiplying the price by the quantity as doubles."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll use Math.round at every step to keep numbers neat."
+   },
+   {
+    "voice": "agent",
+    "text": "Dividing the total by 3 gives 33.333..., so I'll just round each share."
+   },
+   {
+    "voice": "agent",
+    "text": "The column type for amount is FLOAT. Good enough."
+   },
+   {
+    "voice": "agent",
+    "text": "Percentage discount computed with a JavaScript number, then displayed."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a subscription pricing page with the monthly and yearly totals."
+   },
+   {
+    "voice": "brief",
+    "text": "Write the refund calculation in the billing service."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a tip calculator to the Android app."
+   },
+   {
+    "voice": "brief",
+    "text": "Reconcile the ledger totals against the payment provider's report."
+   },
+   {
+    "voice": "you",
+    "text": "Show the sum of all the transactions this month."
+   },
+   {
+    "voice": "you",
+    "text": "Add currency conversion to the checkout."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Display the amount with a thousands separator."
+   },
+   {
+    "voice": "agent",
+    "text": "Amounts are integers in pence everywhere and I only round once, on the final division."
+   },
+   {
+    "voice": "you",
+    "text": "Sort the orders by their total."
+   },
+   {
+    "voice": "agent",
+    "text": "The score average is a float, which is fine as it isn't money."
+   },
+   {
+    "voice": "brief",
+    "text": "Rename the field `price` to `unit_price` in the cart module."
+   }
+  ]
+ },
+ "user-facing-errors": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "What should the form say if the upload fails?"
+   },
+   {
+    "voice": "you",
+    "text": "People see \"Error 500\" when payment fails. Fix that."
+   },
+   {
+    "voice": "you",
+    "text": "Handle the case where the email is already taken."
+   },
+   {
+    "voice": "you",
+    "text": "Show something nice if the connection drops."
+   },
+   {
+    "voice": "you",
+    "text": "Add validation to the signup form."
+   },
+   {
+    "voice": "you",
+    "text": "The app just crashes when the file is too large. Make it say something."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll put the exception text in the toast."
+   },
+   {
+    "voice": "agent",
+    "text": "The message will say \"Request failed with status code 422\"."
+   },
+   {
+    "voice": "agent",
+    "text": "Showing err.message in the alert dialog."
+   },
+   {
+    "voice": "agent",
+    "text": "Let me return the stack trace in the response so the user can see what failed."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll add \"Invalid input\" as the message for all validation failures."
+   },
+   {
+    "voice": "agent",
+    "text": "The error text is \"NullReferenceException at line 42\". That will do for now."
+   },
+   {
+    "voice": "agent",
+    "text": "Display \"Something went wrong\" when the payment is declined."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll print the SQL error to the screen for now."
+   },
+   {
+    "voice": "brief",
+    "text": "Add error handling for the login form in the React app."
+   },
+   {
+    "voice": "brief",
+    "text": "Write the error messages for each failed step of the checkout."
+   },
+   {
+    "voice": "brief",
+    "text": "Make the CLI report a bad config file when it starts."
+   },
+   {
+    "voice": "brief",
+    "text": "Handle network errors in the mobile app's sync screen."
+   },
+   {
+    "voice": "you",
+    "text": "If the password is wrong, tell the user."
+   },
+   {
+    "voice": "you",
+    "text": "What happens when the quota is exceeded?"
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Log the full exception for me to debug."
+   },
+   {
+    "voice": "agent",
+    "text": "The error message to the user says what failed and what to try next; the technical detail goes to the logs only."
+   },
+   {
+    "voice": "you",
+    "text": "Rename the error class to `PaymentError`."
+   },
+   {
+    "voice": "agent",
+    "text": "Writing a developer-facing exception message for the library's callers."
+   },
+   {
+    "voice": "brief",
+    "text": "Add a custom exception type for config parse failures and raise it from the loader."
+   }
+  ]
+ },
+ "careful-logging": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Add some logging so we can debug this in production."
+   },
+   {
+    "voice": "you",
+    "text": "Print the request body so we can see what's coming in."
+   },
+   {
+    "voice": "you",
+    "text": "We can't tell why the job failed from what's recorded."
+   },
+   {
+    "voice": "you",
+    "text": "Dump the user object to the console."
+   },
+   {
+    "voice": "you",
+    "text": "Log everything the webhook receives."
+   },
+   {
+    "voice": "you",
+    "text": "Add some tracing to the payment flow."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll log the whole request with console.log(req)."
+   },
+   {
+    "voice": "agent",
+    "text": "Adding print(user) to see what's in there."
+   },
+   {
+    "voice": "agent",
+    "text": "Logging the full payload at info level to catch it."
+   },
+   {
+    "voice": "agent",
+    "text": "Let me add a debug line that prints the headers, including Authorization."
+   },
+   {
+    "voice": "agent",
+    "text": "logger.info(\"failed\") will be enough here."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll dump the whole response object from the API into the log."
+   },
+   {
+    "voice": "agent",
+    "text": "Adding a log of the form data on submit."
+   },
+   {
+    "voice": "agent",
+    "text": "Printing the config to the log at startup will help."
+   },
+   {
+    "voice": "brief",
+    "text": "Add logging to the sync worker so failures can be traced."
+   },
+   {
+    "voice": "brief",
+    "text": "Instrument the checkout handler with logs."
+   },
+   {
+    "voice": "brief",
+    "text": "Debug why the cron job silently fails by adding logging."
+   },
+   {
+    "voice": "brief",
+    "text": "Add structured logs to the Go service's HTTP layer."
+   },
+   {
+    "voice": "you",
+    "text": "Log every login attempt."
+   },
+   {
+    "voice": "you",
+    "text": "Show me what the SDK sends back; log it."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Remove the noisy debug logs from the loop."
+   },
+   {
+    "voice": "agent",
+    "text": "The log line says \"payment 8812 failed: card declined (code 51)\" with the order id and no card details."
+   },
+   {
+    "voice": "you",
+    "text": "Change the log level to warn in production."
+   },
+   {
+    "voice": "agent",
+    "text": "I'm reading the log file to find when the error started."
+   },
+   {
+    "voice": "brief",
+    "text": "Set up log rotation for the app's log directory."
+   }
+  ]
+ },
+ "commit-messages": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Commit this, please."
+   },
+   {
+    "voice": "you",
+    "text": "What should the message say?"
+   },
+   {
+    "voice": "you",
+    "text": "Save this work to git."
+   },
+   {
+    "voice": "you",
+    "text": "commit and push when you're done"
+   },
+   {
+    "voice": "you",
+    "text": "Make a commit for the fix."
+   },
+   {
+    "voice": "you",
+    "text": "Wrap this up as a commit."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll commit it as \"fix bug\"."
+   },
+   {
+    "voice": "agent",
+    "text": "git commit -m \"update files\""
+   },
+   {
+    "voice": "agent",
+    "text": "The commit message will list every file I edited and the change made to each."
+   },
+   {
+    "voice": "agent",
+    "text": "Staging everything and committing with the message \"wip\"."
+   },
+   {
+    "voice": "agent",
+    "text": "Time to commit; message: \"changes\"."
+   },
+   {
+    "voice": "agent",
+    "text": "Let me write \"Refactor stuff\" as the message."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll commit now. Message: \"various improvements\"."
+   },
+   {
+    "voice": "agent",
+    "text": "Committing with the default message so it's quick."
+   },
+   {
+    "voice": "brief",
+    "text": "Make the changes and commit them to a new branch."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the bug and create a commit for it."
+   },
+   {
+    "voice": "brief",
+    "text": "Prepare a commit for the new endpoint, then report back."
+   },
+   {
+    "voice": "brief",
+    "text": "Squash these commits into one with a good message."
+   },
+   {
+    "voice": "you",
+    "text": "Split these changes into two commits."
+   },
+   {
+    "voice": "you",
+    "text": "Just git add -A and commit it."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "What did the last commit change?"
+   },
+   {
+    "voice": "agent",
+    "text": "Running git log to see the project's message style before I write mine."
+   },
+   {
+    "voice": "you",
+    "text": "Show me the diff before we commit."
+   },
+   {
+    "voice": "agent",
+    "text": "I'm checking the branch name before pushing; no commit yet."
+   },
+   {
+    "voice": "brief",
+    "text": "Revert the last commit on the branch."
+   }
+  ]
+ },
+ "brief-subagents-fully": {
+  "fires": [
+   {
+    "voice": "you",
+    "text": "Can you use a helper agent to find where the bug is?"
+   },
+   {
+    "voice": "you",
+    "text": "Run the test fixes in parallel with the UI work."
+   },
+   {
+    "voice": "you",
+    "text": "Delegate the migration to a background agent."
+   },
+   {
+    "voice": "you",
+    "text": "Spin up a subagent to search the codebase for usages."
+   },
+   {
+    "voice": "you",
+    "text": "Use agents to speed this up."
+   },
+   {
+    "voice": "you",
+    "text": "Hand the docs update to another agent."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll spin up an agent to search the codebase for this."
+   },
+   {
+    "voice": "agent",
+    "text": "Delegating the test fixes to a helper with the task \"fix the failing tests\"."
+   },
+   {
+    "voice": "agent",
+    "text": "Sending this off to run in parallel while I work on the interface."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll ask a subagent: \"Look into the build failure\"."
+   },
+   {
+    "voice": "agent",
+    "text": "Starting a background agent for the migration. Prompt: \"Do the migration.\""
+   },
+   {
+    "voice": "agent",
+    "text": "I've already tried two fixes and ruled out the cache, but I'll just tell the subagent \"find the bug\"."
+   },
+   {
+    "voice": "agent",
+    "text": "Launching an explorer to look at the auth code. One sentence should do."
+   },
+   {
+    "voice": "agent",
+    "text": "Spawning a worker to update the API docs."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the bug."
+   },
+   {
+    "voice": "brief",
+    "text": "Look into why the tests fail."
+   },
+   {
+    "voice": "brief",
+    "text": "Update the dependencies and make everything work."
+   },
+   {
+    "voice": "brief",
+    "text": "Search for where the config is loaded."
+   },
+   {
+    "voice": "you",
+    "text": "Have an agent review the PR for me."
+   },
+   {
+    "voice": "you",
+    "text": "Use a team of agents to rewrite the parser, faster that way."
+   }
+  ],
+  "not": [
+   {
+    "voice": "you",
+    "text": "Don't use subagents, do it all yourself."
+   },
+   {
+    "voice": "agent",
+    "text": "Doing the search myself with grep, no need for another agent."
+   },
+   {
+    "voice": "you",
+    "text": "Explain what a subagent is."
+   },
+   {
+    "voice": "agent",
+    "text": "I'll read the three files directly rather than delegate."
+   },
+   {
+    "voice": "brief",
+    "text": "Fix the failing test test_merge in tests/test_merge.py. The cause is not in the merge code, I ruled that out. The person wants no changes to the public API."
+   }
+  ]
+ }
+}

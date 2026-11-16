@@ -565,6 +565,19 @@ pub struct Content {
     pub areas: Vec<Area>,
     pub tasks: Vec<Task>,
     pub character: Character,
+    /// kelve's bank of ordinary moments in an agent's work, where none of
+    /// anyone's lines applies (`ordinary.json`): what a line's floor keeps
+    /// out, and what a moment must read less like than a line for the line
+    /// to be found (`matching`). Made up, and no one's.
+    pub ordinary: Vec<Ordinary>,
+}
+
+/// An ordinary moment of an agent's work, in one voice: `you` (the
+/// person's message), `agent` (its own words) or `brief` (a helper's).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ordinary {
+    pub voice: String,
+    pub text: String,
 }
 
 /// A file in `content/` that couldn't be read.
@@ -601,6 +614,7 @@ impl Content {
             match parts.as_slice() {
                 ["areas.json"] => content.areas = json(&path, bytes)?,
                 ["character.json"] => content.character = json(&path, bytes)?,
+                ["ordinary.json"] => content.ordinary = json(&path, bytes)?,
                 ["tasks", area, theme, id, "task.json"] => {
                     let mut t: Task = json(&path, bytes)?;
                     t.id = (*id).to_string();

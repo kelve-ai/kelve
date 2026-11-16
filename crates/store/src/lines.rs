@@ -4,6 +4,8 @@
 //! the person's computer.
 
 use kelve_core::line::{Line, Origin, Parts, State, Triggers, Used};
+use kelve_core::matching::Owner;
+use kelve_core::moments::Moment;
 
 use crate::{Conn, Result, now};
 
@@ -25,6 +27,7 @@ struct Row {
     last: String,
     triggers: String,
     situations: String,
+    moments: String,
     state: String,
     replaced_by: Option<i64>,
     state_at: Option<i64>,
@@ -37,7 +40,7 @@ struct Row {
 macro_rules! columns {
     () => {
         "id, cue, act, rather, unless, reason, sentence, said, trait, area, origin, last,
-         triggers, situations, state, replaced_by, state_at, given, last_given, made"
+         triggers, situations, moments, state, replaced_by, state_at, given, last_given, made"
     };
 }
 
@@ -70,6 +73,7 @@ impl Row {
             last: self.last,
             triggers: serde_json::from_str::<Triggers>(&self.triggers).unwrap_or_default(),
             situations: serde_json::from_str(&self.situations).unwrap_or_default(),
+            moments: serde_json::from_str(&self.moments).unwrap_or_default(),
             state,
             used: Used {
                 given: self.given,
@@ -84,14 +88,15 @@ fn json<T: serde::Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
-/// Keeps a line, active, its sentence written from its parts: its id.
+/// Keeps a line, active, its sentence written from its parts, with its
+/// sentence and situations to match on (`examples`): its id.
 pub async fn keep(conn: &mut Conn, l: &Line) -> Result<i64> {
     let parts = l.parts.tidy();
-    Ok(sqlx::query_scalar(
+    let id: i64 = sqlx::query_scalar(
         "insert into lines
            (cue, act, rather, unless, reason, sentence, said, trait, area, origin, last,
-            triggers, situations, made)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            triggers, situations, moments, made)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          returning id",
     )
     .bind(&parts.when)
@@ -107,9 +112,34 @@ pub async fn keep(conn: &mut Conn, l: &Line) -> Result<i64> {
     .bind(&l.last)
     .bind(json(&l.triggers))
     .bind(json(&l.situations))
+    .bind(json(&l.moments))
     .bind(now())
     .fetch_one(&mut *conn)
-    .await?)
+    .await?;
+    let sentence = parts.sentence();
+    matched_on(conn, id, &sentence, &l.situations).await?;
+    Ok(id)
+}
+
+/// Keeps a line's sentence and situations as what it's matched on by
+/// meaning (`examples::situations`).
+async fn matched_on(conn: &mut Conn, id: i64, sentence: &str, situations: &[String]) -> Result<()> {
+    let texts: Vec<&str> = situations
+        .iter()
+        .map(String::as_str)
+        .chain([sentence])
+        .collect();
+    crate::examples::situations(conn, &Owner::Line(id), &texts).await
+}
+
+/// Sets the moments a line is given at.
+pub async fn at_moments(conn: &mut Conn, id: i64, moments: &[Moment]) -> Result<()> {
+    sqlx::query("update lines set moments = ? where id = ?")
+        .bind(json(&moments))
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 /// Keeps a line in place of another, in one go: the old one is kept,
@@ -160,7 +190,8 @@ pub async fn remove(conn: &mut Conn, id: i64) -> Result<bool> {
     Ok(done.rows_affected() > 0)
 }
 
-/// Gives a line when it applies: its triggers and situations.
+/// Gives a line when it applies: its triggers and situations, which it's
+/// matched on by meaning too.
 pub async fn applies(
     conn: &mut Conn,
     id: i64,
@@ -173,6 +204,9 @@ pub async fn applies(
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    if let Some(l) = one(conn, id).await? {
+        matched_on(conn, id, &l.sentence, situations).await?;
+    }
     Ok(())
 }
 

@@ -15,6 +15,7 @@ pub mod crypto;
 pub mod error;
 pub mod hooks;
 pub mod jobs;
+pub mod matching;
 pub mod model;
 pub mod moments;
 pub mod persona;

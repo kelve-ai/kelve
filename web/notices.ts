@@ -1,5 +1,6 @@
 // Writes THIRD_PARTY_NOTICES.md: the code other people wrote that
-// kelve includes, each with its license, as those licenses ask. The web app
+// kelve includes, and the model built into it, each with its license, as
+// those licenses ask. The web app
 // carries a copy (vite.config.ts), so the notices go wherever kelve goes.
 //
 //   bun run notices
@@ -141,16 +142,23 @@ function section(list: Package[]): string {
 
 const head = `# Third-party notices
 
-kelve includes code that other people wrote, under their own
-licenses. This file lists each, with its license text, as those licenses
+kelve includes code that other people wrote, and a small model, under
+their own licenses. This file lists each, with its license text, as those licenses
 ask. kelve's own license is [LICENSE](LICENSE).
 
 It's made by \`bun run notices\` in \`web/\`, from \`Cargo.lock\` and the web
 app's dependencies: run it again after changing them.`
 
+/** The model built into kelve (`core::embed`), with its files and its license as they came. */
+function model(): string {
+  const dir = join(root, 'crates/core/model/potion-base-8M')
+  const license = readFileSync(join(dir, 'LICENSE'), 'utf8').replace(/\r\n/g, '\n').trim()
+  return `- potion-base-8M, by MinishLab, MIT: <https://huggingface.co/minishlab/potion-base-8M>\n\n${fenced(license)}`
+}
+
 const kelve = builtFrom('kelve')
 writeFileSync(
   join(root, 'THIRD_PARTY_NOTICES.md'),
-  `${head}\n\n## In the web app\n\n${section(packages())}\n\n## In the kelve binary\n\n${section(crates(kelve))}\n`,
+  `${head}\n\n## In the web app\n\n${section(packages())}\n\n## In the kelve binary\n\n${section(crates(kelve))}\n\n## The model in the kelve binary\n\n${model()}\n`,
 )
 console.log('Wrote THIRD_PARTY_NOTICES.md')

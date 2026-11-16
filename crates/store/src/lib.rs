@@ -7,6 +7,7 @@
 //! milliseconds since 1970, UTC (`ms`).
 
 pub mod auth;
+pub mod examples;
 pub mod flows;
 pub mod jobs;
 pub mod lines;
@@ -293,9 +294,11 @@ const TEXT_SEARCH: [&str; 5] = [
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 13] = [
+const EVERYTHING: [&str; 15] = [
     // The lines' text search empties with them.
     "given",
+    "examples",
+    "floors",
     "instead",
     "lines",
     "persona",

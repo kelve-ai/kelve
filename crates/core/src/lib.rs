@@ -2,7 +2,8 @@
 //! a flow runs in; every coding agent kelve works with, what its hook
 //! reads and the session log keeps of each event, a session's events as
 //! kelve reads them, kelve's vocabulary of moments and the shell commands
-//! that make some of them, the person's persona and choosing its records at a moment, what kelve's
+//! that make some of them, matching what's said by meaning with the one
+//! small model built in, the person's persona and choosing its records at a moment, what kelve's
 //! model is sent and how its answers are read, secret stripping and
 //! fencing, versions and checksums for updating, and the shapes the API
 //! sends. No IO, and nothing panics on bad input.
@@ -10,12 +11,14 @@
 pub mod agents;
 pub mod character;
 pub mod command;
+pub mod embed;
 pub mod fence;
 pub mod flow;
 pub mod hook;
 pub mod instructions;
 pub mod learn;
 pub mod line;
+pub mod matching;
 pub mod model;
 pub mod moments;
 pub mod persona;
