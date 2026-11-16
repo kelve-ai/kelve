@@ -3,26 +3,22 @@
 // kelve keeps the sandbox's folders, the person's flow for each task, as
 // typed, which it learns from when they Try it, and each try. What this
 // browser keeps is its own, in its storage: which tasks were tried here
-// and their last try, which folders are closed and the one they're in, and
-// how the character's frame was left.
+// and their last try, the last comparison of each, and which folders are
+// closed and the one they're in.
 //
 // In the example, a task and its flow come from what the sandbox recorded
 // (example/sandbox.ts), and everything else from the example's answers,
 // with no server.
 
 import { ApiError, changed as tell, get, post, put } from '../../api/client'
-import type { AreaView, ChangedView, FlowIn, Imported, ImportedFile, LearntView, LineView, MoveWhere, OfferView, PersonaView, SandboxView, TaskFormat, TaskItem, TaskView, TryView } from '../../api/types'
+import type { ChangedView, FlowIn, Imported, ImportedFile, LearntView, LineView, MoveWhere, OfferView, PersonaView, SandboxView, TaskFormat, TaskView, TryView } from '../../api/types'
 
 /** The example's recorded answers: fetched only in the example. */
 const recorded = () => import('../../example/sandbox').then((m) => m.exampleSandbox())
 
 // ---------------------------------------------------------------- the calls
 
-export async function areas(example?: boolean): Promise<AreaView[]> {
-  return example ? (await recorded()).areas : await get<AreaView[]>('/api/areas')
-}
-
-/** The character's file: not a task of the sandbox's, though it's written in the same frame, opened from the quarters. */
+/** The character's file: not a task of the sandbox's, though it's written in the same editor, opened from the quarters. */
 export const CHARACTER = 'character'
 
 /** Where a file is kept: a task's flow, or the character. */
@@ -38,8 +34,8 @@ export async function task(id: string, example?: boolean): Promise<TaskView> {
   return t
 }
 
-/** In the example, the flow a state named by `?as=` opens with, whether it's run as it opens, and how many lessons are done. */
-export async function exampleState(id: string, as: string | null): Promise<{ flow: string; ran: boolean; shown: number } | null> {
+/** In the example, the flow a state named by `?as=` opens with. */
+export async function exampleState(id: string, as: string | null): Promise<{ flow: string } | null> {
   return (await recorded()).state(id, as)
 }
 
@@ -174,6 +170,23 @@ export async function startTry(task: string): Promise<TryView> {
   return v
 }
 
+/**
+ * Compare with standard: the person's agent on a situation like the
+ * task's, without kelve and with it, learning nothing; none named, on the
+ * last task tried that taught something. One still going is followed
+ * rather than started again.
+ */
+export async function compare(task: string | null): Promise<TryView> {
+  const going = task ? frameNow().compared[task] : frameNow().compared['']
+  if (going) {
+    const v = await aTry(going).catch(() => null)
+    if (v && v.state !== 'done' && v.state !== 'failed') return v
+  }
+  const v = await post<TryView>('/api/tries', { task: task ?? '', learn: false, fallback: false })
+  setFrame({ compared: { ...frameNow().compared, [task ?? '']: v.id, [v.task]: v.id } })
+  return v
+}
+
 /** A try as it stands: what was learnt, the situation, each run. */
 export async function aTry(id: string): Promise<TryView> {
   return get<TryView>(`/api/tries/${encodeURIComponent(id)}`)
@@ -187,33 +200,16 @@ export const needsKey = (e: unknown) => e instanceof ApiError && e.status === 42
 
 // ---------------------------------------------------------------- what the page keeps
 
-/** A task's flow, as the person left it, and what its last run in the main course showed. */
-export type Kept = {
-  flow: string
-  /** Happenings left to Standard Co.'s way: runs no longer stop at them. */
-  left: string[]
-  /** The last main-course run reached its end. */
-  done: boolean
-  /** What that run met, and whether it ended with the flow as it is now: the lessons go by them. */
-  met: string[]
-  ended: boolean
-  /** How many of the task's lessons are done. */
-  shown: number
-}
+/** A task's flow, as the person left it. */
+export type Kept = { flow: string }
 
 const kept = new Map<string, Kept>()
-const listeners = new Set<() => void>()
 
-/** Tasks with a run that reached its end here. */
-const doneHere = new Set<string>()
-
-/** A task's flow as kelve kept it, or as it opens, and what the page knows of it. */
+/** A task's flow as kelve kept it, or as it opens. */
 export function keptFor(t: TaskView): Kept {
   let k = kept.get(t.id)
   if (!k) {
-    const flow = t.flow ?? t.start
-    const shown = Math.min(t.lessons.length, frameNow().lessons[t.id] ?? 0)
-    k = { flow, left: [], done: doneHere.has(t.id), met: [], ended: false, shown }
+    k = { flow: t.flow ?? t.start }
     kept.set(t.id, k)
   }
   return k
@@ -222,55 +218,19 @@ export function keptFor(t: TaskView): Kept {
 /** What's kept for a task, changed. */
 export function keep(id: string, change: Partial<Kept>) {
   const k = kept.get(id)
-  if (!k) return
-  const wasDone = k.done
-  Object.assign(k, change)
-  if (k.done) doneHere.add(id)
-  if (k.done !== wasDone) listeners.forEach((fn) => fn())
+  if (k) Object.assign(k, change)
 }
 
-/** Whether a task is done: run to its end, or for a file of prompts, answered. */
-export const isDone = (id: string) => kept.get(id)?.done ?? doneHere.has(id)
+// ---------------------------------------------------------------- what this browser keeps
 
-/** Calls `fn` whenever a task becomes done, or no longer is. */
-export function onDone(fn: () => void) {
-  listeners.add(fn)
-  return () => void listeners.delete(fn)
-}
-
-// ---------------------------------------------------------------- which task, next
-
-/** Whether a task can be opened: made, and for one Dot writes alone, once a task before it in its area is done. */
-export function opens(t: TaskItem, area: AreaView): boolean {
-  if (t.coming) return false
-  if (!t.alone) return true
-  const all = area.themes.flatMap((th) => th.tasks)
-  return all.slice(0, all.indexOf(t)).some((x) => isDone(x.id))
-}
-
-/** The next thing to do in an area: its first task that opens and isn't done; then, the first that opens. */
-export function nextIn(area: AreaView, but?: string): TaskItem | null {
-  const all = area.themes.flatMap((th) => th.tasks)
-  return all.find((t) => t.id !== but && opens(t, area) && !isDone(t.id)) ?? (but ? null : (all.find((t) => opens(t, area)) ?? null))
-}
-
-// ---------------------------------------------------------------- how this browser left the frame
-
-/** How the frame was left: the explorer (unset until it's first opened or closed), panes folded, their sizes, and which first-time mark is due. */
+/** What this browser keeps of the sandbox. */
 export type Frame = {
-  explorer: boolean
-  folds: Record<string, boolean>
-  fold: { lg?: boolean; out?: boolean }
-  side: number | null
-  lgh: number | null
-  /** The first-time mark due next; null once all three have been seen. */
-  marks: number | null
-  /** How many lessons are done, by task. */
-  lessons: Record<string, number>
   /** Tasks tried here: a task counts as done once it has been. */
   tried: Record<string, boolean>
   /** The last try of each task, by the task. */
   tries: Record<string, string>
+  /** The last comparison of each task, by the task, and the last with none named. */
+  compared: Record<string, string>
   /** The sandbox's folders closed, and the one the person is in. */
   closed: number[]
   at: number | null
@@ -279,7 +239,7 @@ export type Frame = {
 const FRAME_KEY = 'kelve.sandbox'
 
 function readFrame(): Frame {
-  const base: Frame = { explorer: false, folds: {}, fold: {}, side: null, lgh: null, marks: 0, lessons: {}, tried: {}, tries: {}, closed: [], at: null }
+  const base: Frame = { tried: {}, tries: {}, compared: {}, closed: [], at: null }
   try {
     const raw = localStorage.getItem(FRAME_KEY)
     return raw ? { ...base, ...(JSON.parse(raw) as Partial<Frame>) } : base

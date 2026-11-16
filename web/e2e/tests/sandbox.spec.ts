@@ -5,8 +5,9 @@
 // and files, its flow marked where it's changed, Language, and the keys
 // wherever focus is); and Try it, with the person's own agent, Claude Code
 // standing in: what the flow taught first, the pair without kelve and with
-// it as each arrives, the made-up person answering from the situation, and
-// What Pip learnt with a line changed and one taken out.
+// it as each arrives, the made-up person answering from the situation,
+// What Pip learnt with a line changed and one taken out, and Compare with
+// standard from the quarters.
 
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -61,6 +62,8 @@ test('the sandbox’s folders: made, named, imported into, a mistake put right, 
   await expect(format.locator('.panel-one').last()).toContainText('Write me a kelve task about database migrations.')
   // Its edge drags to make it wider, and it opens as wide next time.
   const panel = page.locator('.panel-in')
+  // Once it has come in: while it slides, its edge isn't where it's measured.
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   const before = (await panel.boundingBox())!.width
   const g = (await format.getByRole('separator', { name: 'Drag to make this wider or narrower' }).boundingBox())!
   await page.mouse.move(g.x + g.width / 2, g.y + 200)
@@ -271,6 +274,22 @@ test('Try it, with Claude Code standing in: what it learnt first, then the pair 
   await expect(page.locator('.bar')).toContainText('Change a line, or add one, and Try it again.')
   await page.keyboard.press('Alt+Enter')
   await expect(page).toHaveURL(/#\/sim$/)
+
+  // Compare with standard, from the quarters: on the last task tried that taught something, learning nothing.
+  await page.goto('/#/quarters')
+  await page.getByRole('region', { name: 'Quarters' }).getByRole('link', { name: 'Compare with standard' }).click()
+  await expect(page).toHaveURL(/#\/quarters\/compare$/)
+  await expect(page.getByRole('banner').getByRole('link', { name: /^Quarters/ })).toBeVisible()
+  const on = page.getByRole('combobox', { name: 'The task to compare on' })
+  await expect(on).toHaveValue('your-first-flow')
+  await expect(page.locator('.intro')).toContainText('A new situation of the same kind.', { timeout: 30_000 })
+  await expect(page.locator('.tkey')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole('region', { name: 'Without kelve' }).locator('.tryed')).toContainText('read orders.rs')
+  await expect(page.locator('.bar')).toHaveCount(0)
+  // Every task can be chosen there; each is compared at its own address.
+  await expect(on.locator('option')).toContainText(['your-first-flow', 'a-helpers-work'])
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/quarters$/)
 
   // As it was: the agent not started, no key, Claude Code disconnected, the flow and the lines gone.
   await call(page, 'POST', '/api/settings/agent', { startAgent: false, disconnect: 'claude' })

@@ -127,7 +127,7 @@ function Task({ t, example }: { t: TaskView; example?: boolean }) {
   const marks = (text: string) => {
     const my = ++live.current.asked
     askChanged(t.id, { flow: text, met: [], ended: false }, example).then(
-      (r) => my === live.current.asked && ed.current?.parts({ lines: new Set(r.changed.map((n) => n - 1)), heads: new Set(), note: '' }),
+      (r) => my === live.current.asked && ed.current?.parts(new Set(r.changed.map((n) => n - 1))),
       () => {},
     )
   }
@@ -203,7 +203,6 @@ function Task({ t, example }: { t: TaskView; example?: boolean }) {
         setFileOpen(null)
         return true
       }
-      if (ed.current?.offered()) return false
       location.hash = hrefOf('sim', example)
       return true
     },

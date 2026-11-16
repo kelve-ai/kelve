@@ -1,16 +1,19 @@
 // The quarters and the log, as people use them, with the stand-in agent
 // working sessions through kelve's hook (session.ts) and the stand-in model
-// (model.ts). The log, a session from the session log with its reminders in
-// place, and instead kept once a key is given there; another filled out
-// from the agent's own file; the quarters, its name, its character written
-// in its file, which only the quarters open, a look tried on, put back and
-// kept, and a line taken out.
+// (model.ts). The quarters: its lines by the moment each is about, with how
+// each has been used; one opened, put in the person's words, and one taken
+// out; its name in place; Change look; and Who is it?, its file with an
+// example on each empty key, kept and compiled, and what kelve tells it. The
+// log: a session in the editor's look, what it should have done written
+// under a step with + and kept once a key is given; then a session where it
+// did it their way, each time one step away.
 
 import { expect, type Page, test } from '@playwright/test'
 import { play, TOTALS, VAT } from '../session'
 import { me, signInHome } from '../world'
 
 const KEY = 'sk-ant-api03-e2e-key-0123456789abcdef'
+const TASK = 'your-first-flow'
 
 /** A call from the signed-in page. */
 async function api(page: Page, method: string, path: string, body?: unknown) {
@@ -25,6 +28,8 @@ async function api(page: Page, method: string, path: string, body?: unknown) {
   return text ? JSON.parse(text) : undefined
 }
 
+type Persona = { name: string; character: string; start: string; look: { colours: string[] } | null; areas: Array<{ title: string; lines: Array<{ id: number; trait: string; count: string }> }> }
+
 /** Every browser shares one kelve: each test starts with no key, no character and no lines, its agent called Pip. */
 async function fresh(page: Page) {
   await signInHome(page)
@@ -32,142 +37,201 @@ async function fresh(page: Page) {
   await api(page, 'PUT', '/api/persona/character', { character: '' })
   await api(page, 'PUT', '/api/persona/name', { name: 'Pip' })
   await api(page, 'PUT', '/api/persona/look', { look: null, described: '' })
-  const p = await api(page, 'GET', '/api/persona')
+  const p: Persona = await api(page, 'GET', '/api/persona')
   for (const a of p.areas) for (const l of a.lines) await api(page, 'POST', `/api/persona/lines/${l.id}/remove`, {})
 }
 
+/** As it was: no key, and no lines, for the tests after, which share this kelve. */
+async function tidy(page: Page) {
+  await api(page, 'POST', '/api/settings/model', { key: '' })
+  const p: Persona = await api(page, 'GET', '/api/persona')
+  for (const a of p.areas) for (const l of a.lines) await api(page, 'POST', `/api/persona/lines/${l.id}/remove`, {})
+}
+
+/** Lines learnt from the first task's flow, as Try it learns them: a failing test read first, and asking when the date is unclear. */
+async function learn(page: Page) {
+  await api(page, 'POST', '/api/settings/model', { provider: 'anthropic', key: KEY })
+  const t = await api(page, 'GET', `/api/tasks/${TASK}`)
+  const flow = (t.start as string)
+    .replace('read receipt.rs\n', 'read receipt.rs\nask Sam: what’s wrong with the date?   # a guess fixes the wrong thing\n')
+    .replace(/when a test fails:\n/, 'when a test fails:\n    read it first   # it may be right\n')
+  await api(page, 'PUT', `/api/tasks/${TASK}/flow`, { flow })
+  await api(page, 'POST', `/api/tasks/${TASK}/learn`)
+  await api(page, 'PUT', `/api/tasks/${TASK}/flow`, { flow: t.start })
+}
+
 test.describe.configure({ mode: 'serial' })
+test.afterEach(async ({ page }) => tidy(page))
 
-test('the log: a session with its reminders in place, and instead kept once there is a key', async ({ page, browserName }) => {
+test('the quarters: lines by moment with how each is used, one put in your words and one taken out, its name, and Change look', async ({ page }) => {
   await fresh(page)
-  await api(page, 'PUT', '/api/persona/character', { character: 'voice: dry, few words' })
-  const totals = `totals-${browserName}-${Date.now()}`
-  play(me(), totals, TOTALS)
-  await page.goto('/#/log')
-  const row = page.getByRole('link', { name: /The CSV export’s totals are off by a penny/ }).first()
-  await expect(row).toContainText('2 reminders')
-  await row.click()
-  const frame = page.getByRole('article', { name: /The CSV export’s totals/ })
-  const lines = frame.locator('.ln[data-n]')
-  // Who it is, as it started; then the person's words, its voice at them, and the agent's steps as a flow.
-  await expect(lines.nth(0)).toContainText('kelve: who Pip is, in your words.')
-  await expect(lines.nth(1)).toContainText('you: The CSV export’s totals are off by a penny. Fix it.')
-  await expect(lines.nth(2)).toContainText('kelve: who Pip is, in your words.')
-  await expect(lines.nth(3)).toContainText('read src/export/csv.rs')
-  await expect(lines.nth(5)).toContainText('run cargo test')
-  await expect(lines.nth(5)).toContainText('failed')
-  await expect(frame).toContainText('Only what kelve saw of it.')
-  // What came back, folded under the run.
-  await lines.nth(5).locator('.fx').click()
-  await expect(frame.locator('.raw pre')).toContainText('$ cargo test')
-  await lines.nth(5).locator('.fx').click()
-
-  // Instead, under the edit to the test: kelve asks for a key there, and carries on once it's given.
-  const edit = lines.filter({ hasText: 'edit tests/export.rs' })
-  await edit.locator('.fx').click()
-  const field = frame.getByRole('textbox', { name: 'What it should have done instead' })
-  // The editor's offers, after a pause: the rest of a verb.
-  await field.fill('rea')
-  await expect(frame.locator('.instw .gs')).toContainText(/^d/)
-  await field.fill('find out why the test fails before touching it')
-  await field.press('Enter')
-  await expect(frame.getByText('Keeping what it should have done needs your Anthropic key.')).toBeVisible()
-  await frame.getByRole('textbox', { name: 'Your Anthropic API key' }).fill(KEY)
-  await frame.getByRole('button', { name: /Keep it/ }).click()
-  const kept = frame.locator('.ln.inst')
-  await expect(kept).toContainText('instead: find out why the test fails before touching it')
-  await expect(kept).toContainText('When a test fails after your change and you are about to edit the test')
-
-  // The next session, with that line: written under a step that's no moment of its own, it's found by words, so the session starts with it; filled out from the agent's own file.
-  const vat = `vat-${browserName}-${Date.now()}`
-  play(me(), vat, VAT, { file: true })
-  await page.goto('/#/log')
-  await page.getByRole('link', { name: /Add a column for VAT/ }).first().click()
-  const second = page.getByRole('article', { name: /Add a column for VAT/ })
-  await expect(second.locator('.tab.note')).toContainText('2 reminders')
-  const all = second.locator('.ln[data-n]')
-  const texts = await all.locator('.c').allInnerTexts()
-  expect(texts[0]).toMatch(/^kelve: When a test fails after your change/)
-  expect(texts.some((t) => t.startsWith('think: The test I didn’t write expects two columns.'))).toBe(true)
-  await expect(second).not.toContainText('Only what kelve saw of it.')
-  await second.getByRole('button', { name: 'Only the reminders' }).click()
-  await expect(all.first()).toContainText('kelve:')
-  expect(await all.count()).toBeLessThan(texts.length)
-  // Play and pause, on the picture.
-  await second.getByRole('button', { name: 'Play' }).click()
-  await expect(second.getByRole('button', { name: 'Pause' })).toBeVisible()
-  await second.getByRole('button', { name: 'Pause' }).click()
-  await expect(second.getByRole('button', { name: 'Play' })).toBeVisible()
-  await api(page, 'POST', '/api/settings/model', { key: '' })
-})
-
-test('the quarters: its name, who it is, a look tried on and kept, and a line taken out', async ({ page }) => {
-  await signInHome(page)
-  await api(page, 'POST', '/api/settings/model', { key: '' })
-  await api(page, 'PUT', '/api/persona/character', { character: '' })
   await page.goto('/#/quarters')
-  let room = page.getByRole('region', { name: 'Quarters' })
+  const room = page.getByRole('region', { name: 'Quarters' })
+  await expect(room.getByText('Nothing learnt yet.')).toBeVisible()
+  // Nothing to compare until it has learnt something.
+  await expect(room.getByRole('link', { name: 'Compare with standard' })).toHaveCount(0)
+  await learn(page)
+  await page.reload()
+
+  // The rail: its name, where it's on, then what the quarters do.
+  await expect(room.getByRole('navigation', { name: 'Pip' }).getByRole('link')).toHaveText(['Who is Pip?', 'Compare with standard', 'Change look'])
+  // Its lines, under the moment each is about, in the order work goes, each with how it's been used.
+  const p: Persona = await api(page, 'GET', '/api/persona')
+  const order = ['When you ask it something', 'Starting work', 'When tests fail', 'Someone else’s code', 'Working with helpers', 'Before saying it’s done', 'Anywhere']
+  const titles = p.areas.map((a) => a.title)
+  expect(titles.length).toBeGreaterThan(1)
+  expect(titles).toEqual(order.filter((t) => titles.includes(t)))
+  await expect(room.locator('.how')).toHaveText(titles)
+  const failing = p.areas.find((a) => a.title === 'When tests fail')!.lines[0]
+  const trait = room.getByRole('button', { name: new RegExp(`^${failing.trait}`) })
+  await expect(trait.locator('.cnt')).toHaveText('Not given yet')
+
+  // Opened: in full, the person's own words, where it was taught, Change and Take it out.
+  await trait.click()
+  const found = room.locator('.found')
+  await expect(found.locator('.f-sentence')).toHaveText(/^When a test fails after your change, .+/)
+  await expect(found.locator('.codeb')).toContainText('read it first')
+  await expect(found.getByRole('link', { name: /^Your first flow, line \d+$/ })).toBeVisible()
+  await found.getByRole('button', { name: 'Change' }).click()
+  const words = found.getByRole('textbox', { name: 'The line, in your words' })
+  await expect(words).toBeFocused()
+  await words.fill('When a test fails after your change, read the failing test first and find out what it checks, rather than editing the test so that it passes. Their reason: it may be right.')
+  await words.press('Enter')
+  await expect(found.locator('.cl-k')).toHaveText('In your words')
+  await expect(found.locator('.f-sentence')).toContainText('read the failing test first and find out what it checks')
+  // Escape folds it.
+  await page.locator('body').click({ position: { x: 5, y: 600 } })
+  await page.keyboard.press('Escape')
+  await expect(found).toHaveCount(0)
+
+  // Another taken out: gone from the quarters.
+  const other = p.areas.find((a) => a.title !== 'When tests fail')!.lines[0]
+  await room.getByRole('button', { name: new RegExp(`^${other.trait}`) }).click()
+  await room.locator('.found').getByRole('button', { name: 'Take it out' }).click()
+  await expect(room.getByRole('button', { name: new RegExp(`^${other.trait}`) })).toHaveCount(0)
+
   // Its name, written in place.
   const name = room.getByRole('textbox', { name: 'Its name' })
   await name.fill('Kit')
   await name.press('Enter')
-  await expect(room.getByRole('button', { name: 'Change how Kit looks' })).toBeVisible()
+  await expect(room.getByRole('link', { name: 'Who is Kit?' })).toBeVisible()
   expect((await api(page, 'GET', '/api/persona')).name).toBe('Kit')
 
-  // Who is Kit? Its file opens from the quarters, and only there: the sandbox has none.
-  const areas = await api(page, 'GET', '/api/areas')
-  expect(areas.map((a: { title: string }) => a.title)).toEqual(['Start here', 'Bigger changes'])
-  await room.getByRole('link', { name: 'Who is Kit?' }).click()
-  await expect(page).toHaveURL(/#\/quarters\/who$/)
-  const file = page.getByRole('article', { name: 'Who is Kit?' })
-  await expect(file.getByRole('link', { name: 'character.txt' })).toBeVisible()
-  await expect(file.getByRole('button', { name: /Run/ })).toHaveCount(0)
-  await expect(page.locator('.ed-ta')).toBeFocused()
-  expect(await page.locator('.ed-ta').inputValue()).toMatch(/^# Who is Kit\? Answer any, skip any\.\nvoice: \n/)
-  await page.keyboard.type('Right then.')
-  // Kept as it's written: it's the character now.
-  await expect.poll(async () => (await api(page, 'GET', '/api/persona')).character).toContain('a thing it always says: Right then.')
-  await page.getByRole('banner').getByRole('link', { name: 'Quarters' }).click()
-  await expect(page).toHaveURL(/#\/quarters$/)
-  room = page.getByRole('region', { name: 'Quarters' })
-
-  // Its voice shows here, and the words a session starts with carry it.
-  await api(page, 'PUT', '/api/persona/character', { character: '# Who is Kit? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan' })
-  await expect(room.locator('.whois')).toContainText('dry, few words; deadpan')
-  await room.getByRole('button', { name: 'The words kelve gives your agent' }).click()
-  await expect(room.locator('.told pre')).toContainText('humour: deadpan')
-
-  // A look: the key asked for there, then drawn, put back by escape, and kept.
-  await room.getByRole('button', { name: 'Change how Kit looks' }).click()
-  await expect(room.getByText('Drawing Kit needs your Anthropic key.')).toBeVisible()
-  await room.getByRole('textbox', { name: 'Your Anthropic API key' }).fill(KEY)
-  await room.getByRole('button', { name: /Keep it/ }).click()
-  const what = room.getByRole('textbox', { name: 'How it should look' })
-  await what.fill('a small blue robot with round eyes')
-  await what.press('Enter')
-  await expect(room.getByRole('button', { name: /Put it back/ })).toBeVisible()
-  expect((await api(page, 'GET', '/api/persona')).look.colours[0]).toBe('#4d8fe0')
+  // Change look: the naming screen, kept, and back to the quarters; escape leaves it as it was.
+  await room.getByRole('link', { name: 'Change look' }).click()
+  await expect(page).toHaveURL(/#\/quarters\/look$/)
+  await expect(page.getByRole('heading', { name: 'Name it.' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Its name' })).toHaveValue('Kit')
+  await page.getByRole('radio', { name: 'Colour 4' }).click()
   await page.keyboard.press('Escape')
-  await expect(what).toHaveCount(0)
-  await expect.poll(async () => (await api(page, 'GET', '/api/persona')).look).toBeNull()
-  // A click outside closes it too.
-  await room.getByRole('button', { name: 'Change how Kit looks' }).click()
-  await page.mouse.click(5, 600)
-  await expect(what).toHaveCount(0)
-  await room.getByRole('button', { name: 'Change how Kit looks' }).click()
-  await what.fill('a small blue robot with round eyes')
-  await what.press('Enter')
-  await room.getByRole('button', { name: /Keep it/ }).click()
-  await expect(what).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/quarters$/)
+  expect((await api(page, 'GET', '/api/persona')).look).toBeNull()
+  await room.getByRole('link', { name: 'Change look' }).click()
+  await page.getByRole('radio', { name: 'Colour 4' }).click()
+  await page.getByRole('button', { name: 'Keep' }).click()
+  await expect(page).toHaveURL(/#\/quarters$/)
   expect((await api(page, 'GET', '/api/persona')).look.colours[0]).toBe('#4d8fe0')
-
-  // The line instead made: its trait, opened to the sentence, where it came from and their words; then taken out.
-  await room.getByRole('button', { name: 'Reads a failing test first' }).click()
-  await expect(room.locator('.found')).toContainText('find out why the test fails before touching it')
-  await expect(room.locator('.found').getByRole('link', { name: 'The log' })).toBeVisible()
-  await room.getByRole('button', { name: 'Take it out' }).click()
-  await expect(room.getByText('Nothing learnt yet.')).toBeVisible()
   await api(page, 'PUT', '/api/persona/name', { name: 'Pip' })
   await api(page, 'PUT', '/api/persona/look', { look: null, described: '' })
+})
+
+test('who it is: its keys with an example on each, kept as written and compiled, and what kelve tells it', async ({ page }) => {
+  // kelve compiles the character a little after the file last changes.
+  test.setTimeout(90_000)
+  await signInHome(page)
   await api(page, 'PUT', '/api/persona/character', { character: '' })
+  await api(page, 'POST', '/api/settings/model', { provider: 'anthropic', key: KEY })
+  await page.goto('/#/quarters')
+  await page.getByRole('region', { name: 'Quarters' }).getByRole('link', { name: 'Who is Pip?' }).click()
+  await expect(page).toHaveURL(/#\/quarters\/who$/)
+  const who = page.getByRole('region', { name: 'Who is Pip?' })
+  await expect(who.getByRole('heading', { level: 1 })).toHaveText('Who is Pip?')
+  await expect(who).toContainText('Write who Pip is. Fill in any, leave the rest.')
+  const file = who.getByRole('textbox', { name: 'Who is Pip?' })
+  expect(await file.inputValue()).toBe("voice: \nhumour: \nlikes: \ncan't stand: \nwhen praised: \nwhen it's wrong: \na thing it always says: ")
+  // An example, faint, on each key with nothing after it.
+  await expect(who.locator('.gs.eg')).toHaveCount(7)
+  await expect(who.locator('.gs.eg').first()).toHaveText('dry, few words')
+  await expect(file).toBeFocused()
+  await page.keyboard.type('dry, few words')
+  await expect(who.locator('.gs.eg')).toHaveCount(6)
+  // Kept as it's written, and compiled once it settles: what kelve tells Pip, at the foot.
+  await expect.poll(async () => (await api(page, 'GET', '/api/persona')).character).toContain('voice: dry, few words')
+  await who.getByRole('button', { name: 'What kelve tells Pip' }).click()
+  await expect(who.locator('.told pre')).toContainText('You talk like this', { timeout: 45_000 })
+  // Escape leaves, even from the file.
+  await file.focus()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/quarters$/)
+  await api(page, 'PUT', '/api/persona/character', { character: '' })
+  await api(page, 'POST', '/api/settings/model', { key: '' })
+})
+
+test('the log: a session in the editor’s look, what it should have done written under a step, and the times it did it your way', async ({ page, browserName }) => {
+  await fresh(page)
+  const totals = `totals-${browserName}-${Date.now()}`
+  play(me(), totals, TOTALS)
+  await page.goto('/#/log')
+  const log = page.getByRole('region', { name: 'Log' })
+  const row = log.getByRole('link', { name: /The CSV export’s totals are off by a penny/ }).first()
+  await expect(row).toContainText(/Today, \d\d:\d\d, \d+ minutes?, Claude Code/)
+  await expect(row.locator('.way')).toHaveCount(0)
+  await row.click()
+  const session = page.getByRole('region', { name: /The CSV export’s totals/ })
+  await expect(session.getByRole('heading', { level: 1 })).toHaveText('The CSV export’s totals are off by a penny. Fix it.')
+  const lines = session.locator('.ed.log .el[data-n]')
+  // What was asked, and every say, are there; the steps between them fold.
+  await expect(lines.filter({ hasText: 'you: The CSV export’s totals are off by a penny. Fix it.' })).toHaveCount(1)
+  await expect(lines.filter({ hasText: 'say: Fixed: the totals round once now' })).toHaveCount(1)
+  const fold = session.locator('.fold')
+  await expect(fold.first()).toHaveText(/^⋯ \d+ lines$/)
+  while (await fold.count()) await fold.first().click()
+  const run = lines.filter({ hasText: 'run cargo test' }).first()
+  await expect(run.locator('.res.bad')).toContainText('1 failed')
+  // Real line numbers.
+  const numbers = await lines.locator('.no').allTextContents()
+  expect(numbers.map(Number)).toEqual(numbers.map((_, i) => i + 1))
+
+  // + under the edit to the test: what it should have done, kept once there's a key.
+  const edit = lines.filter({ hasText: 'edit tests/export.rs' })
+  await edit.hover()
+  await edit.getByRole('button', { name: /^Write what it should have done/ }).click()
+  const field = session.getByRole('textbox', { name: 'What it should have done' })
+  await expect(field).toBeFocused()
+  await page.keyboard.type('find out why the test fails before touching it')
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await expect(session.getByText('Keeping what it should have done needs your Anthropic key.')).toBeVisible()
+  await session.getByRole('textbox', { name: 'Your Anthropic API key' }).fill(KEY)
+  await session.getByRole('button', { name: /Keep it/ }).click()
+  const kept = session.locator('.el.mine')
+  await expect(kept).toContainText('find out why the test fails before touching it')
+  await expect(kept.locator('.res.lrn')).toHaveText('kelve learnt this')
+  await expect(field).toHaveCount(0)
+
+  // A line it can be seen to follow, at a moment of its own: learnt from a flow, on its own (the line just kept has the same cue, and would take it in), put in their words as reading the test first. In the next session it's given as a test fails, and it reads the test.
+  await tidy(page)
+  await learn(page)
+  const p: Persona = await api(page, 'GET', '/api/persona')
+  const line = p.areas.find((a) => a.title === 'When tests fail')!.lines[0]
+  await api(page, 'PUT', `/api/persona/lines/${line.id}`, { sentence: 'When a test fails after your change, read the failing test first and find out what it checks, rather than editing the test so that it passes.' })
+  const vat = `vat-${browserName}-${Date.now()}`
+  play(me(), vat, VAT, { file: true })
+  await page.goto('/#/log')
+  const second = log.getByRole('link', { name: /Add a column for VAT/ }).first()
+  await expect(second.locator('.way')).toHaveText('Did it your way once')
+  await second.click()
+  const vatSession = page.getByRole('region', { name: /Add a column for VAT/ })
+  const way = vatSession.locator('.el', { has: page.locator('.res.yw') })
+  await expect(way).toHaveCount(1)
+  await expect(way).toContainText('read tests/export.rs')
+  await expect(way.locator('.res.yw')).toHaveText('your way')
+  // kelve's lines, marked.
+  await expect(vatSession.locator('.el.k-kelve').first()).toContainText('kelve:')
+  // Each time, one step away from the rail.
+  await vatSession.getByRole('button', { name: 'Did it your way once' }).click()
+  await expect(vatSession.locator('.wayb')).toHaveText('Did it your way: 1 of 1')
+  await expect(way).toHaveClass(/hit/)
+  // And the quarters count it.
+  await page.goto('/#/quarters')
+  await expect(page.getByRole('button', { name: new RegExp(`^${line.trait}`) }).locator('.cnt')).toHaveText('Followed 1 of 1 time')
 })

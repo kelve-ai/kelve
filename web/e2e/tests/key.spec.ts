@@ -1,6 +1,6 @@
 // With no key for kelve's model, every page that needs one asks for it
-// there, knowing there's none before it asks kelve: a look, instead, and
-// Try it. None of them asks kelve for what it can't do yet, so none logs
+// there, knowing there's none before it asks kelve: what it should have
+// done, in the log, and Try it. None of them asks kelve for what it can't do yet, so none logs
 // an error. Given there, in Try it's bar, the agent learns from the flow.
 
 import { readFileSync } from 'node:fs'
@@ -42,20 +42,19 @@ test('with no key, each page that needs one asks for it there, and logs no error
   await api(page, 'PUT', '/api/persona/character', { character: `voice: dry, few words\nlikes: ${browserName}, ${Date.now()}` })
   await api(page, 'PUT', '/api/tasks/your-first-flow/flow', { flow: CAREFUL })
 
-  // A look.
-  await page.goto('/#/quarters')
-  await page.getByRole('region', { name: 'Quarters' }).getByRole('button', { name: /^Change how .+ looks$/ }).click()
-  await expect(page.locator('.needs-key')).toContainText(/^Drawing .+ needs your Anthropic key\./)
-
-  // Instead, under one of a session's lines.
+  // What it should have done, under one of a session's lines.
   play(me(), `key-${browserName}-${Date.now()}`, TOTALS)
   await page.goto('/#/log')
   await page.getByRole('link', { name: /The CSV export’s totals are off by a penny/ }).first().click()
-  const frame = page.getByRole('article', { name: /The CSV export’s totals/ })
-  await frame.locator('.ln[data-n]').filter({ hasText: 'edit tests/export.rs' }).locator('.fx').click()
-  const field = frame.getByRole('textbox', { name: 'What it should have done instead' })
-  await field.fill('find out why the test fails before touching it')
-  await field.press('Enter')
+  const frame = page.getByRole('region', { name: /The CSV export’s totals/ })
+  const fold = frame.locator('.fold')
+  await expect(fold.first()).toBeVisible()
+  while (await fold.count()) await fold.first().click()
+  const edit = frame.locator('.el[data-n]').filter({ hasText: 'edit tests/export.rs' })
+  await edit.hover()
+  await edit.getByRole('button', { name: /^Write what it should have done/ }).click()
+  await page.keyboard.type('find out why the test fails before touching it')
+  await page.keyboard.press('ControlOrMeta+Enter')
   await expect(frame.getByText('Keeping what it should have done needs your Anthropic key.')).toBeVisible()
 
   // Try it: learning from the flow, which waits for the key, asked for in

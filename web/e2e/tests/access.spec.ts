@@ -16,9 +16,9 @@ test('kelve’s screens, and every control they’re built from', async ({ page 
   await signInHome(page)
   // Still, so nothing is read half way through coming in.
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const path of ['', 'arrive', 'tour', 'quarters', 'settings/account', 'settings/model', 'settings/agents', 'settings/appearance', 'settings/about']) {
+  for (const path of ['', 'arrive', 'tour', 'quarters', 'quarters/who', 'quarters/look', 'log', 'port', 'settings/account', 'settings/model', 'settings/agents', 'settings/appearance', 'settings/about']) {
     await page.goto(`/#/${path}`)
-    await expect(page.locator('main h1, main .ship-places, main .say, main .tl.on').filter({ visible: true }).first()).toBeVisible()
+    await expect(page.locator('main h1, main .ship-places, main .say, main .tl').filter({ visible: true }).first()).toBeVisible()
     await scan(page)
   }
   for (const theme of ['light', 'dark']) {
@@ -35,7 +35,7 @@ test('home and settings in the example, light and dark', async ({ page }) => {
   await signIn(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const theme of ['light', 'dark']) {
-    for (const path of ['home', 'home?as=opening', 'arrive', 'quarters', 'settings/account?as=signed-in', 'settings/model?as=no-key', 'settings/about?as=update']) {
+    for (const path of ['home', 'home?as=opening', 'arrive', 'arrive?as=name', 'quarters', 'quarters?open=2', 'quarters/who?told=1', 'quarters/compare', 'log', 'log/vat', 'log/vat?write=5', 'log/totals', 'port', 'settings/account?as=signed-in', 'settings/model?as=no-key', 'settings/about?as=update']) {
       await page.goto(`/?${theme}#/example/${path}${path.includes('?') ? '&' : '?'}theme=${theme}`)
       await expect(page.locator('main h1, main .ship-places, main p').filter({ visible: true }).first()).toBeVisible()
       await scan(page)

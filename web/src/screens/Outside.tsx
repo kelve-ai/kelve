@@ -1,13 +1,15 @@
-// Outside: the way out, beside its room. There's nothing out there yet,
-// and one quiet line says so, as the log says it has no sessions.
-
-import '../styles/rooms.css'
+// Outside (#/port): the way out. There's nothing out there yet, and one
+// quiet line says so.
 
 export function Outside() {
   return (
-    <section className="room-page" aria-label="Outside">
-      <h1 className="room-h">Outside</h1>
-      <p className="sub yet">Nothing out here yet.</p>
+    <section className="pg" aria-label="Outside">
+      <header className="pg-rail">
+        <h1>Outside</h1>
+      </header>
+      <div className="pg-body">
+        <p className="yet">Nothing out here yet.</p>
+      </div>
     </section>
   )
 }

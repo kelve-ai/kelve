@@ -9,6 +9,16 @@ export function count(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
+/** "11 minutes", "3 h 12 min". */
+export function duration(minutes: number): string {
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : count(minutes, 'minute')
+}
+
+/** "Did it your way once", "Did it your way 3 times". */
+export function yourWay(n: number): string {
+  return `Did it your way ${n === 1 ? 'once' : `${n} times`}`
+}
+
 /** "13 November". */
 export function dayMonth(at: Timestamp): string {
   return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
@@ -37,4 +47,10 @@ export function originHref(l: LineView, example?: boolean): string | null {
   if (o.kind === 'task') return hrefOf(`sim/${o.task}`, example)
   if (o.kind === 'session') return hrefOf(`log/${encodeURIComponent(o.session)}?line=${o.seq}`, example)
   return null
+}
+
+/** In the example, what its address asks a page to show (`?open=3`, `?told=1`): never outside it. */
+export function shownInExample(example: boolean | undefined, key: string): string | null {
+  if (!example) return null
+  return new URLSearchParams(location.hash.split('?')[1] ?? '').get(key)
 }

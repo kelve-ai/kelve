@@ -1,69 +1,81 @@
-// Arriving, and the tour, under the card. Arriving is two lines, a name
-// written in place, and Start: as the second comes, the grey one in the
-// quarters takes its colour, and that one is theirs; then every standard
-// agent starts at once, and the name waits to be written, in the page like
-// the lines over it. The lines don't wait on the pictures: they're all
-// there within about two seconds. A name isn't needed to go on: until
-// there is one, kelve says "your agent", and the quarters can name it.
+// Arriving, and the tour, under the card.
 //
-// Start begins the tour, on the card itself: one room at a time lights by
-// its outline, Dot walks there, and one line under the card says what it
-// is. Return, Next or a click anywhere moves on; escape or Skip skips the
-// rest. It's shown once, and ends on the sandbox's areas. Settings can show
-// it again (#/tour), and skipping it from there goes home. No overlay,
-// nothing dimmed, no arrows: five small squares say where it is.
+// Arriving is five screens over the ship, a line or two each, with Next:
+// the ship at work; the room Standard Co.'s agents are in; the grey one in
+// the quarters; its colour coming up; its quarters lit. Then naming it, with
+// the window to itself (Naming.tsx). Then the tour, on the card: one room
+// at a time lights by its outline, the agent walks there, and one line says
+// what it is. Return or Next moves on; escape or Skip ends it. Then
+// straight into the first task, whose first note begins "Start here."
+//
+// Settings can show the tour again (#/tour), alone, and it ends at home.
+// No overlay, nothing dimmed, no arrows: small squares say where it is.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { changed, post, put } from '../api/client'
+import { post } from '../api/client'
+import type { Look as Drawn } from '../api/types'
 import type { AppRoom } from '../art'
 import { ROOM_NAMES } from '../routes'
 import { Key } from '../ui/Key'
-import { NOT_A_LOGIN } from '../ui/kit'
 import { useScreenKeys } from '../ui/keys'
-import { called } from '../words'
 import type { ShipArt as Ship } from './art'
+import { Naming } from './Naming'
+import { shownInExample } from '../screens/rooms'
 
-const ARRIVING = ['Standard Co. is a big AI company. Its agents are all the same.', 'kelve lets you make one your own.']
-
-/** The most letters a name has, as kelve keeps it. */
-const NAME_LETTERS = 24
-
-/** The tour's steps: the room lit, its name, and its line. */
-const TOUR: Array<{ room: AppRoom | 'standard'; name: string; line: string[] }> = [
-  { room: 'standard', name: 'Standard Co.’s agents', line: ['The grey ones are Standard Co.’s. Same agent, same answers, for everyone.'] },
-  { room: 'sim', name: ROOM_NAMES.sim, line: ['Small tasks, written as plain steps: read, ask, edit, run. Do each one your way.', 'kelve learns how you work, and your real agent starts working like that.'] },
-  { room: 'log', name: ROOM_NAMES.log, line: ['Your agent’s real work, and each time kelve reminded it of your way.'] },
-  { room: 'quarters', name: ROOM_NAMES.quarters, line: ['{name}’s room: how it works, what it’s like, how it looks.'] },
-  { room: 'port', name: ROOM_NAMES.port, line: ['The way out, into the world. Nothing out there yet.'] },
+/** Arriving's five screens, word for word. */
+export const ARRIVING: ReadonlyArray<readonly [string, string]> = [
+  ['Agents do the work now.', 'They plan it, build it, and run for hours without you.'],
+  ['Standard Co. trained them. One way of thinking, for everyone.', 'How they reason, what they try, when they stop: the same in all of them.'],
+  ['Your years of knowing better aren’t in there.', 'What you check first. When you push back. What good looks like.'],
+  ['kelve puts them there.', 'Your judgement, in an agent that works the way you would.'],
+  ['It’s yours. Not your company’s. Not Standard Co.’s.', 'It goes with you into every agent you use.'],
 ]
 
-export function Arriving({ ship, name, again, toured, example, done }: {
+/** The tour's steps: the room lit, and its line. */
+export const TOUR: Array<{ room: AppRoom; line: string }> = [
+  { room: 'sim', line: 'Show it how you’d do it.' },
+  { room: 'log', line: 'Watch it work your way.' },
+  { room: 'quarters', line: 'Everything it’s taken from you. Change any of it.' },
+  { room: 'port', line: 'Closed, for now.' },
+]
+
+/** Where arriving is: a screen of the five, naming, or a step of the tour. */
+type At = { manifesto: number } | 'naming' | { tour: number }
+
+/** In the example, where its address asks arriving to be: `?as=arrive-3`, `?as=name`, `?as=tour-2`. */
+function shown(example?: boolean): At | null {
+  const as = shownInExample(example, 'as') ?? ''
+  const m = /^(arrive|tour)-(\d)$/.exec(as)
+  if (as === 'name') return 'naming'
+  if (!m) return null
+  return m[1] === 'arrive' ? { manifesto: Math.min(ARRIVING.length, Number(m[2])) - 1 } : { tour: Math.min(TOUR.length, Number(m[2])) - 1 }
+}
+
+function Dots({ n, at }: { n: number; at: number }) {
+  return (
+    <p className="tdots" aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => (
+        <i key={i} className={i === at ? 'on' : i < at ? 'was' : undefined} />
+      ))}
+    </p>
+  )
+}
+
+export function Arriving({ ship, name, look, again, example, done }: {
   ship: Ship
-  /** The agent's name, as the person gave it: none yet, before arriving. */
+  /** The agent's name and look, as the person gave them: none yet, before arriving. */
   name: string
+  look: Drawn | null
   /** The tour again, from settings: no arriving first. */
   again: boolean
-  /** The tour was played or skipped before. */
-  toured: boolean
   example?: boolean
-  /** The tour is over: skipped, or played to its end. */
-  done: (skipped: boolean) => void
+  /** Over: into the first task after arriving; home after the tour again. */
+  done: () => void
 }) {
-  const [step, setStep] = useState(again ? 0 : -1)
-  const [all, setAll] = useState(false)
-  const [named, setNamed] = useState(name)
+  const [at, setAt] = useState<At>(() => shown(example) ?? (again ? { tour: 0 } : { manifesto: 0 }))
   const root = useRef<HTMLDivElement>(null)
-  const field = useRef<HTMLInputElement>(null)
   const ended = useRef(false)
-  const written = useRef(false)
-  // The name kelve has, until they write one of their own.
-  useEffect(() => {
-    if (!written.current) setNamed(name)
-  }, [name])
-  // Once the lines are there, the name is ready to be written, where there's a keyboard.
-  useEffect(() => {
-    if (all && step < 0 && !matchMedia('(hover: none)').matches) field.current?.focus({ preventScroll: true })
-  }, [all, step])
+  const naming = at === 'naming'
 
   // The card gives way to the lines under it, whatever the window's height.
   useLayoutEffect(() => {
@@ -74,141 +86,76 @@ export function Arriving({ ship, name, again, toured, example, done }: {
     const watch = new ResizeObserver(fit)
     watch.observe(el)
     return () => watch.disconnect()
-  }, [ship])
+  }, [ship, naming])
 
-  // Arriving: Dot takes its colour, the standard agents start, and the lines are all there.
+  // Each screen has its moment on the ship; naming has the window to itself.
+  const key = JSON.stringify(at)
   useEffect(() => {
-    if (again || ship.clock.still) {
+    if (at === 'naming') ship.show('bare')
+    else if ('manifesto' in at) ship.arriving(at.manifesto)
+    else {
+      if (ship.view() !== 'arrive') ship.show('arrive')
       ship.colour(true)
-      setAll(true)
-      return
+      ship.tour(TOUR[at.tour].room)
     }
-    const t0 = ship.clock.now
-    let coloured = false, jolted = false, there = false
-    return ship.clock.add((now) => {
-      if (!coloured && now - t0 >= 820) {
-        coloured = true
-        ship.colour(false)
-      }
-      if (!jolted && now - t0 >= 1500) {
-        jolted = true
-        ship.jolt()
-      }
-      if (!there && now - t0 >= 2100) {
-        there = true
-        setAll(true)
-      }
-    })
-  }, [ship, again])
-
-  // Each step lights its room, and Dot walks there.
-  useEffect(() => {
-    if (step >= 0) ship.tour(TOUR[step].room)
-  }, [ship, step])
+    // What's shown changes with where arriving is, by its key.
+  }, [ship, key])
   useEffect(() => () => ship.tour(null), [ship])
 
-  const end = (skipped: boolean) => {
+  const end = () => {
     if (ended.current) return
     ended.current = true
     ship.tour(null)
-    if (!example && !toured) void post('/api/toured').catch(() => {})
-    done(skipped)
+    if (!example && !again) void post('/api/toured').catch(() => {})
+    done()
   }
-  const begin = () => {
-    ship.colour(true)
-    setAll(true)
-    const n = named.split(/\s+/).filter(Boolean).join(' ')
-    if (!example && n && n !== name) void put('/api/persona/name', { name: n }).then(() => changed('persona'), () => {})
-    if (toured && !again) return end(true)
-    setStep(0)
+  const next = () => {
+    if (at === 'naming') return
+    if ('manifesto' in at) setAt(at.manifesto < ARRIVING.length - 1 ? { manifesto: at.manifesto + 1 } : 'naming')
+    else if (at.tour < TOUR.length - 1) setAt({ tour: at.tour + 1 })
+    else end()
   }
-  const next = () => (step >= TOUR.length - 1 ? end(false) : setStep(step + 1))
-
-  // While touring, a click anywhere moves on; Skip skips.
-  useEffect(() => {
-    if (step < 0) return
-    const click = (e: MouseEvent) => {
-      if (ship.busy()) return
-      e.preventDefault()
-      e.stopPropagation()
-      if ((e.target as HTMLElement).closest('[data-skip]')) end(true)
-      else next()
-    }
-    document.addEventListener('click', click, true)
-    return () => document.removeEventListener('click', click, true)
-  })
 
   useScreenKeys((k) => {
-    if (ship.busy()) return false
-    if (step >= 0) {
-      if (k.key === '↵') next()
-      else if (k.key === 'esc') end(true)
-      else return false
-      return true
-    }
-    if (k.key !== '↵') return false
-    if (!all) {
-      ship.colour(true)
-      setAll(true)
-    } else begin()
-    return true
+    if (at === 'naming') return false
+    if (k.key === '↵') return next(), true
+    if (k.key === 'esc' && 'tour' in at) return end(), true
+    return false
   })
 
-  if (step < 0) {
+  if (at === 'naming') return <Naming name={name} look={look} first example={example} done={() => setAt({ tour: 0 })} />
+  if ('manifesto' in at) {
+    const [one, two] = ARRIVING[at.manifesto]
     return (
       <div className="arr" ref={root}>
-        {ARRIVING.map((l, i) => (
-          <p key={l} className={`say in${all ? ' there' : ''}`} style={{ '--i': i } as React.CSSProperties}>
-            {l}
-          </p>
-        ))}
-        <p className={`say in${all ? ' there' : ''}`} style={{ '--i': 2 } as React.CSSProperties}>
-          <input
-            {...NOT_A_LOGIN}
-            ref={field}
-            className="arr-name"
-            type="text"
-            aria-label="Its name"
-            placeholder="Give it a name"
-            spellCheck={false}
-            maxLength={NAME_LETTERS}
-            value={named}
-            onChange={(e) => {
-              written.current = true
-              setNamed(e.target.value)
-            }}
-          />
-        </p>
-        <p className={`acts in${all ? ' there' : ''}`} style={{ '--i': 3 } as React.CSSProperties}>
-          <button type="button" className="act main" onClick={begin}>
-            Start<Key k="↵" />
+        <div key={at.manifesto} className="rise" aria-live="polite">
+          <p className="say">{one}</p>
+          <p className="say2">{two}</p>
+        </div>
+        <p className="acts">
+          <button type="button" className="act main" onClick={next}>
+            Next<Key k="↵" />
           </button>
         </p>
+        <Dots n={ARRIVING.length} at={at.manifesto} />
       </div>
     )
   }
+  const step = TOUR[at.tour]
   return (
     <div className="arr tour" ref={root}>
-      {/* every step's line in one place, so the card gives way once, to the tallest */}
-      <div className="tls">
-        {TOUR.map((s, i) => (
-          <p key={s.name} className={`tl${i === step ? ' on' : ''}`} aria-hidden={i !== step} aria-live={i === step ? 'polite' : undefined}>
-            <b>{s.name}</b> {s.line[0].replace('{name}', called(named, true))}
-            {s.line[1] && <span className="tl2">{s.line[1]}</span>}
-          </p>
-        ))}
-      </div>
+      <p key={at.tour} className="tl rise" aria-live="polite">
+        <b>{ROOM_NAMES[step.room]}</b> {step.line}
+      </p>
       <p className="acts">
-        <button type="button" className="act main">
+        <button type="button" className="act main" onClick={next}>
           Next<Key k="↵" />
         </button>
-        <button type="button" className="act" data-skip>
+        <button type="button" className="act" onClick={end}>
           Skip<Key k="esc" />
         </button>
       </p>
-      <p className="tdots" aria-hidden="true">
-        {TOUR.map((s, i) => <i key={s.name} className={i === step ? 'on' : i < step ? 'was' : undefined} />)}
-      </p>
+      <Dots n={TOUR.length} at={at.tour} />
     </div>
   )
 }

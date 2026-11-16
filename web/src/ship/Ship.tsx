@@ -1,12 +1,12 @@
 // kelve's screens, on the ship (art.ts): the top of the page, the card and
 // the room that lifts off it, the four rooms named under the card, and the
 // page for the address: home's, arriving and the tour, a room's, or
-// settings.
+// settings. The ship is the only picture: a room's pages have the window to
+// themselves, under the top bar.
 //
 // An address shows its screen at once. Going to a room from home (a name, or
-// the room on the card) is the walk and the move; its address follows once
-// the room has settled. Escape, the way back at the top, or a click on the
-// room's picture goes home the same way backwards.
+// the room on the card) is the walk and the move; its page follows once the
+// room has settled. Escape, or the way back at the top, goes back a page.
 
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -19,9 +19,9 @@ import { Settings } from '../screens/Settings'
 import { useScreenKeys } from '../ui/keys'
 import { TopSlots, type Slots } from '../ui/TopBar'
 import { Arriving } from './Arriving'
+import { FIRST } from '../screens/sandbox/Around'
 import { Home } from './Home'
 import { ShipArt, type View } from './art'
-import { ShipContext } from './context'
 import '../styles/ship.css'
 
 declare global {
@@ -44,7 +44,7 @@ function viewOf(r: Route): View {
     case 'settings':
       return 'bare'
     case 'room':
-      return r.page.bare ? 'bare' : 'room'
+      return 'bare'
   }
 }
 
@@ -115,7 +115,7 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
     const href = hrefOf(pathOf(r), example)
     if (location.hash !== href) location.hash = href
   }
-  /** To a room, as a person goes: the walk, then the move; a room whose page has the window to itself, then that. */
+  /** To a room, as a person goes: the walk, then the move, then its page, with the window to itself. */
   const travel = (room: AppRoom) => {
     if (!ship || ship.busy()) return
     const to = roomRoute(room)
@@ -125,10 +125,14 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
       () => flushSync(() => setShown(to)),
       () => {
         moving.current = false
-        if (viewOf(to) === 'bare') ship.show('bare', room)
+        ship.show('bare', room)
         go(to)
       },
     )
+  }
+  /** Arriving's end: straight into the sandbox's first task. */
+  const intoFirstTask = () => {
+    location.hash = hrefOf(`sim/${FIRST}`, example)
   }
   /** Home from a room: the move backwards. From anywhere else, at once. */
   const home = () => {
@@ -160,8 +164,8 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
     if (k.key !== 'esc' || k.writing) return false
     const back = shown.screen === 'room' ? shown.page.way?.(shown.params) : undefined
     if (back) location.hash = hrefOf(back.to, example)
-    else if (shown.screen === 'room' && shown.page.bare) go(roomRoute(shown.room))
-    else if (shown.screen === 'room' || shown.screen === 'settings') home()
+    else if (shown.screen === 'room') go(roomRoute(shown.room))
+    else if (shown.screen === 'settings') home()
     else return false
     return true
   })
@@ -180,7 +184,7 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
     shown.screen === 'home' ? { to: 'settings' }
     : shown.screen === 'arrive' || shown.screen === 'tour' ? null
     : shown.screen === 'room' && shown.page.way ? shown.page.way(shown.params)
-    : shown.screen === 'room' && shown.page.bare ? { to: pathOf(roomRoute(shown.room)), name: ROOM_NAMES[shown.room] }
+    : shown.screen === 'room' ? { to: pathOf(roomRoute(shown.room)), name: ROOM_NAMES[shown.room] }
     : { to: '', name: 'Home', onClick: back }
 
   return (
@@ -215,14 +219,12 @@ export function Ship({ route, me, example }: { route: Route; me: Me; example?: b
         <div className="ship-page" ref={els.page}>
           {shown.screen === 'home' && <Home me={me} see={see} example={example} />}
           {(shown.screen === 'arrive' || shown.screen === 'tour') && ship && (
-            <Arriving key={shown.screen} ship={ship} name={name} again={shown.screen === 'tour'} toured={me.toured} example={example} done={(skipped) => (skipped && shown.screen === 'tour' ? go({ screen: 'home' }) : travel('sim'))} />
+            <Arriving key={shown.screen} ship={ship} name={name} look={persona?.look ?? null} again={shown.screen === 'tour'} example={example} done={() => (shown.screen === 'tour' ? go({ screen: 'home' }) : intoFirstTask())} />
           )}
           {shown.screen === 'room' && (
-            <ShipContext.Provider value={ship}>
-              <TopSlots.Provider value={slots}>
-                <shown.page.Page room={shown.room} params={shown.params} example={example} />
-              </TopSlots.Provider>
-            </ShipContext.Provider>
+            <TopSlots.Provider value={slots}>
+              <shown.page.Page room={shown.room} params={shown.params} example={example} />
+            </TopSlots.Provider>
           )}
           {shown.screen === 'settings' && <Settings section={shown.section} me={me} example={example} />}
         </div>

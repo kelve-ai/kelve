@@ -198,7 +198,12 @@ When you Try it, kelve learns from your flow as you've written it:
 
 The same flow again teaches what it did. More in [the pipeline](pipeline.md).
 
-Your lines are in the quarters, by the sandbox's folder they came from. Open one to see where it came from.
+Your lines are in the quarters, by the moment each is about, in the order work goes (when you ask it
+something, starting work, when tests fail, someone else's code, working with helpers, before saying
+it's done, anywhere), each with how it's been used: "Followed 12 of 14 times", "Given 9 times" or
+"Not given yet". Open one to see it in full, where it came from, and to change it in your words or
+take it out. Compare with standard, there too, runs your agent without kelve and with it on a task
+you choose, learning nothing.
 
 ## How it reaches your agent
 
@@ -211,14 +216,15 @@ MCP server, at the moment each one applies:
 - as it's about to say it's done, the lines about finishing, once, with what the session shows;
 - whenever it asks kelve what you'd want.
 
-Its sessions are in the log, with each reminder where it was given. On any line of the agent's,
-you can write what it should have done instead, and kelve learns from that too.
+Its sessions are in the log, with each reminder where it was given and each time it did it your
+way. Point at any line of the agent's and press + to write what it should have done, and kelve
+learns from that too.
 
 ## Who is your agent?
 
-You name your agent as kelve starts, and can change its name in the quarters. Its character is one
-file, opened from the quarters, under its name ("Who is Pip?"): it isn't a task, it's who your agent
-is.
+You name your agent as kelve starts, and choose its shape and colour; Change look, in the quarters,
+changes them. Its character is one file, opened from the quarters, under its name ("Who is Pip?"):
+it isn't a task, it's who your agent is.
 
 ```
 voice: dry, few words
@@ -230,7 +236,8 @@ when it's wrong: says so, once
 a thing it always says: Right then.
 ```
 
-Answer any, skip any. It shapes how your agent talks.
+Answer any, skip any. It shapes how your agent talks. What kelve tells your agent as a session
+starts, built from this file and your lines, is folded at its foot.
 
 ## Writing good flows
 

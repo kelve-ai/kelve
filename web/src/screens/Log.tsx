@@ -1,44 +1,38 @@
-// The log: the person's agent's real sessions, the latest first, beside the
-// log's room. Each says what was asked, when, for how long, on which agent,
-// and how many times kelve reminded it of their way.
+// The log (#/log): the person's agent's real sessions, the latest first.
+// Each is what was asked, then when, for how long, on which agent and how
+// many times kelve reminded it, then how many times it did it their way.
 
-import type { PersonaView, SessionRow } from '../api/types'
+import type { SessionRow } from '../api/types'
 import { hrefOf, type PageProps } from '../routes'
-import { dotLook, Sprite } from '../ui/Sprite'
 import { useLoad } from '../useLoad'
-import { called } from '../words'
-import { clock, count, day } from './rooms'
-import '../styles/rooms.css'
+import { clock, count, day, duration, yourWay } from './rooms'
 
 export function Log({ example }: PageProps) {
-  const sessions = useLoad<SessionRow[]>('/api/sessions', ['persona', 'log'])
-  const persona = useLoad<PersonaView>('/api/persona', ['persona']).data
-  const all = sessions.data
-  const look = dotLook(persona?.look)
+  const sessions = useLoad<SessionRow[]>('/api/sessions', ['persona', 'log']).data
   return (
-    <section className="room-page" aria-label="Log">
-      <h1 className="room-h">Log</h1>
-      {all && (
-        <>
-          <div className="list">
-            {all.map((s) => (
-              <a key={s.id} className="line ses" href={hrefOf(`log/${encodeURIComponent(s.id)}`, example)}>
-                <span className="t">{s.title}</span>
-                <span className="d">
-                  {day(s.started)}, {clock(s.started)}, {count(s.minutes, 'minute')}, {s.agent}
-                </span>
-                {s.reminders > 0 && (
-                  <span className="k">
-                    <Sprite look={look} size={14} label={called(persona?.name, true)} />
-                    {count(s.reminders, 'reminder')}
+    <section className="pg" aria-label="Log">
+      <header className="pg-rail">
+        <h1>Log</h1>
+      </header>
+      <div className="pg-body">
+        {sessions && sessions.length === 0 && <p className="yet">No sessions yet.</p>}
+        {sessions && sessions.length > 0 && (
+          <ul className="sess">
+            {sessions.map((s) => (
+              <li key={s.id}>
+                <a href={hrefOf(`log/${encodeURIComponent(s.id)}`, example)}>
+                  <b>{s.title}</b>
+                  <span>
+                    {day(s.started)}, {clock(s.started)}, {duration(s.minutes)}, {s.agent}
+                    {s.reminders > 0 ? `, ${count(s.reminders, 'reminder')}` : ''}
                   </span>
-                )}
-              </a>
+                  {s.yourWay > 0 && <span className="way">{yourWay(s.yourWay)}</span>}
+                </a>
+              </li>
             ))}
-          </div>
-          {all.length === 0 ? <p className="sub yet">No sessions yet.</p> : !all.some((s) => s.reminders > 0) && <p className="sub yet">No reminders yet.</p>}
-        </>
-      )}
+          </ul>
+        )}
+      </div>
     </section>
   )
 }

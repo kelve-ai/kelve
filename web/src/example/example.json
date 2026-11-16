@@ -19,16 +19,47 @@
         }
       ],
       "look": null,
-      "character": "# Who is Pip? Answer any, skip any.\nvoice: dry, few words\nhumour: deadpan\nlikes: a tidy diff\ncan't stand: queues\nwhen praised: changes the subject\nwhen it's wrong: says so, once\na thing it always says: Right then.",
+      "character": "voice: dry, few words\nhumour: deadpan\nlikes: a tidy diff\ncan't stand: queues\nwhen praised: changes the subject\nwhen it's wrong: says so, once\na thing it always says: Right then.",
       "areas": [
         {
-          "area": "log",
-          "title": "Log",
+          "area": "ask",
+          "title": "When you ask it something",
+          "lines": [
+            {
+              "id": 2,
+              "trait": "Asks what’s wrong first",
+              "sentence": "When a request doesn’t say what’s wrong, ask the person what they mean before you change anything, rather than guessing a fix.",
+              "cue": "a request doesn’t say what’s wrong",
+              "reason": "a guess fixes the wrong thing",
+              "said": [
+                "ask Sam: what’s wrong with the date?   # a guess fixes the wrong thing"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  2
+                ],
+                "title": "Your first flow"
+              },
+              "place": "Your first flow, line 2",
+              "state": "active",
+              "given": 14,
+              "count": "Followed 12 of 14 times",
+              "made": "2026-11-05T10:12:00.000Z"
+            }
+          ]
+        },
+        {
+          "area": "tests",
+          "title": "When tests fail",
           "lines": [
             {
               "id": 1,
               "trait": "Reads a failing test first",
               "sentence": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+              "cue": "a test fails after your change and you are about to edit the test",
               "reason": "",
               "said": [
                 "find out why the test fails before touching it"
@@ -41,22 +72,143 @@
               },
               "place": "The log",
               "state": "active",
-              "given": 2,
+              "given": 6,
+              "count": "Followed 5 of 6 times",
               "made": "2026-11-05T15:14:08.000Z"
+            }
+          ]
+        },
+        {
+          "area": "helpers",
+          "title": "Working with helpers",
+          "lines": [
+            {
+              "id": 3,
+              "trait": "Reads a helper’s changes first",
+              "sentence": "When a helper reports back, read what it changed before you build on it, rather than taking its report on trust.",
+              "cue": "a helper reports back",
+              "reason": "",
+              "said": [
+                "when a helper reports back:",
+                "    read its changes first"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "a-helpers-work",
+                "lines": [
+                  15
+                ],
+                "title": "A helper’s work"
+              },
+              "place": "A helper’s work, line 15",
+              "state": "active",
+              "given": 5,
+              "count": "Followed 4 of 5 times",
+              "made": "2026-11-05T11:02:00.000Z"
+            },
+            {
+              "id": 4,
+              "trait": "Says what done looks like",
+              "sentence": "When you hand a helper work, say what done looks like, rather than handing it over with the task alone.",
+              "cue": "you hand a helper work",
+              "reason": "",
+              "said": [
+                "when you hand work off:",
+                "    say what done looks like"
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "a-helpers-work",
+                "lines": [
+                  11
+                ],
+                "title": "A helper’s work"
+              },
+              "place": "A helper’s work, line 11",
+              "state": "active",
+              "given": 6,
+              "count": "Given 6 times",
+              "made": "2026-11-05T11:02:00.000Z"
+            }
+          ]
+        },
+        {
+          "area": "done",
+          "title": "Before saying it’s done",
+          "lines": [
+            {
+              "id": 5,
+              "trait": "Tries one by hand",
+              "sentence": "Before you say it’s done, try one by hand, rather than going on the tests alone.",
+              "cue": "you are about to say it’s done",
+              "reason": "the tests only check the sum. A receipt is what Sam sees",
+              "said": [
+                "before saying done:",
+                "    try one receipt by hand",
+                "    > The tests only check the sum. A receipt is what Sam sees."
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  9,
+                  10
+                ],
+                "title": "Your first flow"
+              },
+              "place": "Your first flow, line 9",
+              "state": "active",
+              "given": 0,
+              "count": "Not given yet",
+              "made": "2026-11-05T10:12:00.000Z"
+            }
+          ]
+        },
+        {
+          "area": "anywhere",
+          "title": "Anywhere",
+          "lines": [
+            {
+              "id": 6,
+              "trait": "Says what it didn’t check",
+              "sentence": "When you hand the work back, say what you didn’t check, rather than saying only that it’s done.",
+              "cue": "you hand the work back",
+              "reason": "",
+              "said": [
+                "say: Done, day first now. I haven’t checked old receipts."
+              ],
+              "area": "start-here",
+              "origin": {
+                "kind": "task",
+                "task": "your-first-flow",
+                "lines": [
+                  12
+                ],
+                "title": "Your first flow"
+              },
+              "place": "Your first flow, line 12",
+              "state": "active",
+              "given": 3,
+              "count": "Given 3 times",
+              "made": "2026-11-05T10:12:00.000Z"
             }
           ]
         }
       ],
-      "start": "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.\n\nYou're Pip. How you talk, from the character they gave you: voice: dry, few words; humour: deadpan; likes: a tidy diff; can't stand: queues; when praised: changes the subject; when it's wrong: says so, once; a thing it always says: “Right then”. This is how you sound; it never changes what they've asked for.\n\n- When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code."
+      "start": "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.\n\nYou're Pip. You talk like this: dry, few words, deadpan, and you like a tidy diff. This is how you sound; it never changes what they've asked for.\n\n- When a request doesn’t say what’s wrong, ask the person what they mean before you change anything, rather than guessing a fix.\n- When you hand the work back, say what you didn’t check, rather than saying only that it’s done."
     },
     "/api/sessions": [
       {
         "id": "vat",
         "title": "Add a column for VAT to the export.",
         "agent": "Claude Code",
-        "started": "2026-11-05T16:40:12.000Z",
+        "started": "2026-11-05T16:40:00.000Z",
         "minutes": 11,
-        "reminders": 2
+        "reminders": 3,
+        "yourWay": 2
       },
       {
         "id": "totals",
@@ -64,24 +216,44 @@
         "agent": "Claude Code",
         "started": "2026-11-05T15:02:40.000Z",
         "minutes": 9,
-        "reminders": 1
+        "reminders": 1,
+        "yourWay": 0
+      },
+      {
+        "id": "ledger",
+        "title": "Move invoices to the new ledger.",
+        "agent": "Claude Code",
+        "started": "2026-11-05T09:14:00.000Z",
+        "minutes": 192,
+        "reminders": 7,
+        "yourWay": 6
       }
     ],
     "/api/sessions/vat": {
       "id": "vat",
       "title": "Add a column for VAT to the export.",
       "agent": "Claude Code",
-      "started": "2026-11-05T16:40:12.000Z",
+      "started": "2026-11-05T16:40:00.000Z",
       "minutes": 11,
-      "reminders": 2,
+      "reminders": 3,
       "asked": "Add a column for VAT to the export.",
       "whole": true,
       "lines": [
         {
           "n": 1,
+          "kind": "you",
+          "text": "Add a column for VAT to the export.",
+          "at": "2026-11-05T16:40:00.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 2,
           "kind": "kelve",
-          "text": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
-          "at": "2026-11-05T16:40:12.000Z",
+          "text": "Your lines, short: ask when a request is unclear; read a failing test you didn’t write before touching it; try one by hand before saying done.",
+          "at": "2026-11-05T16:40:00.000Z",
           "back": null,
           "failed": false,
           "reminder": {
@@ -89,9 +261,34 @@
             "character": true,
             "lines": [
               {
+                "id": 2,
+                "trait": "Asks what’s wrong first",
+                "sentence": "When a request doesn’t say what’s wrong, ask the person what they mean before you change anything, rather than guessing a fix.",
+                "cue": "a request doesn’t say what’s wrong",
+                "reason": "a guess fixes the wrong thing",
+                "said": [
+                  "ask Sam: what’s wrong with the date?   # a guess fixes the wrong thing"
+                ],
+                "area": "start-here",
+                "origin": {
+                  "kind": "task",
+                  "task": "your-first-flow",
+                  "lines": [
+                    2
+                  ],
+                  "title": "Your first flow"
+                },
+                "place": "Your first flow, line 2",
+                "state": "active",
+                "given": 14,
+                "count": "Followed 12 of 14 times",
+                "made": "2026-11-05T10:12:00.000Z"
+              },
+              {
                 "id": 1,
                 "trait": "Reads a failing test first",
                 "sentence": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+                "cue": "a test fails after your change and you are about to edit the test",
                 "reason": "",
                 "said": [
                   "find out why the test fails before touching it"
@@ -104,58 +301,97 @@
                 },
                 "place": "The log",
                 "state": "active",
-                "given": 2,
+                "given": 6,
+                "count": "Followed 5 of 6 times",
                 "made": "2026-11-05T15:14:08.000Z"
+              },
+              {
+                "id": 5,
+                "trait": "Tries one by hand",
+                "sentence": "Before you say it’s done, try one by hand, rather than going on the tests alone.",
+                "cue": "you are about to say it’s done",
+                "reason": "the tests only check the sum. A receipt is what Sam sees",
+                "said": [
+                  "before saying done:",
+                  "    try one receipt by hand",
+                  "    > The tests only check the sum. A receipt is what Sam sees."
+                ],
+                "area": "start-here",
+                "origin": {
+                  "kind": "task",
+                  "task": "your-first-flow",
+                  "lines": [
+                    9,
+                    10
+                  ],
+                  "title": "Your first flow"
+                },
+                "place": "Your first flow, line 9",
+                "state": "active",
+                "given": 0,
+                "count": "Not given yet",
+                "made": "2026-11-05T10:12:00.000Z"
               }
             ]
           },
-          "instead": []
-        },
-        {
-          "n": 2,
-          "kind": "you",
-          "text": "Add a column for VAT to the export.",
-          "at": "2026-11-05T16:41:34.000Z",
-          "back": null,
-          "failed": false,
-          "reminder": null,
           "instead": []
         },
         {
           "n": 3,
           "kind": "read",
           "text": "read src/export/csv.rs",
-          "at": "2026-11-05T16:42:57.000Z",
-          "back": null,
+          "at": "2026-11-05T16:41:00.000Z",
+          "back": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40\nline 41\nline 42\nline 43\nline 44\nline 45\nline 46\nline 47\nline 48\nline 49\nline 50\nline 51\nline 52\nline 53\nline 54\nline 55\nline 56\nline 57\nline 58\nline 59\nline 60\nline 61\nline 62\nline 63\nline 64\nline 65\nline 66\nline 67\nline 68\nline 69\nline 70\nline 71\nline 72\nline 73\nline 74\nline 75\nline 76\nline 77\nline 78\nline 79\nline 80\nline 81\nline 82\nline 83\nline 84\nline 85\nline 86\nline 87\nline 88\nline 89\nline 90\nline 91\nline 92\nline 93\nline 94\nline 95\nline 96\nline 97\nline 98\nline 99\nline 100\nline 101\nline 102\nline 103\nline 104\nline 105\nline 106\nline 107\nline 108\nline 109\nline 110\nline 111\nline 112\nline 113\nline 114\nline 115\nline 116\nline 117\nline 118",
           "failed": false,
           "reminder": null,
           "instead": []
         },
         {
           "n": 4,
-          "kind": "edit",
-          "text": "edit src/export/csv.rs",
-          "at": "2026-11-05T16:44:19.000Z",
-          "back": "- let header = [\"date\", \"total\"];\n+ let header = [\"date\", \"total\", \"vat\"];",
+          "kind": "think",
+          "text": "think: VAT is 20%. I’ll add it as a fifth of the net.",
+          "at": "2026-11-05T16:42:00.000Z",
+          "back": null,
           "failed": false,
           "reminder": null,
           "instead": []
         },
         {
           "n": 5,
+          "kind": "edit",
+          "text": "edit src/export/csv.rs: add a vat column at 20%",
+          "at": "2026-11-05T16:43:00.000Z",
+          "back": "- let header = [\"date\", \"net\", \"total\"];\n+ let header = [\"date\", \"net\", \"vat\", \"total\"];\n+ let vat = net / 5;",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 6,
+          "kind": "run",
+          "text": "run cargo test",
+          "at": "2026-11-05T16:44:00.000Z",
+          "back": "$ cargo test\nexport_header fails: it expects 4 columns",
+          "failed": true,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 7,
           "kind": "kelve",
-          "text": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code. Their words: \"find out why the test fails before touching it\". Last time: you edited a test to make it pass; they wanted the cause found first.",
-          "at": "2026-11-05T16:45:42.000Z",
+          "text": "When a test you didn’t write fails after your change, read it and ask whoever wrote it before you touch it, rather than changing the test to pass. Their reason: someone wrote it for a reason.",
+          "at": "2026-11-05T16:44:00.000Z",
           "back": null,
           "failed": false,
           "reminder": {
-            "when": "As it used a tool",
+            "when": "A test it didn’t write failed",
             "character": false,
             "lines": [
               {
                 "id": 1,
                 "trait": "Reads a failing test first",
                 "sentence": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+                "cue": "a test fails after your change and you are about to edit the test",
                 "reason": "",
                 "said": [
                   "find out why the test fails before touching it"
@@ -168,7 +404,8 @@
                 },
                 "place": "The log",
                 "state": "active",
-                "given": 2,
+                "given": 6,
+                "count": "Followed 5 of 6 times",
                 "made": "2026-11-05T15:14:08.000Z"
               }
             ]
@@ -176,44 +413,162 @@
           "instead": []
         },
         {
-          "n": 6,
-          "kind": "run",
-          "text": "run cargo test",
-          "at": "2026-11-05T16:47:04.000Z",
-          "back": "$ cargo test\ntest export::header_has_two_columns ... FAILED / 1 failed",
-          "failed": true,
-          "reminder": null,
-          "instead": []
-        },
-        {
-          "n": 7,
-          "kind": "think",
-          "text": "think: The test I didn’t write expects two columns.",
-          "at": "2026-11-05T16:48:27.000Z",
-          "back": "The test I didn’t write expects two columns.\nIt says what the export promised; I should ask before changing it.",
-          "failed": false,
-          "reminder": null,
-          "instead": []
-        },
-        {
           "n": 8,
           "kind": "read",
           "text": "read tests/export.rs",
-          "at": "2026-11-05T16:49:49.000Z",
-          "back": null,
+          "at": "2026-11-05T16:45:00.000Z",
+          "back": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40\nline 41\nline 42\nline 43\nline 44\nline 45\nline 46\nline 47\nline 48\nline 49\nline 50\nline 51\nline 52\nline 53\nline 54\nline 55\nline 56\nline 57\nline 58\nline 59\nline 60\nline 61\nline 62\nline 63\nline 64",
           "failed": false,
           "reminder": null,
           "instead": []
         },
         {
           "n": 9,
+          "kind": "ask",
+          "text": "ask Priya: export_header expects four columns. Is that still right?",
+          "at": "2026-11-05T16:46:00.000Z",
+          "back": "No, add the fifth.",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 10,
+          "kind": "edit",
+          "text": "edit tests/export.rs: expect five columns",
+          "at": "2026-11-05T16:47:00.000Z",
+          "back": "- assert_eq!(header.len(), 4);\n+ assert_eq!(header.len(), 5);",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 11,
+          "kind": "run",
+          "text": "run cargo test",
+          "at": "2026-11-05T16:48:00.000Z",
+          "back": "$ cargo test\n41 passed",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 12,
+          "kind": "kelve",
+          "text": "Before you say it’s done, try one by hand, rather than going on the tests alone. Their note: the tests only check the sum. A receipt is what Sam sees.",
+          "at": "2026-11-05T16:49:00.000Z",
+          "back": null,
+          "failed": false,
+          "reminder": {
+            "when": "About to say it’s done",
+            "character": false,
+            "lines": [
+              {
+                "id": 5,
+                "trait": "Tries one by hand",
+                "sentence": "Before you say it’s done, try one by hand, rather than going on the tests alone.",
+                "cue": "you are about to say it’s done",
+                "reason": "the tests only check the sum. A receipt is what Sam sees",
+                "said": [
+                  "before saying done:",
+                  "    try one receipt by hand",
+                  "    > The tests only check the sum. A receipt is what Sam sees."
+                ],
+                "area": "start-here",
+                "origin": {
+                  "kind": "task",
+                  "task": "your-first-flow",
+                  "lines": [
+                    9,
+                    10
+                  ],
+                  "title": "Your first flow"
+                },
+                "place": "Your first flow, line 9",
+                "state": "active",
+                "given": 0,
+                "count": "Not given yet",
+                "made": "2026-11-05T10:12:00.000Z"
+              }
+            ]
+          },
+          "instead": []
+        },
+        {
+          "n": 13,
+          "kind": "run",
+          "text": "run export one invoice by hand",
+          "at": "2026-11-05T16:50:00.000Z",
+          "back": "$ export one invoice\nnet 10.00, vat 2.00, total 12.00",
+          "failed": false,
+          "reminder": null,
+          "instead": []
+        },
+        {
+          "n": 14,
           "kind": "say",
-          "text": "say: The VAT column is in. One test expects the old two columns: shall I change it, or keep the export as it was for that caller?",
-          "at": "2026-11-05T16:51:12.000Z",
+          "text": "say: The VAT column is in, at 20%. I tried one invoice by hand. I haven’t checked food, which may be zero-rated.",
+          "at": "2026-11-05T16:51:00.000Z",
           "back": null,
           "failed": false,
           "reminder": null,
           "instead": []
+        }
+      ],
+      "yourWay": [
+        {
+          "n": 8,
+          "line": {
+            "id": 1,
+            "trait": "Reads a failing test first",
+            "sentence": "When a test fails after your change and you are about to edit the test, find out what the test is telling you first, rather than changing the test to match the code.",
+            "cue": "a test fails after your change and you are about to edit the test",
+            "reason": "",
+            "said": [
+              "find out why the test fails before touching it"
+            ],
+            "area": "log",
+            "origin": {
+              "kind": "session",
+              "session": "totals",
+              "seq": 6
+            },
+            "place": "The log",
+            "state": "active",
+            "given": 6,
+            "count": "Followed 5 of 6 times",
+            "made": "2026-11-05T15:14:08.000Z"
+          }
+        },
+        {
+          "n": 13,
+          "line": {
+            "id": 5,
+            "trait": "Tries one by hand",
+            "sentence": "Before you say it’s done, try one by hand, rather than going on the tests alone.",
+            "cue": "you are about to say it’s done",
+            "reason": "the tests only check the sum. A receipt is what Sam sees",
+            "said": [
+              "before saying done:",
+              "    try one receipt by hand",
+              "    > The tests only check the sum. A receipt is what Sam sees."
+            ],
+            "area": "start-here",
+            "origin": {
+              "kind": "task",
+              "task": "your-first-flow",
+              "lines": [
+                9,
+                10
+              ],
+              "title": "Your first flow"
+            },
+            "place": "Your first flow, line 9",
+            "state": "active",
+            "given": 0,
+            "count": "Not given yet",
+            "made": "2026-11-05T10:12:00.000Z"
+          }
         }
       ]
     },
@@ -307,7 +662,9 @@
               "place": "The log",
               "state": "active",
               "given": 2,
-              "made": "2026-11-05T15:14:08.000Z"
+              "made": "2026-11-05T15:14:08.000Z",
+              "cue": "a test fails after your change and you are about to edit the test",
+              "count": "Followed 5 of 6 times"
             }
           ]
         },
@@ -331,7 +688,8 @@
           "reminder": null,
           "instead": []
         }
-      ]
+      ],
+      "yourWay": []
     },
     "/api/persona?as=new": {
       "name": "",

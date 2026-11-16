@@ -22,7 +22,7 @@
 
 import {
   BIG, clipFor, DOOR, floorOf, GREY_LOOK, mountCard, mountRoom, mountWorkshop, Move, ox, periodOf, pickHappening, RW, rng, ROAM, ROAM_BIG,
-  SHIP, SKINS, SPOT, startMove, theClock, tourRoom, VIEW, type AppRoom, type Clock, type Look, type Places, type RoomId, type SkinId, type Stage, type Workshop,
+  SHIP, SPOT, startMove, theClock, tourRoom, VIEW, type AppRoom, type Clock, type Look, type Places, type RoomId, type Stage, type Workshop,
 } from '../art'
 
 export type View = 'home' | 'arrive' | 'room' | 'bare'
@@ -165,17 +165,6 @@ export class ShipArt {
       }
       st.kick()
     }
-  }
-
-  /**
-   * The sandbox, dressed as an area's next task's room while that area is
-   * pointed at, putting itself together; given nothing, as itself again.
-   */
-  dress(skin: string | null): void {
-    const to: SkinId = skin && skin in SKINS ? (skin as SkinId) : 'workshop'
-    if (this.ws.skin === to) return
-    this.ws.dress(to)
-    this.ws.form(700)
   }
 
   /** Walking or moving: a click or a key ends it. */
@@ -592,6 +581,21 @@ export class ShipArt {
     const there = a && a.room === lit && Math.abs((a.ox ?? 0) + a.x - (ox(lit) + x)) < 2
     if (a && !there) this.card.walk(lit, x, null, null)
     if (room !== 'standard') this.at = room
+  }
+
+  /**
+   * Arriving's moments, one a screen: the ship at work; the room Standard
+   * Co.'s agents are in now, lit by its outline; the grey one in the
+   * quarters; its colour coming up; its quarters lit.
+   */
+  arriving(step: number): void {
+    const lit: RoomId | null = step === 1 ? tourRoom(this.card) : step >= 2 ? 'quarters' : null
+    this.card.set({ hover: lit })
+    if (step >= 3) this.colour(step > 3)
+    const on = step >= 4
+    if (!!this.card.card.lights.quarters !== on) {
+      this.card.set({ lights: { ...this.card.card.lights, quarters: on }, lightAt: { ...this.card.card.lightAt, quarters: this.card.now } })
+    }
   }
 
   /** Signed in or out: a lead in the card's bracket, which seats and lights as it comes. */

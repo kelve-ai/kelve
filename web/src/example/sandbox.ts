@@ -1,19 +1,18 @@
 // The sandbox in the example: kelve's answers for the states the gallery
 // and the screenshot tests draw, recorded by kelve's own tests from the
-// content and the world (crates/core/tests/sandbox.rs writes
-// sandbox.json), and the character's file: each task, the lines of a flow
-// changed from the one it opened with, and what's offered as it's
-// written. A flow is chosen by `?as=` in the example's address
-// (`lesson-1` to `lesson-5`, `stopped`, `end`). The folders, what a flow
-// taught and the tries are the example's own answers (example.json).
+// content (crates/core/tests/sandbox.rs writes sandbox.json): the first
+// task and the character's file, the lines of a flow changed from the one
+// it opened with, and what's offered as it's written. A flow is chosen by
+// `?as=` in the example's address (`lesson-1` to `lesson-5`, `stopped`,
+// `end`). The folders, what a flow taught and the tries are the example's
+// own answers (example.json).
 
-import type { AreaView, OfferView, TaskView } from '../api/types'
+import type { OfferView, TaskView } from '../api/types'
 import recorded from './sandbox.json'
 
 type Recorded = {
-  areas: AreaView[]
   tasks: Record<string, TaskView>
-  states: Record<string, { task: string; flow: string; ran: boolean; shown: number }>
+  states: Record<string, { task: string; flow: string }>
   offers: Array<{ task: string; flow: string; before: string; answer: OfferView }>
   changed: Array<{ task: string; flow: string; changed: number[] }>
 }
@@ -22,12 +21,11 @@ const r = recorded as unknown as Recorded
 
 export function exampleSandbox() {
   return {
-    areas: r.areas,
     tasks: r.tasks,
-    /** The state `?as=` names, for a task: the flow it opens with, whether it's run as it opens, and how many lessons are done. */
-    state(task: string, as: string | null): { flow: string; ran: boolean; shown: number } | null {
+    /** The flow the state `?as=` names opens with, for a task. */
+    state(task: string, as: string | null): { flow: string } | null {
       const s = as ? r.states[as] : undefined
-      return s && s.task === task ? { flow: s.flow, ran: s.ran, shown: s.shown } : null
+      return s && s.task === task ? { flow: s.flow } : null
     },
     offer(task: string, flow: string, before: string): OfferView {
       return r.offers.find((o) => o.task === task && o.flow === flow && o.before === before)?.answer ?? { offer: '' }

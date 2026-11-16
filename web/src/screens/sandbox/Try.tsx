@@ -9,11 +9,11 @@
 // What kelve couldn't do, or did instead (their model, in kelve's own
 // agent), it says plainly.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, onChange } from '../../api/client'
-import type { TaskView, TryLine, TryRun, TryView } from '../../api/types'
+import type { TaskView, TryRun, TryView } from '../../api/types'
 import { lineHTML } from '../../editor/editor'
-import { readLine, type Names } from '../../editor/lex'
+import { namesIn, readLine } from '../../editor/lex'
 import { hrefOf } from '../../routes'
 import { Bar, FIRST, nextHref, TaskHead, useAround, useName, usePageKeys } from './Around'
 import { aTry, frameNow, task as loadTask } from './data'
@@ -23,22 +23,9 @@ import { remember } from './Task'
 /** How often a try is asked after, besides what the server says as it changes. */
 const EVERY = 2500
 
-/** The files and people a run's lines name, for colouring them as the editor does. */
-function namesIn(lines: TryLine[]): Names {
-  const files = new Set<string>()
-  const people = new Set<string>()
-  for (const l of lines) {
-    const f = /^(?:read|edit)\s+([\w./-]+\.\w+)/.exec(l.text)
-    if (f) files.add(f[1])
-    const p = /^(?:ask|hand)\s+([A-Za-z][\w-]*)\s*:/.exec(l.text)
-    if (p && !/^(a|an|the|whoever)$/i.test(p[1])) people.add(p[1])
-  }
-  return { files: [...files], people: [...people], tools: null, keys: false }
-}
-
 /** A run's flow, read only, in the editor's look: kelve's lines on their tint, and steps that follow the person's flow marked. */
 function Run({ run, theirs }: { run: TryRun; theirs: string[] }) {
-  const names = useMemo(() => namesIn(run.lines), [run.lines])
+  const names = useMemo(() => namesIn(run.lines.map((l) => l.text)), [run.lines])
   return (
     <div className="ed ro tryed">
       <div className="ed-hl">
@@ -96,20 +83,15 @@ function Writing() {
   )
 }
 
-export function TryPage({ id, example }: { id: string; example?: boolean }) {
-  const around = useAround(id, example)
-  const name = useName()
-  const [t, setT] = useState<TaskView>()
+/** A try, followed as it goes: asked for again as the server says it changed, and every few seconds until it's done. */
+export function useTry(tryId: string | undefined, example?: boolean, seen?: (v: TryView) => void): { view: TryView | null; missing: string | null } {
   const [view, setView] = useState<TryView | null>(null)
   const [missing, setMissing] = useState<string | null>(null)
-  const [panel, setPanel] = useState(false)
-  const tryId = example ? 'example' : frameNow().tries[id]
-
+  const told = useRef(seen)
+  told.current = seen
   useEffect(() => {
-    void loadTask(id, example).then(setT, () => {})
-  }, [id, example])
-
-  useEffect(() => {
+    setView(null)
+    setMissing(null)
     if (!tryId) return
     let on = true
     let timer = 0
@@ -118,7 +100,7 @@ export function TryPage({ id, example }: { id: string; example?: boolean }) {
         (v) => {
           if (!on) return
           setView(v)
-          if (v.learnt) remember(id, v.learnt)
+          told.current?.(v)
           window.clearTimeout(timer)
           if (!example && v.state !== 'done' && v.state !== 'failed') timer = window.setTimeout(load, EVERY)
         },
@@ -131,7 +113,79 @@ export function TryPage({ id, example }: { id: string; example?: boolean }) {
       window.clearTimeout(timer)
       off?.()
     }
-  }, [tryId, id, example])
+  }, [tryId, example])
+  return { view, missing }
+}
+
+/**
+ * The pair, as it arrives: the situation, then the run without kelve and
+ * the one with it, side by side, the steps of the one with kelve that do
+ * what the person's flow (`theirs`, its lines) does marked.
+ */
+export function Pair({ view, theirs, name, example }: { view: TryView | null; theirs: string[]; name: string; example?: boolean }) {
+  const state = view?.state ?? 'learning'
+  const failed = state === 'failed'
+  const marked = view?.with?.lines.some((l) => l.theirs !== null && l.kind !== 'you' && l.kind !== 'kelve') ?? false
+  const runs = !failed || view?.without || view?.with
+  return (
+    <>
+      {view?.situation ? (
+        <p className="intro">A new situation of the same kind. {view.situation.text}</p>
+      ) : (
+        !failed && <p className="intro writing">{state === 'learning' ? 'Learning from your flow…' : 'Writing a new situation of the same kind…'}</p>
+      )}
+      {view?.said && (
+        <p className="try-said" role={failed ? 'alert' : undefined}>
+          <Said text={view.said} example={example} />
+        </p>
+      )}
+      {failed && !view?.said && <p className="try-said">This try stopped. Try it again.</p>}
+      {runs && (
+        <div className="two">
+          <section aria-label="Without kelve">
+            <h2>
+              Without kelve{view?.agent && <span>{view.agent}</span>}
+            </h2>
+            {view?.without ? <Run run={view.without} theirs={[]} /> : !failed && <Writing />}
+            {view?.without?.error && <p className="run-said">{view.without.error}</p>}
+          </section>
+          <section aria-label={`${name}, with kelve`}>
+            <h2>
+              {name === 'your agent' ? 'With kelve' : `${name}, with kelve`}
+              {view?.agent && <span>{view.agent}</span>}
+            </h2>
+            {view?.with ? <Run run={view.with} theirs={theirs} /> : !failed && <Writing />}
+            {view?.with?.error && <p className="run-said">{view.with.error}</p>}
+          </section>
+        </div>
+      )}
+      {state === 'done' && view?.with && (
+        <p className="tkey">
+          {marked ? (
+            <>
+              <i className="sq" />
+              Marked: where {name} does what your flow does, at the same moment.
+            </>
+          ) : (
+            `${name[0].toUpperCase()}${name.slice(1)} has nothing of yours for this yet.`
+          )}
+        </p>
+      )}
+    </>
+  )
+}
+
+export function TryPage({ id, example }: { id: string; example?: boolean }) {
+  const around = useAround(id, example)
+  const name = useName()
+  const [t, setT] = useState<TaskView>()
+  const [panel, setPanel] = useState(false)
+  const tryId = example ? 'example' : frameNow().tries[id]
+  const { view, missing } = useTry(tryId, example, (v) => v.learnt && remember(id, v.learnt))
+
+  useEffect(() => {
+    void loadTask(id, example).then(setT, () => {})
+  }, [id, example])
 
   usePageKeys({
     next: () => {
@@ -144,10 +198,8 @@ export function TryPage({ id, example }: { id: string; example?: boolean }) {
   const theirs = (t?.flow ?? t?.start ?? '').split('\n')
   const state = view?.state ?? 'learning'
   const failed = state === 'failed'
-  const marked = view?.with?.lines.some((l) => l.theirs !== null && l.kind !== 'you' && l.kind !== 'kelve') ?? false
   const first = id === FIRST && Object.keys(frameNow().tries).length <= 1
   const back = hrefOf(`sim/${encodeURIComponent(id)}`, example)
-  const runs = !failed || view?.without || view?.with
 
   return (
     <article className="pg full" aria-label="Try it">
@@ -162,50 +214,7 @@ export function TryPage({ id, example }: { id: string; example?: boolean }) {
             {missing} <a href={back}>Go back to your flow</a> and Try it again.
           </p>
         ) : (
-          <>
-            {view?.situation ? (
-              <p className="intro">A new situation of the same kind. {view.situation.text}</p>
-            ) : (
-              !failed && <p className="intro writing">{state === 'learning' ? 'Learning from your flow…' : 'Writing a new situation of the same kind…'}</p>
-            )}
-            {view?.said && (
-              <p className="try-said" role={failed ? 'alert' : undefined}>
-                <Said text={view.said} example={example} />
-              </p>
-            )}
-            {failed && !view?.said && <p className="try-said">This try stopped. Go back to your flow and Try it again.</p>}
-            {runs && (
-              <div className="two">
-                <section aria-label="Without kelve">
-                  <h2>
-                    Without kelve{view?.agent && <span>{view.agent}</span>}
-                  </h2>
-                  {view?.without ? <Run run={view.without} theirs={[]} /> : !failed && <Writing />}
-                  {view?.without?.error && <p className="run-said">{view.without.error}</p>}
-                </section>
-                <section aria-label={`${name}, with kelve`}>
-                  <h2>
-                    {name === 'your agent' ? 'With kelve' : `${name}, with kelve`}
-                    {view?.agent && <span>{view.agent}</span>}
-                  </h2>
-                  {view?.with ? <Run run={view.with} theirs={theirs} /> : !failed && <Writing />}
-                  {view?.with?.error && <p className="run-said">{view.with.error}</p>}
-                </section>
-              </div>
-            )}
-            {state === 'done' && view?.with && (
-              <p className="tkey">
-                {marked ? (
-                  <>
-                    <i className="sq" />
-                    Marked: where {name} does what your flow does, at the same moment.
-                  </>
-                ) : (
-                  `${name[0].toUpperCase()}${name.slice(1)} has nothing of yours for this yet.`
-                )}
-              </p>
-            )}
-          </>
+          <Pair view={view} theirs={theirs} name={name} example={example} />
         )}
       </div>
       <Bar

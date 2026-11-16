@@ -407,3 +407,16 @@ function isBarePlan(raw: string, line: Lexed): boolean {
 export function namesOf(t: { files: { name: string }[]; people: { name: string }[]; tools: { verb: Verb }[]; keys: boolean }): Names {
   return { files: t.files.map((f) => f.name), people: t.people.map((p) => p.name), tools: t.tools.length ? t.tools.map((x) => x.verb) : null, keys: t.keys }
 }
+
+/** The files and people lines of a flow name, for colouring them where no task says: a run's, a line's own words, a session's. */
+export function namesIn(texts: string[]): Names {
+  const files = new Set<string>()
+  const people = new Set<string>()
+  for (const text of texts) {
+    const f = /^\s*(?:read|edit)\s+([\w./-]+\.\w+)/.exec(text)
+    if (f) files.add(f[1])
+    const p = /^\s*(?:ask|hand)\s+([A-Za-z][\w-]*)\s*:/.exec(text)
+    if (p && !/^(a|an|the|whoever)$/i.test(p[1])) people.add(p[1])
+  }
+  return { files: [...files], people: [...people], tools: null, keys: false }
+}

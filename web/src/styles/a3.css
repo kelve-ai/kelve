@@ -1,9 +1,10 @@
-/* The sandbox's pages as A3 has them (design-canvas/redesign/o-page/a3,
+/* The rooms' pages as A3 has them (design-canvas/redesign/o-page/a3,
    round ten): nothing drawn, one plain page under the top bar, as wide as
-   the ship's card (948px), centred. The sandbox's folders have a rail, the
-   page's title, beside them; a task and Try it use the card's full width.
-   Panels open from the right, over the page. The bar under a task sits
-   over blank page, never over the flow. */
+   the ship's card (948px), centred. The sandbox's folders, the quarters, who
+   the agent is, the log, a session and Outside have a rail, the page's
+   title and what it does, beside them; a task, Try it and Compare with
+   standard use the card's full width. Panels open from the right, over the
+   page. The bar under a task sits over blank page, never over the flow. */
 
 :root {
   --card: 948px;
@@ -176,15 +177,17 @@ h3.lang-h { position: sticky; top: -14px; z-index: 1; margin: -6px 0 0; padding:
 /* ---------------------------------------------------------------- Try it: the same kind of situation, the two runs side by side */
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
 .two h2 { margin: 0 0 4px; font: 500 14px/22px var(--sans); color: var(--quiet); }
-.two h2 span { margin-left: 8px; font-weight: 400; color: var(--quiet); opacity: 0.85; }
+.two h2 span { margin-left: 8px; font-weight: 400; color: var(--quiet); }
 .ed.tryed { --gw: 44px; --pr: 12px; --lh: 26px; font-size: 14px; min-height: 0; overflow: visible; cursor: default; }
 .ed.tryed .ed-hl { padding: 6px 0 8px; }
 .ed.tryed .el .pk { left: 0; }
 .ed.tryed .el .no { left: 8px; width: 26px; }
+/* read only, a line's number is read as part of it: as clear as quiet words */
+.ed.ro .el .no { color: var(--quiet); opacity: 1; }
 .ed.tryed .el.part { background: rgba(200, 69, 44, 0.045); }
 .ed.tryed.writing .tx { color: var(--quiet); font-style: italic; }
 .ed.tryed .t-you { font-weight: 600; color: var(--ink); }
-.ed.tryed .t-kelve { font-weight: 600; color: var(--accent); }
+.ed.tryed .t-kelve { font-weight: 600; color: var(--accent-ink); }
 .ed.tryed .k-kelve { background: rgba(200, 69, 44, 0.055); }
 .ed.tryed .t-bad { color: var(--accent-ink); }
 .ed.tryed .t-yous, .ed.tryed .t-said { color: var(--ink); font-weight: 400; }
@@ -196,3 +199,125 @@ h3.lang-h { position: sticky; top: -14px; z-index: 1; margin: -6px 0 0; padding:
 .try-said { max-width: 62ch; margin: 0 0 18px; font-size: 14.5px; line-height: 22px; color: var(--ink-2); }
 .try-said a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--mk); text-underline-offset: 3px; }
 @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- the quarters: the name, where it's on and what the quarters do, beside its lines by moment */
+.yet { margin: 6px 0 0; font-size: 15px; line-height: 24px; color: var(--quiet); }
+.yet a, .q-on a { color: var(--accent-ink); font-weight: 500; }
+.q-title { display: flex; margin: 0 0 4px !important; }
+.q-name { all: unset; box-sizing: border-box; width: 100%; min-width: 2ch; font: 500 34px/40px var(--serif); letter-spacing: -0.015em; color: var(--ink); caret-color: var(--red); cursor: text; }
+.q-name::placeholder { color: var(--quiet); opacity: 1; }
+.q-on { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 18px 0 0; font-size: 14px; line-height: 20px; color: var(--quiet); }
+.sw { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink-2); white-space: nowrap; border-radius: 6px; }
+.sw:hover { color: var(--ink); }
+.sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sw i { flex: none; position: relative; width: 30px; height: 18px; border-radius: 9px; background: var(--mute); transition: background 0.15s ease; }
+.sw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--page); transition: transform 0.15s ease; }
+.sw[aria-checked='true'] i { background: var(--good); }
+.sw[aria-checked='true'] i::after { transform: translateX(12px); }
+.q-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 14.5px; line-height: 22px; font-weight: 500; }
+.q-acts a { color: var(--ink-2); }
+.q-acts a:hover { color: var(--accent-ink); text-decoration: none; }
+.q-said { margin: 0 0 12px; font-size: 14.5px; color: var(--accent-ink); }
+.area-lines + .area-lines { margin-top: 26px; }
+.traits .how { margin: 0 0 6px; font: 500 15px/24px var(--sans); color: var(--quiet); }
+.th { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; padding: 6px 0; font: 400 27px/36px var(--serif); letter-spacing: -0.012em; color: var(--ink-2); text-wrap: balance; }
+.th .chev { display: inline-block; font: 16px/1 var(--sans); margin-left: 12px; vertical-align: 3px; color: var(--quiet); transition: transform 0.12s ease; }
+.th .cnt { display: block; font: 400 13.5px/20px var(--sans); letter-spacing: 0; color: var(--quiet); }
+.th:hover, .th:focus-visible, .trait.open > .th { color: var(--ink); }
+.th:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.trait.open > .th .chev { transform: rotate(90deg); }
+.found { padding: 4px 0 20px; max-width: 600px; }
+.found .cl-k { margin: 0 0 4px; }
+.cl-k.theirs { color: var(--accent-ink); }
+.f-sentence { margin: 0 0 10px; font-size: 16px; line-height: 26px; color: var(--ink); }
+.codeb { font: 13.5px/22px var(--mono); color: var(--ink-2); font-variant-ligatures: none; }
+.codeb .cl { white-space: pre-wrap; overflow-wrap: anywhere; }
+.codeb.yours { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--well); }
+.f-where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; margin: 0; font-size: 13.5px; line-height: 22px; color: var(--quiet); }
+.f-where a { color: var(--quiet); }
+.f-where a:hover { color: var(--ink); }
+.f-acts { display: flex; gap: 16px; margin-left: auto; }
+.f-acts .keep { color: var(--accent-ink); font-weight: 500; }
+.f-acts .k { margin-left: 6px; }
+@media (max-width: 720px) {
+  .q-on, .q-acts { flex-direction: row; flex-wrap: wrap; gap: 8px 22px; }
+  .th { font-size: 23px; line-height: 31px; }
+}
+
+/* who it is: its file, then what kelve tells it, folded */
+.who-ed .ed { --gw: 52px; --pr: 24px; --lh: 28px; font-size: 15.5px; min-height: 0; overflow: visible; }
+.who-ed .ed .el .no { width: 30px; font-size: 12px; opacity: 0.6; }
+.told { margin-top: 22px; }
+.tq { all: unset; cursor: pointer; font-size: 14px; line-height: 22px; color: var(--quiet); border-radius: 5px; }
+.tq:hover, .told.open .tq { color: var(--ink); }
+.tq:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tq .chev { display: inline-block; margin-left: 8px; font-size: 15px; transition: transform 0.12s ease; }
+.told.open .tq .chev { transform: rotate(90deg); }
+.told pre.said { margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--well); font: 13px/21px var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .who-ed .ed { --gw: 34px; --pr: 8px; font-size: 14px; --lh: 26px; } .who-ed .ed .el .no { left: 6px; width: 20px; font-size: 11px; } }
+
+/* the log: each session, what was asked, when, and how often it did it your way */
+.sess { margin: -6px 0 0; padding: 0; list-style: none; }
+.sess a { display: block; padding: 6px 0 10px; }
+.sess a:hover { text-decoration: none; }
+.sess b { display: block; font: 400 24px/1.35 var(--serif); letter-spacing: -0.01em; color: var(--ink); }
+.sess a:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; text-decoration-color: var(--mk); }
+.sess span { display: block; font-size: 14px; line-height: 20px; color: var(--quiet); }
+.sess .way { color: var(--good); }
+
+/* a session, in the editor's look: kelve's lines on their tint, the rest folded */
+.pg-rail h1.sh { margin: 0 0 6px; font: 400 21px/28px var(--serif); letter-spacing: -0.01em; }
+.ses .sm { margin: 0 0 12px; font-size: 14px; line-height: 20px; color: var(--quiet); }
+.wayb { all: unset; cursor: pointer; font-size: 14px; line-height: 20px; color: var(--good); border-radius: 4px; }
+.wayb:hover { text-decoration: underline; text-underline-offset: 3px; }
+.wayb:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ed.log { --gw: 52px; --pr: 24px; --lh: 26px; font-size: 14.5px; min-height: 0; overflow: visible; cursor: default; padding: 2px 0 30px; }
+.ed.log > .el { padding-top: 1px; padding-bottom: 1px; }
+.ed.log > .el .no { top: 1px; }
+.ed.log .tx { color: var(--ink-2); }
+.ed.log .res { margin-left: 3ch; font-size: 13px; color: var(--quiet); }
+.ed.log .res.bad, .ed.log .res.lrn { color: var(--accent-ink); }
+.ed.log .res.yw { color: var(--good); }
+.ed.log .k-you:not(:first-child) { margin-top: 18px; }
+.ed.log .t-you { font-weight: 600; color: var(--ink); }
+.ed.log .t-kelve { font-weight: 600; color: var(--accent-ink); }
+.ed.log .t-said, .ed.log .t-kt { color: var(--ink); }
+.ed.log .k-kelve { background: rgba(200, 69, 44, 0.055); }
+:root[data-theme='dark'] .ed.log .k-kelve { background: rgba(224, 85, 58, 0.09); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .ed.log .k-kelve { background: rgba(224, 85, 58, 0.09); } }
+.ed.log .el.mine .tx { color: var(--ink); }
+.ed.log .el.hit { background: var(--note-tint); }
+.ed.log .fold { all: unset; box-sizing: border-box; display: block; position: relative; width: 100%; padding: 1px var(--pr) 1px var(--gw); cursor: pointer; }
+.ed.log .fold .tx { color: var(--faint); }
+.ed.log .fold:hover .tx { color: var(--ink); }
+.ed.log .fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.ed.log .add { all: unset; position: absolute; left: 10px; top: 1px; width: 34px; height: var(--lh); text-align: right; font: 600 15px/var(--lh) var(--sans); color: var(--accent-ink); opacity: 0; cursor: pointer; }
+.ed.log .el:hover > .add, .ed.log .add:focus-visible { opacity: 1; }
+.ed.log .el:has(> .add:hover) > .no, .ed.log .el:hover > .no:has(+ .add), .ed.log .el:has(> .add:focus-visible) > .no { visibility: hidden; }
+@media (hover: none) { .ed.log .add { left: 44px; width: 12px; opacity: 0.55; } }
+.ed.log .iw { padding-top: 4px; padding-bottom: 8px; }
+.ed.log .iw .tx { white-space: normal; }
+.iw .ed { --gw: 12px; --pr: 12px; --lh: 26px; font-size: 14.5px; min-height: calc(var(--lh) + 12px); border-radius: 6px; background: var(--well); }
+.iw .ed .ed-hl, .iw .ed .ed-ta { padding-top: 6px; padding-bottom: 6px; }
+.iw .ed .no, .iw .ed .pk { display: none; }
+.iacts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 0; font: 13px/20px var(--sans); color: var(--quiet); }
+.iacts button { all: unset; cursor: pointer; border-radius: 4px; }
+.iacts button:hover { color: var(--ink); }
+.iacts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.iacts .keep { color: var(--accent-ink); font-weight: 500; }
+.iacts .k { margin-left: 6px; }
+.iw .needs-key { margin-top: 8px; }
+@media (max-width: 720px) {
+  .ed.log { --gw: 34px; --pr: 8px; font-size: 14px; }
+  .ed.log > .el .no { left: 6px; width: 20px; font-size: 11px; }
+  .ed.log .add { left: 6px; width: 20px; }
+}
+/* on a phone, with no pointer to rest on a line, the + stands after the number */
+@media (max-width: 720px) and (hover: none) {
+  .ed.log { --gw: 42px; }
+  .ed.log .add { left: 28px; width: 12px; font-size: 14px; }
+}
+
+/* Compare with standard: the task it's on, to choose */
+.cmp-on { margin: 4px 0 12px; font-size: 14px; color: var(--quiet); }
+.cmp-on select { margin-left: 6px; padding: 3px 6px; border: 0; border-radius: 6px; background: var(--well); font: 13.5px/20px var(--mono); color: var(--ink); }

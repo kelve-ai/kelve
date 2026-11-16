@@ -52,8 +52,8 @@ crates/core     Everything pure: the flow language (flow/); Try it, as far as it
                 sandbox's tree of folders and tasks, importing and exporting them (tree.rs), and a
                 zip of task files (zip.rs); the sandbox as the app shows it: a task's page, the character's file, what the editor
                 offers at the caret, a flow beside Standard Co.'s (sandbox.rs, sandbox/); making lines
-                from a flow and folding them into the persona's (learn.rs); the line, its check
-                and its three forms (line.rs); the moments each line is matched on by meaning,
+                from a flow and folding them into the persona's (learn.rs); the line, its check,
+                its three forms and its group in the quarters (line.rs); the moments each line is matched on by meaning,
                 and their check (examples.rs); the character, its name, its look and its voice
                 (character.rs); every coding agent, one adapter each (agents/): its hook and
                 MCP server in its settings, its events as kelve's moments, where text lands and

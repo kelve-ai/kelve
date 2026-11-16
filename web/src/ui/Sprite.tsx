@@ -1,13 +1,7 @@
-// Dot, small, for a line of a page: its look as the persona has it, drawn
-// pixel by pixel, as the art draws it on the card.
+// The agent, drawn large or small: its look, pixel by pixel, as the art
+// draws it on the card.
 
-import type { Look as Drawn } from '../api/types'
-import { DOT, drawnLook, look as keyLook, type Look } from '../art'
-
-/** Dot's look for the art: the one kelve's model drew, or the one it starts with. */
-export function dotLook(drawn: Drawn | null | undefined): Look {
-  return drawn ? drawnLook(drawn) : keyLook(DOT)
-}
+import type { Look } from '../art'
 
 /** Its eyes: tall, low or wide, as the art draws them. */
 const EYES = (ex: readonly [number, number], ey: number, kind: number): Array<[number, number]> =>

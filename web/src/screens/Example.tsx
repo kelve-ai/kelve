@@ -10,7 +10,8 @@
 
 import { useEffect, useState } from 'react'
 import { answerFromExample, type Fixture } from '../api/client'
-import type { Me, UpdateView } from '../api/types'
+import type { LineView, Me, PersonaView, SessionRow, UpdateView } from '../api/types'
+import { ledger } from '../example/ledger'
 import { Loading } from '../Loader'
 import { hrefOf, routeOf } from '../routes'
 import { Ship } from '../ship/Ship'
@@ -54,6 +55,13 @@ export function Example() {
         : { version: '0.2.0', newer: null }
       fixture.answers['/api/update'] = update
       fixture.answers['/api/settings/model'] = exampleModel(as)
+      // The long session, made here, with its line in the log's list.
+      const lines = (fixture.answers['/api/persona'] as PersonaView).areas.flatMap((a) => a.lines)
+      const line = (id: number) => lines.find((l) => l.id === id) as LineView
+      const long = ledger({ test: line(1), hand: line(5) })
+      fixture.answers['/api/sessions/ledger'] = long
+      const row = (fixture.answers['/api/sessions'] as SessionRow[]).find((r) => r.id === 'ledger')
+      if (row) Object.assign(row, { reminders: long.reminders, yourWay: long.yourWay.length })
       // An answer recorded for `as` takes the place of the usual one: `as=new`, before the agent has a name or has learnt anything.
       for (const key of Object.keys(fixture.answers).filter((k) => k.includes('?as='))) {
         const [path, was] = key.split('?as=')

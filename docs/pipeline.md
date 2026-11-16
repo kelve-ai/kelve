@@ -96,8 +96,8 @@ The sentence is the same in each that has it (`core::line::render`):
 - **At its moment again**: short. Its cue, its action and your reason: "When you run the tests,
   run only those for the code you changed first. Their reason: …". What it's instead of, and the
   exception, were in the whole line the agent had.
-- **In the quarters**: the trait. Opened, the sentence, where it came from, your words and the
-  date.
+- **In the quarters**: the trait, under the moment it's about (`core::line::group`), with how
+  it's been used. Opened, the sentence, where it came from, your words and the date.
 
 ## kelve's model's jobs
 

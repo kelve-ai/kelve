@@ -1,5 +1,6 @@
-// Move A, as n-ship's notes check it, in the art's gallery and on kelve's
-// own home: going from the card to each room and back, as a person does
+// Move A, as n-ship's notes check it, in the art's gallery (on kelve's own
+// home, each room's page has the window to itself, so there's no room to
+// rest in): going from the card to each room and back, as a person does
 // (the pointer rests on the room's name, a click, Dot's walk across the
 // card, the move; then escape), nothing is laid out while it moves; and the
 // card and the room never move except by the move itself, at 1,440 by 900
@@ -16,8 +17,8 @@ type Ev = { name: string; ts: number; args?: { data?: { message?: string } } }
 
 test.describe.configure({ mode: 'serial' })
 
-/** The rooms a mover goes to by move A: on kelve's own home, the sandbox's page has the window to itself, with no room to move to. */
-const roomsOf = (mover: Mover, rooms: readonly string[]) => rooms.filter((r) => mover.name !== 'home' || r !== 'sim')
+/** The rooms a mover goes to by move A and rests in: on kelve's own home, every room's page has the window to itself, with no room to rest in. */
+const roomsOf = (mover: Mover, rooms: readonly string[]) => (mover.name === 'home' ? [] : rooms)
 
 for (const mover of MOVERS) {
   for (const room of roomsOf(mover, ['quarters', 'sim', 'port', 'log'])) {

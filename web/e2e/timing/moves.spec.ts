@@ -1,8 +1,8 @@
 // Move A, timed as n-ship's notes time it: going from the card to each
 // room and back, as a person does (the pointer rests on the room's name, a
 // click, Dot's walk across the card, the move; then escape), every frame of
-// the move is presented on time. In the art's gallery, and on kelve's own
-// home, in the example.
+// the move is presented on time. In the art's gallery: on kelve's own home,
+// each room's page has the window to itself, so there's no room to rest in.
 //
 // "Presented" is counted from the display compositor's own record of each
 // frame it draws and swaps (a Chromium trace), not from a screencast:
@@ -18,8 +18,8 @@ import { MOVERS, settled, stampMoves, type Mover } from '../looks/moves'
 
 type Ev = { name: string; ts: number; args?: { data?: { message?: string } } }
 
-/** The rooms a mover goes to by move A: on kelve's own home, the sandbox's page has the window to itself, with no room to move to. */
-const roomsOf = (mover: Mover, rooms: readonly string[]) => rooms.filter((r) => mover.name !== 'home' || r !== 'sim')
+/** The rooms a mover goes to by move A and rests in: on kelve's own home, every room's page has the window to itself, with no room to rest in. */
+const roomsOf = (mover: Mover, rooms: readonly string[]) => (mover.name === 'home' ? [] : rooms)
 
 for (const mover of MOVERS) {
   for (const room of roomsOf(mover, ['quarters', 'sim', 'port', 'log'])) {

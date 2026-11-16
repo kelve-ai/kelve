@@ -1,360 +1,279 @@
-// The quarters: the person's agent's room, beside its picture. Its name,
-// written in place (none, until they give it one); the agents it's in, each
-// with a switch to turn it on or off there; "Change how it looks", one line
-// that draws it with the person's key, tried on until it's kept; how it
-// works, its lines' traits by area, each opening to the sentence, where it
-// came from, their words and the date, and a way to take it out; the words
-// kelve gives their agent as a session starts, exactly; and "Who is …?",
-// the way to its character's file, which only the quarters open
-// (#/quarters/who).
+// The quarters (#/quarters): the person's agent, with the window to itself.
+//
+// The rail: its name, written in place; a switch for each coding agent it's
+// in (on, kelve gives its lines there); a hairline; then what the quarters
+// do: Who is it? (its character's file), Compare with standard (once it has
+// learnt something), and Change look (naming it again).
+//
+// The page: its lines, grouped by the moment each is about, in the order
+// work goes, each as a few words with how it's been used ("Followed 12 of
+// 14 times", "Given 9 times", "Not given yet"). Opened, a line shows in
+// full, with the person's own words in the editor's colours, where it was
+// taught and when, Change (in their words: kelve reads it as a line and
+// checks it before keeping it) and Take it out.
 
-import { useEffect, useRef, useState } from 'react'
-import { changed, post, put } from '../api/client'
-import type { LineView, Look, PersonaView } from '../api/types'
+import { useEffect, useMemo, useState } from 'react'
+import { changed, put } from '../api/client'
+import type { LineView, PersonaView } from '../api/types'
+import { lineHTML } from '../editor/editor'
+import { namesIn, readLine } from '../editor/lex'
 import { hrefOf, type PageProps } from '../routes'
 import { Key } from '../ui/Key'
 import { NOT_A_LOGIN } from '../ui/kit'
 import { useScreenKeys } from '../ui/keys'
-import { NeedsKey, useHasKey } from '../ui/NeedsKey'
 import { useLoad } from '../useLoad'
 import { called } from '../words'
-import { dayMonth, originHref } from './rooms'
-import '../styles/rooms.css'
-
-/** Their answers in the character's file, by prompt. */
-function answersOf(file: string): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const raw of file.split('\n')) {
-    const line = raw.replace(/\s+#.*$/, '').trim()
-    if (line.startsWith('#')) continue
-    const at = line.indexOf(':')
-    if (at <= 0) continue
-    const key = line.slice(0, at).trim().toLowerCase()
-    const answer = line.slice(at + 1).trim()
-    if (answer) out[key] = answer
-  }
-  return out
-}
+import { changeLine, takeOut } from './sandbox/data'
+import { inFull } from './sandbox/Learnt'
+import { dayMonth, originHref, shownInExample } from './rooms'
 
 export function Quarters({ example }: PageProps) {
-  const persona = useLoad<PersonaView>('/api/persona', ['persona'])
+  // How each line has been used changes as the agent works: the log's changes are the quarters' too.
+  const persona = useLoad<PersonaView>('/api/persona', ['persona', 'log'])
   const p = persona.data
   const [said, setSaid] = useState<string>()
-  if (!p) return <section className="room-page" aria-label="Quarters" aria-busy="true" />
-  /** A change, kept: the page shows what it is now. */
-  const keep = async (path: string, body?: unknown, method: 'put' | 'post' = 'put') => {
-    setSaid(undefined)
-    try {
-      await (method === 'put' ? put(path, body) : post(path, body))
-      changed('persona')
-      return true
-    } catch (e) {
-      setSaid((e as Error).message)
-      return false
-    }
-  }
+  const [open, setOpen] = useState<number | null>(() => Number(shownInExample(example, 'open')) || null)
+  /** Lines put in the person's own words here: each is a new line, kept in place of the old. */
+  const [theirs, setTheirs] = useState<Set<number>>(() => new Set())
+  useScreenKeys((k) => {
+    if (k.key !== 'esc' || open === null || k.writing) return false
+    setOpen(null)
+    return true
+  })
+  if (!p) return <section className="pg" aria-label="Quarters" aria-busy="true" />
   const lines = p.areas.reduce((n, a) => n + a.lines.length, 0)
+  const name = called(p.name)
   return (
-    <section className="room-page quarters" aria-label="Quarters">
-      <Name name={p.name} keep={(name) => keep('/api/persona/name', { name })} />
-      {p.agents.length ? (
-        <div className="q-on" role="group" aria-label={`Where ${called(p.name)} is on`}>
-          {p.agents.map((a) => (
-            <button key={a.agent} type="button" className="sw" role="switch" aria-checked={a.on} onClick={() => void keep('/api/persona/agents', { agent: a.agent, on: !a.on })}>
-              <i />
-              {a.name}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="q-on">
-          Not on in any agent yet.{' '}
-          <a className="go" href={hrefOf('settings/agents', example)}>
-            Agents
-          </a>
-        </p>
-      )}
-      <Drawing name={p.name} look={p.look} />
-      {said && (
-        <p className="q-said" role="alert">
-          {said}
-        </p>
-      )}
-      <div className="traits">
+    <section className="pg quarters" aria-label="Quarters">
+      <header className="pg-rail">
+        <h1 className="q-title">
+          <Name
+            name={p.name}
+            keep={(n) =>
+              put('/api/persona/name', { name: n }).then(
+                () => {
+                  changed('persona')
+                  return true
+                },
+                (e: Error) => {
+                  setSaid(e.message)
+                  return false
+                },
+              )
+            }
+          />
+        </h1>
+        {p.agents.length ? (
+          <div className="q-on" role="group" aria-label={`Where ${name} is on`}>
+            {p.agents.map((a) => (
+              <button
+                key={a.agent}
+                type="button"
+                className="sw"
+                role="switch"
+                aria-checked={a.on}
+                onClick={() => void put('/api/persona/agents', { agent: a.agent, on: !a.on }).then(() => changed('persona'), (e: Error) => setSaid(e.message))}
+              >
+                <i />
+                {a.name}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="q-on">
+            Not on in any agent yet. <a href={hrefOf('settings/agents', example)}>Agents</a>
+          </p>
+        )}
+        <nav className="q-acts" aria-label={name}>
+          <a href={hrefOf('quarters/who', example)}>Who is {name}?</a>
+          {lines > 0 && <a href={hrefOf('quarters/compare', example)}>Compare with standard</a>}
+          <a href={hrefOf('quarters/look', example)}>Change look</a>
+        </nav>
+      </header>
+      <div className="pg-body">
+        {said && (
+          <p className="q-said" role="alert">
+            {said}
+          </p>
+        )}
         {lines === 0 ? (
-          <p className="sub yet">
-            Nothing learnt yet.{' '}
-            <a className="go" href={hrefOf('sim', example)}>
-              Sandbox
-            </a>
+          <p className="yet">
+            Nothing learnt yet. <a href={hrefOf('sim', example)}>Sandbox</a>
           </p>
         ) : (
-          p.areas.map((a) => (
-            <div key={a.area} className="area-lines">
-              <h2 className="how">{a.title}</h2>
-              {a.lines.map((l) => (
-                <Trait key={l.id} line={l} example={example} remove={() => keep(`/api/persona/lines/${l.id}/remove`, {}, 'post')} />
-              ))}
-            </div>
-          ))
+          <div className="traits">
+            {p.areas.map((a) => (
+              <div key={a.area} className="area-lines">
+                <h2 className="how">{a.title}</h2>
+                {a.lines.map((l) => (
+                  <Trait
+                    key={l.id}
+                    line={l}
+                    open={open === l.id}
+                    theirs={theirs.has(l.id)}
+                    toggle={() => setOpen(open === l.id ? null : l.id)}
+                    changed={(id) => {
+                      setTheirs((t) => new Set(t).add(id))
+                      setOpen(id)
+                    }}
+                    example={example}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
         )}
-        {p.start && <Told start={p.start} />}
-        <WhoIs name={p.name} character={p.character} example={example} />
       </div>
     </section>
   )
 }
 
-/** Its name, written where it stands, kept as it's left: until it has one, the page asks for it. */
+/** Its name, written where it stands, kept as it's left. */
 function Name({ name, keep }: { name: string; keep: (name: string) => Promise<boolean> }) {
   const [v, setV] = useState(name)
   useEffect(() => setV(name), [name])
   const done = async () => {
-    const t = v.trim()
+    const t = v.split(/\s+/).filter(Boolean).join(' ')
     if (!t || t === name) return setV(name)
     if (!(await keep(t))) setV(name)
   }
   return (
-    <h1 className="room-h q-title">
-      <input
-        {...NOT_A_LOGIN}
-        className="q-name"
-        type="text"
-        aria-label="Its name"
-        placeholder="Give it a name"
-        spellCheck={false}
-        maxLength={24}
-        value={v}
-        size={Math.max(2, (v || 'Give it a name').length)}
-        onChange={(e) => setV(e.target.value)}
-        onBlur={() => void done()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur()
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            setV(name)
-            requestAnimationFrame(() => (e.target as HTMLInputElement).blur())
-          }
-        }}
-      />
-    </h1>
+    <input
+      {...NOT_A_LOGIN}
+      className="q-name"
+      type="text"
+      aria-label="Its name"
+      placeholder="Give it a name"
+      spellCheck={false}
+      maxLength={24}
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => void done()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          setV(name)
+          requestAnimationFrame(() => (e.target as HTMLInputElement).blur())
+        }
+      }}
+    />
   )
 }
 
-/**
- * "Change how it looks": one line that draws it with the person's key. A
- * drawing is only tried on until it's kept: every way of closing but "Keep
- * it" (escape, Close, a click outside, its own button again, "Put it back")
- * puts back the look it had.
- */
-function Drawing({ name, look }: { name: string; look: Look | null }) {
-  const hasKey = useHasKey()
-  const [open, setOpen] = useState(false)
-  const [what, setWhat] = useState('')
-  const [drawing, setDrawing] = useState(false)
-  const [asked, setAsked] = useState(false)
-  const [said, setSaid] = useState<string>()
-  /** The look it had before one was tried on, once one has been. */
-  const [was, setWas] = useState<{ look: Look | null } | null>(null)
-  const box = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
-  const field = useRef<HTMLInputElement>(null)
-  const noKey = asked || hasKey === false
-
-  const close = async (kept = false) => {
-    if (!open) return
-    setOpen(false)
-    setWhat('')
-    setSaid(undefined)
-    setDrawing(false)
-    const back = was
-    setWas(null)
-    if (back && !kept) {
-      await put('/api/persona/look', { look: back.look, described: '' }).catch(() => {})
-      changed('persona')
-    }
-    button.current?.focus({ preventScroll: true })
-  }
-  const draw = async () => {
-    const description = what.trim()
-    if (!description || drawing) return
-    setSaid(undefined)
-    setDrawing(true)
-    const before = look
-    try {
-      await post('/api/persona/look', { description })
-      if (!was) setWas({ look: before })
-      setWhat('')
-      changed('persona')
-    } catch (e) {
-      if ((e as { status?: number }).status === 428) setAsked(true)
-      else setSaid((e as Error).message)
-    } finally {
-      setDrawing(false)
-    }
-  }
-  // A click outside closes it.
-  useEffect(() => {
-    if (!open) return
-    const outside = (e: PointerEvent) => {
-      const t = e.target as Node
-      if (box.current?.contains(t) || button.current?.contains(t)) return
-      void close()
-    }
-    document.addEventListener('pointerdown', outside, true)
-    return () => document.removeEventListener('pointerdown', outside, true)
-  })
-  useEffect(() => {
-    if (open) field.current?.focus()
-  }, [open, noKey])
-  useScreenKeys((k) => {
-    if (!open) return false
-    if (k.key === 'esc') {
-      void close()
-      return true
-    }
-    if (k.key === '↵' && (!k.writing || k.event.target === field.current)) {
-      if (what.trim()) void draw()
-      else if (was) void close(true)
-      else return false
-      return true
-    }
-    return false
-  })
-  return (
-    <>
-      <p className="q-ctl">
-        <button ref={button} type="button" className="q-btn" aria-expanded={open} onClick={() => (open ? void close() : setOpen(true))}>
-          Change how {called(name)} looks
-        </button>
-      </p>
-      {open && (
-        <div className="dline" ref={box}>
-          {noKey ? (
-            <NeedsKey
-              what={`Drawing ${called(name)}`}
-              kept={() => {
-                setAsked(false)
-                void draw()
-              }}
-            />
-          ) : (
-            <input
-              {...NOT_A_LOGIN}
-              ref={field}
-              className="d-what"
-              type="text"
-              aria-label="How it should look"
-              placeholder="a green frog with sleepy eyes"
-              spellCheck={false}
-              value={what}
-              onChange={(e) => setWhat(e.target.value)}
-            />
-          )}
-          <span className="dacts">
-            {was ? (
-              <>
-                <button type="button" className="act main" onClick={() => void close(true)}>
-                  Keep it<Key k="↵" />
-                </button>
-                <button type="button" className="act" onClick={() => void close()}>
-                  Put it back<Key k="esc" />
-                </button>
-              </>
-            ) : (
-              <button type="button" className="act" onClick={() => void close()}>
-                Close<Key k="esc" />
-              </button>
-            )}
-          </span>
-          <p className="drew" aria-live="polite">
-            {drawing ? (
-              <>
-                <i className="lit" />
-                Drawing it
-              </>
-            ) : (
-              said
-            )}
-          </p>
-        </div>
-      )}
-    </>
-  )
-}
-
-/** A line, as its trait: open, its sentence, where it came from, their words and the date, and taking it out. */
-function Trait({ line, remove, example }: { line: LineView; remove: () => void; example?: boolean }) {
-  const [open, setOpen] = useState(false)
+/** A line, as a few words and how it's been used; opened, in full, where it came from, Change and Take it out. */
+function Trait({ line, open, theirs, toggle, changed, example }: {
+  line: LineView
+  open: boolean
+  /** Put in the person's own words here. */
+  theirs: boolean
+  toggle: () => void
+  /** Kept in their words, as the new line it now is. */
+  changed: (id: number) => void
+  example?: boolean
+}) {
+  const [editing, setEditing] = useState<string | null>(null)
+  const [said, setSaid] = useState<string | null>(null)
+  const names = useMemo(() => namesIn(line.said), [line.said])
   const href = originHref(line, example)
+  const keep = () => {
+    const v = (editing ?? '').trim()
+    if (!v || v === inFull(line)) return setEditing(null)
+    changeLine(line.id, v).then(
+      (now) => {
+        setEditing(null)
+        setSaid(null)
+        changed(now.id)
+      },
+      (e: Error) => setSaid(e.message),
+    )
+  }
+  const stop = () => {
+    setEditing(null)
+    setSaid(null)
+  }
   return (
     <div className={`trait${open ? ' open' : ''}`}>
-      <button type="button" className="th" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="th" aria-expanded={open} onClick={toggle}>
         <span className="tw">{line.trait}</span>
         <span className="chev" aria-hidden="true">
           ›
         </span>
+        <span className="cnt">{line.count}</span>
       </button>
       {open && (
         <div className="found">
-          <p className="f-sentence">{line.sentence}</p>
-          {line.said.length > 0 && (
+          {theirs && <p className="cl-k theirs">In your words</p>}
+          {editing === null ? (
+            <p className="f-sentence">{inFull(line)}</p>
+          ) : (
+            <textarea
+              {...NOT_A_LOGIN}
+              className="cl-ed"
+              aria-label="The line, in your words"
+              value={editing}
+              rows={Math.max(2, Math.ceil(editing.length / 64))}
+              autoFocus
+              onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+              onChange={(e) => setEditing(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+                  e.preventDefault()
+                  keep()
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  stop()
+                }
+              }}
+            />
+          )}
+          {said && (
+            <p className="cl-said" role="alert">
+              {said}
+            </p>
+          )}
+          {line.said.length > 0 && editing === null && (
             <div className="codeb yours" aria-label="Your words">
               {line.said.map((s, i) => (
-                <div key={i} className="cl">
-                  {s}
-                </div>
+                <div key={i} className="cl" dangerouslySetInnerHTML={{ __html: lineHTML(s, readLine(s, names)) }} />
               ))}
             </div>
           )}
           <p className="f-where">
             <span>
-              {href && line.place ? (
-                <a className="where" href={href}>
-                  {line.place}
-                </a>
-              ) : (
-                line.place
-              )}
+              {href && line.place ? <a href={href}>{line.place}</a> : line.place}
               {line.place ? ', ' : ''}
               {dayMonth(line.made)}
             </span>
-            <button type="button" className="act f-out" onClick={remove}>
-              Take it out
-            </button>
+            <span className="f-acts">
+              {editing === null ? (
+                <>
+                  <button type="button" className="lk" onClick={() => setEditing(inFull(line))}>
+                    Change
+                  </button>
+                  <button type="button" className="lk" onClick={() => void takeOut(line.id).catch((e: Error) => setSaid(e.message))}>
+                    Take it out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="lk keep" onClick={keep}>
+                    Keep
+                    <Key k="↵" />
+                  </button>
+                  <button type="button" className="lk" onClick={stop}>
+                    Never mind
+                    <Key k="esc" />
+                  </button>
+                </>
+              )}
+            </span>
           </p>
         </div>
       )}
     </div>
-  )
-}
-
-/** The words kelve gives the agent as a session starts, exactly. */
-function Told({ start }: { start: string }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className={`told${open ? ' open' : ''}`}>
-      <button type="button" className="tq" aria-expanded={open} onClick={() => setOpen(!open)}>
-        The words kelve gives your agent
-        <span className="chev" aria-hidden="true">
-          ›
-        </span>
-      </button>
-      {open && <pre className="said">{start}</pre>}
-    </div>
-  )
-}
-
-/** "Who is …?": the way to its character's file, and the voice it has now. */
-function WhoIs({ name, character, example }: { name: string; character: string; example?: boolean }) {
-  const kept = answersOf(character)
-  const shown = [kept.voice, kept.humour].filter(Boolean).join('; ')
-  return (
-    <p className="whois">
-      <a className="go" href={hrefOf('quarters/who', example)}>
-        Who is {called(name)}?
-      </a>
-      {shown && <span className="w-was">{shown}</span>}
-    </p>
   )
 }
