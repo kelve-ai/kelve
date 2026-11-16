@@ -148,6 +148,14 @@ pub fn offer(task: &Task, text: &str, line: u32, before: &str) -> String {
     if let Some(r) = rest_of(&standard, typed) {
         return r.to_string();
     }
+    // Where work can be handed off, `at once:`, from its first two letters.
+    let hands = task.tools.is_empty() || task.tools.contains(&Verb::Hand);
+    if hands
+        && typed.chars().count() >= 2
+        && let Some(r) = rest_of("at once:", typed)
+    {
+        return r.to_string();
+    }
     // The first word: a verb the task gives, or a form.
     if typed.chars().all(|c| c.is_ascii_alphabetic()) {
         const ORDER: [&str; 14] = [
@@ -193,14 +201,21 @@ pub fn offer(task: &Task, text: &str, line: u32, before: &str) -> String {
                 .filter_map(|l| task.happening_for(&l.condition))
                 .map(|e| e.id.as_str())
                 .collect();
+            // Then, where work can be handed off, the blocks about helpers.
+            let helpers = ["you hand work off:", "a helper reports back:"]
+                .into_iter()
+                .filter(|_| hands)
+                .map(str::to_string);
             return task
                 .happens
                 .iter()
                 .filter(|e| !used.contains(&e.id.as_str()))
                 .map(|e| format!("{}:", e.when))
+                .chain(helpers)
                 .find_map(|x| rest_of(&x, rest).map(str::to_string))
                 .unwrap_or_default();
         }
+        "hand" if task.helpers().next().is_none() => return fixed("a helper: "),
         "before" => return fixed("saying done:"),
         "after" => return fixed("every edit:"),
         "if" if task.tests.is_some() => return fixed("the tests pass:"),

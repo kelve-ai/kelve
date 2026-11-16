@@ -167,6 +167,7 @@ impl Uses {
         self.take(&r.takes, format!("{at}/takes"), what);
         self.texts(&r.out, &format!("{at}/out"), what);
         self.texts(&r.answer, &format!("{at}/answer"), what);
+        self.texts(&r.changes, &format!("{at}/changes"), what);
     }
 
     /// Whether anything sets a flag: the task's data, or the world.

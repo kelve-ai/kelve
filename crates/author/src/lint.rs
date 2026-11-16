@@ -174,6 +174,7 @@ pub fn task_texts(t: &Task) -> Vec<Shown<'_>> {
         for (i, r) in rules.iter().enumerate() {
             texts(&r.out, &format!("/{list}/{i}/out"), &mut out);
             texts(&r.answer, &format!("/{list}/{i}/answer"), &mut out);
+            texts(&r.changes, &format!("/{list}/{i}/changes"), &mut out);
             if let Some(reply) = &r.reply {
                 out.push(Shown {
                     at: format!("/{list}/{i}/reply"),

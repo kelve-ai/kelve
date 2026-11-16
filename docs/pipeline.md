@@ -43,8 +43,9 @@ the model.
    `before` block at the moment its words name (`when a test I didn't write fails:` is
    `test_fails/not_mine`, `before pushing:` is `run/push`), and its steps there too; at the top,
    the steps before the first `edit` before the first change, those before the first `run` before
-   the first command, `run the tests` at `run/tests`, the last `say` about to finish; `hand` as
-   work is handed off. Cues in free words ("when the request is unclear") fall at no moment: they're
+   the first command, `run the tests` at `run/tests`, the last `say` about to finish; `hand`, and
+   an `at once:` block, as work is handed off (`hand_off`), and `when a helper reports back:`, or
+   `read its changes` after a `hand`, as a helper reports back (`report_back`). Cues in free words ("when the request is unclear") fall at no moment: they're
    found by the words of what's said.
 2. **kelve's model keeps what's yours** (`learn`, on your key), shown the task with what it tempts
    an agent to do at each of its moments (its `temptations`), your flow numbered, where each step

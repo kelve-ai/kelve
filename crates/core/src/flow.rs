@@ -25,7 +25,7 @@ mod parse;
 pub(crate) mod pattern;
 
 pub(crate) use line::uncommented;
-pub use line::{Keyword, Line, LineKind, Names, Token, TokenKind, Verb, read};
+pub use line::{Keyword, Line, LineKind, Names, Token, TokenKind, Verb, about_changes, read};
 pub use parse::{Block, DEEPEST, Flow, Node, Step, lex, parse};
 pub use pattern::norm;
 

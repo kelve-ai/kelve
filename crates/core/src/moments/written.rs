@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::Moment::{self, *};
 use crate::command::{self, Intent, Scripts};
-use crate::flow::{Block, Flow, Keyword, Node, Verb, norm};
+use crate::flow::{Block, Flow, Keyword, Node, Verb, about_changes, norm};
 use crate::text::re;
 
 /// Where a line of a flow falls.
@@ -35,7 +35,9 @@ pub struct Placed {
 ///   change, and those before the first `run` before the first command; a
 ///   `run` at what its words say it does (`run the tests`: `run/tests`);
 ///   `plan` at a plan; the last `say` about to finish.
-/// - `hand`, anywhere, as work is handed off.
+/// - `hand`, anywhere, as work is handed off, and an `at once` block with
+///   it; a `read` at the top of what a helper changed (`read its changes`),
+///   after a `hand`, as a helper reports back.
 /// - The rest (`ask`, `say` and `think` with nothing round them that's a
 ///   moment, and cues in free words: "when the request is unclear"): none,
 ///   for the words of what's said to find.
@@ -75,6 +77,12 @@ pub fn in_flow(flow: &Flow) -> Vec<Placed> {
                         at.extend(ran(flow.line(s.line).map_or("", |l| l.words.as_str())))
                     }
                     Some(Verb::Plan) => at.push(Plan),
+                    Some(Verb::Read)
+                        if handed_before(flow, s.line)
+                            && flow.line(s.line).is_some_and(|l| about_changes(&l.rest)) =>
+                    {
+                        at.push(ReportBack)
+                    }
                     Some(Verb::Say) if last_say == Some((s.line, Some(Verb::Say))) => {
                         at.push(AboutToFinish)
                     }
@@ -91,11 +99,21 @@ pub fn in_flow(flow: &Flow) -> Vec<Placed> {
     out
 }
 
+/// Whether a `hand` comes before a line, anywhere in the flow.
+fn handed_before(flow: &Flow, line: u32) -> bool {
+    flow.lines.iter().any(|l| {
+        l.number.is_some_and(|n| n < line)
+            && l.kind == crate::flow::LineKind::Step
+            && l.verb == Some(Verb::Hand)
+    })
+}
+
 /// A block and everything under it: at the moment its words name, or
 /// where the block it's in is.
 fn block(flow: &Flow, b: &Block, around: &[Moment], out: &mut Vec<Placed>) {
     let own = match b.keyword {
         Keyword::When | Keyword::Before | Keyword::After => of_cue(&b.condition, b.keyword),
+        Keyword::AtOnce => vec![HandOff],
         Keyword::If | Keyword::Otherwise => Vec::new(),
     };
     let at = if own.is_empty() { around.to_vec() } else { own };
@@ -282,6 +300,7 @@ pub fn of_cue(words: &str, keyword: Keyword) -> Vec<Moment> {
             .map(|(m, _)| vec![*m])
             .unwrap_or_default(),
         Keyword::After if re_helper().is_match(&w) => vec![ReportBack],
+        Keyword::AtOnce => vec![HandOff],
         Keyword::After | Keyword::If | Keyword::Otherwise => Vec::new(),
     }
 }
@@ -487,6 +506,30 @@ mod tests {
         );
         assert!(placed("").is_empty());
         assert!(placed("# only a comment\n\n").is_empty());
+    }
+
+    #[test]
+    fn helpers_fall_as_work_is_handed_off_and_as_it_comes_back() {
+        let flow = "read its changes\nask Sam: which dates?\n\nat once:\n    hand a helper: dates in src/\n    hand a helper: dates in reports/\n\nwhen you hand work off:\n    say what done looks like\n\nwhen a helper reports back:\n    read its changes first\n\nread what it did\nrun the tests\nsay: Done.";
+        assert_eq!(
+            placed(flow),
+            [
+                // Nothing's been handed off yet: a read like any other.
+                "1 before_first_run",
+                "2 before_first_run",
+                // A block falls where its words say, as `if` does.
+                "4 hand_off",
+                "5 hand_off",
+                "6 hand_off",
+                "8 hand_off",
+                "9 hand_off",
+                "11 report_back",
+                "12 report_back",
+                "14 before_first_run,report_back",
+                "15 run/tests",
+                "16 about_to_finish",
+            ]
+        );
     }
 
     #[test]

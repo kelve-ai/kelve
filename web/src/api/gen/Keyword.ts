@@ -3,4 +3,4 @@
 /**
  * The word a block starts with.
  */
-export type Keyword = "when" | "before" | "after" | "if" | "otherwise";
+export type Keyword = "when" | "before" | "after" | "if" | "otherwise" | "at_once";

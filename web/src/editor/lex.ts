@@ -63,6 +63,10 @@ const WHY = /\b(because|so that|in case)\b[^.]*\.?/i
 const TO = new RegExp(`^([A-Za-z][\\w-]*)${WS}*:`)
 const ON = new RegExp(`^(${NOT_WS}+?)${WS}*:${WS}`)
 const STOP_IT = /^stop\s+(it|the|that|them|this)\b/i
+/** `at once`, a block's first words, as a keyword of its own. */
+const AT_ONCE = /^at[ \t]+once/i
+/** Any helper, and a colon, at the start of what follows `hand`: "a helper:", "the subagent:". */
+const HELPER_TO = /^(?:(?:an?|the|one|another)[ \t]+)?(?:helper|subagent)s?[ \t]*:/i
 
 type Paint =
   | 'text' | 'keyword' | 'condition' | 'punctuation' | 'thought' | 'said' | 'quote' | 'reason' | 'comment' | 'key' | 'stage'
@@ -233,12 +237,15 @@ export function readLine(raw: string, names: Names): Lexed {
   let kind: LineKind
   const first = asciiLower(/^[A-Za-z]*/.exec(body)?.[0] ?? '')
   const afterFirst = (len: number) => body.length === len || space(charAt(body, len)) || body[len] === ':'
-  const keyword = ['when', 'before', 'after', 'if', 'unless', 'otherwise', 'else'].includes(first) && afterFirst(first.length)
+  const once = first === 'at' ? AT_ONCE.exec(body) : null
+  const atOnce = once && afterFirst(once[0].length) ? once[0].length : null
+  const keyword = atOnce !== null || (['when', 'before', 'after', 'if', 'unless', 'otherwise', 'else'].includes(first) && afterFirst(first.length))
   if (keyword) {
     kind = 'head'
+    const kwLen = atOnce ?? first.length
     const colon = body.endsWith(':') ? body.length - 1 : null
-    paint(at, at + first.length, 'keyword')
-    paint(at + first.length, bend, 'condition')
+    paint(at, at + kwLen, 'keyword')
+    paint(at + kwLen, bend, 'condition')
     if (colon !== null) paint(at + colon, bend, 'punctuation')
   } else {
     let written = 0
@@ -289,7 +296,13 @@ export function readLine(raw: string, names: Names): Lexed {
     if (written > 0 && rest.slice(0, sp).includes(':')) paint(r0, r0 + sp, 'punctuation')
     rest = rest.slice(sp)
     r0 += sp
-    if ((v === 'ask' || v === 'hand' || v === 'say') && written > 0) {
+    const anyHelper = v === 'hand' && written > 0 ? HELPER_TO.exec(rest) : null
+    if (anyHelper) {
+      // Any helper: what's before the colon is no one's name.
+      const colon = anyHelper[0].lastIndexOf(':')
+      paint(r0, r0 + colon, 'text')
+      paint(r0 + colon, r0 + anyHelper[0].length, 'punctuation')
+    } else if ((v === 'ask' || v === 'hand' || v === 'say') && written > 0) {
       const m = TO.exec(rest)
       if (m) {
         const known = names.people.some((p) => p.toLowerCase() === m[1].toLowerCase())

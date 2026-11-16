@@ -131,7 +131,7 @@ export function Row({ item, names, go, open, fold }: { item: Item; names: Names;
       </div>
     )
   }
-  const m = /^(\w+)\s*(.*)$/.exec(e.text.trim())
+  const m = /^(at\s+once|\w+)\s*(.*)$/i.exec(e.text.trim())
   const n = e.line ?? 1
   return (
     <button type="button" className="or" style={d} tabIndex={-1} onClick={() => go(n - 1)}>

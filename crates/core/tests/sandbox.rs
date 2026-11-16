@@ -189,6 +189,30 @@ fn offers_as_the_prototype_made_them_writing_your_first_flow() {
 }
 
 #[test]
+fn where_work_can_be_handed_off_the_helpers_forms_are_offered() {
+    let c = content();
+    let mut t = task(&c, "your-first-flow").clone();
+    t.tools.push(kelve_core::flow::Verb::Hand);
+    assert_eq!(at_end(&t, "read receipt.rs\nhand "), "a helper: ");
+    assert_eq!(at_end(&t, "read receipt.rs\nat"), " once:");
+    assert_eq!(
+        at_end(&t, "read receipt.rs\nwhen a h"),
+        "elper reports back:"
+    );
+    assert_eq!(at_end(&t, "read receipt.rs\nwhen y"), "ou hand work off:");
+    let forms: Vec<String> = sandbox::task(&c, &t, "Pip")
+        .forms
+        .into_iter()
+        .map(|f| f.put)
+        .collect();
+    assert!(forms.contains(&"at once:".to_string()), "{forms:?}");
+    // Where nothing can be handed off, neither.
+    let t = task(&c, "your-first-flow");
+    assert_eq!(at_end(t, "read receipt.rs\nat"), "");
+    assert_eq!(at_end(t, "read receipt.rs\nwhen a h"), "");
+}
+
+#[test]
 fn standard_offers_its_last_line_only_when_nothing_else_is_left() {
     let c = content();
     let t = task(&c, "your-first-flow");

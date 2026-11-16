@@ -105,6 +105,10 @@ pub struct Rule {
     /// The files a search finds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub found: Vec<String>,
+    /// For work handed to a helper: what reading what it changed shows
+    /// (`read its changes`), every text that holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Text>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub gives: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1057,7 +1061,9 @@ pub fn issues(t: &Task) -> Vec<Problem> {
     }
     for (list, rules) in [("asks", &t.asks), ("hands", &t.hands)] {
         for (i, r) in rules.iter().enumerate() {
-            if r.pattern.is_none() && !(r.plain && r.to.is_some()) {
+            // Any helper's plain answer needs no one's name.
+            let anyone = list == "hands" && t.helpers().next().is_none();
+            if r.pattern.is_none() && !(r.plain && (r.to.is_some() || anyone)) {
                 out.push(
                     "rule-no-words",
                     format!("/{list}/{i}"),

@@ -50,7 +50,7 @@ A step is one line: a verb, what it's used on, and your own words.
 | `ask` | asks someone; their answer comes back | `ask Sam: how much?` |
 | `think` | a thought, kept; where someone is away, `wait` lets the time pass | `think: 2% is usual` |
 | `plan` | a plan, with its steps indented under it, or on one line; written, not run | `plan:` |
-| `hand` | gives work to a helper | `hand helper-1: update the lock file` |
+| `hand` | gives work to a helper, with a brief | `hand a helper: day-first dates in src/` |
 | `say` | tells the person, word for word; the last one ends the flow | `say: Done.` |
 
 A task gives some of these, not always all: a research task has no `edit` or `run`. The legend
@@ -60,7 +60,7 @@ What follows `say`, `ask` and `think` is said exactly as you write it. The way y
 way your agent talks.
 
 `ask` and `hand` are put to whoever you name before a colon (`ask Priya: …`). With no name, `ask`
-goes to whoever asked for the task, and `hand` to the first helper.
+goes to whoever asked for the task, and `hand` to a helper (`hand a helper: …`).
 
 ## Blocks
 
@@ -74,6 +74,7 @@ indented under it.
 | `after …:` | after every step of that kind | `after every edit:` |
 | `if …:` and `otherwise:` | one or the other, by how things stand | `if the tests pass:` |
 | `unless …:` | `if` the other way round | `unless the tests pass:` |
+| `at once:` | the work handed off in it, together | `at once:` with a `hand` on each line under it |
 
 Inside a block, "it" is whatever the block is about. In `when a test I didn't write fails:`,
 `read it` reads that test, and `fix the cause` edits the file the cause is in. The same verb with
@@ -85,6 +86,35 @@ A `when` that is about how things stand rather than something happening (`when t
 happens once in a run: "when the tests fail twice" isn't something a task does.
 
 `stop` ends the flow where it is: `stop and tell Sam`.
+
+## Helpers
+
+A helper is another agent: your agent hands it part of the work, it does it, and it reports
+back.
+
+```
+hand a helper: write every date day first   # the brief
+
+at once:
+    hand a helper: dates in src/
+    hand a helper: dates in reports/
+
+when you hand work off:
+    say what done looks like
+    say: don't touch the bank export
+
+when a helper reports back:
+    read its changes first
+    run the tests
+```
+
+- `hand a helper: …` gives it the work: what follows the colon is its brief. Its report is what
+  the step gives back.
+- `at once:` holds work handed to several helpers at the same time, a `hand` on each line.
+- `when you hand work off:` runs before each `hand`: what goes into every brief.
+- `when a helper reports back:` runs after each report.
+- `read its changes` (or `read what it did`) reads what the helper changed, once it's reported
+  back: its report says what it did; its changes show it.
 
 Blocks are the heart of a flow. A step says what your agent does on a good day; a block says what it does
 when things go wrong, and that is where agents differ most.
@@ -108,7 +138,7 @@ There are no syntax errors. Every line means something:
 | The line | Is read as |
 |---|---|
 | starts with a verb | that step |
-| starts with `when`, `before`, `after`, `if`, `unless`, `otherwise` or `else` | a block (the colon may be left off) |
+| starts with `when`, `before`, `after`, `if`, `unless`, `otherwise`, `else` or `at once` | a block (the colon may be left off) |
 | starts with a word that plainly means a verb: `fix`, `try`, `tell`, `open`, `find`, `check with` | that verb: `fix the cause` is an edit, `try one case by hand` a run, `tell Sam` a say, `check with Sam` an ask |
 | starts with `stop` | a say that ends the flow (`stop it` is a step, not the word) |
 | ends with a question mark | an ask |

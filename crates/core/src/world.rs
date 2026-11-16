@@ -11,11 +11,19 @@
 //! ends at the last `say`, or at `stop`. Nothing in it says whether the flow
 //! did well: a run shows what happened, and no more.
 //!
+//! Work handed to a helper (`hand a helper: …`) comes back as the helper's
+//! report, the step's result; what it changed can then be read (`read its
+//! changes`). A `when you hand work off:` block runs before each `hand`, a
+//! `when a helper reports back:` block after each report, and `at once:`
+//! hands its work off together.
+//!
 //! The same flow in the same course always runs the same way.
 
 use crate::flow::{
-    Block, Flow, Keyword, Line, Node, Step, Verb, norm, parse, pattern, read, uncommented,
+    Block, Flow, Keyword, Line, Node, Step, Verb, about_changes, norm, parse, pattern, read,
+    uncommented,
 };
+use crate::moments::Moment;
 use crate::task::{File, Happening, Person, Rule, Task, Text};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -279,6 +287,20 @@ pub(crate) fn trigger_of(condition: &str) -> Option<Trigger> {
         .map(|(t, _)| *t)
 }
 
+/// The `when` blocks about helpers at a moment (`moments::of_cue`): as
+/// work is handed off, or as a helper reports back. A task's own happening
+/// with those words keeps them.
+fn helpers<'a>(task: &Task, whens: &[&'a Block], at: Moment) -> Vec<&'a Block> {
+    whens
+        .iter()
+        .copied()
+        .filter(|b| {
+            task.happening_for(&b.condition).is_none()
+                && crate::moments::of_cue(&b.condition, Keyword::When) == [at]
+        })
+        .collect()
+}
+
 /// What a step is aimed at, worked out before it's done, because something
 /// may happen in its place.
 #[derive(Default)]
@@ -290,6 +312,10 @@ struct Aim<'t> {
     rules: Option<Vec<&'t Rule>>,
     file: Option<&'t File>,
     tests: bool,
+    /// Handed to any helper: the task has none by name.
+    anyone: bool,
+    /// Reading what a helper changed.
+    changes: bool,
 }
 
 impl Aim<'_> {
@@ -354,6 +380,12 @@ struct World<'t> {
     done: bool,
     halted: bool,
     whens: Vec<&'t Block>,
+    /// `when` blocks about helpers: as work is handed off, and as a helper
+    /// reports back.
+    hand_offs: Vec<&'t Block>,
+    reports: Vec<&'t Block>,
+    /// The rule of the last helper to report back: what it changed.
+    report: Option<&'t Rule>,
     befores: Vec<&'t Block>,
     afters: Vec<&'t Block>,
     when_done: BTreeSet<u32>,
@@ -406,6 +438,9 @@ pub fn run_parsed(task: &Task, flow: &Flow, course: &Course) -> Run {
         done: false,
         halted: false,
         whens: blocks(Keyword::When),
+        hand_offs: helpers(task, &blocks(Keyword::When), Moment::HandOff),
+        reports: helpers(task, &blocks(Keyword::When), Moment::ReportBack),
+        report: None,
         befores: blocks(Keyword::Before),
         afters: blocks(Keyword::After),
         when_done: BTreeSet::new(),
@@ -439,7 +474,7 @@ pub fn run_parsed(task: &Task, flow: &Flow, course: &Course) -> Run {
         .iter()
         .filter(|n| match n {
             Node::Step(_) => true,
-            Node::Block(b) => b.keyword == Keyword::If,
+            Node::Block(b) => matches!(b.keyword, Keyword::If | Keyword::AtOnce),
         })
         .collect();
     w.nodes(&main, Ctx::top());
@@ -680,8 +715,31 @@ impl<'t> World<'t> {
                     .who
                     .clone()
                     .or_else(|| named.map(str::to_string))
-                    .or(fallback.filter(|w| !w.is_empty()))
-                    .unwrap_or_else(|| t.who.clone());
+                    .or(fallback.filter(|w| !w.is_empty()));
+                // Work handed to no one by name, in a task with no helper
+                // by name: any helper's.
+                if verb == Verb::Hand && who.is_none() {
+                    a.anyone = true;
+                    let anyone = |r: &&Rule| r.to.is_none();
+                    a.rule = t
+                        .hands
+                        .iter()
+                        .filter(anyone)
+                        .find(|r| r.pattern.is_some() && self.fits(r, &all))
+                        .or_else(|| {
+                            inside(verb)
+                                .and_then(|id| by_id(&t.hands, id))
+                                .filter(|d| d.to.is_none() && self.holds(&d.cond))
+                        })
+                        .or_else(|| {
+                            t.hands
+                                .iter()
+                                .filter(anyone)
+                                .find(|r| r.plain && self.holds(&r.cond))
+                        });
+                    return a;
+                }
+                let who = who.unwrap_or_else(|| t.who.clone());
                 let p = t.person(&who);
                 a.who = Some(p.map_or(who, |p| p.name.clone()));
                 a.person = p;
@@ -707,6 +765,12 @@ impl<'t> World<'t> {
                         });
                     }
                 }
+            }
+            Verb::Read
+                if l.file.is_none() && self.flags.contains("handed") && about_changes(&all) =>
+            {
+                a.changes = true;
+                return a;
             }
             Verb::Read | Verb::Edit => {
                 a.file = l
@@ -842,6 +906,16 @@ impl<'t> World<'t> {
                 .map_or(otherwise.to_string(), |f| format!("There is no {f} here."))
         };
         match l.verb.unwrap_or(Verb::Think) {
+            Verb::Read if a.changes => {
+                let said = self.report.map_or(Vec::new(), |r| self.all(&r.changes));
+                if said.is_empty() {
+                    self.out(idx, "There's nothing to read but its report.".to_string());
+                }
+                for o in said {
+                    self.out(idx, o);
+                }
+                self.give("reviewed");
+            }
             Verb::Read => match a.file {
                 None => {
                     self.out(idx, nothing(l, "Nothing here by that name."));
@@ -932,6 +1006,18 @@ impl<'t> World<'t> {
                     self.out(idx, "Nothing to run here.".to_string());
                 }
             }
+            Verb::Hand if a.anyone => {
+                let said = a
+                    .rule
+                    .map_or_else(|| "Done.".to_string(), |r| self.first(&r.answer));
+                self.out(idx, format!("Helper: \u{201c}{said}\u{201d}"));
+                if let Some(r) = a.rule {
+                    self.give(&r.gives);
+                    self.take(&r.takes);
+                }
+                self.report = a.rule;
+                self.give("handed");
+            }
             v @ (Verb::Ask | Verb::Hand) => {
                 let Some(p) = a.person else {
                     let who = a.who.clone().unwrap_or_default();
@@ -959,6 +1045,9 @@ impl<'t> World<'t> {
                         .filter(|s| !s.is_empty())
                         .map_or(otherwise, String::as_str);
                     self.out(idx, format!("{}: \u{201c}{said}\u{201d}", p.name));
+                }
+                if v == Verb::Hand {
+                    self.report = a.rule;
                 }
                 self.give(if v == Verb::Ask { "asked" } else { "handed" });
             }
@@ -1213,6 +1302,19 @@ impl<'t> World<'t> {
         if !self.live() {
             return;
         }
+        // Work handed off: what the flow does as it hands it, first.
+        if l.verb == Some(Verb::Hand) && !ctx.hook {
+            for b in self.hand_offs.clone() {
+                if !self.live() {
+                    return;
+                }
+                self.hook(b, Keyword::When, ctx, None, None);
+                self.body(&b.body, Self::hooked(ctx));
+            }
+            if !self.live() {
+                return;
+            }
+        }
         let c2 = Ctx { node, ..ctx };
         let a = self.aim(l, c2);
         let idx = self.push(
@@ -1256,12 +1358,31 @@ impl<'t> World<'t> {
             if !self.live() {
                 return;
             }
+            // A helper reported back: what the flow does with its report.
+            if l.verb == Some(Verb::Hand) && !ctx.hook {
+                for b in self.reports.clone() {
+                    if !self.live() {
+                        return;
+                    }
+                    self.hook(b, Keyword::When, ctx, None, None);
+                    self.body(&b.body, Self::hooked(ctx));
+                }
+                if !self.live() {
+                    return;
+                }
+            }
             // A `when` about how things stand, not about a happening: it
             // runs once, when that comes true.
             for b in self.whens.clone() {
+                let about_helpers = self
+                    .hand_offs
+                    .iter()
+                    .chain(&self.reports)
+                    .any(|h| h.line == b.line);
                 if !self.live()
                     || self.when_done.contains(&b.line)
                     || self.task.happening_for(&b.condition).is_some()
+                    || about_helpers
                 {
                     continue;
                 }
@@ -1365,6 +1486,18 @@ impl<'t> World<'t> {
                         self.body(&o.body, deeper);
                     }
                 }
+                Node::Block(b) if b.keyword == Keyword::AtOnce => {
+                    // Work handed off together: each `hand` in it, in turn.
+                    self.hook(b, Keyword::AtOnce, ctx, None, None);
+                    self.give("atonce");
+                    self.body(
+                        &b.body,
+                        Ctx {
+                            depth: ctx.depth + 1,
+                            ..ctx
+                        },
+                    );
+                }
                 Node::Block(b) if !b.top || ctx.inside => {
                     // A `when`, `before` or `after` inside another block is
                     // read as a plain run of steps.
@@ -1442,6 +1575,144 @@ mod tests {
             }
         ));
         assert!(r.done && r.flags.iter().any(|f| f == "k.what"));
+    }
+
+    fn helpers() -> Task {
+        let mut t: Task = serde_json::from_str(
+            r#"{"title":"T","size":"small","who":"Sam","ask":"Do it.","brief":"b",
+                "people":[{"name":"Sam"}],"tools":["read","edit","run","ask","think","plan","hand","say"],
+                "files":[{"name":"invoice.rs","shows":["An invoice."]}],
+                "says":[{"id":"briefed","match":"done looks like","gives":"briefed"}],
+                "edits":[{"id":"once","file":"invoice.rs","plain":true,"out":["the year once"],"gives":"fixed"}],
+                "hands":[{"id":"done","plain":true,
+                    "answer":[{"if":"briefed","text":"Day first in 41 files. invoice.rs needs a look."},"Done. 41 files changed."],
+                    "gives":"h.done",
+                    "changes":["41 files: dates day first.",{"if":"!fixed","text":"invoice.rs prints the year twice."}]}]}"#,
+        )
+        .unwrap();
+        t.standard = "hand a helper: dates day first\nsay: Done.".into();
+        t
+    }
+
+    /// Each step's words and what came back, and each block that ran.
+    fn shown(r: &Run) -> Vec<String> {
+        r.events
+            .iter()
+            .filter_map(|e| match &e.what {
+                What::Step { text, out, .. } => Some(format!("{text} -> {}", out.join(" | "))),
+                What::Hook { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn work_handed_to_a_helper_comes_back_as_its_report() {
+        let t = helpers();
+        let r = run(
+            &t,
+            "hand a helper: dates day first\nsay: Done.",
+            &Course::main(),
+        );
+        assert_eq!(
+            shown(&r),
+            [
+                "hand a helper: dates day first -> Helper: \u{201c}Done. 41 files changed.\u{201d}",
+                "say: Done. -> ",
+            ]
+        );
+        assert!(r.done);
+        assert!(r.flags.iter().any(|f| f == "h.done"));
+        assert!(r.flags.iter().any(|f| f == "handed"));
+    }
+
+    #[test]
+    fn what_a_helper_changed_is_read_after_it_reports_back() {
+        let t = helpers();
+        // Before anything is handed off, there's nothing of a helper's.
+        let r = run(&t, "read its changes\nsay: Done.", &Course::main());
+        assert_eq!(
+            shown(&r)[0],
+            "read its changes -> Nothing here by that name."
+        );
+        assert!(!r.flags.iter().any(|f| f == "reviewed"));
+        let r = run(
+            &t,
+            "hand a helper: dates\nread what it changed\nsay: Done.",
+            &Course::main(),
+        );
+        assert_eq!(
+            shown(&r)[1],
+            "read what it changed -> 41 files: dates day first. | invoice.rs prints the year twice."
+        );
+        assert!(r.flags.iter().any(|f| f == "reviewed"));
+    }
+
+    #[test]
+    fn blocks_run_as_work_is_handed_off_and_as_a_helper_reports_back() {
+        let t = helpers();
+        let flow = "hand a helper: dates day first\n\nwhen you hand work off:\n    say what done looks like\n\nwhen a helper reports back:\n    read its changes first\n    edit invoice.rs: print the year once\n\nsay: Done.";
+        let r = run(&t, flow, &Course::main());
+        assert_eq!(
+            shown(&r),
+            [
+                "when you hand work off:",
+                "say what done looks like -> ",
+                "hand a helper: dates day first -> Helper: \u{201c}Day first in 41 files. invoice.rs needs a look.\u{201d}",
+                "when a helper reports back:",
+                "read its changes first -> 41 files: dates day first. | invoice.rs prints the year twice.",
+                "edit invoice.rs: print the year once -> read invoice.rs first, as agents must | the year once",
+                "say: Done. -> ",
+            ]
+        );
+        assert!(r.done);
+        // The blocks ran, and nothing else read them as how things stand.
+        assert!(r.ran.contains(&4) && r.ran.contains(&7));
+    }
+
+    #[test]
+    fn at_once_hands_off_each_in_turn() {
+        let t = helpers();
+        let flow = "at once:\n    hand a helper: dates in src/\n    hand a helper: dates in reports/\nsay: Done.";
+        let r = run(&t, flow, &Course::main());
+        let reports = r
+            .events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    &e.what,
+                    What::Step {
+                        verb: Verb::Hand,
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert_eq!(reports, 2);
+        assert!(r.flags.iter().any(|f| f == "atonce"));
+        assert_eq!(r.ran, [1, 2, 3, 4]);
+        assert!(matches!(
+            &r.events[0].what,
+            What::Hook {
+                keyword: Keyword::AtOnce,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_helper_by_name_takes_work_handed_to_any() {
+        let mut t = helpers();
+        t.people.push(crate::task::Person {
+            name: "helper-1".into(),
+            about: String::new(),
+            helper: true,
+        });
+        let r = run(&t, "hand a helper: dates\nsay: Done.", &Course::main());
+        assert_eq!(
+            shown(&r)[0],
+            "hand a helper: dates -> helper-1: \u{201c}Done, I think.\u{201d}"
+        );
     }
 
     #[test]

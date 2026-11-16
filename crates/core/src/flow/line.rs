@@ -1,12 +1,14 @@
 //! One line of a flow, read: what it is, and its tokens.
 //!
 //! Every line means something. A line that starts with a verb is that step;
-//! with `when`, `before`, `after`, `if` or `otherwise`, a block's first
-//! line; with a word that plainly means a verb (`fix`, `try`, `tell`), that
+//! with `when`, `before`, `after`, `if`, `otherwise` or `at once`, a block's
+//! first line; with a word that plainly means a verb (`fix`, `try`, `tell`), that
 //! verb; a line that ends with a question mark is an ask; one with a verb
 //! somewhere in it is that verb; `stop` is a say that ends the flow; and
 //! anything else is a thought. `#` and what follows is a comment, and
-//! "because …", "so that …" and "in case …" are reasons.
+//! "because …", "so that …" and "in case …" are reasons. `hand a helper:`
+//! gives work to a helper, any helper: what follows its colon is the
+//! brief.
 
 use super::pattern::{fixed, norm, space, word};
 use regex::Regex;
@@ -68,13 +70,15 @@ impl Verb {
 /// The word a block starts with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum Keyword {
     When,
     Before,
     After,
     If,
     Otherwise,
+    /// `at once:`, holding work handed to helpers at the same time.
+    AtOnce,
 }
 
 impl Keyword {
@@ -86,11 +90,12 @@ impl Keyword {
             Keyword::After => "after",
             Keyword::If => "if",
             Keyword::Otherwise => "otherwise",
+            Keyword::AtOnce => "at once",
         }
     }
 
     /// The keyword a word is: `else` is `otherwise`, and `unless` is `if`
-    /// the other way round.
+    /// the other way round. `at` is `at once` only with `once` after it.
     fn of(word: &str) -> Option<Keyword> {
         Some(match word {
             "when" => Keyword::When,
@@ -129,7 +134,7 @@ pub enum LineKind {
 pub enum TokenKind {
     /// A step's verb; `inferred` when it's a word read as that verb.
     Verb { verb: Verb, inferred: bool },
-    /// `when`, `before`, `after`, `if`, `otherwise`, and `stop`.
+    /// `when`, `before`, `after`, `if`, `otherwise`, `at once`, and `stop`.
     Keyword,
     /// What a block is about.
     Condition,
@@ -364,6 +369,25 @@ static FILE_WHOLE: LazyLock<Regex> = LazyLock::new(|| {
 });
 /// A reason, to the end of its sentence.
 static WHY: LazyLock<Regex> = LazyLock::new(|| fixed(r"\b(because|so that|in case)\b[^.]*\.?"));
+/// What a helper changed, read: "its changes", "what it did", "the diff".
+static CHANGES: LazyLock<Regex> = LazyLock::new(|| {
+    fixed(
+        r"\b(its|their|the helper.?s|the subagent.?s) (changes|work|diff|edits)\b|\bwhat (it|they|the helper|the subagent) (changed|did|touched|wrote)\b|\bthe (diff|changes)\b|\bchanged files\b",
+    )
+});
+
+/// Whether a step's words are about what a helper changed: `read its
+/// changes`, `read what it did`.
+pub fn about_changes(words: &str) -> bool {
+    CHANGES.is_match(words)
+}
+
+/// `at once`, a block's first words, as a keyword of its own.
+static AT_ONCE: LazyLock<Regex> = LazyLock::new(|| fixed(r"^at[ \t]+once"));
+/// Any helper, and a colon, at the start of what follows `hand`: "a
+/// helper:", "the subagent:".
+static HELPER_TO: LazyLock<Regex> =
+    LazyLock::new(|| fixed(r"^(?:(?:an?|the|one|another)[ \t]+)?(?:helper|subagent)s?[ \t]*:"));
 /// A name and a colon, at the start of what follows `ask`, `hand` or `say`.
 static TO: LazyLock<Regex> = LazyLock::new(|| fixed(r"^([A-Za-z][\w-]*)\s*:"));
 /// A file's name and a colon, at the start of what follows `read` or `edit`.
@@ -521,18 +545,26 @@ pub fn read(raw: &str, number: Option<u32>, names: &Names) -> (Line, Vec<Token>)
                 .next()
                 .is_some_and(|c| space(c) || c == ':')
     };
-    let keyword = Keyword::of(&first).filter(|_| after_first(first.len()));
+    let at_once = AT_ONCE
+        .find(body)
+        .map(|m| m.end())
+        .filter(|&e| first == "at" && after_first(e));
+    let keyword = match at_once {
+        Some(_) => Some(Keyword::AtOnce),
+        None => Keyword::of(&first).filter(|_| after_first(first.len())),
+    };
     if let Some(kw) = keyword {
+        let kw_len = at_once.unwrap_or(first.len());
         line.kind = LineKind::Head;
         line.keyword = Some(kw);
         line.unless = first == "unless";
         let trimmed = body.trim_end_matches(space);
         let colon = trimmed.ends_with(':').then(|| trimmed.len() - 1);
-        line.condition = body[first.len()..colon.unwrap_or(body.len())]
+        line.condition = body[kw_len..colon.unwrap_or(body.len()).max(kw_len)]
             .trim()
             .to_string();
-        paint(&mut cls, at, at + first.len(), Class::Keyword);
-        paint(&mut cls, at + first.len(), bend, Class::Condition);
+        paint(&mut cls, at, at + kw_len, Class::Keyword);
+        paint(&mut cls, at + kw_len, bend, Class::Condition);
         if let Some(c) = colon {
             paint(&mut cls, at + c, bend, Class::Punctuation);
         }
@@ -610,7 +642,16 @@ pub fn read(raw: &str, number: Option<u32>, names: &Names) -> (Line, Vec<Token>)
         rest = &rest[sp..];
         r0 += sp;
         line.rest = rest.to_string();
-        if matches!(verb, Verb::Ask | Verb::Hand | Verb::Say)
+        let any_helper = (verb == Verb::Hand && written > 0)
+            .then(|| HELPER_TO.find(rest))
+            .flatten();
+        if let Some(m) = any_helper {
+            // Any helper: what's before the colon is no one's name.
+            let colon = rest[..m.end()].rfind(':').unwrap_or(m.end());
+            paint(&mut cls, r0, r0 + colon, Class::Text);
+            paint(&mut cls, r0 + colon, r0 + m.end(), Class::Punctuation);
+            line.words = rest[m.end()..].trim().to_string();
+        } else if matches!(verb, Verb::Ask | Verb::Hand | Verb::Say)
             && written > 0
             && let Some(c) = TO.captures(rest)
             && let (Some(all), Some(name)) = (c.get(0), c.get(1))
@@ -643,7 +684,7 @@ pub fn read(raw: &str, number: Option<u32>, names: &Names) -> (Line, Vec<Token>)
                 line.words = rest[words..].trim().to_string();
             }
         }
-        if line.words.is_empty() && line.who.is_none() {
+        if line.words.is_empty() && line.who.is_none() && any_helper.is_none() {
             line.words = rest.to_string();
         }
     }
@@ -905,6 +946,60 @@ mod tests {
         assert_eq!(t.last().map(|t| t.kind), Some(TokenKind::Punctuation));
         let (l, _) = read("else", Some(3), &fee());
         assert_eq!(l.keyword, Some(Keyword::Otherwise));
+    }
+
+    #[test]
+    fn at_once_is_a_block_of_its_own() {
+        let (l, t) = read("at once:", Some(1), &fee());
+        assert_eq!(l.kind, LineKind::Head);
+        assert_eq!(l.keyword, Some(Keyword::AtOnce));
+        assert_eq!(l.condition, "");
+        assert_eq!(t[0].kind, TokenKind::Keyword);
+        assert_eq!((t[0].start, t[0].end), (0, 7));
+        let (l, _) = read("At  once", Some(1), &fee());
+        assert_eq!(l.keyword, Some(Keyword::AtOnce));
+        // Only `at once`: "at noon" is a thought, "atonce" no keyword.
+        for text in ["at noon, run the tests", "atonce:", "at oncer"] {
+            let (l, _) = read(text, Some(1), &fee());
+            assert_ne!(l.keyword, Some(Keyword::AtOnce), "{text}");
+        }
+    }
+
+    #[test]
+    fn work_handed_to_a_helper_names_no_one() {
+        let names = Names::new(&["src/dates.rs"], &["Sam"], None, false);
+        let (l, t) = read("hand a helper: day-first dates in src/", Some(1), &names);
+        assert_eq!(l.verb, Some(Verb::Hand));
+        assert_eq!(l.who, None);
+        assert_eq!(l.words, "day-first dates in src/");
+        let kinds: Vec<TokenKind> = t.iter().map(|t| t.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                TokenKind::Verb {
+                    verb: Verb::Hand,
+                    inferred: false
+                },
+                TokenKind::Said,
+                TokenKind::Text,
+                TokenKind::Punctuation,
+                TokenKind::Said,
+            ]
+        );
+        for text in [
+            "hand the subagent: x",
+            "hand helpers: x",
+            "hand another helper: x",
+        ] {
+            let (l, _) = read(text, Some(1), &names);
+            assert_eq!((l.who.as_deref(), l.words.as_str()), (None, "x"), "{text}");
+        }
+        // A name is still a name.
+        let (l, _) = read("hand Sam: x", Some(1), &names);
+        assert_eq!(l.who.as_deref(), Some("Sam"));
+        assert!(about_changes("its changes first"));
+        assert!(about_changes("what it did"));
+        assert!(!about_changes("receipt.rs"));
     }
 
     #[test]

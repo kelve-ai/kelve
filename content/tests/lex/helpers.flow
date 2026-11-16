@@ -1,0 +1,28 @@
+read src/dates.rs
+ask Sam: which dates, and what must stay as it is?   # the bank export must not change
+plan: dates in src, then reports, then the invoice
+
+at once:
+    hand a helper: day-first dates in src/
+    hand a helper: day-first dates in reports/
+
+when you hand work off:
+    say what done looks like
+    say: it mustn't touch the bank export
+
+when a helper reports back:
+    read its changes first
+    edit invoice.rs: print the year once
+
+hand the subagent:check one invoice
+hand helper-1: update the lock file
+At  Once
+at noon: run the tests
+atonce:
+wait for both reports
+run the tests
+
+before saying done:
+    try one invoice by hand   # an invoice is what Sam's customers see
+
+say: Day first everywhere. I haven't checked old exports.

@@ -566,7 +566,7 @@ fn example(t: &Task, verb: Verb) -> String {
         Verb::Plan => "plan: …".to_string(),
         Verb::Hand => format!(
             "hand {}: …",
-            t.helpers().next().map_or("helper-1", |p| p.name.as_str())
+            t.helpers().next().map_or("a helper", |p| p.name.as_str())
         ),
         Verb::Say => "say: Done.".to_string(),
     }
@@ -579,7 +579,7 @@ fn forms(t: &Task) -> Vec<FormView> {
         example,
         means: means.to_string(),
     };
-    vec![
+    let mut out = vec![
         form(
             "when ",
             format!(
@@ -611,5 +611,20 @@ fn forms(t: &Task) -> Vec<FormView> {
         ),
         form("otherwise:", "otherwise:".to_string(), "if not"),
         form("# ", "# why".to_string(), "your reason, passed on"),
-    ]
+    ];
+    if t.tools.contains(&Verb::Hand) {
+        out.extend([
+            form(
+                "at once:",
+                "at once:".to_string(),
+                "work handed off together",
+            ),
+            form(
+                "when a helper reports back:",
+                "when a helper reports back:".to_string(),
+                "as each helper reports back",
+            ),
+        ]);
+    }
+    out
 }

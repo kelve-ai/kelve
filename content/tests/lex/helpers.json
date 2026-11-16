@@ -1,0 +1,571 @@
+{
+ "task": null,
+ "tokens": [
+  {
+   "line": 1,
+   "start": 0,
+   "end": 4,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 1,
+   "start": 4,
+   "end": 5,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 1,
+   "start": 5,
+   "end": 17,
+   "kind": "file",
+   "known": false,
+   "text": "src/dates.rs"
+  },
+  {
+   "line": 2,
+   "start": 18,
+   "end": 21,
+   "kind": "verb",
+   "verb": "ask",
+   "inferred": false,
+   "text": "ask"
+  },
+  {
+   "line": 2,
+   "start": 21,
+   "end": 22,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 2,
+   "start": 22,
+   "end": 25,
+   "kind": "person",
+   "known": false,
+   "text": "Sam"
+  },
+  {
+   "line": 2,
+   "start": 25,
+   "end": 26,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 2,
+   "start": 26,
+   "end": 68,
+   "kind": "said",
+   "text": " which dates, and what must stay as it is?"
+  },
+  {
+   "line": 2,
+   "start": 68,
+   "end": 71,
+   "kind": "text",
+   "text": "   "
+  },
+  {
+   "line": 2,
+   "start": 71,
+   "end": 104,
+   "kind": "comment",
+   "text": "# the bank export must not change"
+  },
+  {
+   "line": 3,
+   "start": 105,
+   "end": 109,
+   "kind": "verb",
+   "verb": "plan",
+   "inferred": false,
+   "text": "plan"
+  },
+  {
+   "line": 3,
+   "start": 109,
+   "end": 111,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 3,
+   "start": 111,
+   "end": 155,
+   "kind": "text",
+   "text": "dates in src, then reports, then the invoice"
+  },
+  {
+   "line": 5,
+   "start": 157,
+   "end": 164,
+   "kind": "keyword",
+   "text": "at once"
+  },
+  {
+   "line": 5,
+   "start": 164,
+   "end": 165,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 6,
+   "start": 166,
+   "end": 170,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 6,
+   "start": 170,
+   "end": 174,
+   "kind": "verb",
+   "verb": "hand",
+   "inferred": false,
+   "text": "hand"
+  },
+  {
+   "line": 6,
+   "start": 174,
+   "end": 175,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 6,
+   "start": 175,
+   "end": 183,
+   "kind": "text",
+   "text": "a helper"
+  },
+  {
+   "line": 6,
+   "start": 183,
+   "end": 184,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 6,
+   "start": 184,
+   "end": 208,
+   "kind": "said",
+   "text": " day-first dates in src/"
+  },
+  {
+   "line": 7,
+   "start": 209,
+   "end": 213,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 7,
+   "start": 213,
+   "end": 217,
+   "kind": "verb",
+   "verb": "hand",
+   "inferred": false,
+   "text": "hand"
+  },
+  {
+   "line": 7,
+   "start": 217,
+   "end": 218,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 7,
+   "start": 218,
+   "end": 226,
+   "kind": "text",
+   "text": "a helper"
+  },
+  {
+   "line": 7,
+   "start": 226,
+   "end": 227,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 7,
+   "start": 227,
+   "end": 255,
+   "kind": "said",
+   "text": " day-first dates in reports/"
+  },
+  {
+   "line": 9,
+   "start": 257,
+   "end": 261,
+   "kind": "keyword",
+   "text": "when"
+  },
+  {
+   "line": 9,
+   "start": 261,
+   "end": 279,
+   "kind": "condition",
+   "text": " you hand work off"
+  },
+  {
+   "line": 9,
+   "start": 279,
+   "end": 280,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 10,
+   "start": 281,
+   "end": 285,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 10,
+   "start": 285,
+   "end": 288,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 10,
+   "start": 288,
+   "end": 309,
+   "kind": "said",
+   "text": " what done looks like"
+  },
+  {
+   "line": 11,
+   "start": 310,
+   "end": 314,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 11,
+   "start": 314,
+   "end": 317,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 11,
+   "start": 317,
+   "end": 319,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 11,
+   "start": 319,
+   "end": 351,
+   "kind": "said",
+   "text": "it mustn't touch the bank export"
+  },
+  {
+   "line": 13,
+   "start": 353,
+   "end": 357,
+   "kind": "keyword",
+   "text": "when"
+  },
+  {
+   "line": 13,
+   "start": 357,
+   "end": 379,
+   "kind": "condition",
+   "text": " a helper reports back"
+  },
+  {
+   "line": 13,
+   "start": 379,
+   "end": 380,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 14,
+   "start": 381,
+   "end": 385,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 14,
+   "start": 385,
+   "end": 389,
+   "kind": "verb",
+   "verb": "read",
+   "inferred": false,
+   "text": "read"
+  },
+  {
+   "line": 14,
+   "start": 389,
+   "end": 407,
+   "kind": "text",
+   "text": " its changes first"
+  },
+  {
+   "line": 15,
+   "start": 408,
+   "end": 412,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 15,
+   "start": 412,
+   "end": 416,
+   "kind": "verb",
+   "verb": "edit",
+   "inferred": false,
+   "text": "edit"
+  },
+  {
+   "line": 15,
+   "start": 416,
+   "end": 417,
+   "kind": "text",
+   "text": " "
+  },
+  {
+   "line": 15,
+   "start": 417,
+   "end": 427,
+   "kind": "file",
+   "known": false,
+   "text": "invoice.rs"
+  },
+  {
+   "line": 15,
+   "start": 427,
+   "end": 428,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 15,
+   "start": 428,
+   "end": 448,
+   "kind": "text",
+   "text": " print the year once"
+  },
+  {
+   "line": 17,
+   "start": 450,
+   "end": 454,
+   "kind": "verb",
+   "verb": "hand",
+   "inferred": false,
+   "text": "hand"
+  },
+  {
+   "line": 17,
+   "start": 454,
+   "end": 455,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 17,
+   "start": 455,
+   "end": 467,
+   "kind": "text",
+   "text": "the subagent"
+  },
+  {
+   "line": 17,
+   "start": 467,
+   "end": 468,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 17,
+   "start": 468,
+   "end": 485,
+   "kind": "said",
+   "text": "check one invoice"
+  },
+  {
+   "line": 18,
+   "start": 486,
+   "end": 490,
+   "kind": "verb",
+   "verb": "hand",
+   "inferred": false,
+   "text": "hand"
+  },
+  {
+   "line": 18,
+   "start": 490,
+   "end": 491,
+   "kind": "said",
+   "text": " "
+  },
+  {
+   "line": 18,
+   "start": 491,
+   "end": 499,
+   "kind": "person",
+   "known": false,
+   "text": "helper-1"
+  },
+  {
+   "line": 18,
+   "start": 499,
+   "end": 500,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 18,
+   "start": 500,
+   "end": 521,
+   "kind": "said",
+   "text": " update the lock file"
+  },
+  {
+   "line": 19,
+   "start": 522,
+   "end": 530,
+   "kind": "keyword",
+   "text": "At  Once"
+  },
+  {
+   "line": 20,
+   "start": 531,
+   "end": 553,
+   "kind": "text",
+   "text": "at noon: run the tests"
+  },
+  {
+   "line": 21,
+   "start": 554,
+   "end": 561,
+   "kind": "thought",
+   "text": "atonce:"
+  },
+  {
+   "line": 22,
+   "start": 562,
+   "end": 566,
+   "kind": "verb",
+   "verb": "think",
+   "inferred": true,
+   "text": "wait"
+  },
+  {
+   "line": 22,
+   "start": 566,
+   "end": 583,
+   "kind": "said",
+   "text": " for both reports"
+  },
+  {
+   "line": 23,
+   "start": 584,
+   "end": 587,
+   "kind": "verb",
+   "verb": "run",
+   "inferred": false,
+   "text": "run"
+  },
+  {
+   "line": 23,
+   "start": 587,
+   "end": 597,
+   "kind": "text",
+   "text": " the tests"
+  },
+  {
+   "line": 25,
+   "start": 599,
+   "end": 605,
+   "kind": "keyword",
+   "text": "before"
+  },
+  {
+   "line": 25,
+   "start": 605,
+   "end": 617,
+   "kind": "condition",
+   "text": " saying done"
+  },
+  {
+   "line": 25,
+   "start": 617,
+   "end": 618,
+   "kind": "punctuation",
+   "text": ":"
+  },
+  {
+   "line": 26,
+   "start": 619,
+   "end": 623,
+   "kind": "text",
+   "text": "    "
+  },
+  {
+   "line": 26,
+   "start": 623,
+   "end": 626,
+   "kind": "verb",
+   "verb": "run",
+   "inferred": true,
+   "text": "try"
+  },
+  {
+   "line": 26,
+   "start": 626,
+   "end": 649,
+   "kind": "text",
+   "text": " one invoice by hand   "
+  },
+  {
+   "line": 26,
+   "start": 649,
+   "end": 689,
+   "kind": "comment",
+   "text": "# an invoice is what Sam's customers see"
+  },
+  {
+   "line": 28,
+   "start": 691,
+   "end": 694,
+   "kind": "verb",
+   "verb": "say",
+   "inferred": false,
+   "text": "say"
+  },
+  {
+   "line": 28,
+   "start": 694,
+   "end": 696,
+   "kind": "punctuation",
+   "text": ": "
+  },
+  {
+   "line": 28,
+   "start": 696,
+   "end": 748,
+   "kind": "said",
+   "text": "Day first everywhere. I haven't checked old exports."
+  }
+ ]
+}

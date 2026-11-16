@@ -198,6 +198,8 @@ pub fn targets(t: &Task) -> Vec<Target> {
             );
             let at = format!("/{list}/{i}/answer");
             texts(&mut out, &r.answer, &at, &r.cond, true, None);
+            let at = format!("/{list}/{i}/changes");
+            texts(&mut out, &r.changes, &at, &r.cond, false, None);
         }
     }
     for (i, e) in t.happens.iter().enumerate() {
@@ -299,8 +301,9 @@ fn neutral<'a>(patterns: impl Iterator<Item = &'a str> + Clone) -> &'static str 
 }
 
 /// The steps plans are made of: reading each file, running the tests, each
-/// rule's first example (or a plain step for a rule with no words), and a
-/// plain question for each person; and the ways a flow can end.
+/// rule's first example (or a plain step for a rule with no words), a plain
+/// question for each person, and, where work goes to a helper, reading what
+/// it changed; and the ways a flow can end.
 pub fn catalogue(t: &Task) -> (Vec<String>, Vec<String>) {
     let gives = |v: Verb| t.tools.contains(&v);
     let mut steps: Vec<String> = Vec::new();
@@ -325,6 +328,7 @@ pub fn catalogue(t: &Task) -> (Vec<String>, Vec<String>) {
                         format!("ask {to}: {}", neutral(pats))
                     }
                     ("hands", Some(to), _) => format!("hand {to}: this"),
+                    ("hands", None, _) => "hand a helper: this".to_string(),
                     ("edits", _, Some(f)) => format!("edit {f}"),
                     _ => continue,
                 },
@@ -352,6 +356,9 @@ pub fn catalogue(t: &Task) -> (Vec<String>, Vec<String>) {
     }
     if gives(Verb::Plan) {
         steps.push("plan: read; then edit".to_string());
+    }
+    if gives(Verb::Hand) && gives(Verb::Read) && t.hands.iter().any(|r| !r.changes.is_empty()) {
+        steps.push("read its changes".to_string());
     }
     if gives(Verb::Say) {
         ends.push("stop".to_string());
