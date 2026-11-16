@@ -80,65 +80,151 @@ fn against(when: &str, act: &str, lines: &Value) -> (i64, i64) {
     }
 }
 
+/// Their flow's lines, by number, from the material's numbered flow.
+fn flow_lines(m: &Value) -> Vec<(u64, String)> {
+    m["flow"]
+        .as_str()
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let (n, text) = l.trim_start().split_once("  ")?;
+            Some((n.trim().parse().ok()?, text.trim().to_string()))
+        })
+        .collect()
+}
+
 fn learn(m: &Value) -> Value {
-    let mut kept: Vec<String> = Vec::new();
-    let answers: Vec<Value> = m["partings"]
+    let lines = flow_lines(m);
+    let text = |n: u64| {
+        lines
+            .iter()
+            .find(|(k, _)| *k == n)
+            .map_or("", |(_, t)| t.as_str())
+    };
+    let at: Vec<(u64, Vec<String>)> = m["at"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|p| {
-            let n = p["number"].clone();
-            let cue = p["cue"].as_str().unwrap_or_default().to_lowercase();
-            let theirs = p["theirs"]
+        .map(|a| {
+            let moments = a["moments"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-                .join(" / ")
-                .to_lowercase();
-            let rule = ANSWERS["learn"].as_array().into_iter().flatten().find(|r| {
-                cue.contains(r["cue"].as_str().unwrap_or_default())
-                    && r["theirs"].as_str().is_none_or(|t| theirs.contains(t))
-            });
-            let Some(r) = rule else {
-                return json!({ "parting": n, "is": "order" });
-            };
-            let when = r["when"].as_str().unwrap_or_default();
-            if kept.iter().any(|k| k == when) {
-                return json!({ "parting": n, "is": "order" });
-            }
-            kept.push(when.to_string());
-            let act = r["act"].as_str().unwrap_or_default();
-            let (same, replaces) = against(when, act, &m["lines"]);
-            if same != 0 {
-                return json!({ "parting": n, "is": "same", "same": same });
-            }
-            json!({
-                "parting": n, "is": "line", "when": when, "act": act, "rather": r["rather"],
-                "unless": "",
-                "reason": if r["reason"] == true { p["reason"][0].as_str().unwrap_or_default() } else { "" },
-                "trait": r["trait"], "replaces": replaces,
-            })
+                .map(str::to_string)
+                .collect();
+            (a["line"].as_u64().unwrap_or_default(), moments)
         })
         .collect();
-    json!({ "answers": answers })
+    let mut kept: Vec<Value> = Vec::new();
+    let mut cues: Vec<&str> = Vec::new();
+    let mut taken: Vec<u64> = Vec::new();
+    for r in ANSWERS["learn"].as_array().into_iter().flatten() {
+        let when = r["when"].as_str().unwrap_or_default();
+        let moment = r["moment"].as_str().unwrap_or_default();
+        let step = r["step"].as_str();
+        let found: Vec<u64> = at
+            .iter()
+            .filter(|(_, ms)| ms.iter().any(|x| x == moment))
+            .map(|(n, _)| *n)
+            .filter(|n| step.is_none_or(|s| text(*n).starts_with(s)))
+            .collect();
+        if found.is_empty() || cues.contains(&when) {
+            continue;
+        }
+        cues.push(when);
+        taken.extend(&found);
+        let act = r["act"].as_str().unwrap_or_default();
+        let reason = if r["reason"] == true {
+            found
+                .iter()
+                .find_map(|n| text(*n).split_once("# ").map(|(_, r)| r.trim().to_string()))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let (same, replaces) = against(when, act, &m["lines"]);
+        kept.push(if same != 0 {
+            json!({ "lines": found, "is": "same", "number": same, "moments": r["moments"] })
+        } else {
+            json!({
+                "lines": found, "when": when, "act": act, "rather": r["rather"], "unless": "",
+                "reason": reason, "trait": r["trait"], "moments": r["moments"],
+                "is": if replaces != 0 { "replaces" } else { "new" }, "number": replaces,
+            })
+        });
+    }
+    let left: Vec<Value> = lines
+        .iter()
+        .filter(|(n, t)| {
+            !taken.contains(n) && ["read ", "edit ", "run "].iter().any(|v| t.starts_with(v))
+        })
+        .map(|(n, t)| json!({ "lines": [n], "what": t }))
+        .collect();
+    json!({ "kept": kept, "left": left })
 }
 
 fn instead(m: &Value) -> Value {
     let a = &ANSWERS["instead"];
+    let moments = match m["at"].as_array() {
+        Some(at) if !at.is_empty() => json!(at),
+        _ => json!(["text"]),
+    };
     let (same, replaces) = against(
         a["when"].as_str().unwrap_or_default(),
         a["act"].as_str().unwrap_or_default(),
         &m["lines"],
     );
     if same != 0 {
-        return json!({ "parting": 0, "is": "same", "same": same });
+        return json!({ "is": "same", "number": same, "moments": moments });
     }
     json!({
-        "parting": 0, "is": "line", "when": a["when"], "act": a["act"], "rather": a["rather"],
-        "unless": "", "reason": "", "trait": a["trait"], "last": a["last"], "replaces": replaces,
+        "when": a["when"], "act": a["act"], "rather": a["rather"], "unless": "", "reason": "",
+        "trait": a["trait"], "last": a["last"], "moments": moments,
+        "is": if replaces != 0 { "replaces" } else { "new" }, "number": replaces,
     })
+}
+
+fn moments(m: &Value) -> Value {
+    let a = &ANSWERS["moments"];
+    let lines: Vec<Value> = m["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|l| {
+            json!({
+                "line": l["number"], "situations": a["situations"],
+                "fires": a["fires"], "not": a["not"],
+            })
+        })
+        .collect();
+    json!({ "lines": lines })
+}
+
+fn character(m: &Value) -> Value {
+    let a = &ANSWERS["character"];
+    let by_words: Vec<&str> = m["byWords"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let keys: Vec<Value> = m["answers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|k| {
+            let key = k["key"].as_str().unwrap_or_default();
+            let mut out = json!({ "key": key, "phrases": a["phrases"] });
+            if by_words.contains(&key) {
+                let you = |t: &Value| json!({ "voice": "you", "text": t });
+                out["fires"] = a[key].as_array().into_iter().flatten().map(you).collect();
+                out["not"] = a["not"].as_array().into_iter().flatten().map(you).collect();
+            }
+            out
+        })
+        .collect();
+    json!({ "core": a["core"], "keys": keys })
 }
 
 /// The answer to a job, in its shape.
@@ -146,25 +232,8 @@ pub fn answer(job: &str, m: &Value) -> Value {
     match job {
         "learn" => learn(m),
         "instead" => instead(m),
-        "situations" => {
-            let lines: Vec<Value> = m["lines"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|l| {
-                    let s = l["sentence"].as_str().unwrap_or_default();
-                    let tests = s.contains(" test");
-                    json!({
-                        "line": l["number"],
-                        "files": if tests { json!(["tests/**"]) } else { json!([]) },
-                        "tool": "",
-                        "command": if tests { r"\btest\b" } else { "" },
-                        "situations": ANSWERS["situations"],
-                    })
-                })
-                .collect();
-            json!({ "lines": lines })
-        }
+        "moments" => moments(m),
+        "character" => character(m),
         "look" => ANSWERS["look"].clone(),
         "alone" => {
             let t = &m["task"];

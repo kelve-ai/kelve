@@ -1,7 +1,7 @@
 // Learning, for real: a person's flows written into a kelve of the eval's
 // own, as the person would through its API, each run to its end, and kelve's
-// real jobs run on its model: `learn` and `situations` after each run, then
-// `look` from their character's file. What kelve kept is
+// real jobs run on its model: `learn` after each run and `moments` for each
+// line it keeps, then `look` from their character's file. What kelve kept is
 // written out, line by line, with the person's words each came from, and as
 // a persona the replay, probes and runs can load.
 //
@@ -128,7 +128,7 @@ if (import.meta.main)
         }
       }
       if (dry) return
-      // Let the situations, tried as each learn ends, land.
+      // Let the moments of each line, queued as each learn ends, land.
       await new Promise((done) => setTimeout(done, 1000))
       writeFileSync(join(out, 'learnt.json'), JSON.stringify(learnt, null, 1))
       // Every line, whatever its state, with where it came from, to judge; and the active ones as a persona.

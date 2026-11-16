@@ -27,51 +27,61 @@ kelve keeps each line whole (`core::line::Line`, `store::lines`):
 | `trait` | a few words for the quarters: "Asks when the ask is unclear" |
 | `area`, `origin` | the area, and where it came from: a task and the lines of your flow, or a moment of a real session |
 | `last` | what your agent did the last time, from real work only. A made-up task never stands in for it |
-| `triggers`, `situations` | when it applies: patterns for files, a tool and a command, and plain sentences, for finding its moment |
+| `moments` | the moments it's given at, from kelve's vocabulary (`core::moments`): `test_fails`, `run/push`, `about_to_finish`; none for a line found only by the words of what's said |
+| `triggers` | what finds it before a tool, written from its moments: the test files and the command for a failing test, the command for a run |
+| `situations` | plain sentences of when it comes up; with its sentence and the example moments written for it (`examples`), what it's matched on by meaning (`core::matching`) |
 | `state` | active, replaced by another line, or removed. A line is never overwritten |
 | `used` | how many times it was given, and when it last was |
 
 ## How a line is made
 
-From a task in the sandbox, once a run of it reaches its last `say` (`core::learn`, `server::jobs`):
+From a task in the sandbox, from your flow as you've written it, when you ask (for now, as a run
+ends), whether it runs or not (`core::learn`, `server::jobs`). Nothing is learnt from a flow that's
+still the file its task opened with, and the same flow again teaches what it did, without asking
+the model.
 
-1. **kelve finds the partings, in code.** Your flow and Standard's run in the same world, and are
-   compared by what happened:
-   - at each thing that happened, your block for it against Standard's;
-   - in each stretch of the work (before the first edit, before the first run, before saying it's
-     done, and the last `say` itself), the steps you took that Standard's didn't: what you read,
-     edited or ran, by kind, and what you said, asked and thought, word for word.
-
-   - each `when` block of yours for something that didn't happen in the run, because the task
-     never brought it up there or you foresaw it on your own: it's still what you want then, in
-     your words, against nothing of Standard's.
-
-   Each parting keeps its cue (when it was, and what came back just then), what your flow did,
-   what Standard's did, your reasons (a `#` comment, or "because", "so that", "in case", on those
-   lines or just above them), and the lines of your flow. A parting whose steps Standard's run has
-   too, only in another stretch, is only order, and is never sent as a wish; nor is a block that
-   only leaves some of Standard's steps out.
-2. **kelve's model writes the lines** (`learn`, on your key), shown the task, both flows, the
-   partings and the lines you already have. For each parting it writes a line, or says it's only
-   order, or that one of your lines already says it (then that line gains your new words). When a
-   new line says the opposite of one you have, it replaces it: the old one is kept, marked
-   replaced. You never have two lines on one cue: cues from your flows sharing three words or
-   more, two thirds of the shorter's, are one cue, made one line with an unless.
-3. **kelve checks every line in code** (`core::line::check`) before it's kept: the length; a cue
-   the agent can see; one action; a "rather than"; no always, never, must or capitals; a reason only
-   if you gave one, in your words; said to the agent as you, never about it as "it"; no name,
-   path, command or number that isn't in your flow or the task; and none of the made-up task's own words (its people, its files, its subject, listed in
-   its `nouns`), so the line carries to real work. What fails goes back to the model once, with
-   why. What fails again is dropped, and its parting kept to learn from later.
-4. **kelve's model says when each applies** (`situations`): patterns for the kinds of file, tool
-   and command it's about, and three to five plain sentences of when it comes up.
-
-What is never kept: anything you left out (leaving something out is never read as a wish), and
-anything from a run that didn't reach its end.
+1. **kelve works out where each step falls, in code** (`core::moments::in_flow`): a `when` or
+   `before` block at the moment its words name (`when a test I didn't write fails:` is
+   `test_fails/not_mine`, `before pushing:` is `run/push`), and its steps there too; at the top,
+   the steps before the first `edit` before the first change, those before the first `run` before
+   the first command, `run the tests` at `run/tests`, the last `say` about to finish; `hand` as
+   work is handed off. Cues in free words ("when the request is unclear") fall at no moment: they're
+   found by the words of what's said.
+2. **kelve's model keeps what's yours** (`learn`, on your key), shown the task with what it tempts
+   an agent to do at each of its moments (its `temptations`), your flow numbered, where each step
+   falls, and the lines you have. It keeps only behavioural parts, choices another agent could
+   make differently, each a line with the lines of your flow it came from and its moments (from
+   the vocabulary, or `text`), and says what it left out as procedure. Steps serving one purpose at
+   one moment are one line. "Rather than" is your words where you said what it's instead of, else
+   the task's temptation there; never a guess at what an agent does. Your reasons (a `#` comment,
+   "because …") are quoted, never paraphrased.
+3. **kelve checks every part in code** (`core::learn::check`, `core::line::check`): the length; a
+   cue the agent can see; one action; a "rather than"; no always, never, must or capitals; a reason
+   only if you gave one, on those lines, in your words; said to the agent as you; no name, path,
+   command or number that isn't in your flow or the task, and none of the made-up task's own words
+   (its people, its files, its `nouns`); moments from the vocabulary only; and never two lines on
+   one cue. What fails goes back to the model once, with why. What fails again is dropped.
+4. **Each part is folded into your lines** (`core::learn::fold`): the same as one of yours, and
+   that line gains your new words; a change to one, or its opposite, and the new one takes its
+   place, the old kept, marked replaced; a new line only where none of yours has its cue (the same
+   words, and moments that meet).
+5. **kelve's model writes what each new or changed line is matched on** (`moments`, one job a line,
+   in the queue): three to five situations, twenty moments it applies at in three voices (your
+   message, the agent's own words, a helper's brief), and five near-misses where it doesn't, each
+   checked (`core::examples`): counts, lengths, no secrets, none of the task's words, never the
+   line's own. kelve sets its floor from them (`core::matching::floor`). A line kept before kelve
+   wrote these gets them as kelve starts; until then it's matched on its situations and sentence.
 
 From a real session, "instead" makes a line the same way (`instead`): the line of the session you
-wrote it under, as the log shows it, a few lines round it with secrets taken out, and what you wrote, checked against what you wrote and that
-moment. It's the one job that sends your real work to your model's provider.
+wrote it under, as the log shows it, a few lines round it with secrets taken out, the moments that
+line is (`core::moments::in_session`), and what you wrote. Its line is at that moment, or found by
+words, and is folded in the same way. It's the one job that sends your real work to your model's
+provider.
+
+**The character** is compiled a little after you last change its file (`character`): a core of one
+or two sentences said to the agent, a few phrases in its voice for each key you filled, and for
+"when praised" and "when it's wrong", the messages of yours each answers, matched by meaning like a
+line's. What you wrote stays as you wrote it.
 
 ## The three forms
 
@@ -96,16 +106,18 @@ anything is kept.
 
 | Job | Sent | Answers |
 |---|---|---|
-| `learn` | the made-up task, your flow, Standard's, the partings | a line for each parting, or "only order", or "the same as line N" |
-| `instead` | one line of a real session as the log shows it, a few around it, what you wrote | a line |
-| `situations` | lines | when each applies |
+| `learn` | the made-up task and what it tempts an agent to do at each of its moments, your flow, where each step falls, your lines | each part it keeps, as a line with its moments, new or the same as or replacing one of yours; what it left out |
+| `instead` | one line of a real session as the log shows it, a few around it, its moments, what you wrote | one part, in the same shape |
+| `moments` | a line | situations, moments it applies at in three voices, and near-misses |
+| `character` | your character's file | its core, phrases for each key, and moments for the keys found by words |
 | `look` | your description of the agent | an 11 by 11 grid and three colours |
 | `alone` | your lines, the character, an unseen task | the agent's own flow for it |
 
-Each is called directly, while you wait. With no key, kelve says so (`needsKey`, which the app
-uses to ask for one right there) and keeps the job waiting; once a key is given, what waited is
-done. After a failure, a job is tried again from the same small queue (`store::jobs`). Nothing
-else waits there.
+`learn`, `instead`, `look` and `alone` are called directly, while you wait; `moments` and
+`character` are done from a small queue (`store::jobs`). With no key, kelve says so (`needsKey`,
+which the app uses to ask for one right there) and keeps learning, the moments and the character
+waiting; once a key is given, what waited is done. After a failure, a job is tried again from the
+queue.
 
 No test calls a real model: a stand-in answers every job in its shape, with the words in
 `web/e2e/model-answers.json` (`web/e2e/model.ts`, and `crates/server/tests/common/model.rs` for

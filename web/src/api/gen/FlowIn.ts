@@ -4,7 +4,7 @@
  * A flow as it stands, as the person writes it, and what its last run
  * showed, for the lessons.
  */
-export type PartsIn = { flow: string, 
+export type FlowIn = { flow: string, 
 /**
  * The happenings the last run met, and whether it reached its end
  * since the flow last changed.

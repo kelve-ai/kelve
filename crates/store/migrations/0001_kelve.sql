@@ -124,13 +124,19 @@ create table updates (
 ) strict;
 
 -- The person's persona: the name they gave it (none until they do), its
--- character as they wrote it in its file, and its look, as kelve's model
--- drew it from their description.
+-- character as they wrote it in its file and as kelve's model compiled it,
+-- and its look, as kelve's model drew it from their description.
 create table persona (
     id integer primary key check (id = 1),
     name text not null default '',
     character text not null default '',
     character_at integer,
+    -- The character compiled from what they wrote, as JSON
+    -- (`core::character::Compiled`): its core and each key's phrases, with
+    -- the file it came from. The keys found by words keep their examples
+    -- in `examples`.
+    compiled text,
+    compiled_at integer,
     -- Their description, and the look as JSON (`core::character::Look`).
     look_described text not null default '',
     look text,
@@ -276,16 +282,24 @@ create table flows (
 ) strict;
 
 -- Each run of a task that reached its end: the flow it ran, its course and
--- the run, as JSON (`core::world`); and once kelve's model learnt from it,
--- when, and the partings it has still to learn from, by number.
+-- the run, as JSON (`core::world`).
 create table runs (
     id integer primary key,
     task text not null,
     flow text not null,
     course text not null default '{}',
     run text not null,
+    at integer not null
+) strict;
+
+-- What kelve's model learnt from a flow of a task, as JSON
+-- (`core::views::Learnt`): the parts of it kept and the lines they made,
+-- and what was left out. The same flow teaches the same again.
+create table learnt (
+    task text not null,
+    flow text not null,
+    learnt text not null,
     at integer not null,
-    learnt_at integer,
-    unlearnt text not null default '[]'
+    primary key (task, flow)
 ) strict;
 create index runs_task on runs (task, id);

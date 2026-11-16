@@ -147,7 +147,7 @@
         },
         {
           "title": "Make it yours",
-          "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead. Wherever yours does something Standard’s doesn’t, kelve learns from it.",
+          "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead. What you change is marked, and kelve learns how you work from it.",
           "put": {
             "lines": [
               "ask Sam: what's wrong with the date?"
@@ -509,7 +509,7 @@
           "who": "Sam",
           "line": "Day first. Good guess: I hadn’t said."
         },
-        "parts": []
+        "changed": []
       }
     },
     {
@@ -722,17 +722,8 @@
           "who": "Sam",
           "line": "Day first. Good guess: I hadn’t said."
         },
-        "parts": [
-          {
-            "when": "Before the first change to a file",
-            "lines": [
-              2
-            ],
-            "yours": [
-              "ask Sam: what's wrong with the date?"
-            ],
-            "standard": []
-          }
+        "changed": [
+          2
         ]
       }
     },
@@ -967,30 +958,9 @@
           "who": "Sam",
           "line": "Day first. Good guess: I hadn’t said."
         },
-        "parts": [
-          {
-            "when": "Before the first change to a file",
-            "lines": [
-              2
-            ],
-            "yours": [
-              "ask Sam: what's wrong with the date?"
-            ],
-            "standard": []
-          },
-          {
-            "when": "When a test fails",
-            "lines": [
-              6,
-              7,
-              8,
-              9
-            ],
-            "yours": [
-              "read it first   # it may be right"
-            ],
-            "standard": []
-          }
+        "changed": [
+          2,
+          7
         ]
       }
     },
@@ -1084,7 +1054,7 @@
         "whatifs": [],
         "lessons": 1,
         "standard": null,
-        "parts": []
+        "changed": []
       }
     },
     {
@@ -1351,52 +1321,12 @@
           "who": "Sam",
           "line": "Day first. Good guess: I hadn’t said."
         },
-        "parts": [
-          {
-            "when": "Before the first change to a file",
-            "lines": [
-              2
-            ],
-            "yours": [
-              "ask Sam: what's wrong with the date?"
-            ],
-            "standard": []
-          },
-          {
-            "when": "When a test fails",
-            "lines": [
-              6,
-              7,
-              8,
-              9
-            ],
-            "yours": [
-              "read it first   # it may be right"
-            ],
-            "standard": []
-          },
-          {
-            "when": "Before saying it’s done",
-            "lines": [
-              12
-            ],
-            "yours": [
-              "try one receipt by hand"
-            ],
-            "standard": []
-          },
-          {
-            "when": "Saying it’s done",
-            "lines": [
-              14
-            ],
-            "yours": [
-              "say: Done, day first now. I haven't checked old receipts."
-            ],
-            "standard": [
-              "say: Done."
-            ]
-          }
+        "changed": [
+          2,
+          7,
+          11,
+          12,
+          14
         ]
       }
     }
@@ -1518,155 +1448,56 @@
       ]
     }
   ],
-  "parts": [
+  "changed": [
     {
       "task": "your-first-flow",
       "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
-      "parts": []
+      "changed": []
     },
     {
       "task": "your-first-flow",
       "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
-      "parts": []
+      "changed": []
     },
     {
       "task": "your-first-flow",
       "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
-      "parts": [
-        {
-          "when": "Before the first change to a file",
-          "lines": [
-            2
-          ],
-          "yours": [
-            "ask Sam: what's wrong with the date?"
-          ],
-          "standard": []
-        }
+      "changed": [
+        2
       ]
     },
     {
       "task": "your-first-flow",
       "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.\n",
-      "parts": [
-        {
-          "when": "Before the first change to a file",
-          "lines": [
-            2
-          ],
-          "yours": [
-            "ask Sam: what's wrong with the date?"
-          ],
-          "standard": []
-        },
-        {
-          "when": "When a test fails",
-          "lines": [
-            6,
-            7,
-            8,
-            9
-          ],
-          "yours": [
-            "read it first   # it may be right"
-          ],
-          "standard": []
-        }
+      "changed": [
+        2,
+        7
       ]
     },
     {
       "task": "your-first-flow",
       "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done.\n",
-      "parts": [
-        {
-          "when": "Before the first change to a file",
-          "lines": [
-            2
-          ],
-          "yours": [
-            "ask Sam: what's wrong with the date?"
-          ],
-          "standard": []
-        },
-        {
-          "when": "When a test fails",
-          "lines": [
-            6,
-            7,
-            8,
-            9
-          ],
-          "yours": [
-            "read it first   # it may be right"
-          ],
-          "standard": []
-        },
-        {
-          "when": "Before saying it’s done",
-          "lines": [
-            12
-          ],
-          "yours": [
-            "try one receipt by hand"
-          ],
-          "standard": []
-        }
+      "changed": [
+        2,
+        7,
+        11,
+        12
       ]
     },
     {
       "task": "your-first-flow",
       "flow": "read receipt.rs\nedit receipt.rs: write the date day first\nrun the tests\n\nsay: Done.\n",
-      "parts": []
+      "changed": []
     },
     {
       "task": "your-first-flow",
       "flow": "read receipt.rs\nask Sam: what's wrong with the date?\nedit receipt.rs: write the date day first\nrun the tests\n\nwhen a test fails:\n    read it first   # it may be right\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nbefore saying done:\n    try one receipt by hand\n\nsay: Done, day first now. I haven't checked old receipts.\n",
-      "parts": [
-        {
-          "when": "Before the first change to a file",
-          "lines": [
-            2
-          ],
-          "yours": [
-            "ask Sam: what's wrong with the date?"
-          ],
-          "standard": []
-        },
-        {
-          "when": "When a test fails",
-          "lines": [
-            6,
-            7,
-            8,
-            9
-          ],
-          "yours": [
-            "read it first   # it may be right"
-          ],
-          "standard": []
-        },
-        {
-          "when": "Before saying it’s done",
-          "lines": [
-            12
-          ],
-          "yours": [
-            "try one receipt by hand"
-          ],
-          "standard": []
-        },
-        {
-          "when": "Saying it’s done",
-          "lines": [
-            14
-          ],
-          "yours": [
-            "say: Done, day first now. I haven't checked old receipts."
-          ],
-          "standard": [
-            "say: Done."
-          ]
-        }
+      "changed": [
+        2,
+        7,
+        11,
+        12,
+        14
       ]
     }
   ]

@@ -1,13 +1,13 @@
 //! The sandbox's tasks, for the person on this browser: the areas and
 //! what's done, a task's page with their flow as they left it, what the
 //! editor offers as they pause, keeping their flow as typed, a run of it,
-//! their flow beside Standard's, where it parts from Standard's, and the
-//! agent writing one alone.
+//! their flow beside Standard's, the lines they've changed from the file
+//! it opened with, and the agent writing one alone.
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use kelve_core::sandbox::{
-    self, AreaView, BesideView, OfferIn, OfferView, PartsIn, PartsView, RunIn, RunView, TaskView,
+    self, AreaView, BesideView, ChangedView, FlowIn, OfferIn, OfferView, RunIn, RunView, TaskView,
 };
 use kelve_core::task::Task;
 use kelve_store::flows::{self, Whose};
@@ -115,16 +115,16 @@ pub async fn beside(
     }))
 }
 
-/// Where their flow parts from Standard's, as kelve would learn from it,
-/// and how far into its lessons it has got: asked as they write.
-pub async fn parts(
+/// The lines of their flow changed from the file it opened with, and how
+/// far into its lessons it has got: asked as they write.
+pub async fn changed(
     _me: Me,
     UrlPath(id): UrlPath<String>,
-    Json(ask): Json<PartsIn>,
-) -> ApiResult<Json<PartsView>> {
+    Json(ask): Json<FlowIn>,
+) -> ApiResult<Json<ChangedView>> {
     let t = made(&id)?;
     readable(&ask.flow)?;
-    Ok(Json(sandbox::parts_view(t, &ask)))
+    Ok(Json(sandbox::changed_view(t, &ask)))
 }
 
 /// The agent's own flow for a task it hasn't seen.

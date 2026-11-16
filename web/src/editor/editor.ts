@@ -8,9 +8,9 @@
 // person (an indent, an offer taken, a name put in from the legend, a block
 // offered, a lesson's lines) is made as typing is, so undo takes it back.
 //
-// Beside the run's marks, the gutter marks the lines where the flow parts
-// from Standard's: what kelve learns from. A note can stand faint at the
-// end of the first of them.
+// Beside the run's marks, the gutter marks the lines changed from the file
+// the task opened with. A note can stand faint at the end of a line: the
+// first of each part kelve kept.
 //
 // What it offers, as a code editor does, faint and never in the way:
 //
@@ -48,7 +48,7 @@ export const QUIET = {
 /** The run's marks in the gutter: lines that ran, the line it's on, the line it stopped on. */
 export type Marks = { ran: Set<number>; at: number | null; stop: number | null }
 
-/** Where the flow parts from Standard's: its lines (from 0), and a note at the end of each part's first line. */
+/** The lines changed from the file the task opened with (from 0), and a note at the end of the first line of each part kelve kept. */
 export type Parts = { lines: Set<number>; heads: Set<number>; note: string }
 
 /** Where the caret is: its line and column, from 0, and the selection. */
@@ -610,7 +610,7 @@ export class Editor {
     })
   }
 
-  /** Where the flow parts from Standard's, marked in the gutter, with a note on each part's first line. */
+  /** The lines changed from the file the task opened with, marked in the gutter, with a note on each kept part's first line. */
   parts(p: Parts) {
     this.partsNow = p
     this.draw()

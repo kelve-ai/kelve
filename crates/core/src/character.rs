@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 use ts_rs::TS;
 
 use crate::flow::{LineKind, Names, Verb, parse};
+use crate::moments::Moment;
 use crate::text::{clip, re};
 
 /// What kelve calls the agent: the name the person gave it, or, until
@@ -135,6 +136,245 @@ pub fn paragraph(name: &str, file: &str, voice: &[String]) -> String {
     }
     parts.push("This is how you sound; it never changes what they've asked for.".to_string());
     crate::redact::redact(&clip(&parts.join(" "), MOST_PARAGRAPH))
+}
+
+// ---------------------------------------------------------------- compiled
+
+/// A key of the character's file that has a moment of its own: its
+/// prompt, what matching knows it by (`matching::Owner::Character`), the
+/// moments it's for, and whether the words of what's said find it (the
+/// person's message praising the work, or saying it's wrong), with example
+/// moments written as it's compiled. The other keys (voice, humour, likes,
+/// can't stand) are the core.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyAt {
+    pub prompt: &'static str,
+    pub key: &'static str,
+    pub moments: &'static [Moment],
+    pub by_words: bool,
+}
+
+/// The keys with moments of their own.
+pub const KEYS_AT: [KeyAt; 3] = [
+    KeyAt {
+        prompt: "when praised",
+        key: "when_praised",
+        moments: &[Moment::Message],
+        by_words: true,
+    },
+    KeyAt {
+        prompt: "when it's wrong",
+        key: "when_wrong",
+        moments: &[Moment::Message, Moment::TestFails { not_mine: false }],
+        by_words: true,
+    },
+    KeyAt {
+        prompt: "a thing it always says",
+        key: "always_says",
+        moments: &[Moment::AboutToFinish],
+        by_words: false,
+    },
+];
+
+/// The key a prompt is, if it has a moment of its own.
+pub fn key_at(prompt: &str) -> Option<&'static KeyAt> {
+    let p = prompt.trim().to_lowercase().replace('’', "'");
+    KEYS_AT.iter().find(|k| k.prompt == p)
+}
+
+/// The character as kelve's model compiled it from the person's file when
+/// it was saved (the `character` job): its core, one or two sentences said
+/// to the agent, and for each key they filled, a few short phrases in its
+/// voice. Their file stays beside it as they wrote it: nothing they wrote
+/// is lost.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Compiled {
+    pub core: String,
+    pub keys: Vec<Phrases>,
+    /// The file it was compiled from, as written.
+    pub from: String,
+}
+
+/// A key's phrases in the character's voice, by its prompt.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Phrases {
+    #[serde(deserialize_with = "crate::line::text")]
+    pub key: String,
+    pub phrases: Vec<String>,
+}
+
+/// One key, as the `character` job answers it: its phrases, and for a key
+/// the words of what's said find, the moments it answers and near-misses.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeyAnswer {
+    #[serde(deserialize_with = "crate::line::text")]
+    pub key: String,
+    pub phrases: Vec<String>,
+    pub fires: Vec<crate::examples::Voiced>,
+    pub not: Vec<crate::examples::Voiced>,
+}
+
+/// The `character` job's answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CompileAnswer {
+    #[serde(deserialize_with = "crate::line::text")]
+    pub core: String,
+    pub keys: Vec<KeyAnswer>,
+}
+
+/// The most characters the core takes.
+pub const MOST_CORE: usize = 320;
+/// How many phrases a key has, and the most characters in each.
+pub const PHRASES: std::ops::RangeInclusive<usize> = 3..=5;
+pub const MOST_PHRASE: usize = 120;
+
+static SENTENCE_END: LazyLock<Regex> = LazyLock::new(|| re(r"[.?!](\s|$)"));
+static TO_THE_AGENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\byou"));
+
+impl CompileAnswer {
+    /// Checks the answer against the file it's compiled from: why not, in
+    /// sentences the model can act on.
+    ///
+    /// - The core: one or two sentences on one line, said to the agent, no
+    ///   secret, and no exclamation marks.
+    /// - Each key they filled answered once, and only those: three to five
+    ///   phrases, each short, on one line, different, with no secret.
+    /// - A key the words of what's said find (`KEYS_AT`): the person's
+    ///   messages it answers and near-misses, as `examples::check` holds
+    ///   them.
+    pub fn check(&self, file: &str) -> Result<(), String> {
+        let mut why = Vec::new();
+        let core = self.core.trim();
+        let sentences = SENTENCE_END.find_iter(core).count();
+        if core.is_empty()
+            || core.chars().count() > MOST_CORE
+            || core.contains('\n')
+            || !(1..=2).contains(&sentences)
+        {
+            why.push(format!(
+                "Give core: one or two sentences, on one line, in {MOST_CORE} characters or fewer."
+            ));
+        }
+        if !core.is_empty() && !TO_THE_AGENT.is_match(core) {
+            why.push("Say the core to the agent, as you: \"You talk like this: …\".".into());
+        }
+        if core.contains('!') || crate::redact::redact(core) != core {
+            why.push(
+                "Write the core plainly, with no exclamation marks and nothing secret.".into(),
+            );
+        }
+        let filled: Vec<String> = answers(file).into_iter().map(|(k, _)| k).collect();
+        let same =
+            |a: &str, b: &str| a.trim().to_lowercase().replace('’', "'") == b.replace('’', "'");
+        for k in &filled {
+            let n = self.keys.iter().filter(|a| same(&a.key, k)).count();
+            if n != 1 {
+                why.push(format!("Answer {k} once, not {n} times."));
+            }
+        }
+        for a in &self.keys {
+            let Some(k) = filled.iter().find(|k| same(&a.key, k)) else {
+                why.push(format!(
+                    "They didn't fill {}: answer only {}.",
+                    a.key.trim(),
+                    crate::text::listed(
+                        &filled.iter().map(String::as_str).collect::<Vec<_>>(),
+                        "and"
+                    )
+                ));
+                continue;
+            };
+            let phrases: Vec<&str> = a.phrases.iter().map(|p| p.trim()).collect();
+            let mut distinct = phrases.clone();
+            distinct.sort_unstable();
+            distinct.dedup();
+            if !PHRASES.contains(&phrases.len())
+                || distinct.len() != phrases.len()
+                || phrases.iter().any(|p| {
+                    p.is_empty()
+                        || p.chars().count() > MOST_PHRASE
+                        || p.contains('\n')
+                        || crate::redact::redact(p) != *p
+                })
+            {
+                why.push(format!(
+                    "{k}: give {} to {} phrases in its voice, each different, on one line and under {MOST_PHRASE} characters.",
+                    PHRASES.start(),
+                    PHRASES.end()
+                ));
+            }
+            if key_at(k).is_some_and(|at| at.by_words) {
+                why.extend(crate::examples::check(
+                    k,
+                    &a.fires,
+                    &a.not,
+                    &crate::examples::FOR_A_KEY,
+                    &[],
+                    &[],
+                ));
+            }
+        }
+        if why.is_empty() {
+            Ok(())
+        } else {
+            Err(why.join(" "))
+        }
+    }
+
+    /// What's kept of the answer: the core and each key's phrases, with the
+    /// file it came from.
+    pub fn compiled(&self, file: &str) -> Compiled {
+        Compiled {
+            core: self.core.trim().to_string(),
+            keys: self
+                .keys
+                .iter()
+                .map(|k| Phrases {
+                    key: k.key.trim().to_lowercase().replace('’', "'"),
+                    phrases: k.phrases.iter().map(|p| p.trim().to_string()).collect(),
+                })
+                .collect(),
+            from: file.to_string(),
+        }
+    }
+}
+
+/// The `character` job's material: their answers, by key, and the keys
+/// whose moments the words of what's said find. Secrets stripped.
+pub fn compile_material(file: &str) -> Value {
+    let answers = answers(file);
+    json!({
+        "answers": answers.iter().map(|(k, a)| json!({
+            "key": k,
+            "answer": crate::redact::redact(a),
+        })).collect::<Vec<_>>(),
+        "byWords": answers.iter().filter_map(|(k, _)| key_at(k).filter(|at| at.by_words).map(|at| at.prompt)).collect::<Vec<_>>(),
+    })
+}
+
+/// The `character` job's answer's schema.
+pub fn compile_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "core": { "type": "string" },
+            "keys": { "type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "key": { "type": "string" },
+                    "phrases": { "type": "array", "items": { "type": "string" } },
+                    "fires": { "type": "array", "items": crate::examples::voiced_schema() },
+                    "not": { "type": "array", "items": crate::examples::voiced_schema() },
+                },
+                "required": ["key", "phrases"],
+            } },
+        },
+        "required": ["core", "keys"],
+    })
 }
 
 // ---------------------------------------------------------------- its look
@@ -324,6 +564,102 @@ mod tests {
         let mut bad = rows;
         bad[0] = "x".into();
         assert!(Look { rows: bad, ..look }.check().is_err());
+    }
+
+    /// A key's answer: three phrases, and the person's messages it
+    /// answers when the words of what's said find it.
+    fn key(k: &str, by_words: bool) -> KeyAnswer {
+        let you = |t: String| crate::examples::Voiced {
+            voice: "you".into(),
+            text: t,
+        };
+        KeyAnswer {
+            key: k.into(),
+            phrases: vec!["Right then.".into(), "Noted.".into(), "On it.".into()],
+            fires: if by_words {
+                (0..12)
+                    .map(|i| you(format!("That's lovely work, thank you {i}.")))
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            not: if by_words {
+                (0..4)
+                    .map(|i| you(format!("Can you look at bug number {i}?")))
+                    .collect()
+            } else {
+                Vec::new()
+            },
+        }
+    }
+
+    #[test]
+    fn the_character_compiles_to_a_core_and_phrases_for_each_key_filled() {
+        let file = "voice: dry, few words\nwhen praised: changes the subject\na thing it always says: Right then.";
+        let good = CompileAnswer {
+            core: "You talk like this: dry, in few words. You change the subject when praised."
+                .into(),
+            keys: vec![
+                key("voice", false),
+                key("when praised", true),
+                key("a thing it always says", false),
+            ],
+        };
+        assert_eq!(good.check(file), Ok(()));
+        let c = good.compiled(file);
+        assert_eq!((c.keys.len(), c.from.as_str()), (3, file));
+        assert_eq!(key_at("When it’s wrong").map(|k| k.key), Some("when_wrong"));
+        assert_eq!(key_at("voice"), None);
+        assert!(KEYS_AT.iter().all(|k| !k.moments.is_empty()));
+        let m = compile_material(file);
+        assert_eq!(m["answers"].as_array().unwrap().len(), 3);
+        assert_eq!(m["byWords"], json!(["when praised"]));
+        let fails = |a: CompileAnswer, why: &str| {
+            let got = a.check(file).unwrap_err();
+            assert!(got.contains(why), "{why}: {got}");
+        };
+        fails(
+            CompileAnswer {
+                core: "Dry. Brief. Calm. Kind.".into(),
+                ..good.clone()
+            },
+            "one or two sentences",
+        );
+        fails(
+            CompileAnswer {
+                core: "Talks dry and brief.".into(),
+                ..good.clone()
+            },
+            "to the agent, as you",
+        );
+        fails(
+            CompileAnswer {
+                core: "You talk like this: dry!".into(),
+                ..good.clone()
+            },
+            "no exclamation marks",
+        );
+        fails(
+            CompileAnswer {
+                keys: vec![key("voice", false), key("humour", false)],
+                ..good.clone()
+            },
+            "Answer when praised once, not 0 times.",
+        );
+        let mut no_examples = good.clone();
+        no_examples.keys[1] = key("when praised", false);
+        fails(no_examples, "when praised: give 10 to 20 moments");
+        let mut few = good.clone();
+        few.keys[0].phrases.truncate(1);
+        fails(few, "voice: give 3 to 5 phrases");
+        fails(
+            CompileAnswer {
+                keys: vec![key("humour", false)],
+                ..good
+            },
+            "They didn't fill humour",
+        );
+        assert!(compile_schema()["properties"]["keys"].is_object());
     }
 
     #[test]

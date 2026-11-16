@@ -395,6 +395,16 @@ fn plain_of(n: u32, l: &FlowLine, e: Option<&kelve_core::session::Event>) -> Str
     kelve_core::redact::redact(&out)
 }
 
+/// A line of a session as kelve's model reads it for `instead`, with a
+/// few either side and the moments it is in kelve's words
+/// (`core::moments::in_session`).
+#[derive(Clone, Debug)]
+pub struct Around {
+    pub moment: String,
+    pub around: Vec<String>,
+    pub moments: Vec<kelve_core::moments::Moment>,
+}
+
 /// A line of a session and a few either side, as kelve's model reads them,
 /// for `instead`: None when the line isn't one of the agent's own.
 pub async fn around(
@@ -402,7 +412,7 @@ pub async fn around(
     session: &str,
     n: i64,
     either_side: i64,
-) -> ApiResult<Option<(String, Vec<String>)>> {
+) -> ApiResult<Option<Around>> {
     let read = read(app, session).await?;
     let Some(line) = read.view.lines.iter().find(|l| i64::from(l.n) == n) else {
         return Ok(None);
@@ -419,6 +429,22 @@ pub async fn around(
         .filter(|(l, _)| at(l))
         .map(|(_, p)| p.clone())
         .collect();
-    let moment = read.plain[usize::try_from(n - 1).unwrap_or_default()].clone();
-    Ok(Some((moment, around)))
+    let index = usize::try_from(n - 1).unwrap_or_default();
+    let moment = read.plain[index].clone();
+    let logged: Vec<kelve_core::moments::Logged<'_>> = read
+        .view
+        .lines
+        .iter()
+        .map(|l| kelve_core::moments::Logged {
+            kind: &l.kind,
+            text: &l.text,
+            failed: l.failed,
+        })
+        .collect();
+    let moments = kelve_core::moments::in_session(&logged, index);
+    Ok(Some(Around {
+        moment,
+        around,
+        moments,
+    }))
 }

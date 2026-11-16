@@ -102,7 +102,7 @@ fn a_task_opens_on_its_name_what_was_asked_and_a_line_to_write_on() {
     assert!(v.lessons[1].put.is_some() && !v.lessons[1].run);
     assert!(v.start.starts_with("read receipt.rs\n") && v.start.ends_with("say: Done.\n"));
     assert!(t.standard.ends_with(v.start.trim_end()));
-    assert!(sandbox::parts(t, &v.start).is_empty());
+    assert!(sandbox::changed(t, &v.start).is_empty());
     // The legend says what each thing does, in a few words.
     assert!(v.tools.iter().all(|x| !x.means.is_empty()));
     assert!(v.forms.iter().any(|f| f.example == "after every edit:"));
@@ -311,13 +311,13 @@ fn the_examples_answers_are_written() {
     let mut offers = Vec::new();
     let mut beside = Vec::new();
     let mut named = serde_json::Map::new();
-    let mut parts = Vec::new();
+    let mut changed = Vec::new();
     for (name, t, flow, ran, shown) in &states {
         named.insert(
             name.to_string(),
             json!({ "task": t.id, "flow": flow, "ran": ran, "shown": shown }),
         );
-        parts.push(json!({ "task": t.id, "flow": flow, "parts": sandbox::parts(t, flow) }));
+        changed.push(json!({ "task": t.id, "flow": flow, "changed": sandbox::changed(t, flow) }));
         if *ran {
             let ask = RunIn {
                 flow: flow.clone(),
@@ -348,13 +348,14 @@ fn the_examples_answers_are_written() {
         .map(|r| r["answer"]["lessons"].as_u64().unwrap())
         .collect();
     assert_eq!(lessons, [1, 2, 3, 1, 5], "each run moves the lessons on");
-    // Each lesson's lines are where kelve learns from: four places by the
-    // end, none in Standard's own, and none in a run that stops.
-    let found: Vec<usize> = parts
+    // Each lesson's lines are marked as they're put in, changing the file
+    // the tutorial opened with: none in Standard's own, nor in one with
+    // only a block taken out.
+    let found: Vec<usize> = changed
         .iter()
-        .map(|p| p["parts"].as_array().unwrap().len())
+        .map(|p| p["changed"].as_array().unwrap().len())
         .collect();
-    assert_eq!(found, [0, 0, 1, 2, 3, 0, 4], "{parts:#?}");
+    assert_eq!(found, [0, 0, 1, 2, 4, 0, 5], "{changed:#?}");
     let tasks: serde_json::Map<String, Value> = [
         (
             first.id.clone(),
@@ -374,7 +375,7 @@ fn the_examples_answers_are_written() {
         "offers": offers,
         "runs": runs,
         "beside": beside,
-        "parts": parts,
+        "changed": changed,
     });
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/example/sandbox.json");
     let text = format!("{}\n", serde_json::to_string_pretty(&example).unwrap());

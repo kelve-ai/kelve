@@ -23,13 +23,13 @@ pub async fn get(State(app): State<Shared>, _me: Me) -> ApiResult<Json<PersonaVi
     Ok(Json(crate::persona::view(&app).await?))
 }
 
-/// Learns lines from the task's latest run that reached its end.
+/// Learns lines from the person's flow for the task, as they last kept it.
 pub async fn learn(
     State(app): State<Shared>,
     _me: Me,
     Path(task): Path<String>,
 ) -> ApiResult<Json<Learnt>> {
-    Ok(Json(crate::jobs::learn_from_run(&app, &task).await?))
+    Ok(Json(crate::jobs::learn_from_flow(&app, &task).await?))
 }
 
 /// What the person says the agent looks like.
@@ -122,7 +122,8 @@ pub struct Written {
 pub const CHARACTER_LETTERS: usize = 4_000;
 
 /// Keeps the character as it's written, once anything in it is answered:
-/// with nothing answered, the agent has no character.
+/// with nothing answered, the agent has no character. It's compiled a
+/// little after it last changes (`jobs::compile_soon`).
 pub async fn keep_character(
     State(app): State<Shared>,
     _me: Me,
@@ -139,6 +140,7 @@ pub async fn keep_character(
     store::set_character(&mut conn, text).await?;
     drop(conn);
     app.publish(ServerEvent::Persona);
+    crate::jobs::compile_soon(&app).await;
     Ok(())
 }
 

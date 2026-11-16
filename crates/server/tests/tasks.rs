@@ -96,7 +96,7 @@ async fn only_the_person_signed_in_reads_the_sandbox() {
         ("POST", "/api/tasks/your-first-flow/offer"),
         ("POST", "/api/tasks/your-first-flow/run"),
         ("POST", "/api/tasks/your-first-flow/beside"),
-        ("POST", "/api/tasks/your-first-flow/parts"),
+        ("POST", "/api/tasks/your-first-flow/changed"),
         ("PUT", "/api/tasks/your-first-flow/flow"),
         ("POST", "/api/tasks/your-first-flow/alone"),
     ] {
@@ -210,12 +210,12 @@ async fn the_tutorial_moves_on_a_lesson_at_a_time() {
     let start = t["start"].as_str().unwrap().to_string();
     assert!(start.starts_with("read receipt.rs\n") && start.ends_with("say: Done.\n"));
     // It opens on Standard's flow: run, it meets the failing test, and the
-    // first lesson is done. Nothing in it parts from Standard's.
+    // first lesson is done. Nothing in it is changed from how it opened.
     let r = b.run("your-first-flow", &start, &[], None).await;
     assert_eq!(r["lessons"], 1);
-    assert_eq!(r["parts"], json!([]));
+    assert_eq!(r["changed"], json!([]));
     // An ask of their own, and a reason in the block, with what that run
-    // showed: the next two, and kelve would learn from both.
+    // showed: the next two, and the two lines marked as theirs.
     let three = start
         .replacen(
             "read receipt.rs\n",
@@ -230,28 +230,12 @@ async fn the_tutorial_moves_on_a_lesson_at_a_time() {
     let said = b
         .ok(
             "POST",
-            "/api/tasks/your-first-flow/parts",
+            "/api/tasks/your-first-flow/changed",
             Some(json!({ "flow": three, "met": ["red"], "ended": false })),
         )
         .await;
     assert_eq!(said["lessons"], 3);
-    let when: Vec<&str> = said["parts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p["when"].as_str().unwrap())
-        .collect();
-    assert_eq!(
-        when,
-        ["Before the first change to a file", "When a test fails"]
-    );
-    // Only what differs: the steps both blocks have aren't part of it.
-    assert_eq!(
-        said["parts"][1]["yours"],
-        json!(["read it first   # it may be right"])
-    );
-    assert_eq!(said["parts"][1]["standard"], json!([]));
-    assert_eq!(said["parts"][1]["lines"], json!([6, 7, 8, 9]));
+    assert_eq!(said["changed"], json!([2, 7]));
 }
 
 #[tokio::test]

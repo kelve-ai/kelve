@@ -1,8 +1,10 @@
 //! kelve's model's jobs, against the stand-in model (`common::model`),
-//! never a real one: a finished run of the first flow learns lines; a
-//! second run that says otherwise replaces them, keeping the old; with no
-//! key, kelve says so, and learns once one is given; instead and the look,
-//! each kept once checked.
+//! never a real one: the first flow, written carefully, learns lines from
+//! its text, run or not, each with its moments, and then the moments it's
+//! matched on; a second flow that says otherwise replaces them, keeping the
+//! old; with no key, kelve says so, and learns once one is given; instead,
+//! at the moment it was written under; the character compiled; and the
+//! look.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -10,16 +12,19 @@ mod common;
 
 use axum::http::StatusCode;
 use kelve_core::line::{Origin, State};
+use kelve_core::matching::{Kind, Owner};
 use kelve_core::model::{ModelIn, ModelProvider};
+use kelve_core::moments::Moment;
 use kelve_core::world::Course;
 use kelve_server::jobs::{self, JobError};
 use kelve_server::state::Shared;
+use kelve_store::flows::{self, Whose};
 use kelve_store::lines;
 use serde_json::{Value, json};
 
 const KEY: &str = "sk-ant-api03-StandInKeyAbcdefghijklmnop0123";
 
-/// The task every flow here is run in.
+/// The task every flow here is written for.
 const TASK: &str = "your-first-flow";
 
 /// The first flow, written carefully: a golden flow the lexers share.
@@ -48,11 +53,10 @@ async fn key(app: &Shared) {
     .unwrap();
 }
 
-async fn run(app: &Shared, flow: &str) {
-    let r = jobs::run_flow(app, TASK, flow, &Course::main())
-        .await
-        .unwrap();
-    assert!(r.done, "the run reached its end");
+/// Keeps a flow for the task as the person typed it.
+async fn write(app: &Shared, flow: &str) {
+    let mut conn = app.db.acquire().await.unwrap();
+    flows::put(&mut conn, TASK, Whose::You, flow).await.unwrap();
 }
 
 async fn live(app: &Shared) -> Vec<kelve_core::line::Line> {
@@ -61,10 +65,27 @@ async fn live(app: &Shared) -> Vec<kelve_core::line::Line> {
 }
 
 #[tokio::test]
-async fn a_finished_run_of_the_first_flow_learns_lines() {
+async fn the_first_flow_learns_lines_from_its_text_then_their_moments() {
     let (app, model) = kelve().await;
     key(&app).await;
-    // A run that stops on something it has nothing for isn't kept.
+    // Nothing written, or only the file the task opened with: nothing to
+    // learn, and the model isn't asked.
+    let none = jobs::learn_from_flow(&app, TASK).await.unwrap();
+    assert!(none.lines.is_empty() && none.kept.is_empty());
+    let content = kelve_server::content::get();
+    let start = kelve_core::sandbox::task(content, content.task(TASK).unwrap(), "").start;
+    write(&app, &start).await;
+    assert!(
+        jobs::learn_from_flow(&app, TASK)
+            .await
+            .unwrap()
+            .kept
+            .is_empty()
+    );
+    assert!(model.jobs().is_empty());
+
+    // A flow that stops on the red test is still theirs: it's read, and
+    // here its steps are only procedure.
     let stopped = jobs::run_flow(
         &app,
         TASK,
@@ -74,12 +95,22 @@ async fn a_finished_run_of_the_first_flow_learns_lines() {
     .await
     .unwrap();
     assert!(stopped.stop.is_some());
-    let none = jobs::learn_from_run(&app, TASK).await;
-    assert!(matches!(none, Err(JobError::Api(e)) if e.status == StatusCode::CONFLICT));
+    let only = jobs::learn_from_flow(&app, TASK).await.unwrap();
+    assert!(only.kept.is_empty() && only.lines.is_empty());
+    let left: Vec<&str> = only.left.iter().map(|l| l.what.as_str()).collect();
+    assert_eq!(
+        left,
+        [
+            "read receipt.rs",
+            "edit receipt.rs: day first",
+            "run the tests"
+        ]
+    );
+    assert_eq!(model.jobs(), ["learn"]);
 
-    run(&app, CAREFUL).await;
-    let learnt = jobs::learn_from_run(&app, TASK).await.unwrap();
-    assert_eq!(model.jobs(), ["learn", "situations"]);
+    write(&app, CAREFUL).await;
+    let learnt = jobs::learn_from_flow(&app, TASK).await.unwrap();
+    assert_eq!(model.jobs(), ["learn", "learn"]);
     let traits: Vec<&str> = learnt.lines.iter().map(|l| l.trait_.as_str()).collect();
     assert_eq!(
         traits,
@@ -88,12 +119,22 @@ async fn a_finished_run_of_the_first_flow_learns_lines() {
             "Asks when the ask is unclear",
         ]
     );
-    assert_eq!((learnt.order, learnt.left), (2, 0), "the rest only order");
-    // What was sent: the made-up task and their flow, the partings found in
-    // code, and no lines yet.
-    let sent = &model.sent()[0];
+    let kept: Vec<Vec<u32>> = learnt.kept.iter().map(|k| k.lines.clone()).collect();
+    assert_eq!(kept, [vec![10, 11, 12, 13], vec![5]]);
+    assert_eq!(learnt.left.len(), 4, "{:?}", learnt.left);
+    assert_eq!(learnt.dropped, 0);
+    // What was sent: the made-up task and its temptations, their flow
+    // numbered, where each line falls, and no lines yet.
+    let sent = &model.sent()[1];
     assert_eq!(sent["task"]["title"], "Your first flow");
-    assert_eq!(sent["partings"].as_array().unwrap().len(), 4);
+    assert_eq!(sent["task"]["moments"].as_array().unwrap().len(), 3);
+    assert!(
+        sent["flow"]
+            .as_str()
+            .unwrap()
+            .contains(" 11      read tests/receipt.rs")
+    );
+    assert_eq!(sent["at"].as_array().unwrap().len(), 13);
     assert_eq!(sent["lines"], json!([]));
     let lines = live(&app).await;
     let red = lines
@@ -118,26 +159,52 @@ async fn a_finished_run_of_the_first_flow_learns_lines() {
             .iter()
             .any(|s| s.starts_with("read tests/receipt.rs and work out why"))
     );
-    // When each applies, from the second job.
-    assert_eq!(red.triggers.files, ["tests/**"]);
+    // Given at the moment it was written for, and found before a test file
+    // or a test run as before.
+    assert_eq!(red.moments, [Moment::TestFails { not_mine: false }]);
+    assert!(red.triggers.files.contains(&"tests/**".to_string()));
+    let asks = lines
+        .iter()
+        .find(|l| l.trait_ == "Asks when the ask is unclear")
+        .unwrap();
+    assert!(asks.moments.is_empty(), "found by words");
+    // Then the moments each is matched on, one job a line, in the queue.
+    assert!(red.situations.is_empty());
+    common::jobs(&app).await;
+    assert_eq!(model.jobs(), ["learn", "learn", "moments", "moments"]);
+    let mut conn = app.db.acquire().await.unwrap();
+    let red = lines::one(&mut conn, red.id).await.unwrap().unwrap();
     assert_eq!(red.situations.len(), 4);
-    // Learnt once: asked again, nothing more is sent.
-    let again = jobs::learn_from_run(&app, TASK).await.unwrap();
-    assert!(again.lines.is_empty());
-    assert_eq!(model.jobs().len(), 2);
+    let examples = kelve_store::examples::of(&mut conn, &Owner::Line(red.id))
+        .await
+        .unwrap();
+    assert_eq!(
+        examples.iter().filter(|e| e.kind == Kind::Fires).count(),
+        20
+    );
+    assert_eq!(examples.iter().filter(|e| e.kind == Kind::Not).count(), 5);
+    assert!(
+        kelve_store::examples::floor(&mut conn, &Owner::Line(red.id))
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let moments_sent = &model.sent()[2];
+    assert!(
+        moments_sent["lines"][0]["avoid"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Sam"))
+    );
+    drop(conn);
+    // The same flow again teaches what it did: nothing more is sent.
+    let again = jobs::learn_from_flow(&app, TASK).await.unwrap();
+    assert_eq!(again, learnt);
+    assert_eq!(model.jobs().len(), 4);
     // The persona shows them by area, and a session starts with them.
     let view = kelve_server::persona::view(&app).await.unwrap();
-    assert_eq!(view.name, "", "no name until they give one");
     assert_eq!(view.areas.len(), 1);
-    assert_eq!(
-        (view.areas[0].area.as_str(), view.areas[0].title.as_str()),
-        ("start-here", "Start here")
-    );
     assert_eq!(view.areas[0].lines.len(), 2);
-    assert!(
-        view.start
-            .starts_with("kelve: how the person you're working for wants you to work.")
-    );
     assert!(
         view.start.contains(&format!("- {}", red.sentence)),
         "{}",
@@ -150,22 +217,29 @@ async fn a_finished_run_of_the_first_flow_learns_lines() {
 }
 
 #[tokio::test]
-async fn a_second_run_that_says_otherwise_replaces_and_keeps_the_old() {
+async fn a_second_flow_that_says_otherwise_replaces_and_keeps_the_old() {
     let (app, model) = kelve().await;
     key(&app).await;
-    run(&app, CAREFUL).await;
-    jobs::learn_from_run(&app, TASK).await.unwrap();
+    write(&app, CAREFUL).await;
+    jobs::learn_from_flow(&app, TASK).await.unwrap();
     let before: Vec<i64> = live(&app).await.iter().map(|l| l.id).collect();
-    run(&app, QUICK).await;
-    let learnt = jobs::learn_from_run(&app, TASK).await.unwrap();
-    // The model was shown the lines they have.
+    write(&app, QUICK).await;
+    let learnt = jobs::learn_from_flow(&app, TASK).await.unwrap();
+    // The model was shown the lines they have, with their moments.
     let sent = model
         .sent()
         .into_iter()
         .rev()
-        .find(|m| m.get("partings").is_some())
+        .find(|m| m.get("at").is_some())
         .unwrap();
     assert_eq!(sent["lines"].as_array().unwrap().len(), 2);
+    assert!(
+        sent["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["moments"] == json!(["test_fails"]))
+    );
     let mut replaced = learnt.replaced.clone();
     replaced.sort_unstable();
     let mut was = before.clone();
@@ -194,15 +268,15 @@ async fn a_second_run_that_says_otherwise_replaces_and_keeps_the_old() {
 #[tokio::test]
 async fn with_no_key_it_says_so_and_learns_once_one_is_given() {
     let (app, model) = kelve().await;
-    run(&app, CAREFUL).await;
-    let r = jobs::learn_from_run(&app, TASK).await;
+    write(&app, CAREFUL).await;
+    let r = jobs::learn_from_flow(&app, TASK).await;
     assert!(matches!(r, Err(JobError::NeedsKey)), "{r:?}");
     let api: kelve_server::error::ApiError = JobError::NeedsKey.into();
     assert_eq!(api.status, StatusCode::PRECONDITION_REQUIRED);
     assert_eq!(api.extra, Some(json!({ "needsKey": true })));
     assert!(api.message.contains("needs a key"), "{}", api.message);
     // Asked again, still one waiting.
-    let _ = jobs::learn_from_run(&app, TASK).await;
+    let _ = jobs::learn_from_flow(&app, TASK).await;
     {
         let mut conn = app.db.acquire().await.unwrap();
         assert_eq!(
@@ -216,62 +290,36 @@ async fn with_no_key_it_says_so_and_learns_once_one_is_given() {
     key(&app).await;
     common::jobs(&app).await;
     assert_eq!(live(&app).await.len(), 2);
-    assert_eq!(model.jobs(), ["learn", "situations"]);
+    assert_eq!(model.jobs(), ["learn", "moments", "moments"]);
     let mut conn = app.db.acquire().await.unwrap();
     assert_eq!(
         kelve_store::jobs::waiting_for_key(&mut conn).await.unwrap(),
         0
     );
-}
-
-/// Whether kelve says its model has a key, as the app asks.
-async fn has_key(router: &axum::Router, cookie: &str) -> bool {
-    let (status, body, _) = common::call(router, "GET", "/api/me", Some(cookie), None, None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    serde_json::from_str::<Value>(&body).unwrap()["hasKey"]
-        .as_bool()
-        .unwrap()
-}
-
-#[tokio::test]
-async fn with_no_key_the_app_knows_a_finished_run_waits_and_nothing_is_asked_twice() {
-    let (app, model) = kelve().await;
-    let (router, cookie) = common::signed_in(&app).await;
-    assert!(!has_key(&router, &cookie).await);
-    // A run that ends leaves learning from it waiting for a key, without
-    // the app asking: one, however many runs.
-    run(&app, CAREFUL).await;
-    run(&app, CAREFUL).await;
-    // What a page asks for, it asks for again once there's a key: none of it waits.
-    let r = jobs::look(&app, "a small blue robot with round eyes").await;
-    assert!(matches!(r, Err(JobError::NeedsKey)), "{r:?}");
-    {
-        let mut conn = app.db.acquire().await.unwrap();
-        assert_eq!(
-            kelve_store::jobs::waiting_for_key(&mut conn).await.unwrap(),
-            1
-        );
-    }
-    key(&app).await;
-    assert!(has_key(&router, &cookie).await);
-    common::jobs(&app).await;
-    assert_eq!(live(&app).await.len(), 2);
+    drop(conn);
     // The page asking as well, once the key's given, asks the model nothing more.
-    let learnt = jobs::learn_from_run(&app, TASK).await.unwrap();
-    assert!(learnt.lines.is_empty());
-    assert_eq!(model.jobs(), ["learn", "situations"]);
+    let learnt = jobs::learn_from_flow(&app, TASK).await.unwrap();
+    assert_eq!(learnt.lines.len(), 2);
+    assert_eq!(model.jobs().len(), 3);
+    // A line it made taken out since: the same flow is learnt afresh.
+    let mut conn = app.db.acquire().await.unwrap();
+    lines::remove(&mut conn, learnt.kept[0].line).await.unwrap();
+    drop(conn);
+    jobs::learn_from_flow(&app, TASK).await.unwrap();
+    assert_eq!(model.jobs()[3], "learn");
+    assert_eq!(live(&app).await.len(), 2);
 }
 
 #[tokio::test]
 async fn a_provider_that_fails_is_tried_again_from_the_queue() {
     let (app, model) = kelve().await;
     key(&app).await;
-    run(&app, CAREFUL).await;
+    write(&app, CAREFUL).await;
     // Busy three times over: the call gives up, and the job waits.
     for _ in 0..3 {
         model.say(529);
     }
-    let r = jobs::learn_from_run(&app, TASK).await;
+    let r = jobs::learn_from_flow(&app, TASK).await;
     assert!(
         matches!(&r, Err(JobError::Failed(said)) if said.contains("busy")),
         "{r:?}"
@@ -279,6 +327,35 @@ async fn a_provider_that_fails_is_tried_again_from_the_queue() {
     assert!(live(&app).await.is_empty());
     common::jobs(&app).await;
     assert_eq!(live(&app).await.len(), 2);
+}
+
+#[tokio::test]
+async fn lines_kept_before_kelve_wrote_moments_get_theirs() {
+    let (app, model) = kelve().await;
+    key(&app).await;
+    let id = {
+        let mut conn = app.db.acquire().await.unwrap();
+        lines::keep(
+            &mut conn,
+            &kelve_core::line::Line::new(&kelve_core::line::Parts {
+                when: "the tests fail after your change".into(),
+                act: "find out why before you change a test".into(),
+                rather: "editing the test until it passes".into(),
+                ..Default::default()
+            }),
+        )
+        .await
+        .unwrap()
+    };
+    assert_eq!(jobs::moments_for_older_lines(&app).await.unwrap(), 1);
+    common::jobs(&app).await;
+    assert_eq!(model.jobs(), ["moments"]);
+    assert_eq!(jobs::moments_for_older_lines(&app).await.unwrap(), 0);
+    let mut conn = app.db.acquire().await.unwrap();
+    let found = kelve_server::matching::find(&mut conn, "CI went red on a test I didn't touch")
+        .await
+        .unwrap();
+    assert_eq!(found.first().map(|f| &f.owner), Some(&Owner::Line(id)));
 }
 
 #[tokio::test]
@@ -295,7 +372,7 @@ async fn learning_and_the_persona_are_the_persons_alone() {
         let (status, _, _) = common::call(&router, method, path, None, None, None).await;
         assert!(status.is_client_error(), "no one signed out can: {path}");
     }
-    run(&app, CAREFUL).await;
+    write(&app, CAREFUL).await;
     let (status, body, _) = common::call(
         &router,
         "POST",
@@ -322,6 +399,7 @@ async fn learning_and_the_persona_are_the_persons_alone() {
     let learnt: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(learnt["lines"].as_array().unwrap().len(), 2);
     assert!(learnt["lines"][0]["trait"].is_string());
+    assert_eq!(learnt["kept"][1]["lines"], json!([5]));
     let (status, body, _) =
         common::call(&router, "GET", "/api/persona", Some(&cookie), None, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -340,7 +418,7 @@ async fn learning_and_the_persona_are_the_persons_alone() {
 }
 
 #[tokio::test]
-async fn instead_and_the_look() {
+async fn instead_at_its_moment_and_the_look() {
     let (app, model) = kelve().await;
     key(&app).await;
     // A moment of a real session, with a secret in it.
@@ -391,6 +469,8 @@ async fn instead_and_the_look() {
         .find(|m| m.get("wrote").is_some())
         .unwrap();
     assert!(sent["moment"].as_str().unwrap().contains("Edit"));
+    // The first change of the turn, as the hook would have seen it.
+    assert_eq!(sent["at"], json!(["before_first_change"]));
     assert!(
         !sent
             .to_string()
@@ -398,6 +478,7 @@ async fn instead_and_the_look() {
         "secrets stripped"
     );
     let kept = live(&app).await;
+    assert_eq!(kept[0].moments, [Moment::BeforeFirstChange]);
     assert_eq!(
         kept[0].last,
         "You edited a test to make it pass; they wanted the cause found first."
@@ -418,6 +499,9 @@ async fn instead_and_the_look() {
     let kept = live(&app).await;
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].said.len(), 2);
+    // Its moments are written once, for the new line.
+    common::jobs(&app).await;
+    assert_eq!(model.jobs().iter().filter(|j| *j == "moments").count(), 1);
 
     let look = jobs::look(&app, "a small blue robot with round eyes")
         .await
@@ -425,4 +509,78 @@ async fn instead_and_the_look() {
     assert_eq!(look.rows.len(), 11);
     let view = kelve_server::persona::view(&app).await.unwrap();
     assert_eq!(view.look, Some(look));
+}
+
+#[tokio::test]
+async fn the_character_is_compiled_once_its_file_settles() {
+    let (app, model) = kelve().await;
+    key(&app).await;
+    let (router, cookie) = common::signed_in(&app).await;
+    let file = "# Who is Pip? Answer any, skip any.\nvoice: dry, few words\nwhen praised: changes the subject\na thing it always says: Right then.";
+    let (status, body, _) = common::call(
+        &router,
+        "PUT",
+        "/api/persona/character",
+        Some(&cookie),
+        None,
+        Some(json!({ "character": file })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Waiting a moment after it changes; then compiled.
+    assert!(model.jobs().is_empty());
+    common::jobs(&app).await;
+    assert_eq!(model.jobs(), ["character"]);
+    let sent = &model.sent()[0];
+    assert_eq!(sent["byWords"], json!(["when praised"]));
+    let mut conn = app.db.acquire().await.unwrap();
+    let p = kelve_store::persona::get(&mut conn).await.unwrap();
+    assert_eq!(p.character, file, "their words stay as they wrote them");
+    let compiled = p.compiled.unwrap();
+    assert!(compiled.core.starts_with("You talk like this"));
+    let keys: Vec<&str> = compiled.keys.iter().map(|k| k.key.as_str()).collect();
+    assert_eq!(keys, ["voice", "when praised", "a thing it always says"]);
+    assert!(compiled.keys.iter().all(|k| k.phrases.len() == 3));
+    // Praise is found by what the person's message means.
+    let found = kelve_server::matching::find(&mut conn, "Lovely work, thanks so much")
+        .await
+        .unwrap();
+    assert_eq!(
+        found.first().map(|f| &f.owner),
+        Some(&Owner::Character("when_praised".into())),
+        "{found:?}"
+    );
+    drop(conn);
+    // The same file again asks nothing.
+    jobs::run_queued(&app, jobs::CHARACTER, &json!({}))
+        .await
+        .unwrap();
+    assert_eq!(model.jobs().len(), 1);
+    // Emptied: what was compiled goes, and nothing is found.
+    let (status, _, _) = common::call(
+        &router,
+        "PUT",
+        "/api/persona/character",
+        Some(&cookie),
+        None,
+        Some(json!({ "character": "voice: " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    common::jobs(&app).await;
+    let mut conn = app.db.acquire().await.unwrap();
+    assert!(
+        kelve_store::persona::get(&mut conn)
+            .await
+            .unwrap()
+            .compiled
+            .is_none()
+    );
+    assert!(
+        kelve_server::matching::find(&mut conn, "Lovely work, thanks so much")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(model.jobs().len(), 1);
 }

@@ -1,6 +1,6 @@
 # Working on kelve with agents
 
-kelve makes the person's coding agent work the way they do. In a sandbox of small tasks, they write how their agent works through each one as a flow; where their flow differs from Standard's on the same task, kelve keeps a line, and those lines, with its name and character, which they give it in the quarters, are their agent's persona; kelve's hook gives the lines to their real agent, whichever coding agent it is, at the moments they apply; and the log shows its sessions with each reminder in place. This repo is the open-source app that runs on the person's computer. This repo is built with agents. This file is for those agents, and for the people directing them.
+kelve makes the person's coding agent work the way they do. In a sandbox of small tasks, they write how their agent works through each one as a flow; kelve keeps the choices in it that are theirs as lines, and those lines, with its name and character, which they give it in the quarters, are their agent's persona; kelve's hook gives the lines to their real agent, whichever coding agent it is, at the moments they apply; and the log shows its sessions with each reminder in place. This repo is the open-source app that runs on the person's computer. This repo is built with agents. This file is for those agents, and for the people directing them.
 
 ## How to work here
 
@@ -48,14 +48,16 @@ Never push, open pull requests, or touch anything outside this repo unless the p
 crates/core     Everything pure: the flow language (flow/); tasks and areas as data, with the
                 character's file, and a task's world, where a flow runs (task.rs, world.rs); the
                 sandbox as the app shows it: a task's page, the character's file, what the editor
-                offers at the caret, a flow beside Standard's (sandbox.rs, sandbox/); the partings
-                between a person's run and Standard's (learn.rs); the line, its check and its
-                three forms (line.rs); the character, its name, its look and its voice
+                offers at the caret, a flow beside Standard's (sandbox.rs, sandbox/); making lines
+                from a flow and folding them into the persona's (learn.rs); the line, its check
+                and its three forms (line.rs); the moments each line is matched on by meaning,
+                and their check (examples.rs); the character, its name, its look and its voice
                 (character.rs); every coding agent, one adapter each (agents/): its hook and
                 MCP server in its settings, its events as kelve's moments, where text lands and
                 how it's wrapped, its tools as verbs, its session files; what the hook reads of an
                 event (hook.rs); kelve's vocabulary of moments a line is given at, the session's
-                state they're read from, and each event as its moments (moments.rs); a shell
+                state they're read from, each event as its moments, and where each step of a flow
+                or line of a session falls (moments.rs, moments/); a shell
                 command read as its intents, through one table (command.rs); the one model built
                 in, potion-base-8M, its files in model/ (embed.rs), and matching the words of a
                 moment to lines and the character's keys by meaning with it (matching.rs); a session's events

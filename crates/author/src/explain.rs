@@ -283,6 +283,24 @@ pub const CODES: &[Code] = &[
         "Use one of its happenings' ids.",
     ),
     c(
+        "temptation-not-a-moment",
+        "check",
+        "A temptation is kept by one of kelve's moments, named as kelve names it, so a line learnt there can say what it's instead of.",
+        "\"temptations\": { \"test_fails\": \"editing the test to expect the new output, so that it passes\" }",
+    ),
+    c(
+        "temptation-not-a-line",
+        "check",
+        "A temptation is a few words on one line: what an agent is tempted to do at that moment, said of any project.",
+        "\"about_to_finish\": \"saying it's done without trying it for real\"",
+    ),
+    c(
+        "no-temptation",
+        "check",
+        "Every task tempts an agent at the end of the work, and at each happening: a line learnt there says \"rather than\" this when the person's words don't.",
+        "Add the moment to temptations, with what an agent is tempted to do then.",
+    ),
+    c(
         "no-standard-flow",
         "check",
         "A task with a world needs standard.flow beside task.json.",

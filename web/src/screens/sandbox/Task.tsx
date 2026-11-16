@@ -10,9 +10,10 @@
 // reaches its end lists the task's other what-ifs. Nothing is right or
 // wrong, and nothing is counted.
 //
-// As the person writes, the gutter marks where the flow parts from
-// Standard's: what kelve learns from, once a run reaches its end. A run
-// that ends says what that is, and kelve learns it on the person's key.
+// As the person writes, the gutter marks the lines they've changed from the
+// file the task opened with. A run that ends has kelve learn from their
+// flow on the person's key: the lines it keeps, each noted in the gutter
+// beside the part of the flow it came from.
 //
 // A task that teaches the language opens on Standard's flow, with its
 // lessons over the file, one at a time (Guide.tsx); the next comes as the
@@ -20,7 +21,7 @@
 
 import { Key } from '../../ui/Key'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { AreaView, LessonView, PartView, RunView, TaskView } from '../../api/types'
+import type { AreaView, LessonView, RunView, TaskView } from '../../api/types'
 import { Editor, lineHTML, type Caret } from '../../editor/editor'
 import { lex, namesOf, readLine, type Names } from '../../editor/lex'
 import { Loading } from '../../Loader'
@@ -30,7 +31,7 @@ import { Beside } from './Beside'
 import { onChange } from '../../api/client'
 import type { LineView } from '../../api/types'
 import { Loader } from '../../Loader'
-import { exampleState, frameNow, isFailing, keep, keptFor, learn, learntFrom, needsKey, nextAfter, offer as askOffer, onFailing, parts as askParts, run as askRun, save, setFrame, takeLine, task as loadTask, type Kept } from './data'
+import { changed as askChanged, exampleState, frameNow, isFailing, keep, keptFor, learn, learntFrom, needsKey, nextAfter, offer as askOffer, onFailing, run as askRun, save, setFrame, takeLine, task as loadTask, type Kept } from './data'
 import { NeedsKey, useHasKey } from '../../ui/NeedsKey'
 import { Frame } from './Frame'
 import { Guide } from './Guide'
@@ -108,9 +109,9 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   const [answered, setAnswered] = useState(() => answers(kept.current.flow, names))
   const [failed, setFailed] = useState<string | null>(null)
   const [learnt, setLearnt] = useState<Learning | null>(null)
-  // How many of the task's lessons are done, and where the flow parts from Standard's as it stands.
+  // How many of the task's lessons are done, and the lines changed from the file it opened with.
   const [shown, setShown] = useState(kept.current.shown)
-  const [parts, setParts] = useState<PartView[]>([])
+  const [changed, setChanged] = useState<number[]>([])
   const guided = t.lessons.length > 0
   const hasKey = useRef<boolean | undefined>(undefined)
   hasKey.current = useHasKey()
@@ -121,7 +122,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   const live = useRef({ running: false, token: 0, fast: false, timer: 0, pend: null as string | null, quiet: 0, last: { whatif: null as string | null, keys: [] as string[] }, asking: 0, asked: 0 })
   const keys = t.keys
 
-  // ---------------------------------------------------------------- the lessons, and where it parts
+  // ---------------------------------------------------------------- the lessons, and what's changed
 
   /** The lessons done, as kelve counts them: they only ever move on. */
   const lessonsDone = (done: number) => {
@@ -131,16 +132,16 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
     if (!example) setFrame({ lessons: { ...frameNow().lessons, [t.id]: done } })
   }
 
-  /** Where the flow parts from Standard's as it stands, and the lessons it has done: a moment after it changes. */
+  /** The lines changed from the file the task opened with, and the lessons it has done: a moment after it changes. */
   const askNow = () => {
     window.clearTimeout(live.current.asking)
     if (keys) return
     const my = ++live.current.asked
     const k = kept.current
-    askParts(t.id, { flow: k.flow, met: k.met, ended: k.ended }, example).then(
+    askChanged(t.id, { flow: k.flow, met: k.met, ended: k.ended }, example).then(
       (r) => {
         if (my !== live.current.asked) return
-        setParts(r.parts)
+        setChanged(r.changed)
         lessonsDone(r.lessons)
       },
       () => {},
@@ -289,15 +290,15 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
       keep(t.id, { met: r.run.met, ended, ...(ended ? { done: true } : {}) })
       lessonsDone(r.lessons)
       if (ended) {
-        setParts(r.parts)
-        learnNow(r.parts.length > 0)
+        setChanged(r.changed)
+        learnNow(r.changed.length > 0)
       } else askSoon()
     }
     e.reveal(e.caret().n)
   }
   // ---------------------------------------------------------------- what kelve learns
 
-  /** Learns from the run that just ended, where it parted from Standard's, then shows the lines that came from this task; with no key, asks for one here first. */
+  /** Learns from their flow once a run ends, when they've changed it, then shows the lines that came from this task; with no key, asks for one here first. */
   const learnNow = (any: boolean) => {
     if (example || !any) return setLearnt(null)
     if (hasKey.current === false) setLearnt({ state: 'key' })
@@ -306,13 +307,13 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   const learnFrom = () => {
     setLearnt({ state: 'learning' })
     learn(t.id).then(
-      () => showLearnt(),
+      (l) => showLearnt(l?.kept.map((k) => k.lines) ?? []),
       (e: Error) => setLearnt(needsKey(e) ? { state: 'key' } : { state: 'failed', said: e.message }),
     )
   }
-  const showLearnt = () =>
+  const showLearnt = (kept?: number[][]) =>
     learntFrom(t.id).then(
-      (lines) => setLearnt({ state: 'shown', lines }),
+      (lines) => setLearnt((was) => ({ state: 'shown', lines, kept: kept ?? (was?.state === 'shown' ? was.kept : []) })),
       (e: Error) => setLearnt({ state: 'failed', said: e.message }),
     )
   // Learning that waited for a key, done since: the lines it made.
@@ -339,16 +340,13 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
     e.mark({ ran, at: out.rested ? null : at, stop: stopLine })
     if (!out.rested && at !== null) e.reveal(at)
   }, [out, marked])
-  // Where it parts from Standard's, in the gutter; in a task that teaches, with a note on each.
+  // The lines changed from the file it opened with, in the gutter; once kelve has learnt, in a task that teaches, a note on each part it kept.
   useEffect(() => {
-    const lines = new Set<number>()
+    const lines = new Set(changed.map((n) => n - 1))
     const heads = new Set<number>()
-    for (const p of parts) {
-      p.lines.forEach((n) => lines.add(n - 1))
-      if (p.lines.length) heads.add(p.lines[0] - 1)
-    }
+    if (learnt?.state === 'shown') for (const k of learnt.kept) if (k.length) heads.add(Math.min(...k) - 1)
     ed.current?.parts({ lines, heads, note: guided ? 'kelve learns from this' : '' })
-  }, [parts, guided])
+  }, [changed, learnt, guided])
   // The output follows what's written, as a terminal does; on a phone, the page is left where it is.
   useEffect(() => {
     const pane = root.current?.querySelector<HTMLElement>('.pb.out')
@@ -526,7 +524,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
                         Ended without a <code>say</code>.
                       </p>
                     )}
-                    {ended && !out.whatif && endLine && <Learnt parts={parts} names={names} guided={guided} learning={learnt} again={learnFrom} />}
+                    {ended && !out.whatif && endLine && <Learnt changed={changed.length} guided={guided} learning={learnt} again={learnFrom} />}
                     {ended && !ended.run.stop && ended.run.steps > 0 && <WhatIfs whatifs={ended.whatifs} now={out.whatif} run={(w) => void go(w)} />}
                   </>
                 )}
@@ -599,22 +597,20 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
 }
 
 /** Learning from a run: under way, waiting on a key, its lines, or why it couldn't. */
-type Learning = { state: 'learning' } | { state: 'key' } | { state: 'shown'; lines: LineView[] } | { state: 'failed'; said: string }
+type Learning = { state: 'learning' } | { state: 'key' } | { state: 'shown'; lines: LineView[]; kept: number[][] } | { state: 'failed'; said: string }
 
 /**
- * Under a run that ended: what kelve learns, where the flow parts from
- * Standard's as it stands, each with what Standard's does there; then,
- * learnt from the run on the person's key, the lines their agent is given.
- * In a task that teaches, one more sentence: how those reach their real
- * agent.
+ * Under a run that ended: what kelve learns from the flow, on the person's
+ * key, the lines their agent is given; nothing while it's the file the task
+ * opened with. In a task that teaches, one more sentence: how those reach
+ * their real agent.
  */
-function Learnt({ parts, names, guided, learning, again }: { parts: PartView[]; names: Names; guided: boolean; learning: Learning | null; again: () => void }) {
-  const code = (raw: string, i: number) => <span key={i} className="ln" dangerouslySetInnerHTML={{ __html: lineHTML(raw, readLine(raw, names)) }} />
+function Learnt({ changed, guided, learning, again }: { changed: number; guided: boolean; learning: Learning | null; again: () => void }) {
   const lines = learning?.state === 'shown' ? learning.lines : null
   return (
     <div className="learnt">
       <h3>What kelve learns</h3>
-      {!parts.length && <p className="said">Nothing: it does as Standard’s does.</p>}
+      {!changed && <p className="said">Nothing yet: it’s the flow the task started with.</p>}
       {lines && lines.length > 0 &&
         lines.map((l) => (
           <p key={l.id} className="tr">
@@ -622,24 +618,11 @@ function Learnt({ parts, names, guided, learning, again }: { parts: PartView[]; 
             <span>{l.sentence}</span>
           </p>
         ))}
-      {lines && !lines.length && parts.length > 0 && <p className="said">Nothing new.</p>}
-      {!lines &&
-        parts.map((p, i) => (
-          <div key={i} className="pt">
-            <h4>{p.when}</h4>
-            <p className="yours">{p.yours.map(code)}</p>
-            {p.standard.length > 0 && (
-              <p className="std">
-                <b>Standard’s</b>
-                {p.standard.map(code)}
-              </p>
-            )}
-          </div>
-        ))}
+      {lines && !lines.length && changed > 0 && <p className="said">Nothing new.</p>}
       {learning?.state === 'learning' && <Loader size="small" label="Learning" />}
       {learning?.state === 'key' && <NeedsKey what="Learning from this run" kept={again} />}
       {learning?.state === 'failed' && <p className="said">{learning.said}</p>}
-      {guided && parts.length > 0 && <p className="how">kelve gives what it learns to your real coding agent: as each session starts, and again at the moment each line applies.</p>}
+      {guided && changed > 0 && <p className="how">kelve gives what it learns to your real coding agent: as each session starts, and again at the moment each line applies.</p>}
     </div>
   )
 }

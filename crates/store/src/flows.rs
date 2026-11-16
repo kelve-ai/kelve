@@ -1,7 +1,7 @@
 //! The sandbox, as it's kept: the person's flow for each task as last typed,
-//! the agent's own for a task it wrote alone, and each run that reached
-//! its end and what was learnt from it. Private: nothing here leaves the
-//! person's computer.
+//! the agent's own for a task it wrote alone, each run that reached its
+//! end, and what was learnt from each flow. Private: nothing here leaves
+//! the person's computer.
 
 use serde_json::Value;
 
@@ -68,22 +68,9 @@ pub struct Finished {
     pub course: Value,
     pub run: Value,
     pub at: i64,
-    /// When kelve's model learnt from it, and the partings, by number, it
-    /// has still to learn from.
-    pub learnt_at: Option<i64>,
-    pub unlearnt: Vec<usize>,
 }
 
-type Row = (
-    i64,
-    String,
-    String,
-    String,
-    String,
-    i64,
-    Option<i64>,
-    String,
-);
+type Row = (i64, String, String, String, String, i64);
 
 fn finished(r: Row) -> Finished {
     Finished {
@@ -93,8 +80,6 @@ fn finished(r: Row) -> Finished {
         course: serde_json::from_str(&r.3).unwrap_or(Value::Null),
         run: serde_json::from_str(&r.4).unwrap_or(Value::Null),
         at: r.5,
-        learnt_at: r.6,
-        unlearnt: serde_json::from_str(&r.7).unwrap_or_default(),
     }
 }
 
@@ -130,7 +115,7 @@ pub async fn done_tasks(conn: &mut Conn) -> Result<Vec<String>> {
 /// A task's latest run that reached its end.
 pub async fn latest_run(conn: &mut Conn, task: &str) -> Result<Option<Finished>> {
     let row: Option<Row> = sqlx::query_as(
-        "select id, task, flow, course, run, at, learnt_at, unlearnt from runs
+        "select id, task, flow, course, run, at from runs
           where task = ? order by id desc limit 1",
     )
     .bind(task)
@@ -139,16 +124,31 @@ pub async fn latest_run(conn: &mut Conn, task: &str) -> Result<Option<Finished>>
     Ok(row.map(finished))
 }
 
-/// Keeps that kelve's model learnt from a run, and the partings it has
-/// still to learn from: those whose lines failed its checks twice.
-pub async fn learnt(conn: &mut Conn, run: i64, unlearnt: &[usize]) -> Result<()> {
-    sqlx::query("update runs set learnt_at = ?, unlearnt = ? where id = ?")
-        .bind(now())
-        .bind(serde_json::to_string(unlearnt).unwrap_or_else(|_| "[]".into()))
-        .bind(run)
-        .execute(&mut *conn)
-        .await?;
+/// Keeps what kelve's model learnt from a flow of a task.
+pub async fn learnt(conn: &mut Conn, task: &str, flow: &str, learnt: &Value) -> Result<()> {
+    sqlx::query(
+        "insert into learnt (task, flow, learnt, at) values (?, ?, ?, ?)
+         on conflict (task, flow) do update set learnt = excluded.learnt, at = excluded.at",
+    )
+    .bind(task)
+    .bind(flow)
+    .bind(learnt.to_string())
+    .bind(now())
+    .execute(&mut *conn)
+    .await?;
     Ok(())
+}
+
+/// What was learnt from this very flow of a task, if it was learnt from:
+/// the same flow teaches the same again.
+pub async fn learnt_from(conn: &mut Conn, task: &str, flow: &str) -> Result<Option<Value>> {
+    let learnt: Option<String> =
+        sqlx::query_scalar("select learnt from learnt where task = ? and flow = ?")
+            .bind(task)
+            .bind(flow)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(learnt.and_then(|l| serde_json::from_str(&l).ok()))
 }
 
 #[cfg(test)]
@@ -203,11 +203,26 @@ mod tests {
         .unwrap();
         assert!(b > a);
         let got = latest_run(&mut conn, "a-late-fee").await.unwrap().unwrap();
-        assert_eq!((got.id, got.flow.as_str(), got.learnt_at), (b, "y", None));
+        assert_eq!((got.id, got.flow.as_str()), (b, "y"));
         assert_eq!(got.course, json!({ "stop": true }));
-        learnt(&mut conn, b, &[3]).await.unwrap();
-        let got = latest_run(&mut conn, "a-late-fee").await.unwrap().unwrap();
-        assert!(got.learnt_at.is_some());
-        assert_eq!(got.unlearnt, [3]);
+        // What a flow taught is kept by the flow, run or not.
+        assert_eq!(
+            learnt_from(&mut conn, "a-late-fee", "y").await.unwrap(),
+            None
+        );
+        learnt(&mut conn, "a-late-fee", "y", &json!({ "lines": [] }))
+            .await
+            .unwrap();
+        learnt(&mut conn, "a-late-fee", "y", &json!({ "lines": [1] }))
+            .await
+            .unwrap();
+        assert_eq!(
+            learnt_from(&mut conn, "a-late-fee", "y").await.unwrap(),
+            Some(json!({ "lines": [1] }))
+        );
+        assert_eq!(
+            learnt_from(&mut conn, "a-late-fee", "x").await.unwrap(),
+            None
+        );
     }
 }

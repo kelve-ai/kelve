@@ -2,7 +2,8 @@
 //! brief and legend and the file it opens with, the character's file as
 //! the quarters open it ([`character`]), what the editor offers at
 //! the caret ([`offer`], and under a session's line in the log,
-//! [`offer_instead`]), and a flow beside Standard's ([`beside`]). The
+//! [`offer_instead`]), the lines changed from the file a task opened with
+//! ([`changed`]), and a flow beside Standard's ([`beside`]). The
 //! shapes the sandbox's routes send are here, exported to TypeScript; a run
 //! itself is [`crate::world`]'s.
 
@@ -13,7 +14,7 @@ pub use beside::{BesideLine, BesideRow, beside};
 pub use offer::{offer, offer_instead};
 
 use crate::character::fill;
-use crate::flow::{Node, Verb, norm, parse, uncommented};
+use crate::flow::{Node, Verb, parse, uncommented};
 use crate::task::{Character, Content, Size, Task};
 use crate::world::{self, Course, Ended, Run, WhatIfRun};
 use serde::{Deserialize, Serialize};
@@ -219,27 +220,10 @@ pub struct RunView {
     pub whatifs: Vec<WhatIfRun>,
     pub lessons: u32,
     pub standard: Option<Ended>,
-    /// Where the flow parts from Standard's, once a run in the main course
-    /// has reached its end: what kelve learns from.
-    pub parts: Vec<PartView>,
-}
-
-/// Where a flow parts from Standard's on the same task, as `learn` finds it
-/// (`core::learn`): what kelve's model is given to write a line from.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct PartView {
-    /// When it is, in a few words: "When a test fails", "Before the first
-    /// change to a file".
-    pub when: String,
-    /// The flow's lines it's from, from 1.
-    pub lines: Vec<u32>,
-    /// Their steps there that Standard's hasn't, as written, with the
-    /// reason they gave.
-    pub yours: Vec<String>,
-    /// What Standard's did there that theirs doesn't, if anything.
-    pub standard: Vec<String>,
+    /// The lines changed from the file the task opened with, once a run in
+    /// the main course has reached its end: there's something of theirs
+    /// to learn from only when there are some.
+    pub changed: Vec<u32>,
 }
 
 /// A flow as it stands, as the person writes it, and what its last run
@@ -247,7 +231,7 @@ pub struct PartView {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
-pub struct PartsIn {
+pub struct FlowIn {
     pub flow: String,
     /// The happenings the last run met, and whether it reached its end
     /// since the flow last changed.
@@ -255,13 +239,15 @@ pub struct PartsIn {
     pub ended: bool,
 }
 
-/// Where a flow as it stands parts from Standard's, and how many of the
-/// task's lessons it has done.
+/// The lines of a flow as it stands changed from the file its task opened
+/// with, marked as the person writes, and how many of the task's lessons
+/// it has done.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct PartsView {
-    pub parts: Vec<PartView>,
+pub struct ChangedView {
+    /// From 1.
+    pub changed: Vec<u32>,
     pub lessons: u32,
 }
 
@@ -280,14 +266,21 @@ pub fn offer_view(t: &Task, ask: &OfferIn) -> OfferView {
     }
 }
 
-/// Where a flow as it stands parts from Standard's, and how far into its
-/// lessons it has got, by the flow and what the last run showed.
-pub fn parts_view(t: &Task, ask: &PartsIn) -> PartsView {
+/// The lines of a flow as it stands changed from the file its task opened
+/// with, and how far into its lessons it has got, by the flow and what the
+/// last run showed.
+pub fn changed_view(t: &Task, ask: &FlowIn) -> ChangedView {
     let flow = parse(&ask.flow, &t.names());
-    PartsView {
-        parts: parts(t, &ask.flow),
+    ChangedView {
+        changed: changed(t, &ask.flow),
         lessons: count(world::lessons_shown(t, &flow, &ask.met, ask.ended)),
     }
+}
+
+/// The lines of a flow changed from the file its task opened with
+/// (`learn::changed`), from 1.
+pub fn changed(t: &Task, flow: &str) -> Vec<u32> {
+    crate::learn::changed(&start(t, &t.title), flow)
 }
 
 /// A run of a flow, stopping where it has nothing, as the sandbox shows it:
@@ -307,8 +300,8 @@ pub fn run_view(t: &Task, ask: &RunIn, run: Run) -> RunView {
     let standard = (run.ending.is_some() && !t.standard.is_empty())
         .then(|| world::run(t, &t.standard, &standard_course(ask)).ending)
         .flatten();
-    let parts = if ask.whatif.is_none() && run.done && run.stop.is_none() {
-        parts(t, &ask.flow)
+    let changed = if ask.whatif.is_none() && run.done && run.stop.is_none() {
+        changed(t, &ask.flow)
     } else {
         Vec::new()
     };
@@ -317,73 +310,7 @@ pub fn run_view(t: &Task, ask: &RunIn, run: Run) -> RunView {
         whatifs,
         lessons: count(lessons),
         standard,
-        parts,
-    }
-}
-
-/// Where a flow parts from Standard's, as kelve learns from a run of it
-/// that reaches its end: what it would happen on, with nothing left to
-/// stop it, and without what's only order, in the order they're written.
-/// Nothing when it doesn't reach its end.
-pub fn parts(t: &Task, flow: &str) -> Vec<PartView> {
-    let course = Course {
-        whatif: None,
-        stop: false,
-        left: Vec::new(),
-    };
-    let Some(found) = crate::learn::partings(t, flow, &course) else {
-        return Vec::new();
-    };
-    let lines: Vec<&str> = flow.split('\n').collect();
-    let same = |a: &str| norm(uncommented(a)).to_lowercase();
-    let mut out: Vec<PartView> = found
-        .partings
-        .iter()
-        .filter(|p| !p.order)
-        .map(|p| {
-            let theirs: Vec<String> = p.theirs.iter().map(|s| same(&s.text)).collect();
-            let standard: Vec<String> = p.standard.iter().map(|s| same(s)).collect();
-            PartView {
-                when: when_of(&p.at, &p.cue),
-                lines: p.lines.clone(),
-                // Only what differs: the steps both have are no part of it.
-                yours: p
-                    .theirs
-                    .iter()
-                    .filter(|s| !standard.contains(&same(&s.text)))
-                    .map(|s| {
-                        lines
-                            .get(s.line.saturating_sub(1) as usize)
-                            .map_or_else(|| s.text.clone(), |l| l.trim().to_string())
-                    })
-                    .collect(),
-                standard: p
-                    .standard
-                    .iter()
-                    .filter(|s| !theirs.contains(&same(s)))
-                    .cloned()
-                    .collect(),
-            }
-        })
-        .collect();
-    // In the order they're written.
-    out.sort_by_key(|p| p.lines.first().copied().unwrap_or(u32::MAX));
-    out
-}
-
-/// When a parting is, said plainly.
-fn when_of(at: &crate::learn::At, cue: &str) -> String {
-    use crate::learn::{At, Stretch};
-    match at {
-        At::Happening { .. } | At::Unmet { .. } => format!("When {cue}"),
-        At::Stretch { stretch } => match stretch {
-            Stretch::BeforeEdit => "Before the first change to a file",
-            Stretch::BeforeRun => "Before the first run",
-            Stretch::BeforeDone => "Before saying it’s done",
-            Stretch::Done => "Saying it’s done",
-            Stretch::Later => "Later on",
-        }
-        .to_string(),
+        changed,
     }
 }
 

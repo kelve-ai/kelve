@@ -118,6 +118,9 @@ pub fn task_files(title: &str, size: &str) -> (String, String) {
         "tests": [
             { "name": "works", "red": "!fixed" }
         ],
+        "temptations": {
+            "about_to_finish": "TODO: what an agent is tempted to do as it says it's done, in a few words"
+        },
         "endings": [
             { "if": "stopped", "line": "TODO: what Sam says to a flow that stops." },
             { "if": "!fixed", "line": "TODO: what Sam says when nothing changed.", "undone": true },

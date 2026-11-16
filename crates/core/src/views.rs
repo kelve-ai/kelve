@@ -213,12 +213,13 @@ pub struct PersonaView {
     pub start: String,
 }
 
-/// What was learnt from a run: the lines kept or changed, and how many of
-/// its partings were only order, already said, or left for later.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// What was learnt from a run: the lines kept or changed, the parts of the
+/// flow they came from, and what was left out as procedure.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Learnt {
+    /// The lines new or changed.
     pub lines: Vec<LineView>,
     /// Lines of theirs each found to say the same again: they gained the
     /// new words.
@@ -227,11 +228,35 @@ pub struct Learnt {
     /// Lines a new one replaced.
     #[ts(type = "Array<number>")]
     pub replaced: Vec<i64>,
-    /// Partings that were only order, not a wish.
-    pub order: usize,
-    /// Partings left to learn from later: their lines failed kelve's checks
-    /// twice.
-    pub left: usize,
+    /// Each part of the flow kept: its lines, and the line it made or said
+    /// again.
+    pub kept: Vec<KeptPart>,
+    /// What was left out as procedure.
+    pub left: Vec<LeftPart>,
+    /// Parts dropped: they failed kelve's checks twice.
+    pub dropped: usize,
+}
+
+/// A part of a flow kept as a line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct KeptPart {
+    /// The flow's lines it came from, from 1.
+    pub lines: Vec<u32>,
+    /// The line it made, or said again.
+    #[ts(type = "number")]
+    pub line: i64,
+}
+
+/// A part of a flow left out as procedure, and what it does in a few
+/// words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LeftPart {
+    pub lines: Vec<u32>,
+    pub what: String,
 }
 
 /// The person's name for their agent, as they change it.

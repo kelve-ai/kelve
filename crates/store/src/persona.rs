@@ -3,7 +3,7 @@
 //! stage and for the log. Its lines
 //! are in `lines`. Private: nothing here leaves the person's computer.
 
-use kelve_core::character::Look;
+use kelve_core::character::{Compiled, Look};
 use kelve_core::persona::{CHARACTER, Had, Past, Way};
 
 use crate::{Conn, Result, now};
@@ -15,26 +15,37 @@ pub struct Persona {
     pub name: String,
     pub character: String,
     pub character_at: Option<i64>,
+    /// The character as kelve's model compiled it, from what they wrote.
+    pub compiled: Option<Compiled>,
     pub look_described: String,
     pub look: Option<Look>,
 }
 
-/// The persona's row: its name, character and when, and its look and what
-/// was described.
-type Row = (String, String, Option<i64>, String, Option<String>);
+/// The persona's row: its name, character and when, the character
+/// compiled, and its look and what was described.
+type Row = (
+    String,
+    String,
+    Option<i64>,
+    Option<String>,
+    String,
+    Option<String>,
+);
 
 /// The persona: with no name until the person gives it one.
 pub async fn get(conn: &mut Conn) -> Result<Persona> {
     let row: Option<Row> = sqlx::query_as(
-        "select name, character, character_at, look_described, look from persona where id = 1",
+        "select name, character, character_at, compiled, look_described, look
+           from persona where id = 1",
     )
     .fetch_optional(&mut *conn)
     .await?;
     Ok(match row {
-        Some((name, character, character_at, look_described, look)) => Persona {
+        Some((name, character, character_at, compiled, look_described, look)) => Persona {
             name,
             character,
             character_at,
+            compiled: compiled.and_then(|c| serde_json::from_str(&c).ok()),
             look_described,
             look: look.and_then(|l| serde_json::from_str(&l).ok()),
         },
@@ -64,6 +75,18 @@ pub async fn set_character(conn: &mut Conn, text: &str) -> Result<()> {
     row(conn).await?;
     sqlx::query("update persona set character = ?, character_at = ? where id = 1")
         .bind(text)
+        .bind(now())
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Keeps the character as kelve's model compiled it: none once they've
+/// written nothing.
+pub async fn set_compiled(conn: &mut Conn, compiled: Option<&Compiled>) -> Result<()> {
+    row(conn).await?;
+    sqlx::query("update persona set compiled = ?, compiled_at = ? where id = 1")
+        .bind(compiled.map(|c| serde_json::to_string(c).unwrap_or_default()))
         .bind(now())
         .execute(&mut *conn)
         .await?;

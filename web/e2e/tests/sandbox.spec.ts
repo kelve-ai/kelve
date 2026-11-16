@@ -1,7 +1,8 @@
 // The sandbox, as people use it, by keyboard: it opens on its areas; the
 // tutorial opens on Standard's flow, runs it, and is made theirs a step at
-// a time, each marked where it parts from Standard's, to its end, where
-// kelve asks for a key to learn and shows what it learnt; and the task,
+// a time, each line they change marked, to its end, where kelve asks for a
+// key to learn and shows what it learnt, noted beside the parts it kept;
+// and the task,
 // written from nothing and run with the Run button, stops on the failing
 // test, its offered block is kept, and it runs to its end and beside
 // Standard's.
@@ -61,7 +62,7 @@ test('the sandbox opens on its areas, Start here first, and a task with the expl
   await expect(page).toHaveURL(/#\/sim$/)
 })
 
-test('the tutorial: Standard’s flow run, made theirs a step at a time, marked where it parts, to what kelve learns', async ({ page }) => {
+test('the tutorial: Standard’s flow run, made theirs a step at a time, each change marked, to what kelve learns', async ({ page }) => {
   await call(page, 'POST', '/api/settings/model', { provider: 'anthropic', key: '' })
   await fresh(page, 'your-first-flow')
   await page.goto('/#/sim/your-first-flow')
@@ -73,20 +74,20 @@ test('the tutorial: Standard’s flow run, made theirs a step at a time, marked 
   const guide = page.getByRole('region', { name: /^Step \d of 5$/ })
   await expect(guide).toHaveAccessibleName('Step 1 of 5')
   await expect(guide.getByRole('heading')).toHaveText('This is a flow')
-  // Nothing in it parts from Standard's.
+  // Nothing in it is changed yet.
   await expect(page.locator('.el.part')).toHaveCount(0)
   await run(page)
   const out = page.locator('.out')
   await expect(out).toContainText('Handled by your flow')
-  await expect(page.locator('.learnt')).toContainText('Nothing: it does as Standard’s does.')
+  await expect(page.locator('.learnt')).toContainText('Nothing yet: it’s the flow the task started with.')
   // No key is asked for: there's nothing to learn.
   await expect(page.locator('.needs-key')).toHaveCount(0)
-  // Each next step puts its lines in with a press, and they're marked as what kelve learns from.
+  // Each next step puts its lines in with a press, and they're marked as changed.
   await expect(guide).toHaveAccessibleName('Step 2 of 5')
   await guide.getByRole('button', { name: /^Put it in/ }).click()
   expect(await text(page)).toContain('read receipt.rs\nask Sam: what\'s wrong with the date?\n')
   await expect(page.locator('.el.part')).toHaveCount(1)
-  await expect(page.locator('.el.part .pn')).toHaveText('kelve learns from this')
+  await expect(page.locator('.pn')).toHaveCount(0)
   await expect(guide).toHaveAccessibleName('Step 3 of 5')
   await guide.getByRole('button', { name: /^Put it in/ }).click()
   expect(await text(page)).toContain('when a test fails:\n    read it first   # it may be right\n')
@@ -105,9 +106,8 @@ test('the tutorial: Standard’s flow run, made theirs a step at a time, marked 
   await expect(page.locator('.oreply').first()).toContainText('Sam')
   await expect(page.locator('.oreply.std')).toContainText('to Standard’s')
   await expect(guide).toHaveCount(0)
-  // What kelve learns: where it parted, then, on the key asked for right there, its lines.
+  // What kelve learns: on the key asked for right there, its lines, each noted beside the part it came from.
   const learnt = page.locator('.learnt')
-  await expect(learnt.locator('.pt h4')).toHaveText(['Before the first change to a file', 'When a test fails', 'Before saying it’s done', 'Saying it’s done'])
   await expect(learnt.locator('.how')).toContainText('your real coding agent')
   const ask = page.locator('.needs-key')
   await expect(ask).toContainText('needs your Anthropic key')
@@ -115,6 +115,7 @@ test('the tutorial: Standard’s flow run, made theirs a step at a time, marked 
   await page.keyboard.press('Enter')
   await expect(learnt.locator('.tr').first()).toBeVisible()
   await expect(learnt.locator('.tr span').first()).toHaveText(/^When .+\.$/)
+  await expect(page.locator('.pn')).toHaveText(['kelve learns from this', 'kelve learns from this'])
   // Start here is the only task: there's no next.
   await expect(page.getByRole('link', { name: /^Next:/ })).toHaveCount(0)
   await call(page, 'POST', '/api/settings/model', { key: '' })

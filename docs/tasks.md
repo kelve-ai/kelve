@@ -65,6 +65,7 @@ rest is what its world does.
 | `alone` | the person's agent writes this one alone |
 | `skin`, `keeps` | the room it's drawn in, and what the agent brings home |
 | `nouns` | the made-up world's own words, beside its people and files: its subject (`late fee`, `invoice`). A line learnt from the task never uses them, nor its people's names or its files', so it carries to real work |
+| `temptations` | what an agent is tempted to do at each of the task's moments, by the moment's name in kelve's vocabulary (`test_fails`, `before_first_change`, `about_to_finish`), said of any project in a few words: "editing the test to expect the new output, so that it passes". A line learnt there says "rather than" this when the person's words don't say. One is needed at `about_to_finish` and at each happening's moment |
 
 ### Flags and conditions
 

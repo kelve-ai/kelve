@@ -88,6 +88,15 @@ async fn schedule(app: &Shared) {
     if let Err(e) = jobs::add_once(&mut conn, SWEEP, SWEEP, &json!({}), now).await {
         tracing::warn!(error = %e, job = SWEEP, "couldn't schedule a job");
     }
+    drop(conn);
+    // Lines kept before kelve wrote the moments they're matched on get
+    // them, one job each; until then they're matched on their situations
+    // and sentence.
+    match crate::jobs::moments_for_older_lines(app).await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(lines = n, "writing the moments older lines are matched on"),
+        Err(_) => tracing::warn!("couldn't find the lines with no moments to match them on"),
+    }
 }
 
 async fn work(app: &Shared) {
@@ -185,7 +194,8 @@ async fn dispatch(app: &Shared, job: &jobs::Job) -> Result<Then> {
     match job.kind.as_str() {
         SWEEP => sweep(app).await,
         crate::jobs::LEARN
-        | crate::jobs::SITUATIONS
+        | crate::jobs::MOMENTS
+        | crate::jobs::CHARACTER
         | crate::jobs::INSTEAD
         | crate::jobs::LOOK
         | crate::jobs::ALONE => match crate::jobs::run_queued(app, &job.kind, &job.payload).await {

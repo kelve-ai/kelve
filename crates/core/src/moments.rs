@@ -24,6 +24,10 @@ use crate::command::{self, Intent, Scripts};
 use crate::flow::Verb;
 use crate::session::{Ended, Event, Kind};
 
+mod written;
+
+pub use written::{Logged, Placed, in_flow, in_session, of_cue, triggers};
+
 /// A moment a line can be given at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Moment {

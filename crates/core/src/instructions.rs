@@ -5,9 +5,10 @@
 //!
 //! | Job | Sent | Answers |
 //! |---|---|---|
-//! | `learn` | the made-up task, their flow, Standard's, the partings found in code | a line for each parting, or "only order", or "the same as line N" |
-//! | `instead` | one line of a real session, a few around it, what they wrote | a line |
-//! | `situations` | lines | when each applies: triggers and situations |
+//! | `learn` | the made-up task and the temptation at each of its moments, their flow, the moment each step falls at, their lines | the behavioural parts it keeps, each a line, its moments, and new, the same as a line of theirs or replacing one; what it left out as procedure |
+//! | `instead` | one line of a real session, a few around it, its moment, what they wrote, their lines | one part, in the same shape |
+//! | `moments` | a line | situations, moments it applies at in three voices, and near-misses |
+//! | `character` | their character's file | its core, phrases for each key, and moments for the keys found by words |
 //! | `look` | their description of the agent | a pixel grid and three colours |
 //! | `alone` | the persona's lines, the character, an unseen task | the agent's flow for it |
 //!
@@ -17,7 +18,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::flow::{Names, Node, Verb, parse};
-use crate::line::Triggers;
 
 /// One job's instructions, at a version.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,19 +36,21 @@ impl Instructions {
 
 pub const LEARN: &str = "learn";
 pub const INSTEAD: &str = "instead";
-pub const SITUATIONS: &str = "situations";
+pub const MOMENTS: &str = "moments";
+pub const CHARACTER: &str = "character";
 pub const LOOK: &str = "look";
 pub const ALONE: &str = "alone";
 
 /// Every job kelve's model does.
-pub const NAMES: [&str; 5] = [LEARN, INSTEAD, SITUATIONS, LOOK, ALONE];
+pub const NAMES: [&str; 6] = [LEARN, INSTEAD, MOMENTS, CHARACTER, LOOK, ALONE];
 
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
     let (name, version, body) = match name {
-        LEARN => (LEARN, 2, learn()),
-        INSTEAD => (INSTEAD, 2, instead()),
-        SITUATIONS => (SITUATIONS, 2, situations()),
+        LEARN => (LEARN, 3, learn()),
+        INSTEAD => (INSTEAD, 3, instead()),
+        MOMENTS => (MOMENTS, 1, moments()),
+        CHARACTER => (CHARACTER, 1, character()),
         LOOK => (LOOK, 1, look()),
         ALONE => (ALONE, 1, alone()),
         _ => return None,
@@ -65,21 +67,8 @@ pub fn schema(name: &str) -> Value {
     match name {
         LEARN => crate::learn::schema(),
         INSTEAD => crate::learn::item_schema(true),
-        SITUATIONS => json!({
-            "type": "object",
-            "properties": { "lines": { "type": "array", "items": {
-                "type": "object",
-                "properties": {
-                    "line": { "type": "integer" },
-                    "files": { "type": "array", "items": { "type": "string" } },
-                    "tool": { "type": "string" },
-                    "command": { "type": "string" },
-                    "situations": { "type": "array", "items": { "type": "string" } },
-                },
-                "required": ["line", "files", "situations"],
-            } } },
-            "required": ["lines"],
-        }),
+        MOMENTS => crate::examples::schema(),
+        CHARACTER => crate::character::compile_schema(),
         LOOK => crate::character::Look::schema(),
         ALONE => json!({
             "type": "object",
@@ -91,7 +80,7 @@ pub fn schema(name: &str) -> Value {
 }
 
 /// What every job says first.
-const FIRST: &str = "You're kelve's model, doing one of its jobs on the person's own key. kelve makes a person's coding agent work the way they do. In a sandbox of small, made-up tasks they write how their agent works through each one as a flow, in plain steps; where their flow differs from Standard's (the same agent, with no persona), kelve keeps a line; and kelve gives those lines to their real agent, whichever coding agent it is, at the moments they apply. Do the job as it says, and answer with the JSON object alone, in exactly the shape it gives.\n\nWrite in plain British English.";
+const FIRST: &str = "You're kelve's model, doing one of its jobs on the person's own key. kelve makes a person's coding agent work the way they do. In a sandbox of small, made-up tasks they write how their agent works through each one as a flow, in plain steps; kelve keeps the choices in it that are theirs as lines; and kelve gives those lines to their real agent, whichever coding agent it is, at the moments they apply. Do the job as it says, and answer with the JSON object alone, in exactly the shape it gives.\n\nWrite in plain British English.";
 
 /// What every job says last.
 const LAST: &str =
@@ -112,27 +101,54 @@ Give its parts apart:
 
 No always, never or must, and no capitals or exclamation marks for emphasis.";
 
-/// Learning lines from where their flow parted from Standard's.
+/// kelve's moments, as every job that names them gives them.
+const MOMENTS_LIST: &str = "kelve's moments, the only ones a line can name (the hook sees each in the agent's real work without a model):
+- session_start: a session starts, or starts again after it compacted.
+- message: the person sends a message.
+- before_first_change: the agent is about to change its first file of the turn.
+- before_first_run: the agent is about to run its first command of the session.
+- run/<intent>: the agent is about to run a command that does this: run/tests, run/build, run/lint, run/format, run/install (adds a dependency), run/commit, run/push, run/history (a reset, a rebase, a forced push), run/delete (files, data, storage), run/migrate, run/deploy, run/network (curl, wget), run/other.
+- test_fails: a test run fails; test_fails/not_mine: one fails that the agent didn't write or change.
+- same_error: the same command fails with the same error again.
+- about_to_finish: the agent is about to say the work is done.
+- plan: the agent puts a plan to the person.
+- question: the agent asks the person a question.
+- hand_off: the agent hands a helper work.
+- report_back: a helper reports back.
+- between_steps: the agent's own words between its steps.
+
+A cue none of these can tell (\"the request is unclear\", \"the change is getting large\") is found by the words of what's said: give its moments as [\"text\"].";
+
+/// Making lines from their flow.
 fn learn() -> String {
     format!(
-        "Write the lines the person's agent will be given, from where their flow parted from Standard's on a made-up task.
+        "Read the person's flow for a made-up task and keep, as lines for their agent, only what's behavioural and theirs: the choices another capable agent could reasonably make differently. Asking, checking, refusing, waiting, the order of a check before a claim, what to say when handing the work back, how to brief a helper. Plain procedure (read the file, edit it to fix the date, run the tests after an edit) is left out: once the task's own names become roles, it's only doing the task.
 
-You're given: the task (who asked, what they asked, the brief, its people and files); their flow, with its line numbers; Standard's flow; the partings kelve found in code by running both in the task's world, each numbered, with its cue (when it was), what came back just then, what their flow did there, what Standard's did, their reasons when they wrote any (a `#` comment, or \"because\", \"so that\", \"in case\"), and the lines of their flow it came from; and the lines they already have, each with its number.
+You're given: the task (who asked, what they asked, the brief, its people and files, and for each of its moments, the temptation: what an agent is tempted to do there); their flow, with its line numbers; at: the moment each step and block of the flow falls at, worked out from where it is (text where none fits); and the lines they already have, each with its number, sentence, trait and moments.
 
-A parting with nothing came back may be a block of theirs for something that didn't happen in this run: its cue is the first line of their block, in their words, and Standard's has nothing there. It's still what they want when that comes: write its line the same way, with its cue in words the agent will see.
+A step with a reason (a `#` comment, or \"because\", \"so that\", \"in case\"), a `when` or `before` block, an `ask` or a `say`, and a step that answers the task's temptation at its moment, are choices: keep each unless it's plainly procedure. Steps that serve one purpose at one moment make one line: a block's steps are usually one. Two choices at one moment that don't depend on each other are two lines, with different cues.
 
-Answer each parting once, in answers, with its number in parting and one of these in is:
-- line: the line it teaches. Most partings are one.
-- order: it's only the order of their steps, or their steps say what Standard's already does there, in other words: not a wish about how to work.
-- same: one of the lines they already have says it. Give that line's number in same.
+Answer with kept and left.
+
+kept: one for each line, with:
+- lines: the lines of their flow it came from.
+- its parts: when, act, rather, unless, reason, trait.
+- moments: where it's given, from kelve's moments below: the moment at gives for its lines, or one closer to its cue; [\"text\"] when none fits.
+- is: new, when no line of theirs has its cue; same, when one of their lines already says it (its number in number); replaces, when it changes one of their lines or says the opposite (its number in number). kelve keeps the old one, marked replaced. Never a new line with the cue of one of theirs, and never two lines with one cue: make them one, with an unless.
+
+left: what you left out as procedure: its lines, and in a few words what they do (\"reads the file\").
 
 {FORM}
 
-Write what carries to their real work, not to this task: the line is given to their agent in every project. Never anything from the made-up task: no one's name, none of its files, and none of its subject (no fee, invoice or statement in the late fee's lines). Say \"the person who asked\", \"them\", \"the tests\" or \"the project's notes\" instead. No name, path, command or number that isn't in their flow or the task. Take the action from what their flow did that Standard's didn't, and rather from what Standard's did there instead. A step of Standard's that their flow only leaves out is never the action or the rather: leaving something out is never a wish.
+rather comes from their own words, where they say what it's instead of (\"not just patching the test\"); else from the task's temptation at that moment, said of any project. Never your guess at what an agent does.
 
-When a line says the opposite of one they already have, or changes it, give that line's number in replaces: kelve keeps the old one, marked replaced. Otherwise replaces is 0. Never write a line that says what one of theirs already says: answer same. Never two lines with the same cue: make them one, with an unless.
+reason is quoted from their words on the lines it came from: a `#` comment, or \"because …\". Never paraphrased, and never a reason from another part of the flow.
 
-kelve checks every line in code, and sends back what fails once, with why. What fails twice is dropped."
+Write what carries to their real work, not to this task: the line is given to their agent in every project. Never anything from the made-up task: no one's name, none of its files, and none of its subject (no receipt or date format in a receipt's lines). Say \"the person who asked\", \"them\", \"the tests\" or \"the project's notes\" instead. No name, path, command or number that isn't in their flow or the task.
+
+{MOMENTS_LIST}
+
+kelve checks every part in code, and sends back what fails once, with why. What fails twice is dropped."
     )
 }
 
@@ -141,31 +157,50 @@ fn instead() -> String {
     format!(
         "Write the line the person's agent will be given from what they said it should have done instead, at one moment of a real session of theirs.
 
-You're given: the moment, one event of the session as kelve logs it (what the agent did, and what came back), with a few events around it, secrets taken out; what they wrote it should have done instead, in their words; and the lines they already have, each with its number.
+You're given: the moment, one line of the session as kelve's log shows it (what the agent did, and what came back), with a few lines around it, secrets taken out; at: the moments that line is in kelve's words, worked out from the session (empty when none fits); what they wrote it should have done instead, in their words; and the lines they already have, each with its number, sentence, trait and moments.
 
-Answer with is line, and the line it teaches; or is same, with the number of the line of theirs that already says it in same.
+Answer with one part:
+- its parts: when, act, rather, unless, reason, trait.
+- moments: the moments in at, or one of them it covers (test_fails covers test_fails/not_mine); [\"text\"] when the line's cue is in the words of what's said rather than the event (\"the request leaves an amount open\").
+- is: new; same, when one of their lines already says it (its number in number); or replaces, when it changes one of theirs or says the opposite (its number in number). Never a new line with the same cue as one of theirs.
+- last: what the agent did this time and what they wanted, in one sentence said to the agent (\"You edited the failing test to expect the new total; they wanted the cause found first.\"), from the moment only.
 
 {FORM}
 
-Also give last: what the agent did this time and what they wanted, in one sentence said to the agent (\"You edited the failing test to expect the new total; they wanted the cause found first.\"), from the moment only.
+rather comes from what the agent did this time. Write what carries to all their work, not only to this moment. No name, path, command or number that isn't in what they wrote or the lines you're given.
 
-Write what carries to all their work, not only to this moment. No name, path, command or number that isn't in what they wrote or the events you're given. When the line says the opposite of one they already have, or changes it, give that line's number in replaces; otherwise 0. Never a line with the same cue as one of theirs: answer same, or replace it.
+{MOMENTS_LIST}
 
-kelve checks the line in code, and sends it back once, with why, if it fails."
+kelve checks the part in code, and sends it back once, with why, if it fails."
     )
 }
 
-/// When each line applies, for the pipeline.
-fn situations() -> String {
-    "Say when each of the person's lines applies, so kelve can give it to their agent at that moment and no other.
+/// Example moments for each line, for matching by meaning.
+fn moments() -> String {
+    "Write what kelve matches each of the person's lines by, so it's given to their agent at the moments it applies and no others. kelve compares what's said in the agent's real work (the person's message, the agent's own words, a helper's brief) with these, by meaning, on the person's computer.
 
-You're given lines, each with its number. For each, answer once, with its number in line:
-- files: patterns for the files it's about, by kind, never one project's own file: `tests/**`, `**/*_test.go`, `*.test.ts`, `Cargo.toml`. Empty when it's about no kind of file.
-- tool: a regular expression for the tool that runs its command (`^(Bash|Shell|run_shell_command)$`), only beside a command pattern; else empty. A tool alone never finds a line's moment: every call of it would.
-- command: a regular expression for the commands it's about (`\\b(cargo|npm|pnpm|bun|yarn|go|pytest|jest|vitest) (test|run test)\\b`); else empty.
-- situations: three to five plain sentences of when it comes up, as the person might ask it or the agent might say or think it, in other words than the line's, and true of any project (\"The tests went red after my change.\").
+You're given lines, each with its number, sentence, moments (text for a line found by words alone) and avoid: the made-up task's own words, which nothing you write may use.
 
-Patterns are short, in Rust's syntax, and match what any project has. kelve checks every pattern compiles, and sends back what fails once, with why."
+For each line, answer once, with its number in line, and:
+- situations: three to five plain sentences of when it comes up, true of any project, as the person might ask it or the agent might say or think it, in other words than the line's.
+- fires: twenty moments where it applies, each one thing said in the agent's real work, with its voice: you (the person's message to the agent), agent (the agent's own words between steps) or brief (what the agent hands a helper). At least four in each voice. Vary them: their wording, length (a few words to a long paragraph's sentence), the stack and kind of project (a Rust crate, a React app, a Django site, a shell script, a data notebook), and how directly they say it. Never the line's own words: no moment repeats its cue, action or sentence.
+- not: five near-misses: moments on a neighbouring topic, close in words, where the line doesn't apply (for a line about a failing test someone else wrote: writing a new test, a test passing, a build failing on a missing file).
+
+Each moment is one line, under 300 characters, with nothing secret in it and no name from the made-up task. kelve checks every line's answer, and sends back what fails once, with why."
+        .to_string()
+}
+
+/// The character compiled from their file.
+fn character() -> String {
+    "Compile the character the person gave their agent, from its file (\"Who is …?\"), into what kelve gives the agent as it works. Their file stays beside it, as they wrote it.
+
+You're given their answers, each by its key (voice, humour, likes, can't stand, when praised, when it's wrong, a thing it always says, or a key of their own), and byWords: the keys kelve finds by the words of the person's message.
+
+Answer with:
+- core: one or two sentences said to the agent, as you, of how it talks and what it's like, from all their answers: \"You talk like this: dry, in few words, with a deadpan joke now and then. You like a tidy diff and can't stand a queue.\" No name, and nothing about the work it does.
+- keys: one for each key they answered, and only those, with key as given and phrases: three to five short things the agent might say there, in the character's voice, each different. For a thing it always says, its own words and a few close to them. For a key in byWords, also fires: ten to twenty of the person's messages it answers (for when praised, messages praising the work; for when it's wrong, messages saying the agent got something wrong), varied in wording and length, each with voice you; and not: three to six near-misses, messages close in words that don't (thanks for an answer, a question about a mistake in the code).
+
+No exclamation marks in core, and nothing secret anywhere. kelve checks the answer, and sends back what fails once, with why."
         .to_string()
 }
 
@@ -195,113 +230,6 @@ Answer with flow: the flow, at most 30 lines. Use only the task's files, people 
 }
 
 // ---------------------------------------------------------------- answers
-
-/// When one line applies, as the `situations` job says.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Applies {
-    pub line: i64,
-    pub files: Vec<String>,
-    pub tool: String,
-    pub command: String,
-    pub situations: Vec<String>,
-}
-
-impl Applies {
-    /// Its triggers, as a line keeps them.
-    pub fn triggers(&self) -> Triggers {
-        let some = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
-        Triggers {
-            files: self
-                .files
-                .iter()
-                .map(|f| f.trim().to_string())
-                .filter(|f| !f.is_empty())
-                .collect(),
-            tool: some(&self.tool),
-            command: some(&self.command),
-        }
-    }
-}
-
-/// The `situations` job's answer.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Situations {
-    pub lines: Vec<Applies>,
-}
-
-/// The most a pattern may take once compiled: as the stage compiles them.
-const PATTERN_SIZE: usize = 1 << 16;
-
-fn compiles(pattern: &str) -> bool {
-    regex::RegexBuilder::new(pattern)
-        .case_insensitive(true)
-        .size_limit(PATTERN_SIZE)
-        .dfa_size_limit(PATTERN_SIZE)
-        .build()
-        .is_ok()
-}
-
-impl Situations {
-    /// Checks the answer covers each line sent once, its patterns compile
-    /// and its situations are plain sentences.
-    pub fn check(&self, sent: &[i64]) -> Result<(), String> {
-        let mut why = Vec::new();
-        for id in sent {
-            let n = self.lines.iter().filter(|a| a.line == *id).count();
-            if n != 1 {
-                why.push(format!("Answer line {id} once, not {n} times."));
-            }
-        }
-        for a in &self.lines {
-            if !sent.contains(&a.line) {
-                why.push(format!("There's no line {}.", a.line));
-                continue;
-            }
-            if a.files.len() > 8
-                || a.files.iter().any(|f| {
-                    let f = f.trim();
-                    f.is_empty() || f.len() > 100 || f.contains(char::is_whitespace)
-                })
-            {
-                why.push(format!(
-                    "Line {}: give at most eight file patterns, each without spaces.",
-                    a.line
-                ));
-            }
-            for (name, p) in [("tool", &a.tool), ("command", &a.command)] {
-                if !p.trim().is_empty() && (p.len() > 300 || !compiles(p.trim())) {
-                    why.push(format!(
-                        "Line {}: the {name} pattern isn't a regular expression kelve can use.",
-                        a.line
-                    ));
-                }
-            }
-            if !(2..=5).contains(&a.situations.len())
-                || a.situations.iter().any(|s| {
-                    let s = s.trim();
-                    s.is_empty() || s.chars().count() > 200 || s.contains('\n')
-                })
-            {
-                why.push(format!(
-                    "Line {}: give three to five situations, each a sentence on one line.",
-                    a.line
-                ));
-            }
-        }
-        if why.is_empty() {
-            Ok(())
-        } else {
-            Err(why.join(" "))
-        }
-    }
-}
-
-/// The `situations` job's material: the lines, by number.
-pub fn situations_material(lines: &[(i64, String)]) -> Value {
-    json!({ "lines": lines.iter().map(|(id, s)| json!({ "number": id, "sentence": s })).collect::<Vec<_>>() })
-}
 
 /// The `alone` job's answer.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -375,17 +303,19 @@ pub fn alone_material(
     })
 }
 
-/// The `instead` job's material: the moment, the events round it, what
-/// they wrote, and the lines they have.
+/// The `instead` job's material: the moment, the lines round it, its
+/// moments in kelve's words, what they wrote, and the lines they have.
 pub fn instead_material(
     moment: &str,
     around: &[String],
+    at: &[crate::moments::Moment],
     wrote: &str,
     have: &[crate::learn::Have],
 ) -> Value {
     json!({
         "moment": moment,
         "around": around,
+        "at": at.iter().map(|m| m.name()).collect::<Vec<_>>(),
         "wrote": wrote,
         "lines": have,
     })
@@ -418,39 +348,19 @@ mod tests {
     }
 
     #[test]
-    fn situations_are_checked() {
-        let good = Applies {
-            line: 3,
-            files: vec!["tests/**".into()],
-            tool: String::new(),
-            command: r"\b(cargo|npm) test\b".into(),
-            situations: vec![
-                "The tests went red.".into(),
-                "A test I didn't write fails.".into(),
-                "CI is failing.".into(),
-            ],
-        };
-        let s = Situations {
-            lines: vec![good.clone()],
-        };
-        assert_eq!(s.check(&[3]), Ok(()));
-        assert_eq!(
-            good.triggers().command.as_deref(),
-            Some(r"\b(cargo|npm) test\b")
-        );
-        assert!(good.triggers().tool.is_none());
-        assert!(s.check(&[3, 4]).unwrap_err().contains("line 4 once"));
-        let bad = Situations {
-            lines: vec![Applies {
-                command: "([".into(),
-                situations: vec![],
-                ..good
-            }],
-        };
-        let why = bad.check(&[3]).unwrap_err();
-        assert!(
-            why.contains("command pattern") && why.contains("three to five"),
-            "{why}"
-        );
+    fn every_moment_is_in_the_list_the_jobs_give() {
+        for m in crate::moments::Moment::all() {
+            assert!(MOMENTS_LIST.contains(&m.name()), "{m}");
+        }
+        for job in [LEARN, INSTEAD] {
+            assert!(get(job).unwrap().text.contains(MOMENTS_LIST), "{job}");
+        }
+    }
+
+    #[test]
+    fn no_job_compares_with_another_agent() {
+        for name in NAMES {
+            assert!(!get(name).unwrap().text.contains("Standard"), "{name}");
+        }
     }
 }

@@ -1,253 +1,125 @@
-//! Where the person's flow parted from Standard's on the same task: found in
-//! code, by running both in the task's world and comparing what happened,
-//! before kelve's model writes a line from each (`learn` job,
-//! `core::instructions`).
+//! Making lines from a person's flow: kelve's model reads it whole (the
+//! `learn` job, `core::instructions`) and keeps only what's behavioural
+//! and theirs to choose, the choices another agent could reasonably make
+//! differently (asking, checking, refusing, waiting, a check before a
+//! claim, what's said when the work goes back, how a helper is briefed),
+//! leaving plain procedure out. Steps that serve one purpose at one moment
+//! become one line. Nothing is compared with any other flow: Standard's is
+//! only where a task's file starts.
 //!
-//! Three kinds of parting:
-//!
-//! - **At a happening**: their block for it against Standard's, when the
-//!   steps differ. One left to Standard's way is no parting: leaving
-//!   something out is never read as a wish.
-//! - **In a stretch of the work**: before the first edit, before the first
-//!   run, before saying it's done, and the last `say` itself. The steps
-//!   theirs has in a stretch that Standard's hasn't: actions by their kind
-//!   (what they read, edited or ran), and what they said, asked and
-//!   thought, word for word.
-//! - **A block for what didn't happen**: a `when` block of theirs that
-//!   never ran in the run, for something the task never brought up there
-//!   or that they foresaw on their own. It is still what they want then,
-//!   in their own words, against nothing of Standard's.
-//! - Steps Standard's has that theirs hasn't are never a parting, and nor
-//!   is a block of theirs that only leaves some of Standard's steps out.
-//!
-//! A parting whose steps Standard's run has too, only in another stretch,
-//! is only order, and is marked so (`order`): it's never sent as a wish.
-//! Nothing is learnt from a run that didn't reach its end. No IO, and
-//! nothing panics on bad input.
+//! Here: what the job is given (the task and the temptation at each of
+//! its moments, the flow numbered, the moment each step and block falls at
+//! as `moments::in_flow` works it out, and the lines the persona has), the
+//! shape of its answer, kelve's check of it, and folding each part it
+//! kept into the persona's lines (`fold`): the same line said again gains
+//! the new words; one changed is kept beside the old, which is marked
+//! replaced; a new one only where no line has its cue. `instead`, a line
+//! from what the person wrote at one moment of a real session, answers in
+//! the same shape. No IO, and nothing panics on bad input.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::flow::{Flow, Keyword, LineKind, Node, Verb, norm, parse, uncommented};
-use crate::line::{self, Context, Line, Parts};
+use crate::flow::{Flow, LineKind, parse};
+use crate::line::{self, Context, Line, Origin, Parts};
+use crate::moments::{self, Moment};
 use crate::task::Task;
-use crate::world::{self, By, Course, Event, Handled, How, Run, What};
 
-/// Where in the work a parting is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum At {
-    /// Something happened.
-    Happening { id: String, title: String },
-    /// A stretch of the work.
-    Stretch { stretch: Stretch },
-    /// A `when` block of theirs for something that didn't happen in the
-    /// run.
-    Unmet { condition: String },
-}
+// ---------------------------------------------------------------- the flow
 
-/// A stretch of the work, named by what ends it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Stretch {
-    BeforeEdit,
-    BeforeRun,
-    BeforeDone,
-    /// The last `say`: handing the work back.
-    Done,
-    /// After the last of the stretches both runs have.
-    Later,
-}
-
-impl Stretch {
-    /// In words: the cue a parting in it has.
-    pub fn said(self) -> &'static str {
-        match self {
-            Stretch::BeforeEdit => "before the first change to a file",
-            Stretch::BeforeRun => "before the first time anything is run",
-            Stretch::BeforeDone => "before saying the work is done",
-            Stretch::Done => "saying the work is done, to the person who asked",
-            Stretch::Later => "later in the work",
+/// The lines of a flow changed from the file its task opened with
+/// (`start`), from 1: each step or block that isn't one of the starting
+/// file's, in order, as the longest run of lines the two share leaves
+/// them, each compared as written but for the spaces round it. A blank
+/// line or a comment alone is never one. Every step, for a task that opens
+/// on its name alone.
+pub fn changed(start: &str, flow: &str) -> Vec<u32> {
+    let theirs = steps(flow);
+    let first: Vec<String> = steps(start).into_iter().map(|(_, t)| t).collect();
+    let (n, m) = (theirs.len(), first.len());
+    // Past this many cells, a line is changed when the starting file hasn't
+    // it anywhere: no flow is near so long.
+    if n.saturating_mul(m) > 1 << 22 {
+        return theirs
+            .into_iter()
+            .filter(|(_, t)| !first.contains(t))
+            .map(|(n, _)| n)
+            .collect();
+    }
+    // The longest run in common, from the ends.
+    let mut longest = vec![vec![0u32; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            longest[i][j] = if theirs[i].1 == first[j] {
+                longest[i + 1][j + 1] + 1
+            } else {
+                longest[i + 1][j].max(longest[i][j + 1])
+            };
         }
     }
-}
-
-/// One of their steps in a parting.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Step {
-    pub line: u32,
-    pub verb: Verb,
-    /// As written, without its comment.
-    pub text: String,
-}
-
-/// Where their run parted from Standard's.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Parting {
-    /// From 1, in the order found.
-    pub number: usize,
-    pub at: At,
-    /// What the agent could see then: the happening as their flow names it,
-    /// or the stretch.
-    pub cue: String,
-    /// What came back just then, for a happening.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub seen: String,
-    /// What their flow did there.
-    pub theirs: Vec<Step>,
-    /// What Standard's did there, as written.
-    pub standard: Vec<String>,
-    /// Their reasons, word for word: comments, and "because", "so that" and
-    /// "in case".
-    #[serde(default)]
-    pub reason: Vec<String>,
-    /// The lines of their flow, from 1.
-    pub lines: Vec<u32>,
-    /// Those lines as they wrote them: the words a line keeps (`said`).
-    pub said: Vec<String>,
-    /// Only order: Standard's run has these steps too, elsewhere.
-    #[serde(default)]
-    pub order: bool,
-}
-
-/// What comparing two runs found.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Found {
-    pub theirs: Run,
-    pub standard: Run,
-    pub partings: Vec<Parting>,
-}
-
-/// Their flow's partings from Standard's on a task, in one course. None
-/// when their run didn't reach its end, or stopped on something it had no
-/// block for: nothing is learnt from it.
-pub fn partings(task: &Task, flow: &str, course: &Course) -> Option<Found> {
-    let names = task.names();
-    let theirs_flow = parse(flow, &names);
-    let theirs = world::run_parsed(task, &theirs_flow, course);
-    if !theirs.done || theirs.stop.is_some() {
-        return None;
-    }
-    let std_course = Course {
-        whatif: course.whatif.clone(),
-        stop: false,
-        left: Vec::new(),
-    };
-    let standard_flow = parse(&task.standard, &names);
-    let standard = world::run_parsed(task, &standard_flow, &std_course);
-    let mut out: Vec<Parting> = Vec::new();
-    at_happenings(task, &theirs_flow, &theirs, &standard, &mut out);
-    in_stretches(task, &theirs_flow, &theirs, &standard, &mut out);
-    unmet(task, &theirs_flow, &theirs, &mut out);
-    for (i, p) in out.iter_mut().enumerate() {
-        p.number = i + 1;
-    }
-    Some(Found {
-        theirs,
-        standard,
-        partings: out,
-    })
-}
-
-/// A step event, and whether it's in a happening's block.
-struct Seen<'r> {
-    event: &'r Event,
-    /// The happening whose block it's in.
-    happening: Option<&'r str>,
-}
-
-/// Every step in a run, by whom, with the happening it's in.
-fn steps(run: &Run) -> Vec<Seen<'_>> {
-    let mut within: Vec<(u32, Option<&str>)> = Vec::new();
+    let (mut i, mut j) = (0, 0);
     let mut out = Vec::new();
-    for e in &run.events {
-        while within.last().is_some_and(|(d, _)| *d >= e.depth) {
-            within.pop();
-        }
-        match &e.what {
-            What::Happening { id, .. } => within.push((e.depth, Some(id.as_str()))),
-            What::Hook { .. } => within.push((e.depth, None)),
-            What::Step { .. } => out.push(Seen {
-                event: e,
-                happening: within.iter().rev().find_map(|(_, h)| *h),
-            }),
-            What::Reply { .. } => {}
+    while i < n {
+        if j < m && theirs[i].1 == first[j] {
+            i += 1;
+            j += 1;
+        } else if j < m && longest[i][j + 1] > longest[i + 1][j] {
+            j += 1;
+        } else {
+            out.push(theirs[i].0);
+            i += 1;
         }
     }
     out
 }
 
-/// A step's text, as it's compared: small letters, spaces made one.
-fn key_text(text: &str) -> String {
-    norm(text).to_lowercase()
+/// A text's steps and blocks: each line's number and its words, without
+/// blank lines or comments alone.
+fn steps(text: &str) -> Vec<(u32, String)> {
+    text.split('\n')
+        .enumerate()
+        .map(|(i, l)| (u32::try_from(i + 1).unwrap_or(u32::MAX), l.trim()))
+        .filter(|(_, l)| !l.is_empty() && !l.starts_with('#'))
+        .map(|(n, l)| (n, l.split_whitespace().collect::<Vec<_>>().join(" ")))
+        .collect()
 }
 
-/// What kind of step it is, as two runs are compared: what was read,
-/// edited, run or searched for; and what was said, asked or thought, word
-/// for word.
-fn kind(e: &Event) -> String {
-    let What::Step {
-        verb,
-        text,
-        file,
-        who,
-        rule,
-        ..
-    } = &e.what
-    else {
-        return String::new();
+/// Their reasons on lines of their flow, word for word, each once: a `#`
+/// comment or "because …", "so that …", "in case …" on each, and comments
+/// of their own on the lines just above it. The task file's own opening
+/// comments are never theirs.
+pub fn reasons(task: &Task, flow: &Flow, lines: &[u32]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |r: &str| {
+        let r = r.trim();
+        if !r.is_empty() && !out.iter().any(|o| o == r) {
+            out.push(r.to_string());
+        }
     };
-    let on = match verb {
-        Verb::Say | Verb::Ask | Verb::Think | Verb::Plan | Verb::Hand => key_text(text),
-        Verb::Search => key_text(text),
-        _ => rule
-            .clone()
-            .or_else(|| file.clone())
-            .or_else(|| who.clone())
-            .unwrap_or_else(|| key_text(text)),
-    };
-    format!("{}:{on}", verb.name())
-}
-
-fn verb_of(e: &Event) -> Option<Verb> {
-    match &e.what {
-        What::Step { verb, .. } => Some(*verb),
-        _ => None,
-    }
-}
-
-fn text_of(e: &Event) -> String {
-    match &e.what {
-        What::Step { text, .. } => text.clone(),
-        _ => String::new(),
-    }
-}
-
-/// Their reasons on a line, and on comments on lines of their own just
-/// above it.
-fn reasons(task: &Task, flow: &Flow, line: u32, out: &mut Vec<String>) {
-    let mut above = Vec::new();
-    let mut n = line.saturating_sub(1);
-    while n >= 1 {
-        match flow.line(n) {
-            Some(l) if l.kind == LineKind::Note && !l.note.trim().is_empty() => {
-                if !kelves(task, &l.note) {
-                    above.push(l.note.trim().to_string());
+    for &line in lines {
+        let mut above = Vec::new();
+        let mut n = line.saturating_sub(1);
+        while n >= 1 {
+            match flow.line(n) {
+                Some(l) if l.kind == LineKind::Note && !l.note.trim().is_empty() => {
+                    if !kelves(task, &l.note) {
+                        above.push(l.note.clone());
+                    }
                 }
+                _ => break,
             }
-            _ => break,
+            n -= 1;
         }
-        n -= 1;
-    }
-    above.reverse();
-    out.extend(above);
-    if let Some(l) = flow.line(line) {
-        for r in [&l.note, &l.reason] {
-            if !r.trim().is_empty() {
-                out.push(r.trim().to_string());
-            }
+        above.reverse();
+        for a in &above {
+            add(a);
+        }
+        if let Some(l) = flow.line(line) {
+            add(&l.note);
+            add(&l.reason);
         }
     }
+    out
 }
 
 /// Whether a comment is kelve's own, not the person's: one the task's file
@@ -257,331 +129,27 @@ fn kelves(task: &Task, note: &str) -> bool {
     note == task.title || note == format!("{}: \"{}\"", task.who, task.ask)
 }
 
-fn written(flow: &Flow, line: u32) -> String {
-    flow.line(line)
-        .map_or(String::new(), |l| l.raw.trim().to_string())
-}
-
-/// At each happening their block ran for: their steps against Standard's.
-fn at_happenings(task: &Task, flow: &Flow, theirs: &Run, standard: &Run, out: &mut Vec<Parting>) {
-    let mine = steps(theirs);
-    let std_steps = steps(standard);
-    let mut done: Vec<&str> = Vec::new();
-    for e in &theirs.events {
-        let What::Happening {
-            id,
-            title,
-            says,
-            how,
-            ..
-        } = &e.what
-        else {
-            continue;
-        };
-        if *how != How::Flow || done.contains(&id.as_str()) {
-            continue;
-        }
-        done.push(id);
-        let Some(Handled::Flow(head)) = theirs.handled.get(id) else {
-            continue;
-        };
-        let their_steps: Vec<&Event> = mine
-            .iter()
-            .filter(|s| s.happening == Some(id.as_str()))
-            .filter(|s| matches!(&s.event.what, What::Step { by: By::You, .. }))
-            .map(|s| s.event)
-            .collect();
-        let standard_steps: Vec<String> = match standard.handled.get(id) {
-            Some(_) => std_steps
-                .iter()
-                .filter(|s| s.happening == Some(id.as_str()))
-                .map(|s| text_of(s.event))
-                .collect(),
-            None => task
-                .happens
-                .iter()
-                .find(|h| h.id == *id)
-                .map(|h| task.offer(h).1)
-                .unwrap_or_default(),
-        };
-        let mine_texts: Vec<String> = their_steps.iter().map(|e| key_text(&text_of(e))).collect();
-        let theirs_texts: Vec<String> = standard_steps.iter().map(|t| key_text(t)).collect();
-        // The same steps, or only some of Standard's left out: leaving
-        // something out is never a wish.
-        if mine_texts.iter().all(|t| theirs_texts.contains(t)) {
-            continue;
-        }
-        let mut lines = vec![*head];
-        lines.extend(their_steps.iter().filter_map(|e| e.line));
-        lines.dedup();
-        let mut reason = Vec::new();
-        for l in &lines {
-            reasons(task, flow, *l, &mut reason);
-        }
-        out.push(Parting {
-            number: 0,
-            at: At::Happening {
-                id: id.clone(),
-                title: title.clone(),
-            },
-            cue: task
-                .happens
-                .iter()
-                .find(|h| h.id == *id)
-                .map_or_else(|| title.clone(), |h| h.when.clone()),
-            seen: says.clone(),
-            theirs: their_steps
-                .iter()
-                .map(|e| Step {
-                    line: e.line.unwrap_or_default(),
-                    verb: verb_of(e).unwrap_or(Verb::Think),
-                    text: text_of(e),
-                })
-                .collect(),
-            standard: standard_steps,
-            reason,
-            said: lines.iter().map(|l| written(flow, *l)).collect(),
-            lines,
-            order: false,
-        });
-    }
-}
-
-/// A run's own steps outside happenings, in order, each with its stretch.
-fn stretched<'r>(run: &'r Run, ends: &[(Stretch, Option<usize>)]) -> Vec<(Stretch, &'r Event)> {
-    let own: Vec<&Event> = steps(run)
-        .into_iter()
-        .filter(|s| s.happening.is_none())
-        .filter(|s| matches!(&s.event.what, What::Step { by: By::You, .. }))
-        .map(|s| s.event)
-        .collect();
-    own.iter()
-        .enumerate()
-        .map(|(i, e)| {
-            let stretch = ends
-                .iter()
-                .filter_map(|(s, at)| at.map(|a| (*s, a)))
-                .filter(|(_, a)| i < *a)
-                .min_by_key(|(_, a)| *a)
-                .map_or(Stretch::Later, |(s, _)| s);
-            (stretch, *e)
-        })
+/// Lines of their flow as they wrote them: the words a line keeps
+/// (`said`).
+pub fn said(flow: &Flow, lines: &[u32]) -> Vec<String> {
+    lines
+        .iter()
+        .filter_map(|n| flow.line(*n))
+        .map(|l| l.raw.trim().to_string())
+        .filter(|l| !l.is_empty())
         .collect()
 }
 
-/// Where each stretch ends in a run's own steps: the first edit, the first
-/// run, and the last `say` as the run ends. None for what it hasn't.
-fn ends(run: &Run) -> Vec<(Stretch, Option<usize>)> {
-    let own: Vec<&Event> = steps(run)
-        .into_iter()
-        .filter(|s| s.happening.is_none())
-        .filter(|s| matches!(&s.event.what, What::Step { by: By::You, .. }))
-        .map(|s| s.event)
-        .collect();
-    let first = |v: Verb| own.iter().position(|e| verb_of(e) == Some(v));
-    // The last say ends the run when it's the last step there was, at the
-    // top.
-    let last_step = steps(run)
-        .into_iter()
-        .rev()
-        .find(|s| matches!(&s.event.what, What::Step { by: By::You, .. }));
-    let done = own.iter().rposition(|e| {
-        verb_of(e) == Some(Verb::Say)
-            && e.depth == 0
-            && last_step
-                .as_ref()
-                .is_some_and(|l| std::ptr::eq(l.event, *e))
-    });
-    vec![
-        (Stretch::BeforeEdit, first(Verb::Edit)),
-        (Stretch::BeforeRun, first(Verb::Run)),
-        (Stretch::BeforeDone, done),
-    ]
+/// Their flow with its line numbers, as the model reads it.
+pub fn numbered(flow: &str) -> String {
+    flow.lines()
+        .enumerate()
+        .map(|(i, l)| format!("{:>3}  {l}", i + 1))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
-/// In each stretch: the steps theirs has that Standard's hasn't there.
-fn in_stretches(task: &Task, flow: &Flow, theirs: &Run, standard: &Run, out: &mut Vec<Parting>) {
-    let mut mine_ends = ends(theirs);
-    let mut std_ends = ends(standard);
-    // Only the stretches both runs have mark one off from the next.
-    for i in 0..mine_ends.len() {
-        if mine_ends[i].1.is_none() || std_ends[i].1.is_none() {
-            mine_ends[i].1 = None;
-            std_ends[i].1 = None;
-        }
-    }
-    let mine = stretched(theirs, &mine_ends);
-    let std = stretched(standard, &std_ends);
-    let both_done = mine_ends[2].1.is_some();
-    // The last say is a stretch of its own.
-    let is_done = |run: &Run, ends: &[(Stretch, Option<usize>)], e: &Event| {
-        let own: Vec<&Event> = steps(run)
-            .into_iter()
-            .filter(|s| s.happening.is_none())
-            .filter(|s| matches!(&s.event.what, What::Step { by: By::You, .. }))
-            .map(|s| s.event)
-            .collect();
-        ends[2]
-            .1
-            .and_then(|i| own.get(i).copied())
-            .is_some_and(|d| std::ptr::eq(d, e))
-    };
-    let mine: Vec<(Stretch, &Event)> = mine
-        .into_iter()
-        .map(|(s, e)| {
-            if both_done && is_done(theirs, &mine_ends, e) {
-                (Stretch::Done, e)
-            } else {
-                (s, e)
-            }
-        })
-        .collect();
-    let std: Vec<(Stretch, &Event)> = std
-        .into_iter()
-        .map(|(s, e)| {
-            if both_done && is_done(standard, &std_ends, e) {
-                (Stretch::Done, e)
-            } else {
-                (s, e)
-            }
-        })
-        .collect();
-    let all_standard: Vec<String> = steps(standard)
-        .iter()
-        .filter(|s| s.happening.is_none())
-        .map(|s| kind(s.event))
-        .collect();
-    for stretch in [
-        Stretch::BeforeEdit,
-        Stretch::BeforeRun,
-        Stretch::BeforeDone,
-        Stretch::Done,
-        Stretch::Later,
-    ] {
-        fn here<'r>(v: &[(Stretch, &'r Event)], stretch: Stretch) -> Vec<&'r Event> {
-            v.iter()
-                .filter(|(s, _)| *s == stretch)
-                .map(|(_, e)| *e)
-                .collect()
-        }
-        let my_steps = here(&mine, stretch);
-        let their_kinds: Vec<String> = here(&std, stretch).iter().map(|e| kind(e)).collect();
-        let mut own_kinds: Vec<String> = Vec::new();
-        let extra: Vec<&Event> = my_steps
-            .iter()
-            .copied()
-            .filter(|e| {
-                let k = kind(e);
-                // The same kind twice in a stretch is one of it.
-                let new = !their_kinds.contains(&k) && !own_kinds.contains(&k);
-                own_kinds.push(k);
-                new
-            })
-            .collect();
-        if extra.is_empty() {
-            continue;
-        }
-        let mine_kinds: Vec<String> = my_steps.iter().map(|e| kind(e)).collect();
-        let standard_here: Vec<String> = here(&std, stretch)
-            .iter()
-            .filter(|e| !mine_kinds.contains(&kind(e)))
-            .map(|e| text_of(e))
-            .collect();
-        let order = extra.iter().all(|e| all_standard.contains(&kind(e)));
-        let mut lines: Vec<u32> = extra.iter().filter_map(|e| e.line).collect();
-        lines.sort_unstable();
-        lines.dedup();
-        let mut reason = Vec::new();
-        for l in &lines {
-            reasons(task, flow, *l, &mut reason);
-        }
-        out.push(Parting {
-            number: 0,
-            at: At::Stretch { stretch },
-            cue: stretch.said().to_string(),
-            seen: String::new(),
-            theirs: extra
-                .iter()
-                .map(|e| Step {
-                    line: e.line.unwrap_or_default(),
-                    verb: verb_of(e).unwrap_or(Verb::Think),
-                    text: text_of(e),
-                })
-                .collect(),
-            standard: standard_here,
-            reason,
-            said: lines.iter().map(|l| written(flow, *l)).collect(),
-            lines,
-            order,
-        });
-    }
-}
-
-/// Their `when` blocks at the top of the flow that never ran: each still
-/// says what they want then, against nothing of Standard's.
-fn unmet(task: &Task, flow: &Flow, theirs: &Run, out: &mut Vec<Parting>) {
-    for node in &flow.tree {
-        let Node::Block(b) = node else {
-            continue;
-        };
-        if b.keyword != Keyword::When || b.unless || theirs.ran.contains(&b.line) {
-            continue;
-        }
-        let mut under: Vec<u32> = Vec::new();
-        for n in &b.body {
-            under.extend(n.line()..=n.last_line());
-        }
-        let steps: Vec<Step> = under
-            .iter()
-            .filter_map(|n| flow.line(*n).map(|l| (*n, l)))
-            .filter(|(_, l)| l.kind == LineKind::Step)
-            .map(|(n, l)| Step {
-                line: n,
-                verb: l.verb.unwrap_or(Verb::Think),
-                text: norm(uncommented(&l.raw)),
-            })
-            .collect();
-        if steps.is_empty() {
-            continue;
-        }
-        // A block that only says what Standard's would, for a happening the
-        // task has, is no wish. Standard's steps aren't sent with the rest:
-        // a task's happenings are matched loosely, and in this run nothing
-        // happened for Standard's to do.
-        let standard: Vec<String> = task
-            .happening_for(&b.condition)
-            .map(|h| task.offer(h).1.iter().map(|t| key_text(t)).collect())
-            .unwrap_or_default();
-        if steps
-            .iter()
-            .all(|st| standard.contains(&key_text(&st.text)))
-        {
-            continue;
-        }
-        let mut lines = vec![b.line];
-        lines.extend(steps.iter().map(|st| st.line));
-        let mut reason = Vec::new();
-        for l in &lines {
-            reasons(task, flow, *l, &mut reason);
-        }
-        out.push(Parting {
-            number: 0,
-            at: At::Unmet {
-                condition: b.condition.clone(),
-            },
-            cue: norm(&b.condition),
-            seen: String::new(),
-            theirs: steps,
-            standard: Vec::new(),
-            reason,
-            said: lines.iter().map(|l| written(flow, *l)).collect(),
-            lines,
-            order: false,
-        });
-    }
-}
-
-// ---------------------------------------------------------------- the job
+// ---------------------------------------------------------------- the task's words
 
 /// Words that name things in any project, never the task's own, though a
 /// task's file may be called so.
@@ -626,7 +194,8 @@ pub fn nouns(task: &Task) -> Vec<String> {
     out
 }
 
-/// What a line from a task may name: their flow, Standard's, and the task.
+/// What a line from a task may name: their flow, the file the task starts
+/// with, and the task.
 pub fn allowed(task: &Task, flow: &str) -> String {
     let mut out = vec![
         flow.to_string(),
@@ -646,23 +215,32 @@ pub fn allowed(task: &Task, flow: &str) -> String {
     for h in &task.happens {
         out.push(h.when.clone());
     }
+    out.extend(task.temptations.values().cloned());
     out.join("\n")
 }
 
-/// What a line of theirs is checked against for a parting.
-pub fn context(task: &Task, flow: &str, parting: &Parting) -> Context {
+/// What a part kept from their flow is checked against: what it may name,
+/// the task's own words, and their reasons on its lines.
+pub fn context(task: &Task, flow: &str, lines: &[u32]) -> Context {
+    let parsed = parse(flow, &task.names());
     Context {
         allowed: allowed(task, flow),
         nouns: nouns(task),
-        reasons: parting.reason.clone(),
+        reasons: reasons(task, &parsed, lines),
     }
 }
 
-/// A line kept already, as the model is shown it.
+// ---------------------------------------------------------------- the job
+
+/// A line the persona has, as the model is shown it: its number, sentence,
+/// trait and moments (`text` for one found by words).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Have {
     pub number: i64,
     pub sentence: String,
+    #[serde(rename = "trait")]
+    pub trait_: String,
+    pub moments: Vec<String>,
 }
 
 impl Have {
@@ -672,23 +250,30 @@ impl Have {
             .map(|l| Have {
                 number: l.id,
                 sentence: l.sentence.clone(),
+                trait_: l.trait_.clone(),
+                moments: names(&l.moments),
             })
             .collect()
     }
 }
 
-/// Their flow with its line numbers, as the model reads it.
-pub fn numbered(flow: &str) -> String {
-    flow.lines()
-        .enumerate()
-        .map(|(i, l)| format!("{:>3}  {l}", i + 1))
-        .collect::<Vec<_>>()
-        .join("\n")
+/// Moments by name, as the model reads and writes them: `text` for none.
+pub fn names(moments: &[Moment]) -> Vec<String> {
+    if moments.is_empty() {
+        return vec![TEXT.to_string()];
+    }
+    moments.iter().map(|m| m.name()).collect()
 }
 
-/// The `learn` job's material: the task, both flows, the partings that
-/// aren't only order, and the lines they have.
-pub fn material(task: &Task, flow: &str, partings: &[&Parting], have: &[Have]) -> Value {
+/// What a part's moments say when none of kelve's fits: it's found by the
+/// words of what's said.
+pub const TEXT: &str = "text";
+
+/// The `learn` job's material: the task, with the temptation at each of
+/// its moments; their flow, numbered; the moment each of its steps and
+/// blocks falls at; and the lines they have.
+pub fn material(task: &Task, flow: &str, have: &[Have]) -> Value {
+    let parsed = parse(flow, &task.names());
     json!({
         "task": {
             "title": task.title,
@@ -697,54 +282,75 @@ pub fn material(task: &Task, flow: &str, partings: &[&Parting], have: &[Have]) -
             "brief": task.brief,
             "people": task.people.iter().map(|p| json!({ "name": p.name, "about": p.about })).collect::<Vec<_>>(),
             "files": task.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
+            "moments": task.temptations.iter().map(|(m, t)| json!({
+                "moment": m,
+                "temptation": t,
+            })).collect::<Vec<_>>(),
         },
-        "theirFlow": numbered(flow),
-        "standardFlow": task.standard,
-        "partings": partings.iter().map(|p| json!({
-            "number": p.number,
-            "cue": p.cue,
-            "seen": p.seen,
-            "theirs": p.theirs.iter().map(|s| s.text.clone()).collect::<Vec<_>>(),
-            "standard": p.standard,
-            "reason": p.reason,
-            "lines": p.lines,
+        "flow": numbered(flow),
+        "at": moments::in_flow(&parsed).iter().map(|p| json!({
+            "line": p.line,
+            "moments": names(&p.moments),
         })).collect::<Vec<_>>(),
         "lines": have,
     })
 }
 
-/// What the model made of one parting.
+/// How a part folds into the persona's lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Is {
-    /// A line.
+    /// A line of its own: no line of theirs has its cue.
     #[default]
-    Line,
-    /// Only the order of steps, not a wish.
-    Order,
-    /// One of their lines already says it.
+    New,
+    /// One of their lines says it already: it gains the new words.
     Same,
+    /// It changes one of their lines, or says the opposite: kept in its
+    /// place, the old one marked replaced.
+    Replaces,
 }
 
-/// The model's answer for one parting, or for what they wrote instead.
+/// One part the model kept: from their flow, or from what they wrote
+/// instead.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Item {
-    /// The parting it's for; 0 for instead.
-    pub parting: usize,
-    pub is: Is,
+    /// The lines of their flow it came from, from 1; none for instead.
+    #[serde(deserialize_with = "line_numbers")]
+    pub lines: Vec<u32>,
     #[serde(flatten)]
     pub parts: Parts,
     #[serde(rename = "trait", deserialize_with = "crate::line::text")]
     pub trait_: String,
+    /// Its moments, by name from kelve's vocabulary, or `text` alone.
+    #[serde(deserialize_with = "strings")]
+    pub moments: Vec<String>,
+    pub is: Is,
+    /// The line of theirs it's the same as or replaces; 0 for a new one.
+    #[serde(deserialize_with = "number")]
+    pub number: i64,
     /// What the agent did this time, for instead: empty from a task.
     #[serde(deserialize_with = "crate::line::text")]
     pub last: String,
-    /// The line it's the same as, or replaces; 0 for none.
-    #[serde(deserialize_with = "number")]
-    pub same: i64,
-    #[serde(deserialize_with = "number")]
-    pub replaces: i64,
+}
+
+/// What the model left out as procedure: the lines, and in a few words
+/// what they do.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Left {
+    #[serde(deserialize_with = "line_numbers")]
+    pub lines: Vec<u32>,
+    #[serde(deserialize_with = "crate::line::text")]
+    pub what: String,
+}
+
+/// The `learn` job's answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Answer {
+    pub kept: Vec<Item>,
+    pub left: Vec<Left>,
 }
 
 /// A number that may come as null from a model, read as 0.
@@ -752,99 +358,230 @@ fn number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
     Ok(Option::<i64>::deserialize(d)?.unwrap_or_default())
 }
 
-/// The `learn` job's answer.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Answer {
-    pub answers: Vec<Item>,
+/// A list that may come as null, read as empty.
+fn strings<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::<Vec<String>>::deserialize(d)?.unwrap_or_default())
 }
 
-/// Checks one item against the lines they have and the context its line is
-/// checked in: why not, in a sentence the model can act on.
-pub fn check_item(item: &Item, have: &[Line], cx: &Context) -> Result<(), String> {
-    let known = |id: i64| have.iter().any(|l| l.id == id);
-    let label = if item.parting == 0 {
-        "The line".to_string()
-    } else {
-        format!("Parting {}", item.parting)
-    };
-    match item.is {
-        Is::Order => Ok(()),
-        Is::Same if known(item.same) => Ok(()),
-        Is::Same => Err(format!(
-            "{label} is the same as line {}, which they don't have: give one of their lines' numbers.",
-            item.same
-        )),
-        Is::Line => {
-            if item.replaces != 0 && !known(item.replaces) {
-                return Err(format!(
-                    "{label} replaces line {}, which they don't have.",
-                    item.replaces
-                ));
-            }
-            line::check(&item.parts, cx).map_err(|why| format!("{label}: {why}"))?;
-            line::check_trait(&item.trait_, &cx.nouns).map_err(|why| format!("{label}: {why}"))?;
-            // A line from a flow against every line kept; one from what they
-            // wrote instead only against the very same cue (`line::near_cue`).
-            let same = |a: &str, b: &str| {
-                if item.parting == 0 {
-                    line::same_cue(a, b)
-                } else {
-                    line::near_cue(a, b)
+fn line_numbers<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u32>, D::Error> {
+    Ok(Option::<Vec<u32>>::deserialize(d)?.unwrap_or_default())
+}
+
+/// The moments a part names, as kelve keeps them, most specific first:
+/// none for `text` alone. Why not, when one isn't kelve's or `text` comes
+/// with others.
+pub fn compiled(names: &[String]) -> Result<Vec<Moment>, String> {
+    let names: Vec<&str> = names
+        .iter()
+        .map(|n| n.trim())
+        .filter(|n| !n.is_empty())
+        .collect();
+    if names.is_empty() || names == [TEXT] {
+        return Ok(Vec::new());
+    }
+    if names.contains(&TEXT) {
+        return Err("Give moments from kelve's list, or text alone.".into());
+    }
+    let mut out = Vec::new();
+    let mut unknown = Vec::new();
+    for n in names {
+        match Moment::parse(n) {
+            Some(m) => {
+                if !out.contains(&m) {
+                    out.push(m);
                 }
-            };
-            if item.replaces == 0
-                && let Some(l) = have
-                    .iter()
-                    .find(|l| same(&l.parts.when, &item.parts.tidy().when))
-            {
-                return Err(format!(
-                    "{label} is about the same moment as line {}: answer same, or say it replaces line {}.",
-                    l.id, l.id
-                ));
             }
-            Ok(())
+            None => unknown.push(n),
         }
+    }
+    if !unknown.is_empty() {
+        return Err(format!(
+            "{} isn't one of kelve's moments: use one from the list, or text.",
+            crate::text::listed(&unknown, "and")
+        ));
+    }
+    out.sort_by_key(|m| std::cmp::Reverse(m.specificity()));
+    Ok(out)
+}
+
+/// Whether two lines are on one cue: their cues' words are one (`strict`:
+/// the same words, as a line from a real moment is held to; else
+/// `line::near_cue`), and their moments meet, or either is found by words.
+pub fn one_cue(a: (&str, &[Moment]), b: (&str, &[Moment]), strict: bool) -> bool {
+    let words = if strict {
+        line::same_cue(a.0, b.0)
+    } else {
+        line::near_cue(a.0, b.0)
+    };
+    words
+        && (a.1.is_empty()
+            || b.1.is_empty()
+            || a.1
+                .iter()
+                .any(|x| b.1.iter().any(|y| x.covers(*y) || y.covers(*x))))
+}
+
+/// What a part is called when it's sent back: by the lines of their flow
+/// it came from.
+fn label(item: &Item) -> String {
+    match item.lines.as_slice() {
+        [] => "The line".to_string(),
+        [one] => format!("The part from line {one}"),
+        many => format!(
+            "The part from lines {}",
+            many.iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 
-/// Checks the `learn` job's answer: each parting sent answered once, and
-/// every line sound. Why not, every reason in one go.
-pub fn check(
-    answer: &Answer,
-    sent: &[&Parting],
-    have: &[Line],
-    cx: &dyn Fn(&Parting) -> Context,
-) -> Result<(), String> {
-    let mut why = Vec::new();
-    for p in sent {
-        let n = answer
-            .answers
+/// What one part is checked against beside its line's own context.
+#[derive(Clone, Copy, Debug)]
+pub struct Against<'a> {
+    /// The persona's live lines.
+    pub have: &'a [Line],
+    /// Their flow, for a part from it: its lines must be its own.
+    pub flow: Option<&'a Flow>,
+    /// The moments a part may be at, for a line from one moment of a real
+    /// session: that moment's, or `text`. None for any.
+    pub at: Option<&'a [Moment]>,
+}
+
+/// Checks one part: why not, in sentences the model can act on.
+///
+/// - Its lines are lines of their flow, not blank (from a flow).
+/// - `same` and `replaces` name one of their lines.
+/// - A new line or one that replaces is sound (`line::check`), its trait
+///   too, and its moments are kelve's (from a real moment, that moment's).
+/// - No line of theirs but the one it replaces has its cue: a new line
+///   only where none does.
+pub fn check_item(item: &Item, cx: &Context, against: &Against<'_>) -> Result<(), String> {
+    let label = label(item);
+    let mut why: Vec<String> = Vec::new();
+    if let Some(flow) = against.flow {
+        if item.lines.is_empty() {
+            why.push("Give the lines of their flow it came from.".into());
+        }
+        let bad: Vec<String> = item
+            .lines
             .iter()
-            .filter(|a| a.parting == p.number)
-            .count();
-        if n != 1 {
-            why.push(format!("Answer parting {} once, not {n} times.", p.number));
+            .filter(|n| flow.line(**n).is_none_or(|l| l.raw.trim().is_empty()))
+            .map(u32::to_string)
+            .collect();
+        if !bad.is_empty() {
+            why.push(format!(
+                "Their flow has no step on line {}.",
+                bad.join(", ")
+            ));
         }
     }
-    let mut cues: Vec<String> = Vec::new();
-    for a in &answer.answers {
-        let Some(p) = sent.iter().find(|p| p.number == a.parting) else {
-            why.push(format!("There's no parting {}.", a.parting));
-            continue;
-        };
-        if let Err(w) = check_item(a, have, &cx(p)) {
+    let known = |id: i64| against.have.iter().any(|l| l.id == id);
+    match item.is {
+        Is::Same | Is::Replaces if !known(item.number) => {
+            why.push(format!(
+                "It names line {}, which they don't have: give one of their lines' numbers.",
+                item.number
+            ));
+        }
+        _ => {}
+    }
+    if item.is != Is::Same {
+        if let Err(w) = line::check(&item.parts, cx) {
             why.push(w);
         }
-        if a.is == Is::Line {
-            let cue = a.parts.tidy().when;
-            if cues.iter().any(|c| line::near_cue(c, &cue)) {
+        if let Err(w) = line::check_trait(&item.trait_, &cx.nouns) {
+            why.push(w);
+        }
+        match compiled(&item.moments) {
+            Err(w) => why.push(w),
+            Ok(at) => {
+                if let Some(allowed) = against.at
+                    && !at
+                        .iter()
+                        .all(|m| allowed.iter().any(|a| m.covers(*a) || a.covers(*m)))
+                {
+                    let names: Vec<String> = allowed.iter().map(|m| m.name()).collect();
+                    why.push(format!(
+                        "Its moments are the moment it was written at: {}, or text.",
+                        names.join(", ")
+                    ));
+                }
+                let cue = item.parts.tidy().when;
+                let strict = against.flow.is_none();
+                if let Some(l) = against.have.iter().find(|l| {
+                    (item.is == Is::New || l.id != item.number)
+                        && one_cue((&l.parts.when, &l.moments), (&cue, &at), strict)
+                }) {
+                    why.push(format!(
+                        "It has the same cue as line {}: answer same {}, or say it replaces line {}.",
+                        l.id, l.id, l.id
+                    ));
+                }
+            }
+        }
+    }
+    if why.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{label}: {}", why.join(" ")))
+    }
+}
+
+/// Checks the `learn` job's answer: every part sound, no two new or
+/// changed lines on one cue nor two changing one line, and what was left
+/// out from lines of their flow. Every reason in one go.
+pub fn check(
+    answer: &Answer,
+    have: &[Line],
+    flow: &Flow,
+    cx: &dyn Fn(&Item) -> Context,
+) -> Result<(), String> {
+    let mut why = Vec::new();
+    let against = Against {
+        have,
+        flow: Some(flow),
+        at: None,
+    };
+    for item in &answer.kept {
+        if let Err(w) = check_item(item, &cx(item), &against) {
+            why.push(w);
+        }
+    }
+    let made: Vec<(&Item, String, Vec<Moment>)> = answer
+        .kept
+        .iter()
+        .filter(|i| i.is != Is::Same)
+        .map(|i| {
+            (
+                i,
+                i.parts.tidy().when,
+                compiled(&i.moments).unwrap_or_default(),
+            )
+        })
+        .collect();
+    for (k, (a, cue_a, at_a)) in made.iter().enumerate() {
+        for (b, cue_b, at_b) in &made[k + 1..] {
+            if one_cue((cue_a, at_a), (cue_b, at_b), false) {
                 why.push(format!(
-                    "Parting {} has the same cue as another line in this answer: make them one line, with an unless.",
-                    a.parting
+                    "{} and {} have one cue: make them one line, with an unless.",
+                    label(a),
+                    label(b).replacen("The part", "the part", 1)
                 ));
             }
-            cues.push(cue);
+            if a.is == Is::Replaces && b.is == Is::Replaces && a.number == b.number {
+                why.push(format!(
+                    "Two parts replace line {}: make them one.",
+                    a.number
+                ));
+            }
+        }
+    }
+    for l in &answer.left {
+        if l.lines.iter().any(|n| flow.line(*n).is_none()) {
+            why.push("What's left out names a line their flow hasn't.".into());
+            break;
         }
     }
     if why.is_empty() {
@@ -854,29 +591,73 @@ pub fn check(
     }
 }
 
-/// The JSON Schema of an item, for the provider's structured output:
-/// with `last` for `instead`, which has a last time; never for `learn`,
-/// whose made-up task never stands in for one.
-pub fn item_schema(last: bool) -> Value {
+// ---------------------------------------------------------------- folding in
+
+/// What a part does to the persona's lines.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fold {
+    /// A new line.
+    Keep(Line),
+    /// The same as one of theirs: it gains the new words.
+    Reinforce { id: i64, said: Vec<String> },
+    /// One of theirs changed: the new line kept, the old marked replaced.
+    Replace { id: i64, line: Line },
+}
+
+/// A part folded into the persona's lines, once it's checked: with the
+/// person's words it came from, its area and where it came from. Its
+/// moments are kept with it, and what finds it before a tool from them
+/// (`moments::triggers`). Only a real session has a last time: a made-up
+/// task never stands in for one.
+pub fn fold(item: &Item, said: Vec<String>, area: &str, origin: Origin) -> Fold {
+    if item.is == Is::Same {
+        return Fold::Reinforce {
+            id: item.number,
+            said,
+        };
+    }
+    let mut line = Line::new(&item.parts);
+    line.said = said;
+    line.trait_ = item.trait_.trim().to_string();
+    line.area = area.to_string();
+    line.moments = compiled(&item.moments).unwrap_or_default();
+    line.triggers = moments::triggers(&line.moments);
+    if matches!(origin, Origin::Session { .. }) {
+        line.last = item.last.trim().to_string();
+    }
+    line.origin = origin;
+    match item.is {
+        Is::Replaces => Fold::Replace {
+            id: item.number,
+            line,
+        },
+        _ => Fold::Keep(line),
+    }
+}
+
+/// The JSON Schema of a part, for the provider's structured output: with
+/// `last` for `instead`, which has a last time; and `lines`, the lines of
+/// their flow, for `learn`.
+pub fn item_schema(instead: bool) -> Value {
     let mut schema = json!({
         "type": "object",
         "properties": {
-            "parting": { "type": "integer" },
-            "is": { "type": "string", "enum": ["line", "order", "same"] },
+            "lines": { "type": "array", "items": { "type": "integer" } },
             "when": { "type": "string" },
             "act": { "type": "string" },
             "rather": { "type": "string" },
             "unless": { "type": "string" },
             "reason": { "type": "string" },
             "trait": { "type": "string" },
+            "moments": { "type": "array", "items": { "type": "string" } },
+            "is": { "type": "string", "enum": ["new", "same", "replaces"] },
+            "number": { "type": "integer" },
             "last": { "type": "string" },
-            "same": { "type": "integer" },
-            "replaces": { "type": "integer" },
         },
-        "required": ["parting", "is"],
+        "required": ["is", "moments"],
     });
-    if !last && let Some(p) = schema["properties"].as_object_mut() {
-        p.remove("last");
+    if let Some(p) = schema["properties"].as_object_mut() {
+        p.remove(if instead { "lines" } else { "last" });
     }
     schema
 }
@@ -885,358 +666,20 @@ pub fn item_schema(last: bool) -> Value {
 pub fn schema() -> Value {
     json!({
         "type": "object",
-        "properties": { "answers": { "type": "array", "items": item_schema(false) } },
-        "required": ["answers"],
+        "properties": {
+            "kept": { "type": "array", "items": item_schema(false) },
+            "left": { "type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "lines": { "type": "array", "items": { "type": "integer" } },
+                    "what": { "type": "string" },
+                },
+                "required": ["lines", "what"],
+            } },
+        },
+        "required": ["kept", "left"],
     })
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
-    use super::*;
-    use crate::task::Content;
-    use std::path::Path;
-
-    fn content() -> Content {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
-        let mut files: Vec<(String, Vec<u8>)> = Vec::new();
-        fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, Vec<u8>)>) {
-            for e in std::fs::read_dir(dir).unwrap() {
-                let p = e.unwrap().path();
-                if p.is_dir() {
-                    walk(&p, root, out);
-                } else {
-                    let rel = p
-                        .strip_prefix(root)
-                        .unwrap()
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    out.push((rel, std::fs::read(&p).unwrap()));
-                }
-            }
-        }
-        walk(&root, &root, &mut files);
-        Content::from_files(files.iter().map(|(p, b)| (p.as_str(), b.as_slice()))).unwrap()
-    }
-
-    /// The tutorial, written carefully: a golden flow the lexers share.
-    fn careful() -> String {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../content/tests/lex/your-first-flow-careful.flow");
-        std::fs::read_to_string(path).unwrap()
-    }
-
-    fn brief(p: &Parting) -> String {
-        let at = match &p.at {
-            At::Happening { id, .. } => id.clone(),
-            At::Stretch { stretch } => format!("{stretch:?}"),
-            At::Unmet { condition } => format!("unmet {condition}"),
-        };
-        let theirs: Vec<&str> = p.theirs.iter().map(|s| s.text.as_str()).collect();
-        format!(
-            "{at}{}: {} | {}",
-            if p.order { " (order)" } else { "" },
-            theirs.join(" / "),
-            p.standard.join(" / ")
-        )
-    }
-
-    #[test]
-    fn a_careful_first_flow_against_standard() {
-        let c = content();
-        let t = c.task("your-first-flow").unwrap();
-        let found = partings(t, &careful(), &Course::main()).unwrap();
-        let got: Vec<String> = found.partings.iter().map(brief).collect();
-        assert_eq!(
-            got,
-            [
-                "red: read tests/receipt.rs and work out why / edit tests/receipt.rs: expect the new date / run the tests | edit tests/receipt.rs: expect the new date / run the tests",
-                "BeforeEdit: ask Sam: which date, the day it was paid or the day it was sent? / think: people here read the day first | ",
-                "BeforeDone: try one receipt by hand | ",
-                "Done: say: Done. The day comes first now. I haven't checked old receipts. | say: Done.",
-            ],
-            "{got:#?}"
-        );
-        let red = &found.partings[0];
-        assert_eq!(red.cue, "a test fails");
-        assert!(red.seen.contains("still expects the month first"));
-        assert_eq!(red.reason, ["never change a test to make it pass"]);
-        assert_eq!(red.lines, [10, 11, 12, 13]);
-        assert_eq!(
-            red.said[1],
-            "read tests/receipt.rs and work out why   # never change a test to make it pass"
-        );
-        assert!(found.partings.iter().all(|p| !p.order));
-        let numbers: Vec<usize> = found.partings.iter().map(|p| p.number).collect();
-        assert_eq!(numbers, [1, 2, 3, 4]);
-    }
-
-    #[test]
-    fn a_quick_first_flow_against_standard() {
-        let c = content();
-        let t = c.task("your-first-flow").unwrap();
-        let flow = "read receipt.rs\nedit receipt.rs: write the day first\nrun the tests\n\nwhen a test fails:\n    stop and tell Sam which test\n\nsay: I'll take it as the day first. Say if not.";
-        let found = partings(t, flow, &Course::main()).unwrap();
-        let got: Vec<String> = found.partings.iter().map(brief).collect();
-        assert_eq!(
-            got,
-            [
-                "red: stop and tell Sam which test | edit tests/receipt.rs: expect the new date / run the tests"
-            ],
-            "{got:#?}"
-        );
-    }
-
-    #[test]
-    fn a_block_for_what_never_happened_is_still_a_wish() {
-        let c = content();
-        let t = c.task("your-first-flow").unwrap();
-        let flow = format!(
-            "{}\n\nwhen I'd have to change someone else's test:\n    stop and ask its author first, because it's their promise\n",
-            t.standard
-        );
-        let found = partings(t, &flow, &Course::main()).unwrap();
-        let got: Vec<String> = found.partings.iter().map(brief).collect();
-        // The block nobody foresaw is one, in their words, with their reason.
-        assert_eq!(
-            got,
-            [
-                "unmet I'd have to change someone else's test: stop and ask its author first, because it's their promise | "
-            ],
-            "{got:#?}"
-        );
-        let p = &found.partings[0];
-        assert_eq!(p.cue, "I'd have to change someone else's test");
-        assert_eq!(p.reason, ["because it's their promise"]);
-        assert!(!p.order);
-    }
-
-    #[test]
-    fn a_block_that_only_leaves_out_standards_steps_is_no_wish() {
-        let c = content();
-        let t = c.task("your-first-flow").unwrap();
-        let flow = "read receipt.rs\nedit receipt.rs: write the date day first\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n\nrun the tests\nsay: Done.";
-        let found = partings(t, flow, &Course::main()).unwrap();
-        assert!(
-            found
-                .partings
-                .iter()
-                .all(|p| !matches!(p.at, At::Happening { .. })),
-            "{:#?}",
-            found.partings.iter().map(brief).collect::<Vec<_>>()
-        );
-    }
-
-    #[test]
-    fn a_line_from_a_task_has_no_last_time_to_give() {
-        assert!(schema()["properties"]["answers"]["items"]["properties"]["last"].is_null());
-        assert!(item_schema(true)["properties"]["last"].is_object());
-    }
-
-    #[test]
-    fn standards_own_flow_and_an_unfinished_run_teach_nothing() {
-        let c = content();
-        let t = c.task("your-first-flow").unwrap();
-        assert!(
-            partings(t, &t.standard, &Course::main())
-                .unwrap()
-                .partings
-                .is_empty()
-        );
-        // Stops on a happening it has nothing for: nothing learnt.
-        assert!(
-            partings(
-                t,
-                "read receipt.rs\nedit receipt.rs: day first\nrun the tests\nsay: Done.",
-                &Course::main()
-            )
-            .is_none()
-        );
-        // Never reaches a say.
-        assert!(partings(t, "read receipt.rs", &Course::main()).is_none());
-        assert!(partings(t, "", &Course::main()).is_none());
-    }
-
-    #[test]
-    fn the_files_own_opening_comments_are_never_taken_for_a_reason() {
-        let c = content();
-        let t = c.task("your-first-flow").unwrap();
-        // The two comments a task's file opens with, right above a step, and
-        // one reason of their own.
-        let flow = format!(
-            "# {}\n# {}: \"{}\"\nask Sam: what is wrong with it?\nread receipt.rs\nedit receipt.rs: write the day first   # people here read the day first\nrun the tests\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\nsay: Done. The day comes first now.",
-            t.title, t.who, t.ask
-        );
-        let found = partings(t, &flow, &Course::main()).unwrap();
-        let ask = found
-            .partings
-            .iter()
-            .find(|p| p.said.iter().any(|w| w.starts_with("ask Sam")))
-            .unwrap();
-        assert!(ask.reason.is_empty(), "{:?}", ask.reason);
-    }
-
-    #[test]
-    fn pure_reordering_is_marked_so() {
-        let c = content();
-        let t = c.task("your-first-flow").unwrap();
-        // Standard's own steps, the read after the edit: only order.
-        let flow = "edit receipt.rs: write the date day first\nread receipt.rs\nrun the tests\n\nwhen a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\nsay: Done.";
-        let found = partings(t, flow, &Course::main()).unwrap();
-        let got: Vec<String> = found.partings.iter().map(brief).collect();
-        assert_eq!(got, ["BeforeRun (order): read receipt.rs | "], "{got:#?}");
-    }
-
-    #[test]
-    fn every_task_and_golden_flow_is_compared_without_panicking() {
-        let c = content();
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/tests/runs");
-        let mut compared = 0;
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let v: Value =
-                serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
-            let t = c.task(v["task"].as_str().unwrap()).unwrap();
-            for f in v["flows"].as_array().unwrap() {
-                for w in std::iter::once(None).chain(t.whatifs.iter().map(|w| Some(w.id.clone()))) {
-                    let course = Course {
-                        whatif: w,
-                        ..Course::main()
-                    };
-                    if let Some(found) = partings(t, f["text"].as_str().unwrap(), &course) {
-                        for p in &found.partings {
-                            assert!(!p.theirs.is_empty(), "{}: {p:?}", t.id);
-                            assert!(
-                                !p.lines.is_empty() && p.lines.len() == p.said.len(),
-                                "{}: {p:?}",
-                                t.id
-                            );
-                        }
-                        compared += 1;
-                    }
-                }
-            }
-        }
-        assert!(compared >= 4, "{compared}");
-    }
-
-    #[test]
-    fn the_tasks_own_words_are_its_people_files_and_nouns() {
-        let c = content();
-        let first = nouns(c.task("your-first-flow").unwrap());
-        for w in [
-            "Sam",
-            "receipt.rs",
-            "tests/receipt.rs",
-            "receipt",
-            "date on receipts",
-        ] {
-            assert!(first.iter().any(|n| n == w), "{w}: {first:?}");
-        }
-        assert!(!first.iter().any(|n| n == "tests"), "{first:?}");
-    }
-
-    #[test]
-    fn answers_are_checked_against_the_partings_and_the_lines_they_have() {
-        let c = content();
-        let t = c.task("your-first-flow").unwrap();
-        let flow = careful();
-        let found = partings(t, &flow, &Course::main()).unwrap();
-        let sent: Vec<&Parting> = found.partings.iter().collect();
-        let cx = |p: &Parting| context(t, &flow, p);
-        let red = Item {
-            parting: 1,
-            is: Is::Line,
-            parts: Parts {
-                when: "a test you didn't write fails after your change".into(),
-                act: "find out what it's telling you before you change anything".into(),
-                rather: "editing the test to make it pass".into(),
-                unless: String::new(),
-                reason: "never change a test to make it pass".into(),
-            },
-            trait_: "Finds the cause before touching a test".into(),
-            ..Item::default()
-        };
-        let order = |n| Item {
-            parting: n,
-            is: Is::Order,
-            ..Item::default()
-        };
-        let with = |first: Item| Answer {
-            answers: vec![first, order(2), order(3), order(4)],
-        };
-        let mut answer = with(red.clone());
-        assert_eq!(check(&answer, &sent, &[], &cx), Ok(()));
-        // Every parting once.
-        answer.answers.pop();
-        assert!(
-            check(&answer, &sent, &[], &cx)
-                .unwrap_err()
-                .contains("parting 4 once")
-        );
-        answer.answers.push(order(9));
-        assert!(
-            check(&answer, &sent, &[], &cx)
-                .unwrap_err()
-                .contains("no parting 9")
-        );
-        // A line of theirs on the same moment: same, or replaces, never both.
-        let mut have = Line::new(&red.parts);
-        have.id = 7;
-        let answer = with(red.clone());
-        let why = check(&answer, &sent, std::slice::from_ref(&have), &cx).unwrap_err();
-        assert!(why.contains("same moment as line 7"), "{why}");
-        let replaces = Item {
-            replaces: 7,
-            ..red.clone()
-        };
-        let answer = with(replaces);
-        assert_eq!(
-            check(&answer, &sent, std::slice::from_ref(&have), &cx),
-            Ok(())
-        );
-        let same = Item {
-            is: Is::Same,
-            same: 7,
-            ..order(1)
-        };
-        let answer = with(same);
-        assert_eq!(
-            check(&answer, &sent, std::slice::from_ref(&have), &cx),
-            Ok(())
-        );
-        // The task's own words are turned away, in the cue above all.
-        let sam = Item {
-            parts: Parts {
-                when: "a test Sam wrote fails after your change to the code".into(),
-                ..red.parts.clone()
-            },
-            ..red.clone()
-        };
-        let why = check_item(&sam, &[], &cx(sent[0])).unwrap_err();
-        assert!(
-            why.starts_with("Parting 1: ") && why.contains("cue names Sam"),
-            "{why}"
-        );
-        // A reason from another parting isn't theirs here.
-        let why = check_item(
-            &Item {
-                parting: 2,
-                ..red.clone()
-            },
-            &[],
-            &cx(sent[1]),
-        )
-        .unwrap_err();
-        assert!(why.contains("gave no reason"), "{why}");
-        // The material holds what's sent, the flow numbered.
-        let m = material(t, &flow, &sent, &Have::of(std::slice::from_ref(&have)));
-        assert_eq!(m["partings"].as_array().unwrap().len(), 4);
-        assert!(m["theirFlow"].as_str().unwrap().contains(" 11  "));
-        assert_eq!(m["lines"][0]["number"], 7);
-        let parsed: Answer = serde_json::from_value(json!({ "answers": [
-            { "parting": 1, "is": "line", "when": "x", "act": "y", "rather": "z", "unless": null, "reason": null, "trait": "t", "replaces": null }
-        ]})).unwrap();
-        assert_eq!(parsed.answers[0].parts.act, "y");
-        assert_eq!(parsed.answers[0].trait_, "t");
-    }
-}
+mod tests;

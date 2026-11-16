@@ -6,7 +6,7 @@
 // `lesson-5`), without its block and stopped (`stopped`), and run to its end
 // (`end`).
 
-import type { AreaView, BesideRow, OfferView, PartView, RunView, TaskView } from '../api/types'
+import type { AreaView, BesideRow, OfferView, RunView, TaskView } from '../api/types'
 import recorded from './sandbox.json'
 
 type Recorded = {
@@ -16,7 +16,7 @@ type Recorded = {
   offers: Array<{ task: string; flow: string; before: string; answer: OfferView }>
   runs: Array<{ task: string; flow: string; whatif: string | null; answer: RunView }>
   beside: Array<{ task: string; flow: string; rows: BesideRow[] }>
-  parts: Array<{ task: string; flow: string; parts: PartView[] }>
+  changed: Array<{ task: string; flow: string; changed: number[] }>
 }
 
 const r = recorded as unknown as Recorded
@@ -39,8 +39,9 @@ export function exampleSandbox() {
     beside(task: string, flow: string): BesideRow[] {
       return r.beside.find((b) => b.task === task && b.flow === flow)?.rows ?? []
     },
-    parts(task: string, flow: string): PartView[] {
-      return r.parts.find((p) => p.task === task && p.flow === flow)?.parts ?? []
+    /** The lines of a flow changed from the file its task opened with. */
+    changed(task: string, flow: string): number[] {
+      return r.changed.find((p) => p.task === task && p.flow === flow)?.changed ?? []
     },
   }
 }

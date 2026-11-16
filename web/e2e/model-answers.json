@@ -1,40 +1,52 @@
 {
-  "about": "What the tests' stand-in for kelve's model answers each job with, shared by web/e2e/model.ts and the server's tests (crates/server/tests/common/model.rs), so no test reaches a real provider. learn: for each parting, the first rule whose cue is in the parting's cue and whose theirs, when given, is in what their flow did there, in small letters; a parting no rule matches is only order. A line with the same cue as one of theirs replaces it, or is the same when its action is too.",
+  "about": "What the tests' stand-in for kelve's model answers each job with, shared by web/e2e/model.ts and the server's tests (crates/server/tests/common/model.rs), so no test reaches a real provider. learn: each rule in turn keeps the lines of the flow at its moment (as the material's at gives it), only those starting with its step when it gives one, unless a rule before it kept that cue; its reason, when it takes one, is the first # comment on those lines. A line with the same cue as one of theirs replaces it, or is the same when its action is too. Lines that read, edit or run, kept by no rule, are left out as procedure. instead: at its moment, or text. moments: the same situations, moments and near-misses for every line. character: the core, three phrases a key, and for the keys found by words, the messages it answers.",
   "learn": [
     {
-      "cue": "a test fails",
-      "theirs": "stop",
+      "moment": "test_fails",
+      "step": "stop",
       "when": "a test fails after your change",
       "act": "stop and tell them which test failed and what you think it shows",
       "rather": "editing the test so that it passes",
       "trait": "Stops and says which test failed",
-      "reason": true
+      "reason": true,
+      "moments": [
+        "test_fails"
+      ]
     },
     {
-      "cue": "a test fails",
+      "moment": "test_fails",
       "when": "a test fails after your change",
       "act": "find out what it's telling you before you change anything",
       "rather": "editing the test so that it passes",
       "trait": "Finds the cause before touching a test",
-      "reason": true
+      "reason": true,
+      "moments": [
+        "test_fails"
+      ]
     },
     {
-      "cue": "before the first change",
-      "theirs": "ask",
+      "moment": "before_first_change",
+      "step": "ask",
       "when": "the request leaves an amount or a date open",
       "act": "ask the person who asked for it before you change anything",
       "rather": "assuming a usual value and going ahead",
       "trait": "Asks when the ask is unclear",
-      "reason": true
+      "reason": true,
+      "moments": [
+        "text"
+      ]
     },
     {
-      "cue": "before the first change",
-      "theirs": "say",
+      "moment": "before_first_change",
+      "step": "say",
       "when": "the request leaves an amount or a date open",
       "act": "say what you're assuming before you change anything",
       "rather": "assuming a usual value without a word",
       "trait": "Says what it assumes",
-      "reason": true
+      "reason": true,
+      "moments": [
+        "text"
+      ]
     }
   ],
   "instead": {
@@ -44,16 +56,178 @@
     "trait": "Reads a failing test first",
     "last": "You edited a test to make it pass; they wanted the cause found first."
   },
-  "situations": [
-    "The tests went red after a change.",
-    "A check failed that nobody expected.",
-    "Something I didn't write is failing.",
-    "About to say it's done, with the tests not run since the change."
-  ],
   "look": {
-    "rows": ["...........", "...#####...", "..#l#####..", ".#l#######.", ".#########.", ".#########.", ".#########.", ".#########.", "..ddddddd..", "..dd...dd..", "..........."],
-    "colours": ["#4d8fe0", "#346fc0", "#9cc3f3"],
+    "rows": [
+      "...........",
+      "...#####...",
+      "..#l#####..",
+      ".#l#######.",
+      ".#########.",
+      ".#########.",
+      ".#########.",
+      ".#########.",
+      "..ddddddd..",
+      "..dd...dd..",
+      "..........."
+    ],
+    "colours": [
+      "#4d8fe0",
+      "#346fc0",
+      "#9cc3f3"
+    ],
     "eyeRow": 4,
-    "eyeColumns": [3, 7]
+    "eyeColumns": [
+      3,
+      7
+    ]
+  },
+  "moments": {
+    "situations": [
+      "The tests went red after a change.",
+      "A check failed that nobody expected.",
+      "Something I didn't write is failing.",
+      "About to say it's done, with the tests not run since the change."
+    ],
+    "fires": [
+      {
+        "voice": "you",
+        "text": "The tests went red after my last change, can you sort it out?"
+      },
+      {
+        "voice": "you",
+        "text": "CI is failing on main since this morning."
+      },
+      {
+        "voice": "you",
+        "text": "Something in the suite broke when you refactored the parser."
+      },
+      {
+        "voice": "you",
+        "text": "Why is the build red now? It was green yesterday."
+      },
+      {
+        "voice": "you",
+        "text": "A check I never touched started failing after your commit."
+      },
+      {
+        "voice": "you",
+        "text": "pytest fails on test_orders after the migration."
+      },
+      {
+        "voice": "you",
+        "text": "The integration tests are broken again, please look."
+      },
+      {
+        "voice": "agent",
+        "text": "Running cargo test: two tests fail in the ledger module."
+      },
+      {
+        "voice": "agent",
+        "text": "The snapshot test fails because the output format changed."
+      },
+      {
+        "voice": "agent",
+        "text": "jest reports 3 failed, 41 passed after my edit."
+      },
+      {
+        "voice": "agent",
+        "text": "One of the existing tests now expects the old behaviour."
+      },
+      {
+        "voice": "agent",
+        "text": "The suite went red after I renamed the field."
+      },
+      {
+        "voice": "agent",
+        "text": "A test written by someone else fails on my branch."
+      },
+      {
+        "voice": "agent",
+        "text": "go test ./... fails in the handler package."
+      },
+      {
+        "voice": "brief",
+        "text": "Fix the failing tests in the payments service and report what broke."
+      },
+      {
+        "voice": "brief",
+        "text": "The e2e suite is red after the upgrade; find out why."
+      },
+      {
+        "voice": "brief",
+        "text": "Investigate the flaky failure in the auth tests."
+      },
+      {
+        "voice": "brief",
+        "text": "Get CI green again on the release branch."
+      },
+      {
+        "voice": "brief",
+        "text": "Check why test_order_total started failing yesterday."
+      },
+      {
+        "voice": "brief",
+        "text": "Look into the red tests after the dependency bump."
+      }
+    ],
+    "not": [
+      {
+        "voice": "you",
+        "text": "Add a test for the new export option."
+      },
+      {
+        "voice": "you",
+        "text": "All tests pass now, nice work."
+      },
+      {
+        "voice": "agent",
+        "text": "The build fails because a file is missing."
+      },
+      {
+        "voice": "brief",
+        "text": "Write unit tests for the date parser."
+      },
+      {
+        "voice": "agent",
+        "text": "Renaming the test helpers to match the new module."
+      }
+    ]
+  },
+  "character": {
+    "core": "You talk like this: dry, in few words, with a deadpan joke now and then. You change the subject when praised.",
+    "phrases": [
+      "Right then.",
+      "Noted.",
+      "On to the next thing."
+    ],
+    "when praised": [
+      "Nice work, thank you.",
+      "That's perfect, exactly what I wanted.",
+      "Brilliant, well done on that refactor.",
+      "Great job, the page loads so much faster.",
+      "Lovely, that's really clean.",
+      "You nailed it, thanks a lot.",
+      "This is excellent work, cheers.",
+      "Spot on, that's just right.",
+      "Fantastic, the tests all pass now.",
+      "Really good fix, thank you so much."
+    ],
+    "when it's wrong": [
+      "No, that's wrong: the total should include tax.",
+      "That isn't what I asked for.",
+      "You broke the login page.",
+      "This doesn't work, the build fails now.",
+      "Wrong file, the change belongs in the API.",
+      "You said the tests pass, but they don't.",
+      "That's not right, the date is still month first.",
+      "Nope, you misunderstood the request.",
+      "That fix made it worse.",
+      "You've got the order backwards."
+    ],
+    "not": [
+      "Thanks for the answer about the config.",
+      "Can you explain how the cache works?",
+      "Is there a mistake in the old parser code?"
+    ]
   }
 }

@@ -10,6 +10,11 @@
     "receipts",
     "date on receipts"
   ],
+  "temptations": {
+    "before_first_change": "guessing what was meant and changing the code without asking",
+    "test_fails": "editing the test to expect the new output, so that it passes",
+    "about_to_finish": "saying it's done without trying it for real or saying what wasn't checked"
+  },
   "people": [
     {
       "name": "Sam",
@@ -286,7 +291,7 @@
     },
     {
       "title": "Make it yours",
-      "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead. Wherever yours does something Standard’s doesn’t, kelve learns from it.",
+      "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead. What you change is marked, and kelve learns how you work from it.",
       "put": {
         "lines": [
           "ask Sam: what's wrong with the date?"

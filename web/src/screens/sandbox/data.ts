@@ -1,7 +1,7 @@
 // What the sandbox asks kelve, and what the page keeps while it's open.
 //
-// kelve keeps the person's flow for each task, as typed, and each run that
-// reached its end, which it learns from. The page keeps what it needs as
+// kelve keeps the person's flow for each task, as typed, which it learns
+// from when asked, and each run that reached its end. The page keeps what it needs as
 // they work: the happenings left to Standard's way, what the last run
 // showed, how many of a task's lessons are in its file, and which tasks are
 // done. How the frame was left (the explorer, the panes, the marks seen) is
@@ -11,7 +11,7 @@
 // (example/sandbox.ts), with no server.
 
 import { ApiError, get, post, put } from '../../api/client'
-import type { AreaView, BesideView, Learnt, LineView, OfferView, PartsIn, PartsView, PersonaView, RunView, TaskItem, TaskView } from '../../api/types'
+import type { AreaView, BesideView, ChangedView, FlowIn, Learnt, LineView, OfferView, PersonaView, RunView, TaskItem, TaskView } from '../../api/types'
 
 /** The example's recorded answers: fetched only in the example. */
 const recorded = () => import('../../example/sandbox').then((m) => m.exampleSandbox())
@@ -50,10 +50,10 @@ export async function offer(id: string, ask: { flow: string; line: number; befor
   return post<OfferView>(`/api/tasks/${encodeURIComponent(id)}/offer`, ask)
 }
 
-/** Where the flow as it stands parts from Standard's, and how many of the task's lessons it has done. */
-export async function parts(id: string, ask: PartsIn, example?: boolean): Promise<PartsView> {
-  if (example) return { parts: (await recorded()).parts(id, ask.flow), lessons: 0 }
-  return post<PartsView>(`/api/tasks/${encodeURIComponent(id)}/parts`, ask)
+/** The lines of the flow as it stands changed from the file the task opened with, and how many of the task's lessons it has done. */
+export async function changed(id: string, ask: FlowIn, example?: boolean): Promise<ChangedView> {
+  if (example) return { changed: (await recorded()).changed(id, ask.flow), lessons: 0 }
+  return post<ChangedView>(`/api/tasks/${encodeURIComponent(id)}/changed`, ask)
 }
 
 export async function run(id: string, ask: { flow: string; whatif: string | null; left: string[] }, example?: boolean): Promise<RunView> {
@@ -124,7 +124,7 @@ export async function alone(id: string, example?: boolean): Promise<string> {
   return (await post<{ flow: string }>(`/api/tasks/${encodeURIComponent(id)}/alone`)).flow
 }
 
-/** Learns from the task's latest run that reached its end, on the person's key. */
+/** Learns from the person's flow for the task, as kept, on the person's key: the parts it kept and the lines they made. */
 export async function learn(id: string, example?: boolean): Promise<Learnt | null> {
   if (example) return null
   return post<Learnt>(`/api/tasks/${encodeURIComponent(id)}/learn`)

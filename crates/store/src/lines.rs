@@ -132,10 +132,12 @@ async fn matched_on(conn: &mut Conn, id: i64, sentence: &str, situations: &[Stri
     crate::examples::situations(conn, &Owner::Line(id), &texts).await
 }
 
-/// Sets the moments a line is given at.
+/// Sets the moments a line is given at, and what finds it before a tool,
+/// written from them (`core::moments::triggers`).
 pub async fn at_moments(conn: &mut Conn, id: i64, moments: &[Moment]) -> Result<()> {
-    sqlx::query("update lines set moments = ? where id = ?")
+    sqlx::query("update lines set moments = ?, triggers = ? where id = ?")
         .bind(json(&moments))
+        .bind(json(&kelve_core::moments::triggers(moments)))
         .bind(id)
         .execute(&mut *conn)
         .await?;
@@ -190,16 +192,10 @@ pub async fn remove(conn: &mut Conn, id: i64) -> Result<bool> {
     Ok(done.rows_affected() > 0)
 }
 
-/// Gives a line when it applies: its triggers and situations, which it's
-/// matched on by meaning too.
-pub async fn applies(
-    conn: &mut Conn,
-    id: i64,
-    triggers: &Triggers,
-    situations: &[String],
-) -> Result<()> {
-    sqlx::query("update lines set triggers = ?, situations = ? where id = ?")
-        .bind(json(triggers))
+/// Keeps a line's situations: plain sentences of when it comes up, which
+/// it's matched on by meaning too, with its sentence.
+pub async fn situations(conn: &mut Conn, id: i64, situations: &[String]) -> Result<()> {
+    sqlx::query("update lines set situations = ? where id = ?")
         .bind(json(&situations))
         .bind(id)
         .execute(&mut *conn)
@@ -208,6 +204,21 @@ pub async fn applies(
         matched_on(conn, id, &l.sentence, situations).await?;
     }
     Ok(())
+}
+
+/// The active lines with no moments written to match them on, the oldest
+/// first: lines kept before kelve wrote them, which are matched on their
+/// situations and sentence until they have them.
+pub async fn without_examples(conn: &mut Conn) -> Result<Vec<i64>> {
+    Ok(sqlx::query_scalar(
+        "select l.id from lines l
+          where l.state = 'active'
+            and not exists (select 1 from examples e
+                             where e.owner = 'line/' || l.id and e.kind = 'fires')
+          order by l.id",
+    )
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 /// Keeps that what the person said instead, under line `seq` of a
@@ -434,20 +445,33 @@ mod tests {
             one(&mut conn, b).await.unwrap().unwrap().said,
             ["always cargo add", "stop and tell Sam"]
         );
-        applies(
+        situations(&mut conn, b, &["The tests fail".into()])
+            .await
+            .unwrap();
+        at_moments(&mut conn, b, &[Moment::TestFails { not_mine: true }])
+            .await
+            .unwrap();
+        let got = one(&mut conn, b).await.unwrap().unwrap();
+        assert_eq!(got.moments, [Moment::TestFails { not_mine: true }]);
+        assert_eq!(
+            got.triggers.files.first().map(String::as_str),
+            Some("tests/**")
+        );
+        assert_eq!(search(&mut conn, "the tests fail").await.unwrap(), [b]);
+        // Matched on its situations and sentence only, until it has moments
+        // written for it.
+        assert_eq!(without_examples(&mut conn).await.unwrap(), [b]);
+        crate::examples::keep(
             &mut conn,
-            b,
-            &Triggers {
-                files: vec!["tests/**".into()],
-                tool: None,
-                command: Some("test".into()),
-            },
-            &["The tests fail".into()],
+            &Owner::Line(b),
+            &[crate::examples::Example {
+                kind: kelve_core::matching::Kind::Fires,
+                voice: "you".into(),
+                text: "The tests went red.".into(),
+            }],
         )
         .await
         .unwrap();
-        let got = one(&mut conn, b).await.unwrap().unwrap();
-        assert_eq!(got.triggers.files, ["tests/**"]);
-        assert_eq!(search(&mut conn, "the tests fail").await.unwrap(), [b]);
+        assert!(without_examples(&mut conn).await.unwrap().is_empty());
     }
 }

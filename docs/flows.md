@@ -148,38 +148,37 @@ standard way, or never meets it. Run any of them on its own.
 
 ## Beside Standard's
 
-As you write, a bar in the gutter marks each line where your flow parts from Standard's: what kelve
-would learn from, once a run reaches its end. A run that ends lists them under "What kelve learns",
-each with what Standard's does there instead.
+As you write, a bar in the gutter marks each line you've changed from the file the task opened
+with.
 
-Every task has a standard agent's flow: what an agent that is the same for everyone would do.
-"Beside Standard's" shows the two side by side, lined up, with what you did alike kept quiet and
-where you differ marked. Where you differ is what kelve learns.
+Every task has a standard agent's flow: what an agent that is the same for everyone would do. A
+task that teaches the language opens on it. "Beside Standard's" shows the two side by side, lined
+up, with what you did alike kept quiet and where you differ marked. It's there to look at: kelve
+never learns from the difference.
 
 ## How kelve learns from a flow
 
-When a run reaches its end:
+When you ask it to (for now, as a run ends), kelve learns from your flow as you've written it,
+whether it runs or not:
 
-1. kelve compares your run with Standard's on the same task, at each thing that happened, and
-   finds where you parted: a block you wrote that Standard's doesn't have, a check before saying
-   done, a question it didn't ask.
-2. Your model (the one you chose in settings, on your key) writes each parting as one line, in
-   this form:
+1. Your model (the one you chose in settings, on your key) reads your flow whole, with the moment
+   each step falls at (before the first change, when a test fails, before saying done), and keeps
+   only what's yours to choose: asking, checking, refusing, waiting, what you say when you hand
+   the work back. Plain procedure (read the file, fix it, run the tests) is left out. Steps that
+   serve one purpose at one moment make one line, in this form:
 
    > When a test you didn't write fails after your change, find out what it's telling you before
    > you change anything, rather than editing the test or working round it. Their reason: never
    > change a test to make it pass.
 
-3. kelve checks every line before it keeps it: one sentence, something your agent can see, one
-   thing to do, what it would otherwise do, and your reason only if you gave one.
+2. kelve checks every line before it keeps it: one sentence, something your agent can see, one
+   thing to do, what it would otherwise do, and your reason only if you gave one, in your words.
+   "Rather than" comes from your words, or else from what the task tempts an agent to do there.
+3. Each is folded into the lines you have: the same as one of yours, and that line gains your new
+   words; a change to one, and the new one takes its place, the old kept, marked replaced; and a
+   new line only where none of yours has its cue. You never have two lines on one cue.
 
-A `when` block for something that didn't happen in your run, one the task never brought up or one
-you thought of yourself, is still learnt from: it says what you want when that comes.
-
-What's never kept: anything you left out (leaving something out isn't a wish), the same steps only
-in another order, and anything from a run that didn't reach its end. When a new line says the
-opposite of one you have, it replaces it; the old one is kept, marked replaced. More in
-[the pipeline](pipeline.md).
+The same flow again teaches what it did. More in [the pipeline](pipeline.md).
 
 Your lines are in the quarters, by area. Open one to see where it came from.
 

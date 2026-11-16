@@ -1,5 +1,5 @@
 //! The line: the one thing kelve gives the person's agent about how to
-//! work, kept from where their flow parted from Standard's, or from what
+//! work, kept from a choice of theirs in a flow (`learn`), or from what
 //! they said it should have done instead in a real session.
 //!
 //! ```text
@@ -398,7 +398,7 @@ fn count_words(text: &str) -> usize {
 }
 
 /// Whether `word` is in `text` as a word of its own, ignoring case.
-fn has_word(text: &str, word: &str) -> bool {
+pub(crate) fn has_word(text: &str, word: &str) -> bool {
     let w = word.trim();
     if w.is_empty() {
         return false;

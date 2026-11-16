@@ -31,51 +31,66 @@ function material(text: string): { job: string; material: Json } {
 }
 
 /** A line with the same cue as one they have replaces it, or is the same. */
-function against(when: string, act: string, lines: Json[] = []) {
+function against(when: string, act: string, lines: Json[] = []): { same: number } | { replaces: number } {
   const theirs = lines.find((l) => String(l.sentence).startsWith(`When ${when},`))
   if (!theirs) return { replaces: 0 }
   return String(theirs.sentence).includes(`, ${act}, `) ? { same: theirs.number } : { replaces: theirs.number }
 }
 
+/** Their flow's lines, by number, from the material's numbered flow. */
+function flowLines(m: Json): Array<[number, string]> {
+  return String(m.flow ?? '')
+    .split('\n')
+    .map((l) => /^\s*(\d+) {2}(.*)$/.exec(l))
+    .filter((x): x is RegExpExecArray => !!x)
+    .map((x) => [Number(x[1]), x[2].trim()] as [number, string])
+}
+
 function learn(m: Json) {
-  const kept: string[] = []
-  return {
-    answers: (m.partings ?? []).map((p: Json) => {
-      const cue = String(p.cue).toLowerCase()
-      const theirs = (p.theirs ?? []).join(' / ').toLowerCase()
-      const rule = answers.learn.find((r) => cue.includes(r.cue) && (!r.theirs || theirs.includes(r.theirs)))
-      if (!rule || kept.includes(rule.when)) return { parting: p.number, is: 'order' }
-      kept.push(rule.when)
-      const was = against(rule.when, rule.act, m.lines)
-      if ('same' in was) return { parting: p.number, is: 'same', same: was.same }
-      return {
-        parting: p.number,
-        is: 'line',
-        when: rule.when,
-        act: rule.act,
-        rather: rule.rather,
-        unless: '',
-        reason: rule.reason ? (p.reason?.[0] ?? '') : '',
-        trait: rule.trait,
-        replaces: was.replaces,
-      }
-    }),
+  const lines = flowLines(m)
+  const text = (n: number) => lines.find(([k]) => k === n)?.[1] ?? ''
+  const at: Array<{ line: number; moments: string[] }> = m.at ?? []
+  const kept: Json[] = []
+  const cues: string[] = []
+  const taken: number[] = []
+  for (const r of answers.learn as Json[]) {
+    const found = at.filter((a) => a.moments.includes(r.moment)).map((a) => a.line).filter((n) => !r.step || text(n).startsWith(r.step))
+    if (!found.length || cues.includes(r.when)) continue
+    cues.push(r.when)
+    taken.push(...found)
+    const reason = r.reason ? (found.map((n) => text(n).split('# ')[1]).find((x) => x !== undefined)?.trim() ?? '') : ''
+    const was = against(r.when, r.act, m.lines)
+    if ('same' in was) kept.push({ lines: found, is: 'same', number: was.same, moments: r.moments })
+    else kept.push({ lines: found, when: r.when, act: r.act, rather: r.rather, unless: '', reason, trait: r.trait, moments: r.moments, is: was.replaces ? 'replaces' : 'new', number: was.replaces })
   }
+  const left = lines.filter(([n, t]) => !taken.includes(n) && /^(read|edit|run) /.test(t)).map(([n, t]) => ({ lines: [n], what: t }))
+  return { kept, left }
 }
 
 function instead(m: Json) {
   const a = answers.instead
+  const moments = m.at?.length ? m.at : ['text']
   const was = against(a.when, a.act, m.lines)
-  if ('same' in was) return { parting: 0, is: 'same', same: was.same }
-  return { parting: 0, is: 'line', when: a.when, act: a.act, rather: a.rather, unless: '', reason: '', trait: a.trait, last: a.last, replaces: was.replaces }
+  if ('same' in was) return { is: 'same', number: was.same, moments }
+  return { when: a.when, act: a.act, rather: a.rather, unless: '', reason: '', trait: a.trait, last: a.last, moments, is: was.replaces ? 'replaces' : 'new', number: was.replaces }
 }
 
-function situations(m: Json) {
+function moments(m: Json) {
+  const a = answers.moments
+  return { lines: (m.lines ?? []).map((l: Json) => ({ line: l.number, situations: a.situations, fires: a.fires, not: a.not })) }
+}
+
+function character(m: Json) {
+  const a = answers.character as Json
+  const byWords: string[] = m.byWords ?? []
+  const you = (text: string) => ({ voice: 'you', text })
   return {
-    lines: (m.lines ?? []).map((l: Json) => {
-      const tests = /\btests?\b/i.test(String(l.sentence))
-      return { line: l.number, files: tests ? ['tests/**'] : [], tool: '', command: tests ? '\\btest\\b' : '', situations: answers.situations }
-    }),
+    core: a.core,
+    keys: (m.answers ?? []).map((k: Json) => ({
+      key: k.key,
+      phrases: a.phrases,
+      ...(byWords.includes(k.key) ? { fires: (a[k.key] as string[]).map(you), not: (a.not as string[]).map(you) } : {}),
+    })),
   }
 }
 
@@ -91,8 +106,10 @@ export function answer(job: string, m: Json): Json {
       return learn(m)
     case 'instead':
       return instead(m)
-    case 'situations':
-      return situations(m)
+    case 'moments':
+      return moments(m)
+    case 'character':
+      return character(m)
     case 'look':
       return answers.look
     case 'alone':
