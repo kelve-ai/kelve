@@ -212,9 +212,10 @@ pub async fn from(
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let rows: Vec<Row> = sqlx::query_as(
-        "select at, kind, call, tool, input, ended, text, cwd, subagent from session_events
+        "select at, kind, call, tool, input, ended, error, text, cwd, subagent from session_events
           where session = ?1 and seq >= ?2 and (?3 is null or subagent = ?3)
           order by seq",
     )
@@ -227,13 +228,14 @@ pub async fn from(
     Ok(rows
         .into_iter()
         .map(
-            |(at, kind, call, tool, input, ended, text, cwd, by)| Event {
+            |(at, kind, call, tool, input, ended, error, text, cwd, by)| Event {
                 kind: Kind::parse(&kind),
                 at: Some(at),
                 call,
                 tool,
                 input,
                 ended: ended.as_deref().and_then(Ended::parse),
+                error,
                 text,
                 cwd,
                 by,

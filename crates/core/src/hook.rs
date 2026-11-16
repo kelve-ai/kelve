@@ -45,6 +45,11 @@ pub struct Moment {
     /// (`step`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    /// The whole command it runs, or ran, as typed, with secrets stripped
+    /// and clipped (`RAN`): what its intents are read from
+    /// (`command::intents`). What it printed never goes here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ran: Option<String>,
     /// The tool it used, or is about to, as the agent names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
@@ -534,37 +539,11 @@ fn exit_code(response: &Value) -> Option<i64> {
     None
 }
 
-/// A command's words, as the shell splits them: at spaces outside quotes,
-/// the quotes taken off. `git -c user.name='Ada Lovelace' commit` is four.
-fn words(command: &str) -> Vec<String> {
-    let (mut out, mut word, mut quote, mut any) = (Vec::new(), String::new(), None, false);
-    for c in command.chars() {
-        match (quote, c) {
-            (None, '\'' | '"') => (quote, any) = (Some(c), true),
-            (Some(q), _) if c == q => quote = None,
-            (None, c) if c.is_whitespace() => {
-                if any {
-                    out.push(std::mem::take(&mut word));
-                }
-                any = false;
-            }
-            _ => {
-                word.push(c);
-                any = true;
-            }
-        }
-    }
-    if any {
-        out.push(word);
-    }
-    out
-}
-
 /// The folder a command moves to before it does anything else: `cd x &&
 /// cargo test` works in `x`.
 pub fn moved_to(command: &str) -> Option<String> {
     let first = commands(command).into_iter().next()?;
-    match words(first).as_slice() {
+    match crate::command::words(first).as_slice() {
         [cd, dir] if cd == "cd" => Some(dir.clone()),
         _ => None,
     }
@@ -609,6 +588,7 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
         cwd,
         file: None,
         command: None,
+        ran: None,
         tool: (!tool.is_empty()).then(|| tool.clone()),
         hold: false,
         text: None,
@@ -727,15 +707,25 @@ fn ran(m: &mut Moment, input: &Value) -> Option<String> {
     if let Some(dir) = moved_to(&ran) {
         m.cwd = absolute(&m.cwd, &dir);
     }
+    m.ran = Some(crate::text::clip(&crate::redact::redact(&ran), RAN));
     // Stripped of secrets: `export TOKEN=… && curl` is typed with them in.
     Some(crate::redact::redact(&command_key(&ran)))
 }
+
+/// The most of a command the hook passes on whole, in characters.
+pub const RAN: usize = 2_000;
 
 /// The command a tool's input runs, as typed: none for a patch.
 fn ran_in(input: &Value) -> Option<String> {
     first_str(input, &["command", "CommandLine", "command_line", "cmd"])
         .filter(|c| !c.contains("*** Begin Patch"))
         .map(|c| c.trim().to_string())
+}
+
+/// The whole command a tool's input runs, as typed, secrets stripped:
+/// none for a patch.
+pub fn command_line(input: &Value) -> Option<String> {
+    ran_in(input).map(|c| crate::redact::redact(&c))
 }
 
 /// The command a tool's input runs, as kelve knows it again

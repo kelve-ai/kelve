@@ -1,7 +1,10 @@
 //! kelve's engine: reading the person's agent's own transcript of a
-//! session, where the agent keeps one kelve can read (`transcript`). It
-//! runs nothing from what it reads. Every secret is stripped as it's read.
+//! session, where the agent keeps one kelve can read (`transcript`), and
+//! the scripts a project names, for reading the commands that run them
+//! (`scripts`). It runs nothing from what it reads. Every secret is
+//! stripped as it's read.
 
+pub mod scripts;
 pub mod transcript;
 
 #[cfg(test)]

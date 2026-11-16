@@ -16,6 +16,7 @@ pub mod error;
 pub mod hooks;
 pub mod jobs;
 pub mod model;
+pub mod moments;
 pub mod persona;
 pub mod pipeline;
 pub mod problems;

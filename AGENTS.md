@@ -54,7 +54,10 @@ crates/core     Everything pure: the flow language (flow/); tasks and areas as d
                 (character.rs); every coding agent, one adapter each (agents/): its hook and
                 MCP server in its settings, its events as kelve's moments, where text lands and
                 how it's wrapped, its tools as verbs, its session files; what the hook reads of an
-                event (hook.rs); a session's events read as a flow (session.rs); choosing and
+                event (hook.rs); kelve's vocabulary of moments a line is given at, the session's
+                state they're read from, and each event as its moments (moments.rs); a shell
+                command read as its intents, through one table (command.rs); a session's events
+                read as a flow (session.rs); choosing and
                 staging what's said at each moment (persona.rs); kelve's model's providers and
                 requests (model.rs), and what it's told for each job, by version, with each
                 answer's shape (instructions.rs); secret stripping, fencing material, text, times,
@@ -66,9 +69,11 @@ crates/store    The local store: SQLite, its one schema (migrations/0001_kelve.s
                 flows and runs (flows.rs), and what waits for a key (jobs.rs). A store an
                 older kelve made is moved aside as kelve.0.1.db.
 crates/engine   The agent's own file of a session, read loosely, a reader for each form an agent
-                writes (transcript/).
+                writes (transcript/); the scripts a project names in its package.json and
+                Makefile, read and never run (scripts.rs).
 crates/server   The local service: the persona as the hook and MCP server give it, reading and
-                writing the store themselves, and as the app shows it (persona.rs); connecting each
+                writing the store themselves, and as the app shows it (persona.rs); each event as
+                kelve's moments, from the session log (moments.rs); connecting each
                 agent (hooks.rs) and the agents connected, with the persona on or off in each
                 (agents.rs); kelve's own model on the person's key (model/) and its jobs
                 (jobs.rs); the content built in (content.rs); what waits for a key (pipeline/);

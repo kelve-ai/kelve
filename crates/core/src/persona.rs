@@ -930,6 +930,12 @@ static TEST_PATH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|
     )
 });
 
+/// Whether a path is a test file's, by where it is or what it's called:
+/// `tests/x.rs`, `src/a.test.ts`, `fees_test.go`, `test_fees.py`.
+pub fn is_test_file(path: &str) -> bool {
+    TEST_PATH.is_match(path)
+}
+
 /// Whether the agent changed a test file in what the session log shows. A
 /// test going red after it did is likely its own, not one someone else
 /// wrote: in runs on real tasks the agent's first test run often failed on
