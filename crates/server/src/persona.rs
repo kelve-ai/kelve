@@ -327,13 +327,17 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
     let live = lines::live(&mut conn).await?;
     let start = at_start(&mut conn).await?;
     drop(conn);
-    let content = crate::content::get();
-    let mut areas: Vec<AreaLines> = content
-        .areas
+    // By the sandbox's folders at the top, in their order.
+    let nodes = crate::sandbox::tree(app).await?;
+    let mut areas: Vec<AreaLines> = nodes
         .iter()
-        .map(|a| AreaLines {
-            area: a.id.clone(),
-            title: a.title.clone(),
+        .filter(|n| n.parent.is_none() && n.folder())
+        .map(|n| (n.place, n.id, n.name.clone()))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .map(|(_, _, name)| AreaLines {
+            area: kelve_core::task::slug(&name),
+            title: name,
             lines: Vec::new(),
         })
         .collect();
@@ -368,10 +372,12 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
 pub fn line_view(l: &Line) -> LineView {
     let mut view = LineView::of(l);
     view.place = match &l.origin {
-        Origin::Task { task, lines } => {
+        Origin::Task { task, lines, title } => {
             let title = crate::content::get()
                 .task(task)
-                .map_or_else(|| task.clone(), |t| t.title.clone());
+                .map(|t| t.title.clone())
+                .or_else(|| (!title.is_empty()).then(|| title.clone()))
+                .unwrap_or_else(|| "One of your tasks".to_string());
             match lines.first() {
                 Some(n) => format!("{title}, line {n}"),
                 None => title,

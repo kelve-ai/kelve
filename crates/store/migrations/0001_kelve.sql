@@ -251,6 +251,29 @@ create table instead (
     primary key (session, seq, line)
 ) strict;
 
+-- The sandbox as the person arranges it (`core::tree`): folders and tasks,
+-- as a tree. A task is kelve's own, by its id, or one of theirs
+-- (`own_tasks`); a folder kelve made keeps its path in content/tasks/, where
+-- kelve's new tasks go. Ids aren't used again, so nothing of a task deleted
+-- is taken for another's.
+create table sandbox (
+    id integer primary key autoincrement,
+    parent integer references sandbox (id) on delete cascade,
+    place integer not null,
+    name text not null,
+    task text unique,
+    builtin text unique
+) strict;
+create index sandbox_parent on sandbox (parent, place);
+
+-- The person's own tasks, each its file as kelve writes it (`core::task`),
+-- secrets taken out.
+create table own_tasks (
+    id text primary key,
+    file text not null,
+    at integer not null
+) strict;
+
 -- The person's flow for each task, as last typed, and the agent's own for
 -- a task it wrote alone.
 create table flows (

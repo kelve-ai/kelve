@@ -210,7 +210,7 @@ whether it runs or not:
 
 The same flow again teaches what it did. More in [the pipeline](pipeline.md).
 
-Your lines are in the quarters, by area. Open one to see where it came from.
+Your lines are in the quarters, by the sandbox's folder they came from. Open one to see where it came from.
 
 ## How it reaches your agent
 
@@ -286,4 +286,4 @@ Answer any, skip any. It shapes how your agent talks.
 
 ## Writing tasks
 
-How tasks and areas are written, as data, is in [tasks.md](tasks.md).
+What a task is, writing one of your own, and the sandbox's folders, are in [tasks.md](tasks.md).

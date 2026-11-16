@@ -65,6 +65,7 @@ fn line(when: &str, act: &str) -> Line {
     l.origin = Origin::Task {
         task: "your-first-flow".into(),
         lines: vec![4],
+        title: String::new(),
     };
     l
 }

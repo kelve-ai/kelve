@@ -12,6 +12,7 @@ pub mod me;
 pub mod model;
 pub mod persona;
 pub mod problems;
+pub mod sandbox;
 pub mod sessions;
 pub mod settings;
 pub mod stream;
@@ -60,6 +61,13 @@ pub fn router() -> Router<Shared> {
         .route("/problems", get(problems::list).post(problems::from_page))
         .route("/problems/{id}", delete(problems::forget))
         .route("/areas", get(tasks::areas))
+        .route("/sandbox", get(sandbox::list))
+        .route("/sandbox/folders", post(sandbox::new_folder))
+        .route("/sandbox/import", post(sandbox::import))
+        .route("/sandbox/{id}", delete(sandbox::delete))
+        .route("/sandbox/{id}/name", put(sandbox::rename))
+        .route("/sandbox/{id}/move", post(sandbox::move_to))
+        .route("/sandbox/{id}/export", get(sandbox::export))
         .route("/tasks/{id}", get(tasks::task))
         .route("/tasks/{id}/flow", put(tasks::keep))
         .route("/tasks/{id}/offer", post(tasks::offer))

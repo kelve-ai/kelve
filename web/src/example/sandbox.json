@@ -1,12 +1,12 @@
 {
   "areas": [
     {
-      "id": "start-here",
+      "id": "1",
       "title": "Start here",
       "themes": [
         {
-          "id": "first-steps",
-          "title": "first steps",
+          "id": "",
+          "title": "",
           "tasks": [
             {
               "id": "your-first-flow",
@@ -22,6 +22,29 @@
           ]
         }
       ]
+    },
+    {
+      "id": "3",
+      "title": "Bigger changes",
+      "themes": [
+        {
+          "id": "",
+          "title": "",
+          "tasks": [
+            {
+              "id": "a-helpers-work",
+              "title": "A helper’s work",
+              "size": "medium",
+              "file": "a-helpers-work.flow",
+              "coming": false,
+              "new": false,
+              "alone": false,
+              "skin": "workshop",
+              "brief": "Sam wants every date written day first, across about forty files. Work this big goes to a helper: another agent that does it and reports back."
+            }
+          ]
+        }
+      ]
     }
   ],
   "tasks": {
@@ -32,12 +55,12 @@
       "size": "small",
       "file": "your-first-flow.flow",
       "area": {
-        "id": "start-here",
+        "id": "1",
         "title": "Start here"
       },
       "theme": {
-        "id": "first-steps",
-        "title": "first steps"
+        "id": "",
+        "title": ""
       },
       "keys": false,
       "who": "Sam",

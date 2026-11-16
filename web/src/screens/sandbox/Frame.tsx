@@ -56,11 +56,15 @@ export function Frame({ t, areas, tab, steps, run, side, legend, example, childr
     <article className="ide" aria-label={t.title} ref={el}>
       <div className="ibar">
         {!t.keys && (
-          <button type="button" className="path" aria-expanded={open} onClick={toggle} aria-label={`${t.area.title}, ${t.theme.title}: show the files`}>
+          <button type="button" className="path" aria-expanded={open} onClick={toggle} aria-label={`${[t.area.title, t.theme.title].filter(Boolean).join(', ')}: show the files`}>
             <i className="xi" />
             <span>{t.area.title}</span>
-            <i className="sl">/</i>
-            <span>{t.theme.title}</span>
+            {t.theme.title && (
+              <>
+                <i className="sl">/</i>
+                <span>{t.theme.title}</span>
+              </>
+            )}
           </button>
         )}
         <span className="tabs">

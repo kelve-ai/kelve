@@ -33,21 +33,16 @@ pub struct Finding {
 impl Finding {
     /// A problem from kelve's own checks, in the file it names.
     pub fn of(disk: &Disk, severity: Severity, p: Problem) -> Finding {
+        let at = disk.in_file(&p.file, &p.at);
         Finding {
             severity,
             code: p.code,
-            line: disk.line(&p.file, &p.at),
+            line: disk.line(&p.file, &at),
             file: disk.shown(&p.file),
-            at: p.at,
+            at,
             says: p.says,
             fix: p.fix,
         }
-    }
-
-    /// A problem at a line of a file that isn't JSON (a flow).
-    pub fn at_line(mut self, line: u32) -> Finding {
-        self.line = Some(line);
-        self
     }
 }
 

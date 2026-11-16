@@ -425,6 +425,7 @@ fn parts_fold_into_the_persona_as_new_the_same_or_replacing() {
     let origin = Origin::Task {
         task: "your-first-flow".into(),
         lines: vec![10, 11, 12, 13],
+        title: String::new(),
     };
     let said = vec!["read tests/receipt.rs and work out why".to_string()];
     let Fold::Keep(l) = fold(&red(), said.clone(), "start-here", origin.clone()) else {

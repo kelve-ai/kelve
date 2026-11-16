@@ -25,7 +25,7 @@ kelve keeps each line whole (`core::line::Line`, `store::lines`):
 | `sentence` | the sentence written from the parts: the same words everywhere |
 | `said` | your own words it came from: the lines of your flow, as you wrote them, or what you wrote instead. Never changed; a line found to say the same again gains your new words |
 | `trait` | a few words for the quarters: "Asks when the ask is unclear" |
-| `area`, `origin` | the area, and where it came from: a task and the lines of your flow, or a moment of a real session |
+| `area`, `origin` | the sandbox's folder it came from (its outermost), and where: a task and the lines of your flow, or a moment of a real session |
 | `last` | what your agent did the last time, from real work only. A made-up task never stands in for it |
 | `moments` | the moments it's given at, from kelve's vocabulary (`core::moments`): `test_fails`, `run/push`, `about_to_finish`; none for a line found only by the words of what's said |
 | `situations` | plain sentences of when it comes up; with its sentence and the example moments written for it (`examples`), what it's matched on by meaning (`core::matching`) |

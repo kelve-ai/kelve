@@ -114,7 +114,7 @@ pub fn try_step(q: &mut Task, names: &[(String, String)], starts: &str, step: &s
 
 /// A task's words, tried, and what's wrong with them.
 pub fn task_words(t: &Task) -> (TaskWords, Vec<Problem>) {
-    let file = t.path("task.json");
+    let file = t.path();
     let mut q = quiet(t);
     let names = mark_names(t);
     let order: Vec<String> = names.iter().map(|(_, n)| n.clone()).collect();
@@ -333,7 +333,7 @@ pub fn command(disk: &Disk, json: bool, a: Args) -> ExitCode {
                         Severity::Warning,
                         Problem {
                             code: "rule-no-examples",
-                            file: t.path("task.json"),
+                            file: t.path(),
                             at: format!("/{list}/{i}"),
                             says: format!(
                                 "{} has words to match and no examples.",

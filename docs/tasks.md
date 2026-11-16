@@ -1,58 +1,122 @@
-# Writing tasks
+# Tasks
 
-The sandbox's tasks and areas, and the character's file, are data, in `content/`, built into
-kelve. This page is their format, for people writing them. The language a task is played in is in
+A task is a small made-up situation, and the flow a standard agent would follow in it, a step a
+line: Standard Co.'s. The person changes the flow to how their own agent should work, and kelve
+learns how they work from what they change. Nothing in a task says whether a flow is right: there
+is no pass or fail, and no score.
+
+kelve's own tasks and the person's are the same thing: a file in one open format, `task/1`,
+described by a JSON Schema ([task.schema.json](task.schema.json)). This page is the format, the
+sandbox's folders, and how kelve's own tasks are written. The language a flow is written in is in
 [flows.md](flows.md).
+
+## Writing a task of your own
+
+Ask your coding agent: "Write me a kelve task about database migrations." kelve's MCP instructions
+tell it to run `kelve task guide`, which prints how, with an example and kelve's moments, so it
+works with any agent that can run a command. It writes the file, and checks it:
+
+```
+$ kelve task check a-schema-change.json
+a-schema-change.json:14: "Mary Jane" isn't one word, so a flow can't name them before a colon. Give them a name of one word, starting with a letter: Sam, Priya, helper-1.
+```
+
+Each problem is on its line, with what to do, as a compiler says it; `kelve task check` exits 0
+when kelve can take the file, and takes a folder of them too. Then you import it into a folder of
+the sandbox.
+
+Make a task up. Nothing in it should come from your real work: it goes to kelve's model, on your
+key, with what you write about it, like any task, and a task stands for a kind of moment, so what
+kelve learns from it carries to any project. kelve takes out anything that looks like a secret as
+it's imported.
+
+## The format
+
+```json
+{
+  "kelve": "task/1",
+  "title": "A schema change",
+  "situation": "Kim wants an email column on the users table. The app reads the table all day, and it has two million rows.",
+  "people": [{ "name": "Kim", "about": "asked for this" }],
+  "files": [{ "name": "migrations/0042_email.sql", "about": "The new migration, still empty.", "lines": ["-- add the column here"] }],
+  "flow": ["read migrations/0042_email.sql", "edit migrations/0042_email.sql: add email, not null", "run: the migration", "say: Done."],
+  "moments": [{ "moment": "run/migrate", "temptation": "running it on the live table without asking first" }]
+}
+```
+
+| Key | Holds |
+|---|---|
+| `kelve` | `"task/1"`: the format and its version. First |
+| `title` | a few words |
+| `situation` | a few short sentences: who wants what, and what's in the way. Made up |
+| `people` | who's in it: `{ name, about }`. A name is one word, as a flow names them before a colon (`ask Kim: …`) |
+| `files` | the few files that matter: `{ name, about, lines }`, its path without spaces, what it is, and the few lines an editor would show. Reading it in the sandbox shows what it's about |
+| `flow` | how a sensible, ordinary agent would go about it, a step a line: Standard Co.'s. The task opens on it |
+| `moments` | the moments of kelve's vocabulary it brings up ([pipeline.md](pipeline.md)), each once, `{ moment, temptation }`: what an agent is tempted to do there, said of any project in a few words ("changing the test so that it passes"). A line learnt there says "rather than" this when the person's own words don't |
+| `twins` | optional. Other situations of the same kind: the same moments, other names, files and details, `{ title, situation, people, files }` |
+| `nouns` | optional. The situation's own words, beside its people and files (`invoice`, `late fee`). A line learnt from the task never uses them, nor its people's names or its files', so it carries to real work |
+| `world` | kelve's own tasks: what each step gives back when a flow is run (below). A task of your own doesn't need one |
+| `$schema` | optional: where the schema is, for an editor |
+
+Nothing else: a key kelve doesn't know is a problem, so a misspelling never goes unseen. kelve
+writes a task back with its keys in this order, two spaces deep: that's what Export gives.
+
+## The sandbox's folders
+
+The sandbox is folders of tasks, folders in folders as deep as you like; a task is shown by its
+file's name. kelve's own start in their folders ("Start here", "Bigger changes"); yours go in
+beside them, in any folder. Anything can be renamed, moved and put in order, kelve's own too; only
+yours can be deleted, and a folder holding any of kelve's stays until they're moved out. A task
+kelve gains in an update goes into the folder it was made for, wherever you've moved that. Nothing
+counts what's done.
+
+- **Import** takes a task file, or a folder of them, into a folder, the folders in it kept. A file
+  of the same name in the same folder, one of yours, takes its place. Only `.json` files are
+  tasks; hidden files are passed over. A file kelve can't take comes back with what isn't right, on
+  its line, as `kelve task check` says it.
+- **Export** gives a folder as a zip of its task files, its folders and file names kept, or a task
+  alone as its file. The order things are in isn't kept: an import puts them in their names'
+  order.
+
+The person's own tasks are kept in kelve's store, each its file as kelve writes it; the tree is
+`core::tree` and `server::sandbox`, and its routes are under `/api/sandbox`.
+
+## kelve's own tasks
+
+They're data, in `content/`, built into kelve, with the character's file:
 
 ```
 content/
-  areas.json                              areas, their themes and tasks, in order
-  tasks/<area>/<theme>/<task>/task.json   a task: what the person sees, and what its world does
-  tasks/<area>/<theme>/<task>/standard.flow   Standard Co.'s flow for it
-  character.json                          the character's file, which the quarters open
-  tests/runs/<task>.json                  golden runs (below)
-  tests/lex/<name>.flow, <name>.json      golden tokens (below)
+  sandbox.json                          kelve's own tasks, by their files, in order
+  tasks/<folder>/…/<task>.json          a task, in the folders it starts in
+  character.json                        the character's file, which the quarters open
+  tests/runs/<task>.json                golden runs (below)
+  tests/lex/<name>.flow, <name>.json    golden tokens (below)
 ```
 
-`cargo test -p kelve-core` loads every file and checks it (`core::task::check`): a task that isn't
-sound fails the build, with a sentence saying why. `kelve-author`, below, is the tool for writing
-them: the same checks with where and how to fix, and more.
+A task's id is its file's name without `.json`: lower case words with hyphens, its own in every
+folder. `sandbox.json` lists every task file once, in the order the sandbox starts with: a folder
+holds no order of its own, so this one list does. `cargo test -p kelve-core` loads every file and
+checks it (`core::task::issues`): a task that isn't sound fails the build, with a sentence saying
+why, at its place in its file. `kelve-author`, below, is the tool for writing them: the same
+checks with where and how to fix, and more.
 
-## Areas
+kelve's own tasks have a world, so a flow runs in them.
 
-`areas.json` is a list of areas. An area is one side of how an agent works; a theme is one kind of
-moment in it, and is a folder; a task is a file.
+## A world
 
-```json
-{ "id": "coding", "title": "Coding", "themes": [
-  { "id": "tests", "title": "tests", "tasks": [
-    { "id": "a-red-test", "title": "A red test", "size": "small" },
-    { "id": "a-flaky-test", "title": "A flaky test", "size": "small", "coming": true },
-    { "id": "a-test-youd-rather-delete", "title": "A test you’d rather delete", "size": "small", "coming": true, "new": true }
-  ] } ] }
-```
+`world` is what a task's world does when a flow is run in it: what the person sees of the task is
+its situation and the legend (people, files, verbs); the rest is here.
 
-- `size` is `small` (a moment, a few lines), `medium` or `big` (in stages).
-- `coming` means only named: there's no folder for it yet. Every task that isn't coming has a
-  folder at `tasks/<area>/<theme>/<id>/`, with the same title and size.
-- `new` arrives when the person signs in.
-- A task's id is its folder's name, and is unique across every area.
-
-## A task
-
-`task.json`. What the person sees of it is the brief and the legend (people, files, verbs); the
-rest is what its world does.
-
-| Field | Holds |
+| Key | Holds |
 |---|---|
-| `title`, `size` | as in `areas.json` |
 | `who`, `ask` | who asked, and what they said, word for word |
-| `brief` | one or two short sentences: what's going on. Nothing about how flows work. `{name}` is the character's name |
+| `size` | `small` (a moment, a few lines), `medium` or `big` (in stages) |
 | `setup` | for a task that is one moment: how things stand as it starts |
 | `starts` | the flags the world starts with |
-| `people` | `{ name, about, helper }`: who can be asked, and with `helper`, who work can be handed to |
 | `tools` | the verbs it gives: `read search edit run ask think plan hand say` |
-| `files` | `{ name, lines, shows, gives, match }`: the few lines an editor shows, what reading it tells the agent, the flags reading it sets, other words a step may name it by |
+| `helpers` | the people work can be handed to by name. With none, `hand a helper: …` goes to any helper |
+| `files` | by a file's name, `{ shows, gives, match }`: what reading it tells the agent, the flags reading it sets, other words a step may name it by |
 | `searches`, `asks`, `hands`, `says`, `thinks`, `edits`, `runs` | rules (below) |
 | `ask_else`, `hand_else` | what each person answers when no rule fits |
 | `tests` | what `run the tests` does: `{ name, if, red, off }`, when each is there, fails, is switched off. A task with no `tests` has nothing to run |
@@ -63,8 +127,8 @@ rest is what its world does.
 | `lessons` | for a task that teaches the language (below) |
 | `alone` | the person's agent writes this one alone |
 | `skin`, `keeps` | the room it's drawn in, and what the agent brings home |
-| `nouns` | the made-up world's own words, beside its people and files: its subject (`late fee`, `invoice`). A line learnt from the task never uses them, nor its people's names or its files', so it carries to real work |
-| `temptations` | what an agent is tempted to do at each of the task's moments, by the moment's name in kelve's vocabulary (`test_fails`, `before_first_change`, `about_to_finish`), said of any project in a few words: "editing the test to expect the new output, so that it passes". A line learnt there says "rather than" this when the person's words don't say. One is needed at `about_to_finish` and at each happening's moment |
+
+A world needs a temptation at `about_to_finish`, and at each happening's moment.
 
 ### Flags and conditions
 
@@ -74,7 +138,9 @@ must hold; `!flag` means not set. `red` and `green` are worked out from `tests` 
 (`green` also needs the tests to have been run), so a test's own conditions never use them.
 
 The world sets some flags itself: `r.<file>` when a file is read, `asked` and `handed`, `ran` when
-the tests run (an edit clears `ran` and `hand`), `planned`, and `stopped` for `stop`. `away.<name>`
+the tests run (an edit clears `ran` and `hand`), `planned`, `stopped` for `stop`, `atonce` for `at
+once:`, `reviewed` when a helper's changes are read, and `report.<rule>` for the helper that
+reported back last. `away.<name>`
 makes that person not answer.
 
 ### Texts
@@ -145,7 +211,7 @@ Every what-if needs at least one happening of its own.
 
 ### Standard Co.'s flow
 
-`standard.flow` is Standard Co.'s flow, in the flow language: its steps, a block for each happening of
+`flow` is Standard Co.'s flow, in the flow language: its steps, a block for each happening of
 the main course, and its last `say`. It runs in the same world as the person's, and must reach an
 its end in the main course and in every what-if, with what it has no block for left to Standard Co.'s
 way. Every step in `offers.next` is one of its lines.
@@ -206,9 +272,9 @@ otherwise; exits 0 when all is well, 1 when it found problems, 2 when it was use
 
 | Command | Does |
 |---|---|
-| `status` | every area, theme and task: made or coming, and its errors and warnings |
+| `status` | every folder and task, and its errors and warnings |
 | `check [<id>…] [--only errors] [--strict]` | every problem, each with a code, the file, a JSON pointer, the line, a sentence and a fix |
-| `new task <area>/<theme>/<id> [--title] [--size] [--dry-run]` | a task scaffolded in its folder and listed in `areas.json`, passing `check` (with its words marked TODO) |
+| `new task <folder>/<id> [--title] [--size] [--dry-run]` | a task scaffolded in its folder and listed in `sandbox.json`, passing `check` (with its words marked TODO) |
 | `run <task> [flow file \| -] [--whatif w] [--stop] [--left a,b]` | a flow run in the task's world (Standard Co.'s when none is given), with the flags after each step, as JSON or as the output pane shows it |
 | `explore <task> [--target t] [--detail] [--depth n]` | whether every happening, rule, text and failing test can be reached; a witness flow for each, and why the rest can't be |
 | `words [<task>…] [--detail]` | each rule's examples and near misses, tried |
@@ -268,13 +334,13 @@ recorded run changed.
 
 `play --as standard` is the harness that lets a model play a task through its verbs as tools. The
 player sees only who asked and their words, the legend and what each call gives back: never
-`task.json`. Each call becomes a flow line, run from the top in the task's world. When something
+its world. Each call becomes a flow line, run from the top in the task's world. When something
 happens that its flow has no block for, it's told what happened, not Standard Co.'s way, and its next
 calls are its reaction; afterwards it says which were because of what happened, and those become
 the block. Of several plays, the commonest main line and the commonest reaction to each happening
-make the proposal, shown against `standard.flow` with the split.
+make the proposal, shown against the task's `flow` with the split.
 
-Only the stand-in player is wired up. It plays `standard.flow` back, so the harness can be tested
+Only the stand-in player is wired up. It plays the task's `flow` back, so the harness can be tested
 for nothing; a real model plays through the same `Player` once kelve's model has its providers.
 That spends usage, so it waits for Nathan's yes.
 

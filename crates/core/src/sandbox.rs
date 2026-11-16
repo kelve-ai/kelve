@@ -13,9 +13,12 @@ mod offer;
 pub use beside::{BesideLine, BesideRow, beside};
 pub use offer::{offer, offer_instead};
 
+use std::collections::BTreeMap;
+
 use crate::character::fill;
-use crate::flow::{Node, Verb, parse, uncommented};
+use crate::flow::{Node as Step, Verb, parse, uncommented};
 use crate::task::{Character, Content, Size, Task};
+use crate::tree::{Add, Node, Shown};
 use crate::world::{self, Course, Run, WhatIfRun};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -277,7 +280,7 @@ pub fn changed_view(t: &Task, ask: &FlowIn) -> ChangedView {
 /// The lines of a flow changed from the file its task opened with
 /// (`learn::changed`), from 1.
 pub fn changed(t: &Task, flow: &str) -> Vec<u32> {
-    crate::learn::changed(&start(t, &t.title), flow)
+    crate::learn::changed(&start(t), flow)
 }
 
 /// A run of a flow, stopping where it has nothing, as the sandbox shows it:
@@ -320,61 +323,176 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// Every area, its themes and their tasks, as the explorer lists them.
-pub fn areas(content: &Content, name: &str) -> Vec<AreaView> {
-    content
-        .areas
-        .iter()
-        .map(|a| AreaView {
-            id: a.id.clone(),
-            title: a.title.clone(),
-            themes: a
-                .themes
-                .iter()
-                .map(|th| ThemeView {
-                    id: th.id.clone(),
-                    title: th.title.clone(),
-                    tasks: th
-                        .tasks
-                        .iter()
-                        .map(|l| {
-                            let t = (!l.coming).then(|| content.task(&l.id)).flatten();
-                            TaskItem {
-                                id: l.id.clone(),
-                                title: fill(&l.title, name),
-                                size: l.size,
-                                file: format!("{}.flow", l.id),
-                                coming: t.is_none(),
-                                new: l.new,
-                                alone: t.is_some_and(|t| t.alone),
-                                skin: t.and_then(|t| t.skin.clone()),
-                                brief: t.map(|t| fill(&t.brief, name)).unwrap_or_default(),
-                            }
-                        })
-                        .collect(),
-                })
-                .collect(),
+/// The sandbox's tree as the explorer lists it, by area: each folder at
+/// the top is an area, and each folder in it a theme, holding every task in
+/// it however deep; what's directly in an area is a theme with no title.
+/// Tasks at the top, in no folder, are an area of their own. Nothing in it
+/// says which are done.
+pub fn areas(tree: &[Shown], tasks: &BTreeMap<String, Task>, name: &str) -> Vec<AreaView> {
+    let item = |n: &Shown| -> Option<TaskItem> {
+        let t = tasks.get(n.task.as_deref()?)?;
+        Some(TaskItem {
+            id: t.id.clone(),
+            title: fill(&t.title, name),
+            size: t.size,
+            file: format!("{}.flow", n.name),
+            coming: false,
+            new: false,
+            alone: t.alone,
+            skin: t.skin.clone(),
+            brief: fill(&t.brief, name),
         })
-        .collect()
+    };
+    fn every<'a>(n: &'a Shown, out: &mut Vec<&'a Shown>) {
+        for k in &n.kids {
+            if k.task.is_some() {
+                out.push(k);
+            } else {
+                every(k, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let loose: Vec<TaskItem> = tree
+        .iter()
+        .filter(|n| n.task.is_some())
+        .filter_map(item)
+        .collect();
+    for folder in tree.iter().filter(|n| n.task.is_none()) {
+        let mut themes = Vec::new();
+        let here: Vec<TaskItem> = folder
+            .kids
+            .iter()
+            .filter(|n| n.task.is_some())
+            .filter_map(item)
+            .collect();
+        if !here.is_empty() {
+            themes.push(ThemeView {
+                id: String::new(),
+                title: String::new(),
+                tasks: here,
+            });
+        }
+        for sub in folder.kids.iter().filter(|n| n.task.is_none()) {
+            let mut all = Vec::new();
+            every(sub, &mut all);
+            themes.push(ThemeView {
+                id: sub.id.to_string(),
+                title: sub.name.clone(),
+                tasks: all.into_iter().filter_map(item).collect(),
+            });
+        }
+        out.push(AreaView {
+            id: folder.id.to_string(),
+            title: folder.name.clone(),
+            themes,
+        });
+    }
+    if !loose.is_empty() {
+        out.push(AreaView {
+            id: String::new(),
+            title: "Not in a folder".to_string(),
+            themes: vec![ThemeView {
+                id: String::new(),
+                title: String::new(),
+                tasks: loose,
+            }],
+        });
+    }
+    out
+}
+
+/// Where a task is in the tree, as its page shows it: its area and theme
+/// (the folders it's in, outermost first, as `areas` has them), and its
+/// file's name.
+pub fn place(tree: &[Shown], task: &str) -> Option<(Named, Named, String)> {
+    fn find<'a>(nodes: &'a [Shown], task: &str, path: &mut Vec<&'a Shown>) -> Option<&'a Shown> {
+        for n in nodes {
+            if n.task.as_deref() == Some(task) {
+                return Some(n);
+            }
+            if n.task.is_none() {
+                path.push(n);
+                if let Some(found) = find(&n.kids, task, path) {
+                    return Some(found);
+                }
+                path.pop();
+            }
+        }
+        None
+    }
+    let mut path = Vec::new();
+    let node = find(tree, task, &mut path)?;
+    let named = |n: Option<&&Shown>| Named {
+        id: n.map_or(String::new(), |n| n.id.to_string()),
+        title: n.map_or(String::new(), |n| n.name.clone()),
+    };
+    let area = match path.first() {
+        Some(_) => named(path.first()),
+        None => Named {
+            id: String::new(),
+            title: "Not in a folder".to_string(),
+        },
+    };
+    Some((area, named(path.get(1)), format!("{}.flow", node.name)))
+}
+
+/// kelve's own tasks as the tree first has them, before the person moves
+/// anything: for the example, which has no store.
+pub fn first_tree(content: &Content) -> Vec<Shown> {
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut folders: BTreeMap<String, i64> = BTreeMap::new();
+    for add in crate::tree::to_add(&[], content) {
+        let id = i64::try_from(nodes.len()).unwrap_or(i64::MAX) + 1;
+        let (parent, name, task, builtin) = match add {
+            Add::Folder { path, parent, name } => {
+                folders.insert(path.clone(), id);
+                (
+                    parent.and_then(|p| folders.get(&p).copied()),
+                    name,
+                    None,
+                    Some(path),
+                )
+            }
+            Add::Task { task, folder, name } => {
+                (folders.get(&folder).copied(), name, Some(task), None)
+            }
+        };
+        let place = crate::tree::next_place(&nodes, parent);
+        nodes.push(Node {
+            id,
+            parent,
+            place,
+            name,
+            task,
+            builtin,
+        });
+    }
+    crate::tree::shown(&nodes, &|id| content.task(id).map(|t| t.title.clone()))
 }
 
 /// A task, as its page shows it.
-pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
-    let area = content.areas.iter().find(|a| a.id == t.area);
-    let theme = area.and_then(|a| a.themes.iter().find(|x| x.id == t.theme));
-    let named = |id: &str, title: Option<&str>| Named {
-        id: id.to_string(),
-        title: title.unwrap_or(id).to_string(),
+pub fn task(t: &Task, name: &str, tree: &[Shown]) -> TaskView {
+    let named = |n: Option<&String>| Named {
+        id: n.map_or(String::new(), |n| crate::task::slug(n)),
+        title: n.cloned().unwrap_or_default(),
     };
+    let (area, theme, file) = place(tree, &t.id).unwrap_or_else(|| {
+        (
+            named(t.folder.first()),
+            named(t.folder.get(1)),
+            format!("{}.flow", t.id),
+        )
+    });
     let title = fill(&t.title, name);
     TaskView {
         id: t.id.clone(),
         name: name.to_string(),
         title: title.clone(),
         size: t.size,
-        file: format!("{}.flow", t.id),
-        area: named(&t.area, area.map(|a| a.title.as_str())),
-        theme: named(&t.theme, theme.map(|x| x.title.as_str())),
+        file,
+        area,
+        theme,
         keys: false,
         who: t.who.clone(),
         ask: t.ask.clone(),
@@ -407,7 +525,7 @@ pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
             .collect(),
         forms: forms(t),
         prompts: Vec::new(),
-        start: start(t, &title),
+        start: start(t),
         flow: None,
         dot: None,
         lessons: t
@@ -423,7 +541,10 @@ pub fn task(content: &Content, t: &Task, name: &str) -> TaskView {
         whatifs: t
             .whatifs
             .iter()
-            .map(|w| named(&w.id, Some(&w.title)))
+            .map(|w| Named {
+                id: w.id.clone(),
+                title: w.title.clone(),
+            })
             .collect(),
         standard: !t.standard.is_empty(),
         alone: t.alone,
@@ -479,25 +600,21 @@ pub fn character(c: &Character, name: &str) -> TaskView {
 /// The character's file's id, and its name: `character.txt`.
 pub const CHARACTER: &str = "character";
 
-/// The file a task opens with: its name and what was asked, as two short
-/// comments, and a line to write on; or, for a task that teaches,
-/// Standard Co.'s flow, to run and then make theirs.
-fn start(t: &Task, title: &str) -> String {
-    if !t.lessons.is_empty() {
-        let body: Vec<&str> = t
-            .standard
-            .lines()
-            .skip_while(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
-            .collect();
-        return format!("{}\n", body.join("\n").trim_end());
+/// The file a task opens with: its starting flow, Standard Co.'s, to make
+/// theirs, without the comments at its head.
+fn start(t: &Task) -> String {
+    let body: Vec<&str> = t
+        .standard
+        .lines()
+        .skip_while(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
+        .collect();
+    let body = body.join("\n");
+    let body = body.trim_end();
+    if body.is_empty() {
+        String::new()
+    } else {
+        format!("{body}\n")
     }
-    let lines = [
-        format!("# {title}"),
-        format!("# {}: \"{}\"", t.who, t.ask),
-        String::new(),
-        String::new(),
-    ];
-    lines.join("\n")
 }
 
 /// What a verb does, in a few words, for the legend.
@@ -521,11 +638,11 @@ fn example(t: &Task, verb: Verb) -> String {
     let v = verb.name();
     let flow = parse(&t.standard, &t.names());
     let theirs = flow.tree.iter().find_map(|n| match n {
-        Node::Step(s) => flow
+        Step::Step(s) => flow
             .line(s.line)
             .map(|l| uncommented(l.raw.trim()).trim().to_string())
             .filter(|raw| raw.starts_with(&format!("{v} ")) || raw.starts_with(&format!("{v}:"))),
-        Node::Block(_) => None,
+        Step::Block(_) => None,
     });
     if let Some(line) = theirs {
         return line;

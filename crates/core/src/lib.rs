@@ -31,8 +31,10 @@ pub mod session;
 pub mod task;
 pub mod text;
 pub mod time;
+pub mod tree;
 pub mod update;
 pub mod views;
 pub mod world;
+pub mod zip;
 
 pub use time::Timestamp;

@@ -36,8 +36,9 @@ export function taskTree(areas: AreaView[], current: string, example?: boolean):
       key: a.id,
       title: a.title,
       has: a.themes.some((th) => th.tasks.some((t) => t.id === current)),
+      // What's in an area itself is a theme with no title: its files, under the area.
       subs: a.themes.map((th) => ({
-        key: `${a.id}/${th.id}`,
+        key: th.title ? `${a.id}/${th.id}` : null,
         title: th.title,
         open: th.tasks.some((t) => t.id === current),
         files: th.tasks.map((t) => {
@@ -46,7 +47,7 @@ export function taskTree(areas: AreaView[], current: string, example?: boolean):
             id: t.id,
             name: stem(t.file),
             title: t.title,
-            path: `${a.title} / ${th.title}`,
+            path: th.title ? `${a.title} / ${th.title}` : a.title,
             href: can ? hrefOf(`sim/${t.id}`, example) : null,
             mark: can ? 'open' : 'none',
             size: t.size,

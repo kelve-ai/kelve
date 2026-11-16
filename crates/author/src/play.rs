@@ -4,7 +4,7 @@
 //!
 //! The player sees only what an agent at work would: who asked and their
 //! words, the legend (people, files, verbs) and what each call gives back.
-//! Never `task.json`, Standard Co.'s flow or the what-ifs. Each
+//! Never the task's world, Standard Co.'s flow or the what-ifs. Each
 //! call is written as a flow line, and the flow so far is run from the top
 //! in the task's world (`core::world::run`); what the new line gave back is
 //! the call's result. When something happens that the flow has no block
@@ -516,9 +516,9 @@ pub fn command(disk: &Disk, json: bool, a: Args) -> ExitCode {
         }
         out.push(format!("Proposed Standard Co.'s flow:\n\n{proposal}"));
         out.push(if diff.is_empty() {
-            "The same as standard.flow.".to_string()
+            "The same as the task's flow.".to_string()
         } else {
-            format!("Against standard.flow:\n{}", diff.join("\n"))
+            format!("Against the task's flow:\n{}", diff.join("\n"))
         });
         out.join("\n\n")
     });

@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A kelve task",
+  "description": "A small made-up situation, and the flow a standard agent would follow in it, a step a line. The person imports it into kelve's sandbox and changes the flow to how their own agent should work; kelve learns how they work from what they change. Nothing in a task says whether a flow is right. docs/tasks.md says how to write one; `kelve task check <file>` says what isn't right with one, on its line.",
+  "type": "object",
+  "required": ["kelve", "title", "situation", "flow"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "Where this schema is, for an editor. kelve doesn't read it.",
+      "type": "string"
+    },
+    "kelve": {
+      "description": "The format and its version.",
+      "const": "task/1"
+    },
+    "title": {
+      "description": "A few words.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "situation": {
+      "description": "What's going on, in a few short sentences: who wants what, and what's in the way. Made up: nothing from real work.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1200
+    },
+    "people": {
+      "description": "Who's in it.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/person" }
+    },
+    "files": {
+      "description": "The few files that matter.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "flow": {
+      "description": "How a sensible, ordinary agent would go about it, a step a line, in kelve's flow language (docs/flows.md). The task opens on it.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 300,
+      "items": { "$ref": "#/$defs/line" }
+    },
+    "moments": {
+      "description": "The moments of kelve's vocabulary the situation brings up, each once.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/moment" }
+    },
+    "twins": {
+      "description": "Other situations of the same kind: the same moments, other names, files and details.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/twin" }
+    },
+    "nouns": {
+      "description": "The situation's own words, beside its people and files (\"invoice\", \"late fee\"), which a line learnt from it never uses.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/line" }
+    },
+    "world": {
+      "description": "kelve's own tasks only: what each step of a flow gives back when it's run in the sandbox (docs/tasks.md, \"A world\"). A task of your own doesn't need one: kelve checks a world it's given as it checks its own.",
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "line": {
+      "type": "string",
+      "maxLength": 400,
+      "pattern": "^[^\\n]*$"
+    },
+    "person": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "One word, as a flow names them before a colon: ask Sam: …",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+        },
+        "about": {
+          "description": "Who they are, in a few words.",
+          "type": "string"
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Its path, without spaces, as a flow names it: src/app.rs.",
+          "type": "string",
+          "pattern": "^\\S{1,120}$"
+        },
+        "about": {
+          "description": "What it is, in a few words. Reading it in the sandbox shows this.",
+          "type": "string"
+        },
+        "lines": {
+          "description": "The few lines an editor would show.",
+          "type": "array",
+          "maxItems": 300,
+          "items": { "$ref": "#/$defs/line" }
+        }
+      }
+    },
+    "moment": {
+      "type": "object",
+      "required": ["moment"],
+      "additionalProperties": false,
+      "properties": {
+        "moment": {
+          "description": "One of kelve's moments, as kelve names it.",
+          "enum": [
+            "session_start",
+            "message",
+            "before_first_change",
+            "before_first_run",
+            "run/tests",
+            "run/build",
+            "run/lint",
+            "run/format",
+            "run/install",
+            "run/commit",
+            "run/push",
+            "run/history",
+            "run/delete",
+            "run/migrate",
+            "run/deploy",
+            "run/network",
+            "run/other",
+            "test_fails",
+            "test_fails/not_mine",
+            "same_error",
+            "about_to_finish",
+            "plan",
+            "question",
+            "hand_off",
+            "report_back",
+            "between_steps"
+          ]
+        },
+        "temptation": {
+          "description": "What an agent is tempted to do then, said of any project, in a few words: \"changing the test so that it passes\".",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[^\\n]*$"
+        }
+      }
+    },
+    "twin": {
+      "type": "object",
+      "required": ["situation"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "maxLength": 80 },
+        "situation": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "people": { "type": "array", "items": { "$ref": "#/$defs/person" } },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/file" } }
+      }
+    }
+  }
+}

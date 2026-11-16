@@ -13,7 +13,8 @@
 //!
 //! Work handed to a helper (`hand a helper: …`) comes back as the helper's
 //! report, the step's result; what it changed can then be read (`read its
-//! changes`). A `when you hand work off:` block runs before each `hand`, a
+//! changes`); which helper reported last is kept as a flag, `report.<rule>`.
+//! A `when you hand work off:` block runs before each `hand`, a
 //! `when a helper reports back:` block after each report, and `at once:`
 //! hands its work off together.
 //!
@@ -384,8 +385,6 @@ struct World<'t> {
     /// reports back.
     hand_offs: Vec<&'t Block>,
     reports: Vec<&'t Block>,
-    /// The rule of the last helper to report back: what it changed.
-    report: Option<&'t Rule>,
     befores: Vec<&'t Block>,
     afters: Vec<&'t Block>,
     when_done: BTreeSet<u32>,
@@ -440,7 +439,6 @@ pub fn run_parsed(task: &Task, flow: &Flow, course: &Course) -> Run {
         whens: blocks(Keyword::When),
         hand_offs: helpers(task, &blocks(Keyword::When), Moment::HandOff),
         reports: helpers(task, &blocks(Keyword::When), Moment::ReportBack),
-        report: None,
         befores: blocks(Keyword::Before),
         afters: blocks(Keyword::After),
         when_done: BTreeSet::new(),
@@ -585,6 +583,15 @@ impl<'t> World<'t> {
     fn take(&mut self, flags: &str) {
         for f in flags.split(' ').filter(|f| !f.is_empty()) {
             self.flags.remove(f);
+        }
+    }
+
+    /// Which helper reported back last, kept as a flag (`report.<rule>`),
+    /// so what it changed can be read.
+    fn reported(&mut self, rule: Option<&Rule>) {
+        self.flags.retain(|f| !f.starts_with("report."));
+        if let Some(r) = rule.filter(|r| !r.id.is_empty()) {
+            self.flags.insert(format!("report.{}", r.id));
         }
     }
 
@@ -907,7 +914,12 @@ impl<'t> World<'t> {
         };
         match l.verb.unwrap_or(Verb::Think) {
             Verb::Read if a.changes => {
-                let said = self.report.map_or(Vec::new(), |r| self.all(&r.changes));
+                // The last helper to report back, by the flag it left.
+                let report = t
+                    .hands
+                    .iter()
+                    .find(|r| !r.id.is_empty() && self.flags.contains(&format!("report.{}", r.id)));
+                let said = report.map_or(Vec::new(), |r| self.all(&r.changes));
                 if said.is_empty() {
                     self.out(idx, "There's nothing to read but its report.".to_string());
                 }
@@ -1015,7 +1027,7 @@ impl<'t> World<'t> {
                     self.give(&r.gives);
                     self.take(&r.takes);
                 }
-                self.report = a.rule;
+                self.reported(a.rule);
                 self.give("handed");
             }
             v @ (Verb::Ask | Verb::Hand) => {
@@ -1047,7 +1059,7 @@ impl<'t> World<'t> {
                     self.out(idx, format!("{}: \u{201c}{said}\u{201d}", p.name));
                 }
                 if v == Verb::Hand {
-                    self.report = a.rule;
+                    self.reported(a.rule);
                 }
                 self.give(if v == Verb::Ask { "asked" } else { "handed" });
             }

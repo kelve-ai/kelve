@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod lines;
 pub mod moments;
 pub mod persona;
+pub mod sandbox;
 pub mod session_log;
 pub mod settings;
 pub mod updates;
@@ -284,7 +285,9 @@ async fn copy_aside(pool: &Pool, path: &Path) -> Result<()> {
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 15] = [
+const EVERYTHING: [&str; 17] = [
+    "sandbox",
+    "own_tasks",
     "given",
     "examples",
     "floors",

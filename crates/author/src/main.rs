@@ -59,7 +59,7 @@ enum Command {
         #[arg(long)]
         strict: bool,
     },
-    /// Every area, theme and task: made or coming, and how its check stands.
+    /// Every folder and task, and how its check stands.
     #[command(after_help = "Examples:\n  kelve-author status\n  kelve-author status --json")]
     Status,
     /// Scaffold a task, already passing check.
@@ -189,43 +189,34 @@ fn status(disk: &Disk, json: bool) -> ExitCode {
         }
     };
     let all = check::check(disk, &[]);
-    let mut areas = Vec::new();
+    let mut folders = Vec::new();
     let mut text = Vec::new();
-    for a in &content.areas {
-        let mut themes = Vec::new();
-        text.push(format!("{} ({})", a.title, a.id));
-        for th in &a.themes {
-            let mut tasks = Vec::new();
-            text.push(format!("  {} ({})", th.title, th.id));
-            for l in &th.tasks {
-                let mine: Vec<&report::Finding> = all
-                    .iter()
-                    .filter(|f| f.file.contains(&format!("/{}/", l.id)))
-                    .collect();
-                let errors = mine
-                    .iter()
-                    .filter(|f| f.severity == report::Severity::Error)
-                    .count();
-                let warnings = mine.len() - errors;
-                let state = if l.coming { "coming" } else { "made" };
-                tasks.push(serde_json::json!({
-                    "id": l.id, "title": l.title, "size": l.size, "state": state,
-                    "errors": errors, "warnings": warnings,
-                }));
-                text.push(if l.coming {
-                    format!("    {:<40} coming", l.id)
-                } else {
-                    format!(
-                        "    {:<40} made, {errors} errors, {warnings} warnings",
-                        l.id
-                    )
-                });
-            }
-            themes.push(serde_json::json!({ "id": th.id, "title": th.title, "tasks": tasks }));
+    for folder in content.folders() {
+        let name = folder.join("/");
+        text.push(name.clone());
+        let mut tasks = Vec::new();
+        for t in content.tasks.iter().filter(|t| t.folder == folder) {
+            let mine: Vec<&report::Finding> = all
+                .iter()
+                .filter(|f| f.file.ends_with(&format!("/{}", t.listed())))
+                .collect();
+            let errors = mine
+                .iter()
+                .filter(|f| f.severity == report::Severity::Error)
+                .count();
+            let warnings = mine.len() - errors;
+            tasks.push(serde_json::json!({
+                "id": t.id, "title": t.title, "size": t.size,
+                "errors": errors, "warnings": warnings,
+            }));
+            text.push(format!(
+                "  {:<40} {errors} errors, {warnings} warnings",
+                t.id
+            ));
         }
-        areas.push(serde_json::json!({ "id": a.id, "title": a.title, "themes": themes }));
+        folders.push(serde_json::json!({ "folder": name, "tasks": tasks }));
     }
-    emit(json, &serde_json::json!({ "areas": areas }), || {
+    emit(json, &serde_json::json!({ "folders": folders }), || {
         text.join("\n")
     });
     ExitCode::SUCCESS

@@ -116,11 +116,14 @@ pub enum Origin {
     /// Kept before kelve knew, or in a test.
     #[default]
     Unknown,
-    /// A task in the sandbox, and the lines of their flow it came from.
+    /// A task in the sandbox, and the lines of their flow it came from;
+    /// for a task of the person's own, its title as it was.
     Task {
         task: String,
         #[serde(default)]
         lines: Vec<u32>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        title: String,
     },
     /// What they wrote instead at one moment of a real session: its id,
     /// and the event's place in it.
@@ -669,6 +672,7 @@ mod tests {
         task.origin = Origin::Task {
             task: "a-late-fee".into(),
             lines: vec![15, 16],
+            title: String::new(),
         };
         assert!(!render(&task, Form::Moment).contains("Their words"));
         // Their words that add nothing aren't said again.
@@ -852,6 +856,7 @@ mod tests {
         l.origin = Origin::Task {
             task: "a-late-fee".into(),
             lines: vec![16, 17],
+            title: String::new(),
         };
         let json = serde_json::to_value(&l).unwrap();
         assert_eq!(json["trait"], "Finds the cause first");

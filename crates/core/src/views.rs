@@ -73,6 +73,9 @@ pub enum ServerEvent {
     /// The log changed: kelve's hook wrote a session's events, with no
     /// server, and kelve noticed (`server::sessions::watch`).
     Log,
+    /// The sandbox's tree changed: a task imported, a folder made, moved,
+    /// renamed or deleted.
+    Sandbox,
 }
 
 /// A report of something that went wrong, kept for the person and sent

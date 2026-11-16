@@ -54,7 +54,7 @@ pub fn check(disk: &Disk, ids: &[String]) -> Vec<Finding> {
     all.into_iter()
         .filter(|f| {
             ids.iter()
-                .any(|id| f.file.contains(&format!("/{id}/")) || f.says.contains(id.as_str()))
+                .any(|id| f.file.ends_with(&format!("/{id}.json")) || f.says.contains(id.as_str()))
         })
         .collect()
 }
@@ -101,7 +101,7 @@ fn found(
 
 /// What kelve-author adds for one task.
 pub fn task(disk: &Disk, t: &Task) -> Vec<Finding> {
-    let json = t.path("task.json");
+    let json = t.path();
     let mut out = lints(
         disk,
         &json,
@@ -119,7 +119,7 @@ pub fn task(disk: &Disk, t: &Task) -> Vec<Finding> {
 /// Flags read and never set (a typo, or a branch that can't happen), and
 /// set and never read (half an idea).
 fn flag_pass(disk: &Disk, t: &Task) -> Vec<Finding> {
-    let json = t.path("task.json");
+    let json = t.path();
     let u = uses(t);
     let mut out = Vec::new();
     let set: Vec<String> = u.sets.keys().cloned().collect();
@@ -177,7 +177,7 @@ fn capital(s: &str) -> String {
 
 /// Rules with words and no examples of people's own.
 fn examples_present(disk: &Disk, t: &Task) -> Vec<Finding> {
-    let json = t.path("task.json");
+    let json = t.path();
     let mut out = Vec::new();
     for (list, rules) in rule_lists(t) {
         for (i, r) in rules.iter().enumerate() {
@@ -203,8 +203,7 @@ fn examples_present(disk: &Disk, t: &Task) -> Vec<Finding> {
 /// Standard Co.'s flow read closely: a block for each happening of the
 /// main course, every step understood, and offers in order.
 fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
-    let json = t.path("task.json");
-    let flowfile = t.path("standard.flow");
+    let json = t.path();
     let mut out = Vec::new();
     let names = t.names();
     let flow = parse(&t.standard, &names);
@@ -223,9 +222,9 @@ fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
             out.push(found(
                 disk,
                 Severity::Error,
-                &flowfile,
+                &json,
                 "standard-no-block",
-                "",
+                "/flow",
                 format!(
                     "Standard Co.'s flow has no block for {}, which happens in the main course.",
                     e.id
@@ -267,19 +266,18 @@ fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
             None
         };
         if let Some(why) = why {
-            let f = found(
+            let at = ev.line.map_or("/flow".to_string(), |n| {
+                format!("/flow/{}", n.saturating_sub(1))
+            });
+            out.push(found(
                 disk,
                 Severity::Warning,
-                &flowfile,
+                &json,
                 "standard-not-understood",
-                "",
+                at,
                 format!("Standard Co.'s step \"{text}\" {why}."),
                 "If Standard Co.'s own words aren't understood, nobody's are: widen the rule it means, or reword the step.",
-            );
-            out.push(match ev.line {
-                Some(n) => f.at_line(n),
-                None => f,
-            });
+            ));
         }
     }
     // Each offer's `if` holds where Standard Co.'s run reaches it.
@@ -309,7 +307,7 @@ fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
                     "The offer \"{}\" needs \"{}\", which doesn't hold where Standard Co.'s flow reaches it.",
                     o.step, o.cond
                 ),
-                "Make its if hold just before that line of standard.flow, or the editor offers it out of order.",
+                "Make its if hold just before that line of the task's flow, or the editor offers it out of order.",
             ));
         }
     }

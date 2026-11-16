@@ -93,9 +93,14 @@ fn your_first_flow_is_reached_everywhere() {
 }
 
 #[test]
+fn a_helpers_work_is_reached_everywhere() {
+    explored("a-helpers-work");
+}
+
+#[test]
 fn planted_faults_are_found_with_where_and_how() {
     let (dir, _) = copy();
-    let path = dir.join("tasks/start-here/first-steps/your-first-flow/task.json");
+    let path = dir.join("tasks/Start here/your-first-flow.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let text = text
         .replacen("\"red\": \"fixed !expect\"", "\"red\": \"fixd !expect\"", 1)
@@ -113,7 +118,7 @@ fn planted_faults_are_found_with_where_and_how() {
         .find(|f| f.code == "flag-never-set" && f.says.contains("fixd"))
         .unwrap();
     assert_eq!(typo.severity, Severity::Error);
-    assert!(typo.at.starts_with("/tests/"), "{}", typo.at);
+    assert!(typo.at.starts_with("/world/tests/"), "{}", typo.at);
     assert!(typo.line.is_some());
     assert!(typo.fix.contains("Did you mean fixed?"), "{}", typo.fix);
     assert!(found.iter().any(|f| f.code == "exclamation-mark"));
@@ -129,6 +134,10 @@ fn planted_faults_are_found_with_where_and_how() {
         .find(|p| p.code == "example-missed")
         .unwrap();
     assert!(missed.at.starts_with("/says/1/examples/"), "{}", missed.at);
+    assert!(
+        d.in_file(&missed.file, &missed.at)
+            .starts_with("/world/says/1/examples/")
+    );
     assert!(missed.says.contains("reaches no rule"));
     // A typo in a flag that must hold makes what turns on it unreachable,
     // and explore says why; the rest is still reached.
@@ -146,7 +155,7 @@ fn a_scaffold_passes_check_explore_and_words() {
         &d,
         true,
         new::New::Task {
-            path: "start-here/first-steps/a-second-flow".to_string(),
+            path: "Start here/a-second-flow".to_string(),
             title: None,
             size: None,
             dry_run: false,
@@ -163,30 +172,31 @@ fn a_scaffold_passes_check_explore_and_words() {
     assert!(errors.is_empty(), "{errors:?}");
     let c = d.content().unwrap();
     let t = c.task("a-second-flow").unwrap();
-    assert_eq!(c.areas[0].themes[0].tasks[1].id, "a-second-flow");
-    assert!(!c.areas[0].themes[0].tasks[1].coming);
+    // Listed after the last task in its folder.
+    assert_eq!(c.order[1], "Start here/a-second-flow.json");
+    assert_eq!(c.tasks[1].id, "a-second-flow");
     assert!(explore::explore(t, None, 9, false).ok);
     assert!(words::task_words(t).1.is_empty());
     // Again, and nothing changes.
-    let before = std::fs::read(dir.join("areas.json")).unwrap();
+    let before = std::fs::read(dir.join("sandbox.json")).unwrap();
     new::new(
         &d,
         true,
         new::New::Task {
-            path: "start-here/first-steps/a-second-flow".to_string(),
+            path: "Start here/a-second-flow".to_string(),
             title: None,
             size: None,
             dry_run: false,
         },
     );
-    assert_eq!(before, std::fs::read(dir.join("areas.json")).unwrap());
+    assert_eq!(before, std::fs::read(dir.join("sandbox.json")).unwrap());
     std::fs::remove_dir_all(dir).ok();
 }
 
 #[test]
-fn areas_are_written_as_they_were() {
+fn the_order_is_written_as_it_was() {
     let d = disk();
-    let text = d.text("areas.json").unwrap();
+    let text = d.text("sandbox.json").unwrap();
     let v: serde_json::Value = serde_json::from_str(text).unwrap();
     let mut again = serde_json::to_string_pretty(&v).unwrap();
     again.push('\n');

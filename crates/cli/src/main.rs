@@ -8,6 +8,7 @@ mod open;
 mod setup;
 mod status;
 mod style;
+mod task;
 mod update;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
@@ -97,10 +98,38 @@ enum Command {
     /// it's doing is done.
     #[command(verbatim_doc_comment)]
     Update,
+    /// Write a task of your own: how, and checking one
+    ///
+    /// For your coding agent, asked to write a kelve task: it reads the
+    /// guide, writes the file, and checks it. Then you import it in
+    /// kelve's sandbox.
+    ///
+    ///   kelve task guide
+    ///   kelve task check a-schema-change.json
+    #[command(verbatim_doc_comment)]
+    Task {
+        #[command(subcommand)]
+        what: TaskCommand,
+    },
     /// Whether kelve is running
     Status,
     /// Stop kelve
     Stop,
+}
+
+#[derive(Debug, Subcommand)]
+enum TaskCommand {
+    /// How to write a kelve task: the format, an example, kelve's moments
+    Guide,
+    /// What isn't right with a task file, each on its line, with what to do
+    ///
+    /// Give a file, or a folder of them. Exits 0 when kelve can take every
+    /// one, and 1 when it can't.
+    Check {
+        /// A task file, or a folder of them.
+        #[arg(required = true)]
+        files: Vec<std::path::PathBuf>,
+    },
 }
 
 #[tokio::main]
@@ -133,6 +162,14 @@ async fn main() -> std::process::ExitCode {
     }
     // What updating on Windows left behind, once it's no longer running.
     update::tidy();
+    // Writing a task: nothing of kelve's is needed, and what's printed is
+    // the answer.
+    if let Some(Command::Task { what }) = &cli.command {
+        return match what {
+            TaskCommand::Guide => task::guide(),
+            TaskCommand::Check { files } => task::check(files),
+        };
+    }
     let outcome = match cli.command {
         None | Some(Command::Open) => open::open(open::Opens::Home).await,
         Some(Command::Log) => open::open(open::Opens::Log).await,
@@ -144,6 +181,7 @@ async fn main() -> std::process::ExitCode {
         Some(Command::Update) => update::update().await,
         Some(Command::Status) => status::status().await,
         Some(Command::Stop) => open::stop().await,
+        Some(Command::Task { .. }) => Ok(()),
     };
     match outcome {
         Ok(()) => std::process::ExitCode::SUCCESS,

@@ -49,20 +49,71 @@ fn every_file_loads_and_every_task_is_sound() {
     let c = content();
     assert_eq!(c.problems(), Vec::<String>::new());
     let made: Vec<&str> = c.tasks.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(made, ["your-first-flow"]);
-    assert_eq!(c.areas.len(), 1);
-    assert_eq!(c.areas[0].id, "start-here");
+    assert_eq!(made, ["your-first-flow", "a-helpers-work"]);
+    assert_eq!(
+        c.folders(),
+        [
+            vec!["Start here".to_string()],
+            vec!["Bigger changes".to_string()]
+        ]
+    );
     assert_eq!(c.character.prompts.len(), 7);
-    // Every brief is one or two short sentences.
+    // Every situation is a few short sentences.
     for t in &c.tasks {
         let sentences = t.brief.matches(". ").count() + 1;
         assert!(
-            sentences <= 2 && t.brief.len() <= 120,
+            sentences <= 3 && t.brief.len() <= 300,
             "{}: {}",
             t.id,
             t.brief
         );
     }
+}
+
+#[test]
+fn every_task_file_checks_clean_and_is_written_as_kelve_writes_it() {
+    let root = root().join("tasks");
+    let c = content();
+    for t in &c.tasks {
+        let text = std::fs::read_to_string(root.join(t.listed())).unwrap();
+        let checked = kelve_core::task::check_file(&text);
+        assert!(checked.ok(), "{}: {:?}", t.listed(), checked.problems);
+        // What kelve exports of it is the file as it is.
+        assert_eq!(c.files[&t.id].text(), text, "{}", t.listed());
+    }
+}
+
+#[test]
+fn the_published_schema_is_kelves_format() {
+    let schema: Value =
+        serde_json::from_slice(&std::fs::read(root().join("../docs/task.schema.json")).unwrap())
+            .unwrap();
+    let keys: Vec<&str> = schema["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut want = kelve_core::task::file_keys().to_vec();
+    want.sort_unstable();
+    let mut got = keys.clone();
+    got.sort_unstable();
+    assert_eq!(got, want);
+    let moments: Vec<String> = schema["$defs"]["moment"]["properties"]["moment"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m.as_str().unwrap().to_string())
+        .collect();
+    let all: Vec<String> = kelve_core::moments::Moment::all()
+        .into_iter()
+        .map(|m| m.name())
+        .collect();
+    assert_eq!(moments, all);
+    assert_eq!(
+        schema["properties"]["kelve"]["const"],
+        kelve_core::task::VERSION
+    );
 }
 
 fn task<'a>(c: &'a Content, id: &str) -> &'a Task {

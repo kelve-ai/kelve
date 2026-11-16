@@ -1,6 +1,6 @@
 //! Patterns as tasks write them, and text made plain before it's matched.
 //!
-//! A task's patterns (`match` in `task.json`) are written as a JavaScript
+//! A task's patterns (`match` in its world) are written as a JavaScript
 //! regular expression would be, case ignored: that is how the prototype
 //! read them, and how the web app's own small lexer reads its few. `\w`,
 //! `\d` and `\b` mean ASCII letters, digits and word edges, as there.

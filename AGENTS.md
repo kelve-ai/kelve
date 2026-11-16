@@ -45,9 +45,11 @@ Never push, open pull requests, or touch anything outside this repo unless the p
 ## The code
 
 ```
-crates/core     Everything pure: the flow language (flow/); tasks and areas as data, with the
-                character's file, and a task's world, where a flow runs (task.rs, world.rs); the
-                sandbox as the app shows it: a task's page, the character's file, what the editor
+crates/core     Everything pure: the flow language (flow/); tasks as files in kelve's one open
+                format, checked with their lines, the guide to writing one, and the character's
+                file (task.rs, task/), and a task's world, where a flow runs (world.rs); the
+                sandbox's tree of folders and tasks, importing and exporting them (tree.rs), and a
+                zip of task files (zip.rs); the sandbox as the app shows it: a task's page, the character's file, what the editor
                 offers at the caret, a flow beside Standard Co.'s (sandbox.rs, sandbox/); making lines
                 from a flow and folding them into the persona's (learn.rs); the line, its check
                 and its three forms (line.rs); the moments each line is matched on by meaning,
@@ -71,7 +73,8 @@ crates/store    The local store: SQLite, its one schema (migrations/0001_kelve.s
                 (persona.rs), its lines and what was said instead (lines.rs), the session log
                 (session_log.rs), what the hook keeps from one moment to the next (moments.rs),
                 the examples and floors matching by meaning reads (examples.rs),
-                flows and runs (flows.rs), and what waits for a key (jobs.rs). A store an
+                the sandbox's tree and the person's own tasks (sandbox.rs), flows and what
+                they taught (flows.rs), and what waits for a key (jobs.rs). A store an
                 older kelve made is moved aside as kelve.0.1.db.
 crates/engine   The agent's own file of a session, read loosely, a reader for each form an agent
                 writes (transcript/); the scripts a project names in its package.json and
@@ -82,18 +85,22 @@ crates/server   The local service: the persona as the hook and MCP server give i
                 the bank of ordinary moments (matching.rs); connecting each
                 agent (hooks.rs) and the agents connected, with the persona on or off in each
                 (agents.rs); kelve's own model on the person's key (model/) and its jobs
-                (jobs.rs); the content built in (content.rs); what waits for a key (pipeline/);
+                (jobs.rs); the content built in (content.rs); the sandbox's tree, kept up to
+                date with kelve's own tasks, and every task in it (sandbox.rs); what waits for a
+                key (pipeline/);
                 the log's sessions read as flows, and noticing what the hook wrote while a tab is
                 open (sessions.rs); reports of problems, newer releases, signing a browser in,
                 the API (api/), and the web app, on one port.
 crates/cli      The `kelve` command: kelve (and kelve open) and kelve log, serve, status, stop,
                 update; setup and setup --undo, to put kelve in and take it out; and for the
-                person's agent, mcp (kelve over MCP: its instructions and ask_kelve) and moment
-                (what the hook runs). Neither needs kelve's service running.
+                person's agent, mcp (kelve over MCP: its instructions and ask_kelve), moment
+                (what the hook runs), and task guide and task check (writing a task of the
+                person's own). None needs kelve's service running.
 crates/author   kelve-author, for writing tasks with agents. Never shipped.
-content/        The sandbox's areas and tasks, the character's file and the bank of ordinary
-                moments, as data (docs/tasks.md), and the golden files the Rust and TypeScript
-                lexers both read.
+content/        kelve's own tasks, as task files in the folders the sandbox starts with, in
+                sandbox.json's order; the character's file and the bank of ordinary moments, as
+                data (docs/tasks.md); and the golden files the Rust and TypeScript lexers both
+                read.
 web/            The ship and its four rooms: the sandbox and its editor (src/editor/,
                 src/screens/sandbox/), the quarters, where the character's file opens, the log
                 and Outside (src/screens/), and settings; the art, on canvas (src/art/).

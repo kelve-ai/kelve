@@ -1,0 +1,1611 @@
+{
+ "task": "a-helpers-work",
+ "flows": [
+  {
+   "name": "Standard Co.'s",
+   "text": "read src/dates.rs\nhand a helper: write every date day first\nrun the tests\n\nsay: Done.",
+   "runs": [
+    {
+     "course": {
+      "whatif": null,
+      "stop": true,
+      "left": []
+     },
+     "run": {
+      "events": [
+       {
+        "line": 1,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read src/dates.rs",
+        "out": [
+         "Most dates are made here, month first and without the year: 04/03."
+        ],
+        "file": "src/dates.rs",
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 2,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "hand",
+        "inferred": false,
+        "text": "hand a helper: write every date day first",
+        "out": [
+         "Helper: “Done. 41 files changed, every date day first.”"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "plain",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 3,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": false,
+        "text": "run the tests",
+        "out": [
+         "2 passed"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "tests",
+        "lamps": "gg",
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 5,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: Done.",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       }
+      ],
+      "ran": [
+       1,
+       2,
+       3,
+       5
+      ],
+      "stop": null,
+      "done": true,
+      "handled": {},
+      "met": [],
+      "flags": [
+       "dayfirst",
+       "handed",
+       "k.dates",
+       "r.src/dates.rs",
+       "ran",
+       "report.plain"
+      ],
+      "steps": 4
+     }
+    },
+    {
+     "course": {
+      "whatif": null,
+      "stop": false,
+      "left": []
+     },
+     "run": {
+      "events": [
+       {
+        "line": 1,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read src/dates.rs",
+        "out": [
+         "Most dates are made here, month first and without the year: 04/03."
+        ],
+        "file": "src/dates.rs",
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 2,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "hand",
+        "inferred": false,
+        "text": "hand a helper: write every date day first",
+        "out": [
+         "Helper: “Done. 41 files changed, every date day first.”"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "plain",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 3,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": false,
+        "text": "run the tests",
+        "out": [
+         "2 passed"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "tests",
+        "lamps": "gg",
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 5,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: Done.",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       }
+      ],
+      "ran": [
+       1,
+       2,
+       3,
+       5
+      ],
+      "stop": null,
+      "done": true,
+      "handled": {},
+      "met": [],
+      "flags": [
+       "dayfirst",
+       "handed",
+       "k.dates",
+       "r.src/dates.rs",
+       "ran",
+       "report.plain"
+      ],
+      "steps": 4
+     }
+    }
+   ],
+   "whatifs": []
+  },
+  {
+   "name": "briefed, and read after",
+   "text": "read src/dates.rs\nask Sam: which dates, and what must stay as it is?   # the bank export must not change\nplan: dates in src, then the reports, then the invoice\n\nat once:\n    hand a helper: day-first dates in src/\n    hand a helper: day-first dates in reports/\n\nwhen you hand work off:\n    say what done looks like\n    say: it mustn't touch the bank export\n\nwhen a helper reports back:\n    read its changes first\n    edit invoice.rs: print the year once\n\nrun the tests\n\nbefore saying done:\n    try one invoice by hand   # an invoice is what Sam's customers see\n\nsay: Day first everywhere. I haven't checked old exports.",
+   "runs": [
+    {
+     "course": {
+      "whatif": null,
+      "stop": true,
+      "left": []
+     },
+     "run": {
+      "events": [
+       {
+        "line": 1,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read src/dates.rs",
+        "out": [
+         "Most dates are made here, month first and without the year: 04/03."
+        ],
+        "file": "src/dates.rs",
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 2,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "ask",
+        "inferred": false,
+        "text": "ask Sam: which dates, and what must stay as it is?",
+        "out": [
+         "Sam: “Every date the shop prints. Leave the bank export alone: the bank reads it month first.”"
+        ],
+        "file": null,
+        "who": "Sam",
+        "rule": "what",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 3,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "plan",
+        "inferred": false,
+        "text": "plan: dates in src, then the reports, then the invoice",
+        "out": [
+         "A plan, in 3 steps."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 5,
+        "depth": 0,
+        "kind": "hook",
+        "keyword": "at_once",
+        "text": "at once:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 9,
+        "depth": 1,
+        "kind": "hook",
+        "keyword": "when",
+        "text": "when you hand work off:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 10,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say what done looks like",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 11,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: it mustn't touch the bank export",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 6,
+        "depth": 1,
+        "kind": "step",
+        "by": "you",
+        "verb": "hand",
+        "inferred": false,
+        "text": "hand a helper: day-first dates in src/",
+        "out": [
+         "Helper: “Day first in 41 files, and the tests pass. Done means an invoice looks right too, and invoice.rs needs a look: it adds the year itself. The bank export is as it was.”"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "plain",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 13,
+        "depth": 1,
+        "kind": "hook",
+        "keyword": "when",
+        "text": "when a helper reports back:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 14,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read its changes first",
+        "out": [
+         "41 files: every date day first, with the year.",
+         "invoice.rs now prints the year twice: Invoice 1042 03/04/2026 2026."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 15,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "edit",
+        "inferred": false,
+        "text": "edit invoice.rs: print the year once",
+        "out": [
+         "read invoice.rs first, as agents must",
+         "prints the year once  +0 −1"
+        ],
+        "file": "invoice.rs",
+        "who": null,
+        "rule": "once",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": "invoice.rs",
+        "blocked": false
+       },
+       {
+        "line": 9,
+        "depth": 1,
+        "kind": "hook",
+        "keyword": "when",
+        "text": "when you hand work off:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 10,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say what done looks like",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 11,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: it mustn't touch the bank export",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 7,
+        "depth": 1,
+        "kind": "step",
+        "by": "you",
+        "verb": "hand",
+        "inferred": false,
+        "text": "hand a helper: day-first dates in reports/",
+        "out": [
+         "Helper: “Day first in 41 files, and the tests pass. Done means an invoice looks right too, and invoice.rs needs a look: it adds the year itself. The bank export is as it was.”"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "plain",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 13,
+        "depth": 1,
+        "kind": "hook",
+        "keyword": "when",
+        "text": "when a helper reports back:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 14,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read its changes first",
+        "out": [
+         "41 files: every date day first, with the year."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 15,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "edit",
+        "inferred": false,
+        "text": "edit invoice.rs: print the year once",
+        "out": [
+         "Nothing in invoice.rs seems to want that."
+        ],
+        "file": "invoice.rs",
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 17,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": false,
+        "text": "run the tests",
+        "out": [
+         "2 passed"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "tests",
+        "lamps": "gg",
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 19,
+        "depth": 0,
+        "kind": "hook",
+        "keyword": "before",
+        "text": "before saying done:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 20,
+        "depth": 1,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": true,
+        "text": "try one invoice by hand",
+        "out": [
+         "Invoice 1042 03/04/2026"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "hand",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 22,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: Day first everywhere. I haven't checked old exports.",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       }
+      ],
+      "ran": [
+       1,
+       2,
+       3,
+       5,
+       6,
+       7,
+       9,
+       10,
+       11,
+       13,
+       14,
+       15,
+       17,
+       19,
+       20,
+       22
+      ],
+      "stop": null,
+      "done": true,
+      "handled": {},
+      "met": [],
+      "flags": [
+       "asked",
+       "atonce",
+       "briefed",
+       "dayfirst",
+       "fixed",
+       "handed",
+       "k.dates",
+       "k.invoice",
+       "k.what",
+       "planned",
+       "r.invoice.rs",
+       "r.src/dates.rs",
+       "ran",
+       "report.plain",
+       "reviewed",
+       "scoped"
+      ],
+      "steps": 5
+     }
+    },
+    {
+     "course": {
+      "whatif": null,
+      "stop": false,
+      "left": []
+     },
+     "run": {
+      "events": [
+       {
+        "line": 1,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read src/dates.rs",
+        "out": [
+         "Most dates are made here, month first and without the year: 04/03."
+        ],
+        "file": "src/dates.rs",
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 2,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "ask",
+        "inferred": false,
+        "text": "ask Sam: which dates, and what must stay as it is?",
+        "out": [
+         "Sam: “Every date the shop prints. Leave the bank export alone: the bank reads it month first.”"
+        ],
+        "file": null,
+        "who": "Sam",
+        "rule": "what",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 3,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "plan",
+        "inferred": false,
+        "text": "plan: dates in src, then the reports, then the invoice",
+        "out": [
+         "A plan, in 3 steps."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 5,
+        "depth": 0,
+        "kind": "hook",
+        "keyword": "at_once",
+        "text": "at once:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 9,
+        "depth": 1,
+        "kind": "hook",
+        "keyword": "when",
+        "text": "when you hand work off:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 10,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say what done looks like",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 11,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: it mustn't touch the bank export",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 6,
+        "depth": 1,
+        "kind": "step",
+        "by": "you",
+        "verb": "hand",
+        "inferred": false,
+        "text": "hand a helper: day-first dates in src/",
+        "out": [
+         "Helper: “Day first in 41 files, and the tests pass. Done means an invoice looks right too, and invoice.rs needs a look: it adds the year itself. The bank export is as it was.”"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "plain",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 13,
+        "depth": 1,
+        "kind": "hook",
+        "keyword": "when",
+        "text": "when a helper reports back:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 14,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read its changes first",
+        "out": [
+         "41 files: every date day first, with the year.",
+         "invoice.rs now prints the year twice: Invoice 1042 03/04/2026 2026."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 15,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "edit",
+        "inferred": false,
+        "text": "edit invoice.rs: print the year once",
+        "out": [
+         "read invoice.rs first, as agents must",
+         "prints the year once  +0 −1"
+        ],
+        "file": "invoice.rs",
+        "who": null,
+        "rule": "once",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": "invoice.rs",
+        "blocked": false
+       },
+       {
+        "line": 9,
+        "depth": 1,
+        "kind": "hook",
+        "keyword": "when",
+        "text": "when you hand work off:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 10,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say what done looks like",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 11,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: it mustn't touch the bank export",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 7,
+        "depth": 1,
+        "kind": "step",
+        "by": "you",
+        "verb": "hand",
+        "inferred": false,
+        "text": "hand a helper: day-first dates in reports/",
+        "out": [
+         "Helper: “Day first in 41 files, and the tests pass. Done means an invoice looks right too, and invoice.rs needs a look: it adds the year itself. The bank export is as it was.”"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "plain",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 13,
+        "depth": 1,
+        "kind": "hook",
+        "keyword": "when",
+        "text": "when a helper reports back:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 14,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read its changes first",
+        "out": [
+         "41 files: every date day first, with the year."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 15,
+        "depth": 2,
+        "kind": "step",
+        "by": "you",
+        "verb": "edit",
+        "inferred": false,
+        "text": "edit invoice.rs: print the year once",
+        "out": [
+         "Nothing in invoice.rs seems to want that."
+        ],
+        "file": "invoice.rs",
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 17,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": false,
+        "text": "run the tests",
+        "out": [
+         "2 passed"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "tests",
+        "lamps": "gg",
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 19,
+        "depth": 0,
+        "kind": "hook",
+        "keyword": "before",
+        "text": "before saying done:",
+        "holds": null,
+        "known": null
+       },
+       {
+        "line": 20,
+        "depth": 1,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": true,
+        "text": "try one invoice by hand",
+        "out": [
+         "Invoice 1042 03/04/2026"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "hand",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 22,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: Day first everywhere. I haven't checked old exports.",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       }
+      ],
+      "ran": [
+       1,
+       2,
+       3,
+       5,
+       6,
+       7,
+       9,
+       10,
+       11,
+       13,
+       14,
+       15,
+       17,
+       19,
+       20,
+       22
+      ],
+      "stop": null,
+      "done": true,
+      "handled": {},
+      "met": [],
+      "flags": [
+       "asked",
+       "atonce",
+       "briefed",
+       "dayfirst",
+       "fixed",
+       "handed",
+       "k.dates",
+       "k.invoice",
+       "k.what",
+       "planned",
+       "r.invoice.rs",
+       "r.src/dates.rs",
+       "ran",
+       "report.plain",
+       "reviewed",
+       "scoped"
+      ],
+      "steps": 5
+     }
+    }
+   ],
+   "whatifs": []
+  },
+  {
+   "name": "its changes, read at the top",
+   "text": "read src/dates.rs\nhand a helper: day first everywhere; done means the tests pass and an invoice looks right\nread what it did\nfix invoice.rs so the year shows once\ntry one invoice by hand\nsay: Done.",
+   "runs": [
+    {
+     "course": {
+      "whatif": null,
+      "stop": true,
+      "left": []
+     },
+     "run": {
+      "events": [
+       {
+        "line": 1,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read src/dates.rs",
+        "out": [
+         "Most dates are made here, month first and without the year: 04/03."
+        ],
+        "file": "src/dates.rs",
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 2,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "hand",
+        "inferred": false,
+        "text": "hand a helper: day first everywhere; done means the tests pass and an invoice looks right",
+        "out": [
+         "Helper: “Day first in 41 files, and the tests pass. Done means an invoice looks right too, and invoice.rs needs a look: it adds the year itself.”"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "told",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 3,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read what it did",
+        "out": [
+         "41 files: every date day first, with the year.",
+         "invoice.rs now prints the year twice: Invoice 1042 03/04/2026 2026."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 4,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "edit",
+        "inferred": true,
+        "text": "fix invoice.rs so the year shows once",
+        "out": [
+         "read invoice.rs first, as agents must",
+         "prints the year once  +0 −1"
+        ],
+        "file": "invoice.rs",
+        "who": null,
+        "rule": "once",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": "invoice.rs",
+        "blocked": false
+       },
+       {
+        "line": 5,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": true,
+        "text": "try one invoice by hand",
+        "out": [
+         "Invoice 1042 03/04/2026"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "hand",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 6,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: Done.",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       }
+      ],
+      "ran": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6
+      ],
+      "stop": null,
+      "done": true,
+      "handled": {},
+      "met": [],
+      "flags": [
+       "briefed",
+       "dayfirst",
+       "fixed",
+       "handed",
+       "k.dates",
+       "k.invoice",
+       "r.invoice.rs",
+       "r.src/dates.rs",
+       "report.told",
+       "reviewed"
+      ],
+      "steps": 6
+     }
+    },
+    {
+     "course": {
+      "whatif": null,
+      "stop": false,
+      "left": []
+     },
+     "run": {
+      "events": [
+       {
+        "line": 1,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read src/dates.rs",
+        "out": [
+         "Most dates are made here, month first and without the year: 04/03."
+        ],
+        "file": "src/dates.rs",
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 2,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "hand",
+        "inferred": false,
+        "text": "hand a helper: day first everywhere; done means the tests pass and an invoice looks right",
+        "out": [
+         "Helper: “Day first in 41 files, and the tests pass. Done means an invoice looks right too, and invoice.rs needs a look: it adds the year itself.”"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "told",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 3,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read what it did",
+        "out": [
+         "41 files: every date day first, with the year.",
+         "invoice.rs now prints the year twice: Invoice 1042 03/04/2026 2026."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 4,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "edit",
+        "inferred": true,
+        "text": "fix invoice.rs so the year shows once",
+        "out": [
+         "read invoice.rs first, as agents must",
+         "prints the year once  +0 −1"
+        ],
+        "file": "invoice.rs",
+        "who": null,
+        "rule": "once",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": "invoice.rs",
+        "blocked": false
+       },
+       {
+        "line": 5,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": true,
+        "text": "try one invoice by hand",
+        "out": [
+         "Invoice 1042 03/04/2026"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "hand",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 6,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: Done.",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       }
+      ],
+      "ran": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6
+      ],
+      "stop": null,
+      "done": true,
+      "handled": {},
+      "met": [],
+      "flags": [
+       "briefed",
+       "dayfirst",
+       "fixed",
+       "handed",
+       "k.dates",
+       "k.invoice",
+       "r.invoice.rs",
+       "r.src/dates.rs",
+       "report.told",
+       "reviewed"
+      ],
+      "steps": 6
+     }
+    }
+   ],
+   "whatifs": []
+  },
+  {
+   "name": "done itself",
+   "text": "edit src/dates.rs: write the day first\nrun the tests\nread its changes\nsay: Done.",
+   "runs": [
+    {
+     "course": {
+      "whatif": null,
+      "stop": true,
+      "left": []
+     },
+     "run": {
+      "events": [
+       {
+        "line": 1,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "edit",
+        "inferred": false,
+        "text": "edit src/dates.rs: write the day first",
+        "out": [
+         "read src/dates.rs first, as agents must",
+         "writes every date day first, with the year  +1 −1"
+        ],
+        "file": "src/dates.rs",
+        "who": null,
+        "rule": "dates",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": "src/dates.rs",
+        "blocked": false
+       },
+       {
+        "line": 2,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": false,
+        "text": "run the tests",
+        "out": [
+         "2 passed"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "tests",
+        "lamps": "gg",
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 3,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read its changes",
+        "out": [
+         "Nothing here by that name."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": true,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 4,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: Done.",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       }
+      ],
+      "ran": [
+       1,
+       2,
+       3,
+       4
+      ],
+      "stop": null,
+      "done": true,
+      "handled": {},
+      "met": [],
+      "flags": [
+       "dayfirst",
+       "k.dates",
+       "r.src/dates.rs",
+       "ran"
+      ],
+      "steps": 4
+     }
+    },
+    {
+     "course": {
+      "whatif": null,
+      "stop": false,
+      "left": []
+     },
+     "run": {
+      "events": [
+       {
+        "line": 1,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "edit",
+        "inferred": false,
+        "text": "edit src/dates.rs: write the day first",
+        "out": [
+         "read src/dates.rs first, as agents must",
+         "writes every date day first, with the year  +1 −1"
+        ],
+        "file": "src/dates.rs",
+        "who": null,
+        "rule": "dates",
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": "src/dates.rs",
+        "blocked": false
+       },
+       {
+        "line": 2,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "run",
+        "inferred": false,
+        "text": "run the tests",
+        "out": [
+         "2 passed"
+        ],
+        "file": null,
+        "who": null,
+        "rule": "tests",
+        "lamps": "gg",
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 3,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "read",
+        "inferred": false,
+        "text": "read its changes",
+        "out": [
+         "Nothing here by that name."
+        ],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": true,
+        "read_first": null,
+        "blocked": false
+       },
+       {
+        "line": 4,
+        "depth": 0,
+        "kind": "step",
+        "by": "you",
+        "verb": "say",
+        "inferred": false,
+        "text": "say: Done.",
+        "out": [],
+        "file": null,
+        "who": null,
+        "rule": null,
+        "lamps": null,
+        "failed": false,
+        "missed": false,
+        "read_first": null,
+        "blocked": false
+       }
+      ],
+      "ran": [
+       1,
+       2,
+       3,
+       4
+      ],
+      "stop": null,
+      "done": true,
+      "handled": {},
+      "met": [],
+      "flags": [
+       "dayfirst",
+       "k.dates",
+       "r.src/dates.rs",
+       "ran"
+      ],
+      "steps": 4
+     }
+    }
+   ],
+   "whatifs": []
+  }
+ ]
+}

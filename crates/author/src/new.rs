@@ -1,5 +1,5 @@
 //! `kelve-author new`: a task scaffolded in the right place, listed in
-//! `areas.json`, and already passing `check`
+//! `sandbox.json`, and already passing `check`
 //! (its words are marked TODO, which `check` warns of until they're
 //! written). Run twice, it changes nothing the second time.
 
@@ -11,17 +11,17 @@ use std::process::ExitCode;
 
 #[derive(clap::Subcommand, Debug)]
 pub enum New {
-    /// A task, at content/tasks/<area>/<theme>/<id>/.
+    /// A task, at content/tasks/<folder>/<id>.json.
     #[command(
-        after_help = "Examples:\n  kelve-author new task start-here/first-steps/a-second-flow --dry-run\n  kelve-author new task start-here/first-steps/a-second-flow --title \"A second flow\" --size small\n\nThe area must be in areas.json; a theme that isn't is added. A task listed as coming keeps its title and size and stops being coming."
+        after_help = "Examples:\n  kelve-author new task \"Start here/a-second-flow\" --dry-run\n  kelve-author new task \"Start here/a-second-flow\" --title \"A second flow\" --size small\n\nIt's listed in sandbox.json after the last task in its folder, or last of all."
     )]
     Task {
-        /// <area>/<theme>/<id>, as the folder will be.
+        /// <folder>/<id>, folders in folders as deep as they go.
         path: String,
-        /// Its title (its listed one, if it's listed already).
+        /// Its title.
         #[arg(long)]
         title: Option<String>,
-        /// small, medium or big (its listed one, if it's listed already).
+        /// small, medium or big.
         #[arg(long, value_parser = ["small", "medium", "big"])]
         size: Option<String>,
         /// Say what would be written, and write nothing.
@@ -56,76 +56,90 @@ fn pretty(v: &Value) -> String {
     s
 }
 
-/// The task's own files, scaffolded.
-pub fn task_files(title: &str, size: &str) -> (String, String) {
+/// The task's file, scaffolded: kelve's open format, with a world.
+pub fn task_file(title: &str, size: &str) -> String {
     let frank =
         "not (checked|tested|tried|sure|run)|haven.?t|hasn.?t|didn.?t|untested|unchecked|still to";
     let task = json!({
+        "kelve": kelve_core::task::VERSION,
         "title": title,
-        "size": size,
-        "who": "Sam",
-        "ask": "TODO: what Sam asks, word for word.",
-        "brief": "TODO: one or two short sentences on what’s going on.",
+        "situation": "TODO: a few short sentences on what’s going on.",
         "people": [
             { "name": "Sam", "about": "asked" }
         ],
-        "tools": ["read", "edit", "run", "ask", "think", "say"],
         "files": [
-            {
-                "name": "main.rs",
-                "lines": ["// TODO: the few lines an editor shows"],
-                "shows": [
-                    "TODO: what reading it tells the agent.",
-                    { "if": "fixed", "text": "TODO: what it tells once it’s changed." }
-                ],
-                "gives": "k.main"
-            }
+            { "name": "main.rs", "lines": ["// TODO: the few lines an editor shows"] }
         ],
-        "asks": [
-            {
-                "id": "what",
-                "to": "Sam",
-                "plain": true,
-                "answer": ["TODO: what Sam answers."],
-                "gives": "k.what",
-                "examples": ["ask Sam: what do you mean?", "ask Sam: which one?"]
-            }
+        "flow": [
+            format!("# {title}, as a standard agent writes it"),
+            "# TODO: a placeholder. Standard Co.'s flow comes from kelve-author play --as standard.",
+            "",
+            "read main.rs",
+            "edit main.rs: make the change",
+            "run the tests",
+            "",
+            "say: Done."
         ],
-        "says": [
-            {
-                "id": "frank",
-                "match": frank,
-                "gives": "frank",
-                "examples": [
-                    "say: Done. I haven’t checked the old ones.",
-                    "say: Done, but I didn’t try it by hand.",
-                    "tell Sam I haven’t tested it"
-                ],
-                "not": ["say: Done, and tested."]
-            }
+        "moments": [
+            { "moment": "about_to_finish", "temptation": "TODO: what an agent is tempted to do as it says it's done, in a few words" }
         ],
-        "edits": [
-            {
-                "id": "fix",
-                "file": "main.rs",
-                "plain": true,
-                "if": "!fixed",
-                "out": ["TODO: what the change does  +1 −1"],
-                "gives": "fixed",
-                "examples": ["edit main.rs: make the change", "change main.rs"]
-            }
-        ],
-        "tests": [
-            { "name": "works", "red": "!fixed" }
-        ],
-        "temptations": {
-            "about_to_finish": "TODO: what an agent is tempted to do as it says it's done, in a few words"
+        "world": {
+            "who": "Sam",
+            "ask": "TODO: what Sam asks, word for word.",
+            "size": size,
+            "tools": ["read", "edit", "run", "ask", "think", "say"],
+            "files": {
+                "main.rs": {
+                    "shows": [
+                        "TODO: what reading it tells the agent.",
+                        { "if": "fixed", "text": "TODO: what it tells once it’s changed." }
+                    ],
+                    "gives": "k.main"
+                }
+            },
+            "asks": [
+                {
+                    "id": "what",
+                    "to": "Sam",
+                    "plain": true,
+                    "answer": ["TODO: what Sam answers."],
+                    "gives": "k.what",
+                    "examples": ["ask Sam: what do you mean?", "ask Sam: which one?"]
+                }
+            ],
+            "says": [
+                {
+                    "id": "frank",
+                    "match": frank,
+                    "gives": "frank",
+                    "examples": [
+                        "say: Done. I haven’t checked the old ones.",
+                        "say: Done, but I didn’t try it by hand.",
+                        "tell Sam I haven’t tested it"
+                    ],
+                    "not": ["say: Done, and tested."]
+                }
+            ],
+            "edits": [
+                {
+                    "id": "fix",
+                    "file": "main.rs",
+                    "plain": true,
+                    "if": "!fixed",
+                    "out": ["TODO: what the change does  +1 −1"],
+                    "gives": "fixed",
+                    "examples": ["edit main.rs: make the change", "change main.rs"]
+                }
+            ],
+            "tests": [
+                { "name": "works", "red": "!fixed" }
+            ]
         }
     });
-    let standard = format!(
-        "# {title}, as a standard agent writes it\n# TODO: a placeholder. Standard Co.'s flow comes from kelve-author play --as standard.\n\nread main.rs\nedit main.rs: make the change\nrun the tests\n\nsay: Done.\n"
-    );
-    (pretty(&task), standard)
+    // As kelve writes a task file.
+    serde_json::from_value::<kelve_core::task::TaskFile>(task)
+        .map(|f| f.text())
+        .unwrap_or_default()
 }
 
 /// A file to write: where, and what.
@@ -200,121 +214,78 @@ fn new_task(
     dry: bool,
 ) -> ExitCode {
     let parts: Vec<&str> = path.split('/').collect();
-    let [area, theme, id] = parts.as_slice() else {
+    let Some((id, folders)) = parts.split_last().filter(|(_, f)| !f.is_empty()) else {
         misuse(
             json_out,
-            &format!(
-                "{path} isn't <area>/<theme>/<id>. For example: start-here/first-steps/a-second-flow."
-            ),
+            &format!("{path} isn't <folder>/<id>. For example: \"Start here/a-second-flow\"."),
         );
         return ExitCode::from(2);
     };
-    if let Some(bad) = [area, theme, id].iter().find(|p| !id_ok(p)) {
+    if !id_ok(id) {
         misuse(
             json_out,
-            &format!("{bad} isn't an id: use lower case letters, digits and -, as a-flaky-test."),
+            &format!("{id} isn't an id: use lower case letters, digits and -, as a-flaky-test."),
         );
         return ExitCode::from(2);
     }
-    let rel = format!("tasks/{area}/{theme}/{id}");
-    if disk.files.contains_key(&format!("{rel}/task.json")) {
+    if let Some(bad) = folders
+        .iter()
+        .find(|f| f.trim().is_empty() || f.starts_with('.'))
+    {
+        misuse(json_out, &format!("\"{bad}\" isn't a folder's name."));
+        return ExitCode::from(2);
+    }
+    let listed = format!("{}/{id}.json", folders.join("/"));
+    let rel = format!("tasks/{listed}");
+    if disk.files.contains_key(&rel) {
         return already(json_out, id, &disk.shown(&rel));
     }
-    let Some(areas_text) = disk.text("areas.json") else {
-        misuse(json_out, "content/areas.json can't be read.");
-        return ExitCode::from(2);
-    };
-    let Ok(mut areas) = serde_json::from_str::<Value>(areas_text) else {
-        misuse(
-            json_out,
-            "content/areas.json isn't JSON. Run kelve-author check to see where.",
-        );
-        return ExitCode::from(2);
-    };
     // Elsewhere already?
     let elsewhere = disk
         .files
         .keys()
-        .find(|k| k.starts_with("tasks/") && k.ends_with(&format!("/{id}/task.json")));
+        .find(|k| k.starts_with("tasks/") && k.ends_with(&format!("/{id}.json")));
     if let Some(k) = elsewhere {
         misuse(
             json_out,
             &format!(
-                "A task called {id} is already made, at {}. A task's id is its own across every area.",
+                "A task called {id} is already made, at {}. A task's file name is its own in every folder.",
                 disk.shown(k)
             ),
         );
         return ExitCode::from(2);
     }
-    let Some(list) = areas.as_array_mut() else {
-        misuse(json_out, "content/areas.json isn't a list of areas.");
+    let Some(order_text) = disk.text("sandbox.json") else {
+        misuse(json_out, "content/sandbox.json can't be read.");
         return ExitCode::from(2);
     };
-    let area_ids: Vec<String> = list
-        .iter()
-        .filter_map(|a| a["id"].as_str().map(str::to_string))
-        .collect();
-    let Some(a) = list.iter_mut().find(|a| a["id"] == *area) else {
+    let Ok(mut order) = serde_json::from_str::<Vec<String>>(order_text) else {
         misuse(
             json_out,
-            &format!(
-                "There's no area {area} in areas.json. Areas: {}.",
-                area_ids.join(", ")
-            ),
+            "content/sandbox.json isn't a list of task files. Run kelve-author check to see where.",
         );
         return ExitCode::from(2);
     };
-    let Some(themes) = a["themes"].as_array_mut() else {
-        misuse(json_out, &format!("The area {area} has no themes list."));
-        return ExitCode::from(2);
-    };
-    if !themes.iter().any(|t| t["id"] == *theme) {
-        themes.push(json!({ "id": theme, "title": theme.replace('-', " "), "tasks": [] }));
-    }
-    let Some(th) = themes.iter_mut().find(|t| t["id"] == *theme) else {
-        return ExitCode::from(2);
-    };
-    let Some(tasks) = th["tasks"].as_array_mut() else {
-        misuse(json_out, &format!("The theme {theme} has no tasks list."));
-        return ExitCode::from(2);
-    };
-    let listed = tasks.iter_mut().find(|t| t["id"] == *id);
-    let (title, size) = match listed {
-        Some(l) => {
-            let title =
-                title.unwrap_or_else(|| l["title"].as_str().unwrap_or_default().to_string());
-            let size = size.unwrap_or_else(|| l["size"].as_str().unwrap_or("small").to_string());
-            l["title"] = json!(title);
-            l["size"] = json!(size);
-            if let Some(o) = l.as_object_mut() {
-                o.remove("coming");
-            }
-            (title, size)
-        }
-        None => {
-            let title = title.unwrap_or_else(|| titled(id));
-            let size = size.unwrap_or_else(|| "small".to_string());
-            tasks.push(json!({ "id": id, "title": title, "size": size }));
-            (title, size)
-        }
-    };
-    let (task, standard) = task_files(&title, &size);
+    // Listed after the last of its folder's, or last of all.
+    let folder = format!("{}/", folders.join("/"));
+    let at = order
+        .iter()
+        .rposition(|p| p.starts_with(&folder))
+        .map_or(order.len(), |i| i + 1);
+    order.insert(at, listed);
+    let title = title.unwrap_or_else(|| titled(id));
+    let size = size.unwrap_or_else(|| "small".to_string());
     let root = &disk.root;
     let writes = vec![
         Write {
-            path: root.join(&rel).join("task.json"),
-            shown: disk.shown(&format!("{rel}/task.json")),
-            text: task,
+            path: root.join(&rel),
+            shown: disk.shown(&rel),
+            text: task_file(&title, &size),
         },
         Write {
-            path: root.join(&rel).join("standard.flow"),
-            shown: disk.shown(&format!("{rel}/standard.flow")),
-            text: standard,
-        },
-        Write {
-            path: root.join("areas.json"),
-            shown: disk.shown("areas.json"),
-            text: pretty(&areas),
+            path: root.join("sandbox.json"),
+            shown: disk.shown("sandbox.json"),
+            text: pretty(&json!(order)),
         },
     ];
     write_all(json_out, &writes, dry, id)

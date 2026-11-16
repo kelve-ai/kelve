@@ -3,4 +3,4 @@
 /**
  * Where a line came from.
  */
-export type LineOrigin = { "kind": "unknown" } | { "kind": "task", task: string, lines: Array<number>, } | { "kind": "session", session: string, seq: number, };
+export type LineOrigin = { "kind": "unknown" } | { "kind": "task", task: string, lines: Array<number>, title?: string, } | { "kind": "session", session: string, seq: number, };

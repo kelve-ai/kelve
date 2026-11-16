@@ -111,7 +111,9 @@ async fn the_areas_and_a_tasks_page() {
     let areas = b.ok("GET", "/api/areas", None).await;
     assert_eq!(areas[0]["title"], "Start here");
     assert_eq!(areas[0]["themes"][0]["tasks"][0]["id"], "your-first-flow");
-    assert_eq!(areas.as_array().unwrap().len(), 1);
+    assert_eq!(areas[1]["title"], "Bigger changes");
+    assert_eq!(areas[1]["themes"][0]["tasks"][0]["id"], "a-helpers-work");
+    assert_eq!(areas.as_array().unwrap().len(), 2);
     let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
     assert_eq!(t["title"], "Your first flow");
     // It opens on Standard Co.'s flow, to run and then make theirs.

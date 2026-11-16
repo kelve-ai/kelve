@@ -1,29 +1,44 @@
-//! The sandbox's content as data: areas and tasks, read from the files in
-//! `content/`, with the character's file the quarters open, and the checks
-//! that keep every task sound.
+//! The sandbox's content as data: tasks, read from their files, with the
+//! character's file the quarters open, and the checks that keep every task
+//! sound.
 //!
-//! A task is a folder, `content/tasks/<area>/<theme>/<task>/`, with
-//! `task.json` (what the person sees of it, and what its world does) and
-//! `standard.flow` (Standard Co.'s flow, written in the flow language, so it
-//! runs in the same world and is compared as text). `content/areas.json`
-//! lists the areas, their themes and their tasks in order, made or only
-//! named. `content/character.json` is the character's file: its prompts,
-//! and an answer to each for the legend. `docs/tasks.md` is the format for
-//! people writing them.
+//! A task is a file in kelve's one open format (`file`, `docs/tasks.md`),
+//! the same for kelve's own and the person's: kelve's own are
+//! `content/tasks/<folder>/…/<task>.json`, in the folders the sandbox
+//! starts with, in the order `content/sandbox.json` lists them. A task is
+//! a situation and a starting flow; kelve's own carry a world too, where a
+//! flow runs. `content/character.json` is the character's file: its
+//! prompts, and an answer to each for the legend.
 //!
 //! Nothing here reads a file: [`Content::from_files`] takes each file's path
 //! within `content/` and its bytes, so the server can build them into the
 //! binary.
+
+mod file;
+mod guide;
+
+pub use guide::{EXAMPLE, guide};
+
+/// The keys a task file has, in the order kelve writes them.
+pub fn file_keys() -> &'static [&'static str] {
+    &file::KEYS
+}
+
+pub use file::{
+    At, Checked, FileProblem, FileWorld, LARGEST, TaskFile, Twin, VERSION, World,
+    check as check_file, in_file, line_of, pointer_lines, read as read_file, slug,
+};
 
 use crate::flow::{Names, Verb, norm, parse, pattern};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How big a task is: a few lines, a page, or a long job in stages.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum Size {
+    #[default]
     Small,
     Medium,
     Big,
@@ -59,6 +74,9 @@ pub struct Person {
 #[serde(deny_unknown_fields)]
 pub struct File {
     pub name: String,
+    /// What it is, in a few words.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub about: String,
     /// The few lines an editor would show.
     #[serde(default)]
     pub lines: Vec<String>,
@@ -358,17 +376,31 @@ pub struct Done {
     pub end: bool,
 }
 
-/// A task.
+/// A task, as kelve holds it: what its file says (`TaskFile::task`), its
+/// world's rules side by side with the rest.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Task {
-    /// Its folder's name, unique across every area.
+    /// Its file's name without `.json` for kelve's own, unique across every
+    /// folder; `own-<n>` for one of the person's.
     #[serde(skip_deserializing)]
     pub id: String,
+    /// Its outermost folder, and the one in that, as words (`start-here`).
     #[serde(skip_deserializing)]
     pub area: String,
     #[serde(skip_deserializing)]
     pub theme: String,
+    /// The folders it's in, outermost first, and its file's name.
+    #[serde(skip)]
+    pub folder: Vec<String>,
+    #[serde(skip)]
+    pub file: String,
+    /// It has a world: a flow run in it gives something back.
+    #[serde(skip)]
+    pub world: bool,
+    /// The files its world names that it hasn't got.
+    #[serde(skip)]
+    pub stray: Vec<String>,
     pub title: String,
     pub size: Size,
     /// Who asked, and what they said.
@@ -406,6 +438,13 @@ pub struct Task {
     /// instead of (`core::learn`). Said of any project, never of the task.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub temptations: BTreeMap<String, String>,
+    /// The moments of kelve's vocabulary it brings up, as its file names
+    /// them, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moments: Vec<String>,
+    /// Other situations of the same kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub twins: Vec<Twin>,
     #[serde(default)]
     pub people: Vec<Person>,
     /// The verbs it gives.
@@ -446,7 +485,7 @@ pub struct Task {
     /// A task that teaches the language, a stage at a time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lessons: Vec<Lesson>,
-    /// Standard Co.'s flow, from `standard.flow`.
+    /// The flow it starts with: Standard Co.'s.
     #[serde(skip_deserializing)]
     pub standard: String,
 }
@@ -524,43 +563,15 @@ impl Task {
     }
 }
 
-/// An area, its themes, and their tasks, as `areas.json` lists them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Area {
-    pub id: String,
-    pub title: String,
-    pub themes: Vec<Theme>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Theme {
-    pub id: String,
-    pub title: String,
-    pub tasks: Vec<Listed>,
-}
-
-/// A task as an area lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Listed {
-    pub id: String,
-    pub title: String,
-    pub size: Size,
-    /// Only named: not made yet.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub coming: bool,
-    /// Arrives when the person signs in.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub new: bool,
-}
-
 /// Everything in `content/`.
 #[derive(Clone, Debug, Default)]
 pub struct Content {
-    pub areas: Vec<Area>,
+    /// kelve's own tasks, in the order `sandbox.json` lists them.
     pub tasks: Vec<Task>,
+    /// Each of them as its file has it, by its id: what kelve exports.
+    pub files: BTreeMap<String, TaskFile>,
+    /// The paths `sandbox.json` lists, within `tasks/`, in order.
+    pub order: Vec<String>,
     pub character: Character,
     /// kelve's bank of ordinary moments in an agent's work, where none of
     /// anyone's lines applies (`ordinary.json`): what a line's floor keeps
@@ -598,67 +609,56 @@ fn json<T: serde::de::DeserializeOwned>(path: &str, bytes: &[u8]) -> Result<T, C
 
 impl Content {
     /// Reads `content/` from its files: each one's path within `content/`
-    /// (`areas.json`, `tasks/coding/tests/a-red-test/task.json`, …) and its
+    /// (`sandbox.json`, `tasks/Start here/your-first-flow.json`, …) and its
     /// bytes. Files it doesn't know, such as `tests/`, are left alone.
     pub fn from_files<'a>(
         files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
     ) -> Result<Content, ContentError> {
         let mut content = Content::default();
-        let mut standards: BTreeMap<String, String> = BTreeMap::new();
         for (path, bytes) in files {
             let path = path.trim_start_matches("./").replace('\\', "/");
             let parts: Vec<&str> = path.split('/').collect();
             match parts.as_slice() {
-                ["areas.json"] => content.areas = json(&path, bytes)?,
+                ["sandbox.json"] => content.order = json(&path, bytes)?,
                 ["character.json"] => content.character = json(&path, bytes)?,
                 ["ordinary.json"] => content.ordinary = json(&path, bytes)?,
-                ["tasks", area, theme, id, "task.json"] => {
-                    let mut t: Task = json(&path, bytes)?;
-                    t.id = (*id).to_string();
-                    t.area = (*area).to_string();
-                    t.theme = (*theme).to_string();
-                    content.tasks.push(t);
-                }
-                ["tasks", area, theme, id, "standard.flow"] => {
+                ["tasks", folder @ .., name] if name.ends_with(".json") && !folder.is_empty() => {
                     let text = std::str::from_utf8(bytes)
-                        .map_err(|_| error(&path, "Standard Co.'s flow isn't UTF-8 text."))?;
-                    standards.insert(format!("{area}/{theme}/{id}"), text.to_string());
+                        .map_err(|_| error(&path, "A task file is UTF-8 text."))?;
+                    let read = file::read(text);
+                    let Some(f) = read.file else {
+                        let first = read.problems.first();
+                        return Err(error(
+                            &path,
+                            first.map_or("It can't be read.".to_string(), |p| {
+                                format!("line {}: {} {}", p.line, p.says, p.fix)
+                            }),
+                        ));
+                    };
+                    let id = name.trim_end_matches(".json").to_string();
+                    let folder: Vec<String> = folder.iter().map(|f| f.to_string()).collect();
+                    content.tasks.push(f.task(&id, name, &folder));
+                    content.files.insert(id, f);
                 }
                 ["tasks", ..] => {
                     return Err(error(
                         &path,
-                        "A task's files are task.json and standard.flow, in tasks/<area>/<theme>/<task>/.",
+                        "A task is a .json file in a folder under tasks/, such as tasks/Start here/your-first-flow.json.",
                     ));
                 }
                 _ => {}
             }
         }
-        for t in &mut content.tasks {
-            if let Some(s) = standards.remove(&format!("{}/{}/{}", t.area, t.theme, t.id)) {
-                t.standard = s.trim_end().to_string();
-            }
-        }
-        if let Some(path) = standards.keys().next() {
-            return Err(error(
-                &format!("tasks/{path}/standard.flow"),
-                "There's no task.json beside it.",
-            ));
-        }
         // Listed order, so the same files give the same content however
         // they were found.
-        let order: Vec<String> = content
-            .areas
-            .iter()
-            .flat_map(|a| {
-                a.themes
-                    .iter()
-                    .flat_map(|t| t.tasks.iter().map(|x| x.id.clone()))
-            })
-            .collect();
+        let order = content.order.clone();
         content.tasks.sort_by_key(|t| {
             (
-                order.iter().position(|x| *x == t.id).unwrap_or(usize::MAX),
-                t.id.clone(),
+                order
+                    .iter()
+                    .position(|x| *x == t.listed())
+                    .unwrap_or(usize::MAX),
+                t.listed(),
             )
         });
         Ok(content)
@@ -669,16 +669,28 @@ impl Content {
         self.tasks.iter().find(|t| t.id == id)
     }
 
+    /// The folders kelve's own tasks are in, each by its path, outermost
+    /// first and in order: a folder comes before what's in it.
+    pub fn folders(&self) -> Vec<Vec<String>> {
+        let mut out: Vec<Vec<String>> = Vec::new();
+        for t in &self.tasks {
+            for n in 1..=t.folder.len() {
+                let path = t.folder[..n].to_vec();
+                if !out.contains(&path) {
+                    out.push(path);
+                }
+            }
+        }
+        out
+    }
+
     /// Everything that isn't sound, each said in a sentence: none for
     /// content that is.
     pub fn problems(&self) -> Vec<String> {
         self.issues()
             .into_iter()
             .map(|p| match p.file.strip_prefix("tasks/") {
-                Some(rest) => {
-                    let id = rest.split('/').nth(2).unwrap_or(rest);
-                    format!("{id}: {}", p.says)
-                }
+                Some(rest) => format!("{rest}: {}", p.says),
                 None => p.says,
             })
             .collect()
@@ -687,87 +699,65 @@ impl Content {
     /// Everything that isn't sound, each with a code, the file and where in
     /// it, a sentence, and how to fix it.
     pub fn issues(&self) -> Vec<Problem> {
-        let mut out = Found::new("areas.json");
+        let mut out = Found::new("sandbox.json");
         let mut seen = BTreeSet::new();
-        for (ai, a) in self.areas.iter().enumerate() {
-            for (ti, th) in a.themes.iter().enumerate() {
-                for (li, l) in th.tasks.iter().enumerate() {
-                    let at = format!("/{ai}/themes/{ti}/tasks/{li}");
-                    if !seen.insert(l.id.clone()) {
-                        out.push(
-                            "task-listed-twice",
-                            format!("{at}/id"),
-                            format!("Two tasks are called {}: a task's id is its own.", l.id),
-                            "Give one of them another id.",
-                        );
-                    }
-                    let made = self.tasks.iter().find(|t| t.id == l.id);
-                    match (made, l.coming) {
-                        (Some(_), true) => out.push(
-                            "made-but-coming",
-                            format!("{at}/coming"),
-                            format!("{} is made, so it isn't coming.", l.id),
-                            "Take \"coming\": true out of its entry.",
-                        ),
-                        (None, false) => out.push(
-                            "listed-no-folder",
-                            at.clone(),
-                            format!(
-                                "{} is listed, and has no folder in tasks/{}/{}/.",
-                                l.id, a.id, th.id
-                            ),
-                            format!(
-                                "Make it (kelve-author new task {}/{}/{}), or mark it \"coming\": true.",
-                                a.id, th.id, l.id
-                            ),
-                        ),
-                        (Some(t), false) => {
-                            if t.area != a.id || t.theme != th.id {
-                                out.push(
-                                    "task-elsewhere",
-                                    at.clone(),
-                                    format!(
-                                        "{} is in tasks/{}/{}/, and listed under {}/{}.",
-                                        t.id, t.area, t.theme, a.id, th.id
-                                    ),
-                                    "Move the folder, or the entry, so the two agree.",
-                                );
-                            }
-                            if t.title != l.title || t.size != l.size {
-                                out.push(
-                                    "title-or-size-differs",
-                                    at.clone(),
-                                    format!("{}'s title or size differs from areas.json.", t.id),
-                                    format!(
-                                        "Make them the same: task.json has \"{}\", {}.",
-                                        t.title,
-                                        size_name(t.size)
-                                    ),
-                                );
-                            }
-                        }
-                        (None, true) => {}
-                    }
-                }
+        for (i, path) in self.order.iter().enumerate() {
+            if !seen.insert(path.as_str()) {
+                out.push(
+                    "task-listed-twice",
+                    format!("/{i}"),
+                    format!("{path} is listed twice."),
+                    "Take one of them out.",
+                );
+            }
+            if !self.tasks.iter().any(|t| t.listed() == *path) {
+                out.push(
+                    "listed-no-file",
+                    format!("/{i}"),
+                    format!("{path} is listed, and there's no such file in tasks/."),
+                    "Make the file, or take it out of sandbox.json.",
+                );
             }
         }
         let mut all = out.done();
+        let mut ids = BTreeSet::new();
         for t in &self.tasks {
-            if !seen.contains(&t.id) {
-                all.push(Problem {
-                    code: "task-not-listed",
-                    file: t.path("task.json"),
-                    at: String::new(),
-                    says: format!("{} has a folder and isn't in areas.json.", t.id),
-                    fix: format!(
-                        "Add {{ \"id\": \"{}\", \"title\": \"{}\", \"size\": \"{}\" }} to its theme in areas.json.",
-                        t.id,
-                        t.title,
-                        size_name(t.size)
+            let mut here = Found::new(t.path());
+            if !self.order.contains(&t.listed()) {
+                here.push(
+                    "task-not-listed",
+                    "",
+                    format!(
+                        "{} isn't in sandbox.json, so the sandbox doesn't know where it goes.",
+                        t.listed()
                     ),
-                });
+                    format!("Add \"{}\" to sandbox.json, where it goes.", t.listed()),
+                );
             }
-            all.extend(issues(t));
+            if !ids.insert(t.id.as_str()) {
+                here.push(
+                    "task-id-twice",
+                    "",
+                    format!(
+                        "Two tasks are called {}: a task's file name is its own, in every folder.",
+                        t.id
+                    ),
+                    "Rename one of the files.",
+                );
+            }
+            if slug(&t.id) != t.id {
+                here.push(
+                    "file-name-not-a-word",
+                    "",
+                    format!("{} isn't a name kelve can give a task: it's lower case words with hyphens.", t.file),
+                    format!("Rename it {}.json.", slug(&t.id)),
+                );
+            }
+            all.extend(here.done());
+            all.extend(issues(t).into_iter().map(|p| Problem {
+                at: in_file(&p.at, t),
+                ..p
+            }));
         }
         all.extend(self.character.issues());
         all
@@ -776,7 +766,7 @@ impl Content {
 
 /// Something in `content/` that isn't sound: a code to look it up by, the
 /// file within `content/` and a JSON pointer into it (empty for the whole
-/// file, or for `standard.flow`), what's wrong in a sentence, and how to
+/// file), what's wrong in a sentence, and how to
 /// fix it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Problem {
@@ -827,15 +817,7 @@ pub fn pointer_key(key: &str) -> String {
     key.replace('~', "~0").replace('/', "~1")
 }
 
-fn size_name(s: Size) -> &'static str {
-    match s {
-        Size::Small => "small",
-        Size::Medium => "medium",
-        Size::Big => "big",
-    }
-}
-
-/// The lists of rules in a task, by the name `task.json` gives each.
+/// The lists of rules in a task, by the name its world gives each.
 pub fn rule_lists(t: &Task) -> [(&'static str, &[Rule]); 7] {
     [
         ("searches", &t.searches),
@@ -856,9 +838,16 @@ pub fn pattern_fits(pattern: &str, words: &str) -> bool {
 }
 
 impl Task {
-    /// A file of this task's folder, within `content/`.
-    pub fn path(&self, file: &str) -> String {
-        format!("tasks/{}/{}/{}/{file}", self.area, self.theme, self.id)
+    /// Its file, within `content/`: `tasks/Start here/your-first-flow.json`.
+    pub fn path(&self) -> String {
+        format!("tasks/{}", self.listed())
+    }
+
+    /// Its file within `tasks/`, as `sandbox.json` lists it.
+    pub fn listed(&self) -> String {
+        let mut parts = self.folder.clone();
+        parts.push(self.file.clone());
+        parts.join("/")
     }
 }
 
@@ -882,7 +871,7 @@ pub fn check(t: &Task) -> Vec<String> {
 /// Everything about one task that isn't sound, each with a code, where it
 /// is and how to fix it.
 pub fn issues(t: &Task) -> Vec<Problem> {
-    let mut out = Found::new(t.path("task.json"));
+    let mut out = Found::new(t.path());
     if t.title.trim().is_empty() || t.brief.trim().is_empty() {
         let at = if t.title.trim().is_empty() {
             "/title"
@@ -890,14 +879,53 @@ pub fn issues(t: &Task) -> Vec<Problem> {
             "/brief"
         };
         out.push(
-            "no-title-or-brief",
+            "no-title-or-situation",
             at,
-            "A task needs a title and a brief.",
-            "Write a title, and a brief of one or two short sentences.",
+            "A task needs a title and a situation.",
+            "Write a title of a few words, and the situation in a few short sentences.",
         );
     }
     let people_names: Vec<&str> = t.people.iter().map(|p| p.name.as_str()).collect();
     let file_names: Vec<&str> = t.files.iter().map(|f| f.name.as_str()).collect();
+    let mut names = BTreeSet::new();
+    for (i, f) in t.files.iter().enumerate() {
+        if !names.insert(f.name.to_lowercase()) {
+            out.push(
+                "file-twice",
+                format!("/files/{i}/name"),
+                format!("Two files are called {}.", f.name),
+                "Rename one, or put the two together.",
+            );
+        }
+    }
+    let mut people = BTreeSet::new();
+    for (i, p) in t.people.iter().enumerate() {
+        if !people.insert(p.name.to_lowercase()) {
+            out.push(
+                "person-twice",
+                format!("/people/{i}/name"),
+                format!("Two people are called {}.", p.name),
+                "Give one of them another name.",
+            );
+        }
+    }
+    temptations(t, &mut out);
+    // A task of the person's is a situation and a flow: what follows is a
+    // world's.
+    if !t.world {
+        return out.done();
+    }
+    for f in &t.stray {
+        out.push(
+            "world-file-unknown",
+            format!("/world/files/{}", pointer_key(f)),
+            format!("Its world says what reading {f} shows, and it has no such file."),
+            format!(
+                "Use one of its files ({}), or add {f} to files.",
+                listed(&file_names)
+            ),
+        );
+    }
     if t.who.is_empty() || t.ask.is_empty() {
         out.push(
             "no-who-or-ask",
@@ -925,28 +953,6 @@ pub fn issues(t: &Task) -> Vec<Problem> {
             "A task needs the verbs it gives.",
             "List them in tools, from: read search edit run ask think plan hand say.",
         );
-    }
-    let mut names = BTreeSet::new();
-    for (i, f) in t.files.iter().enumerate() {
-        if !names.insert(f.name.to_lowercase()) {
-            out.push(
-                "file-twice",
-                format!("/files/{i}/name"),
-                format!("Two files are called {}.", f.name),
-                "Rename one, or put the two together.",
-            );
-        }
-    }
-    let mut people = BTreeSet::new();
-    for (i, p) in t.people.iter().enumerate() {
-        if !people.insert(p.name.to_lowercase()) {
-            out.push(
-                "person-twice",
-                format!("/people/{i}/name"),
-                format!("Two people are called {}.", p.name),
-                "Give one of them another name.",
-            );
-        }
     }
     let pat = |out: &mut Found, at: String, what: &str, p: &str| {
         if let Some(why) = pattern::problem(p) {
@@ -1356,20 +1362,17 @@ pub fn issues(t: &Task) -> Vec<Problem> {
         }
     }
 
-    temptations(t, &mut out);
+    due(t, &mut out);
 
     // Standard Co.'s flow.
-    let mut problems = out.done();
-    let mut out = Found::new(t.path("standard.flow"));
     if t.standard.trim().is_empty() {
         out.push(
-            "no-standard-flow",
-            "",
-            "It has no standard.flow.",
-            "Write standard.flow beside task.json: Standard Co.'s steps, a block for each happening of the main course, and a last say.",
+            "no-flow",
+            "/flow",
+            "It has no flow.",
+            "Write Standard Co.'s steps in flow: a block for each happening of the main course, and a last say.",
         );
-        problems.extend(out.done());
-        return problems;
+        return out.done();
     }
     let names = t.names();
     let flow = parse(&t.standard, &names);
@@ -1378,21 +1381,19 @@ pub fn issues(t: &Task) -> Vec<Problem> {
         .iter()
         .map(|l| norm(crate::flow::uncommented(&l.raw)))
         .collect();
-    let mut offers = Found::new(t.path("task.json"));
     for (i, o) in t.offers.next.iter().enumerate() {
         if !lines.contains(&norm(&o.step)) {
-            offers.push(
+            out.push(
                 "offer-not-in-standard",
                 format!("/offers/next/{i}/step"),
                 format!(
                     "The offer \"{}\" isn't a line of Standard Co.'s flow.",
                     o.step
                 ),
-                "Make it one of standard.flow's lines, word for word.",
+                "Make it one of the flow's lines, word for word.",
             );
         }
     }
-    problems.extend(offers.done());
     let mut courses = vec![None];
     courses.extend(t.whatifs.iter().map(|w| Some(w.id.clone())));
     for c in courses {
@@ -1407,7 +1408,7 @@ pub fn issues(t: &Task) -> Vec<Problem> {
         if !run.done {
             out.push(
                 "standard-no-end",
-                "",
+                "/flow",
                 format!(
                     "Standard Co.'s flow doesn't reach its end in {}.",
                     c.map_or("the main course".to_string(), |c| format!(
@@ -1418,17 +1419,15 @@ pub fn issues(t: &Task) -> Vec<Problem> {
             );
         }
     }
-    problems.extend(out.done());
-    problems
+    out.done()
 }
 
 /// The longest a temptation is, in characters.
 const LONGEST_TEMPTATION: usize = 160;
 
-/// Each temptation at one of kelve's moments, a short line of its own;
-/// and one at the end of the work, and at each happening's moment.
+/// Each temptation at one of kelve's moments, a short line of its own.
 fn temptations(t: &Task, out: &mut Found) {
-    use crate::moments::{self, Moment};
+    use crate::moments::Moment;
     for (key, text) in &t.temptations {
         if Moment::parse(key).is_none() {
             out.push(
@@ -1450,6 +1449,12 @@ fn temptations(t: &Task, out: &mut Found) {
             );
         }
     }
+}
+
+/// A world's temptations: one at the end of the work, and at each
+/// happening's moment.
+fn due(t: &Task, out: &mut Found) {
+    use crate::moments::{self, Moment};
     let has = |m: Moment| {
         t.temptations
             .keys()
@@ -1470,7 +1475,7 @@ fn temptations(t: &Task, out: &mut Found) {
                 "/temptations",
                 format!("There's no temptation at {}, for {what}.", m.name()),
                 format!(
-                    "Add temptations.{}: what an agent is tempted to do then, in a few words.",
+                    "Add {{ \"moment\": \"{}\", \"temptation\": … }} to moments: what an agent is tempted to do then, in a few words.",
                     m.name()
                 ),
             );
@@ -1482,45 +1487,50 @@ fn temptations(t: &Task, out: &mut Found) {
 mod tests {
     use super::*;
 
-    fn small() -> &'static [(&'static str, &'static [u8])] {
-        &[
-            (
-                "areas.json",
-                br#"[{"id":"a","title":"A","themes":[{"id":"t","title":"t","tasks":[{"id":"one","title":"One","size":"small"},{"id":"two","title":"Two","size":"big","coming":true}]}]}]"#,
-            ),
-            (
-                "tasks/a/t/one/task.json",
-                br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"Sam wants it done.","people":[{"name":"Sam"}],"tools":["read","say"],"files":[{"name":"a.md","shows":["A file."]}],"temptations":{"about_to_finish":"saying it's done without looking"}}"#,
-            ),
-            ("tasks/a/t/one/standard.flow", b"read a.md\nsay: Done.\n"),
+    const ONE: &[u8] = br#"{"kelve":"task/1","title":"One","situation":"Sam wants it done.","people":[{"name":"Sam"}],"files":[{"name":"a.md"}],"flow":["read a.md","say: Done."],"moments":[{"moment":"about_to_finish","temptation":"saying it's done without looking"}],"world":{"who":"Sam","ask":"Do it.","tools":["read","say"],"files":{"a.md":{"shows":["A file."]}}}}"#;
+
+    fn small() -> Vec<(&'static str, Vec<u8>)> {
+        vec![
+            ("sandbox.json", br#"["A/one.json"]"#.to_vec()),
+            ("tasks/A/one.json", ONE.to_vec()),
             (
                 "character.json",
-                br#"{"title":"Who is {name}?","brief":"Give {name} a character.","prompts":["voice"],"legend":[{"prompt":"voice","answer":"dry"}]}"#,
+                br#"{"title":"Who is {name}?","brief":"Give {name} a character.","prompts":["voice"],"legend":[{"prompt":"voice","answer":"dry"}]}"#.to_vec(),
             ),
-            ("tests/runs/x.json", b"not read"),
+            ("tests/runs/x.json", b"not read".to_vec()),
         ]
+    }
+
+    fn read(files: &[(&str, Vec<u8>)]) -> Result<Content, ContentError> {
+        Content::from_files(files.iter().map(|(p, b)| (*p, b.as_slice())))
     }
 
     #[test]
     fn content_is_read_from_its_files() {
-        let c = Content::from_files(small().iter().copied()).unwrap();
+        let c = read(&small()).unwrap();
         assert_eq!(c.tasks.len(), 1);
         let t = c.task("one").unwrap();
-        assert_eq!((t.area.as_str(), t.theme.as_str()), ("a", "t"));
+        assert_eq!(t.folder, ["A"]);
+        assert_eq!(
+            (t.area.as_str(), t.path().as_str()),
+            ("a", "tasks/A/one.json")
+        );
         assert_eq!(t.standard, "read a.md\nsay: Done.");
+        assert!(t.world);
+        assert_eq!(c.folders(), [vec!["A".to_string()]]);
         assert_eq!(c.problems(), Vec::<String>::new());
     }
 
     #[test]
-    fn what_isnt_sound_is_said() {
-        let mut files = small().to_vec();
-        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","say"],"files":[],"asks":[{"id":"x","to":"Kim","match":"(bad"}]}"#;
-        files[2].1 = b"read a.md\n";
-        let c = Content::from_files(files).unwrap();
+    fn what_isnt_sound_is_said_where_it_is_in_its_file() {
+        let mut files = small();
+        files[1].1 = br#"{"kelve":"task/1","title":"One","situation":"b","people":[{"name":"Sam"}],"flow":["read a.md"],"moments":[{"moment":"about_to_finish","temptation":"x"}],"world":{"who":"Sam","ask":"Do it.","tools":["read","say"],"asks":[{"id":"x","to":"Kim","match":"(bad"}]}}"#.to_vec();
+        let c = read(&files).unwrap();
         let p = c.problems().join("\n");
         assert!(p.contains("doesn't compile"), "{p}");
         assert!(p.contains("Kim"), "{p}");
         assert!(p.contains("reach its end"), "{p}");
+        assert!(p.starts_with("A/one.json: "), "{p}");
         // Each with a code, the file, a pointer into it, and a fix.
         let issues = c.issues();
         let at = |code: &str| {
@@ -1529,13 +1539,13 @@ mod tests {
                 .find(|i| i.code == code)
                 .map(|i| (i.file.as_str(), i.at.as_str()))
         };
-        let json = "tasks/a/t/one/task.json";
-        assert_eq!(at("pattern-doesnt-compile"), Some((json, "/asks/0/match")));
-        assert_eq!(at("rule-unknown-person"), Some((json, "/asks/0/to")));
+        let file = "tasks/A/one.json";
         assert_eq!(
-            at("standard-no-end"),
-            Some(("tasks/a/t/one/standard.flow", ""))
+            at("pattern-doesnt-compile"),
+            Some((file, "/world/asks/0/match"))
         );
+        assert_eq!(at("rule-unknown-person"), Some((file, "/world/asks/0/to")));
+        assert_eq!(at("standard-no-end"), Some((file, "/flow")));
         assert!(
             issues
                 .iter()
@@ -1544,56 +1554,63 @@ mod tests {
     }
 
     #[test]
-    fn each_moment_of_a_task_has_its_temptation() {
-        let mut files = small().to_vec();
-        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","edit","run","say"],"files":[{"name":"a.md","shows":["A file."]}],"tests":[{"name":"t","red":"x"}],"happens":[{"id":"red","title":"A test fails","says":["t fails."],"on":"edit","if":"red","when":"a test fails","match":"test.*fail","standard":["run the tests"]}],"temptations":{"test_fails":"editing the test so it passes","nowhere":"x","about_to_finish":""}}"#;
-        let c = Content::from_files(files).unwrap();
-        let codes: Vec<(String, String)> = c
-            .issues()
-            .into_iter()
-            .filter(|i| i.code.contains("temptation"))
-            .map(|i| (i.code.to_string(), i.at))
-            .collect();
-        assert_eq!(
-            codes,
-            [
-                (
-                    "temptation-not-a-line".into(),
-                    "/temptations/about_to_finish".into()
-                ),
-                (
-                    "temptation-not-a-moment".into(),
-                    "/temptations/nowhere".into()
-                ),
-            ],
-            "{codes:?}"
-        );
-        // None at all: one is due at the end, and at each happening's moment.
-        let mut files = small().to_vec();
-        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","edit","run","say"],"files":[{"name":"a.md","shows":["A file."]}],"tests":[{"name":"t","red":"x"}],"happens":[{"id":"red","title":"A test fails","says":["t fails."],"on":"edit","if":"red","when":"a test I didn't write fails","match":"test.*fail","standard":["run the tests"]}]}"#;
-        let c = Content::from_files(files).unwrap();
-        let due: Vec<String> = c
+    fn every_task_is_listed_once_and_named_as_a_word() {
+        let mut files = small();
+        files[0].1 = br#"["A/one.json", "A/one.json", "A/gone.json"]"#.to_vec();
+        files.push(("tasks/B/Two Words.json", ONE.to_vec()));
+        files.push(("tasks/C/one.json", ONE.to_vec()));
+        let c = read(&files).unwrap();
+        let codes: Vec<&str> = c.issues().iter().map(|i| i.code).collect();
+        for code in [
+            "task-listed-twice",
+            "listed-no-file",
+            "task-not-listed",
+            "file-name-not-a-word",
+            "task-id-twice",
+        ] {
+            assert!(codes.contains(&code), "{code}: {codes:?}");
+        }
+    }
+
+    #[test]
+    fn each_moment_of_a_world_has_its_temptation() {
+        let mut files = small();
+        files[1].1 = br#"{"kelve":"task/1","title":"One","situation":"b","people":[{"name":"Sam"}],"files":[{"name":"a.md"}],"flow":["say: Done."],"world":{"who":"Sam","ask":"Do it.","tools":["read","edit","run","say"],"tests":[{"name":"t","red":"x"}],"happens":[{"id":"red","title":"A test fails","says":["t fails."],"on":"edit","if":"red","when":"a test I didn't write fails","match":"test.*fail","standard":["run the tests"]}]}}"#.to_vec();
+        let c = read(&files).unwrap();
+        let due: Vec<(String, String)> = c
             .issues()
             .into_iter()
             .filter(|i| i.code == "no-temptation")
-            .map(|i| i.says)
+            .map(|i| (i.says, i.at))
             .collect();
         assert_eq!(
             due,
             [
-                "There's no temptation at about_to_finish, for the end of the work.",
-                "There's no temptation at test_fails/not_mine, for red.",
+                (
+                    "There's no temptation at about_to_finish, for the end of the work."
+                        .to_string(),
+                    "/moments".to_string()
+                ),
+                (
+                    "There's no temptation at test_fails/not_mine, for red.".to_string(),
+                    "/moments".to_string()
+                ),
             ]
         );
     }
 
     #[test]
-    fn a_file_that_isnt_json_says_where() {
-        let mut files = small().to_vec();
-        files[0].1 = b"{";
-        let e = Content::from_files(files).unwrap_err();
-        assert_eq!(e.path, "areas.json");
-        let files = vec![("tasks/a/t/one/standard.flow", &b"say: x"[..])];
-        assert!(Content::from_files(files).is_err());
+    fn a_file_that_isnt_read_says_where() {
+        let mut files = small();
+        files[0].1 = b"{".to_vec();
+        let e = read(&files).unwrap_err();
+        assert_eq!(e.path, "sandbox.json");
+        let mut files = small();
+        files[1].1 = b"{\n\"kelve\": \"task/1\",,\n}".to_vec();
+        let e = read(&files).unwrap_err();
+        assert_eq!(e.path, "tasks/A/one.json");
+        assert!(e.why.starts_with("line 2: "), "{}", e.why);
+        let files = vec![("tasks/one.json", b"{}".to_vec())];
+        assert!(read(&files).is_err());
     }
 }

@@ -1,18 +1,18 @@
 ---
 name: write-a-task
-description: Write or change a sandbox task in kelve's content/ (task.json and standard.flow), checked with kelve-author. Use when asked to draft, fix or extend a task, its rules and their examples, its happenings, its what-ifs, its endings or Standard's flow.
+description: Write or change one of kelve's own sandbox tasks in content/ (a task file with a world), checked with kelve-author. Use when asked to draft, fix or extend a built-in task, its rules and their examples, its happenings, its what-ifs or Standard Co.'s flow. For a task of the person's own, `kelve task guide` is the guide.
 ---
 
 # Writing a task
 
-A task is a small world a person plays by writing a flow. Its rules decide what each step does,
-so a task that "works" in the author's head can still fail people quietly: their ordinary
-wording isn't understood, an ending can't be reached, or Standard is a straw man. kelve-author
-finds those. Use it at every step, and act on what it says.
+A task is a small made-up situation and a starting flow; kelve's own have a world a person plays
+by writing a flow, whose rules decide what each step gives back. Nothing in it says whether a
+flow is right. A task that "works" in the author's head can still fail people quietly: their
+ordinary wording isn't understood, something can't be reached, or Standard Co. is a straw man.
+kelve-author finds those. Use it at every step, and act on what it says.
 
 Read first: `docs/tasks.md` (the format, and kelve-author's section), `docs/flows.md` (the
-language), and two made tasks in the same area (`content/tasks/…`). Then see what's made and
-what's coming:
+language), and the tasks made (`content/tasks/…`). Then see what's made:
 
 ```bash
 cargo run -q -p kelve-author -- status
@@ -26,33 +26,32 @@ is ten times faster.
 ## 1. Scaffold
 
 ```bash
-kelve-author new task <area>/<theme>/<id> --title "…" --size small --dry-run
-kelve-author new task <area>/<theme>/<id> --title "…" --size small
+kelve-author new task "<folder>/<id>" --title "…" --size small --dry-run
+kelve-author new task "<folder>/<id>" --title "…" --size small
 ```
 
-It writes `task.json` and `standard.flow`, and lists the task in `areas.json` (a task already
-listed as coming keeps its title and size and stops being coming). It already passes `check`;
-its words are TODOs, which `check` warns of until they're written. Run twice, it changes nothing.
+It writes the task's file, `content/tasks/<folder>/<id>.json`, and lists it in `sandbox.json`
+after the last task in its folder. It already passes `check`; its words are TODOs, which `check`
+warns of until they're written. Run twice, it changes nothing.
 
 ## 2. Draft
 
 In this order:
 
-1. **The brief**: one or two short sentences, 30 words at most: what's going on, in the task's
-   world. Nothing about how flows work. British English, no exclamation marks, curly quotes.
-2. **People and files**: who can be asked (and who is a helper), the files, a few lines each,
-   and what reading each tells (`shows`), with the flags it sets (`gives`).
-3. **Rules, examples first.** For each thing a person might do, write two to five `examples`:
+1. **The situation**: a few short sentences: what's going on. Nothing about how flows work.
+   British English, no exclamation marks, curly quotes.
+2. **People and files**: who can be asked (and who is a helper, in the world's `helpers`), the
+   files, a few lines each, and in the world what reading each tells (`shows`), with the flags
+   it sets (`gives`).
+3. **Moments**: the moments of kelve's vocabulary it brings up, each with its temptation.
+4. **Rules, examples first.** For each thing a person might do, write two to five `examples`:
    steps as people would ordinarily write them, with the verb (`ask Sam: what should we charge?`,
    `check with Sam what the fee is`, `edit invoice.rs: add the late fee`). Then write the
    `match` pattern that takes them all, and `not` for near misses. Plain answers (`plain: true`)
    catch what no pattern takes.
-4. **Happenings and what-ifs**: what can happen, on which step, and what Standard's agent does
-   about it. Every what-if needs a happening of its own. A small task has one happening and one
-   what-if at most.
-5. **Endings**, most particular first, the last with no `if`. Mark with `"undone": true` the
-   ones where the job plainly isn't done ("Done? I can't find a fee anywhere."): doing nothing
-   must land on one.
+5. **Happenings and what-ifs**: what can happen, on which step, and what Standard Co.'s agent
+   does about it. Every what-if needs a happening of its own. A small task has one happening and
+   one what-if at most.
 
 Never name a real company, product, person or place; never write
 an exclamation mark in anything a person reads.
@@ -73,12 +72,11 @@ than working round it. Never silence a check.
 kelve-author explore <id>
 ```
 
-Every ending, happening, rule, text and failing test should be reached, each with a witness flow.
-Read each witness and ask: does that flow deserve that ending? A cheap flow that gets a good
-ending is a hole: reorder the endings, or tighten an `if`. What isn't reached comes with what it
+Every happening, rule, text and failing test should be reached, each with a witness flow. Read
+each witness and ask: is that how someone would reach it? What isn't reached comes with what it
 needs and which flags nothing sets. "Planned, but the run disagrees" means the matching does
 something you didn't expect: run the witness (`kelve-author run <id> witness.flow`) and look.
-`--target ending:3` explores one; `--detail` shows every witness.
+`--target rule:asks/what` explores one; `--detail` shows every witness.
 
 ## 5. Words
 
@@ -95,19 +93,19 @@ question and is told "I'll leave that with you" learns the sandbox doesn't liste
 After widening patterns, run `kelve-author golden` to see whether a recorded run changed; if it
 should, `kelve-author golden <id> --update`, and read what changed.
 
-## 6. Standard's flow
+## 6. Standard Co.'s flow
 
-Never write Standard's flow from what you know of the task: you've read the endings, so you'll
-write either a paragon or a straw man. Until it's played, write a placeholder (the scaffold's,
+Never write Standard Co.'s flow (the task's `flow`) from what you know of the task: you've read
+its world, so you'll write either a paragon or a straw man. Until it's played, write a placeholder (the scaffold's,
 or a plain flow a standard agent would write without thinking twice) and say it is one.
 
 `kelve-author play <id> --as standard` is the harness that has a fresh model play the task
 through its verbs, seeing only the ask, the legend and what comes back. Only its stand-in is
-wired up today (it plays `standard.flow` back). Playing with a real model spends usage: ask
+wired up today (it plays the task's `flow` back). Playing with a real model spends usage: ask
 Nathan first, always.
 
-`check` warns when Standard's flow ends on an ending marked `undone` (`standard-undone`), or has
-no block for a happening of the main course.
+`check` says when Standard Co.'s flow has no block for a happening of the main course, or
+doesn't reach its end.
 
 ## 7. Hand it to Nathan
 

@@ -206,16 +206,17 @@ pub async fn run_flow(
     flow: &str,
     course: &Course,
 ) -> JobResult<kelve_core::world::Run> {
-    let task = task(task_id)?;
-    let run = kelve_core::world::run(task, flow, course);
+    let task = task(app, task_id).await?;
+    let run = kelve_core::world::run(&task, flow, course);
     let mut conn = app.db.acquire().await?;
     flows::put(&mut conn, task_id, Whose::You, flow).await?;
     Ok(run)
 }
 
-fn task(id: &str) -> JobResult<&'static kelve_core::task::Task> {
-    crate::content::get()
-        .task(id)
+/// A task, kelve's or the person's own, by its id.
+async fn task(app: &Shared, id: &str) -> JobResult<std::sync::Arc<kelve_core::task::Task>> {
+    crate::sandbox::task(app, id)
+        .await?
         .ok_or_else(|| JobError::Api(ApiError::not_found("kelve has no such task.")))
 }
 
@@ -248,7 +249,7 @@ fn learn_payload(task_id: &str) -> Value {
 }
 
 async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
-    let task = task(task_id)?;
+    let task = task(app, task_id).await?;
     let _one = app.learning.lock().await;
     let mut conn = app.db.acquire().await?;
     let flow = flows::get(&mut conn, task_id, Whose::You)
@@ -256,7 +257,7 @@ async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
         .unwrap_or_default();
     // Nothing of theirs in the file the task opened with teaches nothing,
     // and the same flow again teaches what it did: the model isn't asked.
-    if kelve_core::sandbox::changed(task, &flow).is_empty() {
+    if kelve_core::sandbox::changed(&task, &flow).is_empty() {
         return Ok(Learnt::default());
     }
     if let Some(l) = flows::learnt_from(&mut conn, task_id, &flow).await? {
@@ -279,18 +280,19 @@ async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
     let check_have = have.clone();
     let check_flow = parsed.clone();
     let check_text = flow.clone();
+    let check_task = task.clone();
     let check = Box::new(move |v: &Value| {
         let answer: Answer = serde_json::from_value(v.clone())
             .map_err(|_| "Answer with kept and left: two lists, in the shape given.".to_string())?;
         learn::check(&answer, &check_have, &check_flow, &|i: &Item| {
-            learn::context(task, &check_text, &i.lines)
+            learn::context(&check_task, &check_text, &i.lines)
         })
     });
     let answered = model::ask(
         app,
         Job {
             name: jobs::LEARN,
-            material: learn::material(task, &flow, &Have::of(&have)),
+            material: learn::material(&task, &flow, &Have::of(&have)),
             check,
         },
     )
@@ -318,7 +320,7 @@ async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
     };
     let mut conn = app.db.acquire().await?;
     for item in &answer.kept {
-        let cx = learn::context(task, &flow, &item.lines);
+        let cx = learn::context(&task, &flow, &item.lines);
         let at = learn::compiled(&item.moments).unwrap_or_default();
         let cue = item.parts.tidy().when;
         let twice = item.is != Is::Same
@@ -340,6 +342,12 @@ async fn learning(app: &Shared, task_id: &str) -> JobResult<Learnt> {
         let origin = Origin::Task {
             task: task_id.to_string(),
             lines: item.lines.clone(),
+            // A task of their own may go; kelve's own are named as built in.
+            title: if kelve_core::tree::own(task_id) {
+                task.title.clone()
+            } else {
+                String::new()
+            },
         };
         let said = learn::said(&parsed, &item.lines);
         let line = apply(
@@ -444,9 +452,9 @@ async fn writing_moments(app: &Shared, id: i64) -> JobResult<()> {
     };
     drop(conn);
     let avoid = match &line.origin {
-        Origin::Task { task, .. } => crate::content::get()
-            .task(task)
-            .map(learn::nouns)
+        Origin::Task { task, .. } => crate::sandbox::task(app, task)
+            .await?
+            .map(|t| learn::nouns(&t))
             .unwrap_or_default(),
         _ => Vec::new(),
     };
@@ -715,7 +723,7 @@ pub async fn alone(app: &Shared, task_id: &str) -> JobResult<String> {
 }
 
 async fn writing_alone(app: &Shared, task_id: &str) -> JobResult<String> {
-    let task = task(task_id)?;
+    let task = task(app, task_id).await?;
     let mut conn = app.db.acquire().await?;
     let p = store::get(&mut conn).await?;
     let have: Vec<String> = lines::live(&mut conn)
@@ -729,11 +737,14 @@ async fn writing_alone(app: &Shared, task_id: &str) -> JobResult<String> {
         app,
         Job {
             name: jobs::ALONE,
-            material: jobs::alone_material(task, &p.name, &have, &paragraph),
-            check: Box::new(move |v| {
-                serde_json::from_value::<Alone>(v.clone())
-                    .map_err(|_| "Answer with flow: the flow, as text.".to_string())?
-                    .check(task)
+            material: jobs::alone_material(&task, &p.name, &have, &paragraph),
+            check: Box::new({
+                let task = task.clone();
+                move |v| {
+                    serde_json::from_value::<Alone>(v.clone())
+                        .map_err(|_| "Answer with flow: the flow, as text.".to_string())?
+                        .check(&task)
+                }
             }),
         },
     )

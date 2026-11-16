@@ -21,6 +21,7 @@ pub mod moments;
 pub mod persona;
 pub mod pipeline;
 pub mod problems;
+pub mod sandbox;
 pub mod sessions;
 pub mod settings;
 pub mod state;

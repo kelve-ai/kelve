@@ -5,6 +5,7 @@
 // opened from the quarters (#/quarters/who).
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { onChange } from '../../api/client'
 import type { AreaView } from '../../api/types'
 import { Loading } from '../../Loader'
 import type { PageProps } from '../../routes'
@@ -14,14 +15,16 @@ import { TaskPage } from './Task'
 import '../../editor/editor.css'
 import './sandbox.css'
 
-/** The areas, loaded, and drawn again when a task becomes done: what's next changes. */
+/** The areas, loaded, again as the sandbox's tree changes, and drawn again when a task becomes done: what opens next changes. */
 function WithAreas({ example, children }: { example?: boolean; children: (areas: AreaView[]) => ReactNode }) {
   const [areas, setAreas] = useState<AreaView[]>()
   const [error, setError] = useState<string>()
   const [, setDone] = useState(0)
   useEffect(() => onDone(() => setDone((n) => n + 1)), [])
   useEffect(() => {
-    loadAreas(example).then(setAreas, (e: Error) => setError(e.message))
+    const load = () => void loadAreas(example).then(setAreas, (e: Error) => setError(e.message))
+    load()
+    return example ? undefined : onChange(['sandbox'], load)
   }, [example])
   if (error) return <Loading error={error} />
   if (!areas) return <Loading />

@@ -34,6 +34,10 @@ pub struct App {
     /// what was learnt before, and a run asked for twice at once (by the
     /// page, and by the queue as a key is given) is learnt from once.
     pub learning: tokio::sync::Mutex<()>,
+    /// The sandbox's tree changes one change at a time (`server::sandbox`),
+    /// so two at once never add kelve's tasks twice, or move into a folder
+    /// another is deleting.
+    pub arranging: tokio::sync::Mutex<()>,
     stopping: watch::Sender<bool>,
     /// Where a new sign-in link goes: to the person, through whatever runs
     /// kelve, never back to whoever asked for it.
@@ -115,6 +119,7 @@ impl App {
             events,
             wake: Notify::new(),
             learning: tokio::sync::Mutex::new(()),
+            arranging: tokio::sync::Mutex::new(()),
             stopping: watch::Sender::new(false),
             hand_off: OnceLock::new(),
             working: std::sync::atomic::AtomicUsize::new(0),

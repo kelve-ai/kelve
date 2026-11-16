@@ -7,9 +7,11 @@ use kelve_core::task::{Rule, Task, Test, Text, rule_lists};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Flags the world sets itself, by the verb that sets them.
-pub const WORLD: [(&str, Verb); 5] = [
+pub const WORLD: [(&str, Verb); 7] = [
     ("asked", Verb::Ask),
     ("handed", Verb::Hand),
+    ("atonce", Verb::Hand),
+    ("reviewed", Verb::Hand),
     ("ran", Verb::Run),
     ("planned", Verb::Plan),
     ("stopped", Verb::Say),

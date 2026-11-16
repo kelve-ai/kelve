@@ -1,5 +1,5 @@
-//! The sandbox's tasks, for the person on this browser: the areas, a
-//! task's page with their flow as they left it, what the
+//! The sandbox's tasks, kelve's own and the person's, for the person on
+//! this browser: the tree by areas, a task's page with their flow as they left it, what the
 //! editor offers as they pause, keeping their flow as typed, a run of it,
 //! their flow beside Standard Co.'s, the lines they've changed from the file
 //! it opened with, and the agent writing one alone.
@@ -9,13 +9,12 @@ use axum::extract::{Path as UrlPath, State};
 use kelve_core::sandbox::{
     self, AreaView, BesideView, ChangedView, FlowIn, OfferIn, OfferView, RunIn, RunView, TaskView,
 };
-use kelve_core::task::Task;
 use kelve_store::flows::{self, Whose};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Me;
-use crate::content;
 use crate::error::{ApiError, ApiResult};
+use crate::sandbox::{self as tree, made};
 use crate::state::Shared;
 
 /// The longest flow kelve reads: far more than any task needs.
@@ -27,8 +26,12 @@ async fn name(app: &Shared) -> ApiResult<String> {
     Ok(kelve_store::persona::get(&mut conn).await?.name)
 }
 
+/// The sandbox's tree by areas, as the explorer lists it.
 pub async fn areas(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<AreaView>>> {
-    Ok(Json(sandbox::areas(content::get(), &name(&app).await?)))
+    let nodes = tree::tree(&app).await?;
+    let tasks = tree::tasks(&app, &nodes).await?;
+    let shown = kelve_core::tree::shown(&nodes, &|id| tasks.get(id).map(|t| t.title.clone()));
+    Ok(Json(sandbox::areas(&shown, &tasks, &name(&app).await?)))
 }
 
 pub async fn task(
@@ -36,8 +39,10 @@ pub async fn task(
     _me: Me,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<TaskView>> {
-    let t = made(&id)?;
-    let mut view = sandbox::task(content::get(), t, &name(&app).await?);
+    let t = made(&app, &id).await?;
+    let nodes = tree::tree(&app).await?;
+    let shown = kelve_core::tree::shown(&nodes, &|x| (x == id).then(|| t.title.clone()));
+    let mut view = sandbox::task(&t, &name(&app).await?, &shown);
     let mut conn = app.db.acquire().await?;
     view.flow = flows::get(&mut conn, &id, Whose::You).await?;
     view.dot = flows::get(&mut conn, &id, Whose::Dot).await?;
@@ -45,13 +50,14 @@ pub async fn task(
 }
 
 pub async fn offer(
+    State(app): State<Shared>,
     _me: Me,
     UrlPath(id): UrlPath<String>,
     Json(ask): Json<OfferIn>,
 ) -> ApiResult<Json<OfferView>> {
-    let t = made(&id)?;
+    let t = made(&app, &id).await?;
     readable(&ask.flow)?;
-    Ok(Json(sandbox::offer_view(t, &ask)))
+    Ok(Json(sandbox::offer_view(&t, &ask)))
 }
 
 /// A flow, as typed.
@@ -67,7 +73,7 @@ pub async fn keep(
     UrlPath(id): UrlPath<String>,
     Json(typed): Json<Typed>,
 ) -> ApiResult<()> {
-    made(&id)?;
+    made(&app, &id).await?;
     readable(&typed.flow)?;
     let mut conn = app.db.acquire().await?;
     flows::put(&mut conn, &id, Whose::You, &typed.flow).await?;
@@ -80,7 +86,7 @@ pub async fn run(
     UrlPath(id): UrlPath<String>,
     Json(ask): Json<RunIn>,
 ) -> ApiResult<Json<RunView>> {
-    let t = made(&id)?;
+    let t = made(&app, &id).await?;
     readable(&ask.flow)?;
     if let Some(w) = &ask.whatif
         && !t.whatifs.iter().any(|x| &x.id == w)
@@ -90,33 +96,35 @@ pub async fn run(
         ));
     }
     let run = crate::jobs::run_flow(&app, &id, &ask.flow, &sandbox::course(&ask)).await?;
-    Ok(Json(sandbox::run_view(t, &ask, run)))
+    Ok(Json(sandbox::run_view(&t, &ask, run)))
 }
 
 /// Their flow beside Standard Co.'s, lines matched. The flow comes in the
 /// request's body, never its address, which a log or history might keep.
 pub async fn beside(
+    State(app): State<Shared>,
     _me: Me,
     UrlPath(id): UrlPath<String>,
     Json(typed): Json<Typed>,
 ) -> ApiResult<Json<BesideView>> {
-    let t = made(&id)?;
+    let t = made(&app, &id).await?;
     readable(&typed.flow)?;
     Ok(Json(BesideView {
-        rows: sandbox::beside(t, &typed.flow),
+        rows: sandbox::beside(&t, &typed.flow),
     }))
 }
 
 /// The lines of their flow changed from the file it opened with, and how
 /// far into its lessons it has got: asked as they write.
 pub async fn changed(
+    State(app): State<Shared>,
     _me: Me,
     UrlPath(id): UrlPath<String>,
     Json(ask): Json<FlowIn>,
 ) -> ApiResult<Json<ChangedView>> {
-    let t = made(&id)?;
+    let t = made(&app, &id).await?;
     readable(&ask.flow)?;
-    Ok(Json(sandbox::changed_view(t, &ask)))
+    Ok(Json(sandbox::changed_view(&t, &ask)))
 }
 
 /// The agent's own flow for a task it hasn't seen.
@@ -132,7 +140,7 @@ pub async fn alone(
     _me: Me,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Written>> {
-    let t = made(&id)?;
+    let t = made(&app, &id).await?;
     if !t.alone {
         return Err(ApiError::bad_request(
             "This task is yours to write: open it, and write your flow.",
@@ -140,13 +148,6 @@ pub async fn alone(
     }
     let flow = crate::jobs::alone(&app, &id).await?;
     Ok(Json(Written { flow }))
-}
-
-/// A task that's made, by its id.
-fn made(id: &str) -> ApiResult<&'static Task> {
-    content::get().task(id).ok_or_else(|| {
-        ApiError::not_found("There's no such task. Choose one from the sandbox's areas.")
-    })
 }
 
 fn readable(flow: &str) -> ApiResult<()> {

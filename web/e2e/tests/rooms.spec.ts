@@ -116,7 +116,7 @@ test('the quarters: its name, who it is, a look tried on and kept, and a line ta
 
   // Who is Kit? Its file opens from the quarters, and only there: the sandbox has none.
   const areas = await api(page, 'GET', '/api/areas')
-  expect(areas.map((a: { id: string }) => a.id)).toEqual(['start-here'])
+  expect(areas.map((a: { title: string }) => a.title)).toEqual(['Start here', 'Bigger changes'])
   await room.getByRole('link', { name: 'Who is Kit?' }).click()
   await expect(page).toHaveURL(/#\/quarters\/who$/)
   const file = page.getByRole('article', { name: 'Who is Kit?' })

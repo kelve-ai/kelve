@@ -73,7 +73,7 @@ async fn the_first_flow_learns_lines_from_its_text_then_their_moments() {
     let none = jobs::learn_from_flow(&app, TASK).await.unwrap();
     assert!(none.lines.is_empty() && none.kept.is_empty());
     let content = kelve_server::content::get();
-    let start = kelve_core::sandbox::task(content, content.task(TASK).unwrap(), "").start;
+    let start = kelve_core::sandbox::task(content.task(TASK).unwrap(), "", &[]).start;
     write(&app, &start).await;
     assert!(
         jobs::learn_from_flow(&app, TASK)
@@ -151,7 +151,8 @@ async fn the_first_flow_learns_lines_from_its_text_then_their_moments() {
         red.origin,
         Origin::Task {
             task: TASK.into(),
-            lines: vec![10, 11, 12, 13]
+            lines: vec![10, 11, 12, 13],
+            title: String::new(),
         }
     );
     assert!(

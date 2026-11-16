@@ -1,4 +1,4 @@
-// The sandbox, as people use it, by keyboard: it opens on its areas; the
+// The sandbox, as people use it, by keyboard: it opens on its folders; the
 // tutorial opens on Standard Co.'s flow, runs it, and is made theirs a step at
 // a time, each line they change marked, to its end, where kelve asks for a
 // key to learn and shows what it learnt, noted beside the parts it kept;
@@ -32,21 +32,22 @@ test.beforeEach(async ({ page }) => {
   await signIn(page)
 })
 
-test('the sandbox opens on its areas, Start here first, and a task with the explorer folded', async ({ page }) => {
+test('the sandbox opens on its folders, Start here first, and a task with the explorer folded', async ({ page }) => {
   await page.goto('/#/sim')
   await expect(page.getByRole('heading', { level: 1, name: 'Sandbox' })).toBeVisible()
   const areas = page.getByRole('navigation', { name: 'The areas' })
   await expect(areas.locator('.aname').first()).toHaveText('Start here')
   await areas.getByRole('link', { name: 'Start here' }).click()
   await expect(page).toHaveURL(/#\/sim\/your-first-flow$/)
-  const path = page.getByRole('button', { name: /^Start here, first steps: show the files$/ })
+  const path = page.getByRole('button', { name: /^Start here: show the files$/ })
   await expect(path).toHaveAttribute('aria-expanded', 'false')
   await path.click()
   const tasks = page.getByRole('complementary', { name: 'Tasks' })
   await expect(tasks.getByRole('link', { name: 'your-first-flow' })).toHaveAttribute('aria-current', 'page')
-  // One area, Start here, and its one task.
-  await expect(tasks.locator('.xh')).toHaveText([/Start here$/])
+  // kelve's own folders, Start here open with its one task, and nothing marked done.
+  await expect(tasks.locator('.xh')).toHaveText([/Start here$/, /Bigger changes$/])
   await expect(tasks.locator('.xf')).toHaveCount(1)
+  await expect(tasks.locator('.xm.done')).toHaveCount(0)
   // Find a task, across every folder.
   await tasks.getByRole('textbox', { name: 'Find a task' }).fill('receipts')
   await expect(tasks.locator('.xf').first()).toContainText('your-first-flow')
@@ -115,8 +116,8 @@ test('the tutorial: Standard Co.’s flow run, made theirs a step at a time, eac
   await expect(learnt.locator('.tr').first()).toBeVisible()
   await expect(learnt.locator('.tr span').first()).toHaveText(/^When .+\.$/)
   await expect(page.locator('.pn')).toHaveText(['kelve learns from this', 'kelve learns from this'])
-  // Start here is the only task: there's no next.
-  await expect(page.getByRole('link', { name: /^Next:/ })).toHaveCount(0)
+  // What's next: the first task in the next folder.
+  await expect(page.getByRole('link', { name: /^Next:/ })).toHaveText('Next: A helper’s work')
   await call(page, 'POST', '/api/settings/model', { key: '' })
 })
 

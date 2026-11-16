@@ -10,17 +10,16 @@ import { lex, type Names, readLine } from '../../src/editor/lex'
 
 const content = join(import.meta.dirname, '../../../content')
 
-/** A task's names, from its task.json; the character's file has prompts, and no names. */
+/** A task's names, from its file; the character's file has prompts, and no names. */
 function namesOf(id: string): Names {
   if (id === 'character') return { files: [], people: [], tools: null, keys: true }
   const find = (dir: string): string | null => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name)
       if (e.isDirectory()) {
-        if (e.name === id && readdirSync(p).includes('task.json')) return join(p, 'task.json')
         const deeper = find(p)
         if (deeper) return deeper
-      }
+      } else if (e.name === `${id}.json`) return p
     }
     return null
   }
@@ -30,7 +29,7 @@ function namesOf(id: string): Names {
   return {
     files: (t.files ?? []).map((f: { name: string }) => f.name),
     people: (t.people ?? []).map((p: { name: string }) => p.name),
-    tools: t.tools?.length ? t.tools : null,
+    tools: t.world?.tools?.length ? t.world.tools : null,
     keys: false,
   }
 }

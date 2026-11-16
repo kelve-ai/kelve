@@ -41,6 +41,11 @@ fn task<'c>(c: &'c Content, id: &str) -> &'c Task {
     c.task(id).unwrap()
 }
 
+/// The id the sandbox gives a folder at the top, by its name.
+fn areas_id(tree: &[kelve_core::tree::Shown], name: &str) -> String {
+    tree.iter().find(|n| n.name == name).unwrap().id.to_string()
+}
+
 /// What's offered with the caret at the end of `text`.
 fn at_end(t: &Task, text: &str) -> String {
     let line = text.split('\n').count() as u32;
@@ -55,12 +60,20 @@ fn first_file(c: &Content) -> String {
     format!("# {}\n# {}: \"{}\"\n\n", t.title, t.who, t.ask)
 }
 
+/// kelve's own tasks by id.
+fn tasks_of(c: &Content) -> std::collections::BTreeMap<String, Task> {
+    c.tasks.iter().map(|t| (t.id.clone(), t.clone())).collect()
+}
+
 #[test]
-fn the_areas_are_start_here_and_list_every_task_made() {
+fn the_areas_are_the_folders_and_list_every_task() {
     let c = content();
-    let areas = sandbox::areas(&c, "Pip");
-    assert_eq!(areas.len(), 1);
-    assert_eq!(areas[0].title, "Start here");
+    let tree = sandbox::first_tree(&c);
+    let areas = sandbox::areas(&tree, &tasks_of(&c), "Pip");
+    let titles: Vec<&str> = areas.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(titles, ["Start here", "Bigger changes"]);
+    // What's in an area is a theme with no title.
+    assert_eq!(areas[0].themes[0].title, "");
     let first = &areas[0].themes[0].tasks[0];
     assert_eq!(
         (first.id.as_str(), first.file.as_str(), first.coming),
@@ -79,11 +92,14 @@ fn the_areas_are_start_here_and_list_every_task_made() {
 #[test]
 fn a_task_opens_on_its_name_what_was_asked_and_a_line_to_write_on() {
     let c = content();
-    let v = sandbox::task(&c, task(&c, "your-first-flow"), "Pip");
+    let tree = sandbox::first_tree(&c);
+    let v = sandbox::task(task(&c, "your-first-flow"), "Pip", &tree);
     assert_eq!(
         (v.area.title.as_str(), v.theme.title.as_str()),
-        ("Start here", "first steps")
+        ("Start here", "")
     );
+    assert_eq!(v.area.id, areas_id(&tree, "Start here"));
+    assert_eq!(v.file, "your-first-flow.flow");
     assert!(v.standard && !v.keys && v.prompts.is_empty());
     // The legend's examples are Standard Co.'s own steps where it has one.
     let ex: Vec<&str> = v.tools.iter().map(|t| t.example.as_str()).collect();
@@ -200,7 +216,7 @@ fn where_work_can_be_handed_off_the_helpers_forms_are_offered() {
         "elper reports back:"
     );
     assert_eq!(at_end(&t, "read receipt.rs\nwhen y"), "ou hand work off:");
-    let forms: Vec<String> = sandbox::task(&c, &t, "Pip")
+    let forms: Vec<String> = sandbox::task(&t, "Pip", &[])
         .forms
         .into_iter()
         .map(|f| f.put)
@@ -291,7 +307,7 @@ fn the_examples_answers_are_written() {
     use serde_json::{Value, json};
     let c = content();
     let first = task(&c, "your-first-flow");
-    let start = sandbox::task(&c, first, NAME).start;
+    let start = sandbox::task(first, NAME, &[]).start;
     // The tutorial's file as each lesson puts its lines in.
     let l2 = start.replacen(
         "read receipt.rs\n",
@@ -380,10 +396,11 @@ fn the_examples_answers_are_written() {
         .map(|p| p["changed"].as_array().unwrap().len())
         .collect();
     assert_eq!(found, [0, 0, 1, 2, 4, 0, 5], "{changed:#?}");
+    let tree = sandbox::first_tree(&c);
     let tasks: serde_json::Map<String, Value> = [
         (
             first.id.clone(),
-            serde_json::to_value(sandbox::task(&c, first, NAME)).unwrap(),
+            serde_json::to_value(sandbox::task(first, NAME, &tree)).unwrap(),
         ),
         (
             sandbox::CHARACTER.to_string(),
@@ -393,7 +410,7 @@ fn the_examples_answers_are_written() {
     .into_iter()
     .collect();
     let example = json!({
-        "areas": sandbox::areas(&c, NAME),
+        "areas": sandbox::areas(&tree, &tasks_of(&c), NAME),
         "tasks": tasks,
         "states": named,
         "offers": offers,

@@ -352,6 +352,7 @@ mod tests {
         l.origin = Origin::Task {
             task: "a-late-fee".into(),
             lines: vec![3],
+            title: String::new(),
         };
         l
     }
