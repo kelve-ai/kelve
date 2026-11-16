@@ -308,7 +308,9 @@ session's line that showed it.
 - **The first change of a session** is refused once with each line for before the first change,
   where the agent's hook can refuse a call (Claude Code, Codex and others: `Lands::Refusal`), the
   line its reason: given beside the call, it came too late, the change already made. Those lines
-  come ahead at the person's message too, and not again as the change comes in that turn.
+  come ahead at the person's message too, and not again as the change comes in that turn. Ahead,
+  they cool down like any line, so a quick word of thanks doesn't hear them again; a turn that
+  didn't have them ahead has them with its first change.
 - **A turn that ends asking the person something is never held**: they answer it. Held, the agent
   answered its own question.
 - **kelve's leads say whose the lines are**: the person the agent works for, who set kelve up for

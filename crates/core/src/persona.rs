@@ -387,7 +387,12 @@ fn fixed<'r>(n: &Now, lines: &'r [Line], past: &Past) -> Vec<(&'r Line, Moment)>
             // person's message: not again as it comes.
             let came_ahead =
                 AHEAD.contains(&at) && n.when != When::Prompt && past.had_this_turn(l.id, at);
-            (!came_ahead && (new_event(at, &now) || !past.cooling(l.id))).then_some((spec, l, at))
+            // Ahead, at a message, it cools down like any line: a short
+            // exchange of messages doesn't hear it each time. If it isn't
+            // given ahead, it comes with the first change itself.
+            let goes_ahead = AHEAD.contains(&at) && n.when == When::Prompt;
+            let event = new_event(at, &now) && !goes_ahead;
+            (!came_ahead && (event || !past.cooling(l.id))).then_some((spec, l, at))
         })
         .collect();
     found.sort_by(|(a, x, _), (b, y, _)| {

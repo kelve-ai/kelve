@@ -276,6 +276,27 @@ fn lines_for_the_first_change_and_command_come_ahead_at_the_message() {
     past.turn.calls = 0;
     let (_, gave) = stage(&at(When::Prompt, &[Message]), &lines, &none, &past, true);
     assert_eq!(ids(&gave), [(1, BeforeFirstChange, Form::Short)]);
+    past.keep(&gave, None);
+    // A message soon after (a word of thanks, a question): not ahead
+    // again while it cools down.
+    past.calls = 14;
+    past.turn.calls = 0;
+    assert!(
+        stage(&at(When::Prompt, &[Message]), &lines, &none, &past, true)
+            .1
+            .is_empty()
+    );
+    // But if that turn changes a file, it comes with the change.
+    past.calls = 15;
+    past.turn.calls = 1;
+    let (_, gave) = stage(
+        &at(When::Tool, &[BeforeFirstChange]),
+        &lines,
+        &none,
+        &past,
+        true,
+    );
+    assert_eq!(lines_of(&gave), [1]);
     // Never ahead to a helper.
     let helper = Now {
         helper: true,
