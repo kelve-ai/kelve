@@ -556,8 +556,7 @@ pub fn task(t: &Task, name: &str, tree: &[Shown]) -> TaskView {
 /// waiting for an answer, and an answer to each in the legend.
 pub fn character(c: &Character, name: &str) -> TaskView {
     let title = fill(&c.title, name);
-    let mut start = vec![format!("# {title} Answer any, skip any.")];
-    start.extend(c.prompts.iter().map(|p| format!("{p}: ")));
+    let start: Vec<String> = c.prompts.iter().map(|p| format!("{p}: ")).collect();
     let none = || Named {
         id: String::new(),
         title: String::new(),

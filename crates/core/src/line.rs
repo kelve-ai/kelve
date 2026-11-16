@@ -652,10 +652,77 @@ pub fn near_cue(a: &str, b: &str) -> bool {
     a == b || (shared >= 3 && shared * 3 >= a.len().min(b.len()) * 2)
 }
 
+// ---------------------------------------------------------------- the quarters' groups
+
+/// The groups the quarters show lines in, each its slug and its heading, in
+/// the order work goes. A line is in the group of its most specific moment
+/// (`group`); one with none, or with only moments that come at any point,
+/// is in the last.
+pub const GROUPS: [(&str, &str); 7] = [
+    ("ask", "When you ask it something"),
+    ("start", "Starting work"),
+    ("tests", "When tests fail"),
+    ("theirs", "Someone else’s code"),
+    ("helpers", "Working with helpers"),
+    ("done", "Before saying it’s done"),
+    ("anywhere", "Anywhere"),
+];
+
+/// The quarters' group of a line given at these moments: the group of its
+/// most specific one (a helper's report before a hand-off, a failing test
+/// before one that isn't theirs, the first change before finishing, the
+/// person's message last), as `GROUPS` names it.
+pub fn group(moments: &[crate::moments::Moment]) -> (&'static str, &'static str) {
+    use crate::command::Intent;
+    use crate::moments::Moment::*;
+    let rank = |m: &crate::moments::Moment| -> Option<(u8, usize)> {
+        Some(match m {
+            ReportBack => (0, 4),
+            HandOff => (1, 4),
+            SameError => (2, 2),
+            TestFails { not_mine: false } => (3, 2),
+            TestFails { not_mine: true } => (4, 3),
+            Run(Intent::Tests) => (5, 2),
+            BeforeFirstChange => (6, 1),
+            BeforeFirstRun | SessionStart => (7, 1),
+            AboutToFinish => (8, 5),
+            Message | Question | Plan => (9, 0),
+            Run(_) | BetweenSteps => return None,
+        })
+    };
+    let at = moments
+        .iter()
+        .filter_map(rank)
+        .min()
+        .map_or(GROUPS.len() - 1, |(_, g)| g);
+    GROUPS[at]
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
+
+    #[test]
+    fn a_line_is_grouped_by_its_most_specific_moment() {
+        use crate::command::Intent;
+        use crate::moments::Moment::*;
+        assert_eq!(group(&[Message]).1, "When you ask it something");
+        assert_eq!(group(&[BeforeFirstChange, Message]).1, "Starting work");
+        assert_eq!(
+            group(&[TestFails { not_mine: false }, TestFails { not_mine: true }]).1,
+            "When tests fail"
+        );
+        assert_eq!(
+            group(&[TestFails { not_mine: true }]).1,
+            "Someone else’s code"
+        );
+        assert_eq!(group(&[HandOff, AboutToFinish]).1, "Working with helpers");
+        assert_eq!(group(&[AboutToFinish]).1, "Before saying it’s done");
+        assert_eq!(group(&[Run(Intent::Tests)]).1, "When tests fail");
+        assert_eq!(group(&[Run(Intent::Install)]).1, "Anywhere");
+        assert_eq!(group(&[]).1, "Anywhere");
+    }
 
     #[test]
     fn a_rewritten_line_is_read_back_into_its_parts() {

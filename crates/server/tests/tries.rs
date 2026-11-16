@@ -154,6 +154,15 @@ async fn try_it_learns_first_runs_on_the_tasks_own_twin_and_with_no_yes_runs_the
     let second = until_done(&app, &second.id).await;
     assert_eq!(second.with, view.with);
     assert_eq!(model.jobs().len(), asked, "{:?}", model.jobs());
+    // Nothing ran: it isn't counted among the runs an hour.
+    let mut conn = app.db.acquire().await.unwrap();
+    assert_eq!(
+        kelve_store::tries::starts(&mut conn, 0)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -5,7 +5,7 @@ import type { Look } from "./Look";
 
 /**
  * The persona: its name, the agents it's on in, its look, its character
- * as written, its active lines by area, and the words its agent is given
- * as a session starts.
+ * as written, its active lines grouped by the moment they're about, and
+ * the words its agent is given as a session starts.
  */
 export type PersonaView = { name: string, agents: Array<ConnectedAgent>, look: Look | null, character: string, areas: Array<AreaLines>, start: string, };

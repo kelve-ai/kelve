@@ -401,36 +401,29 @@ pub async fn at_start(conn: &mut Conn) -> Result<String> {
 }
 
 /// The persona as the app shows it: its name, the agents it's on in, its
-/// look, its character as written, its active lines by area, in the
-/// content's order, and what a session starts with.
+/// look, its character as written, its active lines by the moment each is
+/// about, in the order work goes (`core::line::group`), and what a session
+/// starts with.
 pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
     let mut conn = app.db.acquire().await?;
     let p = store::get(&mut conn).await?;
     let live = lines::live(&mut conn).await?;
     let start = at_start(&mut conn).await?;
-    drop(conn);
-    // By the sandbox's folders at the top, in their order.
-    let nodes = crate::sandbox::tree(app).await?;
-    let mut areas: Vec<AreaLines> = nodes
-        .iter()
-        .filter(|n| n.parent.is_none() && n.folder())
-        .map(|n| (n.place, n.id, n.name.clone()))
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .map(|(_, _, name)| AreaLines {
-            area: kelve_core::task::slug(&name),
-            title: name,
-            lines: Vec::new(),
-        })
-        .collect();
-    let counts: std::collections::HashMap<i64, (i64, i64)> = {
-        let mut conn = app.db.acquire().await?;
+    let counts: std::collections::HashMap<i64, (i64, i64)> =
         kelve_store::followed::by_line(&mut conn)
             .await?
             .into_iter()
             .map(|(id, judged, followed)| (id, (judged, followed)))
-            .collect()
-    };
+            .collect();
+    drop(conn);
+    let mut areas: Vec<AreaLines> = kelve_core::line::GROUPS
+        .iter()
+        .map(|(area, title)| AreaLines {
+            area: (*area).to_string(),
+            title: (*title).to_string(),
+            lines: Vec::new(),
+        })
+        .collect();
     for l in &live {
         let mut view = line_view(l);
         let (judged, followed) = counts.get(&l.id).copied().unwrap_or_default();
@@ -440,17 +433,9 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
             judged,
             followed,
         );
-        match areas.iter_mut().find(|a| a.area == l.area) {
-            Some(a) => a.lines.push(view),
-            None => areas.push(AreaLines {
-                area: l.area.clone(),
-                title: if l.area == kelve_core::line::LOG {
-                    "Log".to_string()
-                } else {
-                    l.area.clone()
-                },
-                lines: vec![view],
-            }),
+        let (area, _) = kelve_core::line::group(&l.moments);
+        if let Some(a) = areas.iter_mut().find(|a| a.area == area) {
+            a.lines.push(view);
         }
     }
     areas.retain(|a| !a.lines.is_empty());

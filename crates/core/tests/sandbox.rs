@@ -134,16 +134,11 @@ fn the_character_opens_on_its_prompts_by_its_name_or_none() {
         ("character", "character.txt", "Who is your agent?")
     );
     assert_eq!(v.brief, "Give your agent a character.");
-    assert!(
-        v.start
-            .starts_with("# Who is your agent? Answer any, skip any.\nvoice: \n"),
-        "{}",
-        v.start
-    );
+    assert!(v.start.starts_with("voice: \nhumour: \n"), "{}", v.start);
     assert_eq!(v.prompts.len(), 7);
     let v = sandbox::character(&c.character, "Pip");
     assert_eq!(v.title, "Who is Pip?");
-    assert!(v.start.starts_with("# Who is Pip? Answer any, skip any."));
+    assert!(v.start.ends_with("a thing it always says: "));
 }
 
 #[test]
@@ -349,7 +344,6 @@ fn the_examples_answers_are_written() {
     ];
     let mut runs = Vec::new();
     let mut offers = Vec::new();
-    let mut beside = Vec::new();
     let mut named = serde_json::Map::new();
     let mut changed = Vec::new();
     for (name, t, flow, ran, shown) in &states {
@@ -374,9 +368,6 @@ fn the_examples_answers_are_written() {
                 before: String::new(),
             };
             offers.push(json!({ "task": t.id, "flow": flow, "before": "", "answer": sandbox::offer_view(t, &ask) }));
-        }
-        if *name == "end" {
-            beside.push(json!({ "task": t.id, "flow": flow, "rows": sandbox::beside(t, flow) }));
         }
     }
     // Each state runs as it would: without its block, it stops on the red
@@ -410,12 +401,9 @@ fn the_examples_answers_are_written() {
     .into_iter()
     .collect();
     let example = json!({
-        "areas": sandbox::areas(&tree, &tasks_of(&c), NAME),
         "tasks": tasks,
         "states": named,
         "offers": offers,
-        "runs": runs,
-        "beside": beside,
         "changed": changed,
     });
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/example/sandbox.json");

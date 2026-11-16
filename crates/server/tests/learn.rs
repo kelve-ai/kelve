@@ -200,16 +200,19 @@ async fn the_first_flow_learns_lines_from_its_text_then_their_moments() {
     let again = jobs::learn_from_flow(&app, TASK).await.unwrap();
     assert_eq!(again, learnt);
     assert_eq!(model.jobs().len(), 4);
-    // The persona shows them by area. A session starts with the one found
+    // The persona shows them by the moment each is about, the one with no
+    // moment of its own under Anywhere. A session starts with the one found
     // by words; the other comes at its moment.
     let view = kelve_server::persona::view(&app).await.unwrap();
-    assert_eq!(view.areas.len(), 1);
-    assert_eq!(view.areas[0].lines.len(), 2);
+    assert_eq!(view.areas.iter().map(|a| a.lines.len()).sum::<usize>(), 2);
     let asks = live(&app)
         .await
         .into_iter()
         .find(|l| l.moments.is_empty())
         .unwrap();
+    let anywhere = view.areas.last().unwrap();
+    assert_eq!(anywhere.title, "Anywhere");
+    assert!(anywhere.lines.iter().any(|l| l.id == asks.id));
     assert!(
         view.start.contains(&format!("- {}", asks.sentence)),
         "{}",
@@ -410,7 +413,13 @@ async fn learning_and_the_persona_are_the_persons_alone() {
         common::call(&router, "GET", "/api/persona", Some(&cookie), None, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let view: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(view["areas"][0]["lines"].as_array().unwrap().len(), 2);
+    let shown: usize = view["areas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["lines"].as_array().unwrap().len())
+        .sum();
+    assert_eq!(shown, 2);
     let (status, _, _) = common::call(
         &router,
         "POST",

@@ -2,6 +2,7 @@
 import type { LineView } from "./LineView";
 
 /**
- * An area's lines.
+ * A group of lines, as the quarters show them: the moment they're about
+ * (`core::line::GROUPS`), its heading, and its lines.
  */
 export type AreaLines = { area: string, title: string, lines: Array<LineView>, };

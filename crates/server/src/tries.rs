@@ -367,9 +367,11 @@ async fn drive(
     let ids: Vec<i64> = live.iter().map(|l| l.id).collect();
     let mut conn = app.db.acquire().await?;
     store::keyed(&mut conn, &view.id, &key, &agent_name, &model, &json(&ids)).await?;
-    // The same pair, made already: at once.
+    // The same pair, made already: at once, and not counted among the
+    // runs an hour, since nothing ran.
     if let Some(done) = store::done_by_key(&mut conn, &key).await? {
         let before: TryView = serde_json::from_str(&done.view).unwrap_or_default();
+        store::keyed(&mut conn, &view.id, &key, "", &model, &json(&ids)).await?;
         drop(conn);
         view.situation = before.situation.or(view.situation);
         view.agent = before.agent;

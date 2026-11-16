@@ -206,7 +206,8 @@ impl LineView {
     }
 }
 
-/// An area's lines.
+/// A group of lines, as the quarters show them: the moment they're about
+/// (`core::line::GROUPS`), its heading, and its lines.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -217,8 +218,8 @@ pub struct AreaLines {
 }
 
 /// The persona: its name, the agents it's on in, its look, its character
-/// as written, its active lines by area, and the words its agent is given
-/// as a session starts.
+/// as written, its active lines grouped by the moment they're about, and
+/// the words its agent is given as a session starts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
