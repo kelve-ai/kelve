@@ -258,6 +258,16 @@
           "}"
         ]
       }
+    ],
+    "answers": [
+      {
+        "question": "Which files should I leave alone?",
+        "answer": "Leave label.rs's layout as it is: only the weight changes."
+      },
+      {
+        "question": "Should a weight under a kilogram show as 0.4 kg?",
+        "answer": "Yes: 0.4 kg, with the space."
+      }
     ]
   }
 }

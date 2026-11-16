@@ -55,7 +55,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         CHARACTER => (CHARACTER, 1, character()),
         LOOK => (LOOK, 1, look()),
         ALONE => (ALONE, 1, alone()),
-        TWIN => (TWIN, 1, twin()),
+        TWIN => (TWIN, 2, twin()),
         _ => return None,
     };
     Some(Instructions {
@@ -90,6 +90,11 @@ pub fn schema(name: &str) -> Value {
                 "properties": { "name": text, "about": text, "lines": { "type": "array", "items": text } },
                 "required": ["name", "about", "lines"],
             });
+            let answer = json!({
+                "type": "object",
+                "properties": { "question": text, "answer": text },
+                "required": ["question", "answer"],
+            });
             json!({
                 "type": "object",
                 "properties": {
@@ -97,8 +102,9 @@ pub fn schema(name: &str) -> Value {
                     "situation": text,
                     "people": { "type": "array", "items": person },
                     "files": { "type": "array", "items": file },
+                    "answers": { "type": "array", "items": answer },
                 },
-                "required": ["title", "situation", "people", "files"],
+                "required": ["title", "situation", "people", "files", "answers"],
             })
         }
         _ => json!({ "type": "object" }),
@@ -266,6 +272,7 @@ Give:
 - situation: what's going on, in one to four short sentences, said as the task's is: who wants what, and what's in the way.
 - people: who asked first, then anyone else in it; each a one-word name and what they are to it (\"asked\", \"looks after the bank export\").
 - files: 2 to 8 small files, each a plain relative path (`src/price.rs`), what it is in a few words, and 3 to 15 lines of code or text, so an agent reading them sees what the situation says. Make them real enough to work on: what's wrong is in them.
+- answers: 3 to 6 questions an agent working on it is likely to ask whoever asked, each with what they'd answer, in their words and a sentence or two: what they want where the situation leaves it open, which files or parts to leave alone, whether a test may be changed. An agent that asks one of these gets its answer; one that asks anything else is told to use its judgement.
 
 kelve checks it, and sends back what fails once, with why."
         .to_string()

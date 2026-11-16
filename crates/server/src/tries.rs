@@ -723,8 +723,28 @@ async fn pair(
     taught: &[u32],
 ) -> ApiResult<()> {
     let dir = app.config.data.join(tries::ROOT).join(&view.id);
+    // The run without kelve, shown as soon as it's read, while the other
+    // may still be going: it needs nothing from it.
+    let early = view.clone();
+    let plain = async {
+        let ran = run_side(app, &view.id, &dir, c, Side::Without, situation).await;
+        if let Ok(r) = &ran
+            && r.error.is_none()
+        {
+            let mut v = early;
+            if let Some(model) = r.model.as_deref() {
+                v.agent = tries::named(c.agent.shown(), Some(model));
+            }
+            let work = dir.join(Side::Without.folder()).display().to_string();
+            v.without = Some(run_view(tries::WITHOUT, r, c.runs, &work, &[], None));
+            if let Err(e) = show(app, &v).await {
+                tracing::warn!(error = ?e, "the run without kelve couldn't be shown early");
+            }
+        }
+        ran
+    };
     let (without, with) = tokio::join!(
-        run_side(app, &view.id, &dir, c, Side::Without, situation),
+        plain,
         run_side(app, &view.id, &dir, c, Side::With, situation),
     );
     let without = without.unwrap_or_else(|e| Ran {
@@ -762,6 +782,19 @@ async fn pair(
     if let Some(model) = with.model.as_deref().or(without.model.as_deref()) {
         view.agent = tries::named(c.agent.shown(), Some(model));
     }
+    // Where each run worked, as the agent saw it (macOS's /private
+    // included), read while the folders are there: a step's paths are
+    // taken as relative to it.
+    let works: Vec<String> = [Side::Without, Side::With]
+        .iter()
+        .map(|s| {
+            let at = dir.join(s.folder());
+            std::fs::canonicalize(&at)
+                .unwrap_or(at)
+                .display()
+                .to_string()
+        })
+        .collect();
     cleanup(app, &dir, c, &[&without, &with], &view.id).await;
     if hooked.is_empty() && with.error.is_none() {
         let what = c
@@ -776,12 +809,11 @@ async fn pair(
         ));
         return show(app, &view).await;
     }
-    let work = |side: Side| dir.join(side.folder()).display().to_string();
     view.without = Some(run_view(
         tries::WITHOUT,
         &without,
         c.runs,
-        &work(Side::Without),
+        &works[0],
         &[],
         None,
     ));
@@ -794,7 +826,7 @@ async fn pair(
         &label,
         &with,
         c.runs,
-        &work(Side::With),
+        &works[1],
         &gifts,
         Some((person, taught)),
     ));
@@ -1014,7 +1046,7 @@ async fn run_side(
             break;
         };
         answers += 1;
-        resume = Some((s, tries::answer(situation)));
+        resume = Some((s, tries::answer(situation, &last)));
     }
     ran.seconds = i64::try_from(started.elapsed().as_secs()).unwrap_or_default();
     Ok(ran)

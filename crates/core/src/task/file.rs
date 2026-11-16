@@ -131,7 +131,23 @@ pub struct Twin {
     pub people: Vec<Person>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<File>,
+    /// What its people would answer, asked: the made-up person answers a
+    /// run that asks something like one of these with its answer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<Answer>,
 }
+
+/// A question an agent is likely to ask in a twin, and its people's
+/// answer: which files to leave alone, what the date should look like.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Answer {
+    pub question: String,
+    pub answer: String,
+}
+
+/// The most answers a twin gives.
+pub const MOST_ANSWERS: usize = 8;
 
 /// What a task's world does when a flow is run in it: kelve's own tasks
 /// carry one (`docs/tasks.md`, "A world").
@@ -580,12 +596,14 @@ fn shape(v: &Value, out: &mut Out) {
                         continue;
                     };
                     for key in x.keys() {
-                        if !["title", "situation", "people", "files"].contains(&key.as_str()) {
+                        if !["title", "situation", "people", "files", "answers"]
+                            .contains(&key.as_str())
+                        {
                             out.push(
                                 "unknown-key",
                                 &format!("{at}/{}", pointer_key(key)),
                                 format!("\"{key}\" isn't part of a twin."),
-                                "Take it out: a twin has a title, a situation, people and files.",
+                                "Take it out: a twin has a title, a situation, people, files and answers.",
                             );
                         }
                     }
@@ -601,6 +619,7 @@ fn shape(v: &Value, out: &mut Out) {
                     );
                     people(x.get("people"), &format!("{at}/people"), out);
                     files(x.get("files"), &format!("{at}/files"), out);
+                    answers(x.get("answers"), &format!("{at}/answers"), out);
                 }
             }
         }
@@ -729,6 +748,58 @@ fn lines(v: &Value, at: &str, what: &str, needed: bool, out: &mut Out) {
             ),
             Some(_) => {}
         }
+    }
+}
+
+/// A twin's answers: a list of { question, answer }, each a line.
+fn answers(v: Option<&Value>, at: &str, out: &mut Out) {
+    let Some(v) = v else { return };
+    let Some(list) = v.as_array() else {
+        out.push(
+            "answers-not-a-list",
+            at,
+            "answers should be a list of questions, each with its answer.",
+            "Write it as \"answers\": [{ \"question\": \"Which files should I leave alone?\", \"answer\": \"…\" }].",
+        );
+        return;
+    };
+    if list.len() > MOST_ANSWERS {
+        out.push(
+            "answers-too-many",
+            at,
+            format!(
+                "There are {} answers, where {MOST_ANSWERS} is the most.",
+                list.len()
+            ),
+            "Keep the questions an agent is most likely to ask.",
+        );
+    }
+    for (i, a) in list.iter().enumerate() {
+        let here = format!("{at}/{i}");
+        let Some(a) = a.as_object() else {
+            out.push(
+                "answer-not-an-object",
+                &here,
+                "Each answer is { \"question\": …, \"answer\": … }.",
+                "Write it as { \"question\": \"Which files should I leave alone?\", \"answer\": \"…\" }.",
+            );
+            continue;
+        };
+        only(a, &["question", "answer"], &here, "an answer", out);
+        words(
+            a.get("question"),
+            &format!("{here}/question"),
+            "question",
+            LONGEST_LINE,
+            out,
+        );
+        words(
+            a.get("answer"),
+            &format!("{here}/answer"),
+            "answer",
+            LONGEST_LINE,
+            out,
+        );
     }
 }
 

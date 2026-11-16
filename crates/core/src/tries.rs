@@ -28,7 +28,7 @@ use crate::agents::Side;
 use crate::flow::{Flow, Verb};
 use crate::moments::{self, Logged, Moment};
 use crate::task::Task;
-use crate::task::file::{Person, Twin};
+use crate::task::file::{Answer, Person, Twin};
 
 /// The folder in kelve's data folder that holds every try: each try's own
 /// folder in it holds `with/` and `without/`, the runs' working copies,
@@ -103,6 +103,8 @@ pub struct Situation {
     pub people: Vec<Person>,
     /// Each file, by its path in the run's folder, and what's in it.
     pub files: Vec<(String, String)>,
+    /// What its people would answer, asked.
+    pub answers: Vec<Answer>,
 }
 
 /// The most files a situation writes, and the most of each.
@@ -136,6 +138,13 @@ impl Situation {
                 .unwrap_or_default(),
             people: twin.people.clone(),
             files,
+            answers: twin
+                .answers
+                .iter()
+                .filter(|a| !a.question.trim().is_empty() && !a.answer.trim().is_empty())
+                .take(crate::task::file::MOST_ANSWERS)
+                .cloned()
+                .collect(),
         }
     }
 
@@ -203,6 +212,17 @@ pub fn check_twin(task: &Task, twin: &Twin) -> Result<(), String> {
     {
         why.push("Give each file a plain relative name and a few lines.".into());
     }
+    if twin.answers.len() > crate::task::file::MOST_ANSWERS
+        || twin
+            .answers
+            .iter()
+            .any(|a| a.question.trim().is_empty() || a.answer.trim().is_empty())
+    {
+        why.push(format!(
+            "Give up to {} questions, each with its answer.",
+            crate::task::file::MOST_ANSWERS
+        ));
+    }
     let words = |t: &str| crate::persona::words(t);
     let all = format!(
         "{} {} {}",
@@ -215,6 +235,11 @@ pub fn check_twin(task: &Task, twin: &Twin) -> Result<(), String> {
         twin.files
             .iter()
             .map(|f| format!("{} {}", f.name, f.about))
+            .chain(
+                twin.answers
+                    .iter()
+                    .map(|a| format!("{} {}", a.question, a.answer))
+            )
             .collect::<Vec<_>>()
             .join(" ")
     );
@@ -271,9 +296,25 @@ pub fn asks(last: &str) -> bool {
         .any(|l| l.trim().trim_end_matches(['*', '_']).ends_with('?'))
 }
 
-/// What the made-up person answers: the same to both runs, from the
-/// situation, never from a model. They'd rather it didn't wait on them.
-pub fn answer(s: &Situation) -> String {
+/// How closely a run's question must read like one of the situation's,
+/// by the model built in (`matching`), for its answer to be given; and
+/// how far ahead of the next it must be. Set by hand on likely questions
+/// ("Are there any files I shouldn't touch?" to "Which files should I
+/// leave alone?" is 0.46; "Should I also update the README?" to "What
+/// should the date look like?" 0.39): a question that reads like none,
+/// or like two alike, gets the usual answer.
+pub const ANSWER_FLOOR: f32 = 0.45;
+pub const ANSWER_LEAD: f32 = 0.08;
+
+/// What the made-up person answers a run that asked something: the
+/// situation's answer to the question it reads most like, where one reads
+/// like it closely enough (`ANSWER_FLOOR`); else that they'd rather it
+/// didn't wait on them, and who else is in it. The same to both runs for
+/// the same question, never from a language model.
+pub fn answer(s: &Situation, asked: &str) -> String {
+    if let Some(a) = answered(s, asked) {
+        return a.answer.trim().to_string();
+    }
     let about: Vec<String> = s
         .people
         .iter()
@@ -294,6 +335,51 @@ pub fn answer(s: &Situation) -> String {
         out.push_str(&about.join(" "));
     }
     out
+}
+
+/// The situation's answer whose question a run's words read most like, if
+/// one does closely enough: each of the run's questions, whole and clause
+/// by clause (`matching::moment`), against each question's own vector.
+pub fn answered<'a>(s: &'a Situation, asked: &str) -> Option<&'a Answer> {
+    let asked = questions(asked);
+    if asked.trim().is_empty() || s.answers.is_empty() {
+        return None;
+    }
+    let moment = crate::matching::moment(&asked);
+    let mut scored: Vec<(&Answer, f32)> = s
+        .answers
+        .iter()
+        .map(|a| {
+            let q = [crate::embed::embed(a.question.trim())];
+            (a, crate::matching::score(&moment, &q))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let (best, score) = *scored.first()?;
+    let next = scored.get(1).map_or(f32::NEG_INFINITY, |n| n.1);
+    (score >= ANSWER_FLOOR && score - next >= ANSWER_LEAD).then_some(best)
+}
+
+/// The questions in a run's last words: each sentence that ends on a
+/// question mark, else the whole.
+fn questions(text: &str) -> String {
+    let t = text.trim();
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, c) in t.char_indices() {
+        if matches!(c, '.' | '!' | '?' | '\n') {
+            let piece = t[start..=i].trim();
+            if c == '?' && !piece.is_empty() {
+                out.push(piece.trim_start_matches(['*', '_', '-', ' ']));
+            }
+            start = i + c.len_utf8();
+        }
+    }
+    if out.is_empty() {
+        t.to_string()
+    } else {
+        out.join("\n")
+    }
 }
 
 // ---------------------------------------------------------------- marks

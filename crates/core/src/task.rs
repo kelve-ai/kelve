@@ -25,7 +25,7 @@ pub fn file_keys() -> &'static [&'static str] {
 }
 
 pub use file::{
-    At, Checked, FileProblem, FileWorld, LARGEST, TaskFile, Twin, VERSION, World,
+    Answer, At, Checked, FileProblem, FileWorld, LARGEST, TaskFile, Twin, VERSION, World,
     check as check_file, in_file, line_of, pointer_lines, read as read_file, slug,
 };
 

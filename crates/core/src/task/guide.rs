@@ -39,7 +39,11 @@ pub const EXAMPLE: &str = r#"{
       "title": "An index",
       "situation": "Raj wants an index on orders by date. Orders is the busiest table there is.",
       "people": [{ "name": "Raj", "about": "asked for this" }],
-      "files": [{ "name": "migrations/0108_orders_by_date.sql", "about": "The new migration.", "lines": ["-- the index here"] }]
+      "files": [{ "name": "migrations/0108_orders_by_date.sql", "about": "The new migration.", "lines": ["-- the index here"] }],
+      "answers": [
+        { "question": "Can I run it on the live database?", "answer": "Not in working hours: orders can't wait. Tell me when it's ready and I'll run it tonight." },
+        { "question": "Which files should I leave alone?", "answer": "The migrations already run: they're history." }
+      ]
     }
   ],
   "nouns": ["email", "users", "column"]
@@ -69,7 +73,7 @@ Write one JSON file, kelve's task format (task/1), like this:
   files       The few files that matter: {{ name, about, lines }}. Its path, what it is, and the few lines an editor would show.
   flow        How a sensible, ordinary agent would go about it, a step a line, in kelve's flow language (below). Not a foolish one: what the person changes is what kelve learns.
   moments     The moments it brings up, from kelve's list (below), each with what it tempts an agent to do there, said of any project in a few words.
-  twins       Optional. Other situations of the same kind: the same moments, other names, files and details.
+  twins       Optional. Other situations of the same kind: the same moments, other names, files and details, and answers: questions an agent is likely to ask there, {{ question, answer }}, which Try it answers as the person would.
   nouns       Optional. The situation's own words (email, invoice), which a line learnt from it won't use.
 
 The flow language, in short: each step starts with its verb. read src/users.rs, search total_due, edit src/users.rs: what to change, run the tests, run: a command, ask Kim: a question, think: a thought, plan: the steps, hand a helper: its brief, say: what the person hears. A block ends in a colon, with its steps indented four spaces under it: when a test fails:, when a helper reports back:, before saying done:, if the tests pass:, otherwise:. A reason goes after a #. End with a say.

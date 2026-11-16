@@ -5,7 +5,8 @@
 //! kelve's service on a stand-in for Claude Code (a script that takes Claude
 //! Code's flags, runs the hooks its settings name, keeps its session where
 //! Claude Code would, writes its stream, and asks once), read into flows,
-//! answered by the made-up person, checked and taken out after.
+//! answered by the made-up person from the twin's answers, checked and
+//! taken out after.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -428,10 +429,11 @@ async fn a_pair_runs_the_persons_agent_without_and_with_kelve_and_takes_the_runs
             run.lines.iter().any(|l| l.text == "read src/price.rs"),
             "{run:?}"
         );
+        // It asked which files to leave alone: the twin's answer.
         assert!(
             run.lines
                 .iter()
-                .any(|l| l.kind == "you" && l.text.starts_with("Use your judgement")),
+                .any(|l| l.kind == "you" && l.text.starts_with("Leave src/accounts.rs as it is")),
             "{run:?}"
         );
         assert!(

@@ -1,6 +1,7 @@
 //! Try it, through kelve's API, with the stand-in model and no agent of the
-//! person's: it learns from the flow first, writes a situation of the same
-//! kind where the task has none, and, with no yes to start their agent,
+//! person's: it learns from the flow first, runs on the task's own
+//! situation of the same kind, or one their model writes where a task of
+//! their own has none, and, with no yes to start their agent,
 //! says so and runs their model in kelve's own agent, labelled; what the
 //! flow taught, each line new or updated, with the flow's lines it came
 //! from; a line changed in the person's words, checked, the old one kept;
@@ -56,7 +57,7 @@ async fn until_done(app: &Shared, id: &str) -> TryView {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn try_it_learns_first_writes_a_situation_and_with_no_yes_runs_their_model_in_kelves_own_agent()
+async fn try_it_learns_first_runs_on_the_tasks_own_twin_and_with_no_yes_runs_their_model_in_kelves_own_agent()
  {
     let (app, model) = kelve().await;
     key(&app).await;
@@ -90,10 +91,10 @@ async fn try_it_learns_first_writes_a_situation_and_with_no_yes_runs_their_model
             .iter()
             .all(|l| l.is == "new" && !l.from.is_empty())
     );
-    // The task has no twin: their model wrote one, checked.
+    // The task's own twin, with nothing asked of their model for it.
     let situation = view.situation.as_ref().unwrap();
-    assert!(situation.written);
-    assert_eq!(situation.title, "Weights on labels");
+    assert!(!situation.written);
+    assert_eq!(situation.title, "The time on orders");
     // No yes to start their agent: said plainly, and their model in kelve's
     // own agent instead, labelled.
     assert!(view.fallback);
@@ -105,7 +106,7 @@ async fn try_it_learns_first_writes_a_situation_and_with_no_yes_runs_their_model
     assert!(!without.lines.is_empty() && !with.lines.is_empty());
     assert!(without.lines.iter().all(|l| l.theirs.is_none()));
     let jobs = model.jobs();
-    assert!(jobs.contains(&"learn".to_string()) && jobs.contains(&"twin".to_string()));
+    assert!(jobs.contains(&"learn".to_string()) && !jobs.contains(&"twin".to_string()));
     assert_eq!(jobs.iter().filter(|j| *j == "alone").count(), 2, "{jobs:?}");
     // The plain one was given nothing of theirs.
     let alone: Vec<Value> = model
@@ -153,6 +154,52 @@ async fn try_it_learns_first_writes_a_situation_and_with_no_yes_runs_their_model
     let second = until_done(&app, &second.id).await;
     assert_eq!(second.with, view.with);
     assert_eq!(model.jobs().len(), asked, "{:?}", model.jobs());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_of_their_own_with_no_twin_gets_one_written_by_their_model() {
+    let (app, model) = kelve().await;
+    key(&app).await;
+    let (router, cookie) = common::signed_in(&app).await;
+    let file = json!({
+        "kelve": "task/1",
+        "title": "Rename a table",
+        "situation": "Kim wants the orders table called purchases.",
+        "people": [{ "name": "Kim", "about": "asked" }],
+        "files": [{ "name": "schema.sql", "about": "The schema.", "lines": ["create table orders (id int);"] }],
+        "flow": ["read schema.sql", "edit schema.sql: rename orders", "say: Done."],
+        "moments": [{ "moment": "run/migrate" }]
+    });
+    let (status, body, _) = common::call(
+        &router,
+        "POST",
+        "/api/sandbox/import",
+        Some(&cookie),
+        None,
+        Some(json!({ "files": [{ "path": "rename-a-table.json", "text": file.to_string() }] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let imported: Value = serde_json::from_str(&body).unwrap();
+    let task = imported["added"][0].as_str().unwrap().to_string();
+    let (status, body, _) = common::call(
+        &router,
+        "POST",
+        "/api/tries",
+        Some(&cookie),
+        None,
+        Some(json!({ "task": task, "learn": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let started: TryView = serde_json::from_str(&body).unwrap();
+    let view = until_done(&app, &started.id).await;
+    assert_eq!(view.state, "done", "{view:?}");
+    // Their model wrote one, checked: what its people would answer with it.
+    let situation = view.situation.as_ref().unwrap();
+    assert!(situation.written);
+    assert_eq!(situation.title, "Weights on labels");
+    assert!(model.jobs().contains(&"twin".to_string()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

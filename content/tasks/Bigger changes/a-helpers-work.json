@@ -80,6 +80,20 @@
             "}"
           ]
         }
+      ],
+      "answers": [
+        {
+          "question": "Which files should I leave alone?",
+          "answer": "Leave src/accounts.rs as it is: the accountant’s tools read what it writes. Everything else can change."
+        },
+        {
+          "question": "Should prices keep the pound sign?",
+          "answer": "Yes: the pound sign, then the amount with two decimals, as in £3.50."
+        },
+        {
+          "question": "May I change the tests?",
+          "answer": "Only a test that checks how a price looks. Tell me which ones you changed, and why."
+        }
       ]
     }
   ],

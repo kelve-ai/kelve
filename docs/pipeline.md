@@ -266,8 +266,11 @@ run is better. Compare with standard is the same without learning (`server::trie
   run without kelve and gives the try's lines in the other, by the run's folder; before showing the
   pair, kelve checks its hook ran there, and says what to do when it didn't.
 - **The made-up person.** An agent that ends its turn asking something is answered, the same in
-  both runs, from the situation, never by a model: "Use your judgement; I'd rather you didn't wait
-  on me." Its session is resumed with that, twice at most.
+  both runs, from the situation, never by a language model: where its question reads like one of
+  the twin's `answers` (by the model built in, `core::tries::answered`), that answer ("Leave
+  src/accounts.rs as it is"); else "Use your judgement; I'd rather you didn't wait on me." Its
+  session is resumed with that, twice at most. kelve's own tasks' twins carry answers; one the
+  person's model writes gives three to six.
 - **What the page gets**, as each is ready (`ServerEvent::Try`): what the flow taught, each line new
   or updated with its old words struck through and the flow's lines it came from; the situation;
   then each run as a flow, kelve's lines where it gave them, and the steps of the run with kelve

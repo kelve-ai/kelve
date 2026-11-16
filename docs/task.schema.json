@@ -160,7 +160,22 @@
         "title": { "type": "string", "maxLength": 80 },
         "situation": { "type": "string", "minLength": 1, "maxLength": 1200 },
         "people": { "type": "array", "items": { "$ref": "#/$defs/person" } },
-        "files": { "type": "array", "items": { "$ref": "#/$defs/file" } }
+        "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+        "answers": {
+          "description": "Questions an agent working on it is likely to ask, each with what its people would answer. In Try it, a run that asks one of these, in any words, gets its answer; anything else, to use its judgement.",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/answer" }
+        }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "required": ["question", "answer"],
+      "additionalProperties": false,
+      "properties": {
+        "question": { "$ref": "#/$defs/line", "minLength": 1 },
+        "answer": { "$ref": "#/$defs/line", "minLength": 1 }
       }
     }
   }

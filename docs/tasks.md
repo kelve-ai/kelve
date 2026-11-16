@@ -53,7 +53,7 @@ it's imported.
 | `files` | the few files that matter: `{ name, about, lines }`, its path without spaces, what it is, and the few lines an editor would show. Reading it in the sandbox shows what it's about |
 | `flow` | how a sensible, ordinary agent would go about it, a step a line: Standard Co.'s. The task opens on it |
 | `moments` | the moments of kelve's vocabulary it brings up ([pipeline.md](pipeline.md)), each once, `{ moment, temptation }`: what an agent is tempted to do there, said of any project in a few words ("changing the test so that it passes"). A line learnt there says "rather than" this when the person's own words don't |
-| `twins` | optional. Other situations of the same kind: the same moments, other names, files and details, `{ title, situation, people, files }` |
+| `twins` | optional. Other situations of the same kind: the same moments, other names, files and details, `{ title, situation, people, files, answers }`. `answers` are questions an agent is likely to ask there, each with what its people would answer, `{ question, answer }`: in Try it, a run that asks one of them, in any words, is answered so |
 | `nouns` | optional. The situation's own words, beside its people and files (`invoice`, `late fee`). A line learnt from the task never uses them, nor its people's names or its files', so it carries to real work |
 | `world` | kelve's own tasks: what each step gives back when a flow is run (below). A task of your own doesn't need one |
 | `$schema` | optional: where the schema is, for an editor |

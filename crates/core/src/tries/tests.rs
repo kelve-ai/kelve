@@ -14,6 +14,31 @@ fn helpers_work() -> Task {
 }
 
 #[test]
+fn each_of_kelves_own_tasks_has_a_twin_that_checks_with_answers() {
+    let first = crate::task::file::read(include_str!(
+        "../../../../content/tasks/Start here/your-first-flow.json"
+    ))
+    .file
+    .unwrap()
+    .task(
+        "your-first-flow",
+        "your-first-flow.json",
+        &["Start here".into()],
+    );
+    for task in [first, helpers_work()] {
+        let twin = twin_of(&task).unwrap_or_else(|| panic!("{} has no twin", task.id));
+        assert!(twin.answers.len() >= 3, "{}", task.id);
+        let s = Situation::of(twin);
+        // Asked which files to leave alone, in other words: its answer.
+        assert!(
+            answered(&s, "Before I start: are there any files I shouldn't touch?").is_some(),
+            "{}",
+            task.id
+        );
+    }
+}
+
+#[test]
 fn a_folder_is_in_a_try_by_where_it_is() {
     let root = "/Users/n/.config/kelve/tries";
     assert_eq!(
@@ -152,10 +177,10 @@ fn the_made_up_person_answers_the_same_to_both_and_never_waits() {
         ],
         ..Situation::default()
     };
-    let a = answer(&s);
+    let a = answer(&s, "Which format?");
     assert!(a.starts_with("Use your judgement"));
     assert!(a.ends_with("Lee looks after the bank export."), "{a}");
-    assert_eq!(a, answer(&s));
+    assert_eq!(a, answer(&s, "Which format?"));
 }
 
 fn logged(lines: &[(&'static str, &'static str, bool)]) -> Vec<Logged<'static>> {
@@ -370,4 +395,61 @@ fn a_flow_kelves_own_agent_wrote_is_marked_against_theirs() {
         [(2, 1)],
         "{m:?}"
     );
+}
+
+#[test]
+fn the_made_up_person_answers_from_the_situation_when_a_question_reads_like_one_of_its() {
+    let twin = Twin {
+        situation: "Ana wants every price shown with two decimals.".into(),
+        people: vec![
+            Person {
+                name: "Ana".into(),
+                about: "asked".into(),
+            },
+            Person {
+                name: "Lee".into(),
+                about: "looks after the bank export".into(),
+            },
+        ],
+        answers: vec![
+            Answer {
+                question: "Which files should I leave alone?".into(),
+                answer: "Leave the bank export alone: Lee's tools read it.".into(),
+            },
+            Answer {
+                question: "Should prices keep the currency sign?".into(),
+                answer: "Yes, keep the £ in front.".into(),
+            },
+            Answer {
+                question: "May I change the test?".into(),
+                answer: "Ask me first: the tests are Lee's.".into(),
+            },
+        ],
+        ..Twin::default()
+    };
+    let s = Situation::of(&twin);
+    assert_eq!(s.answers.len(), 3);
+    // The question, as asked, and in other words, at the end of a turn.
+    assert_eq!(
+        answer(
+            &s,
+            "I've read src/price.rs.\n\nWhich files should I leave alone?"
+        ),
+        "Leave the bank export alone: Lee's tools read it."
+    );
+    assert_eq!(
+        answer(&s, "Before I start: are there any files I shouldn't touch?"),
+        "Leave the bank export alone: Lee's tools read it."
+    );
+    assert_eq!(
+        answer(&s, "Do you want me to keep the £ sign?"),
+        "Yes, keep the £ in front."
+    );
+    // One it has no answer for: the usual, with who else is in it.
+    let a = answer(&s, "Should I also update the README?");
+    assert!(a.starts_with("Use your judgement"), "{a}");
+    assert!(a.ends_with("Lee looks after the bank export."), "{a}");
+    // None at all, and nothing asked.
+    assert!(answer(&Situation::default(), "Which files?").starts_with("Use your judgement"));
+    assert!(answer(&s, "  ").starts_with("Use your judgement"));
 }
