@@ -107,6 +107,15 @@ print_stdout = "warn"
 debug = "line-tables-only"
 split-debuginfo = "packed"
 
+# Dependencies, and the model and matching in core, built fast even in a
+# debug build: kelve's hook has a second to answer, and unoptimised it
+# spends most of that reading the built-in model and SQLite.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.kelve-core]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 4
