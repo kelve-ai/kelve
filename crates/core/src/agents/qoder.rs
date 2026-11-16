@@ -7,6 +7,7 @@
 //! to the agent. Its editor reads hooks only as it starts. Its session
 //! files have no published form.
 
+use super::headless::*;
 use super::*;
 
 const CONTEXT: Way = Way {
@@ -140,4 +141,52 @@ pub const ADAPTER: Adapter = Adapter {
     then: Some("Restart Qoder's editor, if you use it, so it reads kelve's hooks."),
     works: Works::Well,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "qodercli",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["-p", "{prompt}"],
+        &["-o", "stream-json"],
+        &["--permission-mode", "accept_edits"],
+        &["-w", "{dir}"],
+        &["--setting-sources", "project"],
+        &["--settings", "{settings}"],
+        &["--strict-mcp-config"],
+        &["--mcp-config", "{mcp}"],
+        &["--model", "{model}"],
+    ],
+    resume: &[&["-r", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::Claude,
+    sandbox: Sandboxes {
+        mac: Confined::Kelve,
+        linux: Confined::Kelve,
+        windows: Confined::Wsl,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Plan,
+        how: "Sign in to Qoder: run `qodercli`.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::Stream(Format::Claude),
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Not tried: whether `-p` uses its sign-in isn't documented, and its stream is taken to be Claude Code's shape. It has no sandbox: kelve confines it.",
 };

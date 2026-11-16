@@ -11,9 +11,11 @@
 // wrong, and nothing is counted.
 //
 // As the person writes, the gutter marks the lines they've changed from the
-// file the task opened with. A run that ends has kelve learn from their
-// flow on the person's key: the lines it keeps, each noted in the gutter
-// beside the part of the flow it came from.
+// file the task opened with. Once a run has ended, Try it has kelve learn
+// from their flow on the person's key, the lines it keeps each noted in the
+// gutter beside the part of the flow it came from, then run their agent on
+// a situation like it, without kelve and with it (or their model in
+// kelve's own agent), said in a line as it goes.
 //
 // A task that teaches the language opens on Standard Co.'s flow, with its
 // lessons over the file, one at a time (Guide.tsx); the next comes as the
@@ -21,7 +23,7 @@
 
 import { Key } from '../../ui/Key'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { AreaView, LessonView, RunView, TaskView } from '../../api/types'
+import type { AreaView, LessonView, RunView, TaskView, TryView } from '../../api/types'
 import { Editor, lineHTML, type Caret } from '../../editor/editor'
 import { lex, namesOf, readLine, type Names } from '../../editor/lex'
 import { Loading } from '../../Loader'
@@ -31,7 +33,7 @@ import { Beside } from './Beside'
 import { onChange } from '../../api/client'
 import type { LineView } from '../../api/types'
 import { Loader } from '../../Loader'
-import { changed as askChanged, exampleState, frameNow, isFailing, keep, keptFor, learn, learntFrom, needsKey, nextAfter, offer as askOffer, onFailing, run as askRun, save, setFrame, takeLine, task as loadTask, type Kept } from './data'
+import { changed as askChanged, exampleState, frameNow, isFailing, keep, keptFor, learntFrom, needsKey, nextAfter, offer as askOffer, onFailing, run as askRun, save, setFrame, takeLine, task as loadTask, tried, tryIt, type Kept } from './data'
 import { NeedsKey, useHasKey } from '../../ui/NeedsKey'
 import { Frame } from './Frame'
 import { Guide } from './Guide'
@@ -298,19 +300,39 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   }
   // ---------------------------------------------------------------- what kelve learns
 
-  /** Learns from their flow once a run ends, when they've changed it, then shows the lines that came from this task; with no key, asks for one here first. */
+  /** Once a run ends, when they've changed the flow: Try it, when they ask. */
   const learnNow = (any: boolean) => {
     if (example || !any) return setLearnt(null)
-    if (hasKey.current === false) setLearnt({ state: 'key' })
-    else learnFrom()
+    setLearnt((was) => (was?.state === 'shown' ? was : { state: 'ready' }))
   }
+  /** Try it, as they ask: with no key, asks for one here first, without asking kelve. */
+  const tryNow = () => (hasKey.current === false ? setLearnt({ state: 'key' }) : learnFrom())
+  /** Try it: learns from their flow, then shows the lines that came from this task and how the pair goes. */
   const learnFrom = () => {
     setLearnt({ state: 'learning' })
-    learn(t.id).then(
-      (l) => showLearnt(l?.kept.map((k) => k.lines) ?? []),
+    tryIt(t.id).then(
+      (v) => follow(v.id),
       (e: Error) => setLearnt(needsKey(e) ? { state: 'key' } : { state: 'failed', said: e.message }),
     )
   }
+  /** Follows a try: its lines once learnt, and the pair, in a line, as it goes. */
+  const follow = (id: string) => {
+    let shown = false
+    const tick = () =>
+      tried(id).then(
+        (v) => {
+          if (v.learnt && !shown) {
+            shown = true
+            void showLearnt(v.learnt.lines.map((l) => l.from))
+          }
+          setPair(pairSaid(v))
+          if (v.state !== 'done' && v.state !== 'failed') window.setTimeout(tick, 1000)
+        },
+        (e: Error) => setPair(e.message),
+      )
+    void tick()
+  }
+  const [pair, setPair] = useState<string | null>(null)
   const showLearnt = (kept?: number[][]) =>
     learntFrom(t.id).then(
       (lines) => setLearnt((was) => ({ state: 'shown', lines, kept: kept ?? (was?.state === 'shown' ? was.kept : []) })),
@@ -319,7 +341,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   // Learning that waited for a key, done since: the lines it made.
   const learning = useRef(learnt)
   learning.current = learnt
-  useEffect(() => onChange(['persona'], () => learning.current && learning.current.state !== 'learning' && void showLearnt()), [])
+  useEffect(() => onChange(['persona'], () => learning.current && learning.current.state !== 'learning' && learning.current.state !== 'ready' && void showLearnt()), [])
   const goRef = useRef(go)
   goRef.current = go
 
@@ -518,7 +540,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
                         Ended without a <code>say</code>.
                       </p>
                     )}
-                    {reached && !out.whatif && <Learnt changed={changed.length} guided={guided} learning={learnt} again={learnFrom} />}
+                    {reached && !out.whatif && <Learnt changed={changed.length} guided={guided} learning={learnt} start={tryNow} again={learnFrom} pair={pair} />}
                     {ended && !ended.run.stop && ended.run.steps > 0 && <WhatIfs whatifs={ended.whatifs} now={out.whatif} run={(w) => void go(w)} />}
                   </>
                 )}
@@ -590,8 +612,21 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   )
 }
 
-/** Learning from a run: under way, waiting on a key, its lines, or why it couldn't. */
-type Learning = { state: 'learning' } | { state: 'key' } | { state: 'shown'; lines: LineView[]; kept: number[][] } | { state: 'failed'; said: string }
+/** Learning from their flow: Try it to ask for, under way, waiting on a key, its lines, or why it couldn't. */
+type Learning = { state: 'ready' } | { state: 'learning' } | { state: 'key' } | { state: 'shown'; lines: LineView[]; kept: number[][] } | { state: 'failed'; said: string }
+
+/** How a try's pair is going, in a line: nothing says which run is better. */
+function pairSaid(v: TryView): string {
+  const said = v.said ? ` ${v.said}` : ''
+  if (v.state === 'failed') return v.said ?? 'This try stopped. Try it again.'
+  if (v.state === 'done') {
+    const yours = v.with?.lines.filter((l) => l.theirs !== null).length ?? 0
+    return `${v.agent}: ${v.without?.lines.length ?? 0} steps without kelve, ${v.with?.lines.length ?? 0} with it, ${yours} as your flow does them.${said}`
+  }
+  if (v.state === 'running') return `Running ${v.agent} without kelve and with it.${said}`
+  if (v.state === 'writing') return 'Writing a new situation of the same kind.'
+  return ''
+}
 
 /**
  * Under a run that ended: what kelve learns from the flow, on the person's
@@ -599,7 +634,7 @@ type Learning = { state: 'learning' } | { state: 'key' } | { state: 'shown'; lin
  * opened with. In a task that teaches, one more sentence: how those reach
  * their real agent.
  */
-function Learnt({ changed, guided, learning, again }: { changed: number; guided: boolean; learning: Learning | null; again: () => void }) {
+function Learnt({ changed, guided, learning, start, again, pair }: { changed: number; guided: boolean; learning: Learning | null; start: () => void; again: () => void; pair: string | null }) {
   const lines = learning?.state === 'shown' ? learning.lines : null
   return (
     <div className="learnt">
@@ -613,9 +648,17 @@ function Learnt({ changed, guided, learning, again }: { changed: number; guided:
           </p>
         ))}
       {lines && !lines.length && changed > 0 && <p className="said">Nothing new.</p>}
+      {learning?.state === 'ready' && changed > 0 && (
+        <p className="said">
+          <button type="button" className="try" onClick={start}>
+            Try it
+          </button>
+        </p>
+      )}
       {learning?.state === 'learning' && <Loader size="small" label="Learning" />}
-      {learning?.state === 'key' && <NeedsKey what="Learning from this run" kept={again} />}
+      {learning?.state === 'key' && <NeedsKey what="Try it" kept={again} />}
       {learning?.state === 'failed' && <p className="said">{learning.said}</p>}
+      {pair && <p className="said pair">{pair}</p>}
       {guided && changed > 0 && <p className="how">kelve gives what it learns to your real coding agent: as each session starts, and again at the moment each line applies.</p>}
     </div>
   )

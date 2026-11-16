@@ -13,6 +13,7 @@ pub mod config;
 pub mod content;
 pub mod crypto;
 pub mod error;
+pub mod followed;
 pub mod hooks;
 pub mod jobs;
 pub mod matching;
@@ -25,6 +26,7 @@ pub mod sandbox;
 pub mod sessions;
 pub mod settings;
 pub mod state;
+pub mod tries;
 pub mod updates;
 pub mod web;
 

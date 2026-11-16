@@ -59,12 +59,14 @@ test('with no key, each page that needs one asks for it there, and logs no error
   await field.press('Enter')
   await expect(frame.getByText('Keeping what it should have done needs your Anthropic key.')).toBeVisible()
 
-  // The end of a run: learning from it, which waits for the key; given there, it learns.
+  // Try it, once a run has ended: learning from the flow, which waits for
+  // the key; given there, it learns.
   await page.goto('/#/sim/your-first-flow')
   // Run in the bar: the tutorial's own step has one too.
   await page.getByRole('button', { name: /^Run/ }).first().click()
+  await page.locator('.learnt').getByRole('button', { name: 'Try it' }).click()
   const ask = page.locator('.needs-key')
-  await expect(ask).toContainText('Learning from this run needs your Anthropic key.')
+  await expect(ask).toContainText('Try it needs your Anthropic key.')
   expect(errors).toEqual([])
   await ask.getByRole('textbox').fill(KEY)
   await page.keyboard.press('Enter')

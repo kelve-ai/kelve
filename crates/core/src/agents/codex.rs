@@ -6,6 +6,7 @@
 //! `/hooks`. Its shell is `Bash` to a hook, and its edits `apply_patch`.
 //! Hosted tools, web search among them, fire no hooks.
 
+use super::headless::*;
 use super::*;
 
 const CONTEXT: Way = Way {
@@ -125,4 +126,60 @@ pub const ADAPTER: Adapter = Adapter {
     then: Some("In Codex, trust kelve's hooks in /hooks: Codex runs a hook only once you have."),
     works: Works::Well,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Works,
+    program: "codex",
+    head: &[&["exec"]],
+    tail: &[&["{prompt}"]],
+    run: &[
+        &["--json"],
+        &["--sandbox", "workspace-write"],
+        &["--skip-git-repo-check"],
+        &["--ignore-user-config"],
+        &["--disable", "apps"],
+        &["-C", "{dir}"],
+        &["-m", "{model}"],
+    ],
+    resume: &[&["exec", "resume"]],
+    resume_run: Some(&[
+        &["--json"],
+        &["--skip-git-repo-check"],
+        &["--ignore-user-config"],
+        &["--disable", "apps"],
+        &["-c", "sandbox_mode=\"workspace-write\""],
+        &["-m", "{model}"],
+    ]),
+    resume_tail: &[&["{id}"], &["{prompt}"]],
+    without: &[
+        &["--disable", "hooks"],
+        &["-c", "mcp_servers.kelve.enabled=false"],
+    ],
+    with: &[&["--dangerously-bypass-hook-trust"]],
+    files: Files::Codex,
+    sandbox: Sandboxes {
+        mac: Confined::Own,
+        linux: Confined::Own,
+        windows: Confined::Own,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &["codex", "login", "status"],
+        signed_out: &["not logged in"],
+        billing: Billing::Plan,
+        how: "Sign in to Codex: run `codex login`.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: Some(("config.toml", "model")),
+    },
+    transcript: Transcript {
+        reader: Reader::Session(Format::Codex),
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Tried by hand on Codex 0.169.0, signed in with ChatGPT: hooks run in `codex exec`, MCP servers per run, and resuming. The person's own hook gives the try's lines by the run's folder; with `--dangerously-bypass-hook-trust` it runs untrusted, as do any others in their hooks.json. Its stream names no model and no cost: the model is read from the session's `turn_context`.",
 };

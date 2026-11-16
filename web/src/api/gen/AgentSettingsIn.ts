@@ -7,4 +7,8 @@ export type AgentSettingsIn = {
 /**
  * Take kelve's hook out of this agent's settings, by kelve's name for it.
  */
-disconnect?: string, };
+disconnect?: string, 
+/**
+ * Let kelve start their agent for checks and Try it, or not.
+ */
+startAgent?: boolean, };

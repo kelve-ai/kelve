@@ -231,6 +231,64 @@ fn a_new_event_gives_its_line_however_lately_it_was_given() {
 }
 
 #[test]
+fn lines_for_the_first_change_and_command_come_ahead_at_the_message() {
+    let first = line(
+        1,
+        "you're about to change your first file",
+        &[BeforeFirstChange],
+    );
+    let run = line(
+        2,
+        "you're about to run your first command",
+        &[BeforeFirstRun],
+    );
+    let lines = [first, run];
+    let none = Spoken::default();
+    let mut past = Past::default();
+    // At the message, before anything has run: both, at their moments.
+    let (text, gave) = stage(&at(When::Prompt, &[Message]), &lines, &none, &past, true);
+    assert_eq!(
+        ids(&gave),
+        [
+            (2, BeforeFirstRun, Form::Whole),
+            (1, BeforeFirstChange, Form::Whole)
+        ]
+    );
+    assert!(text.starts_with(LEAD), "{text}");
+    past.keep(&gave, None);
+    // As the first change comes in the same turn: not again.
+    past.calls = 1;
+    past.turn.calls = 1;
+    assert!(
+        stage(
+            &at(When::Tool, &[BeforeFirstChange]),
+            &lines,
+            &none,
+            &past,
+            true
+        )
+        .1
+        .is_empty()
+    );
+    // The next turn's message: the first change again, short, and no
+    // first command, since one has run.
+    past.calls = 12;
+    past.turn.calls = 0;
+    let (_, gave) = stage(&at(When::Prompt, &[Message]), &lines, &none, &past, true);
+    assert_eq!(ids(&gave), [(1, BeforeFirstChange, Form::Short)]);
+    // Never ahead to a helper.
+    let helper = Now {
+        helper: true,
+        ..at(When::Prompt, &[Message])
+    };
+    assert!(
+        stage(&helper, &lines, &none, &Past::default(), true)
+            .1
+            .is_empty()
+    );
+}
+
+#[test]
 fn a_session_starts_with_the_core_and_the_lines_found_only_by_words() {
     let mut lines = vec![
         line(1, "you run the tests", &[TESTS]),

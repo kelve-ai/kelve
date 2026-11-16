@@ -18,5 +18,5 @@ pub async fn set_agents(
     _me: Me,
     Json(change): Json<AgentSettingsIn>,
 ) -> ApiResult<Json<AgentSettings>> {
-    Ok(Json(crate::agents::set_settings(&app, change)?))
+    Ok(Json(crate::agents::set_settings(&app, change).await?))
 }

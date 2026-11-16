@@ -116,9 +116,10 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await expect(step1.getByRole('button', { name: 'What came back' })).toHaveAttribute('aria-expanded', 'false')
     await step1.getByRole('button', { name: 'What came back' }).click()
     await expect(step1.getByRole('button', { name: 'What came back' })).toHaveAttribute('aria-expanded', 'true')
-    // Learning needs a key: asked for here, and given, it learns.
+    // Try it learns, which needs a key: asked for here, and given, it learns.
+    await page.locator('.learnt').getByRole('button', { name: 'Try it' }).click()
     const ask = page.locator('.needs-key')
-    await expect(ask).toContainText('Learning from this run needs your Anthropic key.')
+    await expect(ask).toContainText('Try it needs your Anthropic key.')
     await ask.getByRole('textbox').fill(KEY)
     await page.keyboard.press('Enter')
     const learnt = page.locator('.learnt')
@@ -182,7 +183,7 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     const at = (session: string) => ({ session_id: session, cwd: CWD })
     claude.moment('SessionStart', { ...at('loop-a'), hook_event_name: 'SessionStart', source: 'startup' })
     const message = heard(claude.moment('UserPromptSubmit', { ...at('loop-a'), hook_event_name: 'UserPromptSubmit', prompt: 'The tests went red after my change. Sort it out.' }))
-    expect(message).toContain("kelve: lines of the person you're working for, given because they may apply now.")
+    expect(message).toContain("kelve: lines of the person you work for, who set kelve up for you, given because they may apply now.")
     expect(message).toContain('stop and tell them which test failed')
     expect(message).toContain('Their reason')
     // Another: at its start, the character and the line found by words, one line; the other waits for its moment.

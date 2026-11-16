@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 
 use crate::flow::Verb;
 
+pub use headless::{Headless, Side, Verdict};
+
 mod amp;
 mod antigravity;
 mod augment;
@@ -25,6 +27,7 @@ mod cursor;
 mod devin;
 mod droid;
 mod gemini;
+pub mod headless;
 mod kiro;
 mod opencode;
 mod qoder;
@@ -318,6 +321,9 @@ pub struct Adapter {
     pub works: Works,
     /// The most kelve says at one moment, in characters.
     pub most: usize,
+    /// How kelve runs it with no one at it, for Try it: none where it
+    /// can't be (`headless`).
+    pub headless: Option<Headless>,
 }
 
 /// How well kelve works with an agent: at how many of the moments a line

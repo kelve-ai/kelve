@@ -294,3 +294,59 @@ create table learnt (
     at integer not null,
     primary key (task, flow)
 ) strict;
+
+-- Try it and Compare with standard: the person's own agent run twice on a
+-- situation like a task's, without kelve and with it (`server::tries`).
+-- Kept by what makes a pair the same, so the same flow, lines, agent and
+-- model open the pair already made.
+create table tries (
+    id text primary key,
+    task text not null,
+    -- `core::tries::key`: the task, its flow, the persona's lines, the
+    -- agent and its model.
+    key text not null,
+    -- Try it learns from the flow first; Compare with standard doesn't.
+    learn integer not null default 0,
+    agent text not null default '',
+    model text not null default '',
+    -- The lines the run with kelve is given, by id, as JSON: the
+    -- persona's as the try started.
+    lines text not null default '[]',
+    -- `learning`, `writing`, `running`, `done` or `failed`.
+    state text not null,
+    -- The try as the page shows it, as JSON (`core::views::TryView`).
+    view text not null default '{}',
+    started integer not null,
+    ended integer
+) strict;
+create index tries_key on tries (key, state);
+create index tries_started on tries (started);
+
+-- The sessions of a try's runs, as kelve's hook saw them in a run's
+-- folder: kept apart from the person's log, which never lists them. The
+-- run without kelve's only to find its transcript; the hook says nothing
+-- there.
+create table try_sessions (
+    session text primary key,
+    try text not null,
+    side text not null check (side in ('with', 'without')),
+    transcript text,
+    at integer not null
+) strict;
+create index try_sessions_try on try_sessions (try);
+
+-- Whether the agent did what a line says, each time it was given at a
+-- moment its check can see (`core::followed`), once the turn told.
+create table followed (
+    session text not null,
+    subagent text not null default '',
+    line integer not null references lines (id) on delete cascade,
+    -- When it was given, as `given` keeps it.
+    given_at integer not null,
+    followed integer not null,
+    -- The step that showed it: its tool call, where it was one, and when.
+    call text,
+    at integer,
+    primary key (session, subagent, line, given_at)
+) strict;
+create index followed_line on followed (line);

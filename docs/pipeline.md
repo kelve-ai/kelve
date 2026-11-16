@@ -114,6 +114,7 @@ anything is kept.
 | `character` | your character's file | its core, phrases for each key, and moments for the keys found by words |
 | `look` | your description of the agent | an 11 by 11 grid and three colours |
 | `alone` | your lines, the character, an unseen task | the agent's own flow for it |
+| `twin` | a made-up task with no twin of its own | another situation of the same kind, for Try it |
 
 `learn`, `instead`, `look` and `alone` are called directly, while you wait; `moments` and
 `character` are done from a small queue (`store::jobs`). With no key, kelve says so (`needsKey`,
@@ -242,3 +243,66 @@ it's never behind a tool search.
   counts only what it gave, and has no way to tell a line was broken without a model.
 - **A model deciding** at the end of a turn or on a plan: it would spend the person's usage and
   send the agent's words; a setting, later.
+
+## Try it
+
+Try it is how kelve learns, and how the person sees what it changes. It learns from their flow's
+text (`learn`), never from whether a run reached its end; then it runs their own coding agent twice
+on a situation of the same kind (the task's `twins`, else one their model writes and kelve checks:
+`twin`): once **without kelve**, once with the persona's lines and character. Nothing says which
+run is better. Compare with standard is the same without learning (`server::tries`,
+`core::tries`, `core::agents::headless`).
+
+- **Their yes first.** kelve starts their agent only for checks and Try it, each time in a sandbox,
+  with their yes, asked at `kelve setup` and turned off in Settings. Without it, Try it says so and
+  writes both flows with their model in kelve's own agent (`alone`, once with nothing of theirs and
+  once with their lines and character), labelled so wherever it's shown. So does an agent that can't
+  be run with no one at it (Zed; Windsurf without Devin's command line), or whose runs kelve can't
+  read yet.
+- **The runs.** Each works in a fresh copy of the situation in kelve's data folder
+  (`tries/<id>/without`, `tries/<id>/with`), a git repository with one commit, with what kelve writes
+  for it beside the copy, never in it. Both start at once, with a clean environment, a cap on what
+  each may spend where the agent takes one, and five minutes at most. kelve's hook keeps out of the
+  run without kelve and gives the try's lines in the other, by the run's folder; before showing the
+  pair, kelve checks its hook ran there, and says what to do when it didn't.
+- **The made-up person.** An agent that ends its turn asking something is answered, the same in
+  both runs, from the situation, never by a model: "Use your judgement; I'd rather you didn't wait
+  on me." Its session is resumed with that, twice at most.
+- **What the page gets**, as each is ready (`ServerEvent::Try`): what the flow taught, each line new
+  or updated with its old words struck through and the flow's lines it came from; the situation;
+  then each run as a flow, kelve's lines where it gave them, and the steps of the run with kelve
+  that do what the person's flow does at the same moment marked (`core::tries::marks`: the same
+  verb, at a moment of the vocabulary one of the steps that taught a line falls at). The agent and
+  model are named as the run reported them ("Claude Code, Opus 5.5"), with what it cost, or the
+  tokens it used.
+- **Kept and paced.** A pair is kept by its task, flow, lines, character, agent and model: the same
+  again opens at once. One runs at a time, and six an hour at most.
+- **Taken out after**: the copies, the agent's sessions of them where kelve knows where, and the
+  runs' events in kelve's own log, which never lists them nor counts what they were given.
+
+What Try it learnt can be changed in the person's own words (`PUT /api/persona/lines/{id}`): kept
+as theirs in place of the line, checked in code as every line is, its moments and floor written
+again; or taken out, never deleted.
+
+## Followed
+
+Whether the agent did what a line says after it was given is worked out in code
+(`core::followed`), never by a model, for each line with a moment of its own and an action kelve
+can see: a question to the person before the next change (or the command the line is for), a read
+before the next change, a helper's changes read (or diffed) after it reports back, the tests, the
+build or the linter run before the turn ends. kelve's hook judges each time a line was given once
+the turn tells (the agent's turn ends, or the person writes again), and keeps it
+(`store::followed`). The quarters say "Followed 12 of 14 times", "Given 9 times" (a line kelve
+can't check), or "Not given yet"; the log, "Did it your way 3 times", each time reachable at the
+session's line that showed it.
+
+## Giving, as runs by hand showed it
+
+- **The first change of a session** is refused once with each line for before the first change,
+  where the agent's hook can refuse a call (Claude Code, Codex and others: `Lands::Refusal`), the
+  line its reason: given beside the call, it came too late, the change already made. Those lines
+  come ahead at the person's message too, and not again as the change comes in that turn.
+- **A turn that ends asking the person something is never held**: they answer it. Held, the agent
+  answered its own question.
+- **kelve's leads say whose the lines are**: the person the agent works for, who set kelve up for
+  it, whoever a request comes from. Agents took them for the made-up person's.

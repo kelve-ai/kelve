@@ -304,6 +304,38 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
         }
     }
 
+    // Try it and kelve's checks run the person's agent: only with their
+    // own yes, asked here, never taken from installing (it spends their
+    // usage). Settings turns it off again.
+    let runnable: Vec<Agent> = agents
+        .iter()
+        .copied()
+        .filter(|a| a.headless().is_some() || a.runs_through().is_some())
+        .collect();
+    if yes && !runnable.is_empty() {
+        if person {
+            let let_it = ask(
+                &format!("{} Let it?", kelve_core::tries::consent(&named(&runnable))),
+                &["Yes", "No"],
+                0,
+            )? == 0;
+            match start_agent(&data, let_it).await {
+                Ok(()) if let_it => {
+                    style::line("✓ Try it can run your agent. Settings turns it off.")
+                }
+                Ok(()) => style::line("Try it won't run your agent. Settings turns it on."),
+                Err(e) => style::line(&format!(
+                    "kelve couldn't keep that: {e}. Settings has it too."
+                )),
+            }
+        } else {
+            style::line(&format!(
+                "Try it runs {} only with your yes: turn it on in Settings.",
+                named(&runnable)
+            ));
+        }
+    }
+
     hook_changed().await;
     style::line(&format!(
         "Any other agent with MCP: give it kelve as a server, {}.",
@@ -325,6 +357,21 @@ pub async fn setup(agent: Option<&str>) -> anyhow::Result<()> {
             named(&fresh)
         ));
     }
+    Ok(())
+}
+
+/// Keeps whether kelve may start the person's agent for checks and Try
+/// it, in kelve's settings in its store, beside the rest of them.
+async fn start_agent(data: &std::path::Path, on: bool) -> anyhow::Result<()> {
+    let pool = kelve_store::open_for_agent(&kelve_server::config::store_path(data)).await?;
+    let mut conn = pool.acquire().await?;
+    let mut settings = kelve_store::settings::get(&mut conn).await?;
+    if let Some(o) = settings.as_object_mut() {
+        o.insert("startAgent".into(), on.into());
+    }
+    kelve_store::settings::put(&mut conn, &settings).await?;
+    drop(conn);
+    pool.close().await;
     Ok(())
 }
 

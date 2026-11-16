@@ -9,7 +9,9 @@ use axum::Json;
 use axum::extract::{Path, State};
 use kelve_core::character::Look;
 use kelve_core::sandbox::{self, TaskView};
-use kelve_core::views::{AgentOnIn, Learnt, LookBack, NameIn, PersonaView, ServerEvent};
+use kelve_core::views::{
+    AgentOnIn, ChangeIn, Learnt, LineView, LookBack, NameIn, PersonaView, ServerEvent,
+};
 use kelve_store::{lines, persona as store};
 use serde::Deserialize;
 
@@ -142,6 +144,60 @@ pub async fn keep_character(
     app.publish(ServerEvent::Persona);
     crate::jobs::compile_soon(&app).await;
     Ok(())
+}
+
+/// Changes a line to the person's own words: kept as theirs, in place of
+/// the line it was (kept, marked replaced), checked in code as every line
+/// is, then the moments it's matched on, and its floor, written again.
+pub async fn change(
+    State(app): State<Shared>,
+    _me: Me,
+    Path(id): Path<i64>,
+    Json(c): Json<ChangeIn>,
+) -> ApiResult<Json<LineView>> {
+    let mut conn = app.db.acquire().await?;
+    let old = lines::one(&mut conn, id)
+        .await?
+        .filter(|l| l.state == kelve_core::line::State::Active)
+        .ok_or_else(|| ApiError::not_found("That line isn't there any more."))?;
+    drop(conn);
+    let sentence = c.sentence.split_whitespace().collect::<Vec<_>>().join(" ");
+    let parts = kelve_core::line::read_sentence(&sentence).map_err(ApiError::bad_request)?;
+    let nouns = match &old.origin {
+        kelve_core::line::Origin::Task { task, .. } => crate::sandbox::task(&app, task)
+            .await?
+            .map(|t| kelve_core::learn::nouns(&t))
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    // Their words are theirs: a name or a reason in them may stay.
+    let cx = kelve_core::line::Context {
+        allowed: format!("{sentence}\n{}\n{}", old.sentence, old.said.join("\n")),
+        nouns,
+        reasons: vec![parts.reason.clone()],
+    };
+    kelve_core::line::check(&parts, &cx)
+        .map_err(|why| ApiError::bad_request(format!("kelve can't keep it like that. {why}")))?;
+    let mut line = kelve_core::line::Line::new(&parts);
+    line.trait_ = old.trait_.clone();
+    line.area = old.area.clone();
+    line.origin = old.origin.clone();
+    line.moments = old.moments.clone();
+    line.said = old.said.clone();
+    if !line.said.contains(&sentence) {
+        line.said.push(sentence);
+    }
+    let mut conn = app.db.acquire().await?;
+    let new = lines::replace(&mut conn, id, &line).await?;
+    let kept = lines::one(&mut conn, new)
+        .await?
+        .ok_or_else(|| ApiError::internal("a line changed wasn't there"))?;
+    let mut view = crate::persona::line_view(&kept);
+    view.count = crate::tries::counted(&mut conn, &kept).await?;
+    drop(conn);
+    app.publish(ServerEvent::Persona);
+    crate::jobs::moments(&app, &[new]).await;
+    Ok(Json(view))
 }
 
 /// Takes a line out: it's never given again.

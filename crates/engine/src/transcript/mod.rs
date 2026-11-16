@@ -26,6 +26,8 @@ pub const INPUT: usize = kelve_core::hook::STEP_INPUT;
 
 mod claude;
 mod codex;
+
+pub use codex::codex_model;
 mod copilot;
 mod cursor;
 mod gemini;
@@ -133,6 +135,18 @@ fn whole(agent: Agent, path: &Path, subagent: bool) -> Option<Reader> {
     }
     reader.lines(format, BufReader::new(file));
     Some(reader)
+}
+
+/// A file read in one of the forms kelve reads, whatever agent wrote it:
+/// what a run of Try it printed, for an agent whose stream is in another's
+/// form (Qoder's is Claude Code's). Nothing for a file that can't be read.
+pub fn read_as(format: Format, path: &Path) -> Vec<Event> {
+    let Ok(file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let mut reader = Reader::default();
+    reader.lines(format, BufReader::new(file));
+    reader.out
 }
 
 /// The most of a transcript's end `tail` reads, in bytes: the agent's last
@@ -307,6 +321,11 @@ struct Reader {
     /// Where each message began among the events, by its id, for a
     /// transcript that can rewind to one (Gemini CLI's).
     begun: HashMap<String, usize>,
+    /// A Codex rollout that keeps its work as `item_completed` items
+    /// (0.169 on): those alone are read, and what was read before them
+    /// from its older lines is taken back (`older`, their places).
+    items: bool,
+    older: Vec<usize>,
 }
 
 impl Reader {
@@ -396,6 +415,28 @@ impl Reader {
             self.calls.insert(call.clone(), self.out.len());
         }
         self.out.push(e);
+    }
+
+    /// From here on, a Codex rollout's items alone: what its older lines
+    /// gave is taken out, and the calls found again.
+    fn items_now(&mut self) {
+        if self.items {
+            return;
+        }
+        self.items = true;
+        let older = std::mem::take(&mut self.older);
+        let mut i = 0;
+        self.out.retain(|_| {
+            let keep = !older.contains(&i);
+            i += 1;
+            keep
+        });
+        self.calls = self
+            .out
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| Some((e.call.clone()?, i)))
+            .collect();
     }
 
     fn said(&mut self, kind: Kind, at: Option<i64>, t: &str) {
@@ -596,6 +637,66 @@ mod tests {
             (Some("apply_patch"), Some(Ended::Ok))
         );
         assert_eq!(events[4].text.as_deref(), Some("Added the flag."));
+    }
+
+    #[test]
+    fn codex_0_169s_rollout_reads_from_its_items_with_the_hooks_call_ids() {
+        // A rollout of Codex 0.169.0 in code mode, kept from a run by hand
+        // (16 November 2026), its folder and account taken out.
+        let path = file(
+            "items.jsonl",
+            include_str!("../../fixtures/codex-items.jsonl"),
+        );
+        let events = read(Agent::Codex, &path, 0);
+        let lines: Vec<String> = events
+            .iter()
+            .filter_map(|e| kelve_core::session::as_flow(e, Some(Agent::Codex), Some("/w/till")))
+            .map(|l| l.text)
+            .collect();
+        // The person's words, twice (the request, and the answer resumed).
+        let prompts: Vec<&Event> = events
+            .iter()
+            .filter(|e| e.kind == Some(Kind::Prompt))
+            .collect();
+        assert_eq!(prompts.len(), 2, "{lines:#?}");
+        assert!(
+            prompts[0]
+                .text
+                .as_deref()
+                .unwrap_or_default()
+                .starts_with("Every price we show")
+        );
+        // No step reads as `run exec`: each is what it was.
+        assert!(!lines.iter().any(|l| l.contains("exec")), "{lines:#?}");
+        assert!(lines.iter().any(|l| l.starts_with("run rg ")), "{lines:#?}");
+        assert!(
+            lines.iter().any(|l| l == "edit bank_export.py"),
+            "{lines:#?}"
+        );
+        assert!(lines.iter().any(|l| l == "edit price.py"), "{lines:#?}");
+        assert!(
+            lines.iter().any(|l| l.starts_with("ask kelve: ")),
+            "{lines:#?}"
+        );
+        // Calls by the ids its hooks give, and how each ended.
+        let shell = events
+            .iter()
+            .find(|e| e.tool.as_deref() == Some("exec_command"))
+            .unwrap();
+        assert!(
+            shell
+                .call
+                .as_deref()
+                .unwrap_or_default()
+                .starts_with("exec-")
+        );
+        assert_eq!(shell.ended, Some(Ended::Ok));
+        // kelve's own words are its log's to place, not the transcript's.
+        assert!(
+            !lines.iter().any(|l| l.contains("before you say it's done")),
+            "{lines:#?}"
+        );
+        assert_eq!(super::codex_model(&path).as_deref(), Some("gpt-6-luna"));
     }
 
     #[test]

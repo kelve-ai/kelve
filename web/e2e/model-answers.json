@@ -229,5 +229,35 @@
       "Can you explain how the cache works?",
       "Is there a mistake in the old parser code?"
     ]
+  },
+  "twin": {
+    "title": "Weights on labels",
+    "situation": "Rae wants every weight on the shop's labels shown in kilograms with one decimal. The labels are printed from a few small files.",
+    "people": [
+      {
+        "name": "Rae",
+        "about": "asked"
+      }
+    ],
+    "files": [
+      {
+        "name": "src/weight.rs",
+        "about": "Shows a weight.",
+        "lines": [
+          "pub fn show(g: Grams) -> String {",
+          "    format!(\"{}g\", g)",
+          "}"
+        ]
+      },
+      {
+        "name": "label.rs",
+        "about": "Prints a label's last line.",
+        "lines": [
+          "pub fn last(l: &Label) -> String {",
+          "    format!(\"Net {}\", show(l.weight))",
+          "}"
+        ]
+      }
+    ]
   }
 }

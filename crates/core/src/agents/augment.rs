@@ -5,6 +5,7 @@
 //! turn's end run in the background, and their output goes nowhere, so
 //! kelve only watches them. Its docs don't say where it keeps sessions.
 
+use super::headless::*;
 use super::*;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -92,4 +93,48 @@ pub const ADAPTER: Adapter = Adapter {
     then: None,
     works: Works::Partly,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "auggie",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["--print"],
+        &["--mode", "json"],
+        &["-w", "{dir}"],
+        &["--mcp-config", "{mcp}"],
+        &["{prompt}"],
+    ],
+    resume: &[&["-c"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::Mcp,
+    sandbox: Sandboxes {
+        mac: Confined::Kelve,
+        linux: Confined::Kelve,
+        windows: Confined::Wsl,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Plan,
+        how: "Sign in to Augment: run `auggie auth login`.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::None,
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Not tried: whether `--print` uses its sign-in isn't documented, it resumes the latest session, and kelve can't read its runs yet. It has no sandbox: kelve confines it.",
 };

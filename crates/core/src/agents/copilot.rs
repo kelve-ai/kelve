@@ -8,6 +8,7 @@
 //! refusal, and any exit but 0 refuses: kelve's command there always
 //! exits 0, even when kelve isn't there (`settings`).
 
+use super::headless::*;
 use super::*;
 
 const IN_RESULT: Way = Way {
@@ -133,4 +134,50 @@ pub const ADAPTER: Adapter = Adapter {
     then: None,
     works: Works::Partly,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "copilot",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["-p", "{prompt}"],
+        &["--output-format", "json"],
+        &["--no-ask-user"],
+        &["--sandbox"],
+        &["--allow-tool", "write"],
+        &["--allow-tool", "shell"],
+        &["--model", "{model}"],
+    ],
+    resume: &[&["--resume", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[&["--disable-mcp-server", "kelve"]],
+    with: &[],
+    files: Files::None,
+    sandbox: Sandboxes {
+        mac: Confined::Own,
+        linux: Confined::Own,
+        windows: Confined::Own,
+    },
+    ask: Ask::Removed("--no-ask-user"),
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Plan,
+        how: "Sign in to GitHub Copilot: run `copilot`, and type /login.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::Session(Format::Copilot),
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Not tried: its flags are from its docs. MCP servers get only the variables they're given, and how many premium requests a run takes isn't known.",
 };

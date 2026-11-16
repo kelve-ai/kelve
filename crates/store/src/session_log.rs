@@ -47,6 +47,34 @@ pub async fn log_at(
     e: &NewEvent<'_>,
     at: i64,
 ) -> Result<i64> {
+    // Cursor's edit comes as a Read of the file, then the Write, under one
+    // call id: one step, what came last saying what it was.
+    if e.kind == "tool"
+        && agent == "cursor"
+        && e.tool == Some("Write")
+        && let Some(call) = e.call
+    {
+        let same: Option<i64> = sqlx::query_scalar(
+            "update session_events set tool = coalesce(?3, tool), input = coalesce(?4, input),
+                    ended = coalesce(?5, ended), size = coalesce(?6, size), error = ?7
+              where session = ?1 and call = ?2 and kind = 'tool' and tool = 'Read'
+                and subagent is ?8
+              returning seq",
+        )
+        .bind(session)
+        .bind(call)
+        .bind(e.tool)
+        .bind(e.input)
+        .bind(e.ended)
+        .bind(e.size)
+        .bind(e.error)
+        .bind(e.subagent)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(seq) = same {
+            return Ok(seq);
+        }
+    }
     Ok(sqlx::query_scalar(
         "insert into session_events
            (session, agent, seq, at, kind, call, tool, input, ended, size, error, text, cwd,
@@ -128,7 +156,7 @@ pub struct Summary {
     pub reminders: i64,
 }
 
-/// The sessions in the log, the latest first. What was given at one
+/// The sessions in the log, the latest first: never a run of Try it's. What was given at one
 /// moment, to the agent or one of its subagents, at one tool call, is one
 /// reminder; what a session starts with, and after it compacts, is one
 /// (`server::sessions` groups them so too).
@@ -144,6 +172,7 @@ pub async fn sessions(conn: &mut Conn) -> Result<Vec<Summary>> {
                   where g.session = e.session
                     and (g.line is not null or g.form != ''))) as reminders
            from session_events e
+          where e.session not in (select session from try_sessions)
           group by e.session
           order by first desc
           limit 500",
@@ -362,6 +391,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_tool_call_is_one_step_its_last_word_saying_what_it_was() {
+        let pool = crate::memory().await.expect("opened");
+        let mut conn = pool.acquire().await.expect("conn");
+        let read = NewEvent {
+            kind: "tool",
+            call: Some("c1"),
+            tool: Some("Read"),
+            input: Some(r#"{"file_path":"/w/price.py"}"#),
+            ended: Some("ok"),
+            ..NewEvent::default()
+        };
+        let write = NewEvent {
+            tool: Some("Write"),
+            ..read
+        };
+        assert_eq!(
+            log_at(&mut conn, "s", "cursor", &read, 1)
+                .await
+                .expect("logged"),
+            1
+        );
+        assert_eq!(
+            log_at(&mut conn, "s", "cursor", &write, 2)
+                .await
+                .expect("logged"),
+            1
+        );
+        let events = events(&mut conn, "s").await.expect("read");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].tool.as_deref(), Some("Write"));
+        // Another call is another step.
+        let other = NewEvent {
+            call: Some("c2"),
+            ..read
+        };
+        assert_eq!(
+            log_at(&mut conn, "s", "cursor", &other, 3)
+                .await
+                .expect("logged"),
+            2
+        );
+    }
+
+    #[tokio::test]
     async fn a_sessions_events_are_kept_in_order() {
         let pool = crate::memory().await.expect("opened");
         let mut conn = pool.acquire().await.expect("conn");
@@ -478,6 +551,7 @@ mod tests {
                 root: None,
                 calls: 0,
                 call: None,
+                counted: true,
             };
             crate::persona::give(&mut conn, &gift).await.expect("given");
         }

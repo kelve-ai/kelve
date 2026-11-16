@@ -8,6 +8,7 @@
 //! event after compacting, nor for subagents. `BeforeModel` can rewrite
 //! each request whole; kelve doesn't, so it isn't on it.
 
+use super::headless::*;
 use super::*;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -117,4 +118,47 @@ pub const ADAPTER: Adapter = Adapter {
     then: Some("Restart Gemini CLI, so it reads kelve's hooks."),
     works: Works::Partly,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "gemini",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["-p", "{prompt}"],
+        &["--output-format", "stream-json"],
+        &["--approval-mode", "yolo"],
+        &["-m", "{model}"],
+    ],
+    resume: &[&["--resume", "latest"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::None,
+    sandbox: Sandboxes {
+        mac: Confined::Kelve,
+        linux: Confined::Kelve,
+        windows: Confined::No,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Plan,
+        how: "Sign in to Gemini CLI: run `gemini`, and choose how.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: Some(("settings.json", "model.name")),
+    },
+    transcript: Transcript {
+        reader: Reader::Session(Format::Gemini),
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Not tried. kelve runs it in its own sandbox, since off macOS its own is a container kelve's hook isn't in; it resumes by latest, not by id. Antigravity's command line replaced it for unpaid accounts on 18 June 2026.",
 };

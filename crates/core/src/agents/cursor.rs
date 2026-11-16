@@ -8,6 +8,7 @@
 //! Claude Code hook leaves to this one (`claude::ADAPTER.foreign`). Its
 //! docs say only `workspaceOpen` runs in the CLI for certain.
 
+use super::headless::*;
 use super::*;
 
 const AFTER: Way = Way {
@@ -145,4 +146,50 @@ pub const ADAPTER: Adapter = Adapter {
     then: None,
     works: Works::Partly,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "agent",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["-p", "{prompt}"],
+        &["--output-format", "stream-json"],
+        &["--force"],
+        &["--trust"],
+        &["--sandbox", "enabled"],
+        &["--workspace", "{dir}"],
+        &["--model", "{model}"],
+    ],
+    resume: &[&["--resume", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::RunHome,
+    sandbox: Sandboxes {
+        mac: Confined::Own,
+        linux: Confined::Own,
+        windows: Confined::Wsl,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &["agent", "status", "--format", "json"],
+        signed_out: &["unauthenticated"],
+        billing: Billing::Plan,
+        how: "Sign in to Cursor's command line: run `agent login`.",
+    },
+    model: ModelAt {
+        reported: Some(("/model", "system", "init")),
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::Session(Format::Cursor),
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Tried by hand on agent 2026.11.13: each run gets a home of its own (its hooks and MCP servers, none in the run without kelve, and a link to the login keychain on macOS for its sign-in; elsewhere CURSOR_API_KEY). `agent -p` fires no `stop` and no `beforeSubmitPrompt`, so lines for saying it's done and for the person's message don't reach a headless run, and none fires as a session resumes. Its transcript has no call ids or results: the run with kelve is read from kelve's own log.",
 };

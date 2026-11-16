@@ -6,6 +6,7 @@
 //! result; with the person's message, a part of its own. It reads hooks as
 //! a session starts.
 
+use super::headless::*;
 use super::*;
 
 const IN_RESULT: Way = Way {
@@ -146,4 +147,49 @@ pub const ADAPTER: Adapter = Adapter {
     then: Some("Restart Qwen Code, or open /hooks, so it reads kelve's hooks."),
     works: Works::Well,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "qwen",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["-p", "{prompt}"],
+        &["-o", "stream-json"],
+        &["--approval-mode", "yolo"],
+        &["-m", "{model}"],
+        &["--max-session-turns", "40"],
+        &["--max-wall-time", "300"],
+    ],
+    resume: &[&["--resume", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::None,
+    sandbox: Sandboxes {
+        mac: Confined::Kelve,
+        linux: Confined::Kelve,
+        windows: Confined::No,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Plan,
+        how: "Give Qwen Code a key or a plan: run `qwen`. Its free sign-in ended on 15 April 2026.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::Session(Format::Qwen),
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Not tried. kelve runs it in its own sandbox, as Gemini CLI; whether it reads per-run MCP flags isn't documented.",
 };

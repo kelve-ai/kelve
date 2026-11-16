@@ -553,6 +553,60 @@ pub fn check(parts: &Parts, cx: &Context) -> Result<(), String> {
     }
 }
 
+/// A line as the person rewrote it, read back into its parts: "When
+/// <cue>, <action>, rather than <what it'd do>[, unless <exception>].
+/// [Their reason: <reason>.]". Words in the place of "rather than" (or
+/// "instead of"), and a full stop, may be left out; a sentence without a
+/// cue, an action and what it's instead of says what's missing.
+pub fn read_sentence(text: &str) -> Result<Parts, String> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lower = text.to_ascii_lowercase();
+    let (body, reason) = match lower.find("their reason:") {
+        Some(i) => (&text[..i], text[i + "their reason:".len()..].trim()),
+        None => (text.as_str(), ""),
+    };
+    let body = body.trim().trim_end_matches('.').trim();
+    let lb = body.to_ascii_lowercase();
+    let Some(rest) = lb.strip_prefix("when ").map(|_| &body[5..]) else {
+        return Err("Start it with “When”, then what the agent will see.".into());
+    };
+    // "rather than" after a comma, else anywhere.
+    let lr = rest.to_ascii_lowercase();
+    let rather_at = [", ", " "].iter().find_map(|lead| {
+        ["rather than", "instead of"]
+            .iter()
+            .filter_map(|w| {
+                lr.find(&format!("{lead}{w} "))
+                    .map(|i| (i, i + lead.len() + w.len() + 1))
+            })
+            .min()
+    });
+    let Some((r, after)) = rather_at else {
+        return Err("Say what it does this rather than: “…, rather than …”.".into());
+    };
+    let head = &rest[..r];
+    let tail = &rest[after..];
+    let Some((when, act)) = head.split_once(", ") else {
+        return Err("Put a comma between when and what to do: “When …, …”.".into());
+    };
+    let (rather, unless) = match tail.to_ascii_lowercase().find(", unless ") {
+        Some(i) => (&tail[..i], &tail[i + ", unless ".len()..]),
+        None => (tail, ""),
+    };
+    let parts = Parts {
+        when: when.trim().into(),
+        act: act.trim().into(),
+        rather: rather.trim().into(),
+        unless: unless.trim().into(),
+        reason: reason.trim().trim_end_matches('.').trim().into(),
+    }
+    .tidy();
+    if parts.when.is_empty() || parts.act.is_empty() || parts.rather.is_empty() {
+        return Err("It needs when, what to do, and what it's instead of.".into());
+    }
+    Ok(parts)
+}
+
 /// Checks a trait: a few words, sentence case, none of the made-up task's.
 pub fn check_trait(trait_: &str, nouns: &[String]) -> Result<(), String> {
     let t = trait_.trim();
@@ -602,6 +656,37 @@ pub fn near_cue(a: &str, b: &str) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
+
+    #[test]
+    fn a_rewritten_line_is_read_back_into_its_parts() {
+        let p = super::read_sentence(
+            "When a test you didn't write fails, ask the person who asked before you change it, rather than editing the test until it passes, unless they said to. Their reason: it's how we find out.",
+        )
+        .unwrap();
+        assert_eq!(p.when, "a test you didn't write fails");
+        assert_eq!(p.act, "ask the person who asked before you change it");
+        assert_eq!(p.rather, "editing the test until it passes");
+        assert_eq!(p.unless, "they said to");
+        assert_eq!(p.reason, "it's how we find out");
+        let short = super::read_sentence(
+            "when the tests pass, say what you didn't check instead of saying done",
+        )
+        .unwrap();
+        assert_eq!(short.rather, "saying done");
+        assert!(
+            super::read_sentence("Ask first.")
+                .unwrap_err()
+                .contains("When")
+        );
+        assert!(
+            super::read_sentence("When x, do y.")
+                .unwrap_err()
+                .contains("rather than")
+        );
+        assert!(super::read_sentence("When x rather than y").is_err());
+        assert!(super::read_sentence("").is_err());
+        assert!(super::read_sentence("When ü, ä, rather than ö").is_ok());
+    }
 
     fn red() -> Parts {
         Parts {

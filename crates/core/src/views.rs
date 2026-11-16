@@ -76,6 +76,11 @@ pub enum ServerEvent {
     /// The sandbox's tree changed: a task imported, a folder made, moved,
     /// renamed or deleted.
     Sandbox,
+    /// A try moved on: what was learnt, its situation, or a run's flow is
+    /// ready (`TryView`).
+    Try {
+        id: String,
+    },
 }
 
 /// A report of something that went wrong, kept for the person and sent
@@ -126,6 +131,9 @@ pub struct ConnectedAgent {
 #[ts(export)]
 pub struct AgentSettings {
     pub connected: Vec<ConnectedAgent>,
+    /// kelve may start the person's agent for checks and Try it, each time
+    /// in its own sandbox: their yes at setup, which Settings turns off.
+    pub start_agent: bool,
 }
 
 /// A change to those settings: only what's given changes.
@@ -136,6 +144,9 @@ pub struct AgentSettingsIn {
     /// Take kelve's hook out of this agent's settings, by kelve's name for it.
     #[ts(optional)]
     pub disconnect: Option<String>,
+    /// Let kelve start their agent for checks and Try it, or not.
+    #[ts(optional)]
+    pub start_agent: Option<bool>,
 }
 
 // ---------------------------------------------------------------- the persona
@@ -167,6 +178,9 @@ pub struct LineView {
     /// Times it was given.
     #[ts(type = "number")]
     pub given: i64,
+    /// How it's been used, said plainly: "Followed 12 of 14 times", "Given
+    /// 9 times", "Not given yet" (`core::followed::counted`).
+    pub count: String,
     pub made: crate::Timestamp,
 }
 
@@ -184,6 +198,7 @@ impl LineView {
             place: String::new(),
             state: l.state.name().to_string(),
             given: l.used.given,
+            count: crate::followed::counted(false, l.used.given, 0, 0),
             made: crate::Timestamp(
                 chrono::DateTime::from_timestamp_millis(l.made).unwrap_or_default(),
             ),
@@ -307,6 +322,10 @@ pub struct SessionRow {
     /// The times kelve reminded it of the person's way.
     #[ts(type = "number")]
     pub reminders: i64,
+    /// The times it did what a line said, after it was given: "Did it your
+    /// way 3 times" (`core::followed`).
+    #[ts(type = "number")]
+    pub your_way: i64,
 }
 
 /// A session, read as a flow: a line each, with each reminder in its place.
@@ -328,6 +347,19 @@ pub struct SessionView {
     /// reasoning and what came back. Else only what kelve's hook saw.
     pub whole: bool,
     pub lines: Vec<SessionLine>,
+    /// Each time it did what a line said after it was given: where.
+    pub your_way: Vec<YourWay>,
+}
+
+/// A moment the agent did it the person's way: a line was given, and it
+/// did what the line says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct YourWay {
+    /// The session's line that showed it, as the log numbers them, from 1.
+    pub n: u32,
+    pub line: LineView,
 }
 
 /// A line of a session.
@@ -389,4 +421,127 @@ pub struct InsteadOfferIn {
 #[ts(export)]
 pub struct InsteadOffer {
     pub offer: String,
+}
+
+// ---------------------------------------------------------------- what was learnt, changed
+
+/// What a flow taught, as "What Pip learnt" shows it: each line it added
+/// or updated, in full.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LearntView {
+    pub lines: Vec<LearntLine>,
+    /// How many it added, and updated.
+    #[ts(type = "number")]
+    pub added: i64,
+    #[ts(type = "number")]
+    pub updated: i64,
+    /// What was left out as procedure.
+    pub left: Vec<LeftPart>,
+}
+
+/// A line a flow added or updated.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LearntLine {
+    pub line: LineView,
+    /// `new`, or `updated`: a line it replaced, or said again in new words.
+    pub is: String,
+    /// The words it had before, struck through: the line it replaced, or
+    /// none.
+    pub old: Option<String>,
+    /// The flow's lines it came from, from 1.
+    pub from: Vec<u32>,
+}
+
+/// A line as the person rewrote it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChangeIn {
+    pub sentence: String,
+}
+
+// ---------------------------------------------------------------- Try it
+
+/// A try: Try it (learning first) or Compare with standard, its
+/// situation, and the two runs as each is ready. Nothing says which is
+/// better.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TryView {
+    pub id: String,
+    pub task: String,
+    /// `learning`, `writing` (the situation), `running`, `done`, or
+    /// `failed`.
+    pub state: String,
+    /// What the flow taught, first: none for Compare with standard.
+    pub learnt: Option<LearntView>,
+    pub situation: Option<SituationView>,
+    /// Who ran: "Claude Code, Opus 5.5", or the fallback's label.
+    pub agent: String,
+    /// The person's model in kelve's own agent, in place of theirs.
+    pub fallback: bool,
+    /// "Without kelve", and with it, as each is ready.
+    pub without: Option<TryRun>,
+    pub with: Option<TryRun>,
+    /// What to tell them, in a sentence, when it couldn't run or stopped.
+    pub said: Option<String>,
+}
+
+/// The situation a pair runs on.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SituationView {
+    pub title: String,
+    pub text: String,
+    /// Written by their model, not the task's own.
+    pub written: bool,
+}
+
+/// One run of a pair, as a flow.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TryRun {
+    /// "Without kelve", or the persona's name.
+    pub label: String,
+    pub lines: Vec<TryLine>,
+    #[ts(type = "number")]
+    pub seconds: i64,
+    /// What it cost, as the agent estimates it: "$0.21"; none where it
+    /// doesn't say.
+    pub cost: Option<String>,
+    /// It ended with an error, said in a sentence.
+    pub error: Option<String>,
+}
+
+/// A line of a run's flow.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TryLine {
+    pub n: u32,
+    /// `you`, `kelve`, or the step's verb.
+    pub kind: String,
+    pub text: String,
+    pub back: Option<String>,
+    pub failed: bool,
+    /// The person's flow line this does at the same moment, from 1.
+    pub theirs: Option<u32>,
+}
+
+/// Starting a try: on a task, as its flow is kept (Try it), or Compare
+/// with standard (`learn` false); with the fallback, where they choose it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct TryIn {
+    pub task: String,
+    pub learn: bool,
+    pub fallback: bool,
 }

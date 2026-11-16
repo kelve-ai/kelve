@@ -64,7 +64,6 @@
     },
     "tool_output": "{\"content\":\"export {}\"}",
     "tool_use_id": "t2",
-    "cwd": "/work/ledger",
     "duration": 8
   },
   "postToolUseFailure": {

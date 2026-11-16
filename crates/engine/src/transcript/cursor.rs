@@ -29,6 +29,31 @@ impl Reader {
                                 self.said(Kind::Words, None, t);
                             }
                         }
+                        // An MCP tool comes as `CallDynamicTool`, its
+                        // server and tool named inside (seen in agent
+                        // 2026.11.13): kelve's reads as asking kelve.
+                        Some("tool_use")
+                            if b.get("name").and_then(Value::as_str) == Some("CallDynamicTool") =>
+                        {
+                            let input = b.get("input").unwrap_or(&Value::Null);
+                            let name = format!(
+                                "mcp__{}__{}",
+                                input
+                                    .get("namespace")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or_default(),
+                                input
+                                    .get("toolName")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or_default()
+                            );
+                            self.call(
+                                None,
+                                None,
+                                Some(&name),
+                                input.get("arguments").unwrap_or(&Value::Null),
+                            );
+                        }
                         Some("tool_use") => self.call(
                             None,
                             None,

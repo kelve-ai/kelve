@@ -114,6 +114,8 @@ export function answer(job: string, m: Json): Json {
       return answers.look
     case 'alone':
       return alone(m)
+    case 'twin':
+      return answers.twin
     default:
       return {}
   }

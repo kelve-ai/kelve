@@ -6,6 +6,7 @@
 //! "Stop hook feedback" that keeps it going. Plans and questions come as
 //! `PreToolUse` on `ExitPlanMode` and `AskUserQuestion`.
 
+use super::headless::*;
 use super::*;
 
 const CONTEXT: Way = Way {
@@ -179,4 +180,57 @@ pub const ADAPTER: Adapter = Adapter {
     then: None,
     works: Works::Best,
     most: 10_000,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Works,
+    program: "claude",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["-p", "{prompt}"],
+        &["--output-format", "stream-json"],
+        &["--verbose"],
+        &["--include-hook-events"],
+        &["--setting-sources", "project"],
+        &["--settings", "{settings}"],
+        &["--strict-mcp-config"],
+        &["--mcp-config", "{mcp}"],
+        &["--permission-mode", "acceptEdits"],
+        &["--permission-prompts", "none"],
+        &["--disallowedTools", CLAUDE_KEPT_OUT],
+        &["--max-budget-usd", "{budget}"],
+        &["--model", "{model}"],
+        &["--session-id", "{session}"],
+    ],
+    resume: &[&["--resume", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[&["--allowedTools", "mcp__kelve__ask_kelve"]],
+    files: Files::Claude,
+    sandbox: Sandboxes {
+        mac: Confined::Own,
+        linux: Confined::Own,
+        windows: Confined::Wsl,
+    },
+    ask: Ask::Removed("--permission-prompts none"),
+    sign_in: SignIn {
+        probe: &["claude", "auth", "status"],
+        signed_out: &["not logged in", "\"loggedin\": false"],
+        billing: Billing::Plan,
+        how: "Sign in to Claude Code: run `claude`, and follow what it says.",
+    },
+    model: ModelAt {
+        reported: Some(("/model", "system", "init")),
+        default_at: Some(("settings.json", "model")),
+    },
+    transcript: Transcript {
+        reader: Reader::Session(Format::Claude),
+        at: Some("projects/{folder}/{session}.jsonl"),
+        leaves: &["projects/{folder}", "session-env/{session}"],
+    },
+    unverified: "",
 };

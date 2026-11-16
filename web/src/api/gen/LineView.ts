@@ -30,4 +30,9 @@ state: string,
 /**
  * Times it was given.
  */
-given: number, made: Timestamp, };
+given: number, 
+/**
+ * How it's been used, said plainly: "Followed 12 of 14 times", "Given
+ * 9 times", "Not given yet" (`core::followed::counted`).
+ */
+count: string, made: Timestamp, };

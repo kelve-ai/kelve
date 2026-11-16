@@ -32,4 +32,7 @@ pub const ADAPTER: Adapter = Adapter {
     then: None,
     works: Works::Asking,
     most: MOST,
+    // No command line of its own to run with no one at it: Try it offers
+    // the fallback.
+    headless: None,
 };

@@ -3,7 +3,9 @@
 //! server. It tells the agent, as it connects, what kelve's lines are and
 //! when to ask for them (`instructions`), and has one tool, `ask_kelve`:
 //! what the person would want here, from their lines. It reads kelve's
-//! store itself, so it needs nothing else running.
+//! store itself, so it needs nothing else running. Started in the folder of
+//! a Try it run without kelve, it offers nothing: no instructions, no tool
+//! (`core::tries::place`).
 
 use anyhow::Context;
 use serde_json::{Value, json};
@@ -20,7 +22,7 @@ const ASK: &str = "ask_kelve";
 /// first paragraph stands alone, for an agent that keeps only the start.
 pub fn instructions() -> String {
     format!(
-        "kelve gives you the lines of the person you're working for: how they want their work done, which they taught it themselves. Each is theirs: where one applies, do as it says, unless what they've just asked says otherwise. Where kelve's hook runs, their lines come as you work, at the moments they apply; you can also ask for them with {ASK}, saying in a sentence what you face.\n\n\
+        "kelve gives you the lines of the person you work for, who set kelve up for you, whoever a request comes from: how they want their work done, which they taught it themselves. Each is theirs: where one applies, do as it says, unless what they've just asked says otherwise. Where kelve's hook runs, their lines come as you work, at the moments they apply; you can also ask for them with {ASK}, saying in a sentence what you face.\n\n\
          Ask kelve when you're choosing between ways to do something, when you aren't sure what they meant, when you've found something beside the job, before you change a test you didn't write, and before you say it's done. On a short step where what to do next follows from what a tool just told you, there's no need. When it says they haven't taught kelve anything about it, go on as you judge best.\n\n\
          When they ask to open kelve, run `kelve` in a shell; to see this session in kelve, run `kelve log`. Each opens kelve in their browser. When they ask you to write a kelve task, run `kelve task guide` and do as it says."
     )
@@ -33,7 +35,7 @@ fn tools() -> Value {
     json!({ "tools": [{
         "name": ASK,
         "title": "Ask kelve",
-        "description": "What the person you're working for would want here: their own lines for what you face, or that they have none. Ask when you're choosing between ways to do something, aren't sure what they meant, have found something beside the job, are about to change a test you didn't write, or are about to say it's done.",
+        "description": "What the person you work for, who set kelve up for you, would want here: their own lines for what you face, or that they have none. Ask when you're choosing between ways to do something, aren't sure what they meant, have found something beside the job, are about to change a test you didn't write, or are about to say it's done.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -52,6 +54,12 @@ fn tools() -> Value {
 /// Runs kelve's MCP server on standard input and output until the agent
 /// closes it.
 pub async fn serve() -> anyhow::Result<()> {
+    // In a try's run without kelve, kelve isn't there.
+    let quiet = std::env::current_dir().ok().is_some_and(|cwd| {
+        let root = kelve_server::config::data_dir().join(kelve_core::tries::ROOT);
+        kelve_core::tries::place(&cwd.display().to_string(), &root.display().to_string())
+            .is_some_and(|(_, side)| side == kelve_core::agents::Side::Without)
+    });
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut out = tokio::io::stdout();
     while let Some(line) = lines.next_line().await? {
@@ -64,6 +72,9 @@ pub async fn serve() -> anyhow::Result<()> {
         };
         let id = message.get("id").cloned();
         let answer = match message["method"].as_str().unwrap_or_default() {
+            "initialize" if quiet => Ok(silent(&message["params"])),
+            "tools/list" if quiet => Ok(json!({ "tools": [] })),
+            "tools/call" if quiet => Err((-32602, "kelve has no tools here.")),
             "initialize" => Ok(initialize(&message["params"])),
             "tools/call" => call(&message["params"]).await,
             method => match plain(method) {
@@ -102,6 +113,54 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
+/// The answer to `initialize` in a try's run without kelve: no
+/// instructions.
+fn silent(params: &Value) -> Value {
+    let mut said = initialize(params);
+    if let Some(o) = said.as_object_mut() {
+        o.remove("instructions");
+    }
+    said
+}
+
+/// What the agent faces, from whatever one string it sent: `facing`, as the
+/// tool asks, else a word models reach for (`question`, `query`…), else
+/// its only string. Some models never send `facing` (Cursor's Composer
+/// 2.5 sent `question` and `query`), and an error teaches them nothing.
+fn facing_of(arguments: &Value) -> String {
+    let named = [
+        "facing",
+        "question",
+        "query",
+        "situation",
+        "prompt",
+        "text",
+        "input",
+        "message",
+    ]
+    .iter()
+    .find_map(|k| arguments.get(*k).and_then(Value::as_str))
+    .filter(|s| !s.trim().is_empty());
+    let only = || {
+        let strings: Vec<&str> = arguments
+            .as_object()
+            .into_iter()
+            .flat_map(|o| o.values())
+            .filter_map(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .collect();
+        match strings.as_slice() {
+            [one] => Some(*one),
+            _ => None,
+        }
+    };
+    match (named, arguments.as_str()) {
+        (Some(s), _) => s.to_string(),
+        (None, Some(s)) => s.to_string(),
+        (None, None) => only().unwrap_or_default().to_string(),
+    }
+}
+
 /// The answer to a method that needs nothing of kelve's store, or None for
 /// one that isn't that.
 fn plain(method: &str) -> Option<Result<Value, (i64, &'static str)>> {
@@ -119,7 +178,8 @@ async fn call(params: &Value) -> Result<Value, (i64, &'static str)> {
     if params["name"].as_str() != Some(ASK) {
         return Err((-32602, "kelve has one tool, ask_kelve."));
     }
-    let facing = params["arguments"]["facing"].as_str().unwrap_or_default();
+    let facing = facing_of(&params["arguments"]);
+    let facing = facing.as_str();
     if facing.trim().is_empty() {
         return Ok(said(
             "Say in a sentence what you face, and kelve gives what they'd want.",
@@ -170,6 +230,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn whatever_one_string_the_agent_sends_is_what_it_faces() {
+        assert_eq!(facing_of(&json!({ "facing": "a red test" })), "a red test");
+        assert_eq!(
+            facing_of(&json!({ "question": "which files?" })),
+            "which files?"
+        );
+        assert_eq!(facing_of(&json!({ "query": "x", "limit": 3 })), "x");
+        assert_eq!(facing_of(&json!({ "whatever": "only one" })), "only one");
+        assert_eq!(facing_of(&json!({ "a": "one", "b": "two" })), "");
+        assert_eq!(facing_of(&json!("said plainly")), "said plainly");
+        assert_eq!(facing_of(&Value::Null), "");
+        assert!(silent(&json!({})).get("instructions").is_none());
+    }
+
+    #[test]
     fn an_agent_is_answered_in_its_own_version() {
         let said = initialize(&json!({
             "protocolVersion": "2025-03-26",
@@ -197,7 +272,9 @@ mod tests {
             tools[0]["description"]
                 .as_str()
                 .unwrap_or_default()
-                .starts_with("What the person you're working for would want here")
+                .starts_with(
+                    "What the person you work for, who set kelve up for you, would want here"
+                )
         );
     }
 
@@ -209,7 +286,7 @@ mod tests {
         let lead = said.split("\n\n").next().unwrap_or_default();
         assert!(first.starts_with(lead), "the first paragraph fits in 512");
         for has in [
-            "the person you're working for",
+            "the person you work for, who set kelve up for you, whoever a request comes from",
             "unless what they've just asked says otherwise",
             ASK,
             "choosing between ways",

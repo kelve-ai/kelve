@@ -8,6 +8,7 @@
 //! its own whose form isn't published, so kelve reads none: what the plugin
 //! sees is the log.
 
+use super::headless::*;
 use super::*;
 
 const NEXT: Way = Way {
@@ -100,6 +101,7 @@ pub const ADAPTER: Adapter = Adapter {
     then: Some("Restart OpenCode, so it loads kelve's plugin."),
     works: Works::Partly,
     most: MOST,
+    headless: Some(HEADLESS),
 };
 
 /// kelve's plugin: it runs `kelve moment` at each hook, with what the hook
@@ -163,3 +165,44 @@ export default Plugin.define({
   },
 })
 "#;
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "opencode",
+    head: &[&["run"]],
+    tail: &[],
+    run: &[
+        &["--format", "json"],
+        &["--model", "{model}"],
+        &["{prompt}"],
+    ],
+    resume: &[&["run", "--session", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::None,
+    sandbox: Sandboxes {
+        mac: Confined::Kelve,
+        linux: Confined::Kelve,
+        windows: Confined::Wsl,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Plan,
+        how: "Sign in to a provider in OpenCode: run `opencode auth login`.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::None,
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Not tried: its `run` flags are from secondary sources, its shared background server may run tools outside kelve's sandbox, and kelve can't read its runs yet.",
+};

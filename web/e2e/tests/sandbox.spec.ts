@@ -106,9 +106,10 @@ test('the tutorial: Standard Co.’s flow run, made theirs a step at a time, eac
   // The end: the last say, and nothing on how the flow did; the guide is done.
   await expect(page.locator('.out .or').last()).toContainText('day first now')
   await expect(guide).toHaveCount(0)
-  // What kelve learns: on the key asked for right there, its lines, each noted beside the part it came from.
+  // What kelve learns, as they Try it: on the key asked for right there, its lines, each noted beside the part it came from.
   const learnt = page.locator('.learnt')
   await expect(learnt.locator('.how')).toContainText('your real coding agent')
+  await learnt.getByRole('button', { name: 'Try it' }).click()
   const ask = page.locator('.needs-key')
   await expect(ask).toContainText('needs your Anthropic key')
   await ask.getByRole('textbox').fill('sk-ant-api03-e2e-key-0123456789abcdef')
@@ -116,6 +117,10 @@ test('the tutorial: Standard Co.’s flow run, made theirs a step at a time, eac
   await expect(learnt.locator('.tr').first()).toBeVisible()
   await expect(learnt.locator('.tr span').first()).toHaveText(/^When .+\.$/)
   await expect(page.locator('.pn')).toHaveText(['kelve learns from this', 'kelve learns from this'])
+  // Then the pair: with no yes to start their agent, said so, and their
+  // model in kelve's own agent, both ways.
+  await expect(learnt.locator('.pair')).toContainText('Your model, in kelve’s own agent:', { timeout: 15_000 })
+  await expect(learnt.locator('.pair')).toContainText('steps without kelve')
   // What's next: the first task in the next folder.
   await expect(page.getByRole('link', { name: /^Next:/ })).toHaveText('Next: A helper’s work')
   await call(page, 'POST', '/api/settings/model', { key: '' })

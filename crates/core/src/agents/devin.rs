@@ -5,6 +5,7 @@
 //! connected it already runs kelve's, as Claude Code's; what it sends them
 //! isn't documented, so kelve has no hook of Devin's own.
 
+use super::headless::*;
 use super::*;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -33,4 +34,48 @@ pub const ADAPTER: Adapter = Adapter {
     then: None,
     works: Works::Asking,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "devin",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["-p", "{prompt}"],
+        &["--permission-mode", "accept-edits"],
+        &["--sandbox"],
+        &["--respect-workspace-trust", "false"],
+        &["--model", "{model}"],
+    ],
+    resume: &[&["-r", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::None,
+    sandbox: Sandboxes {
+        mac: Confined::Own,
+        linux: Confined::Own,
+        windows: Confined::Wsl,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Plan,
+        how: "Sign in to Devin: run `devin auth login`.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::None,
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Not tried: `-p` writes no JSON kelve could read into a flow, its sandbox is a preview, and it runs Claude Code's user hooks too.",
 };

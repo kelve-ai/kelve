@@ -16,4 +16,9 @@ agent: string, started: Timestamp, minutes: number,
 /**
  * The times kelve reminded it of the person's way.
  */
-reminders: number, };
+reminders: number, 
+/**
+ * The times it did what a line said, after it was given: "Did it your
+ * way 3 times" (`core::followed`).
+ */
+yourWay: number, };

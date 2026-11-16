@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use kelve_core::agents::{Agent, Moment as At};
+use kelve_core::agents::{Agent, Moment as At, Side};
 use kelve_core::character::Spoken;
 use kelve_core::hook::Moment;
 use kelve_core::line::{Line, Origin};
@@ -51,12 +51,36 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
     }
     let cwd = at_home(&m.cwd).display().to_string();
     let by = m.by.as_deref().filter(|b| !b.is_empty());
+    // A run of Try it, by its folder: in the run without kelve, nothing,
+    // and nothing in the person's log; in the one with it, the try's lines,
+    // whether the persona is on in this agent or not, kept apart from the
+    // log (`tries`).
+    let tried = in_a_try(&cwd);
+    // Where the run brings its own hook (Claude Code's, Cursor's), the one
+    // the person installed says nothing there: only the run's speaks.
+    if let Some((id, _)) = &tried
+        && agent.headless().is_some_and(|h| h.files.hooks_per_run())
+        && std::env::var("KELVE_TRY").ok().as_deref() != Some(id.as_str())
+    {
+        return Ok(Said::default());
+    }
+    if let Some((id, side)) = &tried {
+        kelve_store::tries::keep_session(conn, session, id, side.folder(), m.transcript.as_deref())
+            .await?;
+        if *side == Side::Without {
+            return Ok(Said::default());
+        }
+    }
+    let only = match &tried {
+        Some((id, _)) => Some(try_lines(conn, id).await?),
+        None => None,
+    };
     let off = crate::settings::Settings::read(conn)
         .await?
         .off
         .iter()
         .any(|o| o == agent.name());
-    let speaking = m.what != "logged" && !off && store::is_on(conn).await?;
+    let speaking = m.what != "logged" && (tried.is_some() || (!off && store::is_on(conn).await?));
     // What the event is, from the session before it: so read before it's
     // kept in the log.
     let now = if speaking {
@@ -65,6 +89,11 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
         Vec::new()
     };
     keep(conn, agent, session, &cwd, m).await?;
+    // A turn told: what the agent did after each line it was given in it
+    // (`followed`). Never for a try's run, which is no one's real work.
+    if tried.is_none() && matches!(m.what.as_str(), "end" | "prompt") && by.is_none() {
+        crate::followed::settle(conn, agent, session).await?;
+    }
     match m.what.as_str() {
         "logged" => return Ok(Said::default()),
         "hand" => {
@@ -85,10 +114,22 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
     } else {
         Vec::new()
     };
-    let staged = if speaking {
-        stage(conn, agent, m, session, by, &cwd, &now).await?
+    let (staged, refused) = if speaking {
+        stage(
+            conn,
+            agent,
+            m,
+            session,
+            by,
+            &Here {
+                cwd: &cwd,
+                now: &now,
+                only: only.as_deref(),
+            },
+        )
+        .await?
     } else {
-        String::new()
+        (String::new(), false)
     };
     let text = held
         .into_iter()
@@ -100,7 +141,7 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
         return Ok(Said::default());
     }
     Ok(Said {
-        refuse: matches!(m.what.as_str(), "plan" | "question") && !text.is_empty(),
+        refuse: (refused || matches!(m.what.as_str(), "plan" | "question")) && !text.is_empty(),
         text,
     })
 }
@@ -116,15 +157,37 @@ fn when(agent: Agent, m: &Moment, now: &[Vocab]) -> Option<When> {
         "compacted" => When::Compacted,
         "subagent" => When::Subagent,
         "prompt" => When::Prompt,
+        // The first change, where its call can be refused: refused once
+        // with each line for it, since given beside the call it'd come too
+        // late (the call goes on).
+        "before"
+            if now.contains(&Vocab::BeforeFirstChange)
+                && agent
+                    .ways(At::BeforeTool)
+                    .iter()
+                    .any(|(_, w)| w.lands == kelve_core::agents::Lands::Refusal) =>
+        {
+            When::FirstChange
+        }
         "before" | "hand" | "failed" | "back" => When::Tool,
         "read" | "edit" | "ran" if !agent.speaks_at(At::BeforeTool) => When::Tool,
         "next" if now.contains(&Vocab::Message) => When::Prompt,
         "next" => When::Step,
         "plan" => When::Plan,
         "question" => When::Question,
-        "end" if !m.again => When::End,
+        // Never held when it ends asking the person something: they answer.
+        "end" if !m.again && !m.text.as_deref().is_some_and(kelve_core::tries::asks) => When::End,
         _ => return None,
     })
+}
+
+/// Where a moment is: the folder the agent works in, the moment in kelve's
+/// vocabulary, and, in a try's run, the lines it gives.
+#[derive(Clone, Copy)]
+struct Here<'a> {
+    cwd: &'a str,
+    now: &'a [Vocab],
+    only: Option<&'a [i64]>,
 }
 
 /// What the stage says at a moment, kept as given to the agent or helper
@@ -137,11 +200,11 @@ async fn stage(
     m: &Moment,
     session: &str,
     by: Option<&str>,
-    cwd: &str,
-    now: &[Vocab],
-) -> Result<String> {
+    here: &Here<'_>,
+) -> Result<(String, bool)> {
+    let Here { cwd, now, only } = *here;
     let Some(when) = when(agent, m, now) else {
-        return Ok(String::new());
+        return Ok((String::new(), false));
     };
     let starts = agent.speaks_at(if by.is_some() {
         At::SubagentStart
@@ -151,7 +214,7 @@ async fn stage(
     // A tool step that's no moment for a line, where the start was given
     // as it should be: nothing to say, and nothing to read.
     if when == When::Tool && now.is_empty() && starts {
-        return Ok(String::new());
+        return Ok((String::new(), false));
     }
     // What's matched: the person's message, a helper's brief (kept from
     // when it was handed over, where its start doesn't say), the plan, the
@@ -159,7 +222,7 @@ async fn stage(
     let words = match when {
         When::Step => match latest_words(agent, m, by) {
             Some(words) => Some(words),
-            None => return Ok(String::new()),
+            None => return Ok((String::new(), false)),
         },
         When::Prompt if m.what == "next" => m.step.as_ref().and_then(|s| s.text.clone()),
         When::Subagent if m.text.is_none() => {
@@ -199,7 +262,10 @@ async fn stage(
         _ => spoken(conn).await?,
     };
     let root = root_of(Path::new(cwd)).map_or_else(|| cwd.to_string(), |r| r.display().to_string());
-    let live = lines::live(conn).await?;
+    let mut live = lines::live(conn).await?;
+    if let Some(only) = only {
+        live.retain(|l| only.contains(&l.id));
+    }
     let at = Now {
         when,
         moments: now,
@@ -233,6 +299,7 @@ async fn stage(
         past.since = Some(kelve_store::now());
     }
     let (said, gave) = persona::stage(&at, &live, &character, &past, starts);
+    let refused = gave.iter().any(|g| g.form == persona::Form::Refused);
     for g in gave {
         store::give(
             &mut tx,
@@ -245,12 +312,27 @@ async fn stage(
                 root: Some(&root),
                 calls: past.calls,
                 call,
+                counted: only.is_none(),
             },
         )
         .await?;
     }
     tx.commit().await?;
-    Ok(said)
+    Ok((said, refused))
+}
+
+/// Which try and run a folder is in, if it's in one of kelve's tries.
+fn in_a_try(cwd: &str) -> Option<(String, Side)> {
+    let root = crate::config::data_dir().join(kelve_core::tries::ROOT);
+    kelve_core::tries::place(cwd, &root.display().to_string())
+}
+
+/// The lines a try gives, by id: the persona's as it started.
+async fn try_lines(conn: &mut Conn, id: &str) -> Result<Vec<i64>> {
+    Ok(kelve_store::tries::get(conn, id)
+        .await?
+        .and_then(|t| serde_json::from_str(&t.lines).ok())
+        .unwrap_or_default())
 }
 
 /// The agent's latest words and reasoning summaries, from the end of its
@@ -341,8 +423,23 @@ pub async fn view(app: &Shared) -> ApiResult<PersonaView> {
             lines: Vec::new(),
         })
         .collect();
+    let counts: std::collections::HashMap<i64, (i64, i64)> = {
+        let mut conn = app.db.acquire().await?;
+        kelve_store::followed::by_line(&mut conn)
+            .await?
+            .into_iter()
+            .map(|(id, judged, followed)| (id, (judged, followed)))
+            .collect()
+    };
     for l in &live {
-        let view = line_view(l);
+        let mut view = line_view(l);
+        let (judged, followed) = counts.get(&l.id).copied().unwrap_or_default();
+        view.count = kelve_core::followed::counted(
+            kelve_core::followed::Check::of(l).is_some(),
+            l.used.given,
+            judged,
+            followed,
+        );
         match areas.iter_mut().find(|a| a.area == l.area) {
             Some(a) => a.lines.push(view),
             None => areas.push(AreaLines {

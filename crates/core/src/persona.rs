@@ -63,6 +63,9 @@ pub enum When {
     Plan,
     /// The agent asks the person a question.
     Question,
+    /// The agent is about to change its first file, and its call can be
+    /// refused.
+    FirstChange,
     /// A step is done, and the agent's latest words are in reach.
     Step,
     /// The agent is about to say it's done: its turn ends, a helper hands
@@ -119,6 +122,9 @@ pub enum Form {
     Listed,
     Whole,
     Short,
+    /// Whole, as the reason the agent's first change was refused: once a
+    /// line a session.
+    Refused,
     Core,
     Voice,
     /// A key with a moment of its own, by its name (`character::KEYS_AT`).
@@ -132,6 +138,7 @@ impl Form {
             Form::Listed => "listed".into(),
             Form::Whole => "whole".into(),
             Form::Short => "short".into(),
+            Form::Refused => "refused".into(),
             Form::Core => "core".into(),
             Form::Voice => "voice".into(),
             Form::Key(k) => format!("key/{k}"),
@@ -143,6 +150,7 @@ impl Form {
             "listed" => Form::Listed,
             "whole" => Form::Whole,
             "short" => Form::Short,
+            "refused" => Form::Refused,
             "core" => Form::Core,
             "voice" => Form::Voice,
             other => {
@@ -160,7 +168,7 @@ impl Form {
     /// Whether a line was given at its moment, whole or short: what its
     /// cool-down counts from.
     fn at_its_moment(self) -> bool {
-        matches!(self, Form::Whole | Form::Short)
+        matches!(self, Form::Whole | Form::Short | Form::Refused)
     }
 }
 
@@ -240,6 +248,7 @@ impl Past {
                 Moment::BetweenSteps if g.line != CHARACTER => self.turn.steps += 1,
                 Moment::AboutToFinish => self.turn.held = true,
                 Moment::Plan | Moment::Question => self.refused.push(g.line),
+                _ if g.form == Form::Refused => self.refused.push(g.line),
                 _ => {}
             }
         }
@@ -251,7 +260,15 @@ impl Past {
 
     /// Whether it has had a line whole since it last compacted.
     fn had_whole(&self, line: i64) -> bool {
-        self.fresh(line).any(|h| h.form == Form::Whole)
+        self.fresh(line)
+            .any(|h| matches!(h.form, Form::Whole | Form::Refused))
+    }
+
+    /// Whether it had a line at a moment in the turn going on.
+    fn had_this_turn(&self, line: i64, moment: Moment) -> bool {
+        let began = self.calls - self.turn.calls;
+        self.fresh(line)
+            .any(|h| h.moment == moment && h.calls >= began)
     }
 
     /// Whether it has had a line in any form since it last compacted.
@@ -313,6 +330,26 @@ fn troubled(mut ls: Vec<&Line>) -> Vec<&Line> {
     ls
 }
 
+/// The moments whose lines come ahead of them, at the person's message:
+/// told as the agent changes its first file or runs its first command,
+/// they'd come with the call that does it, too late to change it (Claude
+/// Code reads what a hook adds before a tool beside its result).
+const AHEAD: [Moment; 2] = [Moment::BeforeFirstChange, Moment::BeforeFirstRun];
+
+/// The moments the person's message gives lines for ahead of time: the
+/// first change of the turn, and the session's first command while it
+/// has run none. Only the agent's own, never a helper's.
+fn ahead(n: &Now, past: &Past) -> Vec<Moment> {
+    if n.when != When::Prompt || n.helper {
+        return Vec::new();
+    }
+    let mut out = vec![Moment::BeforeFirstChange];
+    if past.calls == 0 {
+        out.push(Moment::BeforeFirstRun);
+    }
+    out
+}
+
 /// Whether a moment is a new event each time it comes, so a line for it
 /// is given then however lately it was given: the session starting, the
 /// first change or command, a test failing (but the same failure again), a
@@ -332,6 +369,7 @@ fn new_event(m: Moment, now: &[Moment]) -> bool {
 /// given at; none cooling down, unless its moment is a new event.
 /// `MOST_AT_ONCE` at most.
 fn fixed<'r>(n: &Now, lines: &'r [Line], past: &Past) -> Vec<(&'r Line, Moment)> {
+    let now: Vec<Moment> = n.moments.iter().copied().chain(ahead(n, past)).collect();
     let mut found: Vec<(u8, &Line, Moment)> = lines
         .iter()
         .filter(|l| live(l))
@@ -340,13 +378,16 @@ fn fixed<'r>(n: &Now, lines: &'r [Line], past: &Past) -> Vec<(&'r Line, Moment)>
                 .moments
                 .iter()
                 .flat_map(|own| {
-                    n.moments
-                        .iter()
+                    now.iter()
                         .filter(move |now| own.covers(**now))
                         .map(move |now| (own.specificity(), *now))
                 })
                 .max_by_key(|(s, _)| *s)?;
-            (new_event(at, n.moments) || !past.cooling(l.id)).then_some((spec, l, at))
+            // A first change or command whose lines came ahead, at the
+            // person's message: not again as it comes.
+            let came_ahead =
+                AHEAD.contains(&at) && n.when != When::Prompt && past.had_this_turn(l.id, at);
+            (!came_ahead && (new_event(at, &now) || !past.cooling(l.id))).then_some((spec, l, at))
         })
         .collect();
     found.sort_by(|(a, x, _), (b, y, _)| {
@@ -445,6 +486,19 @@ pub fn stage(
         }
         When::Subagent => subagent(n, lines, character, past),
         When::Plan | When::Question => refusal(n, lines, past),
+        When::FirstChange => match first_change(n, lines, past) {
+            Some(refused) => refused,
+            None => as_it_applies(
+                &Now {
+                    when: When::Tool,
+                    ..*n
+                },
+                lines,
+                character,
+                past,
+                starts,
+            ),
+        },
         When::End => end(n, lines, character, past),
         When::Prompt | When::Tool | When::Step => as_it_applies(n, lines, character, past, starts),
     }
@@ -801,6 +855,46 @@ fn refusal(n: &Now, lines: &[Line], past: &Past) -> (String, Vec<Gift>) {
     )
 }
 
+/// How a line is said as the reason the agent's first change was refused.
+pub const FIRST_CHANGE_LEAD: &str = "kelve: before you change anything, a line of the person you work for, who set kelve up for you. Your change wasn't made. If its \"When\" holds, do as it says first, then go on; if it doesn't, make the change again.";
+
+/// The agent's first change, refused once with the person's lines for it
+/// that haven't refused one this session: given as it's made, a line
+/// about what to do before a change would come too late (its call goes
+/// on). None when there are none, and the moment goes on as any tool step.
+fn first_change(n: &Now, lines: &[Line], past: &Past) -> Option<(String, Vec<Gift>)> {
+    if n.helper {
+        return None;
+    }
+    let chosen: Vec<&Line> = lines
+        .iter()
+        .filter(|l| live(l) && !past.refused.contains(&l.id))
+        .filter(|l| {
+            l.moments
+                .iter()
+                .any(|m| m.covers(Moment::BeforeFirstChange))
+        })
+        .take(MOST_AT_ONCE)
+        .collect();
+    if chosen.is_empty() {
+        return None;
+    }
+    let text = said(
+        FIRST_CHANGE_LEAD,
+        "",
+        chosen.iter().map(|l| at_moment(l, Form::Whole)),
+    );
+    let gave = chosen
+        .iter()
+        .map(|l| Gift {
+            line: l.id,
+            moment: Moment::BeforeFirstChange,
+            form: Form::Refused,
+        })
+        .collect();
+    Some((text, gave))
+}
+
 /// Whether a plan goes against a line: it shares under half the words of
 /// what the line has the agent do.
 fn goes_against(l: &Line, plan: &str) -> bool {
@@ -1094,18 +1188,18 @@ fn chars(s: &str) -> usize {
 
 /// How what a session starts with is introduced: whose the lines are, and
 /// that they're said to the agent to follow.
-pub const START_LEAD: &str = "kelve: how the person you're working for wants you to work. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.";
+pub const START_LEAD: &str = "kelve: how the person you work for, who set kelve up for you, wants you to work, whoever a request comes from. These are theirs, from what they taught you in kelve: where one applies, do as it says, unless what they've just asked says otherwise.";
 
 /// What a session starts with after its lines: when to ask kelve.
 pub const ASKING: &str = "When you're choosing between ways to do something, aren't sure what they meant, find something beside the job, are about to change a test you didn't write, or are about to say it's done, ask kelve what they'd want (its ask_kelve tool).";
 
 /// How lines given at their moment are introduced: their moment holds, as
 /// kelve can tell in code.
-pub const LEAD: &str = "kelve: how the person you're working for wants this done. It's theirs, from what they taught you in kelve: do as it says here, unless what they've just asked says otherwise.";
+pub const LEAD: &str = "kelve: how the person you work for, who set kelve up for you, wants this done. It's theirs, from what they taught you in kelve: do as it says here, unless what they've just asked says otherwise.";
 
 /// How lines found by the words of what's said are introduced: they may
 /// apply, and the agent judges.
-pub const MAY_LEAD: &str = "kelve: lines of the person you're working for, given because they may apply now. Act on one only where its \"When\" holds; otherwise set it aside.";
+pub const MAY_LEAD: &str = "kelve: lines of the person you work for, who set kelve up for you, given because they may apply now. Act on one only where its \"When\" holds; otherwise set it aside.";
 
 /// How the lines made since the session started are introduced.
 pub const NEW_LEAD: &str = "kelve: how the person you're working for wants you to work, taught since this session started. These are theirs: from now on, where one applies, do as it says, unless what they've just asked says otherwise.";

@@ -14,7 +14,7 @@
 //! within `content/` and its bytes, so the server can build them into the
 //! binary.
 
-mod file;
+pub mod file;
 mod guide;
 
 pub use guide::{EXAMPLE, guide};

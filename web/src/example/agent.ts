@@ -8,6 +8,7 @@ const EXAMPLE_SETTINGS: AgentSettings = {
     { agent: 'claude', name: 'Claude Code', on: true, works: 'works best' },
     { agent: 'codex', name: 'Codex', on: true, works: 'lines at most moments' },
   ],
+  startAgent: true,
 }
 
 /** Settings for the agents connected, as the example shows them. The same object each time, so the page settles. */

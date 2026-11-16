@@ -158,3 +158,35 @@ fn readable(flow: &str) -> ApiResult<()> {
     }
     Ok(())
 }
+
+/// What the task's flow, as kept, taught: "What Pip learnt".
+pub async fn learnt(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<kelve_core::views::LearntView>> {
+    made(&app, &id).await?;
+    Ok(Json(crate::tries::learnt(&app, &id).await?))
+}
+
+/// Starts Try it on a task (learning from its flow first), or Compare with
+/// standard: the page follows it as each part is ready.
+pub async fn try_it(
+    State(app): State<Shared>,
+    _me: Me,
+    Json(ask): Json<kelve_core::views::TryIn>,
+) -> ApiResult<Json<kelve_core::views::TryView>> {
+    Ok(Json(crate::tries::start(&app, ask).await?))
+}
+
+/// A try, as it stands.
+pub async fn a_try(
+    State(app): State<Shared>,
+    _me: Me,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<kelve_core::views::TryView>> {
+    if !kelve_core::tries::valid_id(&id) {
+        return Err(ApiError::not_found("That try isn't kept any more."));
+    }
+    Ok(Json(crate::tries::get(&app, &id).await?))
+}

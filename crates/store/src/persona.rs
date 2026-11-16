@@ -132,6 +132,8 @@ pub struct Gift<'a> {
     pub root: Option<&'a str>,
     pub calls: i64,
     pub call: Option<&'a str>,
+    /// Counted as given to the person's agent: not in a run of Try it.
+    pub counted: bool,
 }
 
 /// Keeps a gift, and counts a line as given.
@@ -152,7 +154,7 @@ pub async fn give(conn: &mut Conn, g: &Gift<'_>) -> Result<()> {
     .bind(g.call)
     .execute(&mut *conn)
     .await?;
-    if let Some(line) = line {
+    if let Some(line) = line.filter(|_| g.counted) {
         crate::lines::counted(conn, &[line]).await?;
     }
     Ok(())
@@ -225,7 +227,7 @@ pub async fn past(
     past.turn.calls = crate::session_log::calls(conn, session, by, turn.seq).await?;
     past.refused = sqlx::query_scalar(
         "select distinct line from given
-          where session = ? and moment in ('plan', 'question') and line is not null",
+          where session = ? and (moment in ('plan', 'question') or form = 'refused') and line is not null",
     )
     .bind(session)
     .fetch_all(&mut *conn)
@@ -350,6 +352,7 @@ mod tests {
             root: Some("/w"),
             calls,
             call,
+            counted: true,
         };
         for g in [
             gift("", CHARACTER, Moment::SessionStart, Form::Core, 0, None),

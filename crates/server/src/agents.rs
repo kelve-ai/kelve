@@ -48,11 +48,20 @@ pub async fn set_on(app: &Shared, name: &str, on: bool) -> ApiResult<()> {
 pub fn settings(app: &Shared) -> AgentSettings {
     AgentSettings {
         connected: connected(app),
+        start_agent: app.settings().start_agent,
     }
 }
 
-/// Takes kelve out of an agent: its hook and its MCP server.
-pub fn set_settings(app: &Shared, change: AgentSettingsIn) -> ApiResult<AgentSettings> {
+/// Takes kelve out of an agent, its hook and its MCP server; or lets kelve
+/// start the person's agent for checks and Try it, or not.
+pub async fn set_settings(app: &Shared, change: AgentSettingsIn) -> ApiResult<AgentSettings> {
+    if let Some(on) = change.start_agent {
+        app.update_settings(|s| {
+            s.start_agent = on;
+            Ok(())
+        })
+        .await?;
+    }
     if let Some(name) = &change.disconnect {
         let agent = Agent::parse(name).ok_or_else(|| {
             ApiError::bad_request("kelve doesn't know that agent. Reload the page, and try again.")

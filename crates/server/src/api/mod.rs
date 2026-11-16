@@ -52,6 +52,7 @@ pub fn router() -> Router<Shared> {
             get(persona::character).put(persona::keep_character),
         )
         .route("/persona/agents", put(persona::on_in))
+        .route("/persona/lines/{id}", put(persona::change))
         .route("/persona/lines/{id}/remove", post(persona::remove))
         .route("/sessions", get(sessions::list))
         .route("/sessions/{id}", get(sessions::one))
@@ -75,6 +76,9 @@ pub fn router() -> Router<Shared> {
         .route("/tasks/{id}/beside", post(tasks::beside))
         .route("/tasks/{id}/changed", post(tasks::changed))
         .route("/tasks/{id}/alone", post(tasks::alone))
+        .route("/tasks/{id}/learnt", get(tasks::learnt))
+        .route("/tries", post(tasks::try_it))
+        .route("/tries/{id}", get(tasks::a_try))
         // An address under /api that isn't one of these is an error, never
         // the web app's page.
         .fallback(no_such)

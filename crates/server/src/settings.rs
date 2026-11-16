@@ -19,6 +19,10 @@ pub struct Settings {
     /// The agents the persona is off in, by kelve's name for each: their
     /// sessions are still logged, and nothing is said to them.
     pub off: Vec<String>,
+    /// kelve may start the person's agent for checks and Try it, each
+    /// time in its own sandbox: their yes at setup (`kelve setup`), which
+    /// Settings turns off.
+    pub start_agent: bool,
 }
 
 impl Settings {

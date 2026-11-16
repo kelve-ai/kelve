@@ -84,6 +84,8 @@ kelve reads these from the environment as it starts. Everything else is set in t
 | `KELVE_CLAUDE_DIR` | Claude Code's folder, whose `settings.json` gets kelve's hook. Default Claude Code's own `CLAUDE_CONFIG_DIR`, or `~/.claude`. |
 | `KELVE_AGENTS_HOME` | The home folder other agents' settings are in, for kelve's hook in them. Default your home folder. |
 | `KELVE_MODEL_URL` | Where kelve's own model is reached, for both providers, instead of Anthropic's and OpenAI's own addresses: a stand-in, for tests and developing kelve. |
+| `KELVE_AGENT_PATH` | The `PATH` a run of Try it gives the person's agent. Default their login shell's. Tests point it at stand-ins. |
+| `KELVE_BIN` | The kelve a run of Try it calls for its hook and MCP server. Default this one. |
 | `KELVE_UPDATES` | Where kelve asks, once a day, whether a newer version is out. Default GitHub's newest release of kelve, as the installer uses; a kelve built from a checkout doesn't ask. `off` stops it, and `kelve update` still works when you run it. An address asks there instead, in the shape of GitHub's API: for a mirror, or for tests. |
 | `KELVE_BROWSER` | A command kelve opens each sign-in link with, in place of your system's browser: for the tests. |
 | `RUST_LOG` | How much kelve logs, like `info` or `kelve_server=debug`. |

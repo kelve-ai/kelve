@@ -203,7 +203,7 @@ async fn the_agents_connected_are_listed_and_one_disconnected_keeps_the_rest_of_
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, r#"{ "model": "opus" }"#).unwrap();
     let none = k.json("GET", "/api/settings/agent", None).await;
-    assert_eq!(none, json!({ "connected": [] }));
+    assert_eq!(none, json!({ "connected": [], "startAgent": false }));
     kelve_server::hooks::connect(
         kelve_core::agents::Agent::Claude,
         &kelve_server::hooks::Places::of(&k.app.config),
@@ -219,7 +219,7 @@ async fn the_agents_connected_are_listed_and_one_disconnected_keeps_the_rest_of_
     let one = k.json("GET", "/api/settings/agent", None).await;
     assert_eq!(
         one,
-        json!({ "connected": [{ "agent": "claude", "name": "Claude Code", "on": true, "works": "works best" }] })
+        json!({ "connected": [{ "agent": "claude", "name": "Claude Code", "on": true, "works": "works best" }], "startAgent": false })
     );
     // Disconnected: kelve's hook comes out, and nothing else.
     let after = k
@@ -229,7 +229,7 @@ async fn the_agents_connected_are_listed_and_one_disconnected_keeps_the_rest_of_
             Some(json!({ "disconnect": "claude" })),
         )
         .await;
-    assert_eq!(after, json!({ "connected": [] }));
+    assert_eq!(after, json!({ "connected": [], "startAgent": false }));
     let left: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(left, json!({ "model": "opus" }));
     // Never the agent's to change.

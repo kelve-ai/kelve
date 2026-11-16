@@ -16,7 +16,9 @@ use kelve_core::moments::Moment;
 use kelve_core::persona::{self, CHARACTER};
 use kelve_core::session::{FlowLine, Kind, as_flow, said};
 use kelve_core::text::clip;
-use kelve_core::views::{LineView, Reminder, ServerEvent, SessionLine, SessionRow, SessionView};
+use kelve_core::views::{
+    LineView, Reminder, ServerEvent, SessionLine, SessionRow, SessionView, YourWay,
+};
 use kelve_engine::transcript::Reading;
 use kelve_store::persona::Gave;
 use kelve_store::session_log::{self, Summary};
@@ -117,7 +119,17 @@ pub fn watch(app: &Shared) {
 pub async fn list(app: &Shared) -> ApiResult<Vec<SessionRow>> {
     let mut conn = app.db.acquire().await?;
     let all = session_log::sessions(&mut conn).await?;
-    Ok(all.iter().map(row).collect())
+    let ways: std::collections::HashMap<String, i64> = kelve_store::followed::by_session(&mut conn)
+        .await?
+        .into_iter()
+        .collect();
+    Ok(all
+        .iter()
+        .map(|s| SessionRow {
+            your_way: ways.get(&s.session).copied().unwrap_or_default(),
+            ..row(s)
+        })
+        .collect())
 }
 
 fn when(ms: i64) -> Timestamp {
@@ -151,6 +163,7 @@ fn row(s: &Summary) -> SessionRow {
         started: when(s.first),
         minutes: ((s.last - s.first) / 60_000).max(1),
         reminders: s.reminders,
+        your_way: 0,
     }
 }
 
@@ -248,6 +261,7 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
     let gave = store::given_to(&mut conn, id).await?;
     let name = store::get(&mut conn).await?.name;
     let instead = lines::instead_in(&mut conn, id).await?;
+    let ways = kelve_store::followed::your_way(&mut conn, id).await?;
     drop(conn);
 
     // Filled out from the agent's own file, where kelve can read it.
@@ -318,7 +332,7 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
                 }
                 // As it was said: one line, whole, or short.
                 let form = match persona::Form::parse(&x.form) {
-                    Some(persona::Form::Whole) => Form::Moment,
+                    Some(persona::Form::Whole | persona::Form::Refused) => Form::Moment,
                     Some(persona::Form::Short) => Form::Short,
                     _ => Form::Start,
                 };
@@ -374,7 +388,37 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
             instead,
         });
     }
-    let base = row(&summary);
+    // Each time it did it their way, at the session's line that showed it:
+    // its tool call, else the last line by then.
+    let mut your_way = Vec::new();
+    for (line, call, at) in &ways {
+        let shown = out.iter().position(|l| {
+            l.reminder.is_none()
+                && match call.as_deref() {
+                    Some(c) => read_call(&read, &out, l.n, c),
+                    None => false,
+                }
+        });
+        let shown = shown.or_else(|| {
+            at.and_then(|t| {
+                out.iter().rposition(|l| {
+                    l.reminder.is_none()
+                        && l.at.as_ref().is_some_and(|a| a.0.timestamp_millis() <= t)
+                })
+            })
+        });
+        let (Some(i), Some(l)) = (shown, lines::one(&mut conn, *line).await?) else {
+            continue;
+        };
+        your_way.push(YourWay {
+            n: out[i].n,
+            line: line_view(&l),
+        });
+    }
+    let base = SessionRow {
+        your_way: i64::try_from(ways.len()).unwrap_or_default(),
+        ..row(&summary)
+    };
     let asked = summary.asked.as_deref().map(said).unwrap_or_default();
     Ok(Read {
         view: SessionView {
@@ -387,9 +431,30 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
             asked,
             whole,
             lines: out,
+            your_way,
         },
         plain,
     })
+}
+
+/// Whether the session's line numbered `n` is the step with tool call
+/// `call`: the lines read from the session, in order, with kelve's own
+/// between them.
+fn read_call(
+    read: &[(FlowLine, Option<&kelve_core::session::Event>)],
+    out: &[SessionLine],
+    n: u32,
+    call: &str,
+) -> bool {
+    let theirs = out
+        .iter()
+        .take_while(|l| l.n <= n)
+        .filter(|l| l.reminder.is_none())
+        .count();
+    theirs
+        .checked_sub(1)
+        .and_then(|i| read.get(i))
+        .is_some_and(|(l, _)| l.call.as_deref() == Some(call))
 }
 
 /// A line as kelve's model reads it: its number, the line, the tool and

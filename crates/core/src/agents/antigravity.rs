@@ -8,6 +8,7 @@
 //! too: "continue" goes on, with the reason; anything else stops. Its MCP
 //! tools are called through `call_mcp_tool` unless set eager.
 
+use super::headless::*;
 use super::*;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -95,4 +96,48 @@ pub const ADAPTER: Adapter = Adapter {
     then: Some("Restart Antigravity, so it reads kelve's hooks."),
     works: Works::Partly,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "agy",
+    head: &[],
+    tail: &[],
+    run: &[
+        &["-p", "{prompt}"],
+        &["--output-format", "stream-json"],
+        &["--sandbox"],
+        &["--dangerously-skip-permissions"],
+        &["--model", "{model}"],
+    ],
+    resume: &[&["--conversation", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::None,
+    sandbox: Sandboxes {
+        mac: Confined::Own,
+        linux: Confined::Own,
+        windows: Confined::No,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Plan,
+        how: "Sign in to Antigravity: run `agy` once.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::None,
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Whether hooks and MCP servers run headless isn't documented, an open issue says `agy -p` can hang with no terminal, and kelve can't read its runs yet.",
 };

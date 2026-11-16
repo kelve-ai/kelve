@@ -203,7 +203,7 @@ function AgentsSection({ example }: { example?: boolean }) {
     setSaid(undefined)
     if (example) {
       // The example answers itself: choices show, and go nowhere.
-      setS((now) => (now ? { connected: now.connected.filter((a) => a.agent !== change.disconnect) } : now))
+      setS((now) => (now ? { connected: now.connected.filter((a) => a.agent !== change.disconnect), startAgent: change.startAgent ?? now.startAgent } : now))
       return true
     }
     try {
@@ -226,6 +226,17 @@ function AgentsSection({ example }: { example?: boolean }) {
         </Opt>
       ))}
       {s.connected.length === 0 && <Opt title="No agent is connected" what="Connect one below." />}
+      <Opt title="Try it runs your agent" what="kelve may start it for Try it and checks, each time in its own sandbox, on your plan.">
+        <Segmented
+          label="Try it runs your agent"
+          value={s.startAgent ? 'on' : 'off'}
+          onChange={(v) => void set({ startAgent: v === 'on' })}
+          options={[
+            { value: 'on', label: 'On' },
+            { value: 'off', label: 'Off' },
+          ]}
+        />
+      </Opt>
       <Opt stack title="Connect another agent" what="Run this in your terminal.">
         <CopyLine text="kelve setup" />
       </Opt>

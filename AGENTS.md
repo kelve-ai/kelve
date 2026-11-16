@@ -45,7 +45,8 @@ Never push, open pull requests, or touch anything outside this repo unless the p
 ## The code
 
 ```
-crates/core     Everything pure: the flow language (flow/); tasks as files in kelve's one open
+crates/core     Everything pure: the flow language (flow/); Try it, as far as it's pure (tries.rs), and
+                whether the agent did what a line said (followed.rs); tasks as files in kelve's one open
                 format, checked with their lines, the guide to writing one, and the character's
                 file (task.rs, task/), and a task's world, where a flow runs (world.rs); the
                 sandbox's tree of folders and tasks, importing and exporting them (tree.rs), and a
@@ -72,6 +73,7 @@ crates/store    The local store: SQLite, its one schema (migrations/0001_kelve.s
                 query: the persona and what each agent and subagent of a session was given
                 (persona.rs), its lines and what was said instead (lines.rs), the session log
                 (session_log.rs), what the hook keeps from one moment to the next (moments.rs),
+                each try and its runs' sessions (tries.rs), whether a line was followed (followed.rs),
                 the examples and floors matching by meaning reads (examples.rs),
                 the sandbox's tree and the person's own tasks (sandbox.rs), flows and what
                 they taught (flows.rs), and what waits for a key (jobs.rs). A store an
@@ -84,7 +86,8 @@ crates/server   The local service: the persona as the hook and MCP server give i
                 kelve's moments, from the session log (moments.rs); matching by meaning, with
                 the bank of ordinary moments (matching.rs); connecting each
                 agent (hooks.rs) and the agents connected, with the persona on or off in each
-                (agents.rs); kelve's own model on the person's key (model/) and its jobs
+                (agents.rs); Try it, running the person's agent twice (tries.rs), and whether it
+                followed each line (followed.rs); kelve's own model on the person's key (model/) and its jobs
                 (jobs.rs); the content built in (content.rs); the sandbox's tree, kept up to
                 date with kelve's own tasks, and every task in it (sandbox.rs); what waits for a
                 key (pipeline/);
@@ -118,7 +121,7 @@ Rules that keep it sound:
 - Every route that reads or changes anything checks who's asking first: `Me`, the person signed in on this browser, or `Agent`, the command line's secret. The command line can say it changed kelve's hook, learn whether a newer kelve is out, ask for a sign-in link to be opened in the person's browser, or ask kelve to stop. It never reads what kelve keeps: not the person's persona, not the session log, not the key for kelve's model. It never has a sign-in link: kelve opens the person's browser with it, never shows it in a terminal, and tells the asker only whether a browser opened.
 - Nothing of the person's leaves, except a job's material, to the model provider they chose, on their own key, with secrets stripped. Their real work goes only for `instead`, redacted; every other job sends made-up tasks and what they wrote about them. Their persona and the session log go nowhere else.
 - Secrets are stripped (`core::redact`) as the hook passes events on and as session files are read, and again before anything goes to the agent or kelve's model.
-- kelve runs nothing from the person's projects, and never starts their agent. Outside the project it changes only how the person's agent reaches it, with their yes: kelve as an MCP server in the agent's own settings; one hook there, one command, `kelve moment`, on the agent's own events, installed and taken out together, which keeps an ordered log of each session and gives the persona's lines at the moments they apply (`docs/pipeline.md`), refusing only a plan or a question once with a line, and holding only the end of a turn once with what the log shows; and, asked of the person in a terminal, Claude Code's `showThinkingSummaries` in its user settings, merged in, never over a value they set (`kelve setup`, `server::hooks`). `kelve setup --undo` takes out all of it, kelve's own only. Asking to install kelve is that yes: the installer runs `kelve setup`, which says what it changed and how to take it out.
+- kelve runs nothing from the person's projects. It starts the person's agent only for check runs and Try it (`server::tries`, `core::agents::headless`), each time in a sandbox (the agent's own, or kelve's: Seatbelt on macOS, bubblewrap on Linux), in a made-up project in kelve's own data folder, with a clean environment, and only with their yes at setup, which Settings turns off. Outside the project it changes only how the person's agent reaches it, with their yes: kelve as an MCP server in the agent's own settings; one hook there, one command, `kelve moment`, on the agent's own events, installed and taken out together, which keeps an ordered log of each session and gives the persona's lines at the moments they apply (`docs/pipeline.md`), refusing only a plan or a question once with a line, and holding only the end of a turn once with what the log shows; and, asked of the person in a terminal, Claude Code's `showThinkingSummaries` in its user settings, merged in, never over a value they set (`kelve setup`, `server::hooks`). `kelve setup --undo` takes out all of it, kelve's own only. Asking to install kelve is that yes: the installer runs `kelve setup`, which says what it changed and how to take it out.
 - kelve's model is the person's, on their key (`server::model`, `core::model`): they choose Anthropic or OpenAI and a model in Settings, and give an API key, which kelve seals with the install's key before keeping it, never sends back to the browser and never logs. Keys from the environment never reach the store. Every job's answer has a fixed shape, checked in code before anything is kept. No test calls a real model: a stand-in answers.
 - kelve has one small embedding model of its own, built in (`core::embed`: MinishLab's potion-base-8M, MIT, its files in `crates/core/model/`), for matching what's happening in the agent's work to the person's lines by meaning (`core::matching`). It runs on their computer, on any machine, and sends nothing anywhere. Its vectors are checked against model2vec's own, and matching against the research's test (`crates/core/tests/`).
 - Only kelve's own words reach the person's screen as markup. An agent's or a model's text is drawn as text kelve lays out. No HTML or images from an agent, ever.

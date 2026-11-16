@@ -11,7 +11,7 @@
 // (example/sandbox.ts), with no server.
 
 import { ApiError, get, post, put } from '../../api/client'
-import type { AreaView, BesideView, ChangedView, FlowIn, Learnt, LineView, OfferView, PersonaView, RunView, TaskItem, TaskView } from '../../api/types'
+import type { AreaView, BesideView, ChangedView, FlowIn, Learnt, LineView, OfferView, PersonaView, RunView, TaskItem, TaskView, TryView } from '../../api/types'
 
 /** The example's recorded answers: fetched only in the example. */
 const recorded = () => import('../../example/sandbox').then((m) => m.exampleSandbox())
@@ -126,6 +126,20 @@ export async function alone(id: string, example?: boolean): Promise<string> {
 export async function learn(id: string, example?: boolean): Promise<Learnt | null> {
   if (example) return null
   return post<Learnt>(`/api/tasks/${encodeURIComponent(id)}/learn`)
+}
+
+/**
+ * Try it: kelve learns from the person's flow for the task, as kept, then
+ * runs their agent on a situation like it, without kelve and with it. The
+ * try as it starts; `tried` follows it.
+ */
+export async function tryIt(id: string): Promise<TryView> {
+  return post<TryView>('/api/tries', { task: id, learn: true })
+}
+
+/** A try as it stands: what was learnt, the situation, each run. */
+export async function tried(id: string): Promise<TryView> {
+  return get<TryView>(`/api/tries/${encodeURIComponent(id)}`)
 }
 
 /** What Dot has learnt from a task: the persona's lines that came from it. */

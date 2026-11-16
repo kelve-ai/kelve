@@ -4,4 +4,9 @@ import type { ConnectedAgent } from "./ConnectedAgent";
 /**
  * Settings for the agents connected.
  */
-export type AgentSettings = { connected: Array<ConnectedAgent>, };
+export type AgentSettings = { connected: Array<ConnectedAgent>, 
+/**
+ * kelve may start the person's agent for checks and Try it, each time
+ * in its own sandbox: their yes at setup, which Settings turns off.
+ */
+startAgent: boolean, };

@@ -44,6 +44,12 @@ pub struct Config {
     /// itself: set for the kelve `kelve` starts in the background; none
     /// for `kelve serve`, which runs until it's stopped.
     pub idle: Option<std::time::Duration>,
+    /// The kelve command a run of Try it calls for its hook and MCP server:
+    /// this one (`KELVE_BIN` for another).
+    pub kelve: PathBuf,
+    /// The `PATH` a run of the person's agent gets (`KELVE_AGENT_PATH`);
+    /// else their login shell's, read as it starts.
+    pub agent_path: Option<String>,
 }
 
 impl std::fmt::Debug for Config {
@@ -143,7 +149,13 @@ impl Config {
                 why,
             }
         })?;
+        let kelve = var("KELVE_BIN")
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_exe().ok())
+            .unwrap_or_else(|| PathBuf::from("kelve"));
         Ok(Config {
+            kelve,
+            agent_path: var("KELVE_AGENT_PATH"),
             updates,
             claude_dir,
             agents_home,
@@ -346,6 +358,9 @@ pub fn test_config() -> Config {
         // Never GitHub.
         updates: None,
         idle: None,
+        kelve: PathBuf::from("kelve"),
+        // Never the person's own agents: a test gives its stand-ins'.
+        agent_path: Some(data.join("bin").display().to_string()),
     }
 }
 

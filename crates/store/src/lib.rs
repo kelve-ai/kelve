@@ -9,6 +9,7 @@
 pub mod auth;
 pub mod examples;
 pub mod flows;
+pub mod followed;
 pub mod jobs;
 pub mod lines;
 pub mod moments;
@@ -16,6 +17,7 @@ pub mod persona;
 pub mod sandbox;
 pub mod session_log;
 pub mod settings;
+pub mod tries;
 pub mod updates;
 
 use std::path::{Path, PathBuf};
@@ -285,7 +287,10 @@ async fn copy_aside(pool: &Pool, path: &Path) -> Result<()> {
 
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
-const EVERYTHING: [&str; 17] = [
+const EVERYTHING: [&str; 20] = [
+    "followed",
+    "try_sessions",
+    "tries",
     "sandbox",
     "own_tasks",
     "given",

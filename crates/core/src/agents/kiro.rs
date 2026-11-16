@@ -8,6 +8,7 @@
 //! Its docs give no subagent events, and don't say where it keeps its
 //! sessions, beyond "per directory".
 
+use super::headless::*;
 use super::*;
 
 const PLAIN: Way = Way {
@@ -125,4 +126,50 @@ pub const ADAPTER: Adapter = Adapter {
     // have no documented limit.
     works: Works::Well,
     most: MOST,
+    headless: Some(HEADLESS),
+};
+
+/// How kelve runs it with no one at it, for Try it (`headless`).
+const HEADLESS: Headless = Headless {
+    verdict: Verdict::Caveats,
+    program: "kiro-cli",
+    head: &[&["chat"]],
+    tail: &[],
+    run: &[
+        &["--no-interactive"],
+        &["--v3"],
+        &["--trust-all-tools"],
+        &["--output-format", "stream-json"],
+        &["--sandbox"],
+        &["--model", "{model}"],
+        &["{prompt}"],
+    ],
+    resume: &[&["chat", "--resume-id", "{id}"]],
+    resume_run: None,
+    resume_tail: &[],
+    without: &[],
+    with: &[],
+    files: Files::None,
+    sandbox: Sandboxes {
+        mac: Confined::Own,
+        linux: Confined::Own,
+        windows: Confined::No,
+    },
+    ask: Ask::Words,
+    sign_in: SignIn {
+        probe: &[],
+        signed_out: &[],
+        billing: Billing::Key("KIRO_API_KEY"),
+        how: "Kiro runs with no one at it only with an API key, on its Pro plans and up.",
+    },
+    model: ModelAt {
+        reported: None,
+        default_at: None,
+    },
+    transcript: Transcript {
+        reader: Reader::None,
+        at: None,
+        leaves: &[],
+    },
+    unverified: "Not tried: it needs an API key, has no per-run MCP flag, its sandbox's systems aren't listed, resuming by id may be for cloud sessions only, and kelve can't read its runs yet.",
 };

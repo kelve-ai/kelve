@@ -184,6 +184,27 @@ Read: [Devin Desktop FAQ](https://docs.devin.ai/desktop/devin-desktop-faq.md), [
 
 The Windsurf docs disagree about where its MCP file is now (`~/.codeium/mcp_config.json` in one page, `~/.config/devin/` for Devin Desktop in another); kelve writes Windsurf's older place and Devin's newer one, each only where that agent is found.
 
+## Running each agent for Try it
+
+Try it and Compare with standard run the person's own agent twice on a made-up situation, once without kelve and once with it (`docs/pipeline.md`, "Try it"). How each agent is run is in its adapter's `HEADLESS` block (`crates/core/src/agents/headless.rs`): its command and flags, how a session goes on with the made-up person's answer, which sandbox it runs in on each system, how kelve is kept out of one run and put in the other, how kelve tells it's signed in without spending anything, where it says which model ran, which reader reads its run, and what it leaves behind. From "Real agent runs for Try it" (research, 16 November 2026), and Claude Code, Codex and Cursor run by hand that day.
+
+| Agent | Try it | Sandbox (macOS, Linux, Windows) | kelve kept out of one run, put in the other | Read from |
+|---|---|---|---|---|
+| Claude Code | works, tried | its own, its own, WSL2 | `--setting-sources project` and `--strict-mcp-config` in both; the run with kelve has kelve's hook in `--settings` and its MCP server in `--mcp-config` | its session file |
+| Codex | works, tried | its own on all three | `--ignore-user-config --disable apps` in both; without kelve `--disable hooks` and kelve's MCP server off; with it the person's own hook, by the run's folder, and kelve's MCP server by `-c` | its rollout's items |
+| Cursor | caveats, tried | its own, its own, WSL2 | a home of the run's own (`HOME`), holding the run's hooks and MCP servers, none without kelve, and a link to the login keychain | kelve's log of the run, and its transcript |
+| GitHub Copilot | caveats | its own on all three | `--disable-mcp-server kelve`; its hook by the run's folder | its session state |
+| Gemini CLI, Qwen Code | caveats | kelve's, kelve's, none | by the run's folder | their session files |
+| Antigravity, Kiro, Droid, Augment, OpenCode, Devin, Cline, Amp | caveats | own or kelve's; WSL2 or none on Windows | by the run's folder | not yet: their model, in kelve's own agent instead |
+| Zed; Windsurf without Devin's command line | fallback | | | their model, in kelve's own agent |
+
+- **Every run** starts with a clean environment (`HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TERM`, its own `TMPDIR`, and the person's login shell's `PATH`), never kelve's own: started from inside a Claude Code session, a child would otherwise take its dozens of `CLAUDE_*` variables and its tools.
+- **kelve's sandbox**, for an agent with none of its own: the whole process under Seatbelt on macOS (`sandbox-exec`) or bubblewrap on Linux, reading anywhere but the usual credentials, writing only its copy, its temporary folder and its own folder (`core::tries::seatbelt`, `bubblewrap`).
+- **By the run's folder**: every hook event carries its folder, so kelve's hook says nothing in a run's `without` folder and gives the try's lines in its `with` folder, kept apart from the person's log. Where a run brings its own hook (Claude Code, Cursor), the one the person installed says nothing in either. kelve's MCP server offers nothing in a `without` folder.
+- **Cursor** reads its hooks file by cutting each line at `//`, so kelve never writes `//` or `/*` there, and checks the file reads as Cursor reads it before a run. `agent -p` fires no `stop` and no `beforeSubmitPrompt`: lines for saying it's done don't reach a headless Cursor run.
+- **Codex 0.169** runs its tools through one JavaScript `exec` tool; its rollout's `item_completed` items say what each was, by the ids its hooks give. kelve reads those (and older rollouts as before). Its stream names no model: kelve reads it from the rollout's `turn_context`. It reports tokens, not money.
+- **Cleanup**: the copies and what kelve wrote beside them; Claude Code's session file, `projects/<folder>` and `session-env/<id>`; a session file kelve found in the agent's own folder; and any process the agent left for the run's folder (Cursor's `worker-server`). Codex keeps its runs in its own databases too, which kelve leaves alone.
+
 ## Against the steering note
 
 What today's docs say that differs from `seeing-and-steering.md`'s tables (§3, §6):
@@ -191,7 +212,7 @@ What today's docs say that differs from `seeing-and-steering.md`'s tables (§3, 
 - **Gemini CLI** is replaced by Antigravity CLI for some accounts, and its `SessionStart` has no `compact` source, as the note had it.
 - **Codex** has no tool failure event (`PostToolUse` runs on a failed command); a `PostToolUse` block replaces the tool's result rather than adding to it. Its hooks also read `[hooks]` in `config.toml`. Its rollouts are compressed after a week.
 - **Copilot**'s hook files are shared with VS Code and the Copilot app (one install, three hosts), and its `preToolUse` refuses the call when a hook fails, so kelve's command there always exits 0. It reads Claude Code's hooks only from a project, not the user's.
-- **Cursor** runs Claude Code's user hooks by default (a third-party import that's on), so kelve's Claude Code hook would run twice in Cursor; kelve's leaves Cursor's events to Cursor's own. Refusal hooks block on output that isn't JSON. It is unclear which hooks run in its CLI.
+- **Cursor** runs Claude Code's user hooks by default (a third-party import that's on), so kelve's Claude Code hook would run twice in Cursor; kelve's leaves Cursor's events (they carry `cursor_version`) to Cursor's own, so a person with kelve in both is told each line once. Refusal hooks block on output that isn't JSON. It is unclear which hooks run in its CLI.
 - **Devin** (Windsurf's successor) runs Claude Code's user hooks too.
 - **Augment** now runs commands inline, so kelve's script is gone; and its session start, prompt and turn end run in the background with output going nowhere, which the note didn't say.
 - **Kiro** CLI 3 moved hooks into files of their own (`~/.kiro/hooks/*.json`), with `PreCompact` and `PostCompact` (3.1).

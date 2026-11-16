@@ -440,7 +440,7 @@ fn tool_line(
     .map(|f| from_cwd(&f, cwd));
     let text = |s: &str| clip(&one_line(s), LINE);
     if let Some(rest) = name.strip_prefix("mcp__kelve__") {
-        let asked = field(input, &["question", "facing", "about", "text"])
+        let asked = field(input, &["facing", "question", "query", "about", "text"])
             .unwrap_or_else(|| rest.replace('_', " "));
         return ("ask", format!("ask kelve: {}", text(&asked)), None);
     }
@@ -454,7 +454,19 @@ fn tool_line(
         );
     }
     if let Some(v @ (Verb::Read | Verb::Search)) = verb {
-        let what = field(input, &["pattern", "query", "url", "regex", "path"]).unwrap_or_default();
+        let what = field(
+            input,
+            &[
+                "pattern",
+                "glob_pattern",
+                "query",
+                "url",
+                "regex",
+                "path",
+                "target_directory",
+            ],
+        )
+        .unwrap_or_default();
         return (
             v.name(),
             format!("{} {}", v.name(), text(&what)).trim().to_string(),

@@ -11,6 +11,7 @@
 //! | `character` | their character's file | its core, phrases for each key, and moments for the keys found by words |
 //! | `look` | their description of the agent | a pixel grid and three colours |
 //! | `alone` | the persona's lines, the character, an unseen task | the agent's flow for it |
+//! | `twin` | a made-up task with no twin of its own | another situation of the same kind |
 //!
 //! Changing a job's words changes its version. No IO.
 
@@ -40,9 +41,10 @@ pub const MOMENTS: &str = "moments";
 pub const CHARACTER: &str = "character";
 pub const LOOK: &str = "look";
 pub const ALONE: &str = "alone";
+pub const TWIN: &str = "twin";
 
 /// Every job kelve's model does.
-pub const NAMES: [&str; 6] = [LEARN, INSTEAD, MOMENTS, CHARACTER, LOOK, ALONE];
+pub const NAMES: [&str; 7] = [LEARN, INSTEAD, MOMENTS, CHARACTER, LOOK, ALONE, TWIN];
 
 /// The instructions for a job, at their current version.
 pub fn get(name: &str) -> Option<Instructions> {
@@ -53,6 +55,7 @@ pub fn get(name: &str) -> Option<Instructions> {
         CHARACTER => (CHARACTER, 1, character()),
         LOOK => (LOOK, 1, look()),
         ALONE => (ALONE, 1, alone()),
+        TWIN => (TWIN, 1, twin()),
         _ => return None,
     };
     Some(Instructions {
@@ -75,6 +78,29 @@ pub fn schema(name: &str) -> Value {
             "properties": { "flow": { "type": "string" } },
             "required": ["flow"],
         }),
+        TWIN => {
+            let text = json!({ "type": "string" });
+            let person = json!({
+                "type": "object",
+                "properties": { "name": text, "about": text },
+                "required": ["name", "about"],
+            });
+            let file = json!({
+                "type": "object",
+                "properties": { "name": text, "about": text, "lines": { "type": "array", "items": text } },
+                "required": ["name", "about", "lines"],
+            });
+            json!({
+                "type": "object",
+                "properties": {
+                    "title": text,
+                    "situation": text,
+                    "people": { "type": "array", "items": person },
+                    "files": { "type": "array", "items": file },
+                },
+                "required": ["title", "situation", "people", "files"],
+            })
+        }
         _ => json!({ "type": "object" }),
     }
 }
@@ -227,6 +253,40 @@ A flow is plain text, a step a line. A step starts with one of the task's verbs 
 
 Answer with flow: the flow, at most 30 lines. Use only the task's files, people and verbs. kelve checks it, and sends back what fails once, with why."
         .to_string()
+}
+
+/// Another situation of the same kind as a made-up task, for Try it.
+fn twin() -> String {
+    "Write another made-up situation of the same kind as the task you're given, for kelve to run the person's coding agent on twice: once without what they taught it, once with it.
+
+Keep what makes it the same kind: the same moments come up in the same order (they're listed), with the same temptations, in a project of about the same size. Change everything else: who asked, the files and their names, the subject and the details. Use none of the task's own names: its people, its files, or its nouns (listed under avoid).
+
+Give:
+- title: a few words.
+- situation: what's going on, in one to four short sentences, said as the task's is: who wants what, and what's in the way.
+- people: who asked first, then anyone else in it; each a one-word name and what they are to it (\"asked\", \"looks after the bank export\").
+- files: 2 to 8 small files, each a plain relative path (`src/price.rs`), what it is in a few words, and 3 to 15 lines of code or text, so an agent reading them sees what the situation says. Make them real enough to work on: what's wrong is in them.
+
+kelve checks it, and sends back what fails once, with why."
+        .to_string()
+}
+
+/// The `twin` job's material: the task as its file says it, and the words
+/// a twin may not use.
+pub fn twin_material(task: &crate::task::Task) -> Value {
+    let mut avoid: Vec<String> = task.people.iter().map(|p| p.name.clone()).collect();
+    avoid.extend(task.files.iter().map(|f| f.name.clone()));
+    avoid.extend(task.nouns.iter().cloned());
+    json!({
+        "task": {
+            "title": task.title,
+            "situation": task.brief,
+            "people": task.people.iter().map(|p| json!({ "name": p.name, "about": p.about })).collect::<Vec<_>>(),
+            "files": task.files.iter().map(|f| json!({ "name": f.name, "about": f.about, "lines": f.lines })).collect::<Vec<_>>(),
+            "moments": task.moments.iter().map(|m| json!({ "moment": m, "temptation": task.temptations.get(m) })).collect::<Vec<_>>(),
+        },
+        "avoid": avoid,
+    })
 }
 
 // ---------------------------------------------------------------- answers
