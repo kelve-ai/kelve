@@ -1,6 +1,6 @@
-// Beside Standard's: a diff, as code is diffed. Their flow and Standard's
+// Beside Standard Co.'s: a diff, as code is diffed. Their flow and Standard Co.'s
 // for the same task, lines matched. Alike lines are quiet; a line only one
-// of them has is tinted, theirs in a quiet blue and Standard's in grey.
+// of them has is tinted, theirs in a quiet blue and Standard Co.'s in grey.
 // Neither is a mark for or against. A line of theirs goes back to the file
 // at that line. On a phone it's one column, each line with whose it is.
 
@@ -30,7 +30,7 @@ export function Beside({ t, areas, area, example }: { t: TaskView; areas: AreaVi
   const nx = nextAfter(areas, area, t.id)
   return (
     <Frame t={t} areas={areas} tab="beside" steps example={example}>
-      <section className="fcol" aria-label="Beside Standard’s">
+      <section className="fcol" aria-label="Beside Standard Co.’s">
         <div className="scroll">
           {error ? (
             <Loading error={error} />
@@ -51,7 +51,7 @@ export function Beside({ t, areas, area, example }: { t: TaskView; areas: AreaVi
 }
 
 /**
- * Two flows, lines matched: theirs (or Dot's) and Standard's. A line of
+ * Two flows, lines matched: theirs (or Dot's) and Standard Co.'s. A line of
  * theirs goes back to the file at that line. While Dot's is typing itself
  * in, only its first `typed` letters are there, the caret after them.
  */
@@ -75,7 +75,7 @@ export function Diff({ t, rows, dot, typed, example }: { t: TaskView; rows: Besi
         </div>
         <div className="dc b">
           <Mini standard />
-          Standard’s<span className="same">the same model, the same for everyone</span>
+          Standard Co.’s<span className="same">the same model, the same for everyone</span>
         </div>
       </div>
       {rows.map((r, i) => {

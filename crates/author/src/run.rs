@@ -17,17 +17,17 @@ use std::process::ExitCode;
 pub struct Args {
     /// The task to run it in.
     pub task: String,
-    /// A file with the flow, or - to read it from stdin. Standard's flow
+    /// A file with the flow, or - to read it from stdin. Standard Co.'s flow
     /// when not given.
     pub flow: Option<String>,
     /// One of the task's what-ifs, rather than the main course.
     #[arg(long)]
     pub whatif: Option<String>,
     /// Stop where something happens that the flow has nothing for, as the
-    /// sandbox does, rather than doing what Standard's agent does.
+    /// sandbox does, rather than doing what Standard Co.'s agent does.
     #[arg(long)]
     pub stop: bool,
-    /// Happenings left to Standard's way, with --stop: id,id.
+    /// Happenings left to Standard Co.'s way, with --stop: id,id.
     #[arg(long, value_delimiter = ',')]
     pub left: Vec<String>,
 }
@@ -99,7 +99,7 @@ pub fn pane(t: &Task, r: &Run) -> String {
                 ..
             } => {
                 let whose = if *by == By::Standard {
-                    "  (Standard's way)"
+                    "  (Standard Co.'s way)"
                 } else {
                     ""
                 };
@@ -119,7 +119,7 @@ pub fn pane(t: &Task, r: &Run) -> String {
                 let how = match how {
                     How::Flow => "your block runs",
                     How::Stop => "the flow has nothing for it: the run stops here",
-                    How::Standard => "left to Standard's way",
+                    How::Standard => "left to Standard Co.'s way",
                 };
                 out.push(format!("{line}  {pad}* {title}: {says} ({how})"));
             }
@@ -131,7 +131,6 @@ pub fn pane(t: &Task, r: &Run) -> String {
                 };
                 out.push(format!("{line}  {pad}{text}{h}"));
             }
-            What::Reply { who, text } => out.push(format!("\n     {who}: “{text}”")),
         }
     }
     if let Some(s) = &r.stop {
@@ -151,13 +150,10 @@ pub fn pane(t: &Task, r: &Run) -> String {
             t.who
         ));
     }
-    if let Some(e) = &r.ending {
-        out.push(format!("     (ending {})", e.index));
-    }
     out.join("\n")
 }
 
-/// A flow from a file, from stdin (`-`), or Standard's.
+/// A flow from a file, from stdin (`-`), or Standard Co.'s.
 pub fn read_flow(t: &Task, given: Option<&str>) -> Result<String, String> {
     match given {
         None => Ok(t.standard.clone()),
@@ -243,7 +239,7 @@ pub fn run(disk: &Disk, json: bool, a: Args) -> ExitCode {
             for x in w {
                 let how = match x.how {
                     Some(How::Flow) => format!("your block, line {}", x.line.unwrap_or(0)),
-                    Some(How::Standard) => "left to Standard's way".to_string(),
+                    Some(How::Standard) => "left to Standard Co.'s way".to_string(),
                     _ => "not met".to_string(),
                 };
                 s.push_str(&format!("\n  {} ({}): {how}", x.title, x.id));

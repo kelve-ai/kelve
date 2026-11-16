@@ -55,9 +55,9 @@ export interface ShipOptions {
 
 /** The three rooms with no job say what they are, only while they're pointed at. */
 const SEEN: Record<string, string> = {
-  gym: 'The gym. Standard’s agents train here, in step.',
-  cafe: 'The cafeteria. Standard’s agents eat here: the same meal, at the same time.',
-  pods: 'The pods. Standard’s agents sleep here, and dream alike.',
+  gym: 'The gym. Standard Co.’s agents train here, in step.',
+  cafe: 'The cafeteria. Standard Co.’s agents eat here: the same meal, at the same time.',
+  pods: 'The pods. Standard Co.’s agents sleep here, and dream alike.',
 }
 
 /** How wide a room's page is, beside its picture. */

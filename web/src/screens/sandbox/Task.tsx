@@ -5,7 +5,7 @@
 // that ran, the line the run is on, and the line it stopped on. When
 // something happens that the flow has nothing for, the run stops there and
 // a block is offered in the file, faint: the `when …:` for what happened,
-// holding what Standard's agent would do. Tab keeps it; typing writes over
+// holding what Standard Co.'s agent would do. Tab keeps it; typing writes over
 // its steps; Run without either leaves it to the standard way. A run that
 // reaches its end lists the task's other what-ifs. Nothing is right or
 // wrong, and nothing is counted.
@@ -15,7 +15,7 @@
 // flow on the person's key: the lines it keeps, each noted in the gutter
 // beside the part of the flow it came from.
 //
-// A task that teaches the language opens on Standard's flow, with its
+// A task that teaches the language opens on Standard Co.'s flow, with its
 // lessons over the file, one at a time (Guide.tsx); the next comes as the
 // last is done, by what's written or by a run.
 
@@ -286,7 +286,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
       setOut((o) => (o ? { ...o, rested: true, shift: { after: stop.after - 1, added: e.value.split('\n').length - before } } : o))
     } else setOut((o) => (o ? { ...o, rested: true } : o))
     if (whatif === null) {
-      const ended = r.run.done && !!r.run.ending && !stop
+      const ended = r.run.done && !stop
       keep(t.id, { met: r.run.met, ended, ...(ended ? { done: true } : {}) })
       lessonsDone(r.lessons)
       if (ended) {
@@ -462,7 +462,7 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
   // In a task that teaches, what's next once its lessons are done.
   const ctlNext = area && out?.rested && !going && kept.current.done && shown >= t.lessons.length ? nextAfter(areas, area, t.id) : null
   const ended = out?.rested ? out.r : null
-  const endLine = ended?.run.ending
+  const reached = !!ended && ended.run.done && !ended.run.stop
   const legend = <Legend t={t} names={names} put={put} />
   const side = (
     <>
@@ -513,18 +513,12 @@ function File({ t, areas, area, example, runAtOnce }: { t: TaskView; areas: Area
                         }
                       />
                     ))}
-                    {endLine && ended.standard && ended.standard.line !== endLine.line && (
-                      <p className="oreply std">
-                        <b>{ended.standard.who}, to Standard’s</b>
-                        {ended.standard.line}
-                      </p>
-                    )}
                     {ended && !ended.run.stop && !ended.run.done && ended.run.steps > 0 && (
                       <p className="oend">
                         Ended without a <code>say</code>.
                       </p>
                     )}
-                    {ended && !out.whatif && endLine && <Learnt changed={changed.length} guided={guided} learning={learnt} again={learnFrom} />}
+                    {reached && !out.whatif && <Learnt changed={changed.length} guided={guided} learning={learnt} again={learnFrom} />}
                     {ended && !ended.run.stop && ended.run.steps > 0 && <WhatIfs whatifs={ended.whatifs} now={out.whatif} run={(w) => void go(w)} />}
                   </>
                 )}

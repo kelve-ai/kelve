@@ -115,9 +115,10 @@ const FONT: Record<string, string> = {
   A: '010101111101101', C: '111100100100111', F: '111100110100100', I: '111010010010111', R: '110101110101101', E: '111100110100111',
   H: '101101111101101', K: '101101110101101', L: '100100100100111', S: '011100010001110', T: '111010010010010', U: '101101101101111',
   V: '101101101101010', B: '110101110101110', O: '010101101101010', D: '110101101101110', N: '101111111101101',
+  '.': '000000000000010',
 }
 
-/** Words in the card's pixel letters (capitals only, and only those it has). */
+/** Words in the card's pixel letters (capitals and full stops only, and only those it has). */
 export function text(s: string, x: number, y: number, col: string): void {
   for (const ch of s) {
     const f = FONT[ch]

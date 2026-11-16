@@ -35,7 +35,7 @@ read_first: string | null,
  */
 blocked: boolean, } | { "kind": "happening", id: string, title: string, says: string, how: RunHow, 
 /**
- * The line of the step it happened on (for Standard's steps, of
+ * The line of the step it happened on (for Standard Co.'s steps, of
  * the step that led to them).
  */
-on: number | null, } | { "kind": "hook", keyword: Keyword, text: string, holds: boolean | null, known: boolean | null, } | { "kind": "reply", who: string, text: string, };
+on: number | null, } | { "kind": "hook", keyword: Keyword, text: string, holds: boolean | null, known: boolean | null, };

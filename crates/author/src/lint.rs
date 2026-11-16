@@ -160,9 +160,6 @@ pub fn task_texts(t: &Task) -> Vec<Shown<'_>> {
     for (i, w) in t.whatifs.iter().enumerate() {
         add.push((format!("/whatifs/{i}/title"), w.title.as_str()));
     }
-    for (i, e) in t.endings.iter().enumerate() {
-        add.push((format!("/endings/{i}/line"), e.line.as_str()));
-    }
     for (at, text) in add {
         out.push(Shown {
             at,

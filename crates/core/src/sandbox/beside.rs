@@ -1,4 +1,4 @@
-//! A flow beside Standard's, as code is diffed: lines matched by what they
+//! A flow beside Standard Co.'s, as code is diffed: lines matched by what they
 //! are (the verb and what it's used on, and the task's rule it is; a block
 //! and what it's about), the longest run in common first. A line inside a
 //! block is that block's: the same step under another block is another
@@ -33,7 +33,7 @@ pub struct BesideLine {
 /// by side as they are, unmatched past it.
 const MOST: usize = 1000;
 
-/// A person's flow and Standard's for the same task, lines matched.
+/// A person's flow and Standard Co.'s for the same task, lines matched.
 pub fn beside(task: &Task, mine: &str) -> Vec<BesideRow> {
     let a = lines(task, mine);
     let b = lines(task, &standard(task, mine));
@@ -95,7 +95,7 @@ pub fn beside(task: &Task, mine: &str) -> Vec<BesideRow> {
     rows
 }
 
-/// Standard's flow, set beside one of the person's: with Standard's own
+/// Standard Co.'s flow, set beside one of the person's: with Standard Co.'s own
 /// block, before its last line, for anything that happens only in a what-if
 /// that the person's flow has a block for, so the two can be seen together.
 fn standard(task: &Task, mine: &str) -> String {

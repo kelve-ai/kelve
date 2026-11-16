@@ -1,6 +1,6 @@
 // The sandbox (#/sim): it always opens on its areas, beside the room. A task
 // opens only when one is chosen there or in the explorer (#/sim/<task>), in
-// a frame with the window to itself, and beside it, Standard's
+// a frame with the window to itself, and beside it, Standard Co.'s
 // (#/sim/<task>/beside). The character's file is written in the same frame,
 // opened from the quarters (#/quarters/who).
 

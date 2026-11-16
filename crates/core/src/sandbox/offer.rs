@@ -1,8 +1,8 @@
 //! What the editor offers at the caret, faint, once the person pauses: the
 //! rest of a word (a verb, a form, a file, a person, a happening after
-//! `when`), or on an empty line Standard's next step from wherever the flow
+//! `when`), or on an empty line Standard Co.'s next step from wherever the flow
 //! has got to. That answers the blank page: tab, return, tab, return writes
-//! Standard's flow, and where the person would do otherwise, they type.
+//! Standard Co.'s flow, and where the person would do otherwise, they type.
 
 use crate::flow::{Keyword, Line, LineKind, Verb, norm, parse, read};
 use crate::task::Task;
@@ -108,7 +108,7 @@ pub fn offer(task: &Task, text: &str, line: u32, before: &str) -> String {
             };
         }
         // The flow is run quietly without the caret's line, and the first of
-        // Standard's steps that still wants doing is the one.
+        // Standard Co.'s steps that still wants doing is the one.
         let rest: Vec<&str> = text
             .split('\n')
             .enumerate()
@@ -143,7 +143,7 @@ pub fn offer(task: &Task, text: &str, line: u32, before: &str) -> String {
     if typed.is_empty() {
         return next_standard();
     }
-    // Standard's next step, while what's typed is how it starts.
+    // Standard Co.'s next step, while what's typed is how it starts.
     let standard = next_standard();
     if let Some(r) = rest_of(&standard, typed) {
         return r.to_string();
@@ -327,7 +327,7 @@ fn first_word(typed: &str) -> Option<(String, &str)> {
     (rest.len() < after.len()).then(|| (typed[..end].to_lowercase(), rest))
 }
 
-/// Standard's last line: its last step at the top, when that's a `say`.
+/// Standard Co.'s last line: its last step at the top, when that's a `say`.
 fn last_say(task: &Task) -> Option<String> {
     let flow = parse(&task.standard, &task.names());
     let last = flow.tree.iter().rev().find_map(|n| match n {

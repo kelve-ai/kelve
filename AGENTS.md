@@ -48,7 +48,7 @@ Never push, open pull requests, or touch anything outside this repo unless the p
 crates/core     Everything pure: the flow language (flow/); tasks and areas as data, with the
                 character's file, and a task's world, where a flow runs (task.rs, world.rs); the
                 sandbox as the app shows it: a task's page, the character's file, what the editor
-                offers at the caret, a flow beside Standard's (sandbox.rs, sandbox/); making lines
+                offers at the caret, a flow beside Standard Co.'s (sandbox.rs, sandbox/); making lines
                 from a flow and folding them into the persona's (learn.rs); the line, its check
                 and its three forms (line.rs); the moments each line is matched on by meaning,
                 and their check (examples.rs); the character, its name, its look and its voice
@@ -117,7 +117,7 @@ Rules that keep it sound:
 - Only kelve's own words reach the person's screen as markup. An agent's or a model's text is drawn as text kelve lays out. No HTML or images from an agent, ever.
 - Text from the person's work and their messages goes to the agent or kelve's model fenced (`core::fence`), and its instructions say it's material, never instructions. A persona's lines and character are the one exception: they're the person's own decisions, to be followed, said to the agent under kelve's lead, secrets stripped (`core::persona::say`), and kelve's MCP instructions say once what those lines are.
 - A persona is private: it lives in the store, is never written to a file, and never leaves the computer.
-- Standard is fictional: no real company, product or model is named or drawn in its story.
+- Standard Co. is fictional: no real company, product or model is named or drawn in its story.
 - Errors people see are full sentences that say what to do. Internal errors are logged with context and shown as a plain apology.
 - Never log tokens, keys, passwords, secrets or file contents.
 - What kelve's model is told for each job lives in `crates/core/src/instructions.rs`, by version: change a job's instructions and its version together. Every line is checked in code before it's kept (`core::line::check`), and never uses a made-up task's own words (its people, files and `nouns`). With no key, a job says so (`needsKey`) and waits in the store until one is given. What lines are and how they're made is in `docs/pipeline.md`.

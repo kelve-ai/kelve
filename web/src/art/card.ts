@@ -131,7 +131,7 @@ const roomSim: RoomFn = (x, y, _s, t) => {
   /* the board */
   R(x + 59, y + 22, 7, 9, PAL.k4); R(x + 60, y + 23, 5, 7, PAL.k1); P(x + 61, y + 24, PAL.cream); P(x + 63, y + 26, PAL.cream2)
 }
-/** Standard's mark in pixels: a grey disc with an equals sign through it. */
+/** Standard Co.'s mark in pixels: a grey disc with an equals sign through it. */
 const STANDARD_DISC = ['..###..', '.#####.', '##...##', '#######', '##...##', '.#####.', '..###..']
 const roomGym: RoomFn = (x, y, s) => {
   R(x, y, 92, 40, '#2a2e52'); R(x, y + 9, 92, 2, K.orange); R(x, y + 12, 92, 1, K.goldD); R(x, y + 30, 92, 10, '#232645'); R(x, y + 38, 92, 2, '#a45a36')
@@ -143,15 +143,15 @@ const roomGym: RoomFn = (x, y, s) => {
   R(x + 62, y + 18, 20, 1, K.hull3)
   ;[64, 70, 76].forEach((wx) => { R(x + wx, y + 19, 1, 2, K.hull3); R(x + wx - 1, y + 21, 1, 3, K.hull0); P(x + wx, y + 22, K.steelD); R(x + wx + 1, y + 21, 1, 3, K.hull0) })
   R(x + 85, y + 29, 5, 11, K.cream); R(x + 85, y + 32, 5, 1, K.steelD); R(x + 86, y + 23, 3, 6, K.sky); R(x + 86, y + 23, 3, 1, K.skyL)
-  /* a shelf of Standard's mugs, the same mug each, with its disc */
+  /* a shelf of Standard Co.'s mugs, the same mug each, with its disc */
   for (let i = 0; i < 4; i++) { R(x + 21 + i * 4, y + 19, 3, 3, K.cloneL); P(x + 22 + i * 4, y + 20, K.cloneD) }
   R(x + 19, y + 22, 17, 1, K.hull2)
 }
-/** Standard's banner, its disc and its name, hung across the gym in front of the lift's rails. */
+/** Standard Co.'s banner, its disc and its name, hung across the gym in front of the lift's rails. */
 function standardBanner(): void {
   const { x, y } = SHIP.rooms.gym
-  R(x + 23, y + 3, 47, 11, K.cloneL); R(x + 23, y + 14, 47, 1, K.cloneD)
-  rows(x + 26, y + 5, STANDARD_DISC, { '#': K.cloneD }); text('STANDARD', x + 36, y + 6, K.cloneD)
+  R(x + 23, y + 3, 63, 11, K.cloneL); R(x + 23, y + 14, 63, 1, K.cloneD)
+  rows(x + 26, y + 5, STANDARD_DISC, { '#': K.cloneD }); text('STANDARD CO.', x + 36, y + 6, K.cloneD)
 }
 const roomCafe: RoomFn = (x, y, s) => {
   R(x, y, 92, 40, '#25423f'); R(x, y + 28, 92, 12, '#1e3735'); R(x, y + 27, 92, 1, K.pcb)

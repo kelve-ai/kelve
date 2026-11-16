@@ -3,7 +3,7 @@
 //! the quarters open it ([`character`]), what the editor offers at
 //! the caret ([`offer`], and under a session's line in the log,
 //! [`offer_instead`]), the lines changed from the file a task opened with
-//! ([`changed`]), and a flow beside Standard's ([`beside`]). The
+//! ([`changed`]), and a flow beside Standard Co.'s ([`beside`]). The
 //! shapes the sandbox's routes send are here, exported to TypeScript; a run
 //! itself is [`crate::world`]'s.
 
@@ -16,7 +16,7 @@ pub use offer::{offer, offer_instead};
 use crate::character::fill;
 use crate::flow::{Node, Verb, parse, uncommented};
 use crate::task::{Character, Content, Size, Task};
-use crate::world::{self, Course, Ended, Run, WhatIfRun};
+use crate::world::{self, Course, Run, WhatIfRun};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -55,8 +55,6 @@ pub struct TaskItem {
     pub new: bool,
     /// Dot writes this one alone.
     pub alone: bool,
-    /// A run of the person's reached its end.
-    pub done: bool,
     /// The room the sandbox puts itself together as, for it.
     pub skin: Option<String>,
     /// What's going on in it, for finding it by its words: empty for one
@@ -110,7 +108,7 @@ pub struct TaskView {
     /// For a task that teaches the language: its lessons, in order.
     pub lessons: Vec<LessonView>,
     pub whatifs: Vec<Named>,
-    /// It has a flow of Standard's, to set one beside.
+    /// It has a flow of Standard Co.'s, to set one beside.
     pub standard: bool,
     pub alone: bool,
     pub skin: Option<String>,
@@ -199,7 +197,7 @@ pub struct OfferView {
 }
 
 /// A run asked for: the flow, the what-if it takes (none for the main
-/// course), and the happenings left to Standard's way.
+/// course), and the happenings left to Standard Co.'s way.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -210,8 +208,8 @@ pub struct RunIn {
 }
 
 /// A run, and what comes with it: how the other courses go, once it hasn't
-/// stopped; how many lessons are done; and how the person who asked
-/// answered Standard's flow on the same course.
+/// stopped, and how many lessons are done. Nothing in it says whether the
+/// flow did well.
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -219,7 +217,6 @@ pub struct RunView {
     pub run: Run,
     pub whatifs: Vec<WhatIfRun>,
     pub lessons: u32,
-    pub standard: Option<Ended>,
     /// The lines changed from the file the task opened with, once a run in
     /// the main course has reached its end: there's something of theirs
     /// to learn from only when there are some.
@@ -251,7 +248,7 @@ pub struct ChangedView {
     pub lessons: u32,
 }
 
-/// A flow and Standard's, lines matched.
+/// A flow and Standard Co.'s, lines matched.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -284,9 +281,8 @@ pub fn changed(t: &Task, flow: &str) -> Vec<u32> {
 }
 
 /// A run of a flow, stopping where it has nothing, as the sandbox shows it:
-/// with how the other courses go once it hasn't stopped, how many lessons
-/// are done, and how the person who asked answered Standard's flow on the
-/// same course once it's ended.
+/// with how the other courses go once it hasn't stopped, and how many
+/// lessons are done.
 pub fn run_view(t: &Task, ask: &RunIn, run: Run) -> RunView {
     let flow = parse(&ask.flow, &t.names());
     let lessons = match ask.whatif {
@@ -297,9 +293,6 @@ pub fn run_view(t: &Task, ask: &RunIn, run: Run) -> RunView {
         None => world::whatifs(t, &ask.flow),
         Some(_) => Vec::new(),
     };
-    let standard = (run.ending.is_some() && !t.standard.is_empty())
-        .then(|| world::run(t, &t.standard, &standard_course(ask)).ending)
-        .flatten();
     let changed = if ask.whatif.is_none() && run.done && run.stop.is_none() {
         changed(t, &ask.flow)
     } else {
@@ -309,13 +302,12 @@ pub fn run_view(t: &Task, ask: &RunIn, run: Run) -> RunView {
         run,
         whatifs,
         lessons: count(lessons),
-        standard,
         changed,
     }
 }
 
 /// The course a run asked for takes: its what-if, stopping where the flow
-/// has nothing, but for what was left to Standard's way.
+/// has nothing, but for what was left to Standard Co.'s way.
 pub fn course(ask: &RunIn) -> Course {
     Course {
         whatif: ask.whatif.clone(),
@@ -324,21 +316,12 @@ pub fn course(ask: &RunIn) -> Course {
     }
 }
 
-/// The same course for Standard's flow, which never stops.
-fn standard_course(ask: &RunIn) -> Course {
-    Course {
-        whatif: ask.whatif.clone(),
-        ..Course::default()
-    }
-}
-
 fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// Every area, its themes and their tasks, as the explorer lists them,
-/// with those done.
-pub fn areas(content: &Content, name: &str, done: &[String]) -> Vec<AreaView> {
+/// Every area, its themes and their tasks, as the explorer lists them.
+pub fn areas(content: &Content, name: &str) -> Vec<AreaView> {
     content
         .areas
         .iter()
@@ -364,7 +347,6 @@ pub fn areas(content: &Content, name: &str, done: &[String]) -> Vec<AreaView> {
                                 coming: t.is_none(),
                                 new: l.new,
                                 alone: t.is_some_and(|t| t.alone),
-                                done: done.contains(&l.id),
                                 skin: t.and_then(|t| t.skin.clone()),
                                 brief: t.map(|t| fill(&t.brief, name)).unwrap_or_default(),
                             }
@@ -499,7 +481,7 @@ pub const CHARACTER: &str = "character";
 
 /// The file a task opens with: its name and what was asked, as two short
 /// comments, and a line to write on; or, for a task that teaches,
-/// Standard's flow, to run and then make theirs.
+/// Standard Co.'s flow, to run and then make theirs.
 fn start(t: &Task, title: &str) -> String {
     if !t.lessons.is_empty() {
         let body: Vec<&str> = t
@@ -533,7 +515,7 @@ fn means(verb: Verb) -> &'static str {
     }
 }
 
-/// One example of a verb, from this task: Standard's own step with it where
+/// One example of a verb, from this task: Standard Co.'s own step with it where
 /// there is one.
 fn example(t: &Task, verb: Verb) -> String {
     let v = verb.name();

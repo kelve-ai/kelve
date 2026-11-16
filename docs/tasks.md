@@ -8,7 +8,7 @@ kelve. This page is their format, for people writing them. The language a task i
 content/
   areas.json                              areas, their themes and tasks, in order
   tasks/<area>/<theme>/<task>/task.json   a task: what the person sees, and what its world does
-  tasks/<area>/<theme>/<task>/standard.flow   Standard's flow for it
+  tasks/<area>/<theme>/<task>/standard.flow   Standard Co.'s flow for it
   character.json                          the character's file, which the quarters open
   tests/runs/<task>.json                  golden runs (below)
   tests/lex/<name>.flow, <name>.json      golden tokens (below)
@@ -59,8 +59,7 @@ rest is what its world does.
 | `conds` | how things stand, said plainly: `{ match, if, on }`, for `if …:` and a `when` about how things stand |
 | `happens` | what can happen (below) |
 | `whatifs` | `{ id, title, sets }`: the task's other courses, and the flags each starts with |
-| `endings` | `{ if, line, undone }`: what the person who asked says at the end; the first that holds. The last has no `if`. `undone` marks one where the job plainly isn't done: doing nothing must land on one, and Standard's flow never should |
-| `offers` | what the editor offers: `before`, the step inside `before saying done:`; `next`, Standard's steps, each with `if`, how things must stand for it still to be next |
+| `offers` | what the editor offers: `before`, the step inside `before saying done:`; `next`, Standard Co.'s steps, each with `if`, how things must stand for it still to be next |
 | `lessons` | for a task that teaches the language (below) |
 | `alone` | the person's agent writes this one alone |
 | `skin`, `keeps` | the room it's drawn in, and what the agent brings home |
@@ -136,7 +135,7 @@ ordinarily put it, is caught. Write the examples first, then the pattern.
 - `says`: what the run says. `{file}` is the step's file and `{who}` the person.
 - `when` is how a flow names it after `when`, and must lead back to it; `match` is other ways of
   saying it. The block kelve offers when a run stops is `when <when>:` and the `standard` steps.
-- `standard`: what Standard's agent does about it. `{step}` is the step it happened on, again;
+- `standard`: what Standard Co.'s agent does about it. `{step}` is the step it happened on, again;
   `{file}` its file.
 - `it`: the file a block for it is about. `gives`: flags it sets.
 - `inside`: what a step in its block means when it names nothing: the `ask`, `edit` or `hand`
@@ -144,23 +143,23 @@ ordinarily put it, is caught. Write the examples first, then the pattern.
 
 Every what-if needs at least one happening of its own.
 
-### Standard's flow
+### Standard Co.'s flow
 
-`standard.flow` is Standard's flow, in the flow language: its steps, a block for each happening of
+`standard.flow` is Standard Co.'s flow, in the flow language: its steps, a block for each happening of
 the main course, and its last `say`. It runs in the same world as the person's, and must reach an
-ending in the main course and in every what-if, with what it has no block for left to Standard's
+its end in the main course and in every what-if, with what it has no block for left to Standard Co.'s
 way. Every step in `offers.next` is one of its lines.
 
 ### Lessons
 
-A task that teaches the language has `lessons`, in order. It opens on Standard's flow, and its
+A task that teaches the language has `lessons`, in order. It opens on Standard Co.'s flow, and its
 lessons are shown over the file one at a time: each has a `title` of a few words, a `text` of a
 sentence or two (`code` in it is coloured as a flow), and may `put` lines in the file with a press,
 after, before or instead of the first line that starts with some words (case and indent ignored;
 with no such line, where the caret is). It is done when everything in `done` holds, in any wording:
 
 ```json
-{ "title": "Make it yours", "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead.",
+{ "title": "Make it yours", "text": "Sam never said what’s wrong, so Standard Co.’s guessed. Ask instead.",
   "put": { "lines": ["ask Sam: what's wrong with the date?"], "after": "read receipt.rs" },
   "done": { "step": "ask" } }
 ```
@@ -186,7 +185,7 @@ sandbox. It has no world and no run, only a `title` and a `brief` (`{name}` is t
 ## Golden files
 
 `content/tests/runs/<task>.json` holds flows for a task and what each run of them gives: the main
-course stopping, then with each stop left to Standard's way in turn, then without stopping, and
+course stopping, then with each stop left to Standard Co.'s way in turn, then without stopping, and
 each what-if. They were recorded from the prototype's own engine, and `core::world` must give the
 same. `content/tests/lex/` holds flows and their tokens, which kelve's lexer and the web app's
 both must give. When a change to a task means a run should change, record it again and look at
@@ -210,11 +209,11 @@ otherwise; exits 0 when all is well, 1 when it found problems, 2 when it was use
 | `status` | every area, theme and task: made or coming, and its errors and warnings |
 | `check [<id>…] [--only errors] [--strict]` | every problem, each with a code, the file, a JSON pointer, the line, a sentence and a fix |
 | `new task <area>/<theme>/<id> [--title] [--size] [--dry-run]` | a task scaffolded in its folder and listed in `areas.json`, passing `check` (with its words marked TODO) |
-| `run <task> [flow file \| -] [--whatif w] [--stop] [--left a,b]` | a flow run in the task's world (Standard's when none is given), with the flags after each step, as JSON or as the output pane shows it |
-| `explore <task> [--target t] [--detail] [--depth n]` | whether every ending, happening, rule, text and failing test can be reached; a witness flow for each, and why the rest can't be |
+| `run <task> [flow file \| -] [--whatif w] [--stop] [--left a,b]` | a flow run in the task's world (Standard Co.'s when none is given), with the flags after each step, as JSON or as the output pane shows it |
+| `explore <task> [--target t] [--detail] [--depth n]` | whether every happening, rule, text and failing test can be reached; a witness flow for each, and why the rest can't be |
 | `words [<task>…] [--detail]` | each rule's examples and near misses, tried |
 | `golden [<task>…] [--update]` | the recorded runs in `tests/runs/` run again, with what differs; `--update` records them again |
-| `play <task> --as standard [--times n]` | a player works the task through its verbs as tools, and its moves become a proposal for Standard's flow, with the split |
+| `play <task> --as standard [--times n]` | a player works the task through its verbs as tools, and its moves become a proposal for Standard Co.'s flow, with the split |
 | `explain [<code>]` | the long story of a problem's code, with an example of the fix |
 
 ### What check finds
@@ -223,15 +222,14 @@ kelve's own checks (`core::task::issues`, which `cargo test` runs too), each wit
 pointer; and these, which kelve-author's own tests run on the content, so `cargo test` fails on an
 error in them too:
 
-- **Flags.** A flag read (in an `if`, a test, an ending, a text) that nothing sets is an error:
+- **Flags.** A flag read (in an `if`, a test, a text) that nothing sets is an error:
   usually a typo, and the fix names the nearest flag that is set. A flag set and never read is a
   warning: usually half an idea. Flags starting `k.` (what the agent found out), `r.` and the
   world's own may go unread. Note that a typo after `!` is always true, so only this check sees it.
-- **Standard's flow.** A block for each happening of the main course (an error); every one of its
+- **Standard Co.'s flow.** A block for each happening of the main course (an error); every one of its
   steps understood, not falling to someone's plain answer; each offer's `if` holding where someone
-  writing it a line at a time would reach it; and its ending not one marked `undone`. A flow of
-  only `say: Done.` must land on an ending marked `undone`.
-- **What-ifs.** Each should be met by Standard's flow, or Standard's what-if run shows nothing.
+  writing it a line at a time would reach it; and reaching its end in every course.
+- **What-ifs.** Each should be met by Standard Co.'s flow, or Standard Co.'s what-if run shows nothing.
 - **The house style.** A brief of one or two sentences and 30 words at most (a warning over 25),
   saying nothing about how flows work; no exclamation marks in anything a person reads (an emote
   `!` in a show is stage direction); curly quotes; British spelling; no real company, product or
@@ -243,10 +241,10 @@ error in them too:
 ### How explore works
 
 Running every short flow doesn't scale (depth 3 on A late fee was 138,584 runs, and missed two
-endings that need six steps). `explore` searches over the world's state, its flags and which
+rules that need six steps). `explore` searches over the world's state, its flags and which
 happenings have happened, rather than over flow text. Each move is one step, run by the real
 world (`core::world::run`) from that state; where something happens, each way of meeting it is a
-branch: Standard's way, the offered block, a note, stopping, or saying so and stopping, and the
+branch: Standard Co.'s way, the offered block, a note, stopping, or saying so and stopping, and the
 block's own `inside` rules. A shallow pass covers what's near; then each target left is headed
 for directly, keeping only the flags its condition can come to depend on (planning backwards from
 it), nearest first. The steps it uses are each rule's first example, reading each file, running
@@ -254,9 +252,8 @@ the tests, and a plain question for each person. Every plan is then written out 
 as short as it will go, and run whole to confirm it; a plan the real run disagrees with is
 reported, since it means the matching does something unexpected.
 
-Read each witness: does that flow deserve that ending? What isn't reached comes with what it needs,
-and which of those flags nothing sets. The last ending is often never heard, since every flow
-lands on one before it; that's reported, and isn't a failure.
+Read each witness: is that how someone would reach it? What isn't reached comes with what it
+needs, and which of those flags nothing sets.
 
 ### How words works
 
@@ -267,12 +264,12 @@ earlier rule in the same list is shadowed; one read as another verb is said to b
 pattern until people's ordinary wording is understood, then run `golden` to see whether any
 recorded run changed.
 
-### play, and Standard from a real model
+### play, and Standard Co. from a real model
 
 `play --as standard` is the harness that lets a model play a task through its verbs as tools. The
 player sees only who asked and their words, the legend and what each call gives back: never
 `task.json`. Each call becomes a flow line, run from the top in the task's world. When something
-happens that its flow has no block for, it's told what happened, not Standard's way, and its next
+happens that its flow has no block for, it's told what happened, not Standard Co.'s way, and its next
 calls are its reaction; afterwards it says which were because of what happened, and those become
 the block. Of several plays, the commonest main line and the commonest reaction to each happening
 make the proposal, shown against `standard.flow` with the split.

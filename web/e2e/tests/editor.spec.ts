@@ -4,7 +4,7 @@
 // the comment key, a block offered when a run stops (kept, written over,
 // taken out), and the coloured layer wrapping as the textarea does. The
 // prototype's own typing checks, kept. The file opens with its name and
-// what Sam asked, written from nothing rather than from Standard's flow.
+// what Sam asked, written from nothing rather than from Standard Co.'s flow.
 
 import { expect, type Page, test } from '@playwright/test'
 import { signIn } from '../world'
@@ -46,7 +46,7 @@ const st = (page: Page) =>
     g?.querySelectorAll('kbd').forEach((k) => k.remove())
     return { v: t.value, a: t.selectionStart, b: t.selectionEnd, body: t.value.split('\n').slice(lines).join('\n'), gs: g?.textContent ?? '', kc: !!document.querySelector('.ed-hl .gs kbd'), gh: document.querySelectorAll('.el.gh').length }
   }, HEAD_LINES)
-/** A change that makes the test go red, and the block Standard's agent has for it. */
+/** A change that makes the test go red, and the block Standard Co.'s agent has for it. */
 const EDIT = 'edit receipt.rs: day first'
 const BLOCK = '    edit tests/receipt.rs: expect the new date\n    run the tests'
 const K = (page: Page, k: string) => page.keyboard.press(k)

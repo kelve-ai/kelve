@@ -17,7 +17,7 @@ line: number | null,
  */
 step: string, 
 /**
- * The block's first line, and Standard's steps for it.
+ * The block's first line, and Standard Co.'s steps for it.
  */
 head: string, body: Array<string>, 
 /**

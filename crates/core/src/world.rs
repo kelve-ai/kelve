@@ -6,12 +6,12 @@
 //! tests as things stand. A run starts in a fresh world, runs the flow from
 //! the top, matches each step to the task's rules by their words, and fires
 //! what happens. When something happens that the flow has a block for, the
-//! block runs; when it hasn't, the run stops there and offers Standard's
-//! block, or, once that was left, does what Standard's agent does. It ends
-//! at the last `say`, with a line from the person who asked.
+//! block runs; when it hasn't, the run stops there and offers Standard Co.'s
+//! block, or, once that was left, does what Standard Co.'s agent does. It
+//! ends at the last `say`, or at `stop`. Nothing in it says whether the flow
+//! did well: a run shows what happened, and no more.
 //!
-//! The same flow in the same course always runs the same way, so two runs,
-//! the person's and Standard's, can be compared happening by happening.
+//! The same flow in the same course always runs the same way.
 
 use crate::flow::{
     Block, Flow, Keyword, Line, Node, Step, Verb, norm, parse, pattern, read, uncommented,
@@ -35,11 +35,11 @@ pub struct Course {
     /// One of the task's what-ifs, or the main course.
     #[serde(default)]
     pub whatif: Option<String>,
-    /// Stop at a happening the flow has nothing for, and offer Standard's
-    /// block, rather than doing what Standard's agent does.
+    /// Stop at a happening the flow has nothing for, and offer Standard Co.'s
+    /// block, rather than doing what Standard Co.'s agent does.
     #[serde(default)]
     pub stop: bool,
-    /// Happenings left to Standard's way: the run doesn't stop at them.
+    /// Happenings left to Standard Co.'s way: the run doesn't stop at them.
     #[serde(default)]
     pub left: Vec<String>,
 }
@@ -54,7 +54,7 @@ impl Course {
     }
 }
 
-/// Whose step it was: the person's flow's, or Standard's agent's, doing
+/// Whose step it was: the person's flow's, or Standard Co.'s agent's, doing
 /// what it does about something the flow left to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, rename = "RunBy")]
@@ -73,7 +73,7 @@ pub enum How {
     Flow,
     /// The flow had nothing for it, and the run stopped.
     Stop,
-    /// It was left to Standard's way.
+    /// It was left to Standard Co.'s way.
     Standard,
 }
 
@@ -83,7 +83,7 @@ pub enum How {
 #[ts(export, rename = "RunEvent")]
 pub struct Event {
     /// The line of the flow, from 1: a step's own line, the block that ran,
-    /// or none (Standard's steps, and the reply).
+    /// or none (Standard Co.'s steps, and the reply).
     pub line: Option<u32>,
     pub depth: u32,
     #[serde(flatten)]
@@ -124,7 +124,7 @@ pub enum What {
         title: String,
         says: String,
         how: How,
-        /// The line of the step it happened on (for Standard's steps, of
+        /// The line of the step it happened on (for Standard Co.'s steps, of
         /// the step that led to them).
         on: Option<u32>,
     },
@@ -137,8 +137,6 @@ pub enum What {
         holds: Option<bool>,
         known: Option<bool>,
     },
-    /// What the person who asked says at the end.
-    Reply { who: String, text: String },
 }
 
 /// Where a run stopped, and the block it offers.
@@ -151,7 +149,7 @@ pub struct Stop {
     pub line: Option<u32>,
     /// That step, as written.
     pub step: String,
-    /// The block's first line, and Standard's steps for it.
+    /// The block's first line, and Standard Co.'s steps for it.
     pub head: String,
     pub body: Vec<String>,
     /// The line the block goes after: the last of the top-level step or
@@ -166,20 +164,11 @@ pub struct Stop {
 pub enum Handled {
     /// By the flow's block on this line.
     Flow(u32),
-    /// Standard's way.
+    /// Standard Co.'s way.
     Standard,
 }
 
-/// How a run ended: which of the task's endings, and its line.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[ts(export, rename = "RunEnded")]
-pub struct Ended {
-    pub index: usize,
-    pub who: String,
-    pub line: String,
-}
-
-/// A run: what it did, where it stopped, and how it ended.
+/// A run: what it did, and where it stopped.
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct Run {
@@ -189,7 +178,6 @@ pub struct Run {
     pub stop: Option<Stop>,
     /// It reached its last `say`, or a `stop`.
     pub done: bool,
-    pub ending: Option<Ended>,
     /// Each happening met, and how.
     pub handled: BTreeMap<String, Handled>,
     /// The happenings met, in order.
@@ -208,7 +196,7 @@ pub struct WhatIfRun {
     pub title: String,
     /// The happening it's about.
     pub happening: Option<String>,
-    /// Handled by the flow (on `line`), left to Standard's way, or not met
+    /// Handled by the flow (on `line`), left to Standard Co.'s way, or not met
     /// at all.
     pub how: Option<How>,
     pub line: Option<u32>,
@@ -328,7 +316,7 @@ struct Ctx<'a> {
     inside: bool,
     /// The step a happening happened on.
     trigger: Option<&'a Line>,
-    /// The line Standard's steps are run for.
+    /// The line Standard Co.'s steps are run for.
     at: Option<u32>,
     /// In a `before` or `after` block.
     hook: bool,
@@ -365,7 +353,6 @@ struct World<'t> {
     stop: Option<Stop>,
     done: bool,
     halted: bool,
-    ending: Option<Ended>,
     whens: Vec<&'t Block>,
     befores: Vec<&'t Block>,
     afters: Vec<&'t Block>,
@@ -418,7 +405,6 @@ pub fn run_parsed(task: &Task, flow: &Flow, course: &Course) -> Run {
         stop: None,
         done: false,
         halted: false,
-        ending: None,
         whens: blocks(Keyword::When),
         befores: blocks(Keyword::Before),
         afters: blocks(Keyword::After),
@@ -457,16 +443,14 @@ pub fn run_parsed(task: &Task, flow: &Flow, course: &Course) -> Run {
         })
         .collect();
     w.nodes(&main, Ctx::top());
-    if w.halted && !w.done {
+    if w.halted {
         w.done = true;
-        w.end();
     }
     Run {
         events: w.events,
         ran: w.ran.into_iter().collect(),
         stop: w.stop,
         done: w.done,
-        ending: w.ending,
         handled: w.handled,
         met: w.met,
         flags: w.flags.into_iter().collect(),
@@ -514,7 +498,7 @@ pub fn whatifs(task: &Task, text: &str) -> Vec<WhatIfRun> {
 /// How far into a task's lessons a flow has got: how many are done, in
 /// order, by the flow and its last run.
 pub fn lessons_done(task: &Task, flow: &Flow, last: Option<&Run>) -> usize {
-    let ended = last.is_some_and(|r| r.done && r.ending.is_some() && r.stop.is_none());
+    let ended = last.is_some_and(|r| r.done && r.stop.is_none());
     lessons_shown(task, flow, last.map_or(&[], |r| r.met.as_slice()), ended)
 }
 
@@ -1326,7 +1310,6 @@ impl<'t> World<'t> {
         }
         if end {
             self.done = true;
-            self.end();
         }
     }
 
@@ -1341,30 +1324,6 @@ impl<'t> World<'t> {
             at: None,
             hook: true,
             node: None,
-        }
-    }
-
-    fn end(&mut self) {
-        let t = self.task;
-        let found = t
-            .endings
-            .iter()
-            .enumerate()
-            .find(|(_, e)| self.holds(&e.cond));
-        if let Some((index, e)) = found {
-            self.ending = Some(Ended {
-                index,
-                who: t.who.clone(),
-                line: e.line.clone(),
-            });
-            self.push(
-                None,
-                0,
-                What::Reply {
-                    who: t.who.clone(),
-                    text: e.line.clone(),
-                },
-            );
         }
     }
 
@@ -1435,8 +1394,7 @@ mod tests {
                 "files":[{"name":"a.rs","shows":["A file."]}],
                 "asks":[{"id":"what","to":"Sam","plain":true,"answer":["This."],"gives":"k.what"}],
                 "edits":[{"id":"fix","file":"a.rs","plain":true,"out":["fixed"],"gives":"fixed"}],
-                "tests":[{"name":"t","red":"fixed !expect"}],
-                "endings":[{"if":"k.what","line":"Asked."},{"line":"Thanks."}]}"#,
+                "tests":[{"name":"t","red":"fixed !expect"}]}"#,
         )
         .unwrap();
         t.standard = "say: Done.".into();
@@ -1483,13 +1441,13 @@ mod tests {
                 ..
             }
         ));
-        assert_eq!(r.ending.map(|e| e.line).as_deref(), Some("Asked."));
+        assert!(r.done && r.flags.iter().any(|f| f == "k.what"));
     }
 
     #[test]
     fn a_run_without_a_say_does_not_end() {
         let r = run(&task(), "read a.rs", &Course::main());
-        assert!(!r.done && r.ending.is_none() && r.stop.is_none());
+        assert!(!r.done && r.stop.is_none());
         assert_eq!(r.ran, [1]);
     }
 }

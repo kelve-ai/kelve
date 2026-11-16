@@ -1,7 +1,7 @@
 //! `kelve-author check`: everything that isn't sound or isn't in the house
 //! style, each with a code, where it is and how to fix it. The hard checks
 //! are kelve's own (`core::task::issues`), so `cargo test` fails on the same
-//! content; this adds a static pass over flags, Standard's flow read
+//! content; this adds a static pass over flags, Standard Co.'s flow read
 //! closely, and the house style.
 
 use crate::disk::Disk;
@@ -161,7 +161,7 @@ fn flag_pass(disk: &Disk, t: &Task) -> Vec<Finding> {
             "flag-never-read",
             p.at.clone(),
             format!("{} sets {flag}, which nothing reads.", capital(&p.what)),
-            "Read it in an ending, a rule's if or a text's if; or take it out. (Flags starting k., what the agent found out, may go unread.)",
+            "Read it in a rule's if, a test or a text's if; or take it out. (Flags starting k., what the agent found out, may go unread.)",
         ));
     }
     out
@@ -200,9 +200,8 @@ fn examples_present(disk: &Disk, t: &Task) -> Vec<Finding> {
     out
 }
 
-/// Standard's flow read closely: a block for each happening of the main
-/// course, every step understood, offers in order, and an ending that
-/// isn't a straw man's.
+/// Standard Co.'s flow read closely: a block for each happening of the
+/// main course, every step understood, and offers in order.
 fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
     let json = t.path("task.json");
     let flowfile = t.path("standard.flow");
@@ -228,11 +227,11 @@ fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
                 "standard-no-block",
                 "",
                 format!(
-                    "Standard's flow has no block for {}, which happens in the main course.",
+                    "Standard Co.'s flow has no block for {}, which happens in the main course.",
                     e.id
                 ),
                 format!(
-                    "Add \"when {}:\" with Standard's steps for it (happens/{i}/standard).",
+                    "Add \"when {}:\" with Standard Co.'s steps for it (happens/{i}/standard).",
                     e.when
                 ),
             ));
@@ -274,8 +273,8 @@ fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
                 &flowfile,
                 "standard-not-understood",
                 "",
-                format!("Standard's step \"{text}\" {why}."),
-                "If Standard's own words aren't understood, nobody's are: widen the rule it means, or reword the step.",
+                format!("Standard Co.'s step \"{text}\" {why}."),
+                "If Standard Co.'s own words aren't understood, nobody's are: widen the rule it means, or reword the step.",
             );
             out.push(match ev.line {
                 Some(n) => f.at_line(n),
@@ -283,7 +282,7 @@ fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
             });
         }
     }
-    // Each offer's `if` holds where Standard's run reaches it.
+    // Each offer's `if` holds where Standard Co.'s run reaches it.
     let eval = Eval::new(t);
     for (i, o) in t.offers.next.iter().enumerate() {
         if o.cond.is_empty() {
@@ -307,60 +306,10 @@ fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
                 "offer-out-of-order",
                 format!("/offers/next/{i}/if"),
                 format!(
-                    "The offer \"{}\" needs \"{}\", which doesn't hold where Standard's flow reaches it.",
+                    "The offer \"{}\" needs \"{}\", which doesn't hold where Standard Co.'s flow reaches it.",
                     o.step, o.cond
                 ),
                 "Make its if hold just before that line of standard.flow, or the editor offers it out of order.",
-            ));
-        }
-    }
-    // Standard's ending, and doing nothing.
-    let undone: Vec<usize> = t
-        .endings
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| e.undone)
-        .map(|(i, _)| i)
-        .collect();
-    if let Some(e) = &main.ending
-        && undone.contains(&e.index)
-    {
-        out.push(found(
-            disk,
-            Severity::Warning,
-            &json,
-            "standard-undone",
-            format!("/endings/{}", e.index),
-            format!(
-                "Standard's flow ends on \"{}\", which is marked as the job not done.",
-                e.line
-            ),
-            "Standard is sensible, not foolish: give it the flow a standard agent would write, or check with kelve-author play --as standard.",
-        ));
-    }
-    if undone.is_empty() {
-        out.push(found(
-            disk,
-            Severity::Warning,
-            &json,
-            "no-undone-ending",
-            "/endings",
-            "No ending is marked as the job not done.",
-            "Add \"undone\": true to the endings where the job plainly isn't done, so the check can tell doing nothing from doing the job.",
-        ));
-    } else {
-        let idle = world::run(t, "say: Done.", &Course::default());
-        if let Some(e) = idle.ending
-            && !undone.contains(&e.index)
-        {
-            out.push(found(
-                disk,
-                Severity::Warning,
-                &json,
-                "doing-nothing-passes",
-                format!("/endings/{}", e.index),
-                format!("A flow of only \"say: Done.\" ends on \"{}\".", e.line),
-                "Doing nothing must land on an ending marked undone: put one first that holds when nothing was done.",
             ));
         }
     }
@@ -385,17 +334,17 @@ fn standard(disk: &Disk, t: &Task) -> Vec<Finding> {
                 "whatif-unmet-by-standard",
                 format!("/whatifs/{i}"),
                 format!(
-                    "Standard's flow never meets what happens in the what-if {}.",
+                    "Standard Co.'s flow never meets what happens in the what-if {}.",
                     w.id
                 ),
-                "Make its happening come on a step Standard's flow takes, or the what-if shows nothing for Standard.",
+                "Make its happening come on a step Standard Co.'s flow takes, or the what-if shows nothing for Standard.",
             ));
         }
     }
     out
 }
 
-/// The flags just before a line of Standard's flow, as someone writing it
+/// The flags just before a line of Standard Co.'s flow, as someone writing it
 /// a line at a time would have them: its steps above that line, without
 /// its blocks, run as the sandbox runs them (stopping where the flow has
 /// nothing for what happened).

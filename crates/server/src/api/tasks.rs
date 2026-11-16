@@ -1,7 +1,7 @@
-//! The sandbox's tasks, for the person on this browser: the areas and
-//! what's done, a task's page with their flow as they left it, what the
+//! The sandbox's tasks, for the person on this browser: the areas, a
+//! task's page with their flow as they left it, what the
 //! editor offers as they pause, keeping their flow as typed, a run of it,
-//! their flow beside Standard's, the lines they've changed from the file
+//! their flow beside Standard Co.'s, the lines they've changed from the file
 //! it opened with, and the agent writing one alone.
 
 use axum::Json;
@@ -28,15 +28,7 @@ async fn name(app: &Shared) -> ApiResult<String> {
 }
 
 pub async fn areas(State(app): State<Shared>, _me: Me) -> ApiResult<Json<Vec<AreaView>>> {
-    let done = {
-        let mut conn = app.db.acquire().await?;
-        flows::done_tasks(&mut conn).await?
-    };
-    Ok(Json(sandbox::areas(
-        content::get(),
-        &name(&app).await?,
-        &done,
-    )))
+    Ok(Json(sandbox::areas(content::get(), &name(&app).await?)))
 }
 
 pub async fn task(
@@ -101,7 +93,7 @@ pub async fn run(
     Ok(Json(sandbox::run_view(t, &ask, run)))
 }
 
-/// Their flow beside Standard's, lines matched. The flow comes in the
+/// Their flow beside Standard Co.'s, lines matched. The flow comes in the
 /// request's body, never its address, which a log or history might keep.
 pub async fn beside(
     _me: Me,

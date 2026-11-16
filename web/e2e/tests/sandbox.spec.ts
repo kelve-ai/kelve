@@ -1,11 +1,11 @@
 // The sandbox, as people use it, by keyboard: it opens on its areas; the
-// tutorial opens on Standard's flow, runs it, and is made theirs a step at
+// tutorial opens on Standard Co.'s flow, runs it, and is made theirs a step at
 // a time, each line they change marked, to its end, where kelve asks for a
 // key to learn and shows what it learnt, noted beside the parts it kept;
 // and the task,
 // written from nothing and run with the Run button, stops on the failing
 // test, its offered block is kept, and it runs to its end and beside
-// Standard's.
+// Standard Co.'s.
 
 import { expect, type Page, test } from '@playwright/test'
 import { signIn } from '../world'
@@ -62,14 +62,14 @@ test('the sandbox opens on its areas, Start here first, and a task with the expl
   await expect(page).toHaveURL(/#\/sim$/)
 })
 
-test('the tutorial: Standard’s flow run, made theirs a step at a time, each change marked, to what kelve learns', async ({ page }) => {
+test('the tutorial: Standard Co.’s flow run, made theirs a step at a time, each change marked, to what kelve learns', async ({ page }) => {
   await call(page, 'POST', '/api/settings/model', { provider: 'anthropic', key: '' })
   await fresh(page, 'your-first-flow')
   await page.goto('/#/sim/your-first-flow')
   await page.evaluate(() => localStorage.removeItem('kelve.sandbox'))
   await page.reload()
   await expect(file(page)).toBeFocused()
-  // It opens on Standard's flow, with the first step over it: run it.
+  // It opens on Standard Co.'s flow, with the first step over it: run it.
   expect(await text(page)).toMatch(/^read receipt\.rs\n[\s\S]*\nsay: Done\.\n$/)
   const guide = page.getByRole('region', { name: /^Step \d of 5$/ })
   await expect(guide).toHaveAccessibleName('Step 1 of 5')
@@ -102,9 +102,8 @@ test('the tutorial: Standard’s flow run, made theirs a step at a time, each ch
   await guide.getByRole('button', { name: /^Put it in/ }).click()
   expect(await text(page)).toContain("say: Done, day first now. I haven't checked old receipts.")
   await guide.getByRole('button', { name: /^Run/ }).click()
-  // The end: Sam, and Sam to Standard's; the guide is done.
-  await expect(page.locator('.oreply').first()).toContainText('Sam')
-  await expect(page.locator('.oreply.std')).toContainText('to Standard’s')
+  // The end: the last say, and nothing on how the flow did; the guide is done.
+  await expect(page.locator('.out .or').last()).toContainText('day first now')
   await expect(guide).toHaveCount(0)
   // What kelve learns: on the key asked for right there, its lines, each noted beside the part it came from.
   const learnt = page.locator('.learnt')
@@ -121,8 +120,8 @@ test('the tutorial: Standard’s flow run, made theirs a step at a time, each ch
   await call(page, 'POST', '/api/settings/model', { key: '' })
 })
 
-test('a run stops on the failing test, keeps the block offered, and runs to its end, beside Standard’s', async ({ page }) => {
-  // Written from nothing, rather than from Standard's flow.
+test('a run stops on the failing test, keeps the block offered, and runs to its end, beside Standard Co.’s', async ({ page }) => {
+  // Written from nothing, rather than from Standard Co.'s flow.
   await call(page, 'PUT', '/api/tasks/your-first-flow/flow', { flow: '' })
   await page.goto('/#/sim/your-first-flow')
   await expect(file(page)).toBeFocused()
@@ -139,9 +138,9 @@ test('a run stops on the failing test, keeps the block offered, and runs to its 
   await page.keyboard.press('Tab')
   await run(page)
   await expect(page.locator('.out')).toContainText(/Handled by your flow, line \d+\./)
-  await expect(page.locator('.oreply').first()).toContainText('Sam')
-  // Beside Standard's, lines matched; a line of yours goes back to the file.
-  await page.getByRole('link', { name: 'Beside Standard’s' }).click()
+  await expect(page.locator('.out .or').last()).toContainText('Done.')
+  // Beside Standard Co.'s, lines matched; a line of yours goes back to the file.
+  await page.getByRole('link', { name: 'Beside Standard Co.’s' }).click()
   await expect(page.locator('.dif .dr.same').first()).toContainText('read receipt.rs')
   await page.locator('.dif a.dc', { hasText: 'say: Done.' }).click()
   await expect(file(page)).toBeFocused()

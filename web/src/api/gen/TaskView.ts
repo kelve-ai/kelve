@@ -54,6 +54,6 @@ dot: string | null,
  */
 lessons: Array<LessonView>, whatifs: Array<Named>, 
 /**
- * It has a flow of Standard's, to set one beside.
+ * It has a flow of Standard Co.'s, to set one beside.
  */
 standard: boolean, alone: boolean, skin: string | null, };

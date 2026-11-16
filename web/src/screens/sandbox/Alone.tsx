@@ -1,6 +1,6 @@
 // Dot writes one alone: a task it hasn't seen, written from what it's
 // learnt, by kelve's model on the person's key. Before: the brief, and
-// Start. Then Dot's flow types itself in beside Standard's (return
+// Start. Then Dot's flow types itself in beside Standard Co.'s (return
 // finishes it), and "Was that you?", answered by "That's mine", which
 // makes it theirs to open and run, or by writing it again.
 
@@ -46,7 +46,7 @@ export function Alone({ t, areas, example, mine: made }: { t: TaskView; areas: A
       },
     )
   }
-  // Dot's flow beside Standard's.
+  // Dot's flow beside Standard Co.'s.
   useEffect(() => {
     if (flow) beside(t.id, flow, example).then((v) => setRows(v.rows), (e: Error) => setSaid(e.message))
   }, [t.id, flow, example, round])

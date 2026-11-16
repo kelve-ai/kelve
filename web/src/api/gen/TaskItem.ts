@@ -22,10 +22,6 @@ new: boolean,
  */
 alone: boolean, 
 /**
- * A run of the person's reached its end.
- */
-done: boolean, 
-/**
  * The room the sandbox puts itself together as, for it.
  */
 skin: string | null, 

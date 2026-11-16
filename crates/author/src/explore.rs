@@ -1,4 +1,4 @@
-//! `kelve-author explore`: can every ending, happening, rule, text and
+//! `kelve-author explore`: can every happening, rule, text and
 //! failing test of a task be reached? A witness flow for each, and why the
 //! rest can't be.
 //!
@@ -8,7 +8,7 @@
 //! happenings have happened, not over flow text. Each move is one step,
 //! run by the real world (`core::world::run`) from that state, injected
 //! as the task's starting flags; when something happens, each way of
-//! meeting it is a branch (Standard's way, the offered block, or a block
+//! meeting it is a branch (Standard Co.'s way, the offered block, or a block
 //! of one of the task's own steps, perhaps ending in `stop`). A first,
 //! shallow search covers what's near; then, for each target left, a deeper
 //! one keeps only the flags that target's condition can come to depend on,
@@ -35,11 +35,11 @@ use std::rc::Rc;
 pub struct Args {
     /// The task to explore.
     pub task: String,
-    /// Only this target: ending:3, happening:red, rule:asks/rate,
+    /// Only this target: happening:red, rule:asks/rate,
     /// text:/files/1/shows/2 or test:statement_total.
     #[arg(long)]
     pub target: Option<String>,
-    /// Every witness, not only the endings' and happenings'.
+    /// Every witness, not only the happenings'.
     #[arg(long)]
     pub detail: bool,
     /// The most steps a witness may take.
@@ -98,7 +98,6 @@ impl Target {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
-    Ending(usize),
     Happening(String),
     Rule(String),
     /// A text, as the pieces between its `{file}` and `{who}`, made plain.
@@ -145,16 +144,6 @@ fn texts(
 /// Every target in a task.
 pub fn targets(t: &Task) -> Vec<Target> {
     let mut out = Vec::new();
-    for (i, e) in t.endings.iter().enumerate() {
-        out.push(Target {
-            id: format!("ending:{i}"),
-            what: e.line.clone(),
-            course: None,
-            all: e.cond.clone(),
-            none: t.endings[..i].iter().map(|e| e.cond.clone()).collect(),
-            kind: Kind::Ending(i),
-        });
-    }
     for e in &t.happens {
         out.push(Target {
             id: format!("happening:{}", e.id),
@@ -233,7 +222,7 @@ pub fn targets(t: &Task) -> Vec<Target> {
 /// How a happening is met in a plan.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Body {
-    /// No block: Standard's way.
+    /// No block: Standard Co.'s way.
     Standard,
     Steps(Vec<String>),
 }
@@ -389,7 +378,7 @@ fn halts(b: &Option<(usize, Body)>) -> bool {
 }
 
 /// What a run reached, of some targets: their places in the list.
-fn reached(targets: &[Target], run: &Run, ended: bool) -> Vec<usize> {
+fn reached(targets: &[Target], run: &Run) -> Vec<usize> {
     let shown: Vec<String> = sandbox::shown(&run.events)
         .into_iter()
         .map(kelve_core::flow::norm)
@@ -411,7 +400,6 @@ fn reached(targets: &[Target], run: &Run, ended: bool) -> Vec<usize> {
         .iter()
         .enumerate()
         .filter(|(_, t)| match &t.kind {
-            Kind::Ending(i) => ended && run.ending.as_ref().is_some_and(|e| e.index == *i),
             Kind::Happening(id) => run.met.contains(id),
             Kind::Rule(mark) => run.flags.contains(mark),
             Kind::Text(pieces) => shown
@@ -507,7 +495,7 @@ impl<'t> Explorer<'t> {
             .happens
             .iter()
             .map(|e| {
-                // Meeting it: Standard's way, the offered block, a note and
+                // Meeting it: Standard Co.'s way, the offered block, a note and
                 // nothing more, stopping, or saying so and stopping. A block
                 // of any other one step is that step taken next, which the
                 // search already tries.
@@ -709,7 +697,7 @@ impl<'t> Explorer<'t> {
             .map(|(block, run)| {
                 let halted = halts(&block);
                 Outcome {
-                    hits: reached(&self.all, &run, halted),
+                    hits: reached(&self.all, &run),
                     next: self.after(state, &run),
                     block,
                     halted,
@@ -729,7 +717,7 @@ impl<'t> Explorer<'t> {
         }
         let end = self.ends[ei].clone();
         let run = self.run(state, &end, false);
-        let h = Rc::new(reached(&self.all, &run, true));
+        let h = Rc::new(reached(&self.all, &run));
         self.ended.insert(k, h.clone());
         h
     }
@@ -870,7 +858,7 @@ fn shortest(marked: &Task, x: &Target, lines: &[String], course: &Course) -> (Ve
         fewer.remove(i);
         let run = world::run(marked, &text(&fewer), course);
         runs += 1;
-        if reached(std::slice::from_ref(x), &run, true).len() == 1 {
+        if reached(std::slice::from_ref(x), &run).len() == 1 {
             pieces = fewer;
         } else {
             i += 1;
@@ -908,7 +896,8 @@ pub struct Disagrees {
     pub what: String,
     pub course: String,
     pub witness: Vec<String>,
-    pub ran_to: Option<String>,
+    /// Whether the run reached its end.
+    pub ran_to: bool,
 }
 
 /// What exploring a task found.
@@ -920,10 +909,6 @@ pub struct Explored {
     pub reached: Vec<Reached>,
     pub not_reached: Vec<Missed>,
     pub disagrees: Vec<Disagrees>,
-    /// The last ending, when every flow lands on one before it: never
-    /// heard, and only there so one always holds.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fallback_unheard: Option<String>,
     pub runs: usize,
 }
 
@@ -1028,24 +1013,17 @@ pub fn explore(t: &Task, only: Option<&str>, depth: usize, detail: bool) -> Expl
     let mut reached_list = Vec::new();
     let mut disagrees = Vec::new();
     let mut not_reached = Vec::new();
-    let mut fallback = None;
     for x in &targets {
         let Some((f, witness)) = found.get(&x.id) else {
             let unset: Vec<&str> = literals(&x.all)
                 .filter(|(yes, f)| *yes && !u.is_set(f))
                 .map(|(_, f)| f)
                 .collect();
-            if x.kind == Kind::Ending(t.endings.len().saturating_sub(1)) && unset.is_empty() {
-                // The last ending holds always, so that one always does;
-                // that every flow lands on one before it is fine.
-                fallback = Some(x.what.clone());
-                continue;
-            }
             let why = if !unset.is_empty() {
                 format!("It needs {}, which nothing sets.", unset.join(" and "))
             } else {
                 format!(
-                    "No flow of up to {depth} steps was found that reaches it. Look at its if, the endings or rules before it, and what sets their flags; run with --depth for a longer search."
+                    "No flow of up to {depth} steps was found that reaches it. Look at its if, the rules before it, and what sets their flags; run with --depth for a longer search."
                 )
             };
             not_reached.push(Missed {
@@ -1065,7 +1043,7 @@ pub fn explore(t: &Task, only: Option<&str>, depth: usize, detail: bool) -> Expl
         runs += tries;
         let run = world::run(&marked, &witness.join("\n"), &course);
         runs += 1;
-        let ok = reached(std::slice::from_ref(x), &run, true).len() == 1;
+        let ok = reached(std::slice::from_ref(x), &run).len() == 1;
         let course_name = f.course.clone().unwrap_or_else(|| "main".to_string());
         if !ok {
             disagrees.push(Disagrees {
@@ -1073,11 +1051,11 @@ pub fn explore(t: &Task, only: Option<&str>, depth: usize, detail: bool) -> Expl
                 what: x.what.clone(),
                 course: course_name,
                 witness,
-                ran_to: run.ending.map(|e| e.line),
+                ran_to: run.done,
             });
             continue;
         }
-        let show = detail || matches!(x.kind, Kind::Ending(_) | Kind::Happening(_));
+        let show = detail || matches!(x.kind, Kind::Happening(_));
         reached_list.push(Reached {
             target: x.id.clone(),
             what: x.what.clone(),
@@ -1094,7 +1072,6 @@ pub fn explore(t: &Task, only: Option<&str>, depth: usize, detail: bool) -> Expl
         serde_json::json!({ "reached": got, "of": of })
     };
     let coverage = serde_json::json!({
-        "endings": count("ending:"),
         "happenings": count("happening:"),
         "rules": count("rule:"),
         "texts": count("text:"),
@@ -1107,7 +1084,6 @@ pub fn explore(t: &Task, only: Option<&str>, depth: usize, detail: bool) -> Expl
         reached: reached_list,
         not_reached,
         disagrees,
-        fallback_unheard: fallback,
         runs,
     }
 }
@@ -1160,21 +1136,20 @@ pub fn command(disk: &Disk, json: bool, a: Args) -> ExitCode {
                 ));
             }
         }
-        if let Some(f) = &e.fallback_unheard {
-            out.push(format!(
-                "The last ending (\"{f}\") is never heard: every flow lands on one before it."
-            ));
-        }
         for m in &e.not_reached {
             out.push(format!("not reached: {} ({}). {}", m.target, m.what, m.why));
         }
         for d in &e.disagrees {
             out.push(format!(
-                "planned, but the run disagrees: {} ({}), in {}; it ran to {}\n    {}",
+                "planned, but the run disagrees: {} ({}), in {}; it {}\n    {}",
                 d.target,
                 d.what,
                 d.course,
-                d.ran_to.as_deref().unwrap_or("no ending"),
+                if d.ran_to {
+                    "ran to its end"
+                } else {
+                    "didn't reach its end"
+                },
                 d.witness.join("\n    ")
             ));
         }

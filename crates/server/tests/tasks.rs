@@ -1,7 +1,7 @@
 //! The sandbox's routes, through kelve's router on a store of its own: only
 //! the person signed in on this browser reads them; a task's page; what's
 //! offered as they pause; a run of "Your first flow" that stops, is
-//! answered, and ends beside Standard's; the tutorial's lessons; and beside.
+//! answered, and ends beside Standard Co.'s; the tutorial's lessons; and beside.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -76,7 +76,7 @@ impl Browser {
 const TASK: &str = "your-first-flow";
 
 /// The two comments a task's file starts with: what flows here are
-/// written under. The tutorial itself opens on Standard's flow.
+/// written under. The tutorial itself opens on Standard Co.'s flow.
 const HEAD: &str = "# Your first flow\n# Sam: \"The date on receipts is wrong. Fix it.\"\n\n";
 
 /// A flow that meets the red test with a block of its own, and ends.
@@ -114,7 +114,7 @@ async fn the_areas_and_a_tasks_page() {
     assert_eq!(areas.as_array().unwrap().len(), 1);
     let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
     assert_eq!(t["title"], "Your first flow");
-    // It opens on Standard's flow, to run and then make theirs.
+    // It opens on Standard Co.'s flow, to run and then make theirs.
     assert!(
         t["start"]
             .as_str()
@@ -170,25 +170,31 @@ async fn offers_wait_on_the_caret() {
 async fn the_first_flow_stops_is_answered_and_ends_beside_standards() {
     let b = Browser::signed_in().await;
     let start = HEAD;
-    // It stops on the red test, offering Standard's block.
+    // It stops on the red test, offering Standard Co.'s block.
     let first = format!("{start}read receipt.rs\nedit receipt.rs: day first\nsay: Done.");
     let r = b.run(TASK, &first, &[], None).await;
     let stop = &r["run"]["stop"];
     assert_eq!(stop["happening"], "red");
     assert_eq!(stop["head"], "when a test fails:");
     assert_eq!(r["whatifs"], json!([]));
-    assert_eq!(r["standard"], Value::Null);
-    // Kept: it's handled by the flow, and the run goes on to its end, with
-    // what Sam said, and what Sam said to Standard's.
+    // Kept: it's handled by the flow, and the run goes on to its end. It
+    // says nothing of how the flow did: no one judges it.
     let kept = kept(start);
     let r = b.run(TASK, &kept, &[], None).await;
     assert_eq!(r["run"]["stop"], Value::Null);
     assert_eq!(r["run"]["done"], true);
     assert!(r["run"]["handled"]["red"]["flow"].is_number());
-    assert!(r["run"]["ending"]["line"].is_string());
-    assert_eq!(r["standard"]["who"], "Sam");
+    assert_eq!(r["run"].get("ending"), None);
+    assert_eq!(r.get("standard"), None);
+    assert!(
+        !r["run"]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "reply")
+    );
     assert_eq!(r["whatifs"], json!([]));
-    // Run again without keeping it: left to Standard's way.
+    // Run again without keeping it: left to Standard Co.'s way.
     let r = b.run(TASK, &first, &["red"], None).await;
     assert_eq!(r["run"]["handled"]["red"], "standard");
     // It has no what-ifs: one asked for is turned away.
@@ -209,7 +215,7 @@ async fn the_tutorial_moves_on_a_lesson_at_a_time() {
     let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
     let start = t["start"].as_str().unwrap().to_string();
     assert!(start.starts_with("read receipt.rs\n") && start.ends_with("say: Done.\n"));
-    // It opens on Standard's flow: run, it meets the failing test, and the
+    // It opens on Standard Co.'s flow: run, it meets the failing test, and the
     // first lesson is done. Nothing in it is changed from how it opened.
     let r = b.run("your-first-flow", &start, &[], None).await;
     assert_eq!(r["lessons"], 1);
@@ -270,7 +276,7 @@ async fn beside_standards_takes_the_flow_in_the_body() {
 }
 
 #[tokio::test]
-async fn the_flow_is_kept_and_a_finished_run_marks_the_task_done() {
+async fn the_flow_is_kept_and_nothing_counts_a_task_done() {
     let b = Browser::signed_in().await;
     let t = b.ok("GET", "/api/tasks/your-first-flow", None).await;
     assert_eq!(t["flow"], Value::Null);
@@ -294,15 +300,16 @@ async fn the_flow_is_kept_and_a_finished_run_marks_the_task_done() {
             .flat_map(|a| a["themes"].as_array().unwrap().clone())
             .flat_map(|th| th["tasks"].as_array().unwrap().clone())
             .find(|x| x["id"] == id)
-            .unwrap()["done"]
-            .clone()
+            .unwrap()
+            .get("done")
+            .cloned()
     };
-    assert_eq!(done(&b.ok("GET", "/api/areas", None).await, TASK), false);
-    // A run that reaches its end is kept, and the task is done.
+    // A run that reaches its end keeps the flow, and nothing counts the
+    // task done.
     let kept = kept(HEAD);
     let r = b.run(TASK, &kept, &[], None).await;
     assert_eq!(r["run"]["done"], true);
-    assert_eq!(done(&b.ok("GET", "/api/areas", None).await, TASK), true);
+    assert_eq!(done(&b.ok("GET", "/api/areas", None).await, TASK), None);
     assert_eq!(
         b.ok("GET", "/api/tasks/your-first-flow", None).await["flow"],
         kept

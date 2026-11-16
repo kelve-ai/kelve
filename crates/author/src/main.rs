@@ -67,7 +67,7 @@ enum Command {
     New(new::New),
     /// Run a flow in a task's world, as the sandbox runs it.
     #[command(
-        after_help = "Examples:\n  kelve-author run your-first-flow                  # Standard's flow\n  kelve-author run your-first-flow my.flow --whatif away\n  printf 'read invoice.rs\\nsay: Done.' | kelve-author run your-first-flow -\n  kelve-author run your-first-flow my.flow --stop   # stop where the flow has no block, as the sandbox does"
+        after_help = "Examples:\n  kelve-author run your-first-flow                  # Standard Co.'s flow\n  kelve-author run your-first-flow my.flow --whatif away\n  printf 'read invoice.rs\\nsay: Done.' | kelve-author run your-first-flow -\n  kelve-author run your-first-flow my.flow --stop   # stop where the flow has no block, as the sandbox does"
     )]
     Run(run::Args),
     /// Can every ending, happening, rule, text and test be reached? A
@@ -86,7 +86,7 @@ enum Command {
         after_help = "Examples:\n  kelve-author golden\n  kelve-author golden your-first-flow --update\n\nExits 1 when a run differs from what was recorded (without --update)."
     )]
     Golden(golden::Args),
-    /// A model plays a task through its verbs, as Standard (stand-in model only for now).
+    /// A model plays a task through its verbs, as Standard Co. (stand-in model only for now).
     #[command(
         after_help = "Examples:\n  kelve-author play your-first-flow --as standard\n  kelve-author play your-first-flow --as standard --times 5 --json\n\nOnly the stand-in model is wired up. Playing with a real model spends usage: it waits for Nathan's yes."
     )]

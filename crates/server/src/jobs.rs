@@ -198,8 +198,8 @@ pub async fn run_queued(app: &Shared, kind: &str, payload: &Value) -> JobResult<
 
 // ---------------------------------------------------------------- the sandbox
 
-/// Runs the person's flow for a task in its world, in a course, keeps the
-/// flow as typed, and keeps the run when it reached its end. The run.
+/// Runs the person's flow for a task in its world, in a course, and keeps
+/// the flow as typed. The run.
 pub async fn run_flow(
     app: &Shared,
     task_id: &str,
@@ -210,16 +210,6 @@ pub async fn run_flow(
     let run = kelve_core::world::run(task, flow, course);
     let mut conn = app.db.acquire().await?;
     flows::put(&mut conn, task_id, Whose::You, flow).await?;
-    if run.done && run.stop.is_none() {
-        flows::keep_run(
-            &mut conn,
-            task_id,
-            flow,
-            &serde_json::to_value(course).unwrap_or(Value::Null),
-            &serde_json::to_value(&run).unwrap_or(Value::Null),
-        )
-        .await?;
-    }
     Ok(run)
 }
 

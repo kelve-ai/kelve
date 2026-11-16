@@ -1,10 +1,10 @@
 // What the sandbox asks kelve, and what the page keeps while it's open.
 //
 // kelve keeps the person's flow for each task, as typed, which it learns
-// from when asked, and each run that reached its end. The page keeps what it needs as
-// they work: the happenings left to Standard's way, what the last run
-// showed, how many of a task's lessons are in its file, and which tasks are
-// done. How the frame was left (the explorer, the panes, the marks seen) is
+// from when asked. The page keeps what it needs as they work: the
+// happenings left to Standard Co.'s way, what the last run showed, how many
+// of a task's lessons are in its file, and which tasks have had a run reach
+// its end here, for what opens next. How the frame was left (the explorer, the panes, the marks seen) is
 // this browser's own, in its storage.
 //
 // In the example, every answer comes from what the sandbox recorded
@@ -19,9 +19,7 @@ const recorded = () => import('../../example/sandbox').then((m) => m.exampleSand
 // ---------------------------------------------------------------- the calls
 
 export async function areas(example?: boolean): Promise<AreaView[]> {
-  const all = example ? (await recorded()).areas : await get<AreaView[]>('/api/areas')
-  for (const t of all.flatMap((a) => a.themes.flatMap((th) => th.tasks))) if (t.done) doneHere.add(t.id)
-  return all
+  return example ? (await recorded()).areas : await get<AreaView[]>('/api/areas')
 }
 
 /** The character's file: not a task of the sandbox's, though it's written in the same frame, opened from the quarters. */
@@ -146,7 +144,7 @@ export const needsKey = (e: unknown) => e instanceof ApiError && e.status === 42
 /** A task's flow, as the person left it, and what its last run in the main course showed. */
 export type Kept = {
   flow: string
-  /** Happenings left to Standard's way: runs no longer stop at them. */
+  /** Happenings left to Standard Co.'s way: runs no longer stop at them. */
   left: string[]
   /** The last main-course run reached its end. */
   done: boolean
@@ -160,7 +158,7 @@ export type Kept = {
 const kept = new Map<string, Kept>()
 const listeners = new Set<() => void>()
 
-/** Tasks done: as kelve said, and as runs here reached their end. */
+/** Tasks with a run that reached its end here. */
 const doneHere = new Set<string>()
 
 /** A task's flow as kelve kept it, or as it opens, and what the page knows of it. */
@@ -194,7 +192,7 @@ export function onDone(fn: () => void) {
   return () => void listeners.delete(fn)
 }
 
-/** A line to put the caret on as a task's file opens: one chosen beside Standard's. */
+/** A line to put the caret on as a task's file opens: one chosen beside Standard Co.'s. */
 let lineFor: { id: string; line: number } | null = null
 
 export function showLine(id: string, line: number) {

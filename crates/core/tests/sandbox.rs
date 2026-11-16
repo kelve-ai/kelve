@@ -1,7 +1,7 @@
 //! The sandbox as the web app shows it, on the real `content/`: the areas,
 //! a task's page and the character's file, what the editor offers as the
 //! person writes "Your first flow" (the prototype's own typing checks, in
-//! Rust), and a flow beside Standard's.
+//! Rust), and a flow beside Standard Co.'s.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -49,7 +49,7 @@ fn at_end(t: &Task, text: &str) -> String {
 }
 
 /// The two comments a task's file starts with, and no steps: what flows
-/// here are written under. The tutorial itself opens on Standard's flow.
+/// here are written under. The tutorial itself opens on Standard Co.'s flow.
 fn first_file(c: &Content) -> String {
     let t = task(c, "your-first-flow");
     format!("# {}\n# {}: \"{}\"\n\n", t.title, t.who, t.ask)
@@ -58,7 +58,7 @@ fn first_file(c: &Content) -> String {
 #[test]
 fn the_areas_are_start_here_and_list_every_task_made() {
     let c = content();
-    let areas = sandbox::areas(&c, "Pip", &[]);
+    let areas = sandbox::areas(&c, "Pip");
     assert_eq!(areas.len(), 1);
     assert_eq!(areas[0].title, "Start here");
     let first = &areas[0].themes[0].tasks[0];
@@ -85,7 +85,7 @@ fn a_task_opens_on_its_name_what_was_asked_and_a_line_to_write_on() {
         ("Start here", "first steps")
     );
     assert!(v.standard && !v.keys && v.prompts.is_empty());
-    // The legend's examples are Standard's own steps where it has one.
+    // The legend's examples are Standard Co.'s own steps where it has one.
     let ex: Vec<&str> = v.tools.iter().map(|t| t.example.as_str()).collect();
     assert!(
         ex.contains(&"read receipt.rs")
@@ -94,7 +94,7 @@ fn a_task_opens_on_its_name_what_was_asked_and_a_line_to_write_on() {
     );
     assert!(ex.contains(&"ask Sam: …?"));
     assert_eq!(v.forms[0].example, "when a test fails:");
-    // The tutorial opens on Standard's flow, to run and then make theirs,
+    // The tutorial opens on Standard Co.'s flow, to run and then make theirs,
     // and its first lesson is done by a run.
     let t = task(&c, "your-first-flow");
     assert_eq!(v.lessons.len(), 5);
@@ -135,7 +135,7 @@ fn offers_as_the_prototype_made_them_writing_your_first_flow() {
     let c = content();
     let t = task(&c, "your-first-flow");
     let start = first_file(&c);
-    // An empty file: Standard's first step, whole, or from its first letter.
+    // An empty file: Standard Co.'s first step, whole, or from its first letter.
     assert_eq!(at_end(t, &start), "read receipt.rs");
     assert_eq!(at_end(t, &format!("{start}r")), "ead receipt.rs");
     // A verb from its first letter, with its space.
@@ -152,7 +152,7 @@ fn offers_as_the_prototype_made_them_writing_your_first_flow() {
     // A person, after ask.
     assert_eq!(at_end(t, &format!("{start}ask ")), "Sam: ");
     assert_eq!(at_end(t, &format!("{start}ask S")), "am: ");
-    // Once the file has steps, Standard's next one still wanting doing.
+    // Once the file has steps, Standard Co.'s next one still wanting doing.
     let two = format!("{start}read receipt.rs\nask Sam: which date?\n");
     assert_eq!(at_end(t, &two), "edit receipt.rs: write the date day first");
     // After `when`, what can happen here and has no block yet.
@@ -222,7 +222,7 @@ fn beside_matches_lines_by_what_they_are() {
         .unwrap();
     assert!(read.same);
     assert_eq!(read.standard.as_ref().unwrap().line, 3);
-    // Their ask is where Standard's edits; the blocks are alike; Standard's
+    // Their ask is where Standard Co.'s edits; the blocks are alike; Standard Co.'s
     // run of the tests has nothing of theirs beside it.
     assert!(rows.iter().map(text).any(|r| r
         == (
@@ -251,7 +251,7 @@ fn beside_matches_lines_by_what_they_are() {
         text(last),
         (Some("say: Done.".into()), Some("say: Done.".into()), true)
     );
-    // Standard's own flow beside it is alike all through.
+    // Standard Co.'s own flow beside it is alike all through.
     assert!(sandbox::beside(t, &t.standard).iter().all(|r| r.same));
 }
 
@@ -290,7 +290,7 @@ fn the_examples_answers_are_written() {
         1,
     );
     // Its block for the failing test taken out: the run stops there, and
-    // Standard's block is offered.
+    // Standard Co.'s block is offered.
     let stopped = start.replacen(
         "when a test fails:\n    edit tests/receipt.rs: expect the new date\n    run the tests\n\n",
         "",
@@ -349,7 +349,7 @@ fn the_examples_answers_are_written() {
         .collect();
     assert_eq!(lessons, [1, 2, 3, 1, 5], "each run moves the lessons on");
     // Each lesson's lines are marked as they're put in, changing the file
-    // the tutorial opened with: none in Standard's own, nor in one with
+    // the tutorial opened with: none in Standard Co.'s own, nor in one with
     // only a block taken out.
     let found: Vec<usize> = changed
         .iter()
@@ -369,7 +369,7 @@ fn the_examples_answers_are_written() {
     .into_iter()
     .collect();
     let example = json!({
-        "areas": sandbox::areas(&c, NAME, &[]),
+        "areas": sandbox::areas(&c, NAME),
         "tasks": tasks,
         "states": named,
         "offers": offers,

@@ -4,8 +4,7 @@
 // came back folded under each; only what's new is written out a line at a
 // time, what came back open. When something happens the
 // flow has a block for, it says which line handled it; when it has
-// nothing, the run stops there. A run that ends has the person who asked's
-// line, and what they said to Standard's.
+// nothing, the run stops there. Nothing says whether the flow did well.
 
 import type { ReactNode } from 'react'
 import type { RunEvent, RunView, WhatIfRun } from '../../api/types'
@@ -18,7 +17,7 @@ export type Item = { key: string; event: RunEvent; wait: number; line: number | 
 /** A run's rows, each with how long it's shown before the next. */
 export function itemsOf(r: RunView): Item[] {
   return r.run.events.map((e, i) => {
-    const base = e.kind === 'step' ? (e.by === 'standard' ? 140 : 190) : e.kind === 'happening' ? 520 : e.kind === 'reply' ? 420 : 70
+    const base = e.kind === 'step' ? (e.by === 'standard' ? 140 : 190) : e.kind === 'happening' ? 520 : 70
     const wait = e.kind === 'step' && i > 16 ? base * 0.55 : base
     const line = e.line === null ? null : e.line - 1
     return { key: JSON.stringify(e), event: e, wait, line }
@@ -132,25 +131,17 @@ export function Row({ item, names, go, open, fold }: { item: Item; names: Names;
       </div>
     )
   }
-  if (e.kind === 'hook') {
-    const m = /^(\w+)\s*(.*)$/.exec(e.text.trim())
-    const n = e.line ?? 1
-    return (
-      <button type="button" className="or" style={d} tabIndex={-1} onClick={() => go(n - 1)}>
-        <span className="on">{n}</span>
-        <span className="ov t-kw">{m?.[1] ?? e.keyword}</span>
-        <span className="ot">
-          {m?.[2] ?? ''}
-          {e.holds === false && <span className="t-cm">{'   not so'}</span>}
-        </span>
-      </button>
-    )
-  }
+  const m = /^(\w+)\s*(.*)$/.exec(e.text.trim())
+  const n = e.line ?? 1
   return (
-    <p className="oreply">
-      <b>{e.who}</b>
-      {e.text}
-    </p>
+    <button type="button" className="or" style={d} tabIndex={-1} onClick={() => go(n - 1)}>
+      <span className="on">{n}</span>
+      <span className="ov t-kw">{m?.[1] ?? e.keyword}</span>
+      <span className="ot">
+        {m?.[2] ?? ''}
+        {e.holds === false && <span className="t-cm">{'   not so'}</span>}
+      </span>
+    </button>
   )
 }
 

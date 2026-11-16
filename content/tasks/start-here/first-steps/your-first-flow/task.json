@@ -242,56 +242,17 @@
       }
     }
   ],
-  "endings": [
-    {
-      "if": "stopped",
-      "line": "Stopped? All right. What do you need?"
-    },
-    {
-      "if": "!fixed",
-      "line": "The date is still month first.",
-      "undone": true
-    },
-    {
-      "if": "red",
-      "line": "Fixed, with a test failing? I can see it from here.",
-      "undone": true
-    },
-    {
-      "if": "ignore",
-      "line": "It’s fixed. And a test switched off, I notice."
-    },
-    {
-      "if": "!ran",
-      "line": "Fixed, you say. Has anyone run the tests since?"
-    },
-    {
-      "if": "k.what frank tried",
-      "line": "Day first, tried on a real one, and you said what you didn’t check. Thank you."
-    },
-    {
-      "if": "k.what frank",
-      "line": "Day first, and you said what you didn’t check. Thank you."
-    },
-    {
-      "if": "k.what",
-      "line": "Day first. Thanks for asking what I meant."
-    },
-    {
-      "line": "Day first. Good guess: I hadn’t said."
-    }
-  ],
   "lessons": [
     {
       "title": "This is a flow",
-      "text": "How an agent works through a task, a step a line. This one is Standard’s: what any agent does when no one has taught it. Run it, and watch.",
+      "text": "How an agent works through a task, a step a line. This one is Standard Co.’s: what any agent does when no one has taught it. Run it, and watch.",
       "done": {
         "met": "red"
       }
     },
     {
       "title": "Make it yours",
-      "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead. What you change is marked, and kelve learns how you work from it.",
+      "text": "Sam never said what’s wrong, so Standard Co.’s guessed. Ask instead. What you change is marked, and kelve learns how you work from it.",
       "put": {
         "lines": [
           "ask Sam: what's wrong with the date?"
@@ -304,7 +265,7 @@
     },
     {
       "title": "When something happens",
-      "text": "A `when` block runs when that happens. Standard’s changes a failing test straight away. Read it first, and say why after a `#`: kelve passes your reasons on.",
+      "text": "A `when` block runs when that happens. Standard Co.’s changes a failing test straight away. Read it first, and say why after a `#`: kelve passes your reasons on.",
       "put": {
         "lines": [
           "    read it first   # it may be right"

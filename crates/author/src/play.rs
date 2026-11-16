@@ -1,20 +1,20 @@
 //! `kelve-author play <task> --as standard`: a player works the task
 //! through its verbs as tools, and what it does becomes a proposal for
-//! Standard's flow.
+//! Standard Co.'s flow.
 //!
 //! The player sees only what an agent at work would: who asked and their
 //! words, the legend (people, files, verbs) and what each call gives back.
-//! Never `task.json`, Standard's flow, the endings or the what-ifs. Each
+//! Never `task.json`, Standard Co.'s flow or the what-ifs. Each
 //! call is written as a flow line, and the flow so far is run from the top
 //! in the task's world (`core::world::run`); what the new line gave back is
 //! the call's result. When something happens that the flow has no block
-//! for, the player is told what happened (not Standard's way), and its next
+//! for, the player is told what happened (not Standard Co.'s way), and its next
 //! calls are its reaction; afterwards it's asked which of them were because
 //! of what happened, and those become the block. Several plays: the
 //! commonest main line and the commonest reaction to each happening make
 //! the proposal, with the split reported.
 //!
-//! Only the stand-in player is wired up: it plays Standard's own flow, so
+//! Only the stand-in player is wired up: it plays Standard Co.'s own flow, so
 //! the harness can be tested and its output read without spending anything.
 //! A real model plays through the same `Player` trait once `core::model`
 //! has its providers; that spends usage, and waits for Nathan's yes.
@@ -156,8 +156,8 @@ pub trait Player {
     fn because(&mut self, seen: &Seen, happened: &str, after: &[String]) -> Vec<usize>;
 }
 
-/// The stand-in: plays Standard's flow as it's written, and at each
-/// happening, Standard's block for it. Deterministic, and free.
+/// The stand-in: plays Standard Co.'s flow as it's written, and at each
+/// happening, Standard Co.'s block for it. Deterministic, and free.
 pub struct StandIn {
     main: Vec<String>,
     blocks: BTreeMap<String, Vec<String>>,
@@ -277,14 +277,14 @@ impl Player for StandIn {
     }
 }
 
-/// One play: its calls, what happened, and how it ended.
+/// One play: its calls, what happened, and whether it reached its end.
 #[derive(Debug, Serialize)]
 pub struct Play {
     pub calls: Vec<(String, Vec<String>)>,
     /// Each happening met, the call it came on, and the calls it led to.
     pub happened: Vec<(String, usize, Vec<String>)>,
     pub main: Vec<String>,
-    pub ending: Option<String>,
+    pub ended: bool,
 }
 
 fn text_of(main: &[String], met: &[(String, String)]) -> String {
@@ -312,7 +312,7 @@ pub fn play_once(t: &Task, p: &mut dyn Player, whatif: Option<String>, most: usi
     let mut lines: Vec<String> = Vec::new();
     let mut met: Vec<(String, String)> = Vec::new();
     let mut at: Vec<(String, usize)> = Vec::new();
-    let mut ending = None;
+    let mut ended = false;
     for _ in 0..most {
         let Some(call) = p.next(&seen) else { break };
         lines.push(call.line());
@@ -352,7 +352,7 @@ pub fn play_once(t: &Task, p: &mut dyn Player, whatif: Option<String>, most: usi
         }
         seen.calls.push((call.line(), back));
         if call.verb == Verb::Say && r.done {
-            ending = r.ending.map(|e| e.line);
+            ended = true;
             break;
         }
     }
@@ -378,7 +378,7 @@ pub fn play_once(t: &Task, p: &mut dyn Player, whatif: Option<String>, most: usi
         calls: seen.calls,
         happened,
         main,
-        ending,
+        ended,
     }
 }
 
@@ -514,7 +514,7 @@ pub fn command(disk: &Disk, json: bool, a: Args) -> ExitCode {
                 s["plays"]
             ));
         }
-        out.push(format!("Proposed Standard's flow:\n\n{proposal}"));
+        out.push(format!("Proposed Standard Co.'s flow:\n\n{proposal}"));
         out.push(if diff.is_empty() {
             "The same as standard.flow.".to_string()
         } else {

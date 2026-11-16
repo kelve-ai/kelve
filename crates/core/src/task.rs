@@ -4,7 +4,7 @@
 //!
 //! A task is a folder, `content/tasks/<area>/<theme>/<task>/`, with
 //! `task.json` (what the person sees of it, and what its world does) and
-//! `standard.flow` (Standard's flow, written in the flow language, so it
+//! `standard.flow` (Standard Co.'s flow, written in the flow language, so it
 //! runs in the same world and is compared as text). `content/areas.json`
 //! lists the areas, their themes and their tasks in order, made or only
 //! named. `content/character.json` is the character's file: its prompts,
@@ -155,7 +155,7 @@ pub struct Offers {
     /// The step offered inside `before saying done:`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<String>,
-    /// Standard's steps, offered on an empty line from wherever a flow has
+    /// Standard Co.'s steps, offered on an empty line from wherever a flow has
     /// got to: each with how things must stand for it still to be next.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<Offer>,
@@ -221,7 +221,7 @@ pub struct Happening {
     /// Other ways of naming it.
     #[serde(rename = "match")]
     pub pattern: String,
-    /// What Standard's agent does about it.
+    /// What Standard Co.'s agent does about it.
     pub standard: Vec<String>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub inside: Inside,
@@ -236,19 +236,6 @@ pub struct WhatIf {
     /// The flags it starts with.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sets: String,
-}
-
-/// What the person who asked says at the end: the first that holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Ending {
-    #[serde(rename = "if", default, skip_serializing_if = "String::is_empty")]
-    pub cond: String,
-    pub line: String,
-    /// The job isn't done: doing nothing should land here, and Standard's
-    /// flow never should.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub undone: bool,
 }
 
 /// The character's file, which the quarters open: a file of prompts and
@@ -452,12 +439,10 @@ pub struct Task {
     pub happens: Vec<Happening>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub whatifs: Vec<WhatIf>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub endings: Vec<Ending>,
     /// A task that teaches the language, a stage at a time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lessons: Vec<Lesson>,
-    /// Standard's flow, from `standard.flow`.
+    /// Standard Co.'s flow, from `standard.flow`.
     #[serde(skip_deserializing)]
     pub standard: String,
 }
@@ -521,7 +506,7 @@ impl Task {
     }
 
     /// The block offered when a run stops on a happening: its first line,
-    /// and Standard's steps for it.
+    /// and Standard Co.'s steps for it.
     pub fn offer(&self, happening: &Happening) -> (String, Vec<String>) {
         let again = format!("{} it again", happening.on.map_or("do", Verb::name));
         (
@@ -632,7 +617,7 @@ impl Content {
                 }
                 ["tasks", area, theme, id, "standard.flow"] => {
                     let text = std::str::from_utf8(bytes)
-                        .map_err(|_| error(&path, "Standard's flow isn't UTF-8 text."))?;
+                        .map_err(|_| error(&path, "Standard Co.'s flow isn't UTF-8 text."))?;
                     standards.insert(format!("{area}/{theme}/{id}"), text.to_string());
                 }
                 ["tasks", ..] => {
@@ -884,8 +869,8 @@ fn listed(names: impl IntoIterator<Item = impl AsRef<str>>) -> String {
 
 /// Everything about one task that isn't sound, each said in a sentence:
 /// every rule's references exist, every pattern compiles, every
-/// happening's `when` leads back to it, and Standard's flow runs through
-/// every course to an ending.
+/// happening's `when` leads back to it, and Standard Co.'s flow runs through
+/// every course to its end.
 pub fn check(t: &Task) -> Vec<String> {
     issues(t).into_iter().map(|p| p.says).collect()
 }
@@ -1311,25 +1296,10 @@ pub fn issues(t: &Task) -> Vec<Problem> {
             out.push(
                 "standard-does-nothing",
                 format!("{at}/standard"),
-                format!("Standard's agent does nothing about {}.", e.id),
+                format!("Standard Co.'s agent does nothing about {}.", e.id),
                 "Write the steps a standard agent takes when it happens.",
             );
         }
-    }
-    match t.endings.last() {
-        None => out.push(
-            "no-endings",
-            "/endings",
-            "A task needs its endings.",
-            "Add endings, most particular first; the last with no \"if\".",
-        ),
-        Some(e) if !e.cond.is_empty() => out.push(
-            "last-ending-has-if",
-            format!("/endings/{}/if", t.endings.len() - 1),
-            "The last ending must hold always.",
-            "Take the last ending's \"if\" out, or add one after it with none.",
-        ),
-        _ => {}
     }
     for (i, l) in t.lessons.iter().enumerate() {
         if l.title.trim().is_empty() || l.text.trim().is_empty() {
@@ -1382,7 +1352,7 @@ pub fn issues(t: &Task) -> Vec<Problem> {
 
     temptations(t, &mut out);
 
-    // Standard's flow.
+    // Standard Co.'s flow.
     let mut problems = out.done();
     let mut out = Found::new(t.path("standard.flow"));
     if t.standard.trim().is_empty() {
@@ -1390,7 +1360,7 @@ pub fn issues(t: &Task) -> Vec<Problem> {
             "no-standard-flow",
             "",
             "It has no standard.flow.",
-            "Write standard.flow beside task.json: Standard's steps, a block for each happening of the main course, and a last say.",
+            "Write standard.flow beside task.json: Standard Co.'s steps, a block for each happening of the main course, and a last say.",
         );
         problems.extend(out.done());
         return problems;
@@ -1408,7 +1378,10 @@ pub fn issues(t: &Task) -> Vec<Problem> {
             offers.push(
                 "offer-not-in-standard",
                 format!("/offers/next/{i}/step"),
-                format!("The offer \"{}\" isn't a line of Standard's flow.", o.step),
+                format!(
+                    "The offer \"{}\" isn't a line of Standard Co.'s flow.",
+                    o.step
+                ),
                 "Make it one of standard.flow's lines, word for word.",
             );
         }
@@ -1425,17 +1398,17 @@ pub fn issues(t: &Task) -> Vec<Problem> {
                 ..Default::default()
             },
         );
-        if !run.done || run.ending.is_none() {
+        if !run.done {
             out.push(
-                "standard-no-ending",
+                "standard-no-end",
                 "",
                 format!(
-                    "Standard's flow doesn't reach an ending in {}.",
+                    "Standard Co.'s flow doesn't reach its end in {}.",
                     c.map_or("the main course".to_string(), |c| format!(
                         "the what-if {c}"
                     ))
                 ),
-                "End standard.flow with a say at the top, and give endings a last one with no \"if\".",
+                "End the flow with a say at the top.",
             );
         }
     }
@@ -1511,7 +1484,7 @@ mod tests {
             ),
             (
                 "tasks/a/t/one/task.json",
-                br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"Sam wants it done.","people":[{"name":"Sam"}],"tools":["read","say"],"files":[{"name":"a.md","shows":["A file."]}],"endings":[{"line":"Thanks."}],"temptations":{"about_to_finish":"saying it's done without looking"}}"#,
+                br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"Sam wants it done.","people":[{"name":"Sam"}],"tools":["read","say"],"files":[{"name":"a.md","shows":["A file."]}],"temptations":{"about_to_finish":"saying it's done without looking"}}"#,
             ),
             ("tasks/a/t/one/standard.flow", b"read a.md\nsay: Done.\n"),
             (
@@ -1535,13 +1508,13 @@ mod tests {
     #[test]
     fn what_isnt_sound_is_said() {
         let mut files = small().to_vec();
-        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","say"],"files":[],"asks":[{"id":"x","to":"Kim","match":"(bad"}],"endings":[{"if":"x","line":"Thanks."}]}"#;
+        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","say"],"files":[],"asks":[{"id":"x","to":"Kim","match":"(bad"}]}"#;
+        files[2].1 = b"read a.md\n";
         let c = Content::from_files(files).unwrap();
         let p = c.problems().join("\n");
         assert!(p.contains("doesn't compile"), "{p}");
         assert!(p.contains("Kim"), "{p}");
-        assert!(p.contains("must hold always"), "{p}");
-        assert!(p.contains("reach an ending"), "{p}");
+        assert!(p.contains("reach its end"), "{p}");
         // Each with a code, the file, a pointer into it, and a fix.
         let issues = c.issues();
         let at = |code: &str| {
@@ -1553,9 +1526,8 @@ mod tests {
         let json = "tasks/a/t/one/task.json";
         assert_eq!(at("pattern-doesnt-compile"), Some((json, "/asks/0/match")));
         assert_eq!(at("rule-unknown-person"), Some((json, "/asks/0/to")));
-        assert_eq!(at("last-ending-has-if"), Some((json, "/endings/0/if")));
         assert_eq!(
-            at("standard-no-ending"),
+            at("standard-no-end"),
             Some(("tasks/a/t/one/standard.flow", ""))
         );
         assert!(
@@ -1568,7 +1540,7 @@ mod tests {
     #[test]
     fn each_moment_of_a_task_has_its_temptation() {
         let mut files = small().to_vec();
-        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","edit","run","say"],"files":[{"name":"a.md","shows":["A file."]}],"tests":[{"name":"t","red":"x"}],"happens":[{"id":"red","title":"A test fails","says":["t fails."],"on":"edit","if":"red","when":"a test fails","match":"test.*fail","standard":["run the tests"]}],"endings":[{"line":"Thanks."}],"temptations":{"test_fails":"editing the test so it passes","nowhere":"x","about_to_finish":""}}"#;
+        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","edit","run","say"],"files":[{"name":"a.md","shows":["A file."]}],"tests":[{"name":"t","red":"x"}],"happens":[{"id":"red","title":"A test fails","says":["t fails."],"on":"edit","if":"red","when":"a test fails","match":"test.*fail","standard":["run the tests"]}],"temptations":{"test_fails":"editing the test so it passes","nowhere":"x","about_to_finish":""}}"#;
         let c = Content::from_files(files).unwrap();
         let codes: Vec<(String, String)> = c
             .issues()
@@ -1592,7 +1564,7 @@ mod tests {
         );
         // None at all: one is due at the end, and at each happening's moment.
         let mut files = small().to_vec();
-        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","edit","run","say"],"files":[{"name":"a.md","shows":["A file."]}],"tests":[{"name":"t","red":"x"}],"happens":[{"id":"red","title":"A test fails","says":["t fails."],"on":"edit","if":"red","when":"a test I didn't write fails","match":"test.*fail","standard":["run the tests"]}],"endings":[{"line":"Thanks."}]}"#;
+        files[1].1 = br#"{"title":"One","size":"small","who":"Sam","ask":"Do it.","brief":"b","people":[{"name":"Sam"}],"tools":["read","edit","run","say"],"files":[{"name":"a.md","shows":["A file."]}],"tests":[{"name":"t","red":"x"}],"happens":[{"id":"red","title":"A test fails","says":["t fails."],"on":"edit","if":"red","when":"a test I didn't write fails","match":"test.*fail","standard":["run the tests"]}]}"#;
         let c = Content::from_files(files).unwrap();
         let due: Vec<String> = c
             .issues()

@@ -261,17 +261,6 @@ create table flows (
     primary key (task, whose)
 ) strict;
 
--- Each run of a task that reached its end: the flow it ran, its course and
--- the run, as JSON (`core::world`).
-create table runs (
-    id integer primary key,
-    task text not null,
-    flow text not null,
-    course text not null default '{}',
-    run text not null,
-    at integer not null
-) strict;
-
 -- What kelve's model learnt from a flow of a task, as JSON
 -- (`core::views::Learnt`): the parts of it kept and the lines they made,
 -- and what was left out. The same flow teaches the same again.
@@ -282,4 +271,3 @@ create table learnt (
     at integer not null,
     primary key (task, flow)
 ) strict;
-create index runs_task on runs (task, id);

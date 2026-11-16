@@ -72,7 +72,7 @@ fn have(item: &Item, id: i64) -> Line {
 fn the_lines_changed_from_the_file_a_task_starts_with() {
     let c = content();
     let t = c.task("your-first-flow").unwrap();
-    // The tutorial starts on Standard's flow: what was added or changed.
+    // The tutorial starts on Standard Co.'s flow: what was added or changed.
     assert_eq!(changed(&t.standard, CAREFUL), [5, 6, 7, 11, 15, 16, 17, 19]);
     // Nothing changed, and nothing but spaces and comments: nothing marked.
     assert!(changed(&t.standard, &t.standard).is_empty());

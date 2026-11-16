@@ -249,7 +249,7 @@ impl Names {
 /// A line, read.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Line {
-    /// The line's number, from 1; none for a step kelve wrote (Standard's,
+    /// The line's number, from 1; none for a step kelve wrote (Standard Co.'s,
     /// in a run).
     pub number: Option<u32>,
     /// The line as written.

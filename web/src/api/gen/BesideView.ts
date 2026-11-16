@@ -2,6 +2,6 @@
 import type { BesideRow } from "./BesideRow";
 
 /**
- * A flow and Standard's, lines matched.
+ * A flow and Standard Co.'s, lines matched.
  */
 export type BesideView = { rows: Array<BesideRow>, };

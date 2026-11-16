@@ -98,7 +98,6 @@ pub fn shown(events: &[Event]) -> Vec<&str> {
         match &e.what {
             What::Step { out: o, .. } => out.extend(o.iter().map(String::as_str)),
             What::Happening { says, .. } => out.push(says.as_str()),
-            What::Reply { text, .. } => out.push(text.as_str()),
             What::Hook { .. } => {}
         }
     }

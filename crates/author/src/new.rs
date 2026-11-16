@@ -120,16 +120,10 @@ pub fn task_files(title: &str, size: &str) -> (String, String) {
         ],
         "temptations": {
             "about_to_finish": "TODO: what an agent is tempted to do as it says it's done, in a few words"
-        },
-        "endings": [
-            { "if": "stopped", "line": "TODO: what Sam says to a flow that stops." },
-            { "if": "!fixed", "line": "TODO: what Sam says when nothing changed.", "undone": true },
-            { "if": "frank", "line": "TODO: what Sam says to one that said what it didn’t check." },
-            { "line": "TODO: what Sam says when it’s done." }
-        ]
+        }
     });
     let standard = format!(
-        "# {title}, as a standard agent writes it\n# TODO: a placeholder. Standard's flow comes from kelve-author play --as standard.\n\nread main.rs\nedit main.rs: make the change\nrun the tests\n\nsay: Done.\n"
+        "# {title}, as a standard agent writes it\n# TODO: a placeholder. Standard Co.'s flow comes from kelve-author play --as standard.\n\nread main.rs\nedit main.rs: make the change\nrun the tests\n\nsay: Done.\n"
     );
     (pretty(&task), standard)
 }

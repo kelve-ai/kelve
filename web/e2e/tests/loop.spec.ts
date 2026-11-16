@@ -1,6 +1,6 @@
 // The whole loop, as one person goes through it, on a kelve of its own,
 // never opened before: arriving, naming their agent, and the tour; the
-// tutorial written by keyboard, its offered block kept, one of Standard's
+// tutorial written by keyboard, its offered block kept, one of Standard Co.'s
 // steps changed, run to the end; the key asked for there, and given; the
 // quarters showing the lines, and the words a session starts with; its
 // character written in its file, opened from the quarters; the
@@ -78,7 +78,7 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await page.getByRole('textbox', { name: 'Its name' }).fill('Pip')
     await page.getByRole('button', { name: 'Start' }).click()
     const step = page.locator('.tl.on')
-    for (const room of ['Standard agents', 'Sandbox', 'Log', 'Quarters', 'Outside']) {
+    for (const room of ['Standard Co.’s agents', 'Sandbox', 'Log', 'Quarters', 'Outside']) {
       await expect(step).toContainText(room)
       await page.keyboard.press('Enter')
     }
@@ -90,7 +90,7 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await areas.getByRole('link', { name: 'Start here' }).click()
     await expect(page).toHaveURL(/#\/sim\/your-first-flow$/)
     await expect(file(page)).toBeFocused()
-    // Standard's flow, run as it is; then made theirs, a step at a time, by the keyboard.
+    // Standard Co.'s flow, run as it is; then made theirs, a step at a time, by the keyboard.
     await run(page)
     const guide = page.getByRole('region', { name: /^Step \d of 5$/ })
     await expect(guide).toHaveAccessibleName('Step 2 of 5')
@@ -98,7 +98,7 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await page.keyboard.press('Enter')
     await page.keyboard.type('ask Sam: what is wrong with it?')
     await expect(guide).toHaveAccessibleName('Step 3 of 5')
-    // Standard's block for the failing test, one of its steps changed, with a reason.
+    // Standard Co.'s block for the failing test, one of its steps changed, with a reason.
     await selectLineWith(page, 'edit tests/receipt.rs')
     await page.keyboard.type('stop and tell Sam which test failed   # a red test is a question')
     await expect(guide).toHaveAccessibleName('Step 4 of 5')
@@ -109,9 +109,8 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await page.keyboard.type(' The day comes first now.')
     await run(page)
     await expect(guide).toHaveCount(0)
-    // The end: Sam, beside what Sam said to Standard's.
-    await expect(page.locator('.oreply').first()).toContainText('Sam')
-    await expect(page.locator('.oreply.std')).toContainText('to Standard’s')
+    // The end: its block stops the flow, and nothing says how the flow did.
+    await expect(page.locator('.out .or').last()).toContainText('stop and tell Sam which test failed')
     // What came back under each step folds; what the run before showed starts folded.
     const step1 = page.locator('.out .or').first()
     await expect(step1.getByRole('button', { name: 'What came back' })).toHaveAttribute('aria-expanded', 'false')
@@ -129,8 +128,8 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     // The explorer, opened, and left open: the log's is as it was left here.
     await page.getByRole('button', { name: /show the files$/ }).click()
     await expect(page.getByRole('complementary', { name: 'Tasks' })).toBeVisible()
-    // Beside Standard's.
-    await page.getByRole('link', { name: 'Beside Standard’s' }).click()
+    // Beside Standard Co.'s.
+    await page.getByRole('link', { name: 'Beside Standard Co.’s' }).click()
     await expect(page.locator('.dif .dr.same').first()).toContainText('read receipt.rs')
     await expect(page.locator('.dif .dr.part .dc.a.has')).toContainText(['stop and tell Sam which test failed'])
 
@@ -269,7 +268,7 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await page.goto(`${w.base}/#/settings/about`)
     await page.getByRole('link', { name: 'Show it again' }).click()
     await expect(page).toHaveURL(/#\/tour$/)
-    await expect(step).toContainText('Standard agents')
+    await expect(step).toContainText('Standard Co.’s agents')
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/$/)
   } finally {

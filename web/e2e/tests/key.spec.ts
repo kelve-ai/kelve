@@ -63,7 +63,6 @@ test('with no key, each page that needs one asks for it there, and logs no error
   await page.goto('/#/sim/your-first-flow')
   // Run in the bar: the tutorial's own step has one too.
   await page.getByRole('button', { name: /^Run/ }).first().click()
-  await expect(page.locator('.oreply').first()).toContainText('Sam')
   const ask = page.locator('.needs-key')
   await expect(ask).toContainText('Learning from this run needs your Anthropic key.')
   expect(errors).toEqual([])

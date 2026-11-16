@@ -206,7 +206,7 @@ fn any_flow_runs_in_every_task_without_panicking() {
     let mut rng = Rng(0x2545_f491_4f6c_dd1d);
     for t in c.tasks.iter().filter(|t| !t.standard.is_empty()) {
         // Pieces of lines: the language's words, the task's own names and
-        // happenings, Standard's lines, and odd text.
+        // happenings, Standard Co.'s lines, and odd text.
         let mut pieces: Vec<String> = [
             "read",
             "edit",

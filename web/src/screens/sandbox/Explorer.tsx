@@ -1,22 +1,20 @@
 // The explorer: what a code editor has down its side. In the sandbox an
 // area is a folder, a theme in it is a folder, and a task is a file; in the
 // log a day is a folder and a session is a file. It holds a couple of
-// hundred files: only the folder the open file is in (and the one with the
-// next thing to do) starts open; one box at its head finds a file by
+// hundred files: only the folder the open file is in starts open; one box at its head finds a file by
 // typing, across every folder; and a row is one line, the file's name.
+// Nothing counts what's done.
 //
-//   the mark before a name   a filled square: done. A hollow one: there to do. A red arrow: the next
-//                            thing to do in its area. A red square: a session kelve reminded. None,
-//                            and the name faint: not made yet.
+//   the mark before a name   a hollow square: a task, or a session. A red square: a session kelve
+//                            reminded. None, and the name faint: not made yet.
 //   the ticks after a name   a task's size: one, two or three.
-//   "next", on an area       opens the next thing to do there, without reading the list.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { AreaView, SessionRow, Size } from '../../api/types'
 import { QUIET } from '../../editor/editor'
 import { hrefOf } from '../../routes'
 import { day } from '../rooms'
-import { frameNow, isDone, nextIn, opens, setFrame } from './data'
+import { frameNow, opens, setFrame } from './data'
 
 /** A file in the explorer: a task, or a session. */
 export type XFile = { id: string; name: string; title: string; path: string; href: string | null; mark: string; size?: Size; words: string }
@@ -27,7 +25,6 @@ export type XGroup = {
   title: string
   /** The open file is in it. */
   has: boolean
-  next?: { href: string; title: string }
   subs: Array<{ key: string; title: string; open: boolean; files: XFile[] } | { key: null; files: XFile[] }>
 }
 
@@ -35,16 +32,14 @@ export type XGroup = {
 export function taskTree(areas: AreaView[], current: string, example?: boolean): XGroup[] {
   const stem = (f: string) => f.replace(/\.(flow|txt)$/, '')
   return areas.map((a) => {
-    const nx = nextIn(a)
     return {
       key: a.id,
       title: a.title,
       has: a.themes.some((th) => th.tasks.some((t) => t.id === current)),
-      next: nx && nx.id !== current ? { href: hrefOf(`sim/${nx.id}`, example), title: nx.title } : undefined,
       subs: a.themes.map((th) => ({
         key: `${a.id}/${th.id}`,
         title: th.title,
-        open: th.tasks.some((t) => t.id === current) || (!!nx && th.tasks.includes(nx)),
+        open: th.tasks.some((t) => t.id === current),
         files: th.tasks.map((t) => {
           const can = opens(t, a)
           return {
@@ -53,7 +48,7 @@ export function taskTree(areas: AreaView[], current: string, example?: boolean):
             title: t.title,
             path: `${a.title} / ${th.title}`,
             href: can ? hrefOf(`sim/${t.id}`, example) : null,
-            mark: !can ? 'none' : isDone(t.id) ? 'done' : nx?.id === t.id ? 'next' : 'open',
+            mark: can ? 'open' : 'none',
             size: t.size,
             words: `${t.title} ${t.file} ${th.title} ${a.title} ${t.brief}`,
           }
@@ -180,11 +175,6 @@ export function Explorer({ tree, current, label, find: placeholder }: { tree: XG
                     <span className="chev">›</span>
                     {g.title}
                   </button>
-                  {g.next && (
-                    <a className="xnext" href={g.next.href} aria-label={`Next: ${g.next.title}`}>
-                      next
-                    </a>
-                  )}
                 </div>
                 {open &&
                   g.subs.map((sub) => {

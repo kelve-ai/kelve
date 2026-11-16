@@ -10,7 +10,7 @@ export type WhatIfRun = { id: string, title: string,
  */
 happening: string | null, 
 /**
- * Handled by the flow (on `line`), left to Standard's way, or not met
+ * Handled by the flow (on `line`), left to Standard Co.'s way, or not met
  * at all.
  */
 how: RunHow | null, line: number | null, };

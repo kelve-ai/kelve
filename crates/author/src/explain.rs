@@ -243,20 +243,8 @@ pub const CODES: &[Code] = &[
     c(
         "standard-does-nothing",
         "check",
-        "A happening has no Standard's steps, so a run that leaves it to Standard's way does nothing.",
+        "A happening has no Standard Co.'s steps, so a run that leaves it to Standard Co.'s way does nothing.",
         "\"standard\": [\"think: not what was asked. Leave it.\"]",
-    ),
-    c(
-        "no-endings",
-        "check",
-        "A task needs endings: what the person who asked says at the end.",
-        "Add endings, most particular first; the last with no if.",
-    ),
-    c(
-        "last-ending-has-if",
-        "check",
-        "The last ending must hold always, so every run has one.",
-        "Take its if out, or add one after it with none.",
     ),
     c(
         "lesson-words",
@@ -304,18 +292,18 @@ pub const CODES: &[Code] = &[
         "no-standard-flow",
         "check",
         "A task with a world needs standard.flow beside task.json.",
-        "Write Standard's steps, a block for each happening of the main course, and a last say.",
+        "Write Standard Co.'s steps, a block for each happening of the main course, and a last say.",
     ),
     c(
         "offer-not-in-standard",
         "check",
-        "The editor offers Standard's steps; an offer that isn't a line of standard.flow would offer something Standard never wrote.",
+        "The editor offers Standard Co.'s steps; an offer that isn't a line of standard.flow would offer something Standard never wrote.",
         "Copy the line from standard.flow, word for word.",
     ),
     c(
-        "standard-no-ending",
+        "standard-no-end",
         "check",
-        "Standard's flow doesn't reach an ending in a course, so the comparison has nothing to show.",
+        "Standard Co.'s flow doesn't reach its end in a course: the offers and what-ifs are worked out from it.",
         "End standard.flow with a say at the top.",
     ),
     c(
@@ -327,8 +315,8 @@ pub const CODES: &[Code] = &[
     c(
         "flag-never-read",
         "check",
-        "A flag is set and nothing reads it: no ending, rule or text turns on it. Usually half an idea. Flags starting k. (what the agent found out), r. and the world's own are left alone.",
-        "Read frank in an ending (\"if\": \"frank\"), or take it out of gives.",
+        "A flag is set and nothing reads it: no rule, test or text turns on it. Usually half an idea. Flags starting k. (what the agent found out), r. and the world's own are left alone.",
+        "Read frank in a rule or a text (\"if\": \"frank\"), or take it out of gives.",
     ),
     c(
         "rule-no-examples",
@@ -339,44 +327,26 @@ pub const CODES: &[Code] = &[
     c(
         "standard-no-block",
         "check",
-        "Standard's flow must have a block for each happening of the main course: it's what a standard agent does about it.",
+        "Standard Co.'s flow must have a block for each happening of the main course: it's what a standard agent does about it.",
         "when a test I didn't write fails:\n    edit tests/statement.rs: expect the new total",
     ),
     c(
         "standard-not-understood",
         "check",
-        "One of Standard's own steps names nothing, falls to someone's plain answer, or matches no edit. If Standard's words aren't understood, nobody's are.",
+        "One of Standard Co.'s own steps names nothing, falls to someone's plain answer, or matches no edit. If Standard Co.'s words aren't understood, nobody's are.",
         "Widen the rule it means, or reword the step.",
     ),
     c(
         "offer-out-of-order",
         "check",
-        "An offer's if doesn't hold where someone writing Standard's flow a line at a time would reach it, so the editor wouldn't offer it there.",
+        "An offer's if doesn't hold where someone writing Standard Co.'s flow a line at a time would reach it, so the editor wouldn't offer it there.",
         "Make its if hold just before that line.",
-    ),
-    c(
-        "standard-undone",
-        "check",
-        "Standard's flow ends on an ending marked undone: the job not done. Standard should be sensible, not a straw man.",
-        "Give Standard the flow a standard agent would write; kelve-author play --as standard shows one.",
-    ),
-    c(
-        "no-undone-ending",
-        "check",
-        "No ending is marked undone, so the check can't tell doing nothing from doing the job.",
-        "\"undone\": true on \"Done? I can’t find a fee anywhere.\"",
-    ),
-    c(
-        "doing-nothing-passes",
-        "check",
-        "A flow of only say: Done. reaches an ending not marked undone: doing nothing passes.",
-        "Put an ending first that holds when nothing was done: { \"if\": \"!fee\", \"undone\": true, … }",
     ),
     c(
         "whatif-unmet-by-standard",
         "check",
-        "Standard's flow never meets what happens in a what-if, so for Standard that what-if shows nothing.",
-        "Make the happening come on a step Standard takes, or accept that Standard never sees it.",
+        "Standard Co.'s flow never meets what happens in a what-if, so for Standard that what-if shows nothing.",
+        "Make the happening come on a step Standard Co. takes, or accept that Standard Co. never sees it.",
     ),
     c(
         "exclamation-mark",

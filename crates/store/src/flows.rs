@@ -1,6 +1,6 @@
 //! The sandbox, as it's kept: the person's flow for each task as last typed,
-//! the agent's own for a task it wrote alone, each run that reached its
-//! end, and what was learnt from each flow. Private: nothing here leaves
+//! the agent's own for a task it wrote alone, and what was learnt from each
+//! flow. Private: nothing here leaves
 //! the person's computer.
 
 use serde_json::Value;
@@ -58,72 +58,6 @@ pub async fn theirs(conn: &mut Conn) -> Result<Vec<String>> {
     )
 }
 
-/// A run that reached its end.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Finished {
-    pub id: i64,
-    pub task: String,
-    pub flow: String,
-    /// Its course and the run, as JSON (`core::world`).
-    pub course: Value,
-    pub run: Value,
-    pub at: i64,
-}
-
-type Row = (i64, String, String, String, String, i64);
-
-fn finished(r: Row) -> Finished {
-    Finished {
-        id: r.0,
-        task: r.1,
-        flow: r.2,
-        course: serde_json::from_str(&r.3).unwrap_or(Value::Null),
-        run: serde_json::from_str(&r.4).unwrap_or(Value::Null),
-        at: r.5,
-    }
-}
-
-/// Keeps a run that reached its end: its id.
-pub async fn keep_run(
-    conn: &mut Conn,
-    task: &str,
-    flow: &str,
-    course: &Value,
-    run: &Value,
-) -> Result<i64> {
-    Ok(sqlx::query_scalar(
-        "insert into runs (task, flow, course, run, at) values (?, ?, ?, ?, ?) returning id",
-    )
-    .bind(task)
-    .bind(flow)
-    .bind(course.to_string())
-    .bind(run.to_string())
-    .bind(now())
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
-/// The tasks with a run that reached its end.
-pub async fn done_tasks(conn: &mut Conn) -> Result<Vec<String>> {
-    Ok(
-        sqlx::query_scalar("select distinct task from runs order by task")
-            .fetch_all(&mut *conn)
-            .await?,
-    )
-}
-
-/// A task's latest run that reached its end.
-pub async fn latest_run(conn: &mut Conn, task: &str) -> Result<Option<Finished>> {
-    let row: Option<Row> = sqlx::query_as(
-        "select id, task, flow, course, run, at from runs
-          where task = ? order by id desc limit 1",
-    )
-    .bind(task)
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(row.map(finished))
-}
-
 /// Keeps what kelve's model learnt from a flow of a task.
 pub async fn learnt(conn: &mut Conn, task: &str, flow: &str, learnt: &Value) -> Result<()> {
     sqlx::query(
@@ -158,7 +92,7 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
-    async fn flows_and_runs_are_kept() {
+    async fn flows_and_what_they_taught_are_kept() {
         let pool = crate::memory().await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         assert_eq!(
@@ -182,30 +116,7 @@ mod tests {
             Some("read invoice.rs")
         );
         assert_eq!(theirs(&mut conn).await.unwrap(), ["read invoice.rs"]);
-        assert!(latest_run(&mut conn, "a-late-fee").await.unwrap().is_none());
-        let a = keep_run(
-            &mut conn,
-            "a-late-fee",
-            "x",
-            &json!({}),
-            &json!({ "done": true }),
-        )
-        .await
-        .unwrap();
-        let b = keep_run(
-            &mut conn,
-            "a-late-fee",
-            "y",
-            &json!({ "stop": true }),
-            &json!({}),
-        )
-        .await
-        .unwrap();
-        assert!(b > a);
-        let got = latest_run(&mut conn, "a-late-fee").await.unwrap().unwrap();
-        assert_eq!((got.id, got.flow.as_str()), (b, "y"));
-        assert_eq!(got.course, json!({ "stop": true }));
-        // What a flow taught is kept by the flow, run or not.
+        // What a flow taught is kept by the flow.
         assert_eq!(
             learnt_from(&mut conn, "a-late-fee", "y").await.unwrap(),
             None

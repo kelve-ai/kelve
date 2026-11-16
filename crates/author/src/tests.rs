@@ -98,12 +98,8 @@ fn planted_faults_are_found_with_where_and_how() {
     let path = dir.join("tasks/start-here/first-steps/your-first-flow/task.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let text = text
-        .replacen("\"if\": \"k.what frank\"", "\"if\": \"k.what frnak\"", 1)
-        .replacen(
-            "Thanks for asking what I meant.",
-            "Thanks for asking what I meant!",
-            1,
-        )
+        .replacen("\"red\": \"fixed !expect\"", "\"red\": \"fixd !expect\"", 1)
+        .replacen("3 April is 03/04.", "3 April is 03/04!", 1)
         .replacen(
             "\"tell Sam the test was pinned to the old date\"",
             "\"tell Sam about Google\"",
@@ -114,12 +110,12 @@ fn planted_faults_are_found_with_where_and_how() {
     let found = check::check(&d, &["your-first-flow".to_string()]);
     let typo = found
         .iter()
-        .find(|f| f.code == "flag-never-set" && f.says.contains("frnak"))
+        .find(|f| f.code == "flag-never-set" && f.says.contains("fixd"))
         .unwrap();
     assert_eq!(typo.severity, Severity::Error);
-    assert!(typo.at.starts_with("/endings/"), "{}", typo.at);
+    assert!(typo.at.starts_with("/tests/"), "{}", typo.at);
     assert!(typo.line.is_some());
-    assert!(typo.fix.contains("Did you mean frank?"), "{}", typo.fix);
+    assert!(typo.fix.contains("Did you mean fixed?"), "{}", typo.fix);
     assert!(found.iter().any(|f| f.code == "exclamation-mark"));
     let t = d
         .content()
@@ -134,16 +130,12 @@ fn planted_faults_are_found_with_where_and_how() {
         .unwrap();
     assert!(missed.at.starts_with("/says/1/examples/"), "{}", missed.at);
     assert!(missed.says.contains("reaches no rule"));
-    // A typo in a flag that must hold makes its ending unreachable, and
-    // explore says why; the endings after it are still reached.
-    let e = explore::explore(&t, Some("ending:6"), 9, false);
+    // A typo in a flag that must hold makes what turns on it unreachable,
+    // and explore says why; the rest is still reached.
+    let e = explore::explore(&t, Some("test:header_date"), 9, false);
     assert!(!e.ok);
-    assert!(
-        e.not_reached[0].why.contains("frnak"),
-        "{:?}",
-        e.not_reached
-    );
-    assert!(explore::explore(&t, Some("ending:7"), 9, false).ok);
+    assert!(e.not_reached[0].why.contains("fixd"), "{:?}", e.not_reached);
+    assert!(explore::explore(&t, Some("rule:edits/fix"), 9, false).ok);
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -214,9 +206,9 @@ fn the_stand_in_plays_standards_flow_back() {
             .filter(|n| matches!(n, kelve_core::flow::Node::Step(_)))
             .count();
         assert_eq!(played.main.len(), steps, "{id}: {:?}", played.main);
-        assert!(played.ending.is_some(), "{id}");
+        assert!(played.ended, "{id}");
         // What it was given never includes the task's data.
         let seen = serde_json::to_string(&played.calls).unwrap();
-        assert!(!seen.contains("\"endings\""));
+        assert!(!seen.contains("\"happens\""));
     }
 }

@@ -296,7 +296,7 @@ export const SCENES: GalleryScene[] = [
       const grid = document.createElement('div')
       grid.className = 'ag-verbs'
       el.appendChild(grid)
-      grid.innerHTML = `<span></span>${ways.map((w) => `<b>${w === 'own' ? 'Untrained' : w === 'std' ? 'Standard' : w === 'careful' ? 'Careful' : 'Quick'}</b>`).join('')}`
+      grid.innerHTML = `<span></span>${ways.map((w) => `<b>${w === 'own' ? 'Untrained' : w === 'std' ? 'Standard Co.' : w === 'careful' ? 'Careful' : 'Quick'}</b>`).join('')}`
       const offs: Array<() => void> = []
       for (const verb of FLOW_VERBS) {
         const label = document.createElement('b')

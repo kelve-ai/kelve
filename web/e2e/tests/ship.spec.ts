@@ -25,7 +25,7 @@ test('a fresh kelve opens on arriving; the tour lights each room and ends on the
   try {
     await page.goto(await link(k))
     await expect(page).toHaveURL(/#\/arrive$/)
-    await expect(page.locator('main')).toContainText('Standard is a big AI company. Its agents are all the same.')
+    await expect(page.locator('main')).toContainText('Standard Co. is a big AI company. Its agents are all the same.')
     await expect(page.locator('main')).toContainText('kelve lets you make one your own.')
     const start = page.getByRole('button', { name: 'Start' })
     await expect(start.locator('kbd')).toHaveText('↵')
@@ -38,7 +38,7 @@ test('a fresh kelve opens on arriving; the tour lights each room and ends on the
     await expect(name).toBeFocused()
     await page.keyboard.type('Pip')
     await page.keyboard.press('Enter')
-    await expect(step(page)).toContainText('Standard agents The grey ones are Standard’s.')
+    await expect(step(page)).toContainText('Standard Co.’s agents The grey ones are Standard Co.’s.')
     await expect(page.getByRole('button', { name: 'Next' }).locator('kbd')).toHaveText('↵')
     await expect(page.getByRole('button', { name: 'Skip' }).locator('kbd')).toHaveText('esc')
     // Return moves on, and so does a click anywhere.
@@ -71,14 +71,14 @@ test('skipped on arriving, the tour still ends on the sandbox; from settings, sk
   try {
     await page.goto(await link(k))
     await page.getByRole('button', { name: 'Start' }).click()
-    await expect(step(page)).toContainText('Standard agents')
+    await expect(step(page)).toContainText('Standard Co.’s agents')
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/sim$/)
     // With no name given, it has none: kelve says "your agent".
     expect((await page.evaluate(() => fetch('/api/persona').then((r) => r.json()))).name).toBe('')
     await page.goto(`${k.base}/#/settings/about`)
     await page.getByRole('link', { name: 'Show it again' }).click()
-    await expect(step(page)).toContainText('Standard agents')
+    await expect(step(page)).toContainText('Standard Co.’s agents')
     await page.getByRole('button', { name: 'Skip' }).click()
     await expect(page).toHaveURL(/#\/$/)
   } finally {

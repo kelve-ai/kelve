@@ -2,6 +2,6 @@
 
 /**
  * A run asked for: the flow, the what-if it takes (none for the main
- * course), and the happenings left to Standard's way.
+ * course), and the happenings left to Standard Co.'s way.
  */
 export type RunIn = { flow: string, whatif: string | null, left: Array<string>, };

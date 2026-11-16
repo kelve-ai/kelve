@@ -4,7 +4,7 @@
 //! differently (asking, checking, refusing, waiting, a check before a
 //! claim, what's said when the work goes back, how a helper is briefed),
 //! leaving plain procedure out. Steps that serve one purpose at one moment
-//! become one line. Nothing is compared with any other flow: Standard's is
+//! become one line. Nothing is compared with any other flow: Standard Co.'s is
 //! only where a task's file starts.
 //!
 //! Here: what the job is given (the task and the temptation at each of

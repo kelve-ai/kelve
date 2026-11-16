@@ -249,9 +249,6 @@ pub fn uses(t: &Task) -> Uses {
             &format!("the what-if {}", w.id),
         );
     }
-    for (i, e) in t.endings.iter().enumerate() {
-        u.read(&e.cond, format!("/endings/{i}/if"), &format!("ending {i}"));
-    }
     u
 }
 
@@ -297,8 +294,7 @@ mod tests {
     fn task() -> Task {
         serde_json::from_str(
             r#"{"title":"T","size":"small","brief":"b","tools":["read","run","say"],
-                "tests":[{"name":"a","red":"fee !stmt","off":"ignore"},{"name":"b","if":"feetest","red":"!fee"}],
-                "endings":[{"line":"x"}]}"#,
+                "tests":[{"name":"a","red":"fee !stmt","off":"ignore"},{"name":"b","if":"feetest","red":"!fee"}]}"#,
         )
         .unwrap()
     }

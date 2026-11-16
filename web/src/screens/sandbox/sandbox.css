@@ -94,8 +94,6 @@ a.aname:focus-visible { outline: none; }
 .xt[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .xt.t2 { height: 26px; padding-left: 16px; font-weight: 400; color: var(--quiet); }
 .xt.t2[aria-expanded='true'] { color: var(--ink-2); }
-.xnext { flex: none; padding: 2px 8px; border-radius: 6px; font-size: 12.5px; font-weight: 500; color: var(--accent-ink); }
-.xnext:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: currentColor; }
 .xf { display: flex; align-items: center; gap: 7px; height: 25px; padding: 0 8px 0 22px; border-radius: 6px; min-width: 0; color: var(--ink-2); }
 .xs .xf { padding-left: 34px; }
 .xb > .xf { padding-left: 8px; }
@@ -105,12 +103,10 @@ a.xf:hover .xn { color: var(--ink); text-decoration: underline; text-decoration-
 .xf[aria-current='page'] .xn { color: var(--ink); font-weight: 500; }
 .xf.no .xn { color: var(--faint); }
 .xf .xp { flex: none; margin-left: auto; padding-left: 8px; font-size: 11.5px; color: var(--faint); white-space: nowrap; }
-/* The mark before a name: done, there to do, the next thing to do, or (none) not made yet. */
+/* The mark before a name: a task or a session, a session kelve reminded, or (none) not made yet. */
 .xm { flex: none; width: 7px; height: 7px; }
 .xm.open { box-shadow: inset 0 0 0 1.5px var(--mk); }
-.xm.done { background: var(--ink-2); }
 .xm.rem { background: var(--accent); }
-.xm.next { width: 7px; height: 9px; background: var(--accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 /* The ticks after a name: its size. */
 .sz { flex: none; margin-left: auto; height: 7px; background: repeating-linear-gradient(to right, var(--mk) 0 3px, transparent 3px 5px); }
 .xp + .sz { margin-left: 8px; }
@@ -197,10 +193,6 @@ button.or, .or.can { cursor: pointer; }
 .oe .how button { border: 0; background: none; padding: 0; font: inherit; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--mk); text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 4px; cursor: pointer; }
 .oe.stop .how { color: var(--ink); font-weight: 500; }
 .oend { margin: 8px 0 0; padding: 0 14px 0 98px; font-family: var(--sans); font-size: 13px; line-height: 21px; color: var(--quiet); }
-.oreply { margin: 12px 0 2px; padding: 0 16px; font-family: var(--serif); font-size: 19.5px; line-height: 28px; color: var(--ink); text-wrap: pretty; animation: ed-come 0.3s ease both; }
-.oreply b { font-family: var(--sans); font-size: 13.5px; font-weight: 600; margin-right: 10px; }
-.oreply.std { margin-top: 2px; font-size: 16px; line-height: 24px; color: var(--quiet); }
-.oreply.std b { font-weight: 500; color: var(--quiet); }
 /* The task's other what-ifs: a line each, whether the flow handles it, and a way to run it. */
 .wi { margin-top: 16px; padding: 12px 16px 0; box-shadow: inset 0 1px 0 var(--rule); font-family: var(--sans); font-size: 13.5px; line-height: 22px; }
 .wi h3 { margin: 0 0 4px; font: 500 13px/20px var(--sans); color: var(--ink-2); }
@@ -211,7 +203,7 @@ button.or, .or.can { cursor: pointer; }
 .wr .ws.flow { color: var(--ink-2); }
 .wr[aria-current='true'] .wt { font-weight: 500; }
 
-/* ---------------------------------------------------------------- beside Standard's: a diff, as code is diffed */
+/* ---------------------------------------------------------------- beside Standard Co.'s: a diff, as code is diffed */
 .dif { padding: 12px 0 16px; font-family: var(--mono); font-size: 13.5px; line-height: 23px; font-variant-ligatures: none; }
 .dr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .dr.heads { font-family: var(--sans); font-size: 13.5px; font-weight: 500; color: var(--ink); padding-bottom: 4px; }
@@ -286,7 +278,7 @@ a.dc.a:hover .tx { text-decoration: underline; text-decoration-color: var(--mk);
   .pre2 .brief p { font-size: 16px; line-height: 25px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .or, .ob, .oe, .oreply, .tmark, .guide { animation: none; }
+  .or, .ob, .oe, .tmark, .guide { animation: none; }
 }
 
 /* ---------------------------------------------------------------- what kelve learns */

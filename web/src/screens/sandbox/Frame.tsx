@@ -24,7 +24,7 @@ export function Frame({ t, areas, tab, steps, run, side, legend, example, childr
   t: TaskView
   areas: AreaView[]
   tab: Tab
-  /** The flow has steps: there's something to set beside Standard's. */
+  /** The flow has steps: there's something to set beside Standard Co.'s. */
   steps: boolean
   run?: { going: boolean; onRun: () => void }
   /** The column beside the file. */
@@ -69,7 +69,7 @@ export function Frame({ t, areas, tab, steps, run, side, legend, example, childr
           </a>
           {t.standard && (
             <a className={`tab${steps ? '' : ' off'}`} href={hrefOf(`sim/${t.id}/beside`, example)} aria-current={tab === 'beside' ? 'page' : undefined} aria-disabled={!steps || undefined}>
-              Beside Standard’s
+              Beside Standard Co.’s
             </a>
           )}
         </span>

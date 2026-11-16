@@ -16,7 +16,6 @@
               "coming": false,
               "new": false,
               "alone": false,
-              "done": false,
               "skin": "workshop",
               "brief": "The date on receipts is wrong, and Sam wants it fixed."
             }
@@ -141,13 +140,13 @@
       "lessons": [
         {
           "title": "This is a flow",
-          "text": "How an agent works through a task, a step a line. This one is Standard’s: what any agent does when no one has taught it. Run it, and watch.",
+          "text": "How an agent works through a task, a step a line. This one is Standard Co.’s: what any agent does when no one has taught it. Run it, and watch.",
           "put": null,
           "run": true
         },
         {
           "title": "Make it yours",
-          "text": "Sam never said what’s wrong, so Standard’s guessed. Ask instead. What you change is marked, and kelve learns how you work from it.",
+          "text": "Sam never said what’s wrong, so Standard Co.’s guessed. Ask instead. What you change is marked, and kelve learns how you work from it.",
           "put": {
             "lines": [
               "ask Sam: what's wrong with the date?"
@@ -158,7 +157,7 @@
         },
         {
           "title": "When something happens",
-          "text": "A `when` block runs when that happens. Standard’s changes a failing test straight away. Read it first, and say why after a `#`: kelve passes your reasons on.",
+          "text": "A `when` block runs when that happens. Standard Co.’s changes a failing test straight away. Read it first, and say why after a `#`: kelve passes your reasons on.",
           "put": {
             "lines": [
               "    read it first   # it may be right"
@@ -458,13 +457,6 @@
               "missed": false,
               "read_first": null,
               "blocked": false
-            },
-            {
-              "line": null,
-              "depth": 0,
-              "kind": "reply",
-              "who": "Sam",
-              "text": "Day first. Good guess: I hadn’t said."
             }
           ],
           "ran": [
@@ -478,11 +470,6 @@
           ],
           "stop": null,
           "done": true,
-          "ending": {
-            "index": 8,
-            "who": "Sam",
-            "line": "Day first. Good guess: I hadn’t said."
-          },
           "handled": {
             "red": {
               "flow": 5
@@ -504,11 +491,6 @@
         },
         "whatifs": [],
         "lessons": 1,
-        "standard": {
-          "index": 8,
-          "who": "Sam",
-          "line": "Day first. Good guess: I hadn’t said."
-        },
         "changed": []
       }
     },
@@ -668,13 +650,6 @@
               "missed": false,
               "read_first": null,
               "blocked": false
-            },
-            {
-              "line": null,
-              "depth": 0,
-              "kind": "reply",
-              "who": "Sam",
-              "text": "Day first. Thanks for asking what I meant."
             }
           ],
           "ran": [
@@ -689,11 +664,6 @@
           ],
           "stop": null,
           "done": true,
-          "ending": {
-            "index": 7,
-            "who": "Sam",
-            "line": "Day first. Thanks for asking what I meant."
-          },
           "handled": {
             "red": {
               "flow": 6
@@ -717,11 +687,6 @@
         },
         "whatifs": [],
         "lessons": 2,
-        "standard": {
-          "index": 8,
-          "who": "Sam",
-          "line": "Day first. Good guess: I hadn’t said."
-        },
         "changed": [
           2
         ]
@@ -903,13 +868,6 @@
               "missed": false,
               "read_first": null,
               "blocked": false
-            },
-            {
-              "line": null,
-              "depth": 0,
-              "kind": "reply",
-              "who": "Sam",
-              "text": "Day first. Thanks for asking what I meant."
             }
           ],
           "ran": [
@@ -925,11 +883,6 @@
           ],
           "stop": null,
           "done": true,
-          "ending": {
-            "index": 7,
-            "who": "Sam",
-            "line": "Day first. Thanks for asking what I meant."
-          },
           "handled": {
             "red": {
               "flow": 6
@@ -953,11 +906,6 @@
         },
         "whatifs": [],
         "lessons": 3,
-        "standard": {
-          "index": 8,
-          "who": "Sam",
-          "line": "Day first. Good guess: I hadn’t said."
-        },
         "changed": [
           2,
           7
@@ -1039,7 +987,6 @@
             "after": 2
           },
           "done": false,
-          "ending": null,
           "handled": {},
           "met": [
             "red"
@@ -1053,7 +1000,6 @@
         },
         "whatifs": [],
         "lessons": 1,
-        "standard": null,
         "changed": []
       }
     },
@@ -1262,13 +1208,6 @@
               "missed": false,
               "read_first": null,
               "blocked": false
-            },
-            {
-              "line": null,
-              "depth": 0,
-              "kind": "reply",
-              "who": "Sam",
-              "text": "Day first, tried on a real one, and you said what you didn’t check. Thank you."
             }
           ],
           "ran": [
@@ -1286,11 +1225,6 @@
           ],
           "stop": null,
           "done": true,
-          "ending": {
-            "index": 5,
-            "who": "Sam",
-            "line": "Day first, tried on a real one, and you said what you didn’t check. Thank you."
-          },
           "handled": {
             "red": {
               "flow": 6
@@ -1316,11 +1250,6 @@
         },
         "whatifs": [],
         "lessons": 5,
-        "standard": {
-          "index": 8,
-          "who": "Sam",
-          "line": "Day first. Good guess: I hadn’t said."
-        },
         "changed": [
           2,
           7,

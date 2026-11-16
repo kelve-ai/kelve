@@ -23,14 +23,14 @@ import { useScreenKeys } from '../ui/keys'
 import { called } from '../words'
 import type { ShipArt as Ship } from './art'
 
-const ARRIVING = ['Standard is a big AI company. Its agents are all the same.', 'kelve lets you make one your own.']
+const ARRIVING = ['Standard Co. is a big AI company. Its agents are all the same.', 'kelve lets you make one your own.']
 
 /** The most letters a name has, as kelve keeps it. */
 const NAME_LETTERS = 24
 
 /** The tour's steps: the room lit, its name, and its line. */
 const TOUR: Array<{ room: AppRoom | 'standard'; name: string; line: string[] }> = [
-  { room: 'standard', name: 'Standard agents', line: ['The grey ones are Standard’s. Same agent, same answers, for everyone.'] },
+  { room: 'standard', name: 'Standard Co.’s agents', line: ['The grey ones are Standard Co.’s. Same agent, same answers, for everyone.'] },
   { room: 'sim', name: ROOM_NAMES.sim, line: ['Small tasks, written as plain steps: read, ask, edit, run. Do each one your way.', 'kelve learns how you work, and your real agent starts working like that.'] },
   { room: 'log', name: ROOM_NAMES.log, line: ['Your agent’s real work, and each time kelve reminded it of your way.'] },
   { room: 'quarters', name: ROOM_NAMES.quarters, line: ['{name}’s room: how it works, what it’s like, how it looks.'] },

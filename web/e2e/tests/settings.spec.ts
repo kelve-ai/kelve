@@ -84,5 +84,5 @@ test('about: this kelve, its docs and source, and the tour again', async ({ page
   await expect(about.getByRole('link', { name: 'github.com/kelve-ai/kelve' })).toBeVisible()
   await about.getByRole('link', { name: 'Show it again' }).click()
   await expect(page).toHaveURL(/#\/tour$/)
-  await expect(page.locator('.tl.on')).toContainText('Standard agents')
+  await expect(page.locator('.tl.on')).toContainText('Standard Co.’s agents')
 })
