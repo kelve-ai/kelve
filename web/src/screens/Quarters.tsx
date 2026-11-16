@@ -238,7 +238,7 @@ function Trait({ line, open, theirs, toggle, changed, example }: {
           {line.said.length > 0 && editing === null && (
             <div className="codeb yours" aria-label="Your words">
               {line.said.map((s, i) => (
-                <div key={i} className="cl" dangerouslySetInnerHTML={{ __html: lineHTML(s, readLine(s, names)) }} />
+                <div key={i} className="wl" dangerouslySetInnerHTML={{ __html: lineHTML(s, readLine(s, names)) }} />
               ))}
             </div>
           )}

@@ -206,7 +206,8 @@ h3.lang-h { position: sticky; top: -14px; z-index: 1; margin: -6px 0 0; padding:
 .q-title { display: flex; margin: 0 0 4px !important; }
 .q-name { all: unset; box-sizing: border-box; width: 100%; min-width: 2ch; font: 500 34px/40px var(--serif); letter-spacing: -0.015em; color: var(--ink); caret-color: var(--red); cursor: text; }
 .q-name::placeholder { color: var(--quiet); opacity: 1; }
-.q-on { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 18px 0 0; font-size: 14px; line-height: 20px; color: var(--quiet); }
+.q-on { margin: 18px 0 0; font-size: 14px; line-height: 20px; color: var(--quiet); }
+div.q-on { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .sw { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink-2); white-space: nowrap; border-radius: 6px; }
 .sw:hover { color: var(--ink); }
 .sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -231,7 +232,7 @@ h3.lang-h { position: sticky; top: -14px; z-index: 1; margin: -6px 0 0; padding:
 .cl-k.theirs { color: var(--accent-ink); }
 .f-sentence { margin: 0 0 10px; font-size: 16px; line-height: 26px; color: var(--ink); }
 .codeb { font: 13.5px/22px var(--mono); color: var(--ink-2); font-variant-ligatures: none; }
-.codeb .cl { white-space: pre-wrap; overflow-wrap: anywhere; }
+.codeb .wl { white-space: pre-wrap; overflow-wrap: anywhere; }
 .codeb.yours { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--well); }
 .f-where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; margin: 0; font-size: 13.5px; line-height: 22px; color: var(--quiet); }
 .f-where a { color: var(--quiet); }
@@ -240,7 +241,7 @@ h3.lang-h { position: sticky; top: -14px; z-index: 1; margin: -6px 0 0; padding:
 .f-acts .keep { color: var(--accent-ink); font-weight: 500; }
 .f-acts .k { margin-left: 6px; }
 @media (max-width: 720px) {
-  .q-on, .q-acts { flex-direction: row; flex-wrap: wrap; gap: 8px 22px; }
+  div.q-on, .q-acts { flex-direction: row; flex-wrap: wrap; gap: 8px 22px; }
   .th { font-size: 23px; line-height: 31px; }
 }
 
