@@ -6,10 +6,14 @@
 //! in microseconds a text; nothing it reads goes anywhere.
 //!
 //! The model's files are in `crates/core/model/potion-base-8M`, as
-//! MinishLab published them, with its licence. Its tokenizer is BERT's
+//! MinishLab published them, with its licence, but for its one tensor,
+//! kept as 16-bit floats rather than 32 to halve what it adds to kelve
+//! (rounded to the nearest once, with numpy's `astype(float16)`; each row
+//! is widened back to 32 bits as it's read). Its tokenizer is BERT's
 //! (lower-cased, accents stripped, words split at spaces and punctuation,
 //! then WordPiece), written here in full rather than taken from a crate:
-//! what model2vec's Python library gives is matched to 1e-4 (`tests/`).
+//! what model2vec's Python library gives from the published 32-bit
+//! weights is matched to 1e-4 still (`tests/`).
 //! No IO: the files are compiled in; nothing panics on any text.
 
 use std::borrow::Cow;
@@ -22,7 +26,7 @@ use unicode_properties::{GeneralCategory, GeneralCategoryGroup, UnicodeGeneralCa
 
 /// The model, as vectors kept with it name it: when it changes, every kept
 /// vector is made again.
-pub const MODEL: &str = "minishlab/potion-base-8M@bf8b0566";
+pub const MODEL: &str = "minishlab/potion-base-8M@bf8b0566/f16";
 
 /// How many numbers a vector has.
 pub const DIM: usize = 256;
@@ -102,7 +106,7 @@ struct Model {
     /// The most characters of a text read, as model2vec cuts it: its most
     /// tokens times the median token's length.
     most_chars: usize,
-    /// The rows, one a token, each `DIM` little-endian f32s.
+    /// The rows, one a token, each `DIM` little-endian 16-bit floats.
     rows: &'static [u8],
 }
 
@@ -132,12 +136,12 @@ impl Model {
         let mut sum = [0.0f64; DIM];
         let mut n = 0usize;
         for id in self.tokens(text) {
-            let at = id as usize * DIM * 4;
-            let Some(row) = self.rows.get(at..at + DIM * 4) else {
+            let at = id as usize * DIM * 2;
+            let Some(row) = self.rows.get(at..at + DIM * 2) else {
                 continue;
             };
-            for (s, b) in sum.iter_mut().zip(row.as_chunks::<4>().0) {
-                *s += f64::from(f32::from_le_bytes(*b));
+            for (s, b) in sum.iter_mut().zip(row.as_chunks::<2>().0) {
+                *s += f64::from(widen(u16::from_le_bytes(*b)));
             }
             n += 1;
         }
@@ -214,7 +218,7 @@ impl Model {
 }
 
 /// The embedding's rows, from the model's safetensors file: its one
-/// tensor, `embeddings`, f32, a row a token of the vocabulary.
+/// tensor, `embeddings`, 16-bit floats, a row a token of the vocabulary.
 fn rows(file: &'static [u8], tokens: usize) -> Option<&'static [u8]> {
     let size = u64::from_le_bytes(file.get(..8)?.try_into().ok()?);
     let size = usize::try_from(size).ok()?;
@@ -222,15 +226,33 @@ fn rows(file: &'static [u8], tokens: usize) -> Option<&'static [u8]> {
     let tensor = header.get("embeddings")?;
     let shape: Vec<u64> = serde_json::from_value(tensor.get("shape")?.clone()).ok()?;
     let offsets: Vec<usize> = serde_json::from_value(tensor.get("data_offsets")?.clone()).ok()?;
-    if tensor.get("dtype")?.as_str()? != "F32"
+    if tensor.get("dtype")?.as_str()? != "F16"
         || shape != [tokens as u64, DIM as u64]
         || offsets.len() != 2
-        || offsets[1].checked_sub(offsets[0])? != tokens * DIM * 4
+        || offsets[1].checked_sub(offsets[0])? != tokens * DIM * 2
     {
         return None;
     }
     let data = file.get(8 + size..)?;
     data.get(offsets[0]..offsets[1])
+}
+
+/// A 16-bit float (IEEE 754 half precision) as the 32-bit float it is
+/// exactly.
+fn widen(half: u16) -> f32 {
+    let sign = u32::from(half & 0x8000) << 16;
+    let exponent = u32::from((half >> 10) & 0x1f);
+    let mantissa = u32::from(half & 0x3ff);
+    match exponent {
+        // Zero, or too small for the exponent: the mantissa times 2^-24.
+        0 => {
+            let v = mantissa as f32 / (1u32 << 24) as f32;
+            if sign == 0 { v } else { -v }
+        }
+        // Infinity, or not a number.
+        0x1f => f32::from_bits(sign | 0x7f80_0000 | (mantissa << 13)),
+        _ => f32::from_bits(sign | ((exponent + 127 - 15) << 23) | (mantissa << 13)),
+    }
 }
 
 /// Text as BERT's normaliser leaves it: control characters dropped, every
@@ -327,6 +349,23 @@ mod tests {
         assert!((norm - 1.0).abs() < 1e-5, "{norm}");
         assert_eq!(from_bytes(&to_bytes(&v)), Some(v));
         assert_eq!(from_bytes(&[0; 3]), None);
+    }
+
+    #[test]
+    fn half_floats_widen_exactly() {
+        for (half, f) in [
+            (0x0000, 0.0),
+            (0x3c00, 1.0),
+            (0xc000, -2.0),
+            (0x3555, 0.333_251_95),
+            (0x7bff, 65504.0),
+            (0x0001, 5.960_464_5e-8),
+            (0x8400, -6.103_515_6e-5),
+        ] {
+            assert_eq!(widen(half), f, "{half:#06x}");
+        }
+        assert_eq!(widen(0x7c00), f32::INFINITY);
+        assert!(widen(0x7e00).is_nan());
     }
 
     #[test]
